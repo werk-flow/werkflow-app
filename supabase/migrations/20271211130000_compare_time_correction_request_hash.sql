@@ -26,9 +26,10 @@
 -- close_time_period and reopen take
 -- (20261107230000_serialize_period_close_and_reopen_per_organization.sql) and
 -- refuses a recorded or proposed fact in a closed month with `period_closed`,
--- by the Berlin month bounds the close's pending-correction rule uses. A
--- deletion proposes no fact, so its recorded facts count too, as on
--- application.
+-- by the Berlin date that owns it on application
+-- (20260928145403_guard_midnight_correction_period.sql): a clock-out or break
+-- end at Berlin midnight closes the day before. A deletion proposes no fact,
+-- so its recorded facts count too, as on application.
 --
 -- Expand-only: the public function's new parameter defaults to null, so the
 -- deployed build's 12-argument call resolves to it unchanged and claims the id
@@ -93,13 +94,16 @@ begin
         coalesce(p_before_snapshot -> 'facts', '[]'::jsonb)
           || coalesce(p_proposed_snapshot -> 'facts', '[]'::jsonb)
       ) fact
+      cross join lateral (
+        select nullif(fact.value ->> 'timestamp', '')::timestamptz at time zone 'Europe/Berlin' as local_at
+      ) local
       where period.organization_id = p_organization_id
         and period.state = 'closed'
-        and nullif(fact.value ->> 'timestamp', '') is not null
-        and (fact.value ->> 'timestamp')::timestamptz
-          >= (period.period_start_date::timestamp at time zone 'Europe/Berlin')
-        and (fact.value ->> 'timestamp')::timestamptz
-          < ((period.period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+        and local.local_at is not null
+        and local.local_at::date
+          - case when fact.value ->> 'entryType' in ('clock_out', 'break_end')
+              and local.local_at::time = time '00:00' then 1 else 0 end
+          between period.period_start_date and period.period_end_date
     ) then raise exception 'period_closed'; end if;
   end if;
 

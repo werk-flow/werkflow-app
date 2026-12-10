@@ -25,7 +25,8 @@ import {
   tableRows,
 } from './action-boundary-world';
 
-const ownRecordId = '71500000-0000-4000-8000-000000000001';
+// Hex letters, so the uppercase spelling of the caller's record differs.
+const ownRecordId = '71500000-0000-4000-8000-00000000000a';
 const coworkerId = '71500000-0000-4000-8000-000000000002';
 const coworkerRecordId = '71500000-0000-4000-8000-000000000003';
 const foreignUserId = '71500000-0000-4000-8000-000000000004';
@@ -404,6 +405,61 @@ for (const request of [
 }
 signInAs(world, 'employee');
 assert.equal(world.rpcCalls.length, 0);
+
+// A clock-out at Berlin midnight closes the day before, as on application: a
+// day of August 31 that ends at the midnight opening the closed September is filed.
+const endsAtMidnight = operation({
+  payload: missedDay({
+    proposedFacts: [
+      {
+        factId: 'start',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_in',
+        timestamp: '2026-08-31T20:00:00+02:00',
+      },
+      {
+        factId: 'end',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_out',
+        timestamp: '2026-09-01T00:00:00+02:00',
+      },
+    ],
+  }),
+});
+assert.deepEqual(await send(bearerRequest({ operations: [endsAtMidnight] })), {
+  operationId: endsAtMidnight.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+
+// A client that spells the caller's own record in uppercase files its own time.
+const upperRecordId = ownRecordId.toUpperCase();
+const upperCase = operation({
+  payload: missedDay({
+    subjectEmployeeRecordId: upperRecordId,
+    proposedFacts: [
+      {
+        factId: 'start',
+        employeeRecordId: upperRecordId,
+        entryType: 'clock_in',
+        timestamp: '2026-10-12T07:00:00+02:00',
+      },
+      {
+        factId: 'end',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_out',
+        timestamp: '2026-10-12T15:30:00+02:00',
+      },
+    ],
+  }),
+});
+assert.deepEqual(await send(bearerRequest({ operations: [upperCase] })), {
+  operationId: upperCase.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+assert.equal(world.rpcCalls.at(-1)?.args.p_subject_employee_record_id, ownRecordId);
+world.rpcCalls.length = 0;
 
 // A read that cannot complete is a retry, never a refusal, and the rest of the batch waits.
 for (const table of ['employee_records', 'time_periods', 'time_timeline_revisions']) {

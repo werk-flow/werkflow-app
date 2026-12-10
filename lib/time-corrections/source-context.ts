@@ -49,20 +49,21 @@ export async function loadSubjectIdentity(
   const identities = await loadEmployeeIdentities(organizationId, [employeeRecordId]);
   if (identities === 'load_failed') return identities;
   return (
-    (typeof identities === 'string' ? undefined : identities.get(employeeRecordId)) ?? 'subject_not_found'
+    (typeof identities === 'string' ? undefined : identities.get(employeeRecordId.toLowerCase())) ??
+    'subject_not_found'
   );
 }
 
 /**
- * Who each employee record belongs to. `missing` when one is absent, foreign
- * or unlinked; `load_failed` when a read did not complete, which a caller
- * answers as a retry.
+ * Who each employee record belongs to, keyed by the lowercase id the database
+ * returns. `missing` when one is absent, foreign or unlinked; `load_failed`
+ * when a read did not complete, which a caller answers as a retry.
  */
 export async function loadEmployeeIdentities(
   organizationId: string,
   employeeRecordIds: readonly string[],
 ): Promise<Map<string, EmployeeIdentity> | 'missing' | 'load_failed'> {
-  const uniqueIds = [...new Set(employeeRecordIds)];
+  const uniqueIds = [...new Set(employeeRecordIds.map((id) => id.toLowerCase()))];
   if (uniqueIds.length === 0) return new Map();
   const admin = createSupabaseAdminClient();
   const { data: employees, error: employeeError } = await readInBatches(uniqueIds, (batch) =>

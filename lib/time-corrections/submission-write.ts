@@ -7,6 +7,7 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord } from '@/lib/supabase/json';
+import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { touchesClosedTimePeriod } from '@/lib/time-tracking/closed-periods';
 import { Constants, type Json } from '@werkflow/database-types';
 import { loadSubjectIdentity } from './source-context';
@@ -22,6 +23,7 @@ import {
   correctionOperationExists,
   readCorrectionTimelineRevision,
 } from './timeline-server';
+import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionSnapshot, TimeCorrectionSource, TimeCorrectionStatus } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
 
@@ -168,9 +170,10 @@ async function reachesClosedPeriod(organizationId: string, timestamps: string[])
 }
 
 /**
- * The checks of a first send: no fact in a closed
- * period, since its approval could never apply, and a recorded timeline the
- * proposal still fits. The timeline revision it fenced goes with the request.
+ * The checks of a first send: no fact in a closed period, since its approval
+ * could never apply, and a recorded timeline the proposal still fits. A
+ * clock-out or break end at Berlin midnight closes the day before, as on
+ * application. The timeline revision it fenced goes with the request.
  */
 async function checkFirstSend(
   organizationId: string,
@@ -183,7 +186,9 @@ async function checkFirstSend(
 ): Promise<{ success: true; revision: number } | ActionFailure<TimeCorrectionSubmitRefusal>> {
   const closed = await reachesClosedPeriod(
     organizationId,
-    [...proposal.before.facts, ...proposal.proposed.facts].map((fact) => fact.timestamp),
+    [...proposal.before.facts, ...proposal.proposed.facts].map((fact) =>
+      correctionDayOwner(fact).toISOString(),
+    ),
   );
   if (closed === null) return { success: false, error: 'load_failed' };
   if (closed) return { success: false, error: 'period_closed' };
@@ -210,26 +215,29 @@ async function createRequest(
   record: RequestRecord,
 ): Promise<TimeCorrectionSubmitResult> {
   const { before, proposed, sources } = record;
-  const { data, error } = await createSupabaseAdminClient().rpc('create_time_correction_request', {
-    p_organization_id: context.orgId,
-    p_subject_employee_record_id: record.subjectEmployeeRecordId,
-    p_actor_id: context.userId,
-    p_operation_id: input.operationId,
-    p_kind: input.kind,
-    p_reason: input.reason,
-    p_source_scope_key: digest({
-      organizationId: context.orgId,
-      subjectEmployeeRecordId: record.subjectEmployeeRecordId,
-      sources,
-      proposedFacts: sources.length === 0 ? proposed.facts : undefined,
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    'create_time_correction_request',
+    rpcArgs('create_time_correction_request', {
+      p_organization_id: context.orgId,
+      p_subject_employee_record_id: record.subjectEmployeeRecordId,
+      p_actor_id: context.userId,
+      p_operation_id: input.operationId,
+      p_kind: input.kind,
+      p_reason: input.reason,
+      p_source_scope_key: digest({
+        organizationId: context.orgId,
+        subjectEmployeeRecordId: record.subjectEmployeeRecordId,
+        sources,
+        proposedFacts: sources.length === 0 ? proposed.facts : undefined,
+      }),
+      p_source_fingerprint: digest({ sources, beforeSnapshot: before }),
+      p_before_snapshot: before,
+      p_proposed_snapshot: proposed,
+      p_sources: sources,
+      p_responsibility_snapshot: record.responsibilitySnapshot,
+      p_request: submittedRequest(input),
     }),
-    p_source_fingerprint: digest({ sources, beforeSnapshot: before }),
-    p_before_snapshot: before,
-    p_proposed_snapshot: proposed,
-    p_sources: sources,
-    p_responsibility_snapshot: record.responsibilitySnapshot,
-    p_request: submittedRequest(input),
-  });
+  );
   if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
   return toCorrectionResult(data);
 }

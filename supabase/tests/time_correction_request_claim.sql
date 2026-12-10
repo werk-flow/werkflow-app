@@ -138,7 +138,9 @@ declare
 begin
   -- A first submission records its request.
   v_first := pg_temp.file_request(v_employee, v_claimed, 'Einstempeln vergessen', v_request);
-  if v_first ->> 'status' is distinct from 'submitted' or (v_first ->> 'replayed')::boolean then
+  if v_first ->> 'status' is distinct from 'submitted'
+    or (v_first ->> 'replayed')::boolean is distinct from false
+  then
     raise exception 'the first submission was not recorded';
   end if;
 
@@ -204,8 +206,30 @@ begin
       '{"schemaVersion":1,"facts":[{"timestamp":"2026-09-30T21:30:00Z"}]}'::jsonb) is distinct from 'period_closed'
   then raise exception 'a proposal in a closed month was not refused with period_closed'; end if;
   if exists (select 1 from public.time_correction_events
-      where operation_id = '71500000-0000-4000-8000-000000000023')
+      where organization_id = '71500000-0000-4000-8000-000000000010'
+        and operation_id = '71500000-0000-4000-8000-000000000023')
   then raise exception 'a refused proposal in a closed month left an event'; end if;
+  -- A clock-out at Berlin midnight closes the day before, as on application:
+  -- the end of August 31 files although September is closed, while a clock-in
+  -- at that midnight, and a break end at the midnight that closes September 30,
+  -- are refused.
+  begin
+    v_result := pg_temp.file_request(v_employee, '71500000-0000-4000-8000-000000000028', 'Einstempeln vergessen',
+      v_request, '{"schemaVersion":1,"facts":[{"entryType":"clock_out","timestamp":"2026-08-31T22:00:00Z"}]}'::jsonb,
+      p_source_scope_key => repeat('d', 64));
+  exception when others then
+    raise exception 'a clock-out at the midnight that closes an open day was refused: %', sqlerrm;
+  end;
+  if v_result ->> 'status' is distinct from 'submitted'
+  then raise exception 'a clock-out at the midnight that closes an open day was not filed'; end if;
+  if pg_temp.refusal(v_employee, '71500000-0000-4000-8000-000000000029', v_request,
+      '{"schemaVersion":1,"facts":[{"entryType":"clock_in","timestamp":"2026-08-31T22:00:00Z"}]}'::jsonb)
+    is distinct from 'period_closed'
+  then raise exception 'a clock-in at the midnight that opens a closed month was not refused'; end if;
+  if pg_temp.refusal(v_employee, '71500000-0000-4000-8000-00000000002a', v_request,
+      '{"schemaVersion":1,"facts":[{"entryType":"break_end","timestamp":"2026-09-30T22:00:00Z"}]}'::jsonb)
+    is distinct from 'period_closed'
+  then raise exception 'a break end at the midnight that closes a closed day was not refused'; end if;
   -- A deletion proposes nothing; its recorded fact in the closed month is refused too.
   if pg_temp.refusal(v_employee, '71500000-0000-4000-8000-000000000025', v_request,
       '{"schemaVersion":1,"facts":[]}'::jsonb,
@@ -232,7 +256,8 @@ begin
         and attempt_key = '71500000-0000-4000-8000-000000000020') is distinct from 'create_time_correction_request'
   then raise exception 'the first submission left no claim'; end if;
   if exists (select 1 from app_private.write_attempts
-      where attempt_key = '71500000-0000-4000-8000-000000000023')
+      where organization_id = '71500000-0000-4000-8000-000000000010'
+        and attempt_key = '71500000-0000-4000-8000-000000000023')
   then raise exception 'a refused request kept its claim'; end if;
 end;
 $$;

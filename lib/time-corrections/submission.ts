@@ -53,7 +53,7 @@ async function buildProposedSnapshot(input: {
   }
   if (jobs.length !== jobIds.length) return 'source_not_found';
   const facts = input.proposedFacts.map((fact): TimeCorrectionFact => {
-    const identity = identities.get(fact.employeeRecordId);
+    const identity = identities.get(fact.employeeRecordId.toLowerCase());
     if (!identity) throw new Error('time_correction_employee_missing');
     return {
       factId: fact.factId,
@@ -86,7 +86,9 @@ export function submissionShapeError(input: SubmitTimeCorrectionInput): string |
   // about that person's recorded time.
   if (
     input.kind !== 'reassign' &&
-    input.proposedFacts.some((fact) => fact.employeeRecordId !== input.subjectEmployeeRecordId)
+    input.proposedFacts.some(
+      (fact) => fact.employeeRecordId.toLowerCase() !== input.subjectEmployeeRecordId.toLowerCase(),
+    )
   ) {
     return 'invalid_shape';
   }
