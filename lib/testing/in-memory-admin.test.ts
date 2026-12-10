@@ -1,5 +1,6 @@
 // The in-memory admin answers like PostgREST: a filter on a dotted column of a
-// seeded embedded array drops that embed's items, never its parent row.
+// seeded embedded array drops that embed's items, never its parent row, and
+// `column->>key` compares the text of a top-level JSON key.
 import { expect, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 
@@ -113,4 +114,38 @@ test('an exact-count range beyond the selected rows answers PGRST103; page one r
     count: 1,
   });
   expect((await admin.from('empty').select('*', { count: 'exact' }).range(0, 49)).data).toEqual([]);
+});
+
+test('a ->> filter compares the text of a top-level JSON key: a missing key or JSON null never matches, a number matches as text', async () => {
+  const tables: InMemoryTables = {
+    document_audit_events: [
+      { id: 'text', event_payload: { documentId: 'doc-1' } },
+      { id: 'missing', event_payload: { displayName: 'doc-1' } },
+      { id: 'json-null', event_payload: { documentId: null } },
+      { id: 'number', event_payload: { documentId: 7 } },
+      { id: 'array', event_payload: ['doc-1'] },
+      { id: 'no-json', event_payload: null },
+    ],
+  };
+  const ids = async (value: unknown) => {
+    const { data } = await createInMemoryAdmin(tables)
+      .from('document_audit_events')
+      .select('id')
+      .eq('event_payload->>documentId', value);
+    return Array.isArray(data) ? data.map((row) => row.id) : data;
+  };
+  expect(await ids('doc-1')).toEqual(['text']);
+  expect(await ids('7')).toEqual(['number']);
+  expect(await ids(7)).toEqual([]);
+  expect(await ids(null)).toEqual([]);
+});
+
+test('a ->> filter on a nested value is refused instead of answered differently from Postgres', async () => {
+  const query = createInMemoryAdmin({
+    events: [{ id: 'nested', event_payload: { documentId: { id: 'doc-1' } } }],
+  })
+    .from('events')
+    .select('id')
+    .eq('event_payload->>documentId', 'doc-1');
+  await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
 });

@@ -135,6 +135,8 @@ const client: Client = {
   name: 'Familie Berg',
   clientType: 'privat',
   customerNumber: null,
+  invoiceEmail: null,
+  invoiceDelivery: 'email',
   email: null,
   phone: null,
   address: null,

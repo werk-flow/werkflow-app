@@ -1,31 +1,57 @@
 import 'server-only';
 
+import type { Tables } from '@werkflow/database-types';
 import { readDeliverySender } from '@/lib/delivery/document-delivery';
-import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import { recipientSchema, type DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { readRecipientEmail } from '@/lib/delivery/recipient-email';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { ActionContext } from '@/lib/org/action-context';
 import { formatGermanDate } from '@/lib/utils';
 import type { InvoiceDetail } from './types';
 
-// What „Per E-Mail senden“ proposes for an issued invoice: the
-// Rechnungsempfänger's email, else that customer's active main contact's;
-// a subject and a text naming number, date and amount, signed with the
-// sender's name. The office changes each before it sends.
+/** The invoice recipient's current channel, alongside the editable mail proposal. */
+export type InvoiceMailDefaults = DeliveryMailDefaults & { preferPost: boolean };
 
+/** Delivery settings of the frozen recipient of an invoice the caller already authorized. */
+export async function readInvoiceRecipientDelivery(
+  organizationId: string,
+  recipientId: string,
+): Promise<Pick<Tables<'clients'>, 'invoice_email' | 'invoice_delivery'> | null> {
+  const client = await loggedRead(
+    'readInvoiceRecipientDelivery: customer delivery read failed',
+    createSupabaseAdminClient()
+      .from('clients')
+      .select('invoice_email, invoice_delivery')
+      .eq('organization_id', organizationId)
+      .eq('id', recipientId)
+      .maybeSingle(),
+  );
+  if (client.error) throw new Error('recipient_email_read_failed');
+  return client.data;
+}
+
+/** An editable email proposal for the invoice's frozen recipient. */
 export async function readInvoiceMailDefaults(
   caller: Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>,
   invoice: Pick<InvoiceDetail, 'invoiceNumber' | 'issueDate' | 'grossCents' | 'recipient'>,
-): Promise<DeliveryMailDefaults> {
-  const [recipient, sender] = await Promise.all([
-    readRecipientEmail(caller.orgId, { clientId: invoice.recipient.id }),
+): Promise<InvoiceMailDefaults> {
+  if (!caller.isManagerOrAbove) throw new Error('not_authorized');
+  const [sender, client] = await Promise.all([
     readDeliverySender(caller),
+    readInvoiceRecipientDelivery(caller.orgId, invoice.recipient.id),
   ]);
   if (!sender) throw new Error('delivery_sender_read_failed');
+  const mailbox = recipientSchema.safeParse(client?.invoice_email?.trim());
+  const recipient = mailbox.success
+    ? mailbox.data
+    : await readRecipientEmail(caller.orgId, { clientId: invoice.recipient.id });
   const number = invoice.invoiceNumber ?? '';
   const dated = invoice.issueDate ? ` vom ${formatGermanDate(invoice.issueDate)}` : '';
   return {
     recipient,
+    preferPost: client?.invoice_delivery === 'post',
     subject: `Rechnung ${number} – ${sender.name}`,
     text: [
       'Guten Tag,',

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
@@ -6,6 +6,7 @@ import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/cl
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { clientCreations, CreateClientDialog } from '@/components/kunden/create-client-dialog';
+import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
 import type { Client } from '@/lib/jobs/types';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
@@ -16,6 +17,8 @@ export function customerContractRow(name: string): Client {
     name,
     clientType: 'privat',
     customerNumber: null,
+    invoiceEmail: null,
+    invoiceDelivery: 'email',
     email: null,
     phone: null,
     address: null,
@@ -106,6 +109,7 @@ export function CreateClientContractFixture(): React.JSX.Element {
       <main>
         <h1>Komponentenverträge</h1>
         <CreateClientDialog />
+        <InvoiceDeliveryEditFixture />
       </main>
     </BannerProvider>
   );
@@ -113,6 +117,7 @@ export function CreateClientContractFixture(): React.JSX.Element {
 
 declare global {
   interface Window {
+    uiContractClientDeliveryChangedElsewhere?: () => void;
     /** Each move of focus out of a dialog, named by the control it went to. */
     uiContractDialogFocusLeaks: string[] | undefined;
     /** Settles once the open menu ran its focus return on closing; a spec sets it on the menu it opened. */
@@ -173,5 +178,31 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
         <MenuInDialog />
       </main>
     </BannerProvider>
+  );
+}
+
+function InvoiceDeliveryEditFixture(): React.JSX.Element {
+  const [client, setClient] = useState<Client>({
+    ...customerContractRow('Erika Musterfrau'),
+    invoiceEmail: 'original@lindenhof.example',
+    invoiceDelivery: 'post',
+  });
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    window.uiContractClientDeliveryChangedElsewhere = () =>
+      setClient((current) => ({
+        ...current,
+        invoiceEmail: 'changed@lindenhof.example',
+        invoiceDelivery: 'email',
+      }));
+    return () => {
+      delete window.uiContractClientDeliveryChangedElsewhere;
+    };
+  }, []);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Kundenbearbeitung öffnen</Button>
+      <EditClientDialog client={client} open={open} onOpenChange={setOpen} />
+    </>
   );
 }

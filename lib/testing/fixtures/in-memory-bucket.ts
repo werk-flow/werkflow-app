@@ -22,6 +22,15 @@ function notFound(): S3ServiceException {
   return new S3ServiceException({ name: 'NoSuchKey', $fault: 'client', $metadata: { httpStatusCode: 404 } });
 }
 
+/** What S3 and R2 answer a conditional put whose `If-None-Match: *` finds the key taken. */
+function preconditionFailed(): S3ServiceException {
+  return new S3ServiceException({
+    name: 'PreconditionFailed',
+    $fault: 'client',
+    $metadata: { httpStatusCode: 412 },
+  });
+}
+
 function bodyText(body: unknown): string {
   return body instanceof Uint8Array ? Buffer.from(body).toString('utf8') : String(body);
 }
@@ -48,6 +57,8 @@ export function installInMemoryBucket(writes?: string[]): Map<string, StoredObje
       return {};
     }
     if (command instanceof PutObjectCommand) {
+      if (command.input.IfNoneMatch === '*' && bucket.has(String(command.input.Key)))
+        throw preconditionFailed();
       writes?.push(`put ${String(command.input.Key)}`);
       bucket.set(String(command.input.Key), {
         body: bodyText(command.input.Body),

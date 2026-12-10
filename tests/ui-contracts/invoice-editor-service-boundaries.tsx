@@ -60,3 +60,18 @@ export function useRealtimeRouterRefresh(): void {}
 export default function Link({ href, children }: { href: string; children: React.ReactNode }) {
   return <a href={href}>{children}</a>;
 }
+
+/** The proposal reads when the office opens sending; the test chooses the current channel. */
+export async function getInvoiceDeliveryDefaults(invoiceId: string) {
+  const refusal = await holdWrite('getInvoiceDeliveryDefaults', { invoiceId });
+  if (refusal && refusal !== 'post') return { success: false as const, error: refusal };
+  return {
+    success: true as const,
+    defaults: {
+      recipient: 'rechnung@lindenhof.example',
+      subject: 'Rechnung RE-2037-001',
+      text: 'Guten Tag,',
+      preferPost: refusal === 'post',
+    },
+  };
+}

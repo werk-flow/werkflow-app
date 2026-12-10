@@ -29,6 +29,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/security/staging-agent-keys.ts', test: 'lib/security/staging-agent-keys.test.ts' },
       { module: 'lib/security/browserbase.ts', test: 'lib/security/browserbase.test.ts' },
       { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
+      { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },
   {
@@ -332,6 +333,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [
       { module: 'lib/testing/runner/setup-turn.ts', test: 'lib/testing/runner/setup-turn.test.ts' },
       { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
+      { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },
   {

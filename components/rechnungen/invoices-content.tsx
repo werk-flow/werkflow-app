@@ -1,6 +1,7 @@
 'use client';
 
 import { ReceiptText } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -63,17 +64,7 @@ export function InvoicesContent({
         <p className="text-sm text-muted-foreground">
           {total} {total === 1 ? 'Rechnung' : 'Rechnungen'}
         </p>
-        {isAdmin && waitingCount > 0 && query.status !== 'zur_freigabe' && (
-          <WaitingForRelease
-            count={waitingCount}
-            onShow={() => {
-              // The count is the organization's, so the list it opens drops the search.
-              setSearch('');
-              setStatus('zur_freigabe');
-              navigation.navigate({ status: 'zur_freigabe', q: null, page: 1 });
-            }}
-          />
-        )}
+        {isAdmin && waitingCount > 0 && <WaitingForRelease count={waitingCount} />}
       </div>
       {entries.length === 0 ? (
         <EmptyState
@@ -145,13 +136,13 @@ function InvoicesToolbar({
   );
 }
 
-/** The Admin's hint that invoices wait for release, with the way to them. */
-function WaitingForRelease({ count, onShow }: { count: number; onShow: () => void }) {
+/** The Admin's hint that invoices wait for release, with the way to the release list. */
+function WaitingForRelease({ count }: { count: number }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:flex-row sm:items-center sm:justify-between">
       <p>{count === 1 ? 'Eine Rechnung wartet' : `${count} Rechnungen warten`} auf deine Freigabe.</p>
-      <Button type="button" variant="outline" size="sm" onClick={onShow}>
-        Anzeigen
+      <Button asChild variant="outline" size="sm">
+        <Link href="/rechnungen/freigabe">Zur Freigabe</Link>
       </Button>
     </div>
   );

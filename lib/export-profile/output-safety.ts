@@ -71,21 +71,41 @@ function isEmptyOrMissing(folder: string): boolean {
   return !existsSync(folder) || (statSync(folder).isDirectory() && readdirSync(folder).length === 0);
 }
 
-export type SelfCheckFinding = { file: string; line: number; kind: PersonalDataKind; section: string | null };
+/** `matches` locate each match of the kind in the NFC form of the line. */
+export type SelfCheckFinding = {
+  file: string;
+  line: number;
+  kind: PersonalDataKind;
+  section: string | null;
+  matches: { column: number; length: number }[];
+};
 
 /**
- * Every line of the rendered output that still looks like personal data. A
- * finding names its file, line, kind and the nearest clean heading, never
- * the matched text, so the report itself is safe to show.
+ * Every line of the rendered output that still looks like personal data, one
+ * finding per kind and line. A finding names its file, line, kind, the places
+ * of its matches and the nearest clean heading, never the matched text, so
+ * the report itself is safe to show.
  */
 export function selfCheckOutput(outputs: readonly { file: string; text: string }[]): SelfCheckFinding[] {
   const findings: SelfCheckFinding[] = [];
   for (const output of outputs) {
     let section: string | null = null;
     output.text.split('\n').forEach((line, index) => {
-      const kinds = new Set(findPersonalDataLike(line).map((finding) => finding.kind));
-      if (kinds.size === 0 && line.startsWith('#')) section = line.replace(/^#+\s*/, '');
-      for (const kind of kinds) findings.push({ file: output.file, line: index + 1, kind, section });
+      const matches = findPersonalDataLike(line);
+      if (matches.length === 0 && line.startsWith('#')) section = line.replace(/^#+\s*/, '');
+      const byKind = new Map<PersonalDataKind, SelfCheckFinding>();
+      for (const { kind, index: column, length } of matches) {
+        const finding = byKind.get(kind) ?? {
+          file: output.file,
+          line: index + 1,
+          kind,
+          section,
+          matches: [],
+        };
+        finding.matches.push({ column, length });
+        byKind.set(kind, finding);
+      }
+      findings.push(...byKind.values());
     });
   }
   return findings;

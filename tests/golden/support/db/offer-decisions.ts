@@ -7,7 +7,7 @@ import type { TestWorld } from '../world';
 
 // A made-up sent offer with a Bedarfs- and an Alternativposition, and the
 // customer's decision on it, written through the real functions: create_offer,
-// save_offer_content, send_offer, accept_offer and close_offer
+// save_offer_content, send_offer, accept_offer_with_skonto_choice and close_offer
 // (werk-flow/werkflow-planning#385). The send files a document whose stored
 // object the screens never open.
 
@@ -78,6 +78,8 @@ export async function seedDecidedOffer(
   title: string,
   stage: OfferDecisionStage,
   skontoTiers: readonly SkontoTier[] = [],
+  /** The tier the customer ticked at the Annahme; left out, none is recorded, as the previous build did. */
+  skontoTier?: SkontoTier,
 ): Promise<string> {
   const admin = createAdminClient();
   const organization = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
@@ -147,7 +149,7 @@ export async function seedDecidedOffer(
     .throwOnError();
   if (stage === 'angenommen') {
     await admin
-      .rpc('accept_offer', {
+      .rpc('accept_offer_with_skonto_choice', {
         ...organization,
         p_offer_id: offerId,
         p_expected_version: 2,
@@ -159,6 +161,8 @@ export async function seedDecidedOffer(
         p_note: 'Unterschriebenes Angebot per Post zurück.',
         p_chosen_options: ['1.2', '1.3'],
         p_totals: ACCEPTED_TOTALS,
+        // Without a ticked tier, SQL null records none, as the previous build's Annahme.
+        p_skonto_choice: skontoTier ? { tier: skontoTier } : null,
       })
       .throwOnError();
   }
