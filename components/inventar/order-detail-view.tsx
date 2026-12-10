@@ -19,7 +19,7 @@ import {
 } from '@/lib/inventory/order-schemas';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { GoodsReceiptDialog } from './goods-receipt-dialog';
+import { GoodsReceiptButton } from './goods-receipt-button';
 import { GoodsReceiptHistory } from './goods-receipt-history';
 import { PURCHASE_ORDER_LINE_COLUMNS } from './order-columns';
 import { orderTitle, PurchaseOrderStateBadge } from './order-state-badge';
@@ -81,7 +81,7 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
           <PurchaseOrderStateBadge state={order.state} />
           <div className="flex flex-wrap gap-2">
             {canCancelPurchaseOrder(order.state) && !order.hasRecordedUse && <CancelOrder order={order} />}
-            {canReceivePurchaseOrder(order.state) && <GoodsReceiptDialog order={order} />}
+            {canReceivePurchaseOrder(order.state) && <GoodsReceiptButton order={order} />}
           </div>
         </div>
         {canCancelPurchaseOrder(order.state) && order.hasRecordedUse && (

@@ -21,10 +21,10 @@ import { useReportPending } from '@/hooks/use-report-pending';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { bookGoodsReceipt } from '@/lib/inventory/goods-receipt-actions';
-import type { PurchaseOrderDetail, PurchaseOrderLine } from '@/lib/inventory/order-schemas';
+import type { PurchaseOrderDetail } from '@/lib/inventory/order-schemas';
+import type { ReceivableLine } from './goods-receipt-button';
 import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 /** The named refusals; an article that cannot go into a Lager is offered the work, where the order has one. */
 function receiptMessages(target: PurchaseOrderDetail['target']['kind']) {
@@ -67,48 +67,29 @@ const ONTO_WORK = 'work';
 const formatQuantityInput = (quantity: number): string =>
   new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3, useGrouping: false }).format(quantity);
 
-/** A line that takes a receipt: it maps, converts and has something open. */
-type ReceivableLine = PurchaseOrderLine & { baseQuantity: number; baseUnit: string; open: number };
-
-function receivableLines(order: PurchaseOrderDetail): ReceivableLine[] {
-  return order.lines.flatMap((line) =>
-    line.itemId !== null &&
-    line.baseQuantity !== null &&
-    line.baseUnit !== null &&
-    line.receivedBaseQuantity < line.baseQuantity
-      ? [
-          {
-            ...line,
-            baseQuantity: line.baseQuantity,
-            baseUnit: line.baseUnit,
-            open: Math.round((line.baseQuantity - line.receivedBaseQuantity) * 1000) / 1000,
-          },
-        ]
-      : [],
-  );
-}
+export type GoodsReceiptDialogProps = {
+  order: PurchaseOrderDetail;
+  /** The lines with something open, as the opener found them. */
+  lines: ReceivableLine[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
 
 /** „Wareneingang buchen“: what arrived of the order, into one Lager or straight onto its job or project. */
-export function GoodsReceiptDialog({ order }: { order: PurchaseOrderDetail }) {
-  const [open, setOpen] = useState(false);
+export function GoodsReceiptDialog({ order, lines, open, onOpenChange }: GoodsReceiptDialogProps) {
   const [pending, setPending] = useState(false);
-  const lines = receivableLines(order);
-  if (lines.length === 0) return null;
   return (
-    <>
-      <Button onClick={() => setOpen(true)}>Wareneingang buchen</Button>
-      <Dialog open={open} onOpenChange={setOpen} pending={pending}>
-        <DialogContent size="2xl">
-          {/* Mounted per opening, so each opening starts from the open quantities with its own operation id. */}
-          <ReceiptForm
-            order={order}
-            lines={lines}
-            onDone={() => setOpen(false)}
-            onPendingChange={setPending}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange} pending={pending}>
+      <DialogContent size="2xl">
+        {/* Mounted per opening, so each opening starts from the open quantities with its own operation id. */}
+        <ReceiptForm
+          order={order}
+          lines={lines}
+          onDone={() => onOpenChange(false)}
+          onPendingChange={setPending}
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -133,6 +114,24 @@ function receiptErrors(
   if (first && !parsed.some(({ amount }) => amount) && !errors[`receipt-quantity-${first.id}`])
     errors[`receipt-quantity-${first.id}`] = 'Gib bei mindestens einer Position eine Menge ein.';
   return errors;
+}
+
+/**
+ * Focuses the form's first control with an error, in rendered order; true when the receipt must
+ * not submit. The form walk stands in for `focusFirstInvalidField`, whose import made the bundler
+ * regroup shared chunks and added a script to the office's Aufgaben and settings journeys
+ * (audit:lab:office), as for the count view and the wholesaler login
+ * (werk-flow/werkflow-planning#15, decisions 29 and 42).
+ */
+function focusFirstMarkedControl(form: HTMLFormElement, errors: Record<string, string | undefined>): boolean {
+  if (!Object.values(errors).some(Boolean)) return false;
+  for (const control of form.elements) {
+    if (control instanceof HTMLElement && errors[control.id]) {
+      control.focus();
+      break;
+    }
+  }
+  return true;
 }
 
 /** The receipt's typed state, its field errors and its submit. */
@@ -164,11 +163,11 @@ function useReceiptForm(
   const booked = parsed.flatMap(({ line, amount }) => (amount ? [{ line, amount }] : []));
   const errors = receiptErrors(place, parsed);
 
-  const submit = (event: React.FormEvent) => {
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     event.stopPropagation();
     setAttempted(true);
-    if (focusFirstInvalidField(errors)) return;
+    if (focusFirstMarkedControl(event.currentTarget, errors)) return;
     setError(null);
     void run(async () => {
       const result = await bookGoodsReceipt({

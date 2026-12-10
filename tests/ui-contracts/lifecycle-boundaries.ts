@@ -80,6 +80,7 @@ declare global {
       | 'support-filing'
       | 'inventory-unit'
       | 'inventory-stock-count'
+      | 'inventory-goods-receipt'
       | 'article-terms'
       | 'inventory-import'
       | 'wholesaler-import'
