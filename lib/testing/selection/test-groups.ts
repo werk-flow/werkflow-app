@@ -361,7 +361,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'p1_22_time_corrections.sql',
       'open_session_past_day_addition.sql',
       'late_chain_replacement.sql',
-      'time_correction_request_hash.sql',
+      'time_correction_request_claim.sql',
     ],
     ['time', 'personnel', 'work'],
   ],

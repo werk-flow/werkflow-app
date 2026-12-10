@@ -38,10 +38,30 @@ type SourceQuery = {
   sourceId: string;
 };
 
+/**
+ * Who a correction's subject is. A read that cannot complete is `load_failed`,
+ * which the caller answers as a retry, never as a missing or foreign record.
+ */
+export async function loadSubjectIdentity(
+  organizationId: string,
+  employeeRecordId: string,
+): Promise<EmployeeIdentity | 'subject_not_found' | 'load_failed'> {
+  const identities = await loadEmployeeIdentities(organizationId, [employeeRecordId]);
+  if (identities === 'load_failed') return identities;
+  return (
+    (typeof identities === 'string' ? undefined : identities.get(employeeRecordId)) ?? 'subject_not_found'
+  );
+}
+
+/**
+ * Who each employee record belongs to. `missing` when one is absent, foreign
+ * or unlinked; `load_failed` when a read did not complete, which a caller
+ * answers as a retry.
+ */
 export async function loadEmployeeIdentities(
   organizationId: string,
   employeeRecordIds: readonly string[],
-): Promise<Map<string, EmployeeIdentity> | null> {
+): Promise<Map<string, EmployeeIdentity> | 'missing' | 'load_failed'> {
   const uniqueIds = [...new Set(employeeRecordIds)];
   if (uniqueIds.length === 0) return new Map();
   const admin = createSupabaseAdminClient();
@@ -54,7 +74,8 @@ export async function loadEmployeeIdentities(
       .not('user_id', 'is', null),
   );
   if (employeeError) logReadFailure('loadEmployeeIdentities: employee records failed', employeeError);
-  if (employeeError || employees.length !== uniqueIds.length) return null;
+  if (employeeError) return 'load_failed';
+  if (employees.length !== uniqueIds.length) return 'missing';
   // The query selects only linked records, so every row carries a user id.
   const linked = employees.flatMap(({ id, user_id: userId }) => (userId !== null ? [{ id, userId }] : []));
   const userIds = linked.map((employee) => employee.userId);
@@ -66,13 +87,14 @@ export async function loadEmployeeIdentities(
       .in('user_id', [...batch]),
   );
   if (membershipError) logReadFailure('loadEmployeeIdentities: memberships failed', membershipError);
-  if (membershipError || memberships.length !== uniqueIds.length) return null;
+  if (membershipError) return 'load_failed';
+  if (memberships.length !== uniqueIds.length) return 'missing';
   const roleByUser = new Map(memberships.map((membership) => [membership.user_id, membership.role]));
   const identities = new Map<string, EmployeeIdentity>();
   // One record per person and one membership per person: the counts above leave no user without a role.
   for (const employee of linked) {
     const role = roleByUser.get(employee.userId);
-    if (!role) return null;
+    if (!role) return 'missing';
     identities.set(employee.id, { ...employee, role });
   }
   return identities;

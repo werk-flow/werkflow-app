@@ -1,41 +1,30 @@
 -- A Zeitkorrektur's operation id answers only the content it was first filed
--- with (decision record 0010, "The operation envelope"). The server keeps a
--- hash of the submitted content per operation. A later call with the same
--- operation id from another actor or organization, or with another hash, is
--- refused with `time_correction_idempotency_conflict` instead of answered as
--- replayed. The history rows refuse every update and the request function
--- writes its event itself, so the hash lives beside the event, keyed by the
--- operation id. The request function itself stays unchanged.
+-- with (decision record 0010, "The operation envelope"). The request function
+-- answered `replayed` to any later call under that id, whatever its content
+-- and whoever sent it. The wrapper now claims the id with
+-- app_private.claim_write_attempt (20271021090001_claim_each_write_attempt_once.sql)
+-- after its actor check, with the submitted content as the request: the same
+-- content from the same actor answers the first result, anything else raises
+-- `attempt_changed`. The request function itself stays unchanged.
 --
--- The wrapper answers replayed only for the event that filed the request, so
--- an operation id another correction call used (a withdrawal, a decision) is
--- no resend either. A new filing takes the organization's period order lock
--- that close_time_period and reopen take
+-- An operation filed before this migration has no claim. Its first resend
+-- claims the id and meets the request function's own replay answer, so it
+-- keeps answering replayed. The wrapper answers replayed only for the event
+-- that filed the request, by its requester in its organization: an id another
+-- correction call used (a withdrawal, a decision, another organization) is
+-- refused as `time_correction_idempotency_conflict`.
+--
+-- A new filing takes the organization's period order lock that
+-- close_time_period and reopen take
 -- (20261107230000_serialize_period_close_and_reopen_per_organization.sql) and
 -- refuses a recorded or proposed fact in a closed month with `period_closed`,
 -- by the Berlin month bounds the close's pending-correction rule uses. A
 -- deletion proposes no fact, so its recorded facts count too, as on
--- application. A close then never closes under a filing in progress, and a
--- filing after it is refused.
+-- application.
 --
 -- Expand-only: the wrapper's new parameter defaults to null, so the deployed
--- build's 12-argument call resolves to it unchanged, and an operation filed
--- before this migration or without a hash keeps answering replayed.
-
-create table app_private.time_correction_request_hashes (
-  operation_id uuid primary key,
-  organization_id uuid not null,
-  request_hash text not null check (request_hash ~ '^[0-9a-f]{64}$'),
-  constraint time_correction_request_hashes_operation_fkey
-    foreign key (operation_id)
-    references public.time_correction_events(operation_id)
-    on delete cascade
-);
-
-alter table app_private.time_correction_request_hashes enable row level security;
-
-revoke all on table app_private.time_correction_request_hashes
-from public, anon, authenticated, service_role;
+-- build's 12-argument call resolves to it unchanged and claims the id with
+-- the submitted fields it carries.
 
 -- @destructive: after release cce2b5d1aa230c29121a73a74f5102d9c96cfabc: the 13-argument function created below answers every 12-argument call of that release, since its new parameter defaults to null
 drop function public.create_time_correction_request(
@@ -56,7 +45,7 @@ create function public.create_time_correction_request(
   p_proposed_snapshot jsonb,
   p_sources jsonb,
   p_responsibility_snapshot jsonb default '{}'::jsonb,
-  p_request_hash text default null
+  p_request jsonb default null
 )
 returns jsonb
 language plpgsql
@@ -67,35 +56,36 @@ as $$
 declare
   v_existing public.time_correction_events%rowtype;
   v_filed boolean;
-  v_stored_hash text;
   v_result jsonb;
 begin
-  if p_before_snapshot is null
-    or p_proposed_snapshot is null
-    or p_sources is null
-    or p_request_hash !~ '^[0-9a-f]{64}$'
+  if p_organization_id is null or p_actor_id is null or p_operation_id is null
+    or p_before_snapshot is null or p_proposed_snapshot is null or p_sources is null
+    or (p_request is not null and jsonb_typeof(p_request) <> 'object')
   then raise exception 'time_correction_invalid_input'; end if;
+  if not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
+    raise exception 'time_correction_not_a_member';
+  end if;
 
-  -- One send of an operation id at a time: a concurrent send of the same id
-  -- waits here until the first commits, then meets its event and hash below
-  -- instead of the request function's own, unchecked replay answer.
-  perform pg_advisory_xact_lock(
-    hashtextextended('time_correction_operation:' || p_operation_id::text, 0)
+  -- One operation id answers one submission. A concurrent send under it waits
+  -- here for the first to commit. The deployed build sends no request; its
+  -- submitted fields stand in.
+  perform app_private.claim_write_attempt(
+    p_organization_id, p_actor_id, p_operation_id, 'create_time_correction_request',
+    coalesce(p_request, jsonb_build_object(
+      'subjectEmployeeRecordId', p_subject_employee_record_id,
+      'kind', p_kind,
+      'reason', p_reason,
+      'sourceScopeKey', p_source_scope_key
+    ))
   );
 
-  -- An operation id names one actor's one submission. Another actor or
-  -- organization never learns that request's result, other content is no
-  -- resend of it, and neither is an id another correction call used.
+  -- Only the event that filed a request answers a resend of it.
   select * into v_existing from public.time_correction_events
   where operation_id = p_operation_id;
   v_filed := found;
   if v_filed then
-    select request_hash into v_stored_hash
-    from app_private.time_correction_request_hashes
-    where operation_id = p_operation_id;
     if v_existing.actor_id is distinct from p_actor_id
       or v_existing.organization_id is distinct from p_organization_id
-      or v_stored_hash <> p_request_hash
       or v_existing.revision <> 1
       or v_existing.event_type not in ('submitted', 'approved')
       or not exists (
@@ -138,18 +128,13 @@ begin
   if (v_result ->> 'replayed')::boolean is true and not v_filed then
     raise exception 'time_correction_idempotency_conflict';
   end if;
-  if p_request_hash is not null and (v_result ->> 'replayed')::boolean is not true then
-    insert into app_private.time_correction_request_hashes (
-      operation_id, organization_id, request_hash
-    ) values (p_operation_id, p_organization_id, p_request_hash);
-  end if;
   return v_result;
 end;
 $$;
 
 revoke all on function public.create_time_correction_request(
-  uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, text
+  uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb
 ) from public, anon, authenticated;
 grant execute on function public.create_time_correction_request(
-  uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, text
+  uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb
 ) to service_role;

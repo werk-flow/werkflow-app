@@ -32,12 +32,13 @@ type SourceInputs = Array<SubmitTimeCorrectionInput['source']>;
 async function buildProposedSnapshot(input: {
   organizationId: string;
   proposedFacts: ProposedFactInput[];
-}): Promise<TimeCorrectionSnapshot | null> {
+}): Promise<TimeCorrectionSnapshot | 'source_not_found' | 'load_failed'> {
   const identities = await loadEmployeeIdentities(
     input.organizationId,
     input.proposedFacts.map((fact) => fact.employeeRecordId),
   );
-  if (!identities) return null;
+  if (identities === 'load_failed') return identities;
+  if (identities === 'missing') return 'source_not_found';
   const jobIds = [...new Set(input.proposedFacts.flatMap((fact) => (fact.jobId ? [fact.jobId] : [])))];
   const { data: jobs, error: jobError } = await readInBatches(jobIds, (batch) =>
     createSupabaseAdminClient()
@@ -46,8 +47,11 @@ async function buildProposedSnapshot(input: {
       .eq('organization_id', input.organizationId)
       .in('id', [...batch]),
   );
-  if (jobError) logReadFailure('buildProposedSnapshot: jobs failed', jobError);
-  if (jobError || jobs.length !== jobIds.length) return null;
+  if (jobError) {
+    logReadFailure('buildProposedSnapshot: jobs failed', jobError);
+    return 'load_failed';
+  }
+  if (jobs.length !== jobIds.length) return 'source_not_found';
   const facts = input.proposedFacts.map((fact): TimeCorrectionFact => {
     const identity = identities.get(fact.employeeRecordId);
     if (!identity) throw new Error('time_correction_employee_missing');
@@ -302,7 +306,8 @@ export async function proposeSubmission(input: {
     organizationId: submission.organizationId,
     proposedFacts,
   });
-  if (!proposedSnapshot) return { success: false, error: 'source_not_found' };
+  // A read that did not complete is a retry; only an absent or foreign record or job is `source_not_found`.
+  if (typeof proposedSnapshot === 'string') return { success: false, error: proposedSnapshot };
   const sources = contexts.flatMap((context) => (context.source ? [context.source] : []));
   const merged = mergeProposal(submission, before, proposedSnapshot);
   if (!merged.success) return merged;

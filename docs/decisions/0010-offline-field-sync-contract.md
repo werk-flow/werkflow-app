@@ -483,3 +483,11 @@ Decided for werk-flow/werkflow-planning#715 after review. It narrows [correction
 
 - **Recorded facts count.** A deletion proposes no fact, so the database function checks the recorded facts of a new request too, as the application guard does. A request with either in a closed month answers `rejected` with `closed_period`.
 - **The close's own rule is unchanged.** The close's pending-correction check reads proposed facts only. A pending deletion therefore does not hold a close, and its approval is then refused by the application guard. Changing the close is outside this issue.
+
+## Amendment 2026-12-10: the correction request claims its operation id
+
+Decided for werk-flow/werkflow-planning#715 with the E7 lead. It replaces the stored hash of [the phone files its own correction request](#amendment-2026-12-09-the-phone-files-its-own-correction-request), "Idempotency".
+
+- **The claim.** The database function claims the operation id with the shared write attempt claim after its actor check, as every write function with a retry key does ([code quality](../technical/code-quality.md), "Write related rows"). Its request is the submitted content without the organization, the actor and the operation id: the subject's employee record, the correction kind, the reason, the source, the proposed facts and the calendar boundaries. The same request from the same person answers `replayed`. Another request or another person under that id answers `rejected` with `idempotency_conflict`, and the web shows the same sentence as before.
+- **Earlier operations.** An operation filed before the claim existed has none. Its resend claims the id and meets the stored request, so it still answers `replayed`, and only to its own person.
+- **A read that cannot complete.** A failed read of the subject's employee record or membership answers `retry` with `unavailable`, never `forbidden`.

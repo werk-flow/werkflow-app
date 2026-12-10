@@ -9,12 +9,13 @@
 // other content under that id answers idempotency_conflict. A failed read is a
 // retry, and the database function's refusals keep their outcome class.
 //
-// The database function's operation-id rule (supabase/tests/
-// time_correction_request_hash.sql) is modeled here: one actor and one hash
-// per operation id.
+// The database function's attempt claim (supabase/tests/
+// time_correction_request_claim.sql) is modeled here: one actor and one
+// submitted request per operation id, else `attempt_changed`.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { z } from '@/lib/zod';
+import { canonicalize } from '@/lib/format/canonical-json';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -83,7 +84,7 @@ const rpcArgsSchema = z.object({
   p_operation_id: z.string(),
   p_actor_id: z.string(),
   p_organization_id: z.string(),
-  p_request_hash: z.string().optional(),
+  p_request: z.unknown(),
 });
 let rpcFailure: string | null = null;
 let filed = 0;
@@ -93,9 +94,10 @@ world.rpc = ({ name, args }) => {
   const call = rpcArgsSchema.parse(args);
   const events = tableRows(world, 'time_correction_events');
   const existing = events.find((event) => event.operation_id === call.p_operation_id);
+  const request = JSON.stringify(canonicalize(call.p_request));
   if (existing) {
-    if (existing.actor_id !== call.p_actor_id || existing.request_hash !== call.p_request_hash)
-      return { data: null, error: { code: 'P0001', message: 'time_correction_idempotency_conflict' } };
+    if (existing.actor_id !== call.p_actor_id || existing.request !== request)
+      return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
     return { data: { requestId: existing.request_id, status: 'submitted', replayed: true }, error: null };
   }
   filed += 1;
@@ -105,7 +107,7 @@ world.rpc = ({ name, args }) => {
     organization_id: call.p_organization_id,
     actor_id: call.p_actor_id,
     request_id: requestId,
-    request_hash: call.p_request_hash,
+    request,
   });
   return { data: { requestId, status: 'submitted', replayed: false }, error: null };
 };
@@ -203,8 +205,8 @@ const forbidden = { outcome: 'rejected', code: 'forbidden' };
 const invalid = { outcome: 'rejected', code: 'invalid' };
 
 // The caller's own forgotten day is filed as a request: the function gets the
-// server's organization and user, the envelope's operation id and a hash of
-// the submitted content.
+// server's organization and user, the envelope's operation id and the
+// submitted content, which the claim compares on a resend.
 signInAs(world, 'employee');
 const filedDay = operation();
 assert.deepEqual(await send(bearerRequest({ operations: [filedDay] })), {
@@ -218,7 +220,14 @@ assert.equal(firstCall.args.p_organization_id, ORGANIZATION_A);
 assert.equal(firstCall.args.p_actor_id, CALLER_ID);
 assert.equal(firstCall.args.p_operation_id, filedDay.operationId);
 assert.equal(firstCall.args.p_subject_employee_record_id, ownRecordId);
-assert.match(z.string().parse(firstCall.args.p_request_hash), /^[0-9a-f]{64}$/);
+assert.equal(
+  z.object({ subjectEmployeeRecordId: z.string() }).parse(firstCall.args.p_request).subjectEmployeeRecordId,
+  ownRecordId,
+);
+assert.ok(
+  !JSON.stringify(firstCall.args.p_request).includes(z.string().parse(filedDay.operationId)),
+  'the request carries its key',
+);
 
 // A resend after a lost answer is replayed, through either authentication and
 // whatever its send time; the same operation id with other content is no resend.
@@ -397,7 +406,7 @@ signInAs(world, 'employee');
 assert.equal(world.rpcCalls.length, 0);
 
 // A read that cannot complete is a retry, never a refusal, and the rest of the batch waits.
-for (const table of ['time_periods', 'time_timeline_revisions']) {
+for (const table of ['employee_records', 'time_periods', 'time_timeline_revisions']) {
   world.failingTables.add(table);
   const unread = operation();
   const waiting = operation();
@@ -412,12 +421,47 @@ for (const table of ['time_periods', 'time_timeline_revisions']) {
 }
 assert.equal(world.rpcCalls.length, 0);
 
+// A proposed fact's job that cannot be read is a retry; a job that does not exist stays forbidden.
+const onJob = (): Record<string, unknown> =>
+  operation({
+    payload: missedDay({
+      proposedFacts: [
+        {
+          factId: 'start',
+          employeeRecordId: ownRecordId,
+          entryType: 'clock_in',
+          timestamp: '2026-10-19T07:00:00+02:00',
+          jobId: '71500000-0000-4000-8000-000000000009',
+          activityKind: 'work',
+        },
+        {
+          factId: 'end',
+          employeeRecordId: ownRecordId,
+          entryType: 'clock_out',
+          timestamp: '2026-10-19T15:30:00+02:00',
+        },
+      ],
+    }),
+  });
+world.failingTables.add('jobs');
+const jobUnread = onJob();
+assert.deepEqual(await send(bearerRequest({ operations: [jobUnread] })), {
+  operationId: jobUnread.operationId,
+  outcome: 'retry',
+  code: 'unavailable',
+});
+world.failingTables.delete('jobs');
+const jobMissing = onJob();
+assert.deepEqual(await refusedBoth(jobMissing), { operationId: jobMissing.operationId, ...forbidden });
+assert.equal(world.rpcCalls.length, 0);
+
 // The database function's refusals keep their outcome class.
 for (const [message, expected] of [
   ['period_closed', { outcome: 'rejected', code: 'closed_period' }],
   ['time_correction_source_stale_or_wrong_subject', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_timeline_changed', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_idempotency_conflict', { outcome: 'rejected', code: 'idempotency_conflict' }],
+  ['attempt_changed', { outcome: 'rejected', code: 'idempotency_conflict' }],
   // A new operation for a source another open request already covers is no transient failure.
   [
     'duplicate key value violates unique constraint "time_correction_requests_open_scope_unique"',

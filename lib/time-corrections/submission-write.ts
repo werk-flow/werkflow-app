@@ -9,7 +9,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { touchesClosedTimePeriod } from '@/lib/time-tracking/closed-periods';
 import { Constants, type Json } from '@werkflow/database-types';
-import { loadEmployeeIdentities } from './source-context';
+import { loadSubjectIdentity } from './source-context';
 import {
   loadSubmissionContexts,
   proposeSubmission,
@@ -98,21 +98,21 @@ function digest(value: unknown): string {
 }
 
 /**
- * The hash a resend under the same operation id must repeat: the submitted
- * content as parsed, without the operation id. Nothing derived from recorded
- * time enters it, so a source the office changes later never turns a true
- * resend into another request.
+ * The request a resend under the same operation id must repeat, as the
+ * database's attempt claim compares it: the submitted content as parsed,
+ * without the organization, the actor and the operation id the claim keys on.
+ * Nothing derived from recorded time enters it, so a source the office
+ * changes later never turns a true resend into another request.
  */
-function requestHash(input: SubmitTimeCorrectionInput): string {
-  return digest({
-    organizationId: input.organizationId,
+function submittedRequest(input: SubmitTimeCorrectionInput): Json {
+  return {
     subjectEmployeeRecordId: input.subjectEmployeeRecordId,
     kind: input.kind,
     reason: input.reason,
-    source: input.source,
+    source: input.source ?? null,
     proposedFacts: input.proposedFacts,
     calendarAdjustment: input.calendarAdjustment ?? null,
-  });
+  };
 }
 
 /** The answer of a correction function, or `request_failed` when it is not one. */
@@ -142,6 +142,8 @@ export function timeCorrectionFailureCode(message: string): TimeCorrectionRpcFai
   if (/time_correction_requests_open_scope_unique/.test(message)) return 'time_correction_already_open';
   // Another correction call recorded this operation id while the request was being written.
   if (/time_correction_events_operation_id_key/.test(message)) return 'time_correction_idempotency_conflict';
+  // The attempt claim of app_private.claim_write_attempt: another request or actor under this operation id.
+  if (/\battempt_changed\b/.test(message)) return 'time_correction_idempotency_conflict';
   return RPC_FAILURES.find((code) => message.includes(code)) ?? 'request_failed';
 }
 
@@ -199,7 +201,7 @@ type RequestRecord = {
 /** No proposal: a resend's record, which the database answers from the filed operation and never writes. */
 const RESEND_SNAPSHOT: TimeCorrectionSnapshot = { schemaVersion: 1, facts: [] };
 
-/** Calls the database function with the request's operation id and the hash of its content. */
+/** Calls the database function with the request's operation id and its submitted content. */
 async function createRequest(
   context: ActionContext,
   input: SubmitTimeCorrectionInput,
@@ -224,7 +226,7 @@ async function createRequest(
     p_proposed_snapshot: proposed,
     p_sources: sources,
     p_responsibility_snapshot: record.responsibilitySnapshot,
-    p_request_hash: requestHash(input),
+    p_request: submittedRequest(input),
   });
   if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
   return toCorrectionResult(data);
@@ -260,9 +262,8 @@ export async function fileTimeCorrectionRequest(
   if (input.kind === 'reassign' && (scope === 'own' || !context.isManagerOrAbove)) {
     return { success: false, error: 'not_authorized' };
   }
-  const identities = await loadEmployeeIdentities(context.orgId, [input.subjectEmployeeRecordId]);
-  const subject = identities?.get(input.subjectEmployeeRecordId);
-  if (!subject) return { success: false, error: 'subject_not_found' };
+  const subject = await loadSubjectIdentity(context.orgId, input.subjectEmployeeRecordId);
+  if (typeof subject === 'string') return { success: false, error: subject };
   if (scope === 'own' && subject.userId !== context.userId)
     return { success: false, error: 'not_authorized' };
 
