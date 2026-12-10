@@ -103,6 +103,8 @@ function useJobDetailRefreshGate() {
 
   useRealtimeRouterRefresh({
     tables: [
+      'billing_review_signals',
+      'work_artifacts',
       'jobs',
       'projects',
       'job_assignments',
