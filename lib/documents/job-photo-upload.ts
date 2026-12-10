@@ -28,6 +28,8 @@ import { discardStagedUpload } from './write-support';
 // key. The registration records its job and file name in the claim, again only
 // once, and marks the claim registered when the database confirmed it. The
 // claim outlives the document, so a resend after a deletion stays `replayed`.
+// The database refuses an id whose document was permanently deleted, under the
+// deletion's lock, so a resend racing the deletion never registers it again.
 
 /**
  * The file name inside every photo key. The web's key names come from its
@@ -91,31 +93,12 @@ async function claimPartOnce(
   return { text: await readClaimPart(caller, documentId, part), created: false };
 }
 
-/** A registration's content, without the file name in clear: the claim outlives the document. */
+/** The `request` part: a registration's content, without the file name in clear, as the claim outlives the document. */
 function registrationDigest(photo: { jobId: string; fileName: string }): string {
   return createHash('sha256')
     .update(JSON.stringify([photo.jobId, photo.fileName]))
     .digest('hex');
 }
-
-/**
- * The `request` part: the registration's digest and when it was first asked
- * for. No registration of the id, and so no deletion of it, is older.
- */
-type RegistrationRequest = { digest: string; requestedAt: string };
-
-function requestText(request: RegistrationRequest): string {
-  return `${request.digest}\n${request.requestedAt}`;
-}
-
-function parseRequest(text: string): RegistrationRequest | null {
-  const [digest, requestedAt, ...rest] = text.split('\n');
-  if (!digest || !requestedAt || rest.length > 0 || Number.isNaN(Date.parse(requestedAt))) return null;
-  return { digest, requestedAt };
-}
-
-/** The server and the database clocks may differ: the deletion read looks back this much further. */
-const CLOCK_MARGIN_MS = 60 * 60 * 1000;
 
 async function isRegistered(caller: ActionContext, documentId: string): Promise<boolean> {
   return (await readClaimPart(caller, documentId, 'registered')) !== null;
@@ -149,13 +132,13 @@ const permanentDeletionSchema = z.object({ storagePaths: z.array(z.string()) });
  * What the id holds in the caller's organization: this claim's photo, another
  * document, or nothing. Only this claim's registration writes a first version
  * into the caller's photo folder of the id. A permanently deleted document
- * still answers, from its deletion's audit event, so a late resend never
- * registers it again. Undefined when a read failed (logged).
+ * still answers, from its deletion's audit event. It only chooses the answer:
+ * the database refuses to register a used or deleted id in any case.
+ * Undefined when a read failed (logged).
  */
 async function readPhotoRegistration(
   caller: ActionContext,
   documentId: string,
-  requestedAt: string,
 ): Promise<'this_photo' | 'other' | 'none' | undefined> {
   const admin = createSupabaseAdminClient();
   const isThisPhoto = (path: string) => isThisPhotoCopy(caller, documentId, path);
@@ -189,16 +172,14 @@ async function readPhotoRegistration(
   }
   // The deletion removes the document and writes its event in one transaction, so a document read
   // that found nothing is followed by an event read that finds the deletion, if there was one.
-  // A document id is deleted at most once, since a registration of a used id is refused. The
-  // organization's events since the first request are few, and their index serves the read.
-  const since = new Date(Date.parse(requestedAt) - CLOCK_MARGIN_MS).toISOString();
+  // A document id is deleted at most once, since the database refuses to register a used id. The
+  // index of permanent deletions by organization and document id serves the read.
   const { data: deletion, error: deletionError } = await loggedRead(
     'jobPhotoUpload: deletion event read failed',
     admin
       .from('document_audit_events')
       .select('event_payload')
       .eq('organization_id', caller.orgId)
-      .gte('created_at', since)
       .eq('event_type', 'permanently_deleted')
       .eq('event_payload->>documentId', documentId)
       .limit(1)
@@ -221,10 +202,8 @@ async function readPhotoRegistration(
  */
 async function isClaimRegistered(caller: ActionContext, documentId: string): Promise<boolean | undefined> {
   if (await isRegistered(caller, documentId)) return true;
-  const requested = await readClaimPart(caller, documentId, 'request');
-  const request = requested === null ? null : parseRequest(requested);
-  if (!request) return false;
-  const registration = await readPhotoRegistration(caller, documentId, request.requestedAt);
+  if ((await readClaimPart(caller, documentId, 'request')) === null) return false;
+  const registration = await readPhotoRegistration(caller, documentId);
   return registration === undefined ? undefined : registration === 'this_photo';
 }
 
@@ -366,20 +345,13 @@ export async function registerJobPhoto(
   if (photo.uploaderId !== caller.userId) return { success: false, error: 'uploader_changed' };
   const { documentId } = photo;
   let resend: boolean;
-  let request: RegistrationRequest | null;
   try {
     const owner = await readClaimPart(caller, documentId, 'owner');
     if (owner === null) return { success: false, error: 'upload_missing' };
     if (owner !== caller.userId) return { success: false, error: 'not_authorized' };
     const digest = registrationDigest(photo);
-    const requested = await claimPartOnce(
-      caller,
-      documentId,
-      'request',
-      requestText({ digest, requestedAt: new Date().toISOString() }),
-    );
-    request = requested.text === null ? null : parseRequest(requested.text);
-    if (request?.digest !== digest) return { success: false, error: 'idempotency_conflict' };
+    const requested = await claimPartOnce(caller, documentId, 'request', digest);
+    if (requested.text !== digest) return { success: false, error: 'idempotency_conflict' };
     if (await isRegistered(caller, documentId)) return { success: true, replayed: true };
     resend = !requested.created;
   } catch (error) {
@@ -387,8 +359,9 @@ export async function registerJobPhoto(
     return { success: false, error: 'load_failed' };
   }
   // An earlier try may have committed without marking the claim, and its document may be gone since.
+  // Answering it here keeps a resend `replayed` after the assignment or the staged bytes went.
   if (resend) {
-    const earlier = await readPhotoRegistration(caller, documentId, request.requestedAt);
+    const earlier = await readPhotoRegistration(caller, documentId);
     if (earlier === undefined) return { success: false, error: 'load_failed' };
     if (earlier === 'this_photo') {
       await settleRegistration(caller, documentId);
@@ -412,9 +385,10 @@ export async function registerJobPhoto(
   }
   if (result.error !== 'already_finalized') return refuseRegistration(caller, documentId, result.error);
 
-  // The id is registered: by this claim's earlier try, or by another document, of this organization
-  // or another (document ids are unique across organizations), which takes the id for good.
-  const earlier = await readPhotoRegistration(caller, documentId, request.requestedAt);
+  // The id is registered, now or before a permanent deletion: by this claim's earlier try, or by
+  // another document, of this organization or another (document ids are unique across
+  // organizations), which takes the id for good.
+  const earlier = await readPhotoRegistration(caller, documentId);
   if (earlier === undefined) return { success: false, error: 'load_failed' };
   if (earlier !== 'this_photo') return refuseRegistration(caller, documentId, 'idempotency_conflict');
   await settleRegistration(caller, documentId);

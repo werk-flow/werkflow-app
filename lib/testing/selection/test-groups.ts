@@ -436,7 +436,12 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['manual-entry-job-assignment', ['manual_entry_job_assignment.sql'], ['time', 'work']],
   [
     'document-writes',
-    ['document_writes.sql', 'document_retention.sql', 'document_origin.sql'],
+    [
+      'document_writes.sql',
+      'document_retention.sql',
+      'document_origin.sql',
+      'document_registration_after_deletion.sql',
+    ],
     ['documents', 'work'],
   ],
   ['payroll-export-recovery', ['payroll_export_recovery.sql'], ['time']],
