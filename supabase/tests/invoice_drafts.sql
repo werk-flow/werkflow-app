@@ -435,7 +435,7 @@ begin
   select version into v_version from public.offers where organization_id = v_org and id = v_offer;
   perform public.accept_offer_with_skonto_choice(v_actor, v_org, v_offer, v_version, gen_random_uuid(),
     1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date, 'unterschrift', '', '{}',
-    '{"netCents":10001,"taxCents":1900,"grossCents":11901}', v_tier);
+    '{"netCents":10001,"taxCents":1900,"grossCents":11901}', jsonb_build_object('tier', v_tier));
   select version into v_version from public.offers where organization_id = v_org and id = v_offer;
   v_order := (public.convert_offer_to_work(v_actor, v_org, v_offer, v_version,
     gen_random_uuid(), 'offer_work', 'Heizung tauschen') ->> 'orderId')::uuid;
