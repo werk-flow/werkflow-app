@@ -102,7 +102,15 @@ export function SendInvoiceEmailDialog({
 }
 
 /** „Als manuell versendet markieren“: the office sent the invoice itself; WerkFlow sends nothing. */
-export function ManualDeliveryDialog({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
+export function ManualDeliveryDialog({
+  invoiceId,
+  onClose,
+  onEmail,
+}: {
+  invoiceId: string;
+  onClose: () => void;
+  onEmail: () => void;
+}) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(markInvoiceSentManually);
@@ -146,6 +154,9 @@ export function ManualDeliveryDialog({ invoiceId, onClose }: { invoiceId: string
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
               Abbrechen
+            </Button>
+            <Button type="button" variant="outline" disabled={isPending} onClick={onEmail}>
+              Per E-Mail senden
             </Button>
             <Button type="submit" pending={isPending} disabled={isPending}>
               Als versendet markieren

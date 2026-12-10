@@ -113,12 +113,15 @@ language plpgsql
 security invoker
 set search_path to ''
 as $$
+declare
+  v_status text;
 begin
-  if not exists (
-    select 1 from public.invoices invoice
-    where invoice.id = new.invoice_id and invoice.organization_id = new.organization_id
-      and invoice.status <> 'entwurf'
-  ) then
+  -- The invoice row under a share lock, so its status cannot change while this commit decides.
+  select invoice.status into v_status
+  from public.invoices invoice
+  where invoice.id = new.invoice_id and invoice.organization_id = new.organization_id
+  for share;
+  if v_status is null or v_status = 'entwurf' then
     raise exception 'invoice_skonto_moved';
   end if;
   return null;

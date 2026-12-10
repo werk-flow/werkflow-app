@@ -56,8 +56,8 @@ export async function openHydrationFixture(
   await page.addScriptTag({ path: bundle });
 }
 
-/** Waits until the surface has issued its write and the gate holds it open. */
-export async function expectHeldWrite(page: Page, kind: string): Promise<void> {
+/** Waits for the exact call history with its last call still held open. */
+export async function expectHeldWrite(page: Page, ...kinds: [string, ...string[]]): Promise<void> {
   await expect
     .poll(() =>
       page.evaluate(() => ({
@@ -65,7 +65,7 @@ export async function expectHeldWrite(page: Page, kind: string): Promise<void> {
         open: window.uiContractWrites.answer !== null,
       })),
     )
-    .toEqual({ kinds: [kind], open: true });
+    .toEqual({ kinds, open: true });
 }
 
 /** Answers the held write: `null` accepts it, a string refuses it with that error code. */

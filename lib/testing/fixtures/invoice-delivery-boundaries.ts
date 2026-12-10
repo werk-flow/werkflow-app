@@ -61,9 +61,8 @@ const world = installActionWorld({
   ],
 });
 const { memoryOutbox } = await import('@/lib/delivery/memory-outbox');
-const { markInvoiceSentManually, retryInvoiceDelivery, sendInvoiceEmail } = await import(
-  '@/lib/invoices/delivery-actions'
-);
+const { getInvoiceDeliveryDefaults, markInvoiceSentManually, retryInvoiceDelivery, sendInvoiceEmail } =
+  await import('@/lib/invoices/delivery-actions');
 
 const issued = {
   id: invoiceId,
@@ -244,6 +243,7 @@ signInAs(world, 'employee');
 await assertRefused(
   world,
   [
+    ['getInvoiceDeliveryDefaults', () => getInvoiceDeliveryDefaults(invoiceId)],
     ['sendInvoiceEmail', () => send(crypto.randomUUID())],
     [
       'retryInvoiceDelivery',
@@ -263,6 +263,7 @@ signInAs(world, 'buero');
 await assertRefused(
   world,
   [
+    ['getInvoiceDeliveryDefaults foreign', () => getInvoiceDeliveryDefaults(foreignInvoiceId)],
     ['sendInvoiceEmail foreign', () => send(crypto.randomUUID(), { invoiceId: foreignInvoiceId })],
     [
       'markInvoiceSentManually foreign',
@@ -559,3 +560,67 @@ for (const leak of [
 ]) {
   assert.ok(!text.includes(leak), `a log carried ${leak}`);
 }
+
+// Sending proposes the frozen recipient, not the current work customer.
+issued.client.id = '97200000-0000-4000-8000-000000000099';
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const clientId = issued.recipient.id;
+  world.tables.clients = [
+    {
+      id: clientId,
+      organization_id: ORGANIZATION_A,
+      email: 'general@lindenhof.example',
+      invoice_email: 'rechnung@lindenhof.example',
+      invoice_delivery: 'post',
+    },
+  ];
+  let result = await getInvoiceDeliveryDefaults(invoiceId);
+  assert.ok(result.success, JSON.stringify(result));
+  assert.equal(result.defaults.recipient, 'rechnung@lindenhof.example');
+  assert.equal(result.defaults.preferPost, true);
+  world.tables.clients = [
+    {
+      id: clientId,
+      organization_id: ORGANIZATION_A,
+      email: 'general@lindenhof.example',
+      invoice_email: null,
+      invoice_delivery: 'email',
+    },
+  ];
+  result = await getInvoiceDeliveryDefaults(invoiceId);
+  assert.ok(result.success);
+  assert.equal(result.defaults.recipient, 'general@lindenhof.example');
+  assert.equal(result.defaults.preferPost, false);
+  world.tables.clients = [
+    {
+      id: clientId,
+      organization_id: ORGANIZATION_A,
+      email: null,
+      invoice_email: null,
+      invoice_delivery: 'email',
+    },
+    {
+      id: issued.client.id,
+      organization_id: ORGANIZATION_A,
+      invoice_email: 'wrong-customer@lindenhof.example',
+    },
+    { id: clientId, organization_id: ORGANIZATION_B, invoice_email: 'foreign@lindenhof.example' },
+  ];
+  world.tables.client_contacts = [
+    {
+      id: crypto.randomUUID(),
+      organization_id: ORGANIZATION_A,
+      client_id: clientId,
+      email: 'main-contact@lindenhof.example',
+      is_primary: true,
+      is_active: true,
+      site_id: null,
+    },
+  ];
+  result = await getInvoiceDeliveryDefaults(invoiceId);
+  assert.ok(result.success);
+  assert.equal(result.defaults.recipient, 'main-contact@lindenhof.example');
+}
+world.failingTables.add('clients');
+assert.deepEqual(await getInvoiceDeliveryDefaults(invoiceId), { success: false, error: 'load_failed' });

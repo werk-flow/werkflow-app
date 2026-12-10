@@ -1,5 +1,7 @@
 'use client';
 
+import type { InvoiceDelivery } from '@/lib/clients/types';
+import { SectionTitle } from '@/components/shared/section-title';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -23,6 +25,8 @@ export interface ClientFormValues {
   phone: string;
   address: string;
   notes: string;
+  invoiceEmail: string;
+  invoiceDelivery: InvoiceDelivery;
 }
 
 interface ClientFormFieldsProps {
@@ -30,6 +34,7 @@ interface ClientFormFieldsProps {
   idPrefix: string;
   values: ClientFormValues;
   nameError: string | undefined;
+  invoiceEmailError: string | undefined;
   disabled: boolean;
   onNameChange: (name: string) => void;
   onClientTypeChange: (clientType: ClientType) => void;
@@ -37,6 +42,8 @@ interface ClientFormFieldsProps {
   onPhoneChange: (phone: string) => void;
   onAddressChange: (address: string) => void;
   onNotesChange: (notes: string) => void;
+  onInvoiceEmailChange: (email: string) => void;
+  onInvoiceDeliveryChange: (delivery: InvoiceDelivery) => void;
 }
 
 /** The master-data fields the create and edit customer dialogs share. */
@@ -44,6 +51,7 @@ export function ClientFormFields({
   idPrefix,
   values,
   nameError,
+  invoiceEmailError,
   disabled,
   onNameChange,
   onClientTypeChange,
@@ -51,6 +59,8 @@ export function ClientFormFields({
   onPhoneChange,
   onAddressChange,
   onNotesChange,
+  onInvoiceEmailChange,
+  onInvoiceDeliveryChange,
 }: ClientFormFieldsProps) {
   return (
     <>
@@ -82,6 +92,30 @@ export function ClientFormFields({
           </SelectContent>
         </Select>
       </Field>
+      <ClientContactFields
+        {...{ idPrefix, values, disabled, onEmailChange, onPhoneChange, onAddressChange, onNotesChange }}
+      />
+      <ClientInvoiceDeliveryFields
+        {...{ idPrefix, values, invoiceEmailError, disabled, onInvoiceEmailChange, onInvoiceDeliveryChange }}
+      />
+    </>
+  );
+}
+
+function ClientContactFields({
+  idPrefix,
+  values,
+  disabled,
+  onEmailChange,
+  onPhoneChange,
+  onAddressChange,
+  onNotesChange,
+}: Pick<
+  ClientFormFieldsProps,
+  'idPrefix' | 'values' | 'disabled' | 'onEmailChange' | 'onPhoneChange' | 'onAddressChange' | 'onNotesChange'
+>) {
+  return (
+    <>
       <Field label="E-Mail" htmlFor={`${idPrefix}-email`}>
         <Input
           type="text"
@@ -118,5 +152,55 @@ export function ClientFormFields({
         />
       </Field>
     </>
+  );
+}
+
+function ClientInvoiceDeliveryFields({
+  idPrefix,
+  values,
+  invoiceEmailError,
+  disabled,
+  onInvoiceEmailChange,
+  onInvoiceDeliveryChange,
+}: Pick<
+  ClientFormFieldsProps,
+  | 'idPrefix'
+  | 'values'
+  | 'invoiceEmailError'
+  | 'disabled'
+  | 'onInvoiceEmailChange'
+  | 'onInvoiceDeliveryChange'
+>) {
+  return (
+    <section className="space-y-4" aria-label="Rechnungsversand">
+      <SectionTitle as="h3">Rechnungsversand</SectionTitle>
+      <Field label="Rechnungs-E-Mail" htmlFor={`${idPrefix}-invoice-email`} error={invoiceEmailError}>
+        <Input
+          type="text"
+          inputMode="email"
+          maxLength={254}
+          value={values.invoiceEmail}
+          onChange={(event) => onInvoiceEmailChange(event.target.value)}
+          disabled={disabled}
+        />
+      </Field>
+      <Field label="Rechnungen" htmlFor={`${idPrefix}-invoice-delivery`}>
+        <Select
+          value={values.invoiceDelivery}
+          onValueChange={(value) => {
+            if (value === 'email' || value === 'post') onInvoiceDeliveryChange(value);
+          }}
+          disabled={disabled}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="email">Per E-Mail</SelectItem>
+            <SelectItem value="post">Per Post</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+    </section>
   );
 }
