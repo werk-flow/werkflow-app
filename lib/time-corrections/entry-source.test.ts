@@ -4,6 +4,7 @@ import {
   activityCorrectsTimeOnly,
   correctionSource,
   correctsTimeOnly,
+  entryCorrectionSource,
   entryCorrectionTarget,
 } from './entry-source';
 import { calendarCorrectionBoundaries } from './calendar-draft';
@@ -52,6 +53,38 @@ test('clock and legacy entries keep their correction sources', () => {
     kind: 'legacy_entry',
     id: 'legacy',
   });
+});
+
+test('an entry names its source with the version a correction request records and the database rechecks', () => {
+  // An applied correction's entry carries the application's fingerprint and the fact it changes.
+  expect(entryCorrectionSource(entry)).toEqual({
+    kind: 'correction_application',
+    id: 'application',
+    factId: 'fact',
+    version: 'fingerprint',
+  });
+  // A clock entry carries its segment's last change, the same for every entry of that segment.
+  const base: TimeEntry = {
+    ...entry,
+    correctionApplicationId: undefined,
+    correctionSourceFingerprint: undefined,
+  };
+  const segmentEntry = {
+    ...base,
+    sourceKind: 'canonical_segment' as const,
+    canonicalSegmentId: 'segment',
+    sourceVersion: '2026-09-08T07:00:00+00:00',
+  };
+  expect(entryCorrectionSource({ ...segmentEntry, id: 'segment:0:start' })).toEqual({
+    kind: 'canonical_segment',
+    id: 'segment',
+    version: '2026-09-08T07:00:00+00:00',
+  });
+  expect(entryCorrectionSource({ ...segmentEntry, id: 'segment:0:end' })).toEqual(
+    entryCorrectionSource({ ...segmentEntry, id: 'segment:0:start' }),
+  );
+  // An entry without a version names no source the server could compare.
+  expect(entryCorrectionSource({ ...base, sourceKind: 'legacy_entry', sourceVersion: undefined })).toBeNull();
 });
 
 // werk-flow/werkflow-planning#629: a break end of an approved correction also starts the activity

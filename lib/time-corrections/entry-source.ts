@@ -27,6 +27,28 @@ export function entryCorrectionTarget(
 }
 
 /**
+ * The version a correction records for an entry's source: an applied
+ * correction's fingerprint, else the entry's or segment's last change.
+ * The database compares it under the source's lock when it files a request.
+ */
+export function entrySourceVersion(entry: TimeEntry): string | undefined {
+  return entry.correctionSourceFingerprint ?? entry.sourceVersion;
+}
+
+/**
+ * The source a correction of one entry names, as a correction request's
+ * `source` takes it, with the version it rests on. Null when the entry names
+ * no source or no version.
+ */
+export function entryCorrectionSource(
+  entry: TimeEntry,
+): (EntrySource & { factId?: string; version: string }) | null {
+  const target = entryCorrectionTarget(entry);
+  const version = entrySourceVersion(entry);
+  return target && version ? { ...target, version } : null;
+}
+
+/**
  * Whether the entry list corrects only the entry's time, with no choice of
  * kind: a break start or end of an approved correction. Its break end also
  * starts the activity after the break, which any other kind would change
