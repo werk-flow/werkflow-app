@@ -548,7 +548,7 @@ for (const terms of [
   { orders: [{ tiers }], chargingBasis: null },
   { orders: [], chargingBasis: { tiers } },
 ]) {
-  answerWaiting(['final']);
+  answerWaiting(['final', 'ready']);
   const answer = world.rpc;
   world.rpc = (call) => {
     if (call.name === 'get_work_skonto_terms' && call.args.p_organization_id === ORGANIZATION_A) {
@@ -560,15 +560,10 @@ for (const terms of [
     return answer(call);
   };
   const draft = pressed('final', 3, [depositId]);
-  for (const confirmation of [draft, { ...draft, expectedSkontoBasisPoints: 100 }]) {
-    world.rpcCalls.length = 0;
-    assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [confirmation] }), {
-      success: true,
-      released: [],
-      failed: [{ invoiceId: ids.final, error: 'invoice_skonto_moved', findings: [] }],
-    });
-    assert.ok(!world.rpcCalls.some(({ name }) => name.startsWith('issue_')));
-  }
+  await assertChanged('a batch with a changed Skonto and the same instalments', {
+    invoices: [{ ...draft, expectedSkontoBasisPoints: 100 }, pressed('ready')],
+  });
+  await assertChanged('a batch with an unconfirmed Skonto', { invoices: [draft, pressed('ready')] });
 
   const confirmed = { invoices: [{ ...draft, expectedSkontoBasisPoints: 200 }] };
   for (const role of ['buero', 'employee'] as const) {
@@ -605,4 +600,22 @@ for (const terms of [
   ]);
   assert.deepEqual(calls[0]?.args.p_skonto_tiers, tiers);
   assert.deepEqual(calls[0]?.args.p_totals, { lineNetCents: 60560, taxCents: 11506, grossCents: 72066 });
+
+  const answerWithSkonto = world.rpc;
+  let skontoReads = 0;
+  world.rpc = (call) =>
+    call.name === 'get_work_skonto_terms' && ++skontoReads === 3
+      ? { data: { orders: [], chargingBasis: null }, error: null }
+      : answerWithSkonto(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(
+    await releaseUnremarkableInvoices({ invoices: [...confirmed.invoices, pressed('ready')] }),
+    {
+      success: true,
+      released: [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+      failed: [{ invoiceId: ids.final, error: 'invoice_skonto_moved', findings: [] }],
+    },
+    'the single issue still refuses a Skonto that changes after batch preflight',
+  );
+  assert.ok(!world.rpcCalls.some(({ name }) => name === 'issue_final_invoice_with_work_skonto'));
 }
