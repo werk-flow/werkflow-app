@@ -30,7 +30,8 @@ begin
       ('decide_order_extra', 'agree_order_extra_time_and_material'))
       or (namespace.nspname = 'app_private' and routine.proname = 'record_order_change')
   loop
-    v_body := lower(pg_get_functiondef(v_function.oid));
+    -- Positions of executable statements only: a comment naming a statement must not satisfy the order.
+    v_body := regexp_replace(lower(pg_get_functiondef(v_function.oid)), '--[^\n]*', '', 'g');
     v_artifact := position('update public.work_artifacts' in v_body);
     v_signal := position('perform app_private.signal_order_change' in v_body);
     v_lock := position('perform app_private.touch_order_change_work' in v_body);
@@ -235,9 +236,10 @@ begin
   if v_before is null or v_after is distinct from v_before then
     raise exception 'a Nachtrag decision leaves the % row and handover age unchanged', p_kind;
   end if;
-  if (select updated_at from public.billing_review_signals
-      where organization_id = '39500000-0000-4000-8000-000000000010') is distinct from now() then
-    raise exception 'a Nachtrag decision touches the billing review signal';
+  select updated_at into v_signal from public.billing_review_signals
+  where organization_id = '39500000-0000-4000-8000-000000000010';
+  if v_signal is distinct from now() then
+    raise exception 'a Nachtrag decision refreshes the billing review signal: got %, expected %', v_signal, now();
   end if;
 end;
 $$;
