@@ -125,6 +125,7 @@ const { POST } = await import('@/app/api/field-sync/v1/operations/route');
 const { GET: readTime } = await import('@/app/api/field-sync/v1/time/route');
 const { submitTimeCorrection } = await import('@/lib/time-corrections/actions');
 const { submitTimeCorrectionSchema } = await import('@/lib/time-corrections/validation');
+const { TIME_CORRECTION_FAILURE_MESSAGES } = await import('@/lib/time-corrections/messages');
 
 const capturedAt = '2026-10-21T07:00:00.000Z';
 const sentAt = '2026-10-21T08:00:00.000Z';
@@ -524,6 +525,8 @@ assert.equal(world.rpcCalls.length, 0);
 for (const [message, expected] of [
   ['period_closed', { outcome: 'rejected', code: 'closed_period' }],
   ['time_correction_source_stale_or_wrong_subject', { outcome: 'conflict', code: 'version_conflict' }],
+  // A source an approved correction already applied, refused at filing.
+  ['time_correction_source_already_applied', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_timeline_changed', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_idempotency_conflict', { outcome: 'rejected', code: 'idempotency_conflict' }],
   ['attempt_changed', { outcome: 'rejected', code: 'idempotency_conflict' }],
@@ -549,6 +552,18 @@ for (const [message, expected] of [
   const refused = operation();
   assert.deepEqual(await refusedBoth(refused), { operationId: refused.operationId, ...expected }, message);
 }
+// The web files the same refusal as the stale source its dialogs explain.
+rpcFailure = 'time_correction_source_already_applied';
+assert.deepEqual(
+  await submitTimeCorrection(
+    submitTimeCorrectionSchema.parse({ ...missedDay(), organizationId: ORGANIZATION_A, operationId: id() }),
+  ),
+  { success: false, error: 'time_correction_stale_source' },
+);
+assert.equal(
+  TIME_CORRECTION_FAILURE_MESSAGES.time_correction_stale_source,
+  'Der ursprüngliche Eintrag hat sich geändert. Bitte lade neu.',
+);
 rpcFailure = null;
 
 // The phone files an edit with the version its own time read gave the entry.
@@ -557,7 +572,9 @@ rpcFailure = null;
 // nothing, through either authentication. A resend of the request filed before
 // the change still answers replayed, and a payload without a version files as
 // before. A change between this check and the database function's lock is the
-// function's `time_correction_source_stale_or_wrong_subject`, mapped above.
+// function's `time_correction_source_stale_or_wrong_subject`, and a source an
+// approved correction applied meanwhile its `time_correction_source_already_applied`,
+// both mapped above.
 signInAs(world, 'employee');
 world.rpcCalls.length = 0;
 const sourceSchema = z.object({ kind: z.string(), id: z.string(), version: z.string().optional() });
