@@ -26,29 +26,38 @@ import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
-const MESSAGES = {
-  order_not_found: 'Diese Bestellung gibt es nicht mehr.',
-  order_not_receivable:
-    'Diese Bestellung nimmt keinen Wareneingang mehr an: Sie ist storniert oder schon ganz geliefert. Lade die Seite neu.',
-  order_line_not_found: 'Eine Position gibt es in dieser Bestellung nicht mehr. Lade die Seite neu.',
-  order_line_unmapped: 'Eine Position hat noch keinen Artikel. Sie lässt sich nicht buchen.',
-  receipt_unit_mismatch:
-    'Die Einheit einer Position passt nicht mehr zum Artikel. Lade die Seite neu und versuche es noch einmal.',
-  receipt_exceeds_order:
-    'Inzwischen ist schon Ware eingegangen: Eine Menge ist jetzt größer als offen. Lade die Seite neu und prüfe die Mengen.',
-  location_not_found: 'Dieses Lager ist nicht mehr aktiv. Wähle ein anderes.',
-  item_archived:
-    'Ein Artikel ist archiviert. Buche ihn direkt auf den Auftrag oder hole ihn im Inventar zurück.',
-  item_not_tracked:
-    'Für einen Artikel wird kein Bestand geführt. Buche ihn direkt auf den Auftrag oder lass die Position weg.',
-  work_changed: 'Der Auftrag wurde inzwischen in ein anderes Projekt verschoben. Versuche es noch einmal.',
-  work_cancelled: 'Diese Arbeit ist abgebrochen. Buche die Ware in ein Lager.',
-  material_line_not_found:
-    'Eine Position ist auf dem Auftrag nicht mehr geplant. Buche die Ware in ein Lager.',
-  material_line_cancelled: 'Eine Position wurde auf dem Auftrag entfernt. Buche die Ware in ein Lager.',
-  goods_receipt_idempotency_conflict:
-    'Dieser Wareneingang wurde schon mit anderen Angaben gebucht. Schließe das Formular und prüfe die Wareneingänge.',
-};
+/** The named refusals; an article that cannot go into a Lager is offered the work, where the order has one. */
+function receiptMessages(target: PurchaseOrderDetail['target']['kind']) {
+  const ontoWork =
+    target === 'job'
+      ? ' Du kannst ihn direkt auf den Auftrag buchen. Ins Lager zurückbuchen lässt er sich von dort aber nicht.'
+      : target === 'project'
+        ? ' Du kannst ihn direkt auf das Projekt buchen. Ins Lager zurückbuchen lässt er sich von dort aber nicht.'
+        : ' Lass die Position weg.';
+  return {
+    order_not_found: 'Diese Bestellung gibt es nicht mehr.',
+    order_not_receivable:
+      'Diese Bestellung nimmt keinen Wareneingang mehr an: Sie ist storniert oder schon ganz geliefert. Lade die Seite neu.',
+    order_line_not_found: 'Eine Position gibt es in dieser Bestellung nicht mehr. Lade die Seite neu.',
+    order_line_unmapped: 'Eine Position hat noch keinen Artikel. Sie lässt sich nicht buchen.',
+    receipt_unit_mismatch:
+      'Die Einheit einer Position passt nicht mehr zum Artikel. Lade die Seite neu und versuche es noch einmal.',
+    receipt_unit_changed:
+      'Die Einheit eines Artikels wurde nach der Bestellung geändert. Stell im Inventar wieder die Einheit der Bestellung ein und buche dann.',
+    receipt_exceeds_order:
+      'Inzwischen ist schon Ware eingegangen: Eine Menge ist jetzt größer als offen. Lade die Seite neu und prüfe die Mengen.',
+    location_not_found: 'Dieses Lager ist nicht mehr aktiv. Wähle ein anderes.',
+    item_archived: `Ein Artikel ist archiviert und lässt sich nicht ins Lager buchen.${ontoWork}`,
+    item_not_tracked: `Für einen Artikel wird kein Bestand geführt, er lässt sich nicht ins Lager buchen.${ontoWork}`,
+    work_changed: 'Der Auftrag wurde inzwischen in ein anderes Projekt verschoben. Versuche es noch einmal.',
+    work_cancelled: 'Diese Arbeit ist abgebrochen. Buche die Ware in ein Lager.',
+    material_line_not_found:
+      'Eine Position ist auf dem Auftrag nicht mehr geplant. Buche die Ware in ein Lager.',
+    material_line_cancelled: 'Eine Position wurde auf dem Auftrag entfernt. Buche die Ware in ein Lager.',
+    goods_receipt_idempotency_conflict:
+      'Dieser Wareneingang wurde schon mit anderen Angaben gebucht. Schließe das Formular und prüfe die Wareneingänge.',
+  };
+}
 const FAILED = 'Der Wareneingang konnte nicht gebucht werden. Versuche es mit denselben Angaben erneut.';
 /** The place value for straight onto the order's job or project. */
 const ONTO_WORK = 'work';
@@ -172,7 +181,7 @@ function useReceiptForm(
         })),
       }).catch(() => null);
       if (!result?.success) {
-        setError(result ? describeFailure(result, MESSAGES, FAILED) : FAILED);
+        setError(result ? describeFailure(result, receiptMessages(order.target.kind), FAILED) : FAILED);
         return;
       }
       showBanner({ variant: 'success', message: 'Der Wareneingang ist gebucht.' });

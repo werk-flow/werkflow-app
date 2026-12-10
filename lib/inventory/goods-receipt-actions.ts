@@ -21,6 +21,7 @@ const receiptRefusal = writeRefusalFor(
     'order_line_not_found',
     'order_line_unmapped',
     'receipt_unit_mismatch',
+    'receipt_unit_changed',
     'receipt_exceeds_order',
     'location_not_found',
     'item_archived',

@@ -30,7 +30,9 @@ insert into public.inventory_items (id, organization_id, name, item_type, unit)
 values ('c19b0000-0000-4000-8000-000000000020', 'c19b0000-0000-4000-8000-000000000010',
   'Pressfitting 15 mm', 'material', 'piece'),
   ('c19b0000-0000-4000-8000-000000000021', 'c19b0000-0000-4000-8000-000000000010',
-  'Kupferrohr 15 mm', 'material', 'meter');
+  'Kupferrohr 15 mm', 'material', 'meter'),
+  ('c19b0000-0000-4000-8000-000000000022', 'c19b0000-0000-4000-8000-000000000010',
+  'Isolierschlauch 15 mm', 'material', 'meter');
 -- Nordrohr sells the pipe as rings: 1 Ring = 50 m.
 insert into public.inventory_item_suppliers (organization_id, item_id, supplier_id, supplier_article_number,
   purchase_unit, pack_quantity, base_quantity, is_preferred)
@@ -177,6 +179,29 @@ begin
       where order_id = f.job_order and received_quantity_in_base_unit <> 0)
     or (pg_temp.material(f.fitting_line)).taken_quantity is distinct from 0 then
     raise exception 'a refused receipt must book none of its lines';
+  end if;
+end $$;
+
+-- A Lager order keeps the unit its article had: after the office changed the unused article's unit, it books nothing.
+do $$
+declare
+  org constant uuid := 'c19b0000-0000-4000-8000-000000000010';
+  admin constant uuid := 'c19b0000-0000-4000-8000-000000000001';
+  hose constant uuid := 'c19b0000-0000-4000-8000-000000000022';
+  ordered uuid;
+  outcome text;
+begin
+  ordered := public.create_purchase_order(org, admin, gen_random_uuid(), 'c19b0000-0000-4000-8000-000000000060',
+    null, null, 'c19b0000-0000-4000-8000-000000000030', 'bestellt', null, null, jsonb_build_array(
+      jsonb_build_object('itemId', hose, 'quantity', 10, 'unitText', 'm', 'unit', 'meter')));
+  update public.inventory_items set unit = 'piece' where id = hose;
+  outcome := pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L)',
+    org, admin, ordered, jsonb_build_array(jsonb_build_object('orderLineId',
+      (select id from public.inventory_purchase_order_lines where order_id = ordered), 'quantity', 10,
+      'unit', 'meter'))));
+  if outcome is distinct from 'receipt_unit_changed' or pg_temp.stock(hose) is distinct from 0
+    or (select state from public.inventory_purchase_orders where id = ordered) is distinct from 'bestellt' then
+    raise exception '10 m ordered must not arrive as 10 Stück after the article''s unit changed: %', outcome;
   end if;
 end $$;
 

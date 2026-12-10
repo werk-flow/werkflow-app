@@ -165,7 +165,7 @@ for each row execute function app_private.guard_inventory_ledger_append_only();
 -- match the order's. Refusals: not_authorized, invalid_input, order_not_found,
 -- order_not_receivable, receipt_kommission_mismatch, order_line_not_found and
 -- order_line_ambiguous (detail: the position), order_line_unmapped,
--- receipt_unit_unknown and receipt_unit_mismatch (detail: the position),
+-- receipt_unit_unknown, receipt_unit_mismatch and receipt_unit_changed (detail: the position),
 -- receipt_exceeds_order (detail: the order line and what is still open),
 -- location_not_found, item_archived, item_not_tracked, work_changed,
 -- work_cancelled, material_line_not_found, material_line_cancelled,
@@ -378,15 +378,31 @@ begin
       where location.id = v_entry."locationId" and location.organization_id = p_organization_id
         and location.is_active;
       if not found then raise exception 'location_not_found'; end if;
+      -- Shared, so a unit change waits and then finds the movement (guard_inventory_item_unit).
+      -- An order for a Lager plans no job line, so the article's unit may have changed since
+      -- the order; the line's base quantity would then count in another unit.
       select * into v_item from public.inventory_items item
-      where item.id = v_entry."itemId" and item.organization_id = p_organization_id;
+      where item.id = v_entry."itemId" and item.organization_id = p_organization_id
+      for share;
       if not v_item.is_active then raise exception 'item_archived'; end if;
       if not v_item.track_quantity then raise exception 'item_not_tracked'; end if;
+      if v_item.unit is distinct from v_order_line.base_unit then
+        raise exception 'receipt_unit_changed' using detail = v_entry."position"::text;
+      end if;
       -- Changes no reservation: more stock only widens what is free.
       select booked.movement_id into v_movement_id
       from public.record_inventory_movement(p_organization_id, p_actor_id, v_entry."itemId",
         v_entry."locationId", 'stock_in', v_entry.base, null, null, null, null, 'Wareneingang', null) booked;
     else
+      -- Every line of this article the receipt books onto the work, in one order, before the
+      -- article's reservation lock: a reservation holds its line and then waits for that lock.
+      perform 1 from public.job_material_lines material
+      where material.organization_id = p_organization_id and material.source_kind = 'purchase_order_line'
+        and material.source_id in (
+          select (entry ->> 'orderLineId')::uuid from jsonb_array_elements(v_resolved) entry
+          where (entry ->> 'itemId')::uuid = v_entry."itemId" and entry ->> 'locationId' is null)
+      order by material.id
+      for no key update;
       select * into v_material from public.job_material_lines material
       where material.organization_id = p_organization_id and material.source_kind = 'purchase_order_line'
         and material.source_id = v_entry."orderLineId"
