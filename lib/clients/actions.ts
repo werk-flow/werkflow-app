@@ -5,6 +5,8 @@ import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
+import { invoiceEmailSchema } from './invoice-delivery';
+import { INVOICE_DELIVERY_OPTIONS, type InvoiceDelivery } from './types';
 import { contactEmailSchema } from '@/lib/clients/contact-email';
 import { requireManagerAndClient } from '@/lib/clients/manager-access';
 import { siteContactRoleSchema, type SiteContactRole } from '@/lib/clients/site-roles';
@@ -46,6 +48,8 @@ export type CreateClientInput = {
   phone?: string;
   address?: string;
   notes?: string;
+  invoiceEmail?: string;
+  invoiceDelivery?: InvoiceDelivery;
 };
 
 export type UpdateClientInput = Partial<CreateClientInput>;
@@ -60,6 +64,8 @@ const clientFieldsSchema = z.object({
   customerNumber: nullableClientText(100),
   sourceNumber: nullableClientText(100),
   email: nullableClientText(320),
+  invoiceEmail: invoiceEmailSchema,
+  invoiceDelivery: z.enum(INVOICE_DELIVERY_OPTIONS).optional(),
   phone: nullableClientText(100),
   address: nullableClientText(1000),
   notes: nullableClientText(10000),
@@ -242,6 +248,8 @@ export async function createClient(
         customer_number: input.customerNumber?.trim() || null,
         source_number: input.sourceNumber?.trim() || null,
         email: input.email?.trim() || null,
+        invoice_email: input.invoiceEmail ?? null,
+        invoice_delivery: input.invoiceDelivery ?? 'email',
         phone: input.phone?.trim() || null,
         address: input.address?.trim() || null,
         notes: input.notes?.trim() || null,
@@ -283,6 +291,8 @@ export async function updateClient(
     if (input.customerNumber !== undefined) changes.customer_number = input.customerNumber?.trim() || null;
     if (input.sourceNumber !== undefined) changes.source_number = input.sourceNumber?.trim() || null;
     if (input.email !== undefined) changes.email = input.email?.trim() || null;
+    if (input.invoiceEmail !== undefined) changes.invoice_email = input.invoiceEmail || null;
+    if (input.invoiceDelivery !== undefined) changes.invoice_delivery = input.invoiceDelivery;
     if (input.phone !== undefined) changes.phone = input.phone?.trim() || null;
     if (input.address !== undefined) changes.address = input.address?.trim() || null;
     if (input.notes !== undefined) changes.notes = input.notes?.trim() || null;

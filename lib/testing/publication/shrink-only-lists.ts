@@ -79,6 +79,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: ['missing'] },
   },
   {
+    id: 'unlocked SQL state reads',
+    file: 'lib/conventions/unlocked-state-reads.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'unclaimed retry keys',
     file: 'lib/conventions/unclaimed-retry-keys.json',
     extract: { kind: 'json', path: [] },

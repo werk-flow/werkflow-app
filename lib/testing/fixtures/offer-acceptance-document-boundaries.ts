@@ -90,13 +90,21 @@ const link = (target: Record<string, string>) => ({
 
 const world = installActionWorld({
   offer_revisions: [
-    { id: crypto.randomUUID(), organization_id: ORGANIZATION_A, offer_id: offerId, revision: 1, content },
+    {
+      id: crypto.randomUUID(),
+      organization_id: ORGANIZATION_A,
+      offer_id: offerId,
+      revision: 1,
+      content,
+      skonto_tiers: [],
+    },
     {
       id: crypto.randomUUID(),
       organization_id: ORGANIZATION_B,
       offer_id: foreignOfferId,
       revision: 1,
       content,
+      skonto_tiers: [],
     },
   ],
   // An earlier Annahme's document, linked to its offer and its customer only.
@@ -160,6 +168,7 @@ const accept = (documentId: string, offer = offerId, attemptKey = crypto.randomU
     channel: 'unterschrift',
     note: '',
     chosenOptions: [],
+    skontoTier: null,
     document: { documentId, fileName: 'Annahme Lindenhof.pdf' },
   });
 let answer: () => { data: unknown; error: { code?: string; message: string } | null } = () => ({
@@ -213,7 +222,7 @@ assert.deepEqual(await accept('92200000-0000-4000-8000-000000000011'), {
   updatedAt: now,
 });
 const [call] = world.rpcCalls;
-assert.equal(call?.name, 'accept_offer_with_document');
+assert.equal(call?.name, 'accept_offer_with_document_and_skonto_choice');
 const document = call?.args.p_document;
 assert.ok(typeof document === 'object' && document !== null && 'storagePath' in document);
 assert.deepEqual(

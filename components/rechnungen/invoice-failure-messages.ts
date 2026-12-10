@@ -1,7 +1,8 @@
 import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 
 // The German sentence of each refusal the invoice actions answer
-// (lib/invoices/actions.ts, issue-actions.ts, cancel-actions.ts, release-actions.ts). Shared codes take their sentence from
+// (lib/invoices/actions.ts, issue-actions.ts, cancel-actions.ts, release-actions.ts,
+// batch-release-actions.ts). Shared codes take their sentence from
 // lib/action-messages.ts.
 export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   client_not_found: 'Den Kunden gibt es nicht mehr. Wähle einen anderen.',
@@ -43,5 +44,12 @@ export const INVOICE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
     'Rechnungen brauchen keine Freigabe mehr. Lade die Seite neu und stelle die Rechnung selbst aus.',
   submit_failed: 'Die Rechnung konnte nicht vorgelegt werden. Bitte versuche es erneut.',
   return_failed: 'Die Rechnung konnte nicht zurückgegeben werden. Bitte versuche es erneut.',
+  release_set_changed:
+    'Inzwischen wurde eine dieser Rechnungen freigegeben, zurückgegeben oder geändert. Schließe den Dialog, prüfe die Liste und gib erneut frei.',
+  invoice_unusual: 'Die Rechnung fällt inzwischen auf. Öffne sie und gib sie einzeln frei oder zurück.',
+  issue_unconfirmed: 'Ob die Rechnung ausgestellt wurde, ist unklar. Öffne sie und prüfe ihren Status.',
+  batch_release_failed: 'Die Rechnungen konnten nicht freigegeben werden. Bitte versuche es erneut.',
+  batch_release_lost:
+    'Die Antwort ist nicht angekommen. Drücke noch einmal „Freigeben“: Schon ausgestellte Rechnungen werden nicht doppelt ausgestellt.',
   original_failed: 'Der Beleg konnte nicht erstellt werden. Bitte versuche es in einem Moment erneut.',
 };

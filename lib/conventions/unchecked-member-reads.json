@@ -10,6 +10,7 @@
   "app_private.is_p1_23_time_holder(uuid, uuid)",
   "app_private.is_time_approval_holder(uuid, uuid, uuid)",
   "app_private.lock_ai_approval(uuid, uuid, uuid, text, jsonb)",
+  "app_private.lock_person_memory(uuid, uuid)",
   "app_private.lock_time_entry_batch(uuid, uuid, uuid[])",
   "app_private.p1_22_create_time_correction_request_impl(uuid, uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb)",
   "app_private.p1_23_time_approval_source(uuid, uuid)",

@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+test('an unrelated edit preserves a delivery change made elsewhere after opening', async ({ page }) => {
+  await openContractFixture(page, 'customer-create');
+  await page.getByRole('button', { name: 'Kundenbearbeitung öffnen' }).click();
+  await page.evaluate(() => window.uiContractClientDeliveryChangedElsewhere?.());
+  await page.getByLabel('Telefon').fill('030 5550123');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'updateClient');
+  const call = await page.evaluate(() => window.uiContractWrites.calls.at(-1));
+  expect(call?.input).toEqual({
+    clientId: '10000000-0000-4000-8000-000000000003',
+    input: {
+      name: 'Erika Musterfrau',
+      clientType: 'privat',
+      phone: '030 5550123',
+    },
+  });
+  await answerHeldWrite(page, 'update_failed');
+});
+
+test('an intentional invoice mailbox clear and delivery change are submitted', async ({ page }) => {
+  await openContractFixture(page, 'customer-create');
+  await page.getByRole('button', { name: 'Kundenbearbeitung öffnen' }).click();
+  await page.getByLabel('Rechnungs-E-Mail').fill('');
+  await page.getByRole('combobox', { name: 'Rechnungen', exact: true }).click();
+  await page.getByRole('option', { name: 'Per E-Mail', exact: true }).click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'updateClient');
+  const call = await page.evaluate(() => window.uiContractWrites.calls.at(-1));
+  expect(call?.input).toEqual({
+    clientId: '10000000-0000-4000-8000-000000000003',
+    input: {
+      name: 'Erika Musterfrau',
+      clientType: 'privat',
+      invoiceEmail: '',
+      invoiceDelivery: 'email',
+    },
+  });
+  await answerHeldWrite(page, 'update_failed');
+});
