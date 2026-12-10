@@ -5,7 +5,7 @@ import 'server-only';
 // job dispatches. An internal server reader: its caller in ./actions
 // authorizes first.
 
-import { formatBerlinLocalDateTime } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
 import { isCommitmentMismatch, type CustomerCommitment } from '@/lib/commitments/types';

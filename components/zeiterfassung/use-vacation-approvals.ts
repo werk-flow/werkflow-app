@@ -7,7 +7,7 @@ import {
   type ApproverVacationRequest,
 } from '@/lib/vacation/actions';
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 
 // The area's own sentences; describeFailure adds the shared ones

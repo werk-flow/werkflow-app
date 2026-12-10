@@ -92,6 +92,28 @@ export type InvoiceDeduction = {
   amounts: InvoiceTaxSubtotal[];
 };
 
+/**
+ * A percentage off the whole of the invoice's own lines, as document-level
+ * allowances (BG-20): one per VAT row of those lines whose net is not zero,
+ * on that row's net, each rounded once like a line. A final invoice takes it
+ * before its deductions, so the VAT of each row follows from the reduced net.
+ */
+export type InvoiceAllowance = {
+  /** BT-94, in basis points: 200 is 2 %. */
+  percentBasisPoints: number;
+  /** BT-98, an UNTDID 5189 code, for example `95` (discount). */
+  reasonCode: string;
+  /** BT-97, for example „Skonto für Anzahlung“. */
+  reason: string;
+};
+
+/** One document-level allowance as calculated: its VAT row, base (BT-93) and amount (BT-92). */
+export type InvoiceAllowanceRow = InvoiceAllowance & {
+  tax: InvoiceTax;
+  basisCents: number;
+  amountCents: number;
+};
+
 /** Leistungsdatum or Leistungszeitraum. */
 type InvoiceDelivery = { kind: 'date'; date: IsoDate } | { kind: 'period'; start: IsoDate; end: IsoDate };
 
@@ -151,6 +173,8 @@ export type InvoiceDraft = InvoiceDraftPayment & {
    * any other invoice.
    */
   deductions?: InvoiceDeduction[];
+  /** A percentage off the own lines (BG-20); none for most invoices. */
+  allowance?: InvoiceAllowance | null;
   paymentTerms: InvoicePaymentTerms;
   /** The amount already paid (BT-113), for example a settled card charge; none when absent. */
   paidCents?: number;
@@ -163,25 +187,34 @@ export type InvoiceDraft = InvoiceDraftPayment & {
  * A draft with every amount computed by `calculateInvoice`; the payee is its
  * credit-transfer payment. A final invoice's lines end with one deduction
  * line per deducted invoice and VAT row, and its VAT breakdown (BG-23) is the
- * whole work's less the deducted VAT.
+ * whole work's, after any allowance, less the deducted VAT.
  */
 export type CalculatedInvoice = Omit<
   InvoiceDraft,
-  'lines' | 'payee' | 'payment' | 'paidCents' | 'deductions'
+  'lines' | 'payee' | 'payment' | 'paidCents' | 'deductions' | 'allowance'
 > & {
   payment: InvoicePayment | null;
   lines: Array<InvoiceLine & { netCents: number }>;
   dueDate: IsoDate;
   deductions: InvoiceDeduction[];
-  /** The draft's own lines before any deduction: the whole work. */
-  undeducted: Pick<CalculatedInvoice['totals'], 'lineNetCents' | 'taxCents' | 'grossCents'> & {
+  /** The document-level allowances (BG-20), one per VAT row of the own lines; none without an allowance. */
+  allowances: InvoiceAllowanceRow[];
+  /** The draft's own lines less the allowances, before any deduction: the whole work. */
+  undeducted: Pick<
+    CalculatedInvoice['totals'],
+    'lineNetCents' | 'allowanceCents' | 'taxBasisCents' | 'taxCents' | 'grossCents'
+  > & {
     taxSubtotals: InvoiceTaxSubtotal[];
   };
   /** One row per category and rate (BG-23). */
   taxSubtotals: InvoiceTaxSubtotal[];
   totals: {
-    /** BT-106, BT-109: no document allowances or charges, so both are the line sum. */
+    /** BT-106: the sum of the line amounts, deduction lines included. */
     lineNetCents: number;
+    /** BT-107: the sum of the document-level allowances. */
+    allowanceCents: number;
+    /** BT-109 = BT-106 − BT-107 (BR-CO-13): the net the VAT is computed on. */
+    taxBasisCents: number;
     taxCents: number;
     /** BT-112. */
     grossCents: number;

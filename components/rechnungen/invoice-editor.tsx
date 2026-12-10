@@ -9,7 +9,7 @@ import { useBanner } from '@/components/ui/banner';
 import { ErrorText } from '@/components/ui/error-text';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { saveInvoiceDraft } from '@/lib/invoices/actions';
 import { draftAmounts, type DraftAmounts } from '@/lib/invoices/amounts';
 import {
@@ -263,7 +263,7 @@ function DraftActions({
   onFindings,
   action,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions'>;
+  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
   unsaved: boolean;
   error: string | null;
   saving: boolean;

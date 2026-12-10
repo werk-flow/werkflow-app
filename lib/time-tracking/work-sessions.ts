@@ -1,5 +1,5 @@
 import type { BreakSession, TimeEntry, WorkSession } from './types';
-import { formatBerlinLocalDate, isSameLocalDay } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, isSameLocalDay } from '@werkflow/domain/berlin';
 import { entryBusinessDate } from './closed-period-dates';
 import { getEffectiveTimeEntries } from './effective-entries';
 import { isBreakEndFollowedByClockIn } from './transition-pairs';

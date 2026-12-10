@@ -14,7 +14,7 @@ import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { SavePackageInput } from '@/lib/price-catalog/action-schemas';
 import {

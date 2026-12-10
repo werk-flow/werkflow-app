@@ -15,7 +15,7 @@ import { SubpageHeader } from '@/components/shared/subpage-header';
 import { getTimeAccountAccess } from '@/lib/time-accounts/actions';
 import { TIME_ACCOUNT_SETTINGS_LIVE_TABLES } from '@/lib/time-accounts/live-tables';
 import { getTimeAccountSettings, type TimeAccountSettingsData } from '@/lib/time-accounts/queries';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 /** Proposals and the open requests: the proposer withdraws, another person in scope decides. */
 function TimeAccountAdjustmentCard({

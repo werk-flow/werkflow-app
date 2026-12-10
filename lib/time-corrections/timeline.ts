@@ -3,7 +3,7 @@ import {
   formatBerlinLocalDate,
   formatBerlinLocalDateTime,
   parseBerlinDateTimeInput,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import type {

@@ -20,7 +20,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { closeOffer, withdrawOfferAcceptance } from '@/lib/offers/decision-actions';
 import type { OfferDetail } from '@/lib/offers/types';
 import { ownWrites } from '@/lib/realtime/own-writes';

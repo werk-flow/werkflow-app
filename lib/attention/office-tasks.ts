@@ -6,7 +6,7 @@ import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { ActionContext } from '@/lib/org/action-context';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { getPendingChangeRequests, getPendingSessions } from '@/lib/time-tracking/review-actions';
 import { getTimeCorrectionRequests } from '@/lib/time-corrections/read-actions';

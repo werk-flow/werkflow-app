@@ -61,5 +61,8 @@ export function issuedDeliveryInvoice(): InvoiceDetail & Record<string, unknown>
     nonDeductibleCount: 0,
     deductibleCount: 0,
     deductible: [],
+    prepaymentSkontoRemoved: false,
+    prepaymentSkonto: null,
+    allowances: [],
   };
 }

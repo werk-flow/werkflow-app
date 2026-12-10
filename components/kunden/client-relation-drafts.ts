@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { SaveClientContactInput, SaveClientSiteInput } from '@/lib/clients/actions';
 
 const ERROR_MESSAGES: Record<string, string> = {

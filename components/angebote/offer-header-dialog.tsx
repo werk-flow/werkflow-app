@@ -25,7 +25,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ManagerAssigneeOption } from '@/lib/members/profile-name';
 import { updateOffer } from '@/lib/offers/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';

@@ -3,7 +3,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { PersonnelQualificationSummary, QualificationWorkspace } from './types';
 import {
   loadQualificationWorkspace,

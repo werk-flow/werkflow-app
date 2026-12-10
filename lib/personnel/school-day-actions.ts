@@ -2,7 +2,7 @@
 
 import type { ActionFailure } from '@/lib/action-result';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
-import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { isManagerRole } from '@/lib/roles';

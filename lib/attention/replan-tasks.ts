@@ -8,7 +8,7 @@ import 'server-only';
 // stored.
 
 import { loadAbsencesAffectedVisits, type AbsenceVisitWindow } from '@/lib/calendar/absence-visits';
-import { getBusinessTodayIso, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { logError } from '@/lib/logging';

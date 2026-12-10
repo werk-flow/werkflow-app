@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { addLocalDays } from '../date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { readWorkflow } from './ci-workflow';
 import { agentHosts, askedDay, failedLookaheadDates, lookaheadDays, lookaheadLegs } from './date-lookahead';
 

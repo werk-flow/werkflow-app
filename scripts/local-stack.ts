@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { gitEnvironment } from '../lib/testing/boat/git-environment';
-import { readMigrationDrift } from '../lib/testing/local-stack/migration-drift';
+import { readMigrationDrift, readStackDdl } from '../lib/testing/local-stack/migration-drift';
 import {
   GUARD_QUERY,
   GUARD_SQL,
@@ -26,8 +26,9 @@ import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock
 // origin/main's migrations, exported from git, never this checkout's, so any worktree on any
 // branch brings the stack to the same state.
 //
-//   sync [--no-wait]   installs the ledger trigger, applies main's pending migrations under the
-//                      exclusive stack lock, and exits 1 when the stack holds anything main lacks.
+//   sync [--no-wait]   installs the ledger and DDL record triggers, applies main's pending migrations
+//                      under the exclusive stack lock, and exits 1 when the stack holds anything main
+//                      lacks, a schema change committed outside the sync included.
 //                      `check:changed` and the worktree setup run it with --no-wait, which leaves
 //                      pending migrations for the next sync while a run holds the stack.
 //   reset --destroy-test-data
@@ -121,17 +122,21 @@ async function withMain<T>(work: (folder: string, commit: string) => Promise<T>)
   }
 }
 
-/** Installs the ledger trigger unless it is in place; false when the stack refused it. */
-/** Whether the ledger trigger is in place, read without a write. */
+/** Whether the ledger and DDL record triggers are in place, read without a write. */
 function guarded(): boolean {
   return sql(GUARD_QUERY, '-c default_transaction_read_only=on') === 't';
 }
 
-/** Installs the ledger trigger unless it is in place; false when the stack refused it. Only under the exclusive hold. */
+/**
+ * Installs the triggers unless they are in place; false when the stack refused them. Only under the
+ * exclusive hold, in the sync's session, so the installation records no schema change.
+ */
 function guard(): boolean {
   if (guarded()) return true;
-  if (sql(GUARD_SQL) === undefined) return false;
-  say('Installed the ledger trigger: only this sync writes the migration ledger now.');
+  if (sql(GUARD_SQL, SYNC_OPTIONS) === undefined) return false;
+  say(
+    'Installed the guard triggers: only this sync writes the migration ledger, and any other schema change is recorded.',
+  );
   return true;
 }
 
@@ -150,7 +155,7 @@ async function sync(wait: boolean): Promise<number> {
   }
   return withMain(async (folder, commit) => {
     // The stack answered the probe, so a ledger it cannot read is a failure, never a pass.
-    const decision = syncDecision(readMigrationDrift(folder));
+    const decision = syncDecision(readMigrationDrift(folder), readStackDdl());
     if (refused(decision)) return 1;
     // Read-only: a stack at main with its trigger needs no lock and no write.
     if (decision.kind === 'current' && guarded()) {
@@ -165,7 +170,7 @@ async function sync(wait: boolean): Promise<number> {
       { mode: 'exclusive', operation: 'stack sync', repositoryRoot, wait },
       async () => {
         // Another worktree's sync may have applied them while this one waited.
-        const now = syncDecision(readMigrationDrift(folder));
+        const now = syncDecision(readMigrationDrift(folder), readStackDdl());
         if (refused(now) || !guard()) return 1;
         if (now.kind === 'behind') {
           say(`Applying main's ${now.pending.length} pending migrations (${commit}).`);
@@ -183,7 +188,7 @@ async function sync(wait: boolean): Promise<number> {
       say(
         decision.kind === 'behind'
           ? `Main has ${decision.pending.length} migrations the shared stack lacks. ${error.message} The next sync applies them.`
-          : `The shared stack is at main, without its ledger trigger. ${error.message} The next sync installs it.`,
+          : `The shared stack is at main, without its guard triggers. ${error.message} The next sync installs them.`,
       );
       return 0;
     });
@@ -202,13 +207,13 @@ async function reset(confirmed: boolean): Promise<number> {
         if (!supabase(folder, ['db', 'reset'])) return 1;
         // A reset leaves the edge runtime stopped on some machines; the test server starts it too.
         spawnSync('docker', ['start', EDGE_RUNTIME], { stdio: 'ignore' });
-        if (syncDecision(readMigrationDrift(folder)).kind !== 'current' || !guard()) {
+        if (syncDecision(readMigrationDrift(folder), readStackDdl()).kind !== 'current' || !guard()) {
           console.error(
             '[stack] The reset ran, but the stack does not read as main; run bun run stack:sync.',
           );
           return 1;
         }
-        say(`The shared stack is at main (${commit}), with the ledger trigger installed.`);
+        say(`The shared stack is at main (${commit}), with the guard triggers installed.`);
         return 0;
       }),
     ),

@@ -1,4 +1,4 @@
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { distributeCreditedMinutes } from './export';
 import { PAYROLL_ACCOUNT_EVENT_KINDS, type PayrollExportSources } from './payroll-export-sources';

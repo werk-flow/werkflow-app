@@ -1,3 +1,4 @@
+// check:changed scans lib/invoicing/**/*.ts
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';

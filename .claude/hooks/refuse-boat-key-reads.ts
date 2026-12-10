@@ -15,7 +15,23 @@ import { shellCommand } from '../../lib/testing/runner/edit-guard';
  * exits 2 with the reason when the call would read a workstation secret file
  * that lib/security/boat-key-access.ts guards. It looks on the disk only for a
  * checkout's `.env.live-backup` and where a link points. A call it cannot read is refused.
+ *
+ * With `--json` it refuses with Claude Code's deny answer on stdout and exit 0 instead: a Windows
+ * session runs it through wsl.exe from Git Bash or PowerShell (lib/security/user-guard-install.ts),
+ * and PowerShell may not pass exit 2 on. Any other failure still exits non-zero, which the Windows
+ * runner (refuse-boat-key-reads-from-windows.sh) answers with a deny decision too.
  */
+
+/** Refuses the call with the reason and ends the hook. */
+function refuse(reason: string): never {
+  if (process.argv.includes('--json')) {
+    const deny = { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason };
+    console.log(JSON.stringify({ hookSpecificOutput: deny }));
+    process.exit(0);
+  }
+  console.error(reason);
+  process.exit(2);
+}
 
 /** The path with every link resolved, for the hook; undefined for a path that does not exist. */
 function realPathOnDisk(path: string): string | undefined {
@@ -31,13 +47,10 @@ let call: unknown;
 try {
   call = JSON.parse(await Bun.stdin.text());
 } catch {
-  console.error('Refused: the Boat key guard could not read the call, so it cannot rule out a read of the key.');
-  process.exit(2);
+  refuse('Refused: the Boat key guard could not read the call, so it cannot rule out a read of the key.');
 }
-if (!call || typeof call !== 'object') {
-  console.error('Refused: the Boat key guard could not read the call, so it cannot rule out a read of the key.');
-  process.exit(2);
-}
+if (!call || typeof call !== 'object')
+  refuse('Refused: the Boat key guard could not read the call, so it cannot rule out a read of the key.');
 const toolName: unknown = Reflect.get(call, 'tool_name');
 const toolInput: unknown = Reflect.get(call, 'tool_input');
 const toolCall = { tool_name: toolName, tool_input: toolInput };
@@ -52,13 +65,14 @@ let reason: string | undefined;
 try {
   const command = shellCommand(toolCall);
   reason = command
-    ? boatKeyCommandRefusal(command, { ...context, cwd: shellFolder(toolInput, context) })
+    ? boatKeyCommandRefusal(
+        command,
+        { ...context, cwd: shellFolder(toolInput, context) },
+        toolName === 'PowerShell' ? 'powershell' : 'bash',
+      )
     : boatKeyToolRefusal(toolCall, context);
 } catch {
   reason = 'Refused: the Boat key guard failed while it read the call, so it cannot rule out a read of the key.';
 }
-if (reason) {
-  console.error(reason);
-  process.exit(2);
-}
+if (reason) refuse(reason);
 process.exit(0);

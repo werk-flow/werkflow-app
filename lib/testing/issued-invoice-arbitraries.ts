@@ -77,5 +77,6 @@ export const issuedInvoiceArbitrary: fc.Arbitrary<IssuedFacts> = fc
       cancels: null,
       cancellationReason: null,
       deductions,
+      allowances: [],
     };
   });

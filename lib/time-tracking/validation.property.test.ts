@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinOffsetMinutes } from '@/lib/testing/berlin-arbitraries';
+import { berlinOffsetMinutes } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import type { TimeEntry, TimeEntryType } from './types';
 import type { TimeValidationCode } from './validation-messages';

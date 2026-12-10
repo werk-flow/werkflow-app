@@ -1,4 +1,5 @@
 // Rule test: every authenticated page is in the mobile route inventory.
+// check:changed scans app/(app)/**/page.tsx
 import { readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { expect, test } from 'bun:test';

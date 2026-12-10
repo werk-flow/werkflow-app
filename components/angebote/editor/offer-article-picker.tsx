@@ -8,7 +8,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { readOfferArticleLine, readOfferLeistungLine } from '@/lib/invoices/line-source-actions';
 import type { InvoiceLineSourceKind, OfferCatalogLine } from '@/lib/invoices/line-sources';
 

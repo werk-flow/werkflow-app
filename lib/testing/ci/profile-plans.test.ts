@@ -3,6 +3,7 @@
 // lands it and a full run of main are computed dry, by the planner and the DAG with fixture groups,
 // once for both profiles: a profile only places them. Across those runs and a week of schedules,
 // each profile places every inventory item, and every plan is well formed.
+// check:changed scans tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import {
@@ -10,7 +11,7 @@ import {
   formatBerlinLocalDateTime,
   getLocalWeekday,
   resolveBerlinWallTime,
-} from '../../date-time/berlin';
+} from '@werkflow/domain/berlin';
 import { ciBrowserHoldUntil } from '../runner/group-schedule';
 import {
   type CiGroup,

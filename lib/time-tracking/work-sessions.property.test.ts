@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
-import { addLocalDays } from '@/lib/date-time/berlin';
-import { berlinDateArbitrary, berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { addLocalDays } from '@werkflow/domain/berlin';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import type { TimeEntry } from './types';
 import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';

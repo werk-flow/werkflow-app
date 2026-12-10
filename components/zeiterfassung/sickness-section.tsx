@@ -23,7 +23,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { formatSicknessRange, SICKNESS_ERROR_MESSAGES, type SicknessReport } from '@/lib/sickness/types';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { OwnSicknessEndDialog } from './sickness-section-end-dialog';
 import { OwnSicknessReportDialog } from './sickness-section-report-dialog';

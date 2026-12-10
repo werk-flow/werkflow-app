@@ -57,7 +57,12 @@ const nextConfig = (phase: string): NextConfig => ({
     ],
   },
   // The workspace packages ship TypeScript source, never a build (docs/technical/code-quality.md, "Packages").
-  transpilePackages: ['@werkflow/contracts', '@werkflow/database-types'],
+  transpilePackages: [
+    '@werkflow/contracts',
+    '@werkflow/database-types',
+    '@werkflow/domain',
+    '@werkflow/copy',
+  ],
   cacheComponents: true,
   // The React Compiler memoizes the WerkFlow KI chat's components, which declare 'use memo'.
   reactCompiler: REACT_COMPILER_OPTIONS,

@@ -1,4 +1,5 @@
-// Rule test: convention scans declare inputs when the selector cannot infer them.
+// Rule test: a unit test that scans repository files declares its inputs, as the selector cannot infer them.
+// check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} packages/contracts/**
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,13 +39,13 @@ test('formats and lints changed sources and runs the unit tests beside changed m
 test('a file outside lib/ runs the unit tests that name it or its folder by path', () => {
   const sources = new Map([
     ['lib/conventions/scripts.test.ts', "readRepositoryFile('package.json')"],
-    ['lib/testing/specs.test.ts', "readdirSync(join(root, 'tests/audit'))"],
+    ['lib/testing/specs.test.ts', "readFileSync(join(root, 'tests/audit', name))"],
     ['lib/testing/unrelated.test.ts', "const name = 'tests';"],
   ]);
   const plan = (changed: string[]): string[] => changedCheckPlan(changed, () => false, sources).unitTests;
   // #386: a preload in a package script broke a convention test that check:changed never ran.
   expect(plan(['package.json'])).toEqual(['./lib/conventions/scripts.test.ts']);
-  // #366: a new audit spec broke a convention test that scans tests/audit.
+  // #366: a new audit spec broke a convention test that reads tests/audit.
   expect(plan(['tests/audit/visual/acceptance-pages.spec.ts'])).toEqual(['./lib/testing/specs.test.ts']);
   expect(plan(['tests/golden/p1-01.spec.ts', 'docs/README.md'])).toEqual([]);
 });
@@ -73,7 +74,7 @@ test('a directory replacing a tracked test is omitted from source reads and comm
     readFileSync(join(root, file), 'utf8'),
   );
   expect([...sources.keys()]).toEqual([kept]);
-  expect(changedCheckPlan([removed, kept], isFile, sources, root)).toEqual({
+  expect(changedCheckPlan([removed, kept], isFile, sources)).toEqual({
     formatted: [kept],
     linted: [kept],
     unitTests: [`./${kept}`],
@@ -103,18 +104,6 @@ test('a changed offer component selects the EmptyState copy test that scans its 
     sources,
   );
   expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${cacheTest}`, `./${copyTest}`] });
-});
-
-test('a glob selects files relative to its literal cwd, and an unknown cwd selects none', () => {
-  const sources = new Map([
-    ['lib/scoped.test.ts', "new Bun.Glob('**/*.tsx').scanSync({cwd: 'components/angebote'})"],
-    ['lib/default.test.ts', "new Bun.Glob('app/**/*.tsx').scanSync()"],
-    ['lib/dynamic.test.ts', "new Bun.Glob('**/*.tsx').scanSync({cwd: fixturesDir()})"],
-  ]);
-  const selected = (path: string): string[] => changedCheckPlan([path], () => true, sources).unitTests;
-  expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual(['./lib/scoped.test.ts']);
-  expect(selected('app/(app)/angebote/page.tsx')).toEqual(['./lib/default.test.ts']);
-  expect(selected('components/anfragen/request-customer-card.tsx')).toEqual([]);
 });
 
 test('a change without sources runs no unit test', () => {
@@ -163,55 +152,70 @@ test('a convention test inherits the inputs of its scanner helper', () => {
   expect(plan.unitTests).toContain('./lib/conventions/server-action-first-frame.test.ts');
 });
 
-test.each([
-  "readdirSync('supabase/tests')",
-  "const files = new Bun.Glob('*.sql'); for await (const file of files.scan('supabase/tests')) {}",
-])('a directory walker needs an input glob and runs only on matching inputs (%s)', (source) => {
+test('a declared scan runs only on the inputs its globs match', () => {
   const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const sources = new Map<string, string>([[scanner, source]]);
+  const sources = new Map([
+    [scanner, "// check:changed scans supabase/tests/*.sql\nreaddirSync('supabase/tests');"],
+  ]);
   const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
-  expect(() => select('supabase/tests/orders.sql')).toThrow('Declare its inputs');
-  sources.set(
-    scanner,
-    `// check:changed scans supabase/tests/*.sql
-${source}`,
-  );
   expect(select('supabase/tests/orders.sql')).toEqual([`./${scanner}`]);
   expect(select('app/page.tsx')).toEqual([]);
 });
 
-test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
-  const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const helper = 'lib/conventions/order-files.ts';
-  const constructor = "import { Glob as FileGlob } from 'bun'; export const files = new FileGlob('*.ts');";
-  const sources = new Map<string, string>([
-    [scanner, "import { files } from './order-files'; for await (const file of files.scan('lib/orders')) {}"],
-    [helper, constructor],
+test('a unit test outside lib/conventions runs for the inputs it declares', () => {
+  // #912: a Server Action without a boundary fixture passed check:changed, as nothing selected the
+  // boundary coverage test that walks the product folders.
+  const walker = 'lib/security/boundary-coverage.test.ts';
+  const sources = new Map([
+    [walker, "// check:changed scans lib/**/*.ts\nreaddirSync(resolve(root, 'lib'));"],
   ]);
-  const select = (): string[] => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests;
-  expect(select).toThrow('Declare its inputs');
-  sources.set(helper, `// check:changed scans lib/orders/*.ts\n${constructor}`);
-  expect(select()).toEqual([`./${scanner}`]);
+  const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(select('lib/inventory/actions.ts')).toEqual([`./${walker}`]);
+  expect(select('docs/README.md')).toEqual([]);
 });
 
 test.each([
-  "import * as bun from 'bun'; export const files = new bun.Glob('*.ts');",
-  "import bun from 'bun'; export const files = new bun.Glob('*.ts');",
-])('a glob built through a namespace or default import of bun needs an input glob (%s)', (source) => {
-  const scanner = 'lib/conventions/custom-scanner.test.ts';
-  const sources = new Map([[scanner, source]]);
-  expect(() => changedCheckPlan(['lib/orders/reads.ts'], () => false, sources)).toThrow('Declare its inputs');
-});
-
-test('the scanner guard allows a lexical scan and a glob used for a single match', () => {
-  const scanner = 'lib/conventions/lexer.test.ts';
+  ['an import', "import { routes } from './middle'; routes();"],
+  ['a dynamic import', "const { routes } = await import('./middle'); routes();"],
+  ['a require', "const { routes } = require('./middle'); routes();"],
+])('a test inherits the declaration of a helper it reaches through %s and other modules', (_, test) => {
   const sources = new Map([
     [
-      scanner,
-      "// Unlike Bun.Glob, this only reads text.\nconst scanner = ts.createScanner(version); scanner.scan();\nnew Bun.Glob('*.sql').match(file);",
+      'lib/orders/helper.tsx',
+      "// check:changed scans app/**\nexport function routes() { return readdirSync('app'); }",
+    ],
+    ['lib/orders/middle.ts', "export { routes } from './helper';"],
+    ['lib/orders/routes.test.ts', test],
+  ]);
+  const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
+  expect(select('app/x/page.tsx')).toEqual(['./lib/orders/routes.test.ts']);
+  expect(select('components/x.tsx')).toEqual([]);
+});
+
+test('a test inherits the declaration of a helper outside lib and through an import cycle', () => {
+  const sources = new Map([
+    [
+      'tests/audit/support/sets.ts',
+      "// check:changed scans tests/audit/support/sets/*.ts\nimport { named } from './names'; export const sets = () => readdirSync(join(__dirname, 'sets'));",
+    ],
+    ['tests/audit/support/names.ts', "import { sets } from './sets'; export const named = () => sets();"],
+    ['lib/testing/sets.test.ts', "import { named } from '../../tests/audit/support/names'; named();"],
+  ]);
+  expect(changedCheckPlan(['tests/audit/support/sets/new.ts'], () => false, sources).unitTests).toEqual([
+    './lib/testing/sets.test.ts',
+  ]);
+});
+
+test('a glob created in a scanner helper declares the inputs its importing test inherits', () => {
+  const scanner = 'lib/conventions/custom-scanner.test.ts';
+  const sources = new Map<string, string>([
+    [scanner, "import { files } from './order-files'; for await (const file of files.scan('lib/orders')) {}"],
+    [
+      'lib/conventions/order-files.ts',
+      "// check:changed scans lib/orders/*.ts\nimport { Glob } from 'bun'; export const files = new Glob('*.ts');",
     ],
   ]);
-  expect(changedCheckPlan(['supabase/tests/orders.sql'], () => false, sources).unitTests).toEqual([]);
+  expect(changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests).toEqual([`./${scanner}`]);
 });
 
 test('a change to the assertion ratchet selects the test of its recorded counts', () => {
@@ -252,7 +256,7 @@ test('a change in a workspace package runs the unit tests that reach it, through
     .filter(Boolean);
   const graph = unitTestImportGraph(root, listed, sources);
   const plan = (changed: string[]): string[] =>
-    changedCheckPlan(changed, () => false, sources, root, graph).unitTests;
+    changedCheckPlan(changed, () => false, sources, graph).unitTests;
   expect(plan(['packages/contracts/src/operations.ts'])).toEqual([
     './lib/field-sync/operations-http.test.ts',
     './lib/field-sync/work-artifact-draft-http.test.ts',
@@ -285,7 +289,13 @@ test('a test that reaches a package through an export the graph cannot follow ru
     ['lib/c/other.test.ts', ['<unknown-import-dependency>']],
   ]);
   const sources = new Map([...graph.keys()].map((test) => [test, '']));
-  expect(
-    changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, '.', graph).unitTests,
-  ).toEqual(['./lib/a/conditional.test.ts']);
+  expect(changedCheckPlan(['packages/contracts/src/zod.ts'], () => false, sources, graph).unitTests).toEqual([
+    './lib/a/conditional.test.ts',
+  ]);
+});
+
+test('a changed package module selects its adjacent package test', () => {
+  const testFile = 'packages/domain/src/berlin.test.ts';
+  const plan = changedCheckPlan(['packages/domain/src/berlin.ts'], (file) => file === testFile);
+  expect(plan.unitTests).toContain(`./${testFile}`);
 });

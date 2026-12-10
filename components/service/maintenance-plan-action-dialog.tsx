@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useRef, useState, type ReactElement } from 'react';
 
 import { Button } from '@/components/ui/button';

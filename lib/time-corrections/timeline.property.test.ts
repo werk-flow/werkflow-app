@@ -5,7 +5,7 @@ import {
   berlinDayLengthHours,
   berlinMidnightMs,
   daysInMonth,
-} from '@/lib/testing/berlin-arbitraries';
+} from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
   DAY_MINUTES,
   MINUTE_MS,

@@ -1,7 +1,7 @@
 // The server process runs in the business zone wherever it is hosted: Vercel and CI start Node in UTC.
 import { afterAll, expect, test } from 'bun:test';
 import { register } from '../../instrumentation';
-import { BERLIN_TIME_ZONE } from './berlin';
+import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 
 const original = { tz: process.env.TZ, runtime: process.env.NEXT_RUNTIME };
 afterAll(() => {

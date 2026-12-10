@@ -6,6 +6,7 @@ import {
   DIRECT_DEBIT_INVOICE,
   EXEMPT_INVOICE,
   FINAL_INVOICE,
+  FINAL_INVOICE_WITH_SKONTO,
   MIXED_RATE_INVOICE,
   PARTIAL_INVOICE,
   PREPAYMENT_INVOICE,
@@ -42,6 +43,19 @@ describe('toEn16931', () => {
       /<ram:CalculatedAmount>5416\.82<\/ram:CalculatedAmount>[\s\S]*?<ram:BasisAmount>28509\.57</,
     );
     expect(xml).toContain('<ram:DuePayableAmount>33926.39</ram:DuePayableAmount>');
+  });
+
+  test('a Skonto für Anzahlung is a document allowance per rate (BG-20) and lowers the tax basis (BT-107, BT-109)', () => {
+    const xml = toEn16931(calculateInvoice(FINAL_INVOICE_WITH_SKONTO));
+    expect(xml).toMatch(
+      /<ram:SpecifiedTradeAllowanceCharge>\s*<ram:ChargeIndicator>\s*<udt:Indicator>false<\/udt:Indicator>\s*<\/ram:ChargeIndicator>\s*<ram:CalculationPercent>2\.00<\/ram:CalculationPercent>\s*<ram:BasisAmount>53399\.57<\/ram:BasisAmount>\s*<ram:ActualAmount>1067\.99<\/ram:ActualAmount>\s*<ram:ReasonCode>95<\/ram:ReasonCode>\s*<ram:Reason>Skonto für Anzahlung<\/ram:Reason>\s*<ram:CategoryTradeTax>\s*<ram:TypeCode>VAT<\/ram:TypeCode>\s*<ram:CategoryCode>S<\/ram:CategoryCode>\s*<ram:RateApplicablePercent>19\.00</,
+    );
+    expect(xml).toContain('<ram:ActualAmount>0.80</ram:ActualAmount>');
+    expect(xml).toMatch(
+      /<ram:LineTotalAmount>28509\.57<\/ram:LineTotalAmount>\s*<ram:AllowanceTotalAmount>1068\.79<\/ram:AllowanceTotalAmount>\s*<ram:TaxBasisTotalAmount>27440\.78</,
+    );
+    // Without an allowance no BG-20 is written.
+    expect(toEn16931(calculateInvoice(FINAL_INVOICE))).not.toContain('AllowanceCharge');
   });
 
   test('each document type is written as its UNTDID 1001 code (BT-3)', () => {

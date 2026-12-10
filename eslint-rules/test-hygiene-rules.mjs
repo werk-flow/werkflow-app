@@ -428,7 +428,7 @@ function importedClockName(node, sourceCode) {
   if (source === 'bun:test' && name === 'setSystemTime') return name;
   if (
     typeof source === 'string' &&
-    /(?:^|\/)date-time\/berlin$/.test(source) &&
+    /(?:^|\/)date-time\/berlin$|^@werkflow\/domain\/berlin$/.test(source) &&
     name === 'getBusinessTodayIso'
   )
     return name;

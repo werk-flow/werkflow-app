@@ -245,7 +245,7 @@ begin
   end if;
   if exists (select 1 from public.invoices where organization_id = '38060000-0000-4000-8000-000000000010'
       and status is distinct from 'entwurf')
-    or (select (next_number, first_issued_at is null) from public.invoice_settings
+    or (select (next_number, first_issued_at is null) from public.invoice_number_series
       where organization_id = '38060000-0000-4000-8000-000000000010') is distinct from (10234, true) then
     raise exception 'a refused issue used a number or issued a draft';
   end if;
@@ -431,9 +431,9 @@ from (values
     quantity, unit, unit_price_cents, tax_category, tax_rate_basis_points, net_cents)
     values (%L, %L, 9, 'Nachtrag', 1, 'piece', 100, 'S', 1900, 100)$line$,
     '38060000-0000-4000-8000-000000000010', pg_temp.id('first')), 'invoice_issued'),
-  ('move the series', 'update public.invoice_settings set next_number = 1
+  ('move the series', 'update public.invoice_number_series set next_number = 1
     where organization_id = ''38060000-0000-4000-8000-000000000010''', 'invoice_numbers_fixed'),
-  ('change the prefix', 'update public.invoice_settings set number_prefix = ''X''
+  ('change the prefix', 'update public.invoice_number_series set number_prefix = ''X''
     where organization_id = ''38060000-0000-4000-8000-000000000010''', 'invoice_numbers_fixed'),
   -- A reference clears only when its target is gone: the foreign key's set null.
   ('clear a live work', format('update public.invoices set job_id = null where id = %L', pg_temp.id('first')),
@@ -494,14 +494,14 @@ $$;
 select pg_temp.expect_refusal(label, statement, refusal)
 from (values
   ('step the series under its former flag', $sql$with flag as (select set_config('app.invoice_number_write', 'on', true))
-    update public.invoice_settings set next_number = next_number + 1
+    update public.invoice_number_series set next_number = next_number + 1
     where organization_id = '38060000-0000-4000-8000-000000000010' and exists (select 1 from flag)$sql$,
     'invoice_numbers_fixed'),
   ('start a new year under its former flag', $sql$with flag as (select set_config('app.invoice_number_write', 'on', true))
-    update public.invoice_settings set number_year = number_year + 1, next_number = 2
+    update public.invoice_number_series set number_year = number_year + 1, next_number = 2
     where organization_id = '38060000-0000-4000-8000-000000000010' and exists (select 1 from flag)$sql$,
     'invoice_numbers_fixed'),
-  ('move the series to another organization', $sql$update public.invoice_settings
+  ('move the series to another organization', $sql$update public.invoice_number_series
     set organization_id = '38060000-0000-4000-8000-000000000011'
     where organization_id = '38060000-0000-4000-8000-000000000010'$sql$, 'invoice_numbers_fixed'),
   ('issue a draft directly under the series'' next number', pg_temp.issue_directly('RG10236'), 'invoice_issued'),
@@ -530,7 +530,7 @@ set constraints invoice_history_kept deferred;
 -- first key answers the first issue even with the empty number the server sends for a used-up series.
 do $$
 begin
-  if (select (next_number, number_year) from public.invoice_settings
+  if (select (next_number, number_year) from public.invoice_number_series
       where organization_id = '38060000-0000-4000-8000-000000000010')
       is distinct from (10236, extract(year from now() at time zone 'Europe/Berlin')::integer)
     or (select status from public.invoices where id = pg_temp.id('direct')) is distinct from 'entwurf'
@@ -570,8 +570,10 @@ select public.save_invoice_settings('38060000-0000-4000-8000-000000000001', '380
     "discountDays":null,"discountBasisPoints":null}');
 do $$
 begin
-  if (select (number_prefix, number_with_year, next_number, payment_due_days)
-      from public.invoice_settings where organization_id = '38060000-0000-4000-8000-000000000010')
+  if (select (series.number_prefix, series.number_with_year, series.next_number, settings.payment_due_days)
+      from public.invoice_number_series series
+      join public.invoice_settings settings on settings.organization_id = series.organization_id
+      where series.organization_id = '38060000-0000-4000-8000-000000000010')
       is distinct from ('RG'::text, false, 10236, 10) then
     raise exception 'a save after the first issue moved the series';
   end if;
@@ -751,10 +753,9 @@ end;
 $$;
 
 -- With the year in the number, a new year starts at 1; the same year continues.
-insert into public.invoice_settings (organization_id, number_prefix, number_with_year, number_min_digits, next_number,
-  number_year)
-values ('38060000-0000-4000-8000-000000000011', 'RE-', true, 3, 57,
-  extract(year from now() at time zone 'Europe/Berlin')::integer - 1);
+update public.invoice_number_series set number_prefix = 'RE-', number_with_year = true, number_min_digits = 3,
+  next_number = 57, number_year = extract(year from now() at time zone 'Europe/Berlin')::integer - 1
+where organization_id = '38060000-0000-4000-8000-000000000011';
 do $$
 declare
   v_year text := to_char(now() at time zone 'Europe/Berlin', 'YYYY');
@@ -763,14 +764,14 @@ begin
       is distinct from 'RE-' || v_year || '-001' then
     raise exception 'a new year continued last year''s numbers';
   end if;
-  update public.invoice_settings set number_year = v_year::integer
+  update public.invoice_number_series set number_year = v_year::integer
   where organization_id = '38060000-0000-4000-8000-000000000011';
   if public.get_invoice_settings('38060000-0000-4000-8000-000000000011') ->> 'nextInvoiceNumber'
       is distinct from 'RE-' || v_year || '-057' then
     raise exception 'the same year did not continue its numbers';
   end if;
   -- A used-up series advertises no number: issue_invoice refuses its next sequence.
-  update public.invoice_settings set next_number = 999999999
+  update public.invoice_number_series set next_number = 999999999
   where organization_id = '38060000-0000-4000-8000-000000000011';
   if public.get_invoice_settings('38060000-0000-4000-8000-000000000011') -> 'nextInvoiceNumber'
       is distinct from 'null'::jsonb then
@@ -789,6 +790,7 @@ do $$
 begin
   if exists (select 1 from public.invoices where organization_id = '38060000-0000-4000-8000-000000000010')
     or exists (select 1 from public.invoice_settings where organization_id = '38060000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.invoice_number_series where organization_id = '38060000-0000-4000-8000-000000000010')
     -- The filed originals, the first one registered above among them.
     or exists (select 1 from public.documents
       where organization_id = '38060000-0000-4000-8000-000000000010' and category = 'invoice')

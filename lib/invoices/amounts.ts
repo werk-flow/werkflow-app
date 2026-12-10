@@ -1,9 +1,11 @@
-import { calculateInvoice, taxCentsOf } from '@/lib/invoicing/calculate';
+import { calculateInvoice, taxCentsOf, taxRateBasisPoints } from '@/lib/invoicing/calculate';
 import type { CalculatedInvoice, InvoiceDeduction, InvoiceParty, InvoiceTax } from '@/lib/invoicing/model';
 import { formatGermanDate } from '@/lib/utils';
+import { coreAllowanceOf } from './prepayment-skonto';
 import {
   INVOICE_KIND_LABELS,
   type InstalmentKind,
+  type InvoiceAllowanceEntry,
   type InvoiceDeductionEntry,
   type InvoiceLineValues,
   type InvoiceTaxRate,
@@ -26,6 +28,9 @@ const NO_PARTY: InvoiceParty = {
 
 export type DraftAmounts = Pick<CalculatedInvoice, 'taxSubtotals' | 'undeducted'> & {
   lineNetCents: number[];
+  /** A Schlussrechnung's Skonto für Anzahlung per VAT rate; empty without one. */
+  allowances: InvoiceAllowanceEntry[];
+  /** As stored: `lineNetCents` is the net the VAT is computed on, the lines less any allowance. */
   totals: InvoiceTotals;
 };
 
@@ -101,18 +106,26 @@ export function deductionEntriesOf(instalments: readonly DeductibleInstalment[])
 }
 
 /**
- * Every amount of a draft's lines, and of a Schlussrechnung after its
- * deductions: `undeducted` is then the whole work, `totals` what is left to
- * pay. A draft without lines totals zero. Throws a RangeError on a line the
- * line rule refuses or above the largest line amount.
+ * Every amount of a draft's lines, and of a Schlussrechnung after its Skonto
+ * für Anzahlung (`skontoBasisPoints`) and its deductions: `undeducted` is
+ * then the whole work after the Skonto, `totals` what is left to pay. A draft
+ * without lines totals zero. Throws a RangeError on a line the line rule
+ * refuses or above the largest line amount.
  */
 export function draftAmounts(
   lines: readonly InvoiceLineValues[],
   deductions: readonly InvoiceDeductionEntry[] = [],
+  skontoBasisPoints: number | null = null,
 ): DraftAmounts {
   if (lines.length === 0) {
     const totals = { lineNetCents: 0, taxCents: 0, grossCents: 0 };
-    return { lineNetCents: [], taxSubtotals: [], totals, undeducted: { ...totals, taxSubtotals: [] } };
+    return {
+      lineNetCents: [],
+      allowances: [],
+      taxSubtotals: [],
+      totals,
+      undeducted: { ...totals, allowanceCents: 0, taxBasisCents: 0, taxSubtotals: [] },
+    };
   }
   const calculated = calculateInvoice({
     typeCode: '380',
@@ -130,6 +143,7 @@ export function draftAmounts(
     payee: null,
     notes: [],
     deductions: coreDeductionsOf(deductions),
+    allowance: coreAllowanceOf(skontoBasisPoints),
     lines: lines.map((line, index) => ({
       id: String(index + 1),
       name: line.name,
@@ -148,20 +162,26 @@ export function draftAmounts(
   }
   return {
     lineNetCents: calculated.lines.slice(0, lines.length).map((line) => line.netCents),
+    allowances: calculated.allowances.map((allowance) => ({
+      taxRateBasisPoints: taxRateBasisPoints(allowance.tax),
+      percentBasisPoints: allowance.percentBasisPoints,
+      basisCents: allowance.basisCents,
+      amountCents: allowance.amountCents,
+    })),
     taxSubtotals: calculated.taxSubtotals,
     undeducted: calculated.undeducted,
     totals: {
-      lineNetCents: calculated.totals.lineNetCents,
+      lineNetCents: calculated.totals.taxBasisCents,
       taxCents: calculated.totals.taxCents,
       grossCents: calculated.totals.grossCents,
     },
   };
 }
 
-/** The amounts of the lines, or null for a line the line rule refuses: the office's input to fix. */
-export function draftAmountsOrNull(lines: readonly InvoiceLineValues[]): DraftAmounts | null {
+/** The amounts as `draftAmounts` gives them, or null for a line the line rule refuses: the office's input to fix. */
+export function draftAmountsOrNull(...args: Parameters<typeof draftAmounts>): DraftAmounts | null {
   try {
-    return draftAmounts(lines);
+    return draftAmounts(...args);
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;

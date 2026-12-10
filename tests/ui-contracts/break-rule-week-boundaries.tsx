@@ -10,7 +10,7 @@ import { useMitarbeiterDetailLiveTime } from '@/components/mitarbeiter/use-mitar
 import { useMemberStatus } from '@/hooks/use-member-status';
 import { useWeeklyTimeData } from '@/hooks/use-weekly-time-data';
 import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@/lib/personnel/targets';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import type { BreakPolicy } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 

@@ -4,13 +4,7 @@ import { installMemoryLocalStorage } from '@/lib/testing/fixtures/memory-local-s
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { z } from '@/lib/zod';
-import {
-  DRAFT_UNSENT_LIMIT_MS,
-  changeDraftOnDevice,
-  listDraftsOnDevice,
-  type DraftHolder,
-  type StoredDraft,
-} from './draft-store';
+import { changeDraftOnDevice, listDraftsOnDevice, type DraftHolder, type StoredDraft } from './draft-store';
 import { TODAY_WIPE_KEY } from './today-wipe';
 
 // The report drafts as the unsent work a session end asks about (decision record 0010, the
@@ -363,7 +357,7 @@ describe('drafts as unsent work at a session end', () => {
   });
 
   test('„Jetzt senden“ sends the person’s drafts, also one unchanged for seven days, and never a lost-access one', async () => {
-    const old = new Date(NOW.getTime() - DRAFT_UNSENT_LIMIT_MS - 60_000).toISOString();
+    const old = '2026-11-02T07:59:00.000Z';
     await save(draft({ photos: [], updatedAt: old }));
     await save(
       draft({ id: NO_ACCESS_ID, photos: [], refusal: { kind: 'no_access', at: NOW.toISOString() } }),

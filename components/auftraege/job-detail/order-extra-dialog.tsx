@@ -22,7 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { agreeOrderExtraTimeAndMaterial, decideOrderExtra } from '@/lib/orders/extra-actions';
 import { ratesFrozen, type OfficeExtraStepInput, type OfficeOrderExtra } from '@/lib/orders/extra-types';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';

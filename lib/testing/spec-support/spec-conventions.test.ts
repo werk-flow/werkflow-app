@@ -1,9 +1,10 @@
 // Rule test: each test prepares its own preconditions and shares no state with another test.
+// check:changed scans tests/{audit,golden,canary}/**/*.spec.ts tests/golden/support/{steps,db}/*.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { getBerlinWeekFetchRange } from '../../calendar/business-range';
-import { addLocalDays } from '../../date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { liveWeekStart } from '../../../tests/audit/support/performance-profile';
 import {
   berlinDateAtOffset,
