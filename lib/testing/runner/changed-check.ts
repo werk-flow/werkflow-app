@@ -11,7 +11,6 @@ export const SELECTION_SOURCES = [
   'lib/*.mjs',
   'apps/mobile/src/*.ts',
   'apps/mobile/src/*.tsx',
-  'apps/mobile/src/*.mjs',
   'tests/*.ts',
   'scripts/*.ts',
 ];

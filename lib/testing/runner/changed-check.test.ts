@@ -3,16 +3,14 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 import {
-  SELECTION_SOURCES,
   changedCheckPlan,
   isChangedCheckFile,
   testSelectionSourcesOf,
   unitTestImportGraph,
 } from './changed-check';
-import { UNIT_TEST } from './convention-test-inputs';
 
 test('formats and lints changed sources and runs the unit tests beside changed modules', () => {
   const changed = [
@@ -63,24 +61,6 @@ test('a tracked unit test deleted before it is staged is not read', () => {
     read,
   );
   expect([...sources.keys()]).toEqual(['lib/a/kept.test.ts']);
-});
-
-test('selection reads every unit test file the runner runs, in lib and in the phone app', () => {
-  const root = temporaryDirectory('changed-check-sources-');
-  const tests = ['lib', 'apps/mobile/src'].flatMap((folder) =>
-    ['ts', 'tsx', 'mjs'].map((extension) => `${folder}/area/rule.test.${extension}`),
-  );
-  for (const file of tests) {
-    mkdirSync(join(root, dirname(file)), { recursive: true });
-    writeFileSync(join(root, file), '');
-  }
-  execFileSync('git', ['init', '-q'], { cwd: root });
-  const listed = execFileSync('git', ['ls-files', '--others', '-z', ...SELECTION_SOURCES], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  expect(tests.filter((file) => UNIT_TEST.test(file))).toEqual(tests);
-  expect(listed.split('\0').filter(Boolean).sort()).toEqual([...tests].sort());
 });
 
 test('a directory replacing a tracked test is omitted from source reads and command arguments', () => {

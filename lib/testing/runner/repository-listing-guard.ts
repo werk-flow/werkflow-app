@@ -410,8 +410,8 @@ class Listings {
     const reached = new Set([file]);
     // A Set visits what it gains while it is iterated.
     for (const source of reached) for (const imported of this.importsOf(source)) reached.add(imported);
-    // Spelled out once here, so each check expands nothing.
-    const globs = [...reached].flatMap(this.globsOf).flatMap(expandedBraces);
+    // Unexpanded, as selection matches them: `covers` spells out braces for folder reach only.
+    const globs = [...reached].flatMap(this.globsOf);
     this.inherited.set(file, globs);
     return globs;
   }

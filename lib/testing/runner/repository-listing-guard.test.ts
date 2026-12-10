@@ -317,7 +317,15 @@ test('scans', () => { [...new Bun.Glob('tests/**/*.json').scanSync({ cwd: root }
 import { test } from 'bun:test';
 test('scans', async () => { await Array.fromAsync(new Bun.Glob('golden/*.json').scan(root + '/tests')); });`,
   );
+  const negated = probe(
+    folder,
+    'negated.test.ts',
+    `// check:changed scans {!hooks,foo}/**
+import { test } from 'bun:test';
+test('scans', () => { [...new Bun.Glob('tests/**/*.json').scanSync({ cwd: root })]; });`,
+  );
   const run = await runProbes(
+    negated,
     matching,
     matchingAsync,
     reading,
@@ -343,6 +351,9 @@ test('scans', async () => { await Array.fromAsync(new Bun.Glob('golden/*.json').
   expect(run.code, run.output).toBe(1);
   expect(run.output).toContain(
     `[unit-listings] ${matching} lists tests/golden/route-renders.json (Glob.scanSync), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans tests/**/*.json`,
+  );
+  expect(run.output).toContain(
+    `[unit-listings] ${negated} lists tests/golden/route-renders.json (Glob.scanSync), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans tests/**/*.json`,
   );
   expect(run.output).toContain(
     `[unit-listings] ${matchingAsync} lists tests/golden/route-renders.json (Glob.scan), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans tests/golden/*.json`,
