@@ -1,6 +1,6 @@
 'use server';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -102,7 +102,8 @@ function finalIssueOf(invoice: InvoiceDetail) {
 
 export type IssueInvoiceResult =
   | ActionResult<{ invoiceNumber: string; originalFiled: boolean }>
-  | InvoiceCheckFailure;
+  | InvoiceCheckFailure
+  | (ActionFailure<'invoice_other_recipient_instalment'> & { blockingInstalmentNumber: string });
 
 const issuedSchema = z.object({
   invoiceNumber: z.string(),
@@ -255,7 +256,7 @@ async function issueChecked(
     }),
   };
   const { data, error } = issue.final
-    ? await admin.rpc('issue_final_invoice_with_allowances', { ...args, ...issue.final })
+    ? await admin.rpc('issue_final_invoice_with_work_skonto', { ...args, ...issue.final })
     : await admin.rpc('issue_invoice', args);
   const issued = issuedSchema.safeParse(data);
   const registeredOther = issued.success && issued.data.originalDocumentId !== stored?.documentId;
@@ -266,6 +267,18 @@ async function issueChecked(
   if (issue.final && error?.message === 'attempt_changed') {
     const replay = await replayFinalIssue(admin, context, input);
     if (replay) return replay;
+  }
+  if (error?.code === 'P0001' && error.message === 'invoice_other_recipient_instalment') {
+    // The guard supplies one invoice number from this organization's work.
+    const number = z
+      .string()
+      .regex(/^[A-Za-z0-9._/-]{1,35}$/)
+      .safeParse(error.details);
+    return {
+      success: false,
+      error: 'invoice_other_recipient_instalment',
+      ...(number.success ? { blockingInstalmentNumber: number.data } : {}),
+    };
   }
   if (error || !issued.success) return refusal(error, 'issue_failed', 'issueInvoice: issue_invoice failed');
   return {

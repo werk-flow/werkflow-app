@@ -1,3 +1,4 @@
+// check:changed scans supabase/tests/inventory_pagination.sql
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { z } from '@/lib/zod';

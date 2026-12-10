@@ -9,7 +9,7 @@ import { createAdminClient } from './shared';
 // chain cancel with a correction and register the Stornorechnung's stand-in
 // original, as the actions do after rendering.
 
-export const INVOICE_SEED_SNAPSHOT = {
+const INVOICE_SEED_SNAPSHOT = {
   organizationName: 'Haustechnik Sonnenberg',
   // A seller the EN 16931 rules accept, so a Stornorechnung of it passes the check.
   profile: {

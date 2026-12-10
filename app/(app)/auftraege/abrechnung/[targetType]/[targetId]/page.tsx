@@ -16,7 +16,7 @@ export default async function BillingReviewRoute({
   return (
     <>
       {/* Material, time, Nachträge, charging bases, offer conversions and every billing step
-          (save_billing_step touches its organization's billing_review_signals row) refresh the review. */}
+          (billing steps and Nachtrag decisions touch billing_review_signals) refresh the review. */}
       <LiveRouteRefresh
         tables={[
           'billing_review_signals',

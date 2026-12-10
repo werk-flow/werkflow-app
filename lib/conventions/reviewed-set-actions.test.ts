@@ -1,5 +1,6 @@
 // Rule test: a reviewed-set action carries the user's premise into its write predicate.
 // check:changed scans app/**/*.ts app/**/*.tsx lib/**/*.ts lib/**/*.tsx supabase/migrations/*.sql
+// check:changed scans {components,hooks,packages}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { committedMigrations, latestDatabaseFunctions } from './database-functions';
 import { repositorySources } from './module-imports';

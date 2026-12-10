@@ -1,4 +1,5 @@
 // Reads a workflow of the repository for the tests that run its own step scripts as GitHub would.
+// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

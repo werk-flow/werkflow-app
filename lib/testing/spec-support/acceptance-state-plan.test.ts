@@ -1,5 +1,6 @@
 // Rule test: a state capture produces exactly its declared loading or error state.
 // check:changed scans tests/audit/support/acceptance-sets/*.ts
+// check:changed scans tests/audit/support/acceptance-captures.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

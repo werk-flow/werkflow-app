@@ -183,7 +183,7 @@ export const WHOLE_LINT_PARTS: readonly LintPart[] = [
 
 /**
  * The heap ceiling, in MiB, of each part. Each part stays under 2.6 GiB live, so the next growth
- * fails here, with room left, before it reaches the 4 GiB a heavy slot counts. A part that runs
+ * fails here, with room left, before it outgrows what a heavy slot counts. A part that runs
  * out of heap is split in WHOLE_LINT_PARTS; its heap is never raised.
  */
 const LINT_PART_HEAP_MB = 3072;

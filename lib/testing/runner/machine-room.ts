@@ -24,8 +24,11 @@ const GIB = 1024 ** 3;
 
 /**
  * What a start may take from the machine, in bytes.
- * - heavy: the peak of one heavy command, measured on the 16 GB PC: type-aware
- *   eslint 3.3 to 4.1 GiB, tsc 2.2 to 2.9, the build up to 3.
+ * - heavy: the peak of one `check:changed`, its whole process tree, measured on the VM on
+ *   2026-12-10 (werk-flow/werkflow-planning#828): 8.6 GiB, while tsc (4.7), the unit tests (2.0),
+ *   eslint and knip (1.9) ran at once. A whole-repository `typecheck` peaked at 4.7. Rounded up
+ *   for a lint over a larger diff. The earlier 4 GiB counted one tool, so four check:changed runs
+ *   took the VM to load 180 (werk-flow/werkflow-app#896).
  * - setup: `bun install --frozen-lockfile` in a new worktree, measured on the PC: 19 MB resident
  *   with a warm package cache (0.2 s), 89 MB with an empty one (36 s). So a setup waits for a
  *   blocked machine or one at its floor, hardly ever for memory of its own.
@@ -35,7 +38,7 @@ const GIB = 1024 ** 3;
  *   18 GB Mac on 2026-11-13 (werk-flow/werkflow-app#418) a boot and a sign-in took available
  *   memory from 3.1 to 2.4 GB and swap from 5.0 to 7.9 GB, and the load to 122.
  */
-export const START_COST = { heavy: 4 * GIB, setup: 0.1 * GIB, thread: 0.5 * GIB, device: 3.5 * GIB } as const;
+export const START_COST = { heavy: 9 * GIB, setup: 0.1 * GIB, thread: 0.5 * GIB, device: 3.5 * GIB } as const;
 export type StartKind = keyof typeof START_COST;
 export const isStartKind = (value: unknown): value is StartKind =>
   typeof value === 'string' && Object.hasOwn(START_COST, value);
