@@ -5581,6 +5581,39 @@ export type Database = {
           },
         ];
       };
+      invoice_kind_series: {
+        Row: {
+          kind: string;
+          organization_id: string;
+          series_id: string;
+        };
+        Insert: {
+          kind: string;
+          organization_id: string;
+          series_id: string;
+        };
+        Update: {
+          kind?: string;
+          organization_id?: string;
+          series_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_kind_series_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invoice_kind_series_series_fk";
+            columns: ["series_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoice_number_series";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       invoice_lines: {
         Row: {
           billing_position_id: string | null;
@@ -5660,6 +5693,68 @@ export type Database = {
           },
           {
             foreignKeyName: "invoice_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      invoice_number_series: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          created_by: string | null;
+          first_issued_at: string | null;
+          id: string;
+          name: string;
+          next_number: number;
+          number_min_digits: number;
+          number_prefix: string;
+          number_with_year: boolean;
+          number_year: number | null;
+          organization_id: string;
+          updated_at: string;
+          updated_by: string | null;
+          version: number;
+        };
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          first_issued_at?: string | null;
+          id?: string;
+          name: string;
+          next_number?: number;
+          number_min_digits?: number;
+          number_prefix?: string;
+          number_with_year?: boolean;
+          number_year?: number | null;
+          organization_id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          first_issued_at?: string | null;
+          id?: string;
+          name?: string;
+          next_number?: number;
+          number_min_digits?: number;
+          number_prefix?: string;
+          number_with_year?: boolean;
+          number_year?: number | null;
+          organization_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_number_series_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
@@ -5756,6 +5851,7 @@ export type Database = {
           payment_due_days: number;
           project_id: string | null;
           recipient_client_id: string;
+          series_id: string | null;
           service_case_id: string | null;
           service_end: string | null;
           service_start: string | null;
@@ -5797,6 +5893,7 @@ export type Database = {
           payment_due_days?: number;
           project_id?: string | null;
           recipient_client_id: string;
+          series_id?: string | null;
           service_case_id?: string | null;
           service_end?: string | null;
           service_start?: string | null;
@@ -5838,6 +5935,7 @@ export type Database = {
           payment_due_days?: number;
           project_id?: string | null;
           recipient_client_id?: string;
+          series_id?: string | null;
           service_case_id?: string | null;
           service_end?: string | null;
           service_start?: string | null;
@@ -5912,6 +6010,13 @@ export type Database = {
             columns: ["recipient_client_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "clients";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoices_series_fk";
+            columns: ["series_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoice_number_series";
             referencedColumns: ["id", "organization_id"];
           },
           {
@@ -22057,6 +22162,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      delete_invoice_number_series: {
+        Args: {
+          p_actor_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_series_id: string;
+        };
+        Returns: undefined;
+      };
       delete_organization: {
         Args: {
           p_actor_id: string;
@@ -22684,6 +22798,14 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: string;
+      };
+      get_invoice_next_number: {
+        Args: { p_invoice_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      get_invoice_number_series: {
+        Args: { p_organization_id: string };
+        Returns: Json;
       };
       get_invoice_release: {
         Args: { p_invoice_id?: string; p_organization_id: string };
@@ -25556,6 +25678,16 @@ export type Database = {
         };
         Returns: number;
       };
+      save_invoice_number_series: {
+        Args: {
+          p_actor_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_series: Json;
+          p_series_id: string;
+        };
+        Returns: Json;
+      };
       save_invoice_settings: {
         Args: {
           p_actor_id: string;
@@ -26111,6 +26243,10 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: number;
+      };
+      set_invoice_kind_series: {
+        Args: { p_actor_id: string; p_kinds: Json; p_organization_id: string };
+        Returns: undefined;
       };
       set_invoice_release_required: {
         Args: {

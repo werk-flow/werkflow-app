@@ -32,10 +32,11 @@ test('a catalog line that answers after the invoice was issued adds no line to t
 });
 
 // Einstellungen → Rechnungen ("Invoice settings"): a year-based series restarts at 1 each Berlin
-// year. A form read before New Year's midnight shows the new year's read after a refresh, so
-// last year's next number never saves into the new year.
+// year. A series' form read before New Year's midnight shows the new year's read after a refresh,
+// so last year's next number never saves into the new year.
 test('a settings read in a new Berlin year replaces the text read in the old one', async ({ page }) => {
   await openContractFixture(page, 'invoice-settings');
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
   const nextNumber = page.getByRole('textbox', { name: 'Nächste Nummer' });
   await expect(nextNumber).toHaveValue('57');
   await nextNumber.fill('58');
@@ -44,8 +45,24 @@ test('a settings read in a new Berlin year replaces the text read in the old one
   await expect(visibleText(page, 'RE-2038-001')).toBeVisible();
   await expect(nextNumber).toHaveValue('1');
 
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await page.getByRole('button', { name: 'Nummernkreis speichern', exact: true }).click();
   await expect(visibleText(page, 'Es gibt keine Änderungen zu speichern.')).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+});
+
+// „Nummernkreis je Rechnungsart“ under Einstellungen → Rechnungen ("Invoice settings"): a kind's series
+// chosen but not yet saved stays while the page renders a newer read with another series added.
+test('a kind series chosen but not saved stays when another series is added', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await page.evaluate(() => window.uiContractInvoiceSeriesAdded?.());
+  const rechnung = page.getByRole('combobox', { name: 'Rechnung', exact: true });
+  await rechnung.click();
+  await page.getByRole('option', { name: 'Kundendienst 1' }).click();
+  await expect(rechnung).toHaveText('Kundendienst 1');
+
+  await page.evaluate(() => window.uiContractInvoiceSeriesAdded?.());
+  await expect(visibleText(page, 'KD2-2037-057')).toBeVisible();
+  await expect(rechnung).toHaveText('Kundendienst 1');
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
 
@@ -162,13 +179,13 @@ test('a post preference opens the manual record and still allows email', async (
   await expect(page.getByLabel('Empfänger')).toHaveValue('rechnung@lindenhof.example');
 });
 
-test('a failed delivery proposal offers another press and sends nothing', async ({ page }) => {
+test('a failed delivery proposal can be retried from its region', async ({ page }) => {
   await openContractFixture(page, 'invoice-deliveries-issued');
   await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, 'load_failed');
   await expect(visibleText(page, 'Die Versandvorschläge konnten nicht geladen werden.')).toBeVisible();
-  await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+  await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, null);
   await expect(page.getByRole('heading', { name: 'Rechnung per E-Mail senden' })).toBeVisible();
