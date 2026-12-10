@@ -3,7 +3,12 @@
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
-import { batchReleaseSchema, type BatchReleaseInput, type BatchReleaseOutcome } from './batch-release';
+import {
+  batchReleaseSchema,
+  type BatchReleaseFailure,
+  type BatchReleaseInput,
+  type BatchReleaseOutcome,
+} from './batch-release';
 import { issueInvoice } from './issue-actions';
 import { readIssuedInvoice } from './reads';
 import { readIssueAttempts } from './release-queue';
@@ -61,7 +66,7 @@ export async function releaseUnremarkableInvoices(
     for (const entry of pressed) {
       const refusal = replayed.has(entry.invoiceId) ? null : await refusalBeforeIssue(context.orgId, entry);
       if (refusal) {
-        outcome.failed.push({ invoiceId: entry.invoiceId, error: refusal, findings: [] });
+        outcome.failed.push(refusal);
         continue;
       }
       const result = await issueInvoice(entry);
@@ -70,7 +75,14 @@ export async function releaseUnremarkableInvoices(
         outcome.released.push({ invoiceId: entry.invoiceId, invoiceNumber, originalFiled });
       } else {
         const findings = 'findings' in result ? result.findings : [];
-        outcome.failed.push({ invoiceId: entry.invoiceId, error: result.error, findings });
+        outcome.failed.push({
+          invoiceId: entry.invoiceId,
+          error: result.error,
+          findings,
+          ...('blockingInstalmentNumber' in result && {
+            blockingInstalmentNumber: result.blockingInstalmentNumber,
+          }),
+        });
       }
     }
     return { success: true, ...(await settledOutcome(context, pressed, outcome)) };
@@ -136,15 +148,26 @@ function unchangedSince(pressed: PressedInvoice, invoice: ReadInvoice): boolean 
  * Schlussrechnung's undeducted instalments change with another invoice of
  * its work, not with its own version. A failed read refuses this draft only.
  */
-async function refusalBeforeIssue(organizationId: string, pressed: PressedInvoice): Promise<string | null> {
+async function refusalBeforeIssue(
+  organizationId: string,
+  pressed: PressedInvoice,
+): Promise<BatchReleaseFailure | null> {
+  const failedDraft = { invoiceId: pressed.invoiceId, findings: [] };
   try {
     const invoice = await readIssuedInvoice(organizationId, pressed.invoiceId);
     // A draft gone or issued meanwhile is issueInvoice's to refuse.
-    if (!invoice || invoice.status !== 'entwurf') return null;
-    return unusualReasonsOf(invoice).length > 0 ? 'invoice_unusual' : null;
+    if (!invoice || invoice.status !== 'entwurf' || unusualReasonsOf(invoice).length === 0) return null;
+    const { blockingInstalmentNumber = null } = invoice;
+    return blockingInstalmentNumber !== null
+      ? {
+          ...failedDraft,
+          error: 'invoice_other_recipient_instalment',
+          blockingInstalmentNumber,
+        }
+      : { ...failedDraft, error: 'invoice_unusual' };
   } catch (error) {
     logError('releaseUnremarkableInvoices: a draft could not be read again', error);
-    return 'load_failed';
+    return { ...failedDraft, error: 'load_failed' };
   }
 }
 
