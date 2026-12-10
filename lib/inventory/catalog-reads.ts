@@ -20,6 +20,7 @@ import type {
   InventoryAssetInstanceRow,
 } from './types';
 import {
+  INVENTORY_ITEM_TYPES,
   toInventoryCategory,
   toInventoryItem,
   toInventoryLocation,
@@ -33,6 +34,7 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { Database } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { constrainedValue } from '@/lib/validation/constrained-value';
 import {
   ARTICLE_PRICE_KINDS,
   ARTICLE_PRICE_ORIGINS,
@@ -396,11 +398,28 @@ async function searchInventoryPickerItemIds(
   return { success: true, itemIds, matchedBarcodeByItem };
 }
 
+const PICKER_ITEM_COLUMNS =
+  'id, item_type, name, unit, internal_sku, manufacturer, supplier_id, supplier_article_number, category_id, is_billable';
+
+type PickerItemRow = Pick<
+  InventoryItemRow,
+  | 'id'
+  | 'item_type'
+  | 'name'
+  | 'unit'
+  | 'internal_sku'
+  | 'manufacturer'
+  | 'supplier_id'
+  | 'supplier_article_number'
+  | 'category_id'
+  | 'is_billable'
+>;
+
 /** The category, supplier, stock, and barcode reads of the loaded picker items, started together. */
 function readInventoryPickerSupportResults(
   admin: AdminClient,
   orgId: string,
-  itemRows: InventoryItemRow[],
+  itemRows: PickerItemRow[],
   includeOfficeDetails: boolean,
 ) {
   const loadedItemIds = itemRows.map((item) => item.id);
@@ -460,7 +479,7 @@ function readInventoryPickerSupportResults(
 async function readInventoryPickerSupportRows(
   admin: AdminClient,
   orgId: string,
-  itemRows: InventoryItemRow[],
+  itemRows: PickerItemRow[],
   includeOfficeDetails: boolean,
 ): Promise<
   ActionResult<{
@@ -499,7 +518,7 @@ async function readInventoryPickerSupportRows(
 }
 
 function toInventoryPickerOptions(
-  itemRows: InventoryItemRow[],
+  itemRows: PickerItemRow[],
   locations: InventoryLocation[],
   support: {
     categories: InventoryCategory[];
@@ -516,8 +535,7 @@ function toInventoryPickerOptions(
   const barcodesByItem = groupRowsByItem(support.barcodeRows);
   const stockByItem = groupRowsByItem(support.stockRows);
 
-  return itemRows.map((row) => {
-    const item = toInventoryItem(row);
+  return itemRows.map((item) => {
     const stockByLocation = (stockByItem.get(item.id) ?? []).map((stock) => ({
       locationId: stock.location_id,
       locationName: locationMap.get(stock.location_id)?.name ?? 'Unbekanntes Lager',
@@ -525,21 +543,21 @@ function toInventoryPickerOptions(
     }));
     return {
       id: item.id,
-      itemType: item.itemType,
+      itemType: constrainedValue(INVENTORY_ITEM_TYPES, item.item_type, 'item type'),
       name: item.name,
       unit: item.unit,
-      internalSku: item.internalSku,
+      internalSku: item.internal_sku,
       manufacturer: item.manufacturer,
       supplierName:
-        includeOfficeDetails && item.supplierId ? (supplierMap.get(item.supplierId)?.name ?? null) : null,
-      supplierArticleNumber: includeOfficeDetails ? item.supplierArticleNumber : null,
+        includeOfficeDetails && item.supplier_id ? (supplierMap.get(item.supplier_id)?.name ?? null) : null,
+      supplierArticleNumber: includeOfficeDetails ? item.supplier_article_number : null,
       primaryBarcode:
         matchedBarcodeByItem.get(item.id) ??
         barcodesByItem.get(item.id)?.find((barcode) => barcode.is_primary)?.barcode_value ??
         barcodesByItem.get(item.id)?.[0]?.barcode_value ??
         null,
-      categoryName: item.categoryId ? (categoryMap.get(item.categoryId)?.name ?? null) : null,
-      isBillable: includeOfficeDetails && item.isBillable,
+      categoryName: item.category_id ? (categoryMap.get(item.category_id)?.name ?? null) : null,
+      isBillable: includeOfficeDetails && item.is_billable,
       availableQuantity: stockByLocation.reduce((sum, stock) => sum + stock.quantityOnHand, 0),
       stockByLocation,
     };
@@ -576,14 +594,19 @@ export async function loadInventoryPickerOptions(
   admin: AdminClient,
   orgId: string,
   includeOfficeDetails: boolean,
-  options: { searchTerm?: string; itemLimit: number; exactItemId?: string | undefined },
+  options: {
+    searchTerm?: string;
+    itemLimit: number;
+    exactItemId?: string | undefined;
+    selection?: { itemIds: string[]; matchedBarcodeByItem?: Map<string, string> };
+  },
 ): Promise<ActionResult<{ items: InventoryPickerOption[]; locations: InventoryLocation[] }>> {
   const searchTerm = options.searchTerm?.trim().slice(0, 80) ?? '';
   const itemLimit = options.itemLimit;
-  let itemIds: string[] | null = options.exactItemId ? [options.exactItemId] : null;
-  let matchedBarcodeByItem = new Map<string, string>();
+  let itemIds = options.selection?.itemIds ?? (options.exactItemId ? [options.exactItemId] : null);
+  let matchedBarcodeByItem = options.selection?.matchedBarcodeByItem ?? new Map<string, string>();
 
-  if (!options.exactItemId && searchTerm) {
+  if (itemIds === null && searchTerm) {
     const search = await searchInventoryPickerItemIds(admin, orgId, searchTerm, itemLimit);
     if (!search.success) return search;
     itemIds = search.itemIds;
@@ -593,7 +616,7 @@ export async function loadInventoryPickerOptions(
   const activeItems = () =>
     admin
       .from('inventory_items')
-      .select('*')
+      .select(PICKER_ITEM_COLUMNS)
       .eq('organization_id', orgId)
       .eq('is_active', true)
       .order('name', { ascending: true })
