@@ -867,7 +867,6 @@
     "profiles"
   ],
   "app/(app)/rechnungen/[invoiceId]/page.tsx": [
-    "client_contacts",
     "documents",
     "employee_records",
     "inventory_items",

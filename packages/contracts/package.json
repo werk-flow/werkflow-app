@@ -15,6 +15,7 @@
     "./zod": "./src/zod.ts",
     "./zod-members": "./src/zod-members.ts",
     "./action-result": "./src/action-result.ts",
+    "./uploads": "./src/uploads.ts",
     "./work-pack": "./src/work-pack.ts"
   },
   "dependencies": {
