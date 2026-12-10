@@ -40,8 +40,11 @@ function scoreReading(page: Page): ReadingScore {
   return {
     uprightWords: upright,
     sidewaysWords: shaped.length - upright,
+    // Rounded, so the same confidences in another order tie exactly.
     meanConfidence:
-      confidences.length === 0 ? 0 : confidences.reduce((sum, value) => sum + value, 0) / confidences.length,
+      confidences.length === 0
+        ? 0
+        : Math.round((confidences.reduce((sum, value) => sum + value, 0) / confidences.length) * 1000) / 1000,
   };
 }
 
@@ -79,7 +82,9 @@ type ReadResult<F> = { ok: true; page: Page } | F;
 
 /**
  * Reads one page upright. `read` gives the page's words turned by `rotation`,
- * with the contrast raised or not; a failed read ends the page with its failure.
+ * with the contrast raised or not. A failed plain read ends the page with its
+ * failure. A failed read with the contrast raised (ImageMagick can run out of
+ * memory on a large photo) ends only that round, and the page records it.
  */
 export function readUpright<F extends { ok: false }>(
   osd: OsdReading | null,
@@ -92,12 +97,17 @@ export function readUpright<F extends { ok: false }>(
     { rotation: osdRotation, contrastRaised: false, page: first.page, score: scoreReading(first.page) },
   ];
   const trial = needsRotationTrial(osd, readings[0].score);
+  let contrastFailed = false;
   for (const contrastRaised of trial ? [false, true] : []) {
     if (contrastRaised && bestReading(readings, osdRotation).score.uprightWords >= MIN_UPRIGHT_WORDS) break;
     for (const rotation of ROTATIONS) {
       if (rotation === osdRotation && !contrastRaised) continue;
       const result = read(rotation, contrastRaised);
-      if (!result.ok) return result;
+      if (!result.ok && !contrastRaised) return result;
+      if (!result.ok) {
+        contrastFailed = true;
+        break;
+      }
       readings.push({ rotation, contrastRaised, page: result.page, score: scoreReading(result.page) });
     }
   }
@@ -110,7 +120,7 @@ export function readUpright<F extends { ok: false }>(
         rotation: chosen.rotation,
         rotationConfidence: chosen.rotation === osdRotation ? (osd?.rotationConfidence ?? null) : null,
         rotationChosenBy: trial ? 'trial' : 'osd',
-        contrastRaised: chosen.contrastRaised,
+        contrast: chosen.contrastRaised ? 'raised' : contrastFailed ? 'failed' : 'unchanged',
       },
     },
   };

@@ -177,7 +177,7 @@ describe('structure probe tables and fields', () => {
       width: 2480,
       height: 3508,
       blocks: [{ lines: [{ words: scanWords }] }],
-      ocr: { rotation: 0, rotationConfidence: 5, rotationChosenBy: 'osd', contrastRaised: false },
+      ocr: { rotation: 0, rotationConfidence: 5, rotationChosenBy: 'osd', contrast: 'unchanged' },
     };
     const structure = analyzeDocument({ kind: 'pdf', pages: [...document.pages, scan] });
     expect(structure.tables.map((table) => table.rows)).toEqual([1]);

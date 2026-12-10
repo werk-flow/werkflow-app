@@ -28,7 +28,7 @@ const SIDEWAYS = pageOf(many(30, 92, 'sideways'));
 const UPSIDE_DOWN = pageOf(many(30, 35, 'upright'));
 const EMPTY = pageOf([]);
 
-type Failure = { ok: false; step: 'tesseract'; exitCode: number | null };
+type Failure = { ok: false; step: 'tesseract' | 'imagemagick'; exitCode: number | null };
 
 /** A reader that gives `pages` per rotation and contrast and records each call. */
 function fakeReader(pages: (rotation: Rotation, contrastRaised: boolean) => Page) {
@@ -89,7 +89,7 @@ describe('structure probe rotation choice', () => {
       rotation: 270,
       rotationConfidence: 1,
       rotationChosenBy: 'trial',
-      contrastRaised: true,
+      contrast: 'raised',
     });
   });
 
@@ -101,7 +101,7 @@ describe('structure probe rotation choice', () => {
       rotation: 270,
       rotationConfidence: 10.8,
       rotationChosenBy: 'osd',
-      contrastRaised: false,
+      contrast: 'unchanged',
     });
   });
 
@@ -117,7 +117,7 @@ describe('structure probe rotation choice', () => {
       expect(calls).toEqual(['0', '90', '180', '270']);
       expect(result.ok && result.page).toMatchObject({
         blocks: UPRIGHT.blocks,
-        ocr: { rotation: upright, rotationChosenBy: 'trial', contrastRaised: false },
+        ocr: { rotation: upright, rotationChosenBy: 'trial', contrast: 'unchanged' },
       });
       expect(result.ok && result.page.ocr?.rotationConfidence).toBe(top === 0 ? 1.1 : null);
     });
@@ -133,7 +133,7 @@ describe('structure probe rotation choice', () => {
       rotation: 90,
       rotationConfidence: null,
       rotationChosenBy: 'trial',
-      contrastRaised: true,
+      contrast: 'raised',
     });
   });
 
@@ -144,11 +144,40 @@ describe('structure probe rotation choice', () => {
       rotation: 180,
       rotationConfidence: 0.4,
       rotationChosenBy: 'trial',
-      contrastRaised: false,
+      contrast: 'unchanged',
     });
   });
 
-  test('a failed read ends the page with its failure', () => {
+  test('the same confidences in another order tie, and OSD’s rotation wins', () => {
+    const scores = [60.1, 61.2, 62.3];
+    const reading = (order: readonly number[]) =>
+      pageOf(order.map((confidence) => word('Datum', confidence, 'upright')));
+    const result = readUpright(
+      { rotation: 0, rotationConfidence: 4 },
+      fakeReader((rotation, contrastRaised) =>
+        contrastRaised || rotation > 90 ? EMPTY : reading(rotation === 0 ? scores.toReversed() : scores),
+      ).read,
+    );
+    expect(result.ok && result.page.ocr?.rotation).toBe(0);
+  });
+
+  test('a failed read with the contrast raised keeps the best plain reading and records the failure', () => {
+    const failure: Failure = { ok: false, step: 'imagemagick', exitCode: 1 };
+    const thin = pageOf([word('Angebot', 96, 'upright')]);
+    const calls: string[] = [];
+    const result = readUpright(null, (rotation, contrastRaised) => {
+      calls.push(`${rotation}${contrastRaised ? '+' : ''}`);
+      if (contrastRaised) return failure;
+      return { ok: true, page: rotation === 270 ? thin : EMPTY };
+    });
+    expect(calls).toEqual(['0', '90', '180', '270', '0+']);
+    expect(result.ok && result.page).toMatchObject({
+      blocks: thin.blocks,
+      ocr: { rotation: 270, rotationChosenBy: 'trial', contrast: 'failed' },
+    });
+  });
+
+  test('a failed plain read ends the page with its failure', () => {
     const failure: Failure = { ok: false, step: 'tesseract', exitCode: 1 };
     const calls: Rotation[] = [];
     const result = readUpright(null, (rotation) => {

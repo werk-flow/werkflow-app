@@ -265,7 +265,7 @@ export function runSelfTest(): SelfTestReport {
       })),
       {
         name: 'foto-dunkel.jpg: read with the contrast raised',
-        ok: structure('foto-dunkel.jpg')?.ocr?.pages.every((page) => page.contrastRaised) === true,
+        ok: structure('foto-dunkel.jpg')?.ocr?.pages.every((page) => page.contrast === 'raised') === true,
       },
       ...['scan.pdf', 'scan-mit-stempel.pdf'].map((name) => ({
         name: `${name}: page read by OCR`,
