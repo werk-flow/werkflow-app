@@ -47,7 +47,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   generate_maintenance_due_work: 'app_private.generate_due_work_for_active_plan',
   get_user_admin_or_manager_org_ids: 'RLS policies',
   get_user_org_ids: 'RLS policies',
-  issue_final_invoice: 'issue_final_invoice_with_allowances',
+  issue_final_invoice: 'app_private.issue_final_with_skonto_terms',
+  'app_private.issue_final_with_skonto_terms': 'issue_final_invoice_with_work_skonto',
   link_maintenance_due_visit: 'create_maintenance_visit_job',
   list_installed_equipment_lineage: 'list_open_maintenance_visit_findings',
   open_time_account: 'open_time_accounts',
@@ -86,6 +87,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  issue_final_invoice_with_allowances:
+    'the previous build uses order-only Skonto terms through this RPC while the current build calls issue_final_invoice_with_work_skonto (werk-flow/werkflow-planning#874)',
   accept_offer:
     'the deployed production build’s accept_offer_with_document called it until 20271204110000, which keeps its signature for older callers; it records an Annahme without a tier through accept_offer_with_skonto_choice, so drop it in the first migration after the next production release (werk-flow/werkflow-planning#821)',
   accept_offer_with_document:

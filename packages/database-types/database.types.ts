@@ -23158,6 +23158,29 @@ export type Database = {
         };
         Returns: Json;
       };
+      issue_final_invoice_with_work_skonto: {
+        Args: {
+          p_actor_id: string;
+          p_allowances: Json;
+          p_attempt_key: string;
+          p_deductions: Json;
+          p_expected_issue_date: string;
+          p_expected_number: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_original_content_hash?: string;
+          p_original_document_id?: string;
+          p_original_file_name?: string;
+          p_original_size_bytes?: number;
+          p_original_storage_path?: string;
+          p_prepayment_skonto_removed: boolean;
+          p_skonto_tiers: Json;
+          p_snapshot: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
       issue_invoice: {
         Args: {
           p_actor_id: string;

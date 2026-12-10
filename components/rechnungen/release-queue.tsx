@@ -43,6 +43,8 @@ const UNUSUAL_REASON_LABELS: Record<UnusualReason, string> = {
 const RELEASE_FAILED = INVOICE_FAILURE_MESSAGES.batch_release_failed ?? '';
 const ITEM_FAILURE_MESSAGES = {
   ...INVOICE_FAILURE_MESSAGES,
+  invoice_skonto_moved:
+    'Öffne diese Schlussrechnung, prüfe das Skonto für Anzahlung und gib sie einzeln frei.',
   release_set_changed: 'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.',
 };
 
