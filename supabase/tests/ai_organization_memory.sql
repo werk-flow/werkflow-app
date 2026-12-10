@@ -316,6 +316,14 @@ begin
   if v_refusal is not null then
     raise exception 'A document-long line of quotes could not be proposed for removal: %', v_refusal;
   end if;
+  -- A hand-written line is stored composed (NFC), as the model reads it, so a proposal can name it.
+  v_refusal := pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 4,
+    U&'Cafe\0301', 'null'));
+  if v_refusal is not null
+    or (select content from public.ai_memories where organization_id = v_org::uuid and document = 'regeln')
+      is distinct from U&'Caf\00E9' then
+    raise exception 'A hand-written line was not stored composed: %', v_refusal;
+  end if;
 end;
 $$;
 reset role;
