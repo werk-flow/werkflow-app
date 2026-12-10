@@ -7,7 +7,7 @@ import {
   berlinMidnightMs,
   berlinMinuteInstantMsArbitrary,
   berlinOffsetMinutes,
-} from './berlin-arbitraries';
+} from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 /**
  * Inputs for property tests of time corrections (docs/features/time-tracking.md, "Approval and

@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { BALANCE_INPUT_ERROR, HOURS_INPUT_ERROR } from './balance-input';
 import { OPENING_DATE_TOO_OLD } from './opening-dates';

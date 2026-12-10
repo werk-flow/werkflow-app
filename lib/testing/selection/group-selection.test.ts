@@ -1,4 +1,5 @@
 // Rule test: a change selects the groups that can expose its failure.
+// check:changed scans tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import {

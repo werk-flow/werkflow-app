@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql {app,components,hooks,lib,packages}/**/*.{ts,tsx} supabase/functions/**/*.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,6 +39,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   finalize_work_artifact_export: 'export_work_artifact',
   'app_private.generate_due_work_for_active_plan': 'create_maintenance_plan_with_due_work',
   get_invoice: 'get_invoice_with_line_sources',
+  get_invoice_number_series: 'get_invoice_settings',
   get_invoice_with_line_sources: 'get_invoice_with_billing_positions',
   get_offer_decisions: 'get_offer_with_revisions',
   get_offer_with_costs: 'get_offer_with_revisions',
@@ -45,6 +47,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   generate_maintenance_due_work: 'app_private.generate_due_work_for_active_plan',
   get_user_admin_or_manager_org_ids: 'RLS policies',
   get_user_org_ids: 'RLS policies',
+  issue_final_invoice: 'issue_final_invoice_with_allowances',
   link_maintenance_due_visit: 'create_maintenance_visit_job',
   list_installed_equipment_lineage: 'list_open_maintenance_visit_findings',
   open_time_account: 'open_time_accounts',

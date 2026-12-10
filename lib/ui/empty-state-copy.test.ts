@@ -1,3 +1,4 @@
+// check:changed scans {app,components}/**/*.tsx
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

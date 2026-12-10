@@ -3,7 +3,7 @@
 // picker marks the people they exclude, and the calendar shows their visits
 // as missing a person, so all of them read one rule.
 
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { Tables } from '@werkflow/database-types';
 import { formatGermanDate } from '@/lib/utils';
 

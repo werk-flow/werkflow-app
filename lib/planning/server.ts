@@ -25,7 +25,7 @@ import { loadApprovedVacationSpansByRecord } from '@/lib/vacation/server';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { compareByCodePoint, fingerprintSnapshot } from './capacity';
-import { addLocalDays, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { accessEndDatesByRecord } from './availability';
 import {
   assignedOccurrenceRowsSchema,

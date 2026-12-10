@@ -1,4 +1,4 @@
-import { resolveBerlinWallTime } from '../../../lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { expect, test } from '../support/fixtures';
 import {

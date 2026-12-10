@@ -1,4 +1,4 @@
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { balanceOf, taxRateBasisPoints } from '@/lib/invoicing/calculate';
 import type { CalculatedInvoice } from '@/lib/invoicing/model';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
@@ -176,21 +176,50 @@ function closingTextOf(invoice: CalculatedInvoice): string {
 const deductionCount = (invoice: CalculatedInvoice): number =>
   invoice.deductions.reduce((count, deduction) => count + deduction.amounts.length, 0);
 
-/** `USt. 19 % auf 1.000,00 €: 190,00 €`, or the exemption. */
-function taxRowText({ tax, basisCents, taxCents }: CalculatedInvoice['taxSubtotals'][number]): string {
-  const rate = tax.category === 'E' ? 'steuerfrei' : `USt. ${formatTaxRate(taxRateBasisPoints(tax))}`;
-  return `${rate} auf ${formatEuroCents(basisCents)}: ${formatEuroCents(taxCents)}`;
+/** `USt. 19 %`, or `steuerfrei`. */
+function rateLabel(tax: CalculatedInvoice['taxSubtotals'][number]['tax']): string {
+  return tax.category === 'E' ? 'steuerfrei' : `USt. ${formatTaxRate(taxRateBasisPoints(tax))}`;
 }
 
-/** A final invoice's whole work, after its own lines: net and gross, then the VAT per rate. */
-function wholeWorkLine({ undeducted }: CalculatedInvoice): DocumentTextLine {
+/** `USt. 19 % auf 1.000,00 €: 190,00 €`, or the exemption. */
+function taxRowText({ tax, basisCents, taxCents }: CalculatedInvoice['taxSubtotals'][number]): string {
+  return `${rateLabel(tax)} auf ${formatEuroCents(basisCents)}: ${formatEuroCents(taxCents)}`;
+}
+
+/** A final invoice's whole work, after its own lines and any allowance: net and gross, then the VAT per rate. */
+function wholeWorkLine({ undeducted, allowances }: CalculatedInvoice): DocumentTextLine {
   return {
     kind: 'text',
-    text: 'Gesamtleistung',
+    text: allowances.length ? 'Gesamtleistung nach Abzug' : 'Gesamtleistung',
     description: [
-      `netto ${formatEuroCents(undeducted.lineNetCents)} · brutto ${formatEuroCents(undeducted.grossCents)}`,
+      `netto ${formatEuroCents(undeducted.taxBasisCents)} · brutto ${formatEuroCents(undeducted.grossCents)}`,
       ...undeducted.taxSubtotals.map(taxRowText),
     ].join('\n'),
+  };
+}
+
+/**
+ * The document-level allowances, each on its VAT row's net of the own lines,
+ * then a final invoice's whole work after them. The VAT rows that follow are
+ * computed on the reduced net, as the XML states.
+ */
+function allowanceSection(invoice: CalculatedInvoice): BusinessDocument['sections'][number] {
+  const { allowances } = invoice;
+  return {
+    number: '',
+    title: allowances[0]?.reason ?? '',
+    positions: [
+      ...allowances.map((allowance) => ({
+        kind: 'adjustment' as const,
+        number: '',
+        text: `${allowance.reason} ${formatTaxRate(allowance.percentBasisPoints)} auf ${formatEuroCents(allowance.basisCents)}`,
+        description: '',
+        amountCents: -allowance.amountCents,
+        mark: allowances.length > 1 ? rateLabel(allowance.tax) : null,
+      })),
+      ...(invoice.deductions.length ? [wholeWorkLine(invoice)] : []),
+    ],
+    subtotalCents: -invoice.totals.allowanceCents,
   };
 }
 
@@ -253,10 +282,11 @@ export function invoiceDocument(
             amountCents: line.netCents,
             kind: 'standard' as const,
           })),
-          ...(invoice.deductions.length ? [wholeWorkLine(invoice)] : []),
+          ...(invoice.deductions.length && !invoice.allowances.length ? [wholeWorkLine(invoice)] : []),
         ],
         subtotalCents: invoice.undeducted.lineNetCents,
       },
+      ...(invoice.allowances.length ? [allowanceSection(invoice)] : []),
       ...(invoice.deductions.length ? [deductionSection(invoice)] : []),
     ],
     totals: {
@@ -267,7 +297,7 @@ export function invoiceDocument(
         vatCents: taxCents,
         grossCents: basisCents + taxCents,
       })),
-      netCents: invoice.totals.lineNetCents,
+      netCents: invoice.totals.taxBasisCents,
       vatCents: invoice.totals.taxCents,
       grossCents: invoice.totals.grossCents,
     },

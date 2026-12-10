@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fixtureFiles, spawnedFixtures } from './runner/changed-check';
+import { UNIT_TEST } from './runner/convention-test-inputs';
 
 // The fails-first check (safety net, enforcement ladder): a pull request that fixes a defect proves
 // that its regression tests fail without the fix. It runs the PR's new or changed unit tests once in
@@ -13,8 +14,6 @@ import { fixtureFiles, spawnedFixtures } from './runner/changed-check';
 const TEST_SIDE = [/\.test\.(?:ts|tsx|mjs)$/, /^lib\/testing\/fixtures\//, /^tests\//, /^supabase\/tests\//];
 /** Neither test nor source: a docs edit beside a new test is no fix to set back. */
 const NOT_SOURCE = [/^docs\//, /\.md$/];
-/** The files `bun run test:unit` runs (scripts/run-unit-tests.ts). */
-const UNIT_TEST = /^(?:lib|apps\/mobile\/src)\/.+\.test\.(?:ts|tsx|mjs)$/;
 const PATHS_PER_GIT_CALL = 200;
 
 type Change = { status: string; path: string };

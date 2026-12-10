@@ -1,4 +1,4 @@
-import type { SharedFailureCode } from '@/lib/action-result';
+import type { SharedFailureCode } from '@werkflow/contracts/action-result';
 
 // The billing page's failure codes and their German sentences (werk-flow/werkflow-planning#252).
 

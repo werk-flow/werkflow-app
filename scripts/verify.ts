@@ -104,6 +104,7 @@ import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
 import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import { localDriftNotice } from '../lib/testing/local-stack/migration-drift';
+import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync';
 
 // A run goes to a Boat machine when this workstation has a Boat key (lib/testing/boat/verify-on-boat.ts).
 // When Boat is unavailable, only the cheap groups run here and the heavy ones are recorded blocked.
@@ -453,6 +454,9 @@ async function main(): Promise<void> {
     .map((entry) => entry.group.id);
   const drift = options.target === 'local' ? localDriftNotice(repository, fresh) : undefined;
   if (drift) console.log(`[verify] ${drift}`);
+  // A schema change committed outside the sync is invisible to the ledger: no local plan reads that stack.
+  const altered = options.target === 'local' ? localSchemaChangeRefusal(fresh) : undefined;
+  if (altered) console.log(`[verify] refused on this machine: ${altered}`);
   if (automatic) {
     // One line per reason, so a large selection names the change that caused it.
     const causes = new Map<string, { groups: number; file: string | undefined }>();
@@ -520,7 +524,8 @@ async function main(): Promise<void> {
   const storage = freshBrowserEntries.length ? browserStorageProblem(repository) : undefined;
   if (storage) console.log(`[verify] refused on this machine: ${storage}`);
   if (!options.execute) return;
-  if (refusals.length || storage) throw new Error([...refusals, storage].filter(Boolean).join('\n'));
+  if (refusals.length || storage || altered)
+    throw new Error([...refusals, storage, altered].filter(Boolean).join('\n'));
   await withWorkspaceTestLock({ operation: 'independent verification groups' }, async () => {
     if (changedInputs(snapshot, captureInputSnapshot(repository)).length)
       throw new Error('Inputs changed after planning. Re-plan before executing or reusing results.');

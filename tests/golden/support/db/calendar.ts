@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate } from '../../../../lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { isJsonRecord, jsonRecordOrEmpty } from '../../../../lib/supabase/json';
 import { createAdminClient } from './shared';
 

@@ -21,7 +21,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
 import { Field } from '@/components/ui/field';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { setWorkBillingParties } from '@/lib/billing-parties/actions';
 import type { BillingWorkKind } from '@/lib/billing-parties/types';
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';

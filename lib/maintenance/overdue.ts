@@ -1,4 +1,4 @@
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import type { MaintenanceDueStatus } from './types';
 
 /**

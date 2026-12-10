@@ -1,7 +1,7 @@
 // The Zeitkorrektur dialog's send (use-time-correction-dialog.ts): one
 // operation per opening, through the shared rule of correction-operation.ts.
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { TIME_CORRECTION_FAILURE_MESSAGES } from '@/lib/time-corrections/messages';
 import type { TimeCorrectionResult } from '@/lib/time-corrections/types';
 import type { SubmitTimeCorrectionInput } from '@/lib/time-corrections/validation';

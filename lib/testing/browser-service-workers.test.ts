@@ -1,4 +1,5 @@
 // Rule test: browser tests run without the app's service worker, except the audits of offline behavior.
+// check:changed scans tests/**/*.ts playwright.{config,audit.config,canary.config}.ts
 //
 // A live service worker made Chromium drop a browser context at teardown on CI runners: the
 // role page's context.close() failed with "Target page, context or browser has been closed"

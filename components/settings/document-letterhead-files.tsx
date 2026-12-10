@@ -9,7 +9,7 @@ import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import { removeCompanyDocumentFile } from '@/lib/company-profile/actions';
 import {

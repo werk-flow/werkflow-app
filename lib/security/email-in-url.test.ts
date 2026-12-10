@@ -1,3 +1,4 @@
+// check:changed scans {app,components,hooks,lib,packages}/**/*.{ts,tsx} supabase/functions/**/*.{ts,tsx} proxy.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

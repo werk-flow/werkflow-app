@@ -15,7 +15,7 @@ import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import {
   leistungListViewSchema,

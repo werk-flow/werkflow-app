@@ -2,7 +2,7 @@ import 'server-only';
 import { z } from '@/lib/zod';
 import { parseIsoDateRange } from '@/lib/calendar/date-range';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readAllRows } from '@/lib/supabase/query-batches';

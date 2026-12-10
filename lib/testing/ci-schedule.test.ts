@@ -6,7 +6,7 @@ import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
 import { CLOCK_WORK } from './ci/schedule';
 import { ciBrowserHoldUntil } from './runner/group-schedule';
-import { resolveBerlinWallTime } from '../date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { readWorkflow, workflowsFolder } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');

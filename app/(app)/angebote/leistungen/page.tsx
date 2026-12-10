@@ -7,7 +7,7 @@ import { LeistungenListSkeleton } from '@/components/angebote/leistungen/leistun
 import { PageActionButton, PageActionProvider, PageActionUnavailable } from '@/components/shared/page-action';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SubpageHeader } from '@/components/shared/subpage-header';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { parseLeistungListQuery } from '@/lib/price-catalog/list-page';

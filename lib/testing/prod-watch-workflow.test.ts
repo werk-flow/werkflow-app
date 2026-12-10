@@ -1,6 +1,7 @@
 // The production watcher runs on GitHub, on main only, with its Vercel token in the environment
 // `production` and in one step, without an install, and keeps its state between passes
 // (.github/workflows/prod-watch.yml, docs/technical/recovery-and-incidents.md#monitoring).
+// check:changed scans .github/scripts/** lib/production-watch/** scripts/** package.json tsconfig.json bunfig.toml
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

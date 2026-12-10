@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
 import type { CalendarBoardRow } from '@/lib/calendar/board';

@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { saveBillingStep } from '@/lib/orders/billing-actions';
 import { ownWrites } from '@/lib/realtime/own-writes';

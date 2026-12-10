@@ -3,7 +3,7 @@
 // selects, and the attention derivation hands Admin the overdue callbacks it
 // escalates. Unit-tested in owner-exceptions.test.ts.
 
-import { countWorkdaysAfter, formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { countWorkdaysAfter, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { OrgRole } from '@/lib/roles';
 import { groupAttentionTasks, type AttentionTaskSection } from './task-sections';
 import type { AttentionTask } from './types';

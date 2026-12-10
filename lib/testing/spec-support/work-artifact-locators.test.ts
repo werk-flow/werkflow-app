@@ -1,4 +1,5 @@
 // Rule test: work artifact locators stay scoped to their semantic owner.
+// check:changed scans tests/{golden,audit,canary}/**/*.ts
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

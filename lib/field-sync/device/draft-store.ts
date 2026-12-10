@@ -1,5 +1,7 @@
 'use client';
 
+import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
+
 import type { TransferredUpload } from '@/lib/documents/upload-client';
 import { isJsonRecord } from '@/lib/supabase/json';
 import {
@@ -22,19 +24,6 @@ import { markDraftsOnDevice } from './draft-expiry';
 
 const DRAFT_DATABASE = 'werkflow-drafts';
 const STORE = 'drafts';
-
-/**
- * How long an unsent draft is sent automatically after the person last changed it. Later it shows
- * as „Nicht übertragen“ and goes only when the person deletes it.
- */
-export const DRAFT_UNSENT_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * How long a draft stays on the phone after the server refused it for lost access. It is never
- * sent again, and the phone deletes it after this time, whoever uses the phone then. Zero deletes
- * such a draft at once.
- */
-export const DRAFT_NO_ACCESS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The person and organization a draft belongs to. */
 export type DraftHolder = DeviceHolder;
@@ -197,14 +186,6 @@ async function inDraftStore<T>(
   } finally {
     database.close();
   }
-}
-
-/** Whether the phone no longer keeps a draft the server refused for lost access. */
-function noAccessTimeOver(draft: StoredDraft, now: Date): boolean {
-  return (
-    draft.refusal?.kind === 'no_access' &&
-    now.getTime() - Date.parse(draft.refusal.at) >= DRAFT_NO_ACCESS_KEPT_MS
-  );
 }
 
 /**

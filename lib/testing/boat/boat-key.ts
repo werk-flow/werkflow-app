@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { formatBerlinLocalDate } from '../../date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { BoatUnavailable } from './boat-unavailable';
 
 // The workstation's Boat API key: one line in a mode-600 file in a mode-700 folder, with its expiry

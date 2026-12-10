@@ -1,6 +1,7 @@
 // Rule test: the shared stack drifts from a tree when it holds a migration name the tree lacks,
 // lacks one of the tree's, or applied other statements under the same name. Versions, comments and
 // layout never count, so a migration renamed before merge is no drift.
+// check:changed scans supabase/migrations/*
 import { expect, test } from 'bun:test';
 
 import { driftLine, localDriftNotice, migrationDrift, readsSharedStack, sqlShape } from './migration-drift';

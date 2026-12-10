@@ -7,7 +7,7 @@ import { ClipboardCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { untilPageLeaves, useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { startInventoryStockCount } from '@/lib/inventory/stock-count-actions';
 
 /** „Zählen“ on a Lager: opens its open count, or starts one. */

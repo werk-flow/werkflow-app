@@ -2,7 +2,7 @@
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isEventForRow } from '@/lib/realtime/events';
 import { WORK_REQUEST_ENTRIES_LOAD_FAILED, WorkRequestEntriesView } from './work-request-entries-view';

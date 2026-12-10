@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 /** Lifecycle-owned failure sentences; shared codes come from `describeFailure`. */
 export const ERROR_MESSAGES = {

@@ -3,8 +3,8 @@ import { preserveTestProperties } from '@/lib/testing/test-properties';
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
 import { isJsonRecord } from '@/lib/supabase/json';
+import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import {
-  DRAFT_NO_ACCESS_KEPT_MS,
   changeDraftOnDevice,
   deleteUnreadableDraftOnDevice,
   listDraftsOnDevice,

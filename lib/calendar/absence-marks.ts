@@ -1,4 +1,4 @@
-import { addLocalDays, splitTimedIntervalByBerlinDate } from '@/lib/date-time/berlin';
+import { addLocalDays, splitTimedIntervalByBerlinDate } from '@werkflow/domain/berlin';
 import type { CalendarJob } from '@/lib/jobs/types';
 import {
   absenceMark,

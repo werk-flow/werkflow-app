@@ -4,10 +4,10 @@ import { renderToString } from 'react-dom/server';
 
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
-import { InvoiceSettingsForm } from '@/components/settings/invoice-settings-form';
+import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
-import type { InvoiceSettings } from '@/lib/invoices/settings';
+import type { InvoiceNumbering } from '@/lib/invoices/settings';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 
@@ -21,6 +21,8 @@ declare global {
     uiContractInvoiceIssuedElsewhere: (() => void) | null;
     /** Renders the settings page again as read after New Year's midnight: the series restarts at 1. */
     uiContractInvoiceSettingsNewYear: (() => void) | null;
+    /** Renders the settings page again as after the Admin added an active series, „Kundendienst <n>“. */
+    uiContractInvoiceSeriesAdded: (() => void) | null;
     /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
     uiContractDeliveryRefresh: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
@@ -50,6 +52,8 @@ const DRAFT: InvoiceDetail = {
   deductions: [],
   nonDeductible: [],
   nonDeductibleCount: 0,
+  allowances: [],
+  prepaymentSkonto: null,
   deductibleCount: 0,
   version: 1,
   issueDate: null,
@@ -79,19 +83,28 @@ const DRAFT: InvoiceDetail = {
   lines: [LINE],
 };
 
-const SETTINGS: InvoiceSettings = {
-  version: 1,
+const SERIES_ID = '00000000-0000-4000-8000-0000000000a1';
+const STANDARD = {
+  id: SERIES_ID,
+  name: 'Standard',
   numberPrefix: 'RE-',
   numberWithYear: true,
   numberMinDigits: 3,
   nextNumber: 57,
   nextInvoiceNumber: 'RE-2037-057',
-  numberYear: 2037,
   numbersFixed: false,
-  paymentDueDays: 14,
-  discountDays: null,
-  discountBasisPoints: null,
-  releaseRequired: false,
+  active: true,
+  version: 1,
+};
+const NUMBERING: InvoiceNumbering = {
+  series: [STANDARD],
+  kinds: {
+    rechnung: SERIES_ID,
+    anzahlungsrechnung: SERIES_ID,
+    abschlagsrechnung: SERIES_ID,
+    schlussrechnung: SERIES_ID,
+  },
+  numberYear: 2037,
 };
 
 export function InvoiceEditorContractFixture(): React.JSX.Element {
@@ -119,18 +132,39 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
 }
 
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
-  const [settings, setSettings] = useState(SETTINGS);
+  const [numbering, setNumbering] = useState(NUMBERING);
   useEffect(() => {
     window.uiContractInvoiceSettingsNewYear = () =>
-      setSettings({ ...SETTINGS, numberYear: 2038, nextNumber: 1, nextInvoiceNumber: 'RE-2038-001' });
+      setNumbering({
+        ...NUMBERING,
+        numberYear: 2038,
+        series: [{ ...STANDARD, nextNumber: 1, nextInvoiceNumber: 'RE-2038-001' }],
+      });
+    window.uiContractInvoiceSeriesAdded = () =>
+      setNumbering((current) => {
+        const count = current.series.length;
+        return {
+          ...current,
+          series: [
+            ...current.series,
+            {
+              ...STANDARD,
+              id: `00000000-0000-4000-8000-0000000000b${count}`,
+              name: `Kundendienst ${count}`,
+              numberPrefix: `KD${count}-`,
+              nextInvoiceNumber: `KD${count}-2037-057`,
+            },
+          ],
+        };
+      });
   }, []);
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <InvoiceSettingsForm
+        <InvoiceNumberSeriesSettings
           organizationId="00000000-0000-4000-8000-000000000001"
-          settings={settings}
+          numbering={numbering}
           canEdit
         />
       </main>

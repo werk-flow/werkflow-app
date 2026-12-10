@@ -13,7 +13,7 @@ import type {
   MaintenanceNextAction,
   MaintenanceScopeOutcome,
 } from '@/lib/maintenance/types';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { formatMinutesAsHoursInput } from '@/lib/jobs/planned-working';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {

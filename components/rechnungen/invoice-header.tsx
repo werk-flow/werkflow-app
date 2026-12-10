@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { Button } from '@/components/ui/button';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { deleteInvoiceDraft } from '@/lib/invoices/actions';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';

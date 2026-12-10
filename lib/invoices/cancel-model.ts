@@ -62,6 +62,7 @@ type StornoSource = Pick<
   | 'taxCents'
   | 'grossCents'
   | 'deductions'
+  | 'allowances'
 > & { invoiceNumber: string; issueDate: string };
 
 /** The terms, lines, totals and links of a Stornorechnung. */
@@ -102,5 +103,7 @@ export function stornoOf(original: StornoSource, reason: string): StornoFacts {
     cancellationReason: reason,
     // A Schlussrechnung's deductions as issued; the e-invoice of its Stornorechnung negates them.
     deductions: original.deductions,
+    // Its Skonto für Anzahlung as issued; on the negated lines the e-invoice negates it.
+    allowances: original.allowances,
   };
 }

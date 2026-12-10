@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinDateArbitrary, berlinMidnightMs } from '@/lib/testing/berlin-arbitraries';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { legacyEntriesAround } from '@/lib/testing/time-account-arbitraries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { buildLegacyIntervals } from './legacy-intervals';

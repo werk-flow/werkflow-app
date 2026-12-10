@@ -1,4 +1,4 @@
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import type { Database } from '@werkflow/database-types';
 
 export type CustomerCommitmentSource = Database['public']['Enums']['customer_commitment_source'];

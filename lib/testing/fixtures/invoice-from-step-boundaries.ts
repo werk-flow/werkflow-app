@@ -362,3 +362,73 @@ for (const role of ['admin', 'buero'] as const) {
     positions: [],
   });
 }
+
+signInAs(world, 'buero');
+const fullHandBack = [
+  {
+    positionId: '96200000-0000-4000-8000-000000000088',
+    correctsPositionId: pipe,
+    quantity: '-2.500',
+  },
+  {
+    positionId: '96200000-0000-4000-8000-000000000089',
+    correctsPositionId: seals,
+    quantity: '-150.000',
+  },
+];
+const beforeHandBack = world.rpc;
+
+// A fully handed-back step with no committed draft still cannot start one.
+world.rpc = (call) =>
+  call.name === 'get_work_billing_position_corrections'
+    ? { data: fullHandBack, error: null }
+    : beforeHandBack(call);
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await fromStep(ownStep),
+  { success: false, error: 'billing_step_not_billable' },
+  'A full hand-back with no draft refuses to create one',
+);
+assert.equal(createCalls().length, 0);
+
+// Hold the first press's response. Its draft commits after the retry's first lookup,
+// just before the retry reads the correction that hands back the entire step.
+const creating = Promise.withResolvers<void>();
+const firstResponse = Promise.withResolvers<{ data: string; error: null }>();
+let committedDraft: string | null = null;
+let createStarted = false;
+world.rpc = (call) => {
+  if (call.name === 'create_invoice_from_billing_step' && !createStarted) {
+    createStarted = true;
+    creating.resolve();
+    return firstResponse.promise;
+  }
+  if (call.name === 'get_work_billing_position_corrections' && createStarted) {
+    committedDraft = draftId;
+    return { data: fullHandBack, error: null };
+  }
+  if (call.name === 'get_invoice_created_by_attempt') {
+    assert.deepEqual(call.args, {
+      p_organization_id: ORGANIZATION_A,
+      p_actor_id: CALLER_ID,
+      p_attempt_key: attemptKey,
+    });
+    return { data: committedDraft, error: null };
+  }
+  return beforeHandBack(call);
+};
+world.rpcCalls.length = 0;
+const firstPress = fromStep(ownStep);
+await Promise.race([
+  creating.promise,
+  firstPress.then(() => assert.fail('The first press answered before reaching the create RPC')),
+]);
+const retry = await fromStep(ownStep);
+firstResponse.resolve({ data: draftId, error: null });
+assert.deepEqual(await firstPress, { success: true, invoiceId: draftId });
+assert.deepEqual(
+  retry,
+  { success: true, invoiceId: draftId },
+  'An overlapping retry after a full hand-back reopens the first draft',
+);
+assert.equal(createCalls().length, 1);
