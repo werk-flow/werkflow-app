@@ -185,7 +185,8 @@ function signatureRefusal(args: Args, artifactId: string): string | null {
   if (typeof signatureId !== 'string') return null;
   const reservation = reservations.get(signatureId);
   if (
-    reservation?.actorId !== args.p_actor_id ||
+    !reservation ||
+    reservation.actorId !== args.p_actor_id ||
     reservation.revisionId !== args.p_revision_id ||
     reservation.artifactId !== artifactId
   )
