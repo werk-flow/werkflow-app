@@ -2,7 +2,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import 'server-only';
 
-import { getLocalDayEnd } from '@/lib/date-time/berlin';
+import { getLocalDayEnd } from '@werkflow/domain/berlin';
 import { readJobDocuments } from '@/lib/documents/job-read';
 import { readJobMaterialLines } from '@/lib/inventory/job-material-read';
 import { getJobContext } from '@/lib/inventory/job-project-access';

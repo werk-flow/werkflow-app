@@ -1,5 +1,5 @@
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
-import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkflow/domain/berlin';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyApprovedTimeCorrections } from './projection';

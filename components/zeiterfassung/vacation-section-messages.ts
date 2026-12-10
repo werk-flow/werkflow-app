@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 export const REQUEST_ERROR_MESSAGES = {
   invalid_dates: 'Bitte gib gültige Daten an.',

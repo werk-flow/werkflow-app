@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import ts from 'typescript';
 
-import { SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { parseProductSource } from '@/lib/conventions/product-sources';
 import { REALTIME_TABLES } from '@/lib/realtime/tables';
 import {

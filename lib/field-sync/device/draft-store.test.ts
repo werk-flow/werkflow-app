@@ -3,8 +3,8 @@ import { preserveTestProperties } from '@/lib/testing/test-properties';
 import { IDBDatabase, IDBObjectStore, IDBTransaction } from 'fake-indexeddb';
 import { installFakeIndexedDB } from '@/lib/testing/fixtures/fake-indexed-db';
 
+import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import {
-  DRAFT_NO_ACCESS_KEPT_MS,
   changeDraftOnDevice,
   deleteShownDraftsOnDevice,
   listDraftsInScopeOnDevice,

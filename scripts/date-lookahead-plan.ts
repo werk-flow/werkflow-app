@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { getBusinessTodayIso } from '../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   agentHosts,
   askedDay,

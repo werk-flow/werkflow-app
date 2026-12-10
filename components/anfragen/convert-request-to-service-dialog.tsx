@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createServiceCase } from '@/lib/service-cases/actions';
 import { useAttemptKey } from './use-attempt-key';
 

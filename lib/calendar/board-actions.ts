@@ -7,7 +7,7 @@ import { getAuthenticatedUser } from '@/lib/data/cached';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { loadOccurrenceDispatchStates } from '@/lib/dispatch/server';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
-import { addLocalDays, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { loadDailyTargetsByRecord, type DailyTargetsByRecord } from '@/lib/planning/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { OrgRole } from '@/lib/roles';

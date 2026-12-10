@@ -19,6 +19,7 @@ const production = process.argv.includes('--production');
 // exports are the first pass's business.
 const TOOLING = [
   'lib/testing/**',
+  'packages/domain/src/fixtures/**',
   'lib/docs/**',
   'lib/conventions/**',
   'lib/ui/{action-prechecks,dialog-discovery}.ts',
@@ -107,7 +108,8 @@ const config: KnipConfig = {
     // or by another package (docs/technical/code-quality.md, "Packages").
     'packages/*': {
       includeEntryExports: true,
-      project: ['**/*.ts!'],
+      entry: ['**/*.test.ts'],
+      project: ['**/*.ts!', '!**/*.test.ts!'],
     },
   },
   // Deno functions have their own import graph.

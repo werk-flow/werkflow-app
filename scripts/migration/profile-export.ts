@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { getBusinessTodayIso } from '../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   decideOutputFolder,
   selfCheckOutput,

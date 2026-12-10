@@ -5,7 +5,7 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { resolveActiveOrgId } from '@/lib/org/cookies';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { OrgRole } from '@/lib/roles';
 import type { TimeEntryRow } from './types';
 

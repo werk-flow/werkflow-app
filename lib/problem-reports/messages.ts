@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ProblemReportFileKind, ProblemReportStatus } from './types';
 
 // The German words of a problem report for its reporter.

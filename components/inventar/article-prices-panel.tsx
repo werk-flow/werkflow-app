@@ -16,7 +16,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useReportPending } from '@/hooks/use-report-pending';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import type { AddArticlePriceInput } from '@/lib/inventory/action-schemas';
 import {

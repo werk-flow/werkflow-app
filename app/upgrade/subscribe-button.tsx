@@ -6,7 +6,7 @@ import { unstable_rethrow } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { startOrganizationCheckout, startSubscriptionCheckout } from '@/lib/subscription/actions';
 
 const CHECKOUT_ERROR_MESSAGES: Readonly<Record<string, string>> = {

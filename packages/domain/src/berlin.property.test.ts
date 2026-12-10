@@ -10,7 +10,7 @@ import {
   berlinTransitions,
   berlinWallTimeArbitrary,
   daysInMonth,
-} from '@/lib/testing/berlin-arbitraries';
+} from './fixtures/berlin-arbitraries';
 import {
   addLocalDays,
   addLocalMonths,

@@ -1,3 +1,4 @@
+import type { DstResolution } from '@werkflow/domain/dst-resolution';
 import type { ActionFailure } from '@/lib/action-result';
 import type { Database } from '@werkflow/database-types';
 
@@ -9,7 +10,6 @@ export type PlanningOccurrenceStatus = Database['public']['Enums']['planning_occ
 /** The values the `recurrence_frequency` check constraint allows. */
 export const RECURRENCE_FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
 type RecurrenceFrequency = (typeof RECURRENCE_FREQUENCIES)[number];
-export type DstResolution = 'exact' | 'shifted_forward' | 'first_ambiguous';
 
 type PlanningRecurrenceRule = {
   frequency: RecurrenceFrequency;

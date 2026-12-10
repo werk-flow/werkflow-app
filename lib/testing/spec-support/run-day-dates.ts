@@ -1,5 +1,5 @@
 import { monthGridRange, monthWeeks } from '../../calendar/month-layout';
-import { addLocalDays } from '../../date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 
 /**
  * The run-day offsets of a month-view drag onto the next day: `first` and the

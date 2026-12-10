@@ -1,4 +1,4 @@
-import { addLocalMonthsClamped, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalMonthsClamped, getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 // The one owner of the retention rule the server actions and the library
 // apply (werk-flow/werkflow-planning#283). The trigger documents_retention_guard

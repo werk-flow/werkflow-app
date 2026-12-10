@@ -1,4 +1,4 @@
-import { addLocalDays, formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { CalculatedInvoice, InvoiceDraft, InvoiceTax } from '@/lib/invoicing/model';
 import { billingFailure } from '@/lib/werkflow-billing/failure';
 import type { WerkflowSeller } from '@/lib/werkflow-billing/seller';

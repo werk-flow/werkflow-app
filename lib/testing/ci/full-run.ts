@@ -1,7 +1,7 @@
 // When main needs a full run (owner decision D3, werk-flow/werkflow-planning#503), and what a full
 // run found that no plan had selected. scripts/ci/full-run.ts asks the rule for any runner; GitHub's
 // main-full-run.yml and the stand-in's scheduler both call it.
-import { formatBerlinLocalDateTime } from '../../date-time/berlin';
+import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { isStep, plannedGroups } from './run-plan';
 import type { CiResult } from './results';
 

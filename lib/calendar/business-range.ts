@@ -1,4 +1,4 @@
-import { addLocalDays, resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import type { CalendarFetchRange } from './navigation';
 
 /**

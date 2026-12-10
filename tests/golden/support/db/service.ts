@@ -7,7 +7,7 @@ import {
 } from '../../../../lib/installed-equipment/validation';
 import type { EquipmentCarryOverInput, EquipmentCategory } from '../../../../lib/installed-equipment/types';
 import { maintenanceCoverageSchema, maintenancePlanSchema } from '../../../../lib/maintenance/validation';
-import { addLocalMonthsClamped } from '../../../../lib/date-time/berlin';
+import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
 import { serviceCaseCreateSchema, serviceCaseUpdateSchema } from '../../../../lib/service-cases/validation';
 import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';

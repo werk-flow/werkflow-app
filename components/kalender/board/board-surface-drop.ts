@@ -1,5 +1,5 @@
 import { findBoardRowModel, resizedBarSpan } from '@/lib/calendar/board-slots';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { reassignmentChanges } from '@/lib/calendar/board-model';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import type {

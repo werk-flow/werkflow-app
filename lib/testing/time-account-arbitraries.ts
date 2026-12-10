@@ -11,7 +11,7 @@ import {
   type TimeTravelRole,
   type TimeTravelRoute,
 } from '@/lib/time-tracking/types';
-import { daysInMonth } from './berlin-arbitraries';
+import { daysInMonth } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 /**
  * Inputs for property tests of the Zeitkonto, periods and payroll (lib/time-accounts): Berlin

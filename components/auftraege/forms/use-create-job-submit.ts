@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { createJob } from '@/lib/jobs/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';

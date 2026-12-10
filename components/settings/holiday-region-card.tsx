@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState } from 'react';
 
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';

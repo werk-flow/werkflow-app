@@ -27,7 +27,7 @@ import {
   ZERO_BALANCE_INPUT,
 } from '@/lib/time-accounts/balance-input';
 import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { earliestOpeningDate, OPENING_DATE_TOO_OLD, startDateHint } from '@/lib/time-accounts/opening-dates';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';

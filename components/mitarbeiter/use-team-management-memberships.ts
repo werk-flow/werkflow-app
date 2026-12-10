@@ -6,7 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import { addTeamMembership, endTeamMembership } from '@/lib/qualifications/actions';
 import type { QualificationWorkspace, Team } from '@/lib/qualifications/types';
 import type { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export type TeamMembership = QualificationWorkspace['teamMemberships'][number];
