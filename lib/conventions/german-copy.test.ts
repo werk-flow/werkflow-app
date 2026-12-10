@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { listProductSources, parseProductSource, repositoryRoot, type ProductRoot } from './product-sources';
+import { type ProductRoot } from './product-source-root';
+import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
 
 // User-facing German is written with real umlauts and ß, addresses the user
 // with the informal "du", and uses the typographic ellipsis (AGENTS.md,

@@ -2,6 +2,7 @@
 // download it, so an outage of GitHub's release downloads does not stop them
 // (.github/actions/supabase-cli/action.yml). The release keeps the direct download: a binary that
 // runs with PROD credentials comes only from the pinned release, never from a cache.
+// check:changed scans .github/workflows/{release,staging}.yml
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

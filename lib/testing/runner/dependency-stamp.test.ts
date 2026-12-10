@@ -1,4 +1,5 @@
 // Rule test: a check refuses node_modules installed from another bun.lock, names the install command, and passes once the install stamped the current lockfile.
+// check:changed scans package.json scripts/require-installed-dependencies.ts
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

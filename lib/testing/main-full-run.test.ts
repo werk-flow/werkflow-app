@@ -1,3 +1,4 @@
+// check:changed scans .github/workflows/main-full-run.yml
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -6,6 +6,7 @@
 //
 // next.config.ts loads this module before the build without the `@/` alias,
 // so it imports only Node built-ins.
+// check:changed scans lib/offline/service-worker.js
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

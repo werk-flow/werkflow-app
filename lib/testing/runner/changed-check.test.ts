@@ -218,6 +218,29 @@ test('a glob created in a scanner helper declares the inputs its importing test 
   expect(changedCheckPlan(['lib/orders/reads.ts'], () => false, sources).unitTests).toEqual([`./${scanner}`]);
 });
 
+test('a change to ci.yml or the job script selects the test that reads both, through its helper and itself', () => {
+  const sources = testSelectionSourcesOf(
+    ['lib/testing/ci-workflow.ts', ...new Bun.Glob('lib/testing/ci/*.ts').scanSync({ cwd: repositoryRoot })],
+    (file) => isChangedCheckFile(repositoryRoot, file),
+    (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
+  );
+  for (const changed of ['.github/workflows/ci.yml', 'scripts/ci/job.ts'])
+    expect(changedCheckPlan([changed], () => true, sources).unitTests).toContain(
+      './lib/testing/ci/dag.test.ts',
+    );
+});
+
+test('a change to a ratchet the lint config reads selects every lint probe, through the probe linter', () => {
+  const sources = testSelectionSourcesOf(
+    ['eslint-rules/probe-linter.mjs', 'lib/ui/styling-lint.test.mjs'],
+    (file) => isChangedCheckFile(repositoryRoot, file),
+    (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
+  );
+  expect(
+    changedCheckPlan(['eslint-rules/visible-page-lookup-ratchet.json'], () => true, sources).unitTests,
+  ).toContain('./lib/ui/styling-lint.test.mjs');
+});
+
 test('a change to the assertion ratchet selects the test of its recorded counts', () => {
   const plan = changedCheckPlan(['eslint-rules/type-assertion-ratchet.json'], () => true, conventionSources);
   expect(plan.unitTests).toContain('./lib/conventions/type-assertions.test.ts');
