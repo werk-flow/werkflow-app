@@ -189,7 +189,9 @@ function keepHeaderValue(raw: string, rule: TextRule | 'week' | 'year' | 'date')
   }
   const value = readInteger(text, rule === 'week' ? 2 : 4);
   const valid =
-    value !== null && (rule === 'week' ? Number(value) >= 1 && Number(value) <= 53 : value.length === 4);
+    value !== null &&
+    !value.startsWith('-') &&
+    (rule === 'week' ? Number(value) >= 1 && Number(value) <= 53 : value.length === 4);
   if (!valid) throw new Refused('invalid_line');
   return value;
 }

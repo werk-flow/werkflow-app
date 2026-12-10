@@ -245,6 +245,7 @@ describe('A refused basket', () => {
       '<DeliveryWeek>+54</DeliveryWeek>',
       '<DeliveryWeek>0</DeliveryWeek>',
       '<DeliveryYear>27</DeliveryYear>',
+      '<DeliveryYear>-123</DeliveryYear>',
     ]) {
       expect(refusal(basket(item(LINE), `<OrderInfo>${bad}</OrderInfo>`)), bad).toBe('invalid_line');
     }
