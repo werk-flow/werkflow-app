@@ -8,7 +8,7 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { setPrepaymentSkonto } from '@/lib/invoices/actions';
 import { prepaidShareBasisPoints, type PrepaymentSkonto } from '@/lib/invoices/prepayment-skonto';

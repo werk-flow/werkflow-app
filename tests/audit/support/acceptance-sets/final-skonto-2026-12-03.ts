@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getBusinessTodayIso } from '../../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { draftAmounts, storedDraftLines } from '../../../../lib/invoices/amounts';
 import type { InvoiceLineValues } from '../../../../lib/invoices/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
