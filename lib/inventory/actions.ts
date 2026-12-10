@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { loggedRead } from '@/lib/data/read-request-cache';
@@ -25,7 +24,7 @@ import type {
   ProjectMaterialSummary,
   JobMaterialLine,
 } from './types';
-import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation, toNumber } from './types';
+import { INVENTORY_PICKER_PAGE_SIZE, toInventoryLocation } from './types';
 import { loadInventoryPickerOptions } from './catalog-reads';
 import { readWebJobMaterialPicker } from './field-material-read';
 import { getJobContext, getProjectContext } from './job-project-access';
@@ -37,8 +36,15 @@ import {
   invalidateInventory,
   normalizeQuantity,
   resolveInventoryLocation,
-  takeUnplannedMaterial,
 } from './write-support';
+import {
+  recordMovement,
+  returnJobMaterialAs,
+  takeJobMaterialAs,
+  takeUnplannedMaterial,
+  webMaterialError,
+  type JobMaterialBookingError,
+} from './job-material-booking';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import {
@@ -75,67 +81,6 @@ async function requireInventoryManager(): Promise<ActionResult<{ context: AuthCo
   }
 
   return auth;
-}
-
-async function recordMovement(
-  admin: AdminClient,
-  context: AuthContext,
-  input: {
-    itemId: string;
-    locationId: string;
-    movementType: string;
-    quantityDelta: number;
-    jobId?: string | null;
-    projectId?: string | null;
-    jobMaterialLineId?: string | null;
-    reason?: string | null;
-    operationId?: string;
-  },
-): Promise<ActionResult<{ quantityAfter: number }>> {
-  const { data, error } = await admin.rpc(
-    'record_inventory_movement',
-    rpcArgs('record_inventory_movement', {
-      p_organization_id: context.orgId,
-      p_actor_id: context.userId,
-      p_item_id: input.itemId,
-      p_location_id: input.locationId,
-      p_movement_type: input.movementType,
-      p_quantity_delta: input.quantityDelta,
-      p_job_id: input.jobId ?? null,
-      p_project_id: input.projectId ?? null,
-      p_job_material_line_id: input.jobMaterialLineId ?? null,
-      p_import_batch_id: null,
-      p_reason: cleanText(input.reason),
-      p_operation_id: input.operationId ?? null,
-    }),
-  );
-
-  if (error) {
-    if (error.message === 'return_exceeds_taken') return { success: false, error: 'return_exceeds_taken' };
-    if (error.message === 'material_idempotency_conflict')
-      return { success: false, error: 'material_idempotency_conflict' };
-    if (error.message === 'material_line_item_changed') return { success: false, error: 'line_changed' };
-    // The office removed the line after the dialog opened.
-    if (error.message === 'material_line_cancelled') return { success: false, error: 'line_not_found' };
-    // A removal would leave less stock than planned lines hold there (migration 20271020100001).
-    if (error.message === 'stock_reserved') return { success: false, error: 'stock_reserved' };
-    logError('Error recording inventory movement.', { code: error.code ?? 'unknown' });
-    if (error.message?.includes('inventory stock cannot go below zero')) {
-      return { success: false, error: 'stock_would_go_negative' };
-    }
-    if (error.message?.includes('not a member')) {
-      return { success: false, error: 'not_authorized' };
-    }
-    return { success: false, error: 'movement_failed' };
-  }
-
-  // The function returns one row per recorded movement.
-  const [movement] = data ?? [];
-  if (!movement) {
-    logError('Error recording inventory movement: no movement row returned.');
-    return { success: false, error: 'movement_failed' };
-  }
-  return { success: true, quantityAfter: toNumber(movement.quantity_after) };
 }
 
 /**
@@ -261,7 +206,7 @@ export async function adjustInventoryStock(
     reason: input.reason || 'Manuelle Bestandsänderung',
   });
 
-  if (!result.success) return result;
+  if (!result.success) return { success: false, error: webMaterialError(result.error) };
 
   invalidateInventory();
   return result;
@@ -429,58 +374,19 @@ export async function takeJobMaterial(
   const auth = await getAuthContext();
   if (!auth.success) return auth;
 
-  const quantity = normalizeQuantity(input.quantity);
-  if (quantity <= 0) return { success: false, error: 'quantity_required' };
-  if (!input.locationId) return { success: false, error: 'location_required' };
-
-  const admin = createSupabaseAdminClient();
-  const jobContext = await getJobContext(auth.context, input.jobId);
-  if (!jobContext.success) return jobContext;
-
-  let result: ActionResult<{ quantityAfter: number }>;
-  if (input.lineId) {
-    const { data: line, error: lineError } = await loggedRead(
-      'takeJobMaterial: job_material_lines read failed',
-      admin
-        .from('job_material_lines')
-        .select('*')
-        .eq('id', input.lineId)
-        .eq('organization_id', auth.context.orgId)
-        .eq('job_id', input.jobId)
-        .maybeSingle(),
-    );
-    if (lineError) return { success: false, error: 'load_failed' };
-    const existingLine = line;
-    if (!existingLine) return { success: false, error: 'line_not_found' };
-    result = await recordMovement(admin, auth.context, {
-      itemId: existingLine.item_id,
-      locationId: input.locationId,
-      movementType: 'job_take',
-      quantityDelta: -quantity,
-      jobId: jobContext.job.id,
-      projectId: jobContext.job.project_id,
-      jobMaterialLineId: existingLine.id,
-      reason: input.reason || 'Für Auftrag entnommen',
-      operationId: input.operationId,
-    });
-  } else {
-    if (!input.itemId) return { success: false, error: 'item_required' };
-    result = await takeUnplannedMaterial(admin, auth.context, {
-      jobId: jobContext.job.id,
-      projectId: null,
-      itemId: input.itemId,
-      locationId: input.locationId,
-      quantity,
-      reason: input.reason,
-      defaultReason: 'Für Auftrag entnommen',
-      operationId: input.operationId,
-    });
-  }
-  if (!result.success) return result;
-
-  invalidateInventory();
-  revalidatePath('/auftraege', 'layout');
-  return result;
+  const result = await takeJobMaterialAs(auth.context, {
+    operationId: input.operationId,
+    jobId: input.jobId,
+    locationId: input.locationId,
+    quantity: input.quantity,
+    reason: input.reason,
+    lineId: input.lineId ?? null,
+    itemId: input.itemId ?? null,
+    newLineId: null,
+    expectedItemId: null,
+  });
+  if (!result.success) return { success: false, error: webMaterialError(result.error) };
+  return { success: true, quantityAfter: result.quantityAfter };
 }
 
 export async function takeProjectMaterial(
@@ -500,7 +406,7 @@ export async function takeProjectMaterial(
   const projectContext = await getProjectContext(admin, auth.context, input.projectId);
   if (!projectContext.success) return projectContext;
 
-  let result: ActionResult<{ quantityAfter: number }>;
+  let result: ActionResult<{ quantityAfter: number }, JobMaterialBookingError>;
   if (input.lineId) {
     const { data: line, error: lineError } = await loggedRead(
       'takeProjectMaterial: job_material_lines read failed',
@@ -537,9 +443,10 @@ export async function takeProjectMaterial(
       reason: input.reason,
       defaultReason: 'Für Projekt entnommen',
       operationId: input.operationId,
+      lineId: null,
     });
   }
-  if (!result.success) return result;
+  if (!result.success) return { success: false, error: webMaterialError(result.error) };
 
   invalidateInventory();
   revalidatePath('/auftraege', 'layout');
@@ -555,57 +462,7 @@ export async function returnJobMaterial(
   const auth = await getAuthContext();
   if (!auth.success) return auth;
 
-  const quantity = normalizeQuantity(input.quantity);
-  if (quantity <= 0) return { success: false, error: 'quantity_required' };
-
-  const admin = createSupabaseAdminClient();
-  const { data: lineData, error: lineDataError } = await loggedRead(
-    'returnJobMaterial: job_material_lines read failed',
-    admin
-      .from('job_material_lines')
-      .select('*')
-      .eq('id', input.lineId)
-      .eq('organization_id', auth.context.orgId)
-      .maybeSingle(),
-  );
-  if (lineDataError) return { success: false, error: 'load_failed' };
-
-  const line = lineData;
-  if (!line) return { success: false, error: 'line_not_found' };
-
-  let jobId: string | null = null;
-  let projectId: string | null = null;
-
-  if (line.job_id) {
-    const jobContext = await getJobContext(auth.context, line.job_id);
-    if (!jobContext.success) return jobContext;
-    jobId = jobContext.job.id;
-    projectId = jobContext.job.project_id;
-  } else if (line.project_id) {
-    const projectContext = await getProjectContext(admin, auth.context, line.project_id);
-    if (!projectContext.success) return projectContext;
-    projectId = projectContext.project.id;
-  } else {
-    return { success: false, error: 'line_not_found' };
-  }
-
-  // record_inventory_movement refuses a return beyond what is neither used nor
-  // returned; it answers a retry first, which a check here would refuse.
-  const result = await recordMovement(admin, auth.context, {
-    itemId: line.item_id,
-    locationId: input.locationId,
-    movementType: 'job_return',
-    quantityDelta: quantity,
-    jobId,
-    projectId,
-    jobMaterialLineId: line.id,
-    reason: input.reason || (jobId ? 'Von Auftrag zurückgelegt' : 'Von Projekt zurückgelegt'),
-    operationId: input.operationId,
-  });
-
-  if (!result.success) return result;
-
-  invalidateInventory();
-  revalidatePath('/auftraege', 'layout');
-  return result;
+  const result = await returnJobMaterialAs(auth.context, input);
+  if (!result.success) return { success: false, error: webMaterialError(result.error) };
+  return { success: true, quantityAfter: result.quantityAfter };
 }

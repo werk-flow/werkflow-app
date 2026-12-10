@@ -262,8 +262,11 @@ begin
       end case;
       raise exception 'no refusal';
     exception when others then
-      if sqlerrm is distinct from 'material_idempotency_conflict' then
-        raise exception 'a reused id (%) must be refused with material_idempotency_conflict, got %', v_refusal, sqlerrm;
+      -- An unplanned take claims its id (20271211120001): another unplanned take under it changed the claim.
+      if sqlerrm is distinct from (case when v_refusal in ('unplanned quantity', 'unplanned note')
+        then 'attempt_changed' else 'material_idempotency_conflict' end)
+      then
+        raise exception 'a reused id (%) must be refused, got %', v_refusal, sqlerrm;
       end if;
     end;
   end loop;

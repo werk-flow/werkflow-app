@@ -1,6 +1,11 @@
 import { test } from '../support/fixtures';
 import { surfaceTests } from '../../../lib/testing/selection/surface-groups';
 import { auditSurfaceTest } from '../support/surface-audit';
+import { CUSTOMERS_OPENERS } from '../support/dialog-openers/customers';
+import { DOCUMENTS_OPENERS } from '../support/dialog-openers/documents';
+import { INVENTORY_OPENERS } from '../support/dialog-openers/inventory';
+import { REQUESTS_OPENERS } from '../support/dialog-openers/requests';
+import { WORK_OPENERS } from '../support/dialog-openers/work';
 
 // Rendered audit of the job pages (werkflow-design, "Checklist"): every page in
 // both themes, every in-page tab at every width and every dialog at 1280, 768
@@ -10,7 +15,13 @@ import { auditSurfaceTest } from '../support/surface-audit';
 test.describe('@AUDIT-LAYOUT-SURFACES job: tabs and dialogs fit, pass axe and keep their keyboard path', () => {
   for (const piece of surfaceTests('job')) {
     test(piece.title, async ({ adminPage, world, businessDate }) => {
-      await auditSurfaceTest({ page: adminPage, role: 'admin', world, businessDate }, piece);
+      await auditSurfaceTest({ page: adminPage, role: 'admin', world, businessDate }, piece, {
+        ...CUSTOMERS_OPENERS,
+        ...DOCUMENTS_OPENERS,
+        ...INVENTORY_OPENERS,
+        ...REQUESTS_OPENERS,
+        ...WORK_OPENERS,
+      });
     });
   }
 });
