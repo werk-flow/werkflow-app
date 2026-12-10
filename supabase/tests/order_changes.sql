@@ -12,6 +12,32 @@
 -- One rolled-back transaction.
 begin;
 
+-- Tier 2: artifact triggers can lock a project lead even without a linked offer. Taking the
+-- shared signal first would deadlock that decision against one with a linked offer.
+do $$
+declare
+  v_function record;
+  v_body text;
+  v_artifact integer;
+  v_signal integer;
+begin
+  for v_function in
+    select routine.oid, routine.proname from pg_proc routine
+    join pg_namespace namespace on namespace.oid = routine.pronamespace
+    where (namespace.nspname = 'public' and routine.proname in
+      ('decide_order_extra', 'agree_order_extra_time_and_material'))
+      or (namespace.nspname = 'app_private' and routine.proname = 'record_order_change')
+  loop
+    v_body := lower(pg_get_functiondef(v_function.oid));
+    v_artifact := position('update public.work_artifacts' in v_body);
+    v_signal := position('perform app_private.signal_order_change' in v_body);
+    if v_artifact = 0 or v_signal <= v_artifact then
+      raise exception '% signals only after artifact triggers to prevent a lead/signal deadlock', v_function.proname;
+    end if;
+  end loop;
+end;
+$$;
+
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at

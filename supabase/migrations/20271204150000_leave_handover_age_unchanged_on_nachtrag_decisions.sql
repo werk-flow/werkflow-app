@@ -25,12 +25,19 @@ begin
     where agreement.organization_id = p_organization_id and agreement.order_extra_id = p_extra_id
       and work_order.project_id is not null));
 
-  -- Last lock, as in save_billing_step: no business timestamp doubles as an invalidation signal.
-  insert into public.billing_review_signals (organization_id) values (p_organization_id)
-  on conflict (organization_id) do update set updated_at = excluded.updated_at;
 end;
 $$;
 revoke all on function app_private.touch_order_change_work(uuid, uuid)
+  from public, anon, authenticated, service_role;
+
+-- Artifact triggers can take a project lead lock even without a linked offer. Every caller
+-- signals only after those triggers, so linked and unlinked decisions take locks in one order.
+create or replace function app_private.signal_order_change(p_organization_id uuid)
+returns void language sql security invoker set search_path = '' as $$
+  insert into public.billing_review_signals (organization_id) values (p_organization_id)
+  on conflict (organization_id) do update set updated_at = excluded.updated_at;
+$$;
+revoke all on function app_private.signal_order_change(uuid)
   from public, anon, authenticated, service_role;
 
 -- Rebuilt from 20271020130000. Plan material before taking the shared signal lock:
@@ -118,6 +125,7 @@ begin
   perform app_private.touch_order_change_work(p_organization_id, p_extra_id);
   update public.work_artifacts artifact set updated_at = now()
   where artifact.id = v_artifact_id and artifact.organization_id = p_organization_id;
+  perform app_private.signal_order_change(p_organization_id);
   return jsonb_build_object('version', v_extra.version, 'replay', false);
 end;
 $$;
@@ -189,6 +197,7 @@ begin
   perform app_private.touch_order_change_work(new.organization_id, v_extra.id);
   update public.work_artifacts artifact set updated_at = now()
   where artifact.organization_id = new.organization_id and artifact.id = v_extra.work_artifact_id;
+  perform app_private.signal_order_change(new.organization_id);
   return null;
 end;
 $$;
@@ -235,3 +244,114 @@ end;
 $$;
 revoke all on function app_private.plan_order_change_material(uuid, uuid, uuid)
   from public, anon, authenticated, service_role;
+
+-- Rebuilt from 20271020150000; signal after the artifact's lead-refresh triggers here too.
+create or replace function public.agree_order_extra_time_and_material(
+  p_organization_id uuid,
+  p_actor_id uuid,
+  p_extra_id uuid,
+  p_expected_version integer,
+  p_attempt_key uuid,
+  p_pricing jsonb
+)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_artifact_id uuid;
+  v_extra public.order_extras;
+  v_existing public.order_extra_events;
+  v_order public.orders;
+  v_today date := (now() at time zone 'Europe/Berlin')::date;
+begin
+  if p_organization_id is null or p_actor_id is null or p_extra_id is null or p_expected_version is null
+    or p_attempt_key is null
+  then
+    raise exception 'invalid_input';
+  end if;
+  -- Hold the membership through the lock waits and the write, as decide_order_extra does.
+  perform 1 from public.organization_members member
+  where member.organization_id = p_organization_id and member.user_id = p_actor_id for share;
+  if not app_private.is_work_artifact_manager(p_organization_id, p_actor_id) then
+    raise exception 'not_authorized';
+  end if;
+  select extra.work_artifact_id into v_artifact_id from public.order_extras extra
+  where extra.organization_id = p_organization_id and extra.id = p_extra_id;
+  if not found then raise exception 'order_extra_not_found'; end if;
+  -- The Nachweis before its Nachtrag, as every step on it.
+  perform 1 from public.work_artifacts artifact
+  where artifact.organization_id = p_organization_id and artifact.id = v_artifact_id for update;
+  select * into v_extra from public.order_extras extra
+  where extra.organization_id = p_organization_id and extra.id = p_extra_id for update;
+
+  select * into v_existing from public.order_extra_events event
+  where event.organization_id = p_organization_id and event.attempt_key = p_attempt_key;
+  if found then
+    if v_existing.order_extra_id <> p_extra_id or v_existing.event_type <> 'agreed'
+      or v_existing.amount_cents is not null or v_existing.actor_id is distinct from p_actor_id then
+      raise exception 'order_extra_attempt_conflict';
+    end if;
+    return jsonb_build_object('version', v_existing.resulting_version, 'replay', true);
+  end if;
+  if v_extra.version <> p_expected_version then raise exception 'order_extra_changed'; end if;
+  if v_extra.lead_state = 'withdrawn' then raise exception 'order_extra_withdrawn'; end if;
+  if v_extra.decision = 'declined' then raise exception 'order_extra_declined'; end if;
+  if exists (
+    select 1 from public.order_extra_offers link
+    join public.offers offer on offer.organization_id = p_organization_id and offer.id = link.offer_id
+    where link.organization_id = p_organization_id and link.order_extra_id = p_extra_id
+      and link.evidence_revision_id = v_extra.evidence_revision_id and offer.status in ('entwurf', 'gesendet')
+  ) then
+    raise exception 'extra_offer_open';
+  end if;
+  if exists (
+    select 1 from public.order_extra_offers link
+    join public.offers offer on offer.organization_id = p_organization_id and offer.id = link.offer_id
+    where link.organization_id = p_organization_id and link.order_extra_id = p_extra_id
+      and link.evidence_revision_id = v_extra.evidence_revision_id and offer.status = 'angenommen'
+  ) then
+    raise exception 'extra_offer_accepted';
+  end if;
+  if v_extra.price_status = 'agreed' and v_extra.amount_cents is null then
+    raise exception 'order_extra_unchanged';
+  end if;
+
+  if not exists (
+    select 1 from public.order_extra_rate_agreements agreement
+    where agreement.organization_id = p_organization_id and agreement.order_extra_id = p_extra_id
+      and agreement.evidence_revision_id = v_extra.evidence_revision_id
+  ) then
+    v_order := app_private.order_extra_order(p_organization_id, p_extra_id);
+    if v_order.id is null then raise exception 'order_not_found'; end if;
+    perform app_private.check_charging_pricing(p_pricing, app_private.work_charging_inputs(p_organization_id,
+      app_private.order_client(p_organization_id, v_order.id), v_today));
+    insert into public.order_extra_rate_agreements (
+      organization_id, order_extra_id, evidence_revision_id, order_id, price_day, pricing, created_by
+    ) values (
+      p_organization_id, p_extra_id, v_extra.evidence_revision_id, v_order.id, v_today, p_pricing, p_actor_id
+    );
+  end if;
+
+  update public.order_extras extra set
+    price_status = 'agreed',
+    amount_cents = null,
+    version = extra.version + 1,
+    updated_at = now()
+  where extra.organization_id = p_organization_id and extra.id = p_extra_id
+  returning * into v_extra;
+  insert into public.order_extra_events (
+    organization_id, order_extra_id, event_type, revision_id, reason, lead_state, decision,
+    price_status, amount_cents, actor_id, attempt_key, resulting_version
+  ) values (
+    p_organization_id, p_extra_id, 'agreed', v_extra.evidence_revision_id, 'Nach Aufwand vereinbart',
+    v_extra.lead_state, v_extra.decision, v_extra.price_status, null, p_actor_id, p_attempt_key, v_extra.version
+  );
+  perform app_private.touch_order_change_work(p_organization_id, p_extra_id);
+  update public.work_artifacts artifact set updated_at = now()
+  where artifact.organization_id = p_organization_id and artifact.id = v_artifact_id;
+  perform app_private.signal_order_change(p_organization_id);
+  return jsonb_build_object('version', v_extra.version, 'replay', false);
+end;
+$$;
+revoke all on function public.agree_order_extra_time_and_material(uuid, uuid, uuid, integer, uuid, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.agree_order_extra_time_and_material(uuid, uuid, uuid, integer, uuid, jsonb)
+  to service_role;
