@@ -15,16 +15,25 @@ export function isConfirmedWriteRefusal(error: { code?: string } | null): boolea
 }
 
 /**
+ * A retry key reused for another request: `app_private.claim_write_attempt`
+ * raises it in every write function that takes a key, so every module passes
+ * it on without listing it.
+ */
+const ATTEMPT_CHANGED = 'attempt_changed';
+
+/**
  * The failure of one call of a database write function for a module whose
- * function raises the codes in `refusals` under its lock: a listed refusal
- * reaches the caller as its code; anything else is logged and becomes the
- * action's own failure code.
+ * function raises the codes in `refusals` under its lock: a listed refusal,
+ * or a reused retry key, reaches the caller as its code; anything else is
+ * logged and becomes the action's own failure code.
  */
 export function writeRefusalFor(
   refusals: ReadonlySet<string>,
 ): (error: WriteError, failureCode: string, logLabel: string) => ActionFailure {
   return (error, failureCode, logLabel) => {
-    if (error && refusals.has(error.message)) return { success: false, error: error.message };
+    if (error && (refusals.has(error.message) || error.message === ATTEMPT_CHANGED)) {
+      return { success: false, error: error.message };
+    }
     logError(logLabel, error);
     return { success: false, error: failureCode };
   };

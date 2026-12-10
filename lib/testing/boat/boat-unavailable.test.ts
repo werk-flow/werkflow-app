@@ -4,9 +4,13 @@
 import { expect, test } from 'bun:test';
 
 import { BoatError, boatClient } from './boat-api';
+import { type BoatBudget } from './boat-budget';
 import { createMachine } from './boat-machine';
 import { retryingStart, unavailableNotice } from './boat-unavailable';
 import { heldBackHere, unavailable, verifyOnBoat } from './verify-on-boat';
+
+/** A budget with room left: these tests start machines without asking werkflow-planning. */
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 /** Bun's fetch error for a refused or unroutable connection, as the 2026-11-09 run logged it. */
 const refused = () =>
@@ -17,7 +21,7 @@ const refused = () =>
 /** A Boat whose machine creation answers each POST with `answers`' next entry; reads say ready. */
 function boatAnswering(answers: (() => Response)[]) {
   const creations: (string | null)[] = [];
-  const client = boatClient('boat_secret', async (_url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (_url, init) => {
     if (init?.method === 'POST') {
       creations.push(new Headers(init.headers).get('idempotency-key'));
       const answer = answers.shift();
@@ -67,6 +71,17 @@ test('a refused connection before a machine exists gets a fresh attempt with the
   expect(lines).toEqual(['Starting a Boat machine failed (ECONNREFUSED); attempt 2 of 3 in 10 s.']);
 });
 
+test('a start Boat is still creating gets a fresh attempt with the same key and learns its machine', async () => {
+  const { outcome, creations, waits } = await start([
+    () => Response.json({ code: 'idempotency_in_progress' }, { status: 409 }),
+    () => Response.json({ sandbox: { id: 'bx_test', state: 'provisioning' } }),
+  ]);
+  expect(outcome).toMatchObject({ id: 'bx_test' });
+  expect(creations).toHaveLength(2);
+  expect(creations[1]).toBe(creations[0]);
+  expect(waits).toEqual([10_000]);
+});
+
 test('a network that stays down ends after three attempts over 30 s with the connection failure as the reason', async () => {
   const { outcome, creations, waits, signal } = await start(
     Array.from({ length: 3 }, () => () => {
@@ -84,6 +99,7 @@ test("Boat's own refusal is never retried", async () => {
   for (const [status, code] of [
     [401, 'api_key_invalid'],
     [403, 'api_key_expired'],
+    [409, 'idempotency_key_reused'],
     [429, 'member_limit_reached'],
     [503, 'no_ready_machine'],
   ] as const) {

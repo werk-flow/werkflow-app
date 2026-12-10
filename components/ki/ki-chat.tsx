@@ -8,9 +8,10 @@ import { PageBody } from '@/components/shared/page-shell';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
+import { TextLink } from '@/components/ui/text-link';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
-import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import { waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
@@ -97,6 +98,9 @@ function KiThreads({
         onHidden={prefetch.onHidden}
       />
       {list.failure && <SectionError failure={list.failure} />}
+      <TextLink href="/ki/gedaechtnis" className="block text-sm">
+        {AI_MEMORY_PAGE_TITLE}
+      </TextLink>
     </>
   );
 }

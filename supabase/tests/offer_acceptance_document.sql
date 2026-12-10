@@ -92,7 +92,7 @@ create function pg_temp.document(p_id uuid, p_organization uuid default '3862500
 returns jsonb language sql as $$
   select jsonb_build_object('documentId', p_id,
     'storagePath', p_organization || '/' || p_id || '/38625000-0000-4000-8000-000000000002/'
-      || gen_random_uuid() || '-Annahme Lindenhof.pdf',
+      || p_id || '-Annahme Lindenhof.pdf',
     'fileName', 'Annahme Lindenhof.pdf', 'mimeType', 'application/pdf', 'sizeBytes', 4096);
 $$;
 grant execute on function pg_temp.document(uuid, uuid) to service_role;
@@ -163,12 +163,18 @@ $$;
 do $$
 begin
   if pg_temp.accept(pg_temp.id('attached'), '38625000-0000-4000-8000-000000000101',
-      pg_temp.document('38625000-0000-4000-8000-000000000302')) ->> 'replay' is distinct from 'true'
+      pg_temp.document('38625000-0000-4000-8000-000000000301')) ->> 'replay' is distinct from 'true'
+    or pg_temp.accept(pg_temp.id('attached'), '38625000-0000-4000-8000-000000000101', null)
+      ->> 'replay' is distinct from 'true'
     or exists (select 1 from public.documents where id = '38625000-0000-4000-8000-000000000302') then
     raise exception 'a repeated Annahme registered its document';
   end if;
 end;
 $$;
+
+select pg_temp.expect_refusal('a repeated Annahme with a different document',
+  format('select pg_temp.accept(%L, %L, pg_temp.document(%L))', pg_temp.id('attached'),
+    '38625000-0000-4000-8000-000000000101', '38625000-0000-4000-8000-000000000302'), 'attempt_changed');
 
 -- An Annahme without a document stays valid and names none.
 do $$

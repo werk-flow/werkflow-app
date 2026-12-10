@@ -395,6 +395,10 @@ export async function runTool(
   toolCallId: string,
   run: Omit<AiToolRun, 'callKey'>,
 ): Promise<ToolResultPart['output']> {
+  // A read earlier in this step tainted the turn: the memory write the step offered runs no more
+  // and is recorded as not run, as an unoffered call is (B10).
+  if (tool.writesMemory && context.toolCalls.tainted)
+    return { type: 'error-text', value: 'Nicht ausgeführt.' };
   context.toolCalls.ran.add(toolCallId);
   if (context.toolCalls.unrecorded) return { type: 'json', value: { status: 'failed' } };
   const key = nextKey(context);

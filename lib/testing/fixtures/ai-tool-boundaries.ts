@@ -27,7 +27,14 @@ import {
   toolResults,
 } from './ai-tool-world';
 import { attachFile, chatRequests, extractionRequests, lieferscheinPdf } from './lieferscheine';
-import { LEISTUNG_PRICE_CENTS, OFFER_IDS, OFFER_NUMBER, seedOfferTables } from './ai-offer-world';
+import {
+  LEISTUNG_PRICE_CENTS,
+  OFFER_IDS,
+  OFFER_NUMBER,
+  REQUEST_NUMBER,
+  seedOfferTables,
+  seedRequestTables,
+} from './ai-offer-world';
 
 type Input = Record<string, unknown>;
 type AiToolName = (typeof RegisteredTools)[number]['name'];
@@ -190,6 +197,48 @@ async function proposedOnly(): Promise<void> {
     [[ORGANIZATION_A, CALLER_ID, THREAD_ID, 'pending']],
     "the approval must be the caller's own and wait",
   );
+}
+
+const NOTE_LINE = 'Ich schreibe Angebote immer mit Skonto.';
+const SKONTO_WEG = { aktion: 'ersetzen', alt: NOTE_LINE, neu: 'Ich schreibe Angebote ohne Skonto.' };
+
+/** The caller's note in A, a coworker's in A and the caller's own in B: only the first is the caller's here. */
+function seedNotes(): void {
+  world.tables.ai_memories = [
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'person',
+      user_id: CALLER_ID,
+      content: NOTE_LINE,
+      version: 1,
+    },
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'person',
+      user_id: OTHER_USER_ID,
+      content: 'Kollegin',
+      version: 1,
+    },
+    { organization_id: ORGANIZATION_B, document: 'person', user_id: CALLER_ID, content: 'Fremd', version: 1 },
+  ];
+}
+
+/** A proposed change of a note writes no note: only the caller's own approval waits, with the diff (B7, B10). */
+function noteChangeProposed(): void {
+  assert.deepEqual(
+    tableRows(world, 'ai_approvals').map((row) => [
+      row.organization_id,
+      row.user_id,
+      row.tool_name,
+      row.status,
+    ]),
+    [[ORGANIZATION_A, CALLER_ID, 'merken', 'pending']],
+    "the note's change must wait as the caller's own approval",
+  );
+  assert.equal(world.streamRequests.length, 1, 'the turn must end at the card');
+  const [row] = tableRows(world, 'ai_thread_items').filter((item) => item.kind === 'tool_call');
+  for (const shown of ['"kind":"memory"', '"change":"added"', 'Ich schreibe Angebote ohne Skonto.'])
+    assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
 }
 
 /** The panel of A's offer at the version its editor loaded. */
@@ -384,6 +433,54 @@ const CASES = {
       assert.deepEqual(tableRows(world, 'ai_approvals'), [], 'an employee must get no card');
     },
     suspendedMember: () => suspendedMember('anfrage_anlegen', ANFRAGE),
+  },
+  merken: {
+    // The model names a line of a coworker's note or of the caller's note in another organization:
+    // neither is the caller's note here, so no card exists; the caller's own line gets its card.
+    async foreignOrganization() {
+      seedNotes();
+      for (const alt of ['Kollegin', 'Fremd']) {
+        signInAs(world, 'buero');
+        assert.equal(await callHarnessTool('merken', { aktion: 'entfernen', alt }), 200);
+        assert.deepEqual(tableRows(world, 'ai_approvals'), [], `${alt}: another note must get no card`);
+        assert.deepEqual(toolCallOutcomes(world), ['tool_call_merken_refused']);
+      }
+      signInAs(world, 'buero');
+      assert.equal(await callHarnessTool('merken', SKONTO_WEG), 200);
+      noteChangeProposed();
+      world.tables.ai_memories = [];
+    },
+    // Every role keeps its own note: an employee's change waits as their own card.
+    async lowerRole() {
+      seedNotes();
+      signInAs(world, 'employee');
+      assert.equal(await callHarnessTool('merken', SKONTO_WEG), 200);
+      noteChangeProposed();
+      world.tables.ai_memories = [];
+    },
+    suspendedMember: () => suspendedMember('merken', SKONTO_WEG),
+  },
+  anfrage_lesen: {
+    // A's Anfrage under the number both organizations use, in lower case; B's stays hidden, and the
+    // caller's phone and email never reach the model (B19).
+    async foreignOrganization() {
+      signInAs(world, 'buero');
+      seedRequestTables(world);
+      const { output } = await call('anfrage_lesen', { nummer: REQUEST_NUMBER.toLowerCase() });
+      assert.equal(shows(output, 'Zwei Heizkörper tauschen'), true);
+      assert.equal(shows(output, 'Fremde Anfrage'), false, "another organization's Anfrage must stay hidden");
+      assert.equal(shows(output, 'anna@example.test'), false, "the caller's email must stay out");
+      assert.equal(shows(output, '0170 5678'), false, "the caller's phone must stay out");
+      const foreignOnly = tableRows(world, 'client_requests').filter(
+        (row) => row.organization_id === ORGANIZATION_B,
+      );
+      world.tables.client_requests = foreignOnly;
+      const missing = await call('anfrage_lesen', { nummer: REQUEST_NUMBER });
+      assert.deepEqual(missing.output, { type: 'json', value: { anfrage: null } });
+      world.tables.client_requests = [];
+    },
+    lowerRole: () => notOfferedTo('anfrage_lesen', { nummer: REQUEST_NUMBER }, 'client_requests'),
+    suspendedMember: () => suspendedMember('anfrage_lesen', { nummer: REQUEST_NUMBER }),
   },
   angebot_lesen: {
     // B's offer under the same number, or named by its id from the panel, is never read.

@@ -1,8 +1,9 @@
 {
+  "personMemoryAtCap": 2103,
   "systemPrompt": 1908,
   "toolDefinitions": {
-    "admin": 7614,
-    "buero": 7614,
-    "employee": 2452
+    "admin": 8363,
+    "buero": 8363,
+    "employee": 2889
   }
 }

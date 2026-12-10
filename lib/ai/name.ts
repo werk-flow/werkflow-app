@@ -4,3 +4,6 @@
  * the real name is one change.
  */
 export const AI_PRODUCT_NAME = 'WerkFlow KI';
+
+/** The page where a person reads and changes their note for WerkFlow KI. */
+export const AI_MEMORY_PAGE_TITLE = `Was ${AI_PRODUCT_NAME} sich merkt`;

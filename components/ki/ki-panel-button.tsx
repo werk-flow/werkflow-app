@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Button } from '@/components/ui/button';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
 import type { KiPanelKept } from './ki-panel';
 
@@ -25,10 +26,13 @@ export function KiPanelButton({
   // The panel's thread outlives its closing while the page stays: reopened, it continues.
   const [kept, setKept] = useState<KiPanelKept | null>(null);
   const waiting = lazyKiPanel.useWaiting(open);
+  // Server HTML has no handler yet: the button waits until React owns its events.
+  const hydrated = useHydrated();
   return (
     <>
       <Button
         variant="outline"
+        disabled={!hydrated}
         pending={waiting}
         onPointerEnter={lazyKiPanel.preload}
         onFocus={lazyKiPanel.preload}

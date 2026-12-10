@@ -1,4 +1,5 @@
 import type { DocumentStructure } from './analyze';
+import type { WithheldFinding } from './withheld';
 
 // The files the owner reviews and copies: structure.json and redacted.txt per
 // document, summary.md across all. They hold only redacted tokens, counts,
@@ -7,18 +8,41 @@ import type { DocumentStructure } from './analyze';
 export type DocumentOutcome =
   | { id: string; status: 'ok'; structure: DocumentStructure }
   | { id: string; status: 'failed'; step: string; exitCode: number | null }
-  | { id: string; status: 'withheld'; kinds: string[] };
+  | { id: string; status: 'withheld'; findings: WithheldFinding[] };
+
+// An integer stays as it is: multiplied by 1000 above 2^53 / 1000 it would lose digits.
+const roundedInSafeRange = (value: number) =>
+  Number.isInteger(value) ? value : Math.round(value * 1000) / 1000;
+
+/**
+ * Every number as structure.json writes it: held within the safe integers,
+ * a fraction rounded to three decimals, so it never takes an exponent. The
+ * self-check reads „0.0645161290“ or „1.012345678e+21“ as a phone number;
+ * one needs a 0 or + before eight digits in a row, and an integer part never
+ * starts with 0.
+ */
+const boundedNumber = (_key: string, value: unknown): unknown =>
+  typeof value === 'number'
+    ? roundedInSafeRange(Math.min(Math.max(value, Number.MIN_SAFE_INTEGER), Number.MAX_SAFE_INTEGER))
+    : value;
 
 export function structureJson(id: string, structure: DocumentStructure): string {
   const { kind, pages, words, keptShare, typeGuess, ocr, fields, tables } = structure;
   // One block per line keeps the file readable without printing boxes vertically.
-  const blockLines = structure.blocks.map((block) => `    ${JSON.stringify(block)}`).join(',\n');
+  const blockLines = structure.blocks
+    .map((block) => `    ${JSON.stringify(block, boundedNumber)}`)
+    .join(',\n');
   const head = JSON.stringify(
     { id, kind, pages, words, keptShare, typeGuess, ocr, fields, tables },
-    null,
+    boundedNumber,
     2,
   ).replace(/\n}$/, '');
   return `${head},\n  "blocks": [\n${blockLines}\n  ]\n}\n`;
+}
+
+/** The kinds of a withheld document's findings, sorted, each once. */
+export function withheldKinds(findings: readonly WithheldFinding[]): string {
+  return [...new Set(findings.map((finding) => finding.kind))].sort().join(', ');
 }
 
 const structurePercent = (share: number) => `${Math.round(share * 100)} %`;
@@ -27,7 +51,7 @@ function documentRow(outcome: DocumentOutcome): string {
   if (outcome.status === 'failed')
     return `| ${outcome.id} | – | – | – | – | – | – | ${outcome.step} failed (exit ${outcome.exitCode ?? '?'}) |`;
   if (outcome.status === 'withheld')
-    return `| ${outcome.id} | – | – | – | – | – | – | withheld: self-check found ${outcome.kinds.join(', ')} |`;
+    return `| ${outcome.id} | – | – | – | – | – | – | withheld: self-check found ${withheldKinds(outcome.findings)} |`;
   const { structure } = outcome;
   const ocr = structure.ocr;
   const confidence = ocr === null ? '–' : `${ocr.meanConfidence ?? '?'} / ${ocr.medianConfidence ?? '?'}`;

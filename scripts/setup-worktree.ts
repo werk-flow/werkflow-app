@@ -1,13 +1,15 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { prodKeyEntries, unlinkProdKeyLinks } from '../lib/security/prod-key-file';
 import { heavySlotDirectory, measuredAdmission } from '../lib/testing/runner/machine-room';
 import { claimSetupTurn, waitForSetupTurn } from '../lib/testing/runner/setup-turn';
 
 // T3 Code runs this in the background after it creates a worktree (t3.json).
 // It waits for its turn and for room on the machine (lib/testing/runner/setup-turn.ts),
-// installs the locked dependencies, links the main checkout's env backups
-// and Supabase CLI state, points the worktree's own .env.local at the local
+// installs the locked dependencies, links the main checkout's local and DEV env
+// backups and Supabase CLI state, removes the repository's links to the PROD key
+// file, points the worktree's own .env.local at the local
 // stack, and brings that stack to main's migrations. Only Node built-ins: it
 // runs before the install.
 // docs/technical/environments.md, "Work in a worktree", owns the rule that an
@@ -108,7 +110,18 @@ function link(path: string, kind: 'file' | 'directory'): void {
   mkdirSync(dirname(target), { recursive: true });
   symlinkSync(source, target, kind === 'file' ? 'file' : 'dir');
 }
-for (const file of ['.env.local-stack-backup', '.env.dev-backup', '.env.live-backup']) link(file, 'file');
+for (const file of ['.env.local-stack-backup', '.env.dev-backup']) link(file, 'file');
+// No worktree links the PROD key file (lib/security/prod-key-file.ts); older setups did, in every worktree.
+// A failure leaves the links for `bun run agent-access:check` to report, and never fails the setup.
+const prodKeys = prodKeyEntries(worktree);
+const unlinkFailed =
+  'failed' in prodKeys
+    ? [prodKeys.failed]
+    : [...prodKeys.untold, ...unlinkProdKeyLinks(prodKeys.links).failed];
+if (unlinkFailed.length)
+  process.stderr.write(
+    `Links to the PROD key file may remain (${unlinkFailed.join(', ')}); run \`bun run prod-key:unlink\`.\n`,
+  );
 // The Supabase CLI keeps the linked DEV project there.
 link('supabase/.temp', 'directory');
 
