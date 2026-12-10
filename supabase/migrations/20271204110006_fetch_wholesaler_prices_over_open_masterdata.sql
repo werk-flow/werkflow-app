@@ -69,7 +69,7 @@ set search_path to ''
 as $$
 declare
   v_import_id uuid;
-  v_today date := (now() at time zone 'Europe/Berlin')::date;
+  v_today date;
 begin
   perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
   perform 1 from public.inventory_suppliers supplier
@@ -92,6 +92,7 @@ begin
   perform pg_advisory_xact_lock(
     hashtextextended('supplier_catalog_import:' || p_organization_id::text || ':' || p_actor_id::text, 0)
   );
+  v_today := (clock_timestamp() at time zone 'Europe/Berlin')::date;
 
   -- The update locks each open batch first: a batch a concurrent confirm
   -- finished meanwhile is skipped and keeps the lines its report names.

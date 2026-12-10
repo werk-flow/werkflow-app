@@ -309,6 +309,28 @@ export async function startOmdPriceRefresh(
   return opened.success ? { success: true, importId: opened.importId, articles } : opened;
 }
 
+/** What one part of a bulk refresh asked for and got. A stopped part counts only the own articles whose number it asked for. */
+function partOutcome(
+  rows: readonly { supplier_article_number: string | null }[],
+  answers: readonly { articleNumber: string; answer: ArticleAnswer }[],
+  end: Pick<OmdPartOutcome, 'next' | 'stopped' | 'timeouts'>,
+): OmdPartOutcome {
+  const asked = new Set(answers.map((entry) => entry.articleNumber));
+  return {
+    read: rows.filter((row) => row.supplier_article_number && asked.has(row.supplier_article_number)).length,
+    staged: answers.filter((entry) => entry.answer.success).length,
+    surcharged: answers.flatMap((entry) =>
+      entry.answer.success && entry.answer.hasRawMaterialSurcharge ? [entry.articleNumber] : [],
+    ),
+    refused: answers.flatMap((entry) =>
+      entry.answer.success
+        ? []
+        : [{ articleNumber: entry.articleNumber, reason: OMD_FAILURE_REASONS[entry.answer.error] }],
+    ),
+    ...end,
+  };
+}
+
 /**
  * Fetches the next part of a bulk refresh, at most 25 own articles after the
  * article number `after`, and stages each answer, or its refusal, in the
@@ -382,25 +404,12 @@ export async function fetchOmdPriceRefreshPart(
     answers.map((entry, index) => stagedLine(entry.articleNumber, entry.answer, firstOrdinal + index)),
   );
   if (!staged.success) return staged;
-  // A stopped part counts only the own articles whose number it asked for.
-  const asked = new Set(answers.map((entry) => entry.articleNumber));
   return {
     success: true,
-    outcome: {
-      read: rows.filter((row) => row.supplier_article_number && asked.has(row.supplier_article_number))
-        .length,
-      staged: answers.filter((entry) => entry.answer.success).length,
-      surcharged: answers.flatMap((entry) =>
-        entry.answer.success && entry.answer.hasRawMaterialSurcharge ? [entry.articleNumber] : [],
-      ),
-      refused: answers.flatMap((entry) =>
-        entry.answer.success
-          ? []
-          : [{ articleNumber: entry.articleNumber, reason: OMD_FAILURE_REASONS[entry.answer.error] }],
-      ),
+    outcome: partOutcome(rows, answers, {
       next: stopped ? null : next,
       stopped,
       timeouts: timeoutsInARow,
-    },
+    }),
   };
 }

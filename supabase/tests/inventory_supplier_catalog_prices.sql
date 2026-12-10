@@ -590,7 +590,7 @@ $$;
 -- An OMD fetch is a draft batch with source omd: the same preview and confirm
 -- write its catalog row and the dated price once, with source omd
 -- (werk-flow/werkflow-planning#770, migration
--- 20271204110005_fetch_wholesaler_prices_over_open_masterdata.sql).
+-- 20271204110006_fetch_wholesaler_prices_over_open_masterdata.sql).
 reset role;
 -- 41 pipe in Meter (Nordrohr NR-1801), 42 bend in Stück that Nordrohr answers in Meter
 -- (NR-1802); 39 is a wholesaler of the other organization.

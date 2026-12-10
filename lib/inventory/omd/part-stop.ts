@@ -1,3 +1,4 @@
+import type { ActionResult } from '@/lib/action-result';
 import type { OmdStop } from '../omd-schemas';
 import type { OmdFailureCode } from './product';
 
@@ -12,7 +13,7 @@ export const TIMEOUTS_TO_STOP = 3;
  * The streak runs across parts, so three timeouts in a row stop the refresh even
  * when a part boundary falls between them. A refused login or a brake stops it at once.
  */
-export function stopAfterAnswer(
+function stopAfterAnswer(
   code: OmdFailureCode | null,
   timeoutsInARow: number,
 ): { timeoutsInARow: number; stop: OmdStop | null } {
@@ -21,7 +22,7 @@ export function stopAfterAnswer(
   return { timeoutsInARow: streak, stop: streak >= TIMEOUTS_TO_STOP ? 'timeout' : null };
 }
 
-type Answer = { success: true } | { success: false; error: OmdFailureCode };
+type Answer = ActionResult<object, OmdFailureCode>;
 
 /**
  * Asks for one part's article numbers in parallel groups, counting the timeout
