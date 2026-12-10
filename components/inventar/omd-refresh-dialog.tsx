@@ -122,10 +122,8 @@ async function previewOmdBatch(
   };
 }
 
-/**
- * Writes the shown changes. Prices or references another session changed since
- * the preview price the articles again for the office to check.
- */
+/** Writes the shown changes. Prices or references another session changed since the preview
+ *  price the articles again for the office to check. */
 async function confirmBatch(
   preview: OmdPreview,
 ): Promise<{ result: WholesalerImportResult } | { preview: OmdPreview; error: string } | { error: string }> {
@@ -161,6 +159,7 @@ function OmdPreviewView({ preview }: { preview: OmdPreview }) {
       )}
       <WholesalerPriceChanges
         prices={preview.prices}
+        origin="omd"
         unitMapping={unitMapping(preview.units)}
         rebateTexts={{}}
         rebateErrors={{}}
