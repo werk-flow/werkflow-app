@@ -6,9 +6,11 @@
 -- the caller's own upload, reserved for that revision and registered. The
 -- operation id is claimed: the same request answers the recorded decision,
 -- also after the revision moved on; another request or another actor under
--- the id is refused. The reservation of a phone signature is idempotent for
--- its person and revision, and refuses an id another person, Arbeitsnachweis
--- or revision holds. Only the service role executes the new functions.
+-- the id is refused, and so is an id another path wrote. A phone signature
+-- binds to its revision on the web path too. The reservation of a phone
+-- signature is idempotent for its person and revision, and refuses an id
+-- another person, Arbeitsnachweis or revision holds. Only the service role
+-- executes the new functions.
 begin;
 
 insert into auth.users (
@@ -121,7 +123,8 @@ grant execute on function pg_temp.decisions_on(text) to service_role;
 set local role service_role;
 
 -- The field worker's customer-facing reports 30, 50 (with a later revision
--- 52), 60 (voided) and 70; the coworker's internal draft 40.
+-- 52), 60 (voided) and 70; the coworker's internal draft 40 and voided
+-- internal draft 45.
 do $$
 declare
   v_org constant uuid := '71800000-0000-4000-8000-000000000010';
@@ -131,6 +134,7 @@ declare
 begin
   for v_report in select * from (values
     ('30', 'customer_facing', v_worker), ('40', 'internal_only', '71800000-0000-4000-8000-000000000003'::uuid),
+    ('45', 'internal_only', '71800000-0000-4000-8000-000000000003'::uuid),
     ('50', 'customer_facing', v_worker), ('60', 'customer_facing', v_worker), ('70', 'customer_facing', v_worker)
   ) report(n, visibility, author) loop
     perform public.create_work_artifact_revision(
@@ -154,6 +158,10 @@ begin
   perform public.void_work_artifact(v_org, v_worker, '71800000-0000-4000-8000-000000000060',
     '71800000-0000-4000-8000-000000000069',
     (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000060'),
+    'Doppelt angelegt');
+  perform public.void_work_artifact(v_org, '71800000-0000-4000-8000-000000000001',
+    '71800000-0000-4000-8000-000000000045', '71800000-0000-4000-8000-000000000049',
+    (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000045'),
     'Doppelt angelegt');
 end;
 $$;
@@ -208,8 +216,8 @@ $$;
 
 -- Refusals before any write: another organization, an employee not on the
 -- job, a revision of another Arbeitsnachweis, another person's internal
--- draft, an earlier revision and a voided Arbeitsnachweis. None leaves a
--- decision or a claim behind.
+-- draft, voided or not, an earlier revision and a voided Arbeitsnachweis.
+-- None leaves a decision or a claim behind.
 do $$
 begin
   perform pg_temp.expect_refusal('a decision from another organization',
@@ -225,6 +233,13 @@ begin
   perform pg_temp.expect_refusal('a decision on another person''s internal draft',
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000090', '71800000-0000-4000-8000-000000000040',
       '71800000-0000-4000-8000-000000000041'), 'work_artifact_customer_action_requires_customer_visibility');
+  -- An internal draft tells nothing about its state, voided or not.
+  perform pg_temp.expect_refusal('a decision on another person''s voided internal draft',
+    pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000090', '71800000-0000-4000-8000-000000000045',
+      '71800000-0000-4000-8000-000000000046'), 'work_artifact_customer_action_requires_customer_visibility');
+  perform pg_temp.expect_refusal('a reservation on another person''s voided internal draft',
+    pg_temp.reserve_sql(2, '71800000-0000-4000-8000-000000000045', '71800000-0000-4000-8000-000000000046',
+      '71800000-0000-4000-8000-000000000082'), 'work_artifact_customer_action_requires_customer_visibility');
   perform pg_temp.expect_refusal('a decision on a revision the office replaced',
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000090', '71800000-0000-4000-8000-000000000050',
       '71800000-0000-4000-8000-000000000051'), 'work_artifact_action_requires_current_revision');
@@ -348,6 +363,62 @@ begin
 end;
 $$;
 
+-- Ids another path wrote: a new decision whose signature action id an
+-- earlier action holds, and a first phone claim of an id a web decision holds,
+-- are refused and write nothing. A phone signature reserved for revision 71
+-- is refused on the later revision 72, also from the web.
+do $$
+begin
+  perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
+    '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000070',
+    '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000085');
+  perform pg_temp.register(2, '71800000-0000-4000-8000-000000000085');
+  perform pg_temp.expect_refusal('a new decision with a signature action id another action holds',
+    pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000097', '71800000-0000-4000-8000-000000000070',
+      '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000093',
+      '71800000-0000-4000-8000-000000000085'), 'work_artifact_action_idempotency_conflict');
+  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') is distinct from 0 then
+    raise exception 'a decision with an occupied signature action id wrote an action';
+  end if;
+
+  perform public.record_work_artifact_customer_decision('71800000-0000-4000-8000-000000000010',
+    '71800000-0000-4000-8000-000000000002', '71800000-0000-4000-8000-000000000070',
+    '71800000-0000-4000-8000-000000000071',
+    (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000070'),
+    '71800000-0000-4000-8000-000000000098', 'customer_acknowledged', null, pg_temp.signer('Erika Beispiel'),
+    null, null);
+  perform pg_temp.expect_refusal('a first phone claim of an id a web decision holds',
+    pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000098', '71800000-0000-4000-8000-000000000070',
+      '71800000-0000-4000-8000-000000000071'), 'work_artifact_action_idempotency_conflict');
+  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') is distinct from 1 then
+    raise exception 'a phone call under a web decision''s id wrote an action';
+  end if;
+
+  perform public.create_work_artifact_revision(
+    p_organization_id => '71800000-0000-4000-8000-000000000010',
+    p_artifact_id => '71800000-0000-4000-8000-000000000070',
+    p_revision_id => '71800000-0000-4000-8000-000000000072',
+    p_job_id => '71800000-0000-4000-8000-000000000020', p_project_id => null, p_kind => 'work_report',
+    p_visibility => 'customer_facing', p_title => 'Arbeitsbericht',
+    p_content => '{"summary":"Anlage geprüft","performedWork":"Brenner gereinigt und Ventil getauscht","visitStartedAt":"2037-12-01T06:00:00Z","visitEndedAt":"2037-12-01T07:00:00Z"}'::jsonb,
+    p_captured_at => now(), p_correction_reason => 'Ventiltausch ergänzt',
+    p_corrects_revision_id => '71800000-0000-4000-8000-000000000071',
+    p_expected_version => (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000070'),
+    p_submit => false, p_submit_action_id => null, p_actor_id => '71800000-0000-4000-8000-000000000001');
+  perform pg_temp.expect_refusal('a web decision with a phone signature reserved for an earlier revision', format(
+    'select public.record_work_artifact_customer_decision(%L, %L, %L, %L, %s, %L, %L, null, %L, %L, %L)',
+    '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000002',
+    '71800000-0000-4000-8000-000000000070', '71800000-0000-4000-8000-000000000072',
+    (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000070'),
+    '71800000-0000-4000-8000-000000000099', 'customer_acknowledged', pg_temp.signer('Erika Beispiel'),
+    '71800000-0000-4000-8000-00000000009a', '71800000-0000-4000-8000-000000000085'),
+    'work_artifact_signature_not_reserved');
+  if pg_temp.decisions_on('71800000-0000-4000-8000-000000000072') is distinct from 0 then
+    raise exception 'a refused web signature left a decision on the later revision';
+  end if;
+end;
+$$;
+
 reset role;
 
 -- Only the service role executes the new functions.
@@ -357,7 +428,7 @@ declare
 begin
   foreach v_function in array array[
     'public.record_work_artifact_customer_decision_operation(uuid, uuid, uuid, uuid, uuid, public.work_artifact_action_type, text, jsonb, uuid, uuid)',
-    'app_private.record_work_artifact_customer_decision_operation(uuid, uuid, uuid, uuid, uuid, public.work_artifact_action_type, text, jsonb, uuid, uuid)',
+    'app_private.record_work_artifact_customer_decision_operation(uuid, uuid, uuid, boolean, uuid, uuid, public.work_artifact_action_type, text, jsonb, uuid, uuid)',
     'public.reserve_work_artifact_revision_signature_upload(uuid, uuid, uuid, uuid, uuid)',
     'app_private.check_work_artifact_customer_revision(uuid, uuid, public.work_artifacts, uuid)'
   ] loop
