@@ -305,10 +305,10 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Wochenzahlen',
   },
   {
-    // The audit world's organization is not released for WerkFlow KI, so the page says so.
+    // The audit world's organization is not released for WerkFlow KI, so each of its pages says so.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki'],
+    covers: ['/ki', '/ki/gedaechtnis'],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },

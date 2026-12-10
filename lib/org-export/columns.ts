@@ -27,6 +27,10 @@ type ExcludedTable =
   | 'ai_thread_files'
   | 'ai_approvals'
   | 'ai_drafts'
+  // A person's note is private to them like their threads (werk-flow/werkflow-planning#538); the
+  // organization layer's documents share the tables and join the export with their writers (#539).
+  | 'ai_memories'
+  | 'ai_memory_versions'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
