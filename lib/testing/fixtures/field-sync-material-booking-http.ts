@@ -312,6 +312,7 @@ const take = (overrides: Record<string, unknown> = {}) => ({
 const usage = (overrides: Record<string, unknown> = {}) => ({
   action: 'use',
   lineId: deviceLine,
+  itemId: item,
   quantity: 1,
   note: null,
   ...overrides,
@@ -319,6 +320,7 @@ const usage = (overrides: Record<string, unknown> = {}) => ({
 const giveBack = (overrides: Record<string, unknown> = {}) => ({
   action: 'return',
   lineId: deviceLine,
+  itemId: item,
   locationId: lager,
   quantity: 1,
   note: null,
@@ -507,6 +509,8 @@ assert.equal(world.rpcCalls.length, 0, 'a refused booking reached a database fun
 for (const [payload, expected] of [
   [take({ lineId: removedLine }), officeChanged],
   [take({ itemId: id() }), officeChanged],
+  [usage({ itemId: id() }), officeChanged],
+  [giveBack({ itemId: id() }), officeChanged],
   [usage({ lineId: removedLine }), officeChanged],
   [usage({ lineId: unitChangedLine }), officeChanged],
   [usage({ quantity: 5 }), stateMoved],

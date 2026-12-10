@@ -137,6 +137,19 @@ begin
       v_stock, v_after, v_repeat;
   end if;
 
+  -- 1b. The office edits the line's notes; the take's resend still answers the
+  --     first take: the claim compared the sent note, the line's are the office's.
+  update public.job_material_lines set notes = 'Vom Büro ergänzt' where id = v_device_line;
+  v_repeat := public.take_unplanned_inventory_material(
+    v_org, v_worker, v_job, null, v_fitting, v_van, 4, 'Für Auftrag entnommen', null, v_take_key, v_device_line
+  );
+  if v_repeat is distinct from 6
+    or (select count(*) from public.inventory_movements
+        where organization_id = v_org and job_material_line_id = v_device_line) is distinct from 1
+  then
+    raise exception 'a resend after the office edited the line''s notes must answer the first take, got %', v_repeat;
+  end if;
+
   -- 2. A use and a return name the device's line, each once on a resend.
   v_used := public.record_job_material_use(v_org, v_worker, v_device_line, 2, null, null, v_use_key);
   v_used := public.record_job_material_use(v_org, v_worker, v_device_line, 2, null, null, v_use_key);

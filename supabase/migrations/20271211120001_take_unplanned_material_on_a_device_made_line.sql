@@ -126,10 +126,10 @@ begin
         and (p_job_id is not null or v_booked.project_id is not distinct from p_project_id)
         and v_booked.reason is not distinct from nullif(btrim(coalesce(p_reason, '')), '')
         and (p_line_id is null or v_booked.job_material_line_id = p_line_id)
+        -- The claim compared the sent note; the line's notes are the office's to edit since.
         and exists (
           select 1 from public.job_material_lines line
           where line.id = v_booked.job_material_line_id and line.is_unplanned
-            and line.notes is not distinct from nullif(btrim(coalesce(p_notes, '')), '')
         )
       then
         return v_booked.quantity_after;

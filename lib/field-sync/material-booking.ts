@@ -60,12 +60,19 @@ function book(
   payload: MaterialBookingPayload,
 ): Promise<ActionResult<object, JobMaterialBookingError>> {
   if (payload.action === 'use') {
-    const { lineId, quantity, note } = payload;
-    return recordJobMaterialUseAs(context, { operationId, lineId, quantity, note });
+    const { lineId, itemId, quantity, note } = payload;
+    return recordJobMaterialUseAs(context, { operationId, lineId, quantity, note, expectedItemId: itemId });
   }
   if (payload.action === 'return') {
-    const { lineId, locationId, quantity, note } = payload;
-    return returnJobMaterialAs(context, { operationId, lineId, locationId, quantity, reason: note });
+    const { lineId, itemId, locationId, quantity, note } = payload;
+    return returnJobMaterialAs(context, {
+      operationId,
+      lineId,
+      locationId,
+      quantity,
+      reason: note,
+      expectedItemId: itemId,
+    });
   }
   const { jobId, lineId, itemId, newLine, locationId, quantity, note } = payload;
   const take = { operationId, jobId, locationId, quantity, reason: note };

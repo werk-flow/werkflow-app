@@ -283,6 +283,8 @@ export async function returnJobMaterialAs(
     locationId: string;
     quantity: number;
     reason?: string | null | undefined;
+    /** The article the device saw; the movement refuses another under its line lock. */
+    expectedItemId?: string | null;
   },
 ): Promise<ActionResult<{ quantityAfter: number }, JobMaterialBookingError>> {
   const quantity = normalizeQuantity(input.quantity);
@@ -319,7 +321,7 @@ export async function returnJobMaterialAs(
   // record_inventory_movement refuses a return beyond what is neither used nor
   // returned; it answers a retry first, which a check here would refuse.
   const result = await recordMovement(admin, context, {
-    itemId: line.item_id,
+    itemId: input.expectedItemId ?? line.item_id,
     locationId: input.locationId,
     movementType: 'job_return',
     quantityDelta: quantity,
@@ -342,7 +344,17 @@ export async function returnJobMaterialAs(
  */
 export async function recordJobMaterialUseAs(
   context: ActionContext,
-  input: { operationId: string; lineId: string; quantity: number; note?: string | null | undefined },
+  input: {
+    operationId: string;
+    lineId: string;
+    quantity: number;
+    note?: string | null | undefined;
+    /**
+     * The article the device saw. A line's article changes only before its
+     * first take or return, and a use needs a take, so this read holds.
+     */
+    expectedItemId?: string | null;
+  },
 ): Promise<ActionResult<{ usedQuantity: number }, JobMaterialBookingError>> {
   const quantity = normalizeQuantity(input.quantity);
   if (quantity <= 0) return { success: false, error: 'quantity_required' };
@@ -352,7 +364,7 @@ export async function recordJobMaterialUseAs(
     'recordJobMaterialUse: job_material_lines read failed',
     admin
       .from('job_material_lines')
-      .select('id, job_id, project_id, status')
+      .select('id, job_id, project_id, item_id, status')
       .eq('id', input.lineId)
       .eq('organization_id', context.orgId)
       .maybeSingle(),
@@ -370,6 +382,8 @@ export async function recordJobMaterialUseAs(
   if (!access.success) return { success: false, error: accessError(access.error) };
   // Only a caller who may act on the line learns that the office removed it.
   if (line.status === 'cancelled') return { success: false, error: 'line_cancelled' };
+  if (input.expectedItemId && input.expectedItemId !== line.item_id)
+    return { success: false, error: 'line_changed' };
 
   const { data, error } = await admin.rpc(
     'record_job_material_use',
