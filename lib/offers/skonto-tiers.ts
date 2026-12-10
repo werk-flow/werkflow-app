@@ -16,6 +16,8 @@ import { parsePercentHundredths } from './content-form';
 /** At most this many tiers per offer. */
 export const MAX_SKONTO_TIERS = 5;
 
+export const SKONTO_NONE_TICKED_LABEL = 'Keine Stufe angekreuzt';
+
 /** A prepayment share and the Skonto it earns, each from 1 (0,01 %) to 10.000 (100 %) basis points. */
 export type SkontoTier = { prepaymentShareBasisPoints: number; skontoBasisPoints: number };
 

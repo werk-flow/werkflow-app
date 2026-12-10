@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
 import type { OfferOption } from '@/lib/offers/accepted-scope';
-import { skontoTierText, type SkontoTier } from '@/lib/offers/skonto-tiers';
+import { SKONTO_NONE_TICKED_LABEL, skontoTierText, type SkontoTier } from '@/lib/offers/skonto-tiers';
 
 // What the customer chose on the revision, as „Annahme erfassen“ records it:
 // the Bedarfs- and Alternativpositionen and the „Skonto für Anzahlung“ tier,
@@ -117,7 +117,7 @@ export function AcceptanceSkontoTier({
               {skontoTierText(option)}
             </SelectItem>
           ))}
-          <SelectItem value={NONE_TICKED}>Keine Stufe angekreuzt</SelectItem>
+          <SelectItem value={NONE_TICKED}>{SKONTO_NONE_TICKED_LABEL}</SelectItem>
         </SelectContent>
       </Select>
     </Field>
