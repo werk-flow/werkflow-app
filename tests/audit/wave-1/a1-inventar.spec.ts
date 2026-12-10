@@ -321,6 +321,19 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       expect(state.snapshot.executionState).toBe('cancelled');
       expect(state.entity).toMatchObject({ execution_state_override: null });
     });
+
+    await test.step('Creating a job reopens derived project demand in the other session', async () => {
+      const addedJobNumber = `A1-ABLEIT-NEU-${world.runId}`;
+      await createJob(adminPage, {
+        jobNumber: addedJobNumber,
+        title: `A1 Weiterer Auftrag ${world.runId}`,
+        projectNumber,
+      });
+      await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
+      const state = await getWorkLifecycleState(world.orgId, { projectNumber });
+      expect(state.snapshot.executionState).toBe('not_started');
+      expect(state.entity).toMatchObject({ execution_state_override: null });
+    });
   });
 
   test('A1-40/A1-44: Artikel und Lager per UI sowie alle Inventaransichten', async ({
