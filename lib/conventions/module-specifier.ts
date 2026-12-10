@@ -48,8 +48,10 @@ export function codeImportedFiles(file: string, text: string): string[] {
     : /\.[cm]?js$/.test(file)
       ? transpilers.js
       : transpilers.ts;
+  // A script's shebang line is no code the transpiler parses.
+  const code = text.replace(/^#![^\n]*/, '');
   return specifiedFiles(
     file,
-    transpiler.scanImports(text).map(({ path }) => path),
+    transpiler.scanImports(code).map(({ path }) => path),
   );
 }
