@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -22,6 +23,8 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { createClient, type CreateClientInput } from '@/lib/clients/actions';
 import type { ClientMatchList } from '@/lib/clients/types';
 import type { Client, ClientType, CreateClientResult } from '@/lib/jobs/types';
+import { invoiceEmailError } from '@/lib/clients/invoice-delivery';
+import type { InvoiceDelivery } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { ClientDuplicateMatches } from './client-duplicate-matches';
 import { ClientFormFields, type ClientFormValues } from './client-form-fields';
@@ -53,6 +56,8 @@ function draftClient(tempId: string, input: CreateClientInput): Client {
     clientType: input.clientType,
     customerNumber: null,
     email: input.email ?? null,
+    invoiceEmail: input.invoiceEmail ?? null,
+    invoiceDelivery: input.invoiceDelivery ?? 'email',
     phone: input.phone ?? null,
     address: input.address ?? null,
     notes: input.notes ?? null,
@@ -62,10 +67,12 @@ function draftClient(tempId: string, input: CreateClientInput): Client {
 }
 
 function createClientInput(values: ClientFormValues): CreateClientInput {
-  const { name, clientType, email, phone, address, notes } = values;
+  const { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery } = values;
   return {
     name: name.trim(),
     clientType,
+    ...(invoiceEmail.trim() ? { invoiceEmail: invoiceEmail.trim() } : {}),
+    ...(invoiceDelivery === 'post' ? { invoiceDelivery } : {}),
     ...(email.trim() ? { email: email.trim() } : {}),
     ...(phone.trim() ? { phone: phone.trim() } : {}),
     ...(address.trim() ? { address: address.trim() } : {}),
@@ -118,6 +125,8 @@ function useClientDraft() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [invoiceEmail, setInvoiceEmail] = useState('');
+  const [invoiceDelivery, setInvoiceDelivery] = useState<InvoiceDelivery>('email');
   const [duplicates, setDuplicates] = useState<ClientMatchList | null>(null);
   const identifying =
     (set: (value: string) => void) =>
@@ -132,10 +141,12 @@ function useClientDraft() {
     setPhone('');
     setAddress('');
     setNotes('');
+    setInvoiceEmail('');
+    setInvoiceDelivery('email');
     setDuplicates(null);
   };
   return {
-    values: { name, clientType, email, phone, address, notes },
+    values: { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery },
     setters: {
       setName: identifying(setName),
       setClientType,
@@ -143,6 +154,8 @@ function useClientDraft() {
       setPhone: identifying(setPhone),
       setAddress: identifying(setAddress),
       setNotes,
+      setInvoiceEmail,
+      setInvoiceDelivery,
     },
     duplicates,
     setDuplicates,
@@ -169,7 +182,13 @@ function useCreateClientForm(
     setError(null);
     const nextNameError = values.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
     setNameError(nextNameError ?? null);
-    if (focusFirstInvalidField({ 'client-name': nextNameError })) return;
+    if (
+      focusFirstInvalidField({
+        'client-name': nextNameError,
+        'client-invoice-email': invoiceEmailError(values.invoiceEmail),
+      })
+    )
+      return;
 
     const input = createClientInput(values);
     const createDespiteMatches = duplicates !== null;
@@ -228,6 +247,7 @@ function useCreateClientForm(
     setError,
     nameError,
     setNameError,
+    invoiceEmailError: hasAttemptedSubmit ? invoiceEmailError(values.invoiceEmail) : undefined,
     showNameError: hasAttemptedSubmit && nameError,
     handleSubmit,
     resetForm,
@@ -279,13 +299,17 @@ export function CreateClientDialog({
             // handleSubmit reports its own failures in the dialog or a banner.
             void form.handleSubmit(e);
           }}
+          className="contents"
           noValidate
         >
-          <div className="grid gap-4 py-4">
+          <DialogBody className="grid gap-4 py-4">
             <ClientFormFields
               idPrefix="client"
               values={values}
               nameError={form.showNameError || undefined}
+              invoiceEmailError={form.invoiceEmailError}
+              onInvoiceEmailChange={setters.setInvoiceEmail}
+              onInvoiceDeliveryChange={setters.setInvoiceDelivery}
               disabled={isLoading}
               onNameChange={(value) => {
                 setters.setName(value);
@@ -299,7 +323,7 @@ export function CreateClientDialog({
             />
             {duplicates && <ClientDuplicateMatches matches={duplicates} />}
             <ErrorText>{error}</ErrorText>
-          </div>
+          </DialogBody>
           <DialogFooter>
             <Button pending={isLoading} type="submit" disabled={isLoading}>
               {isLoading ? 'Wird erstellt…' : duplicates ? 'Trotzdem neu anlegen' : 'Kunde erstellen'}

@@ -23,8 +23,7 @@ const CREATE_FAILED = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche
 /** The German sentence of each refusal of createInvoiceDraftFromStep. */
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   billing_step_not_found: 'Diesen Abrechnungsschritt gibt es nicht mehr. Lade die Seite neu.',
-  billing_changed:
-    'Inzwischen wurde ein weiterer Abrechnungsschritt gespeichert. Versuche es erneut, dann nimmt die Schlussrechnung ihn mit.',
+  billing_changed: 'Die abrechenbaren Positionen haben sich inzwischen geändert. Versuche es erneut.',
   billing_step_not_billable: 'In diesem Schritt ist nichts als abrechenbar übergeben.',
   billing_position_invoiced:
     'Diese Positionen stehen schon auf einer anderen Rechnung, auch ein Entwurf zählt. Entferne sie dort, wenn sie hierher gehören.',

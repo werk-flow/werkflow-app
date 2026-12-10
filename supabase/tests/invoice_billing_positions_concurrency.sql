@@ -155,6 +155,54 @@ begin
   end if;
 end $$;
 
+-- A Rechnung and an Abschlagsrechnung also wait for a correction being saved. Neither
+-- may create a draft with the original 0.5 after the hand-back commits.
+do $$
+declare
+  v_kind text;
+  v_expected integer := 2;
+  v_invoice integer := (select invoice_pid from step_invoice_race_pids);
+  v_step integer := (select step_pid from step_invoice_race_pids);
+  v_positions jsonb;
+begin
+  select positions into v_positions from dblink('step_invoice_race_setup', $read$
+    select jsonb_build_array(jsonb_build_object('sourceKind', 'auftragsumfang',
+      'sourceId', order_line_id, 'quantity', '-0.125', 'decision', 'billable',
+      'unitPriceCents', unit_price_cents, 'priceQuantity', price_quantity,
+      'taxRateBasisPoints', tax_rate_basis_points, 'amountCents', -10000))
+    from public.billing_step_positions where step_id = (
+      select id from public.billing_steps where job_id = '46210000-0000-4000-8000-000000000050' and number = 1)
+  $read$) as row(positions jsonb);
+  foreach v_kind in array array['rechnung', 'abschlagsrechnung'] loop
+    perform dblink_exec('step_invoice_race_step', 'begin');
+    perform dblink_exec('step_invoice_race_step', 'set local role service_role');
+    perform * from dblink('step_invoice_race_step', format(
+      'select public.save_billing_step(''46210000-0000-4000-8000-000000000002'',
+        ''46210000-0000-4000-8000-000000000010'', ''job'', ''46210000-0000-4000-8000-000000000050'',
+        %s, %L, %L, %L)::text', v_expected, gen_random_uuid(),
+        (select step_id from step_invoice_race_read), v_positions)) as result(answer text);
+    perform dblink_send_query('step_invoice_race_invoice', format(
+      'select public.create_invoice_from_billing_step(''46210000-0000-4000-8000-000000000002'',
+        ''46210000-0000-4000-8000-000000000010'', %L, %L, %s, %L, %L,
+        ''{"lineNetCents":40000,"taxCents":0,"grossCents":40000}'')::text',
+      gen_random_uuid(), (select step_id from step_invoice_race_read), v_expected,
+      v_kind, (select lines from step_invoice_race_read)));
+    while not (v_step = any(pg_blocking_pids(v_invoice))) loop
+      if dblink_is_busy('step_invoice_race_invoice') = 0 then
+        raise exception '% ended before the correction committed', v_kind;
+      end if;
+    end loop;
+    perform dblink_exec('step_invoice_race_step', 'commit');
+    perform * from dblink_get_result('step_invoice_race_invoice', false) as result(answer text);
+    if dblink_error_message('step_invoice_race_invoice') !~ 'billing_changed' then
+      raise exception '% must refuse the quantity handed back meanwhile: %', v_kind,
+        dblink_error_message('step_invoice_race_invoice');
+    end if;
+    perform * from dblink_get_result('step_invoice_race_invoice', false) as result(answer text);
+    v_expected := v_expected + 1;
+  end loop;
+end $$;
+
 select dblink_exec('step_invoice_race_setup', statement) from step_invoice_race_cleanup;
 select dblink_disconnect('step_invoice_race_invoice');
 select dblink_disconnect('step_invoice_race_step');
