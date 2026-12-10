@@ -695,12 +695,14 @@ do $$
 declare
   v_before bigint;
 begin
-  select count(*) into v_before from public.inventory_supplier_catalog_imports;
+  select count(*) into v_before from public.inventory_supplier_catalog_imports
+  where organization_id = '47700000-0000-4000-8000-000000000010';
   perform pg_temp.expect_refusal('an OMD batch with lines that are no list',
     $f$select public.open_supplier_catalog_batch('47700000-0000-4000-8000-000000000010',
       '47700000-0000-4000-8000-000000000002', '47700000-0000-4000-8000-000000000030', array['OMD'],
       repeat('c', 64), null, '[]', '[]', 'omd', '{}')$f$, 'invalid_input');
-  if (select count(*) from public.inventory_supplier_catalog_imports) is distinct from v_before then
+  if (select count(*) from public.inventory_supplier_catalog_imports
+    where organization_id = '47700000-0000-4000-8000-000000000010') is distinct from v_before then
     raise exception 'refused lines left an OMD batch open';
   end if;
 end;
