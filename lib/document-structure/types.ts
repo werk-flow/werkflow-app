@@ -11,7 +11,17 @@ export type Line = { words: ExtractedWord[] };
 
 export type Block = { lines: Line[] };
 
-export type OcrPage = { rotation: number; rotationConfidence: number | null };
+/**
+ * How an OCR page was turned upright: the clockwise rotation, OSD's confidence
+ * in it (null when OSD gave none or chose another), whether OSD's answer stood
+ * or all four rotations were read, and whether the contrast was raised.
+ */
+export type OcrPage = {
+  rotation: number;
+  rotationConfidence: number | null;
+  rotationChosenBy: 'osd' | 'trial';
+  contrastRaised: boolean;
+};
 
 export type Page = { number: number; width: number; height: number; blocks: Block[]; ocr: OcrPage | null };
 

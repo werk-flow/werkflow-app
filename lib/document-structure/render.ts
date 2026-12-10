@@ -55,7 +55,10 @@ function documentRow(outcome: DocumentOutcome): string {
   const { structure } = outcome;
   const ocr = structure.ocr;
   const confidence = ocr === null ? '–' : `${ocr.meanConfidence ?? '?'} / ${ocr.medianConfidence ?? '?'}`;
-  const rotation = ocr === null ? '' : `, rotated ${ocr.pages.map((page) => `${page.rotation}°`).join(' ')}`;
+  const rotation =
+    ocr === null
+      ? ''
+      : `, rotated ${ocr.pages.map((page) => `${page.rotation}°${page.rotationChosenBy === 'trial' ? ' (tried all four)' : ''}${page.contrastRaised ? ' (contrast raised)' : ''}`).join(' ')}`;
   return (
     `| ${outcome.id} | ${structure.kind} | ${structure.typeGuess.type} (${structure.typeGuess.score}) | ` +
     `${structure.pages} | ${structure.words} | ${structurePercent(structure.keptShare)} | ${confidence} | ok${rotation} |`

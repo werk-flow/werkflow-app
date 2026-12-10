@@ -1,5 +1,6 @@
 import { decodeXmlEntities, parseXmlAttributes } from '../export-profile/xml-text';
-import type { Block, PageBox, Line, OcrPage, Page, ExtractedWord } from './types';
+import type { OsdReading } from './orientation';
+import type { Block, PageBox, Line, Page, ExtractedWord } from './types';
 
 // Parsers for the two extractors' outputs: `pdftotext -bbox-layout` XHTML
 // and Tesseract's TSV and OSD text, and the test that tells a text page from
@@ -49,9 +50,9 @@ export function parseBboxLayout(xhtml: string): Page[] {
   return pages;
 }
 
-/** One page from Tesseract's TSV output: level 1 gives the size, level 5 rows the words. */
-export function parseTesseractTsv(tsv: string, pageNumber: number, ocr: OcrPage): Page {
-  const page: Page = { number: pageNumber, width: 0, height: 0, blocks: [], ocr };
+/** One page from Tesseract's TSV output: level 1 gives the size, level 5 rows the words. Its orientation is set by the caller. */
+export function parseTesseractTsv(tsv: string, pageNumber: number): Page {
+  const page: Page = { number: pageNumber, width: 0, height: 0, blocks: [], ocr: null };
   const lines = new Map<string, Line>();
   const blocks = new Map<string, Block>();
   for (const row of tsv.split('\n').slice(1)) {
@@ -89,7 +90,7 @@ export function parseTesseractTsv(tsv: string, pageNumber: number, ocr: OcrPage)
 }
 
 /** Tesseract `--psm 0` output: the clockwise rotation that makes the page upright, and its confidence. */
-export function parseOsd(text: string): OcrPage | null {
+export function parseOsd(text: string): OsdReading | null {
   const rotate = /^Rotate:\s*(\d+)/m.exec(text)?.[1];
   const confidence = /^Orientation confidence:\s*([\d.]+)/m.exec(text)?.[1];
   if (rotate === undefined) return null;

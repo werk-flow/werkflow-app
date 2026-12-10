@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fixtureDocument } from '../testing/fixtures/document-structure-layout';
 import { analyzeDocument } from './analyze';
+import type { Page } from './types';
 import type { FixtureDocument } from '@/lib/testing/fixtures/document-structure';
 
 // Table and field edge cases that once leaked a name or miscounted rows.
@@ -171,12 +172,12 @@ describe('structure probe tables and fields', () => {
       ] as const,
       confidence: 90,
     }));
-    const scan = {
+    const scan: Page = {
       number: 2,
       width: 2480,
       height: 3508,
       blocks: [{ lines: [{ words: scanWords }] }],
-      ocr: { rotation: 0, rotationConfidence: 5 },
+      ocr: { rotation: 0, rotationConfidence: 5, rotationChosenBy: 'osd', contrastRaised: false },
     };
     const structure = analyzeDocument({ kind: 'pdf', pages: [...document.pages, scan] });
     expect(structure.tables.map((table) => table.rows)).toEqual([1]);
