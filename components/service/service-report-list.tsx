@@ -190,7 +190,7 @@ function ServiceReportPage({
   const actions = useReportActions(live.refresh, setDelivering);
 
   return (
-    <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+    <StaleRegion stale={live.isStale} onRetry={live.replace}>
       {view.total === 0 ? (
         <EmptyState
           icon={ClipboardCheck}

@@ -374,7 +374,7 @@ function KundenList(props: KundenListProps) {
         search={search}
         searchInput={searchInput}
         viewControl={viewControl}
-        onRefresh={refresh}
+        onRefresh={live.replace}
       />
 
       <div inert={live.isStale || undefined}>

@@ -68,14 +68,14 @@ function ExceptionRegion({
   if (attention.isLoading) return <OfficeStartSkeleton />;
   if (!sections) {
     return (
-      <SectionError onRetry={() => void attention.refresh()} retryPending={attention.isRefreshing}>
+      <SectionError onRetry={() => void attention.replace()} retryPending={attention.isRefreshing}>
         Was deine Entscheidung braucht, konnte nicht geladen werden. Bitte versuche es erneut.
       </SectionError>
     );
   }
   if (sections.length === 0 && !attention.isStale) return null;
   return (
-    <StaleRegion stale={attention.isStale} onRetry={attention.refresh} className="space-y-6">
+    <StaleRegion stale={attention.isStale} onRetry={attention.replace} className="space-y-6">
       {sections.map((section) =>
         isPersonnelSection(section.key) ? (
           <ApprovalCountSection key={section.key} section={section} />

@@ -1,9 +1,24 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 
-test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
-  page,
-}) => {
+const CURRENT_ROW = {
+  id: '10000000-0000-4000-8000-000000000003',
+  organizationId: '10000000-0000-4000-8000-000000000001',
+  name: 'Aktueller Stand',
+  clientType: 'privat',
+  customerNumber: null,
+  email: null,
+  phone: null,
+  address: null,
+  notes: null,
+  createdAt: '',
+  updatedAt: '',
+};
+
+/** Opens the customer fixture with every customer page read held until the test answers it. */
+async function openCustomerList(
+  page: Page,
+): Promise<{ requests: Route[]; requestAt: (index: number) => Route }> {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   if (!bundle) throw new Error('Run through the UI contract runner');
@@ -36,6 +51,32 @@ test('customer live refresh preserves page scope, retained rows and failure reco
       .getByText('Ausgangsstand', { exact: true })
       .filter({ visible: true }),
   ).toBeVisible();
+  return { requests, requestAt };
+}
+
+test('the toolbar refresh replaces a stalled customer read and its button settles', async ({ page }) => {
+  const { requests, requestAt } = await openCustomerList(page);
+  await page.evaluate(() => window.calendarContract.emit('clients'));
+  await page.clock.runFor(151);
+  await expect.poll(() => requests.length).toBe(1);
+  // The event's read never answers. A person's refresh must not wait for it.
+  const refresh = page.getByRole('button', { name: 'Tabelle aktualisieren' });
+  await refresh.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await requestAt(1).fulfill({ json: { clients: [{ ...CURRENT_ROW, name: 'Nach dem Ersatz' }], total: 62 } });
+  await expect(
+    page
+      .getByRole('table', { includeHidden: true })
+      .getByText('Nach dem Ersatz', { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(refresh).toBeEnabled();
+});
+
+test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
+  page,
+}) => {
+  const { requests, requestAt } = await openCustomerList(page);
   expect(requests).toHaveLength(0);
   await page.evaluate(() => window.calendarContract.emit('clients'));
   await page.clock.runFor(151);
@@ -57,19 +98,7 @@ test('customer live refresh preserves page scope, retained rows and failure reco
   ).toBeVisible();
   await page.getByRole('button', { name: 'Tabelle aktualisieren' }).click();
   await expect.poll(() => requests.length).toBe(2);
-  const row = {
-    id: '10000000-0000-4000-8000-000000000003',
-    organizationId: '10000000-0000-4000-8000-000000000001',
-    name: 'Aktueller Stand',
-    clientType: 'privat',
-    customerNumber: null,
-    email: null,
-    phone: null,
-    address: null,
-    notes: null,
-    createdAt: '',
-    updatedAt: '',
-  };
+  const row = CURRENT_ROW;
   await requestAt(1).fulfill({ json: { clients: [row], total: 62 } });
   await expect(
     page

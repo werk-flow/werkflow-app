@@ -285,7 +285,7 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
   if (view.isLoading) return forceVisible ? <Skeleton className="h-28 w-full" /> : null;
   if (!view.data) {
     return forceVisible ? (
-      <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
+      <SectionError onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
         Deine persönlichen Aufgaben konnten nicht geladen werden.
       </SectionError>
     ) : null;
@@ -311,7 +311,7 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
           setUploadOpen(true);
         }}
       />
-      <StaleRegion stale={view.isStale} onRetry={view.refresh} className="space-y-4">
+      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-4">
         {requirements.length === 0 && documents.length === 0 ? (
           <EmptyState size="compact" title="Keine offenen Personalaufgaben oder freigegebenen Unterlagen." />
         ) : null}

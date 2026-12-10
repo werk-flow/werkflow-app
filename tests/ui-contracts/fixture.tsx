@@ -110,7 +110,7 @@ import { MaintenanceBillingContractFixture } from './maintenance-billing-boundar
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 
@@ -480,6 +480,14 @@ function LiveViewEnableFixture(): React.JSX.Element {
     readSearch.current = search;
     void refresh();
   }, [search, refresh]);
+  // The read in flight answers in the commit of a new search, before its passive effects run.
+  const answerOnSearchRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (answerOnSearchRef.current) {
+      answerOnSearchRef.current();
+    }
+    answerOnSearchRef.current = null;
+  }, [search]);
   return (
     <section aria-label="Leseaktivierung">
       <button type="button" onClick={() => setEnabled((previous) => !previous)}>
@@ -490,6 +498,16 @@ function LiveViewEnableFixture(): React.JSX.Element {
       </button>
       <button type="button" onClick={() => setSearch((previous) => (previous === 'a' ? 'b' : 'a'))}>
         Suche ändern
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          answerOnSearchRef.current = requests.at(-1)?.complete ?? null;
+          // After the click's dispatch, so React renders at default priority and runs passive effects in a later task.
+          setTimeout(() => setSearch((previous) => (previous === 'a' ? 'b' : 'a')), 0);
+        }}
+      >
+        Suche ändern, während das Lesen antwortet
       </button>
       <button type="button" onClick={() => setDialogOpen((previous) => !previous)}>
         {dialogOpen ? 'Dialog schließen' : 'Dialog öffnen'}

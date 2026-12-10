@@ -349,7 +349,7 @@ function ServiceCaseListResults({
   return (
     <>
       {live.isStale && (
-        <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+        <SectionError onRetry={() => void live.replace()} retryPending={live.isRefreshing}>
           Die angezeigten Servicefälle konnten nicht aktualisiert werden.
         </SectionError>
       )}

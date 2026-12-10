@@ -53,7 +53,7 @@ function OnCallNow({
   if (live.data) {
     // A failed refresh keeps the last names and numbers visible, marked stale with a retry.
     return (
-      <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+      <StaleRegion stale={live.isStale} onRetry={live.replace}>
         <OnCallNowContent overview={live.data} canPlan={canPlan} />
       </StaleRegion>
     );
@@ -63,7 +63,7 @@ function OnCallNow({
   return (
     <SectionError
       title="Die Bereitschaft konnte nicht geladen werden"
-      onRetry={() => void live.refresh()}
+      onRetry={() => void live.replace()}
       retryPending={live.isRefreshing}
     >
       Wer gerade Bereitschaft hat, ist gerade nicht abrufbar. Versuche es in einem Moment erneut.

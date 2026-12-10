@@ -158,13 +158,13 @@ A surface that reads a window of data owns it through one typed range state. The
 
 ## Client freshness contract
 
-The contract is the behavior of the two live-view hooks. A surface does not re-implement it. ESLint messages cite these rules by number.
+The two live-view hooks implement the contract; a surface never re-implements it. ESLint messages cite these rules by number.
 
 1. **The provider owns subscriptions.** Components use hooks, never channels. Unsubscribe channels without disconnecting the browser client's socket. Each hook debounces its tables together. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
 2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A shorter absence dispatches nothing: the open socket delivered every event. A reconnect always catches up.
 3. **Server props are mount-time data for live components.** `initialData` seeds the first paint; after mount the reader is authoritative. Key a live component by entity id, or pass `resetKey` where remounting is impossible.
-4. **Mutations refresh route-first, then refetch.** Start `router.refresh()` and finish with `view.refresh()`. Reversed, a stale server payload overwrites the fresh read.
-5. **Reads run in order and keep the last known data.** A same-input read follows the one in flight once; another `readKey` or a retry's `replace()` aborts it, handing its waiters on. A reader writes nothing: `onCommit` applies what it learned. A failed read keeps the data and sets `isStale`, which keeps dependent actions inert.
+4. **Mutations refresh route-first, then refetch.** Start `router.refresh()` and finish with `view.refresh()`. Reversed, a stale payload overwrites the fresh read.
+5. **Reads run in order and keep the last known data.** A same-input read follows the one in flight once; another `readKey` or `replace()` aborts it. A person's refresh or retry control calls `replace()`, a save `refresh()`. A reader writes nothing: `onCommit` applies what it learned. A failed read keeps the data and sets `isStale`, which keeps dependent actions inert.
 6. **Dialogs suspend, then catch up once.** Open dialogs, sheets and dropdown menus suspend reads and route refreshes through `components/ui/open-dialog-context.tsx`; one catch-up fires after close. Render `RegisterOpenDialog` inside the presence-gated content, never in a wrapper body, or every closed dialog counts as open. A held catch-up sets `<html data-live-read-held>`.
 7. **The own save's echo renders nothing**, because its response rendered the route. A save runs through `ownWrites.track`. The route refresh skips an event of a row the save named whose `updated_at` it returned, and holds a stamped event for a running save, until `OWN_SAVE_HOLD_MS` after the newest save started.
 

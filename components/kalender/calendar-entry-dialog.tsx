@@ -167,7 +167,7 @@ function EntryDialogMemberState({
         </div>
       )}
       {hasDataLoadFailed && (
-        <SectionError onRetry={() => void memberView.refresh()} retryPending={memberView.isRefreshing}>
+        <SectionError onRetry={() => void memberView.replace()} retryPending={memberView.isRefreshing}>
           Die Mitarbeiter konnten nicht geladen werden.
         </SectionError>
       )}

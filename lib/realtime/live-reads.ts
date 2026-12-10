@@ -42,7 +42,12 @@ export type LiveReadsOptions<Result> = {
 };
 
 export type LiveReads = {
-  /** Resolves when a read that started after this request has settled or been discarded. */
+  /**
+   * Resolves when a read that started after this request has settled or been discarded. An event
+   * request also resolves when a suspended view holds its follow-up (`holdFollowUp`): the hook
+   * owns that deferred catch-up, and no caller awaits an event. Refresh and replace requests are
+   * never held.
+   */
   request: (kind: LiveReadRequest) => Promise<void>;
   /** Aborts the read in flight and drops its follow-up; neither commits. */
   discard: () => void;

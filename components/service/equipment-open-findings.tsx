@@ -51,7 +51,7 @@ export function EquipmentOpenFindingsSection({
     return (
       <SectionError
         title="Offene Mängel konnten nicht geladen werden"
-        onRetry={() => void live.refresh()}
+        onRetry={() => void live.replace()}
         retryPending={live.isRefreshing}
       >
         Versuche es in einem Moment erneut.
@@ -60,7 +60,7 @@ export function EquipmentOpenFindingsSection({
   }
   if (findings.length === 0) return null;
   return (
-    <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+    <StaleRegion stale={live.isStale} onRetry={live.replace}>
       <section className="rounded-lg border p-4 shadow-xs" aria-labelledby="equipment-open-findings">
         <div className="flex items-center gap-2">
           <AlertTriangle aria-hidden="true" className="size-4 text-warning-text" />

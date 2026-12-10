@@ -225,7 +225,7 @@ export function JobPickerModal({
             isLoading={picker.isLoading}
             page={picker.page}
             stale={picker.view.isStale}
-            onRefresh={picker.view.refresh}
+            onRefresh={picker.view.replace}
             loadFailed={picker.view.data === undefined}
             filteredJobs={picker.filteredJobs}
             selectedJobId={picker.selectedJobId}

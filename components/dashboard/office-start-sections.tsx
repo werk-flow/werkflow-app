@@ -23,7 +23,7 @@ const PREVIEW_ROWS = 3;
 /** One live read of the start page, as `useLiveView` reports it. */
 export type OfficeStartRead<T> = Pick<
   LiveViewState<T>,
-  'data' | 'isLoading' | 'isRefreshing' | 'isStale' | 'refresh'
+  'data' | 'isLoading' | 'isRefreshing' | 'isStale' | 'replace'
 >;
 
 /**
@@ -68,7 +68,7 @@ function AttentionRegion({
   if (attention.isLoading) return <OfficeStartSkeleton />;
   if (!attention.data || !sections) {
     return (
-      <SectionError onRetry={() => void attention.refresh()} retryPending={attention.isRefreshing}>
+      <SectionError onRetry={() => void attention.replace()} retryPending={attention.isRefreshing}>
         Deine offenen Aufgaben konnten nicht geladen werden. Bitte versuche es erneut.
       </SectionError>
     );
@@ -77,7 +77,7 @@ function AttentionRegion({
     <UsableContent name="office-start" count={attention.data.tasks.length}>
       {/* A failed refresh keeps the last tasks, marked stale. */}
       {(sections.length > 0 || attention.isStale) && (
-        <StaleRegion stale={attention.isStale} onRetry={attention.refresh} className="space-y-6">
+        <StaleRegion stale={attention.isStale} onRetry={attention.replace} className="space-y-6">
           {sections.map((section) => (
             <StartTaskSection key={section.key} section={section} testIdPrefix="office-start" />
           ))}

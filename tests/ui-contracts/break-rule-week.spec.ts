@@ -161,7 +161,7 @@ test('Zeiterfassung: a failed read of the saved rule marks the open week stale',
   await expect(dayBar(page, region, 'Di')).toHaveAttribute('aria-label', /, Pause 0 Min\.,/);
 });
 
-test('Zeiterfassung: a refresh drops the running week read, and a failed follow-up keeps the targets that showed', async ({
+test('Zeiterfassung: a retry replaces the running week read, and a failed replacement keeps the targets that showed', async ({
   page,
 }) => {
   await mountBreakRuleWeek(page);
@@ -180,17 +180,19 @@ test('Zeiterfassung: a refresh drops the running week read, and a failed follow-
     });
   });
   await week.getByRole('button', { name: 'Woche neu laden', exact: true }).click();
-  // A second refresh during that read drops its answer; the follow-up's targets read fails.
-  await week.getByRole('button', { name: 'Woche neu laden', exact: true }).click();
+  // A retry during that read aborts it and reads at once; the replacement's targets read fails.
   await page.evaluate(() => {
-    const contract = window.breakRuleWeekContract;
-    contract.targetHours = null;
-    contract.targetsHeld = null;
+    window.breakRuleWeekContract.targetHours = null;
+  });
+  await week.getByRole('button', { name: 'Woche neu laden', exact: true }).click();
+  // Both answer now: the aborted read still returns its six hours.
+  await page.evaluate(() => {
+    window.breakRuleWeekContract.targetsHeld = null;
     window.releaseWeekTargets?.();
   });
 
-  // The follow-up shows the week with its last known targets: those that showed, eight hours a day.
-  // The dropped read's six hours never became that fallback.
+  // The replacement shows the week with its last known targets: those that showed, eight hours a day.
+  // The aborted read's six hours never became that fallback.
   await expect(week.getByLabel('Sollstand')).toHaveText('letzter Stand');
   await expect(week.getByLabel('Wochenstand')).toHaveText('aktuell');
   await expect(dayBar(page, region, 'Mo')).toHaveAttribute('aria-label', mondayAgainstEightHours);

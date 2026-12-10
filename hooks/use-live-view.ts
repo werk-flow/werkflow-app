@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -125,8 +126,10 @@ export type LiveViewState<T> = {
   error: string | null;
   /**
    * Reads now, bypassing debounce and suspension; resolves once a read that
-   * started after the call has settled. A read still in flight is not
-   * aborted, but its result is dropped: it may predate the caller's save.
+   * started after the call has settled, or when the view discards the request
+   * first (disable, `invalidate`, a reset, unmount): then no read follows the
+   * call. A read still in flight is not aborted, but its result is dropped: it
+   * may predate the caller's save.
    */
   refresh: () => Promise<void>;
   /**
@@ -298,9 +301,13 @@ function useLatestOptions<T>(
 ): void {
   const { readRef, readKeyRef, eventFilterRef, enabledRef } = refs;
   const { read, readKey, eventFilter, enabled } = options;
+  // In the commit itself: a read for the previous inputs that settles before passive effects run
+  // must already see the new key, or it commits rows the screen no longer asks for.
+  useLayoutEffect(() => {
+    readKeyRef.current = readKey;
+  });
   useEffect(() => {
     readRef.current = read;
-    readKeyRef.current = readKey;
     eventFilterRef.current = eventFilter;
     enabledRef.current = enabled;
   });

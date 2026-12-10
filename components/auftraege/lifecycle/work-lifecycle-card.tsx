@@ -293,7 +293,7 @@ export function WorkLifecycleCard({
           view={view}
           onRefresh={() => {
             setRemoteUpdateDialog(null);
-            void refresh();
+            void view.replace();
           }}
         />
       )}

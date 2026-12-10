@@ -111,7 +111,7 @@ function BillingReadState({ live }: Pick<BillingView, 'live'>) {
       </div>
     );
   return (
-    <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+    <SectionError onRetry={() => void live.replace()} retryPending={live.isRefreshing}>
       {live.data === null
         ? 'Du hast keinen Zugriff auf die Abrechnung.'
         : 'Die Abrechnung konnte nicht geladen werden.'}
@@ -160,7 +160,7 @@ function MaintenanceBillingContent({ view }: { view: BillingView }) {
           Erledigt
         </Button>
       </div>
-      <StaleRegion stale={live.isStale} onRetry={live.refresh} className="space-y-2">
+      <StaleRegion stale={live.isStale} onRetry={live.replace} className="space-y-2">
         {rows.items.map(({ item, isOptimistic }) => (
           <BillingRow key={item.job_id} row={item} unconfirmed={isOptimistic} onAction={setTarget} />
         ))}

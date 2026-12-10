@@ -70,7 +70,7 @@ export function ProvisionalTimeSummary({
   // A failed read is not "no pending corrections": say so and offer a retry.
   if (!summary) {
     return (
-      <SectionError className="mb-4" onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
+      <SectionError className="mb-4" onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
         Offene Korrekturen und Nachträge konnten nicht geladen werden.
       </SectionError>
     );
@@ -78,7 +78,7 @@ export function ProvisionalTimeSummary({
   if (summary.count + summary.submissionCount === 0) return null;
   const delta = summary.proposedMinutes - summary.beforeMinutes;
   return (
-    <StaleRegion stale={view.isStale} onRetry={view.refresh}>
+    <StaleRegion stale={view.isStale} onRetry={view.replace}>
       <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
         <ClockAlert className="mt-0.5 size-4 shrink-0 text-warning-soft-foreground" />
         <div>

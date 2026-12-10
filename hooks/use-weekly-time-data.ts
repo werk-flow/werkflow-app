@@ -81,7 +81,7 @@ function useLiveBreakPolicy(organizationId: string, breakPolicy: BreakPolicy, en
     enabled: enabled && Boolean(organizationId),
     resetKey: `${organizationId}:${breakPolicyKey(breakPolicy)}`,
   });
-  return { livePolicy: view.data ?? breakPolicy, policyStale: view.isStale, refreshPolicy: view.refresh };
+  return { livePolicy: view.data ?? breakPolicy, policyStale: view.isStale, retryPolicy: view.replace };
 }
 
 export function useWeeklyTimeData({
@@ -99,7 +99,7 @@ export function useWeeklyTimeData({
   // fallback while the entries fetch succeeded.
   const lastKnownTargetsRef = useRef<DailyTarget[] | undefined>(initialWeekTargets);
 
-  const { livePolicy, policyStale, refreshPolicy } = useLiveBreakPolicy(organizationId, breakPolicy, enabled);
+  const { livePolicy, policyStale, retryPolicy } = useLiveBreakPolicy(organizationId, breakPolicy, enabled);
 
   const view = useLiveView<WeekSnapshot>({
     tables: [
@@ -163,11 +163,12 @@ export function useWeeklyTimeData({
     resetKey: `${organizationId}:${userId}:${breakPolicyKey(livePolicy)}`,
   });
 
-  const { refresh: refreshWeek } = view;
-  // A retry reads the rule too: a failed rule read leaves the week stale as well.
+  const { replace: retryWeek } = view;
+  // A person's retry replaces a read in flight, and reads the rule too: a failed rule read leaves
+  // the week stale as well.
   const refetch = useCallback(async () => {
-    await Promise.all([refreshWeek(), refreshPolicy()]);
-  }, [refreshWeek, refreshPolicy]);
+    await Promise.all([retryWeek(), retryPolicy()]);
+  }, [retryWeek, retryPolicy]);
 
   return {
     weekData: view.data?.weekData ?? [],

@@ -393,7 +393,7 @@ function MaintenanceWorkspaceView({
     <>
       <MaintenanceTabs
         stale={live.isStale}
-        onRetry={live.refresh}
+        onRetry={live.replace}
         billing={billing}
         workspace={workspace}
         query={query}

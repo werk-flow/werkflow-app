@@ -342,7 +342,7 @@ function EntryHistoryRegion({
   ...actionProps
 }: EntryHistoryRegionProps) {
   const loadError = (
-    <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
+    <SectionError onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
       Die Einträge konnten nicht geladen werden.
     </SectionError>
   );
@@ -358,7 +358,7 @@ function EntryHistoryRegion({
   ) : view.data === undefined ? (
     loadError
   ) : (
-    <StaleRegion stale={isStale} onRetry={view.refresh} className="space-y-4">
+    <StaleRegion stale={isStale} onRetry={view.replace} className="space-y-4">
       <EntryHistoryFound layout={layout} data={view.data} {...actionProps} />
       <OwnEntryChanges events={view.data.ownChanges} members={members} />
     </StaleRegion>
@@ -460,7 +460,7 @@ export function EntryHistory({
         setMemberFilter={setMemberFilter}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
-        onRefresh={view.refresh}
+        onRefresh={view.replace}
         hydrated={hydrated}
         onAddTime={addsTimeHere ? () => setCorrection({ entry: null, timeOnly: false }) : undefined}
         isSettlingNewEntry={settling.isBusy(NEW_ENTRY_ID)}

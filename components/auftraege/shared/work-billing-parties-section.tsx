@@ -205,7 +205,7 @@ export function WorkBillingPartiesSection({
     ) : (
       <SectionError
         className={className}
-        onRetry={() => void view.refresh()}
+        onRetry={() => void view.replace()}
         retryPending={view.isRefreshing}
       >
         {view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED}
@@ -213,7 +213,7 @@ export function WorkBillingPartiesSection({
     );
   }
   return (
-    <StaleRegion stale={view.isStale} onRetry={view.refresh} className={className}>
+    <StaleRegion stale={view.isStale} onRetry={view.replace} className={className}>
       {card}
       {/* Mounted while open, so a page that only shows the parties renders no dialog. */}
       {editing && (

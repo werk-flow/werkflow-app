@@ -211,6 +211,26 @@ test(
 );
 
 test(
+  "a read for the old search that answers before the new search's passive effects never shows",
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    // Read 1 answers in the commit of the new search, before the view's passive effects.
+    await section
+      .getByRole('button', { name: 'Suche ändern, während das Lesen antwortet', exact: true })
+      .click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('Unbekannt');
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
+  },
+);
+
+test(
   'an echo that lands before the save answers still costs its one read after the refresh',
   {
     annotation: { type: 'fixture', description: 'live-view' },
@@ -277,14 +297,19 @@ test(
     await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
     await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    // Read 2 runs; a second refresh during it coalesces into follow-up read 3.
     await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await section.getByRole('button', { name: 'Lesen 2 fehlschlagen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await section.getByRole('button', { name: 'Lesen 3 fehlschlagen', exact: true }).click();
     await expect(section.getByLabel('Lesestatus', { exact: true })).toHaveText('Veraltet');
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
     await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
     await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
+    await section.getByRole('button', { name: 'Lesen 4 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('4');
     await expect(section.getByLabel('Lesestatus', { exact: true })).toHaveText('Aktuell');
   },
 );
