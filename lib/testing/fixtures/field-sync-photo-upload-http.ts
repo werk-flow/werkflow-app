@@ -595,7 +595,11 @@ assert.deepEqual(await ticket(photoRequest({ jobId: foreignJobId })), {
 // The coworker uploads and registers their photo; the person cannot register it or read its state.
 signInAsPerson(COWORKER_ID, 'employee');
 bucket.set(stagingKey(COWORKER_ID, coworkerDocumentId), photoBytes);
-const coworkerRegistration = register({ documentId: coworkerDocumentId, uploaderId: COWORKER_ID });
+// The device may send its ids in capitals; they compare in canonical lowercase, as Postgres stores them.
+const coworkerRegistration = register({
+  documentId: coworkerDocumentId.toUpperCase(),
+  uploaderId: COWORKER_ID.toUpperCase(),
+});
 assert.deepEqual(await send(coworkerRegistration), {
   operationId: coworkerRegistration.operationId,
   outcome: 'accepted',

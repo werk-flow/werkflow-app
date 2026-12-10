@@ -49,6 +49,6 @@ export const documentRegisterPayloadSchema = z.strictObject({
   documentId: idSchema,
   jobId: idSchema,
   /** The person who took the photo: another person's session leaves it waiting, never registers it. */
-  uploaderId: uuidSchema,
+  uploaderId: idSchema,
   fileName: z.string().trim().min(1).max(255),
 });
