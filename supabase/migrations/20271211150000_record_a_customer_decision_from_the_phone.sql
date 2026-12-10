@@ -85,12 +85,10 @@ begin
 end;
 $$;
 
+-- Only the definer functions below call it, so no role executes it.
 revoke all on function app_private.check_work_artifact_customer_revision(
   uuid, uuid, public.work_artifacts, uuid
-) from public, anon, authenticated;
-grant execute on function app_private.check_work_artifact_customer_revision(
-  uuid, uuid, public.work_artifacts, uuid
-) to service_role;
+) from public, anon, authenticated, service_role;
 
 -- Reserves the device-made document id of a phone signature for one revision
 -- the actor may record the customer's decision on. A repeat by the same

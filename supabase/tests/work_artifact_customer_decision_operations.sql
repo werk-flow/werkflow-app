@@ -10,7 +10,7 @@
 -- binds to its revision on the web path too. The reservation of a phone
 -- signature is idempotent for its person and revision, and refuses an id
 -- another person, Arbeitsnachweis or revision holds. Only the service role
--- executes the new functions.
+-- executes the new entry functions.
 begin;
 
 insert into auth.users (
@@ -451,16 +451,19 @@ $$;
 
 reset role;
 
--- Only the service role executes the new functions.
+-- Only the service role executes the new functions, and no role the check
+-- the definer functions share.
 do $$
 declare
   v_function text;
 begin
+  if has_function_privilege('service_role',
+    'app_private.check_work_artifact_customer_revision(uuid, uuid, public.work_artifacts, uuid)', 'execute')
+  then raise exception 'a role executes the shared revision check'; end if;
   foreach v_function in array array[
     'public.record_work_artifact_customer_decision_operation(uuid, uuid, uuid, uuid, uuid, public.work_artifact_action_type, text, jsonb, uuid, uuid)',
     'app_private.record_work_artifact_customer_decision_operation(uuid, uuid, uuid, boolean, uuid, uuid, public.work_artifact_action_type, text, jsonb, uuid, uuid)',
-    'public.reserve_work_artifact_revision_signature_upload(uuid, uuid, uuid, uuid, uuid)',
-    'app_private.check_work_artifact_customer_revision(uuid, uuid, public.work_artifacts, uuid)'
+    'public.reserve_work_artifact_revision_signature_upload(uuid, uuid, uuid, uuid, uuid)'
   ] loop
     if not has_function_privilege('service_role', v_function, 'execute') then
       raise exception '% lost its service_role grant', v_function;
