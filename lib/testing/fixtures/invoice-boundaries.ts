@@ -166,6 +166,7 @@ await assertRefused(
 );
 let chosenTier: typeof tier | null = tier;
 let earlierDraft: string | null = null;
+let scopeChanged = false;
 world.rpc = ({ name, args }) => {
   assert.equal(args.p_organization_id, ORGANIZATION_A);
   switch (name) {
@@ -184,7 +185,9 @@ world.rpc = ({ name, args }) => {
     case 'get_work_extras':
       return { data: [], error: null };
     case 'create_prefilled_deposit_invoice':
-    case 'create_invoice':
+      if (earlierDraft && args.p_work_id !== ownJobId)
+        return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
+      if (scopeChanged) return { data: null, error: { code: 'P0001', message: 'invoice_deposit_changed' } };
       return { data: ownInvoiceId, error: null };
     default:
       throw new Error(`Unexpected RPC: ${name}`);
@@ -203,6 +206,7 @@ for (const [role, workKind, workId] of [
   assert.equal(call?.args.p_actor_id, CALLER_ID);
   assert.equal(call?.args.p_work_kind, workKind);
   assert.equal(call?.args.p_work_id, workId);
+  assert.deepEqual(call?.args.p_expected_scope, { chosenTier: tier, sourceIds: [acceptedOrder.id] });
   assert.deepEqual(call?.args.p_totals, { lineNetCents: 3001, taxCents: 570, grossCents: 3571 });
   assert.deepEqual(call?.args.p_lines, [
     {
@@ -225,21 +229,29 @@ assert.deepEqual(
   ['get_invoice_created_by_attempt', 'get_work_skonto_terms'],
 );
 
+scopeChanged = true;
+assert.deepEqual(await deposit('job', ownJobId), { success: false, error: 'invoice_deposit_changed' });
+scopeChanged = false;
+
 chosenTier = null;
 world.rpcCalls.length = 0;
 assert.deepEqual(await deposit('job', ownJobId), { success: true, invoiceId: ownInvoiceId });
 assert.deepEqual(
   world.rpcCalls.map(({ name }) => name),
-  ['get_invoice_created_by_attempt', 'get_work_skonto_terms', 'create_invoice'],
+  ['get_invoice_created_by_attempt', 'get_work_skonto_terms', 'create_prefilled_deposit_invoice'],
 );
+
+assert.equal(world.rpcCalls.at(-1)?.args.p_expected_scope, null);
+assert.deepEqual(world.rpcCalls.at(-1)?.args.p_lines, []);
 
 earlierDraft = ownInvoiceId;
 world.rpcCalls.length = 0;
 assert.deepEqual(await deposit('job', ownJobId), { success: true, invoiceId: ownInvoiceId });
 assert.deepEqual(
   world.rpcCalls.map(({ name }) => name),
-  ['get_invoice_created_by_attempt'],
+  ['get_invoice_created_by_attempt', 'create_prefilled_deposit_invoice'],
 );
+assert.deepEqual(await deposit('project', ownProjectId), { success: false, error: 'attempt_changed' });
 
 // A bad id, a unit outside the list, a fourth decimal or an instalment without an Auftrag or Projekt
 // never reaches the database.

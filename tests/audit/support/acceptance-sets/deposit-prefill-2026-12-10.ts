@@ -49,7 +49,9 @@ async function seedDraft(world: TestWorld, prefilled: boolean): Promise<string> 
       p_work_id: order.job_id,
     })
     .throwOnError();
-  const orders = z.array(z.object({ offerNumber: z.string(), scope: acceptedScopeSchema })).parse(data);
+  const orders = z
+    .array(z.object({ id: z.string(), offerNumber: z.string(), scope: acceptedScopeSchema }))
+    .parse(data);
   const lines = prepaymentDraftLines(
     orders.map((entry) => ({ ...entry, changes: [] })),
     TIER.prepaymentShareBasisPoints,
@@ -59,6 +61,7 @@ async function seedDraft(world: TestWorld, prefilled: boolean): Promise<string> 
   const { data: invoiceId } = await admin
     .rpc('create_prefilled_deposit_invoice', {
       ...args,
+      p_expected_scope: { chosenTier: TIER, sourceIds: orders.map((entry) => entry.id).sort() },
       p_lines: storedDraftLines(lines, amounts),
       p_totals: amounts.totals,
     })

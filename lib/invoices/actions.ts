@@ -3,6 +3,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
+import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { readWorkOrders } from '@/lib/orders/reads';
@@ -38,6 +39,8 @@ const refusal = writeRefusalFor(
     'client_not_found',
     'client_archived',
     'work_not_found',
+    'attempt_changed',
+    'invoice_deposit_changed',
     'invoice_not_found',
     'invoice_not_draft',
     'invoice_work_required',
@@ -69,46 +72,65 @@ async function createEmptyInvoiceDraft(
   return { success: true, invoiceId: data };
 }
 
-async function readDepositLines(work: WorkLeadTarget): Promise<ActionResult<{ lines: InvoiceLineValues[] }>> {
+type DepositPreparation = {
+  lines: InvoiceLineValues[];
+  scope: { chosenTier: SkontoTier; sourceIds: string[] } | null;
+};
+
+const EMPTY_DEPOSIT: DepositPreparation = { lines: [], scope: null };
+
+async function readDepositLines(work: WorkLeadTarget): Promise<ActionResult<DepositPreparation>> {
   const terms = await readWorkSkontoTerms(work);
   if (!terms.success) {
     // Conflicting orders have no agreed choice to prefill.
     if (terms.error !== 'skonto_terms_conflict') return terms;
-    return { success: true, lines: [] };
+    return { success: true, ...EMPTY_DEPOSIT };
   }
-  if (!terms.chosenTier) return { success: true, lines: [] };
+  if (!terms.chosenTier) return { success: true, ...EMPTY_DEPOSIT };
   const workOrders = await readWorkOrders(work);
   if (!workOrders.success) return workOrders;
   const lines = prepaymentDraftLines(workOrders.orders, terms.chosenTier.prepaymentShareBasisPoints);
   if (!lines) return { success: false, error: 'invoice_too_many_lines' };
-  return { success: true, lines };
+  const sourceIds = workOrders.orders
+    .flatMap((order) => [
+      order.id,
+      ...order.changes
+        .filter((change) => change.decision === 'released')
+        .map((change) => change.acceptanceId),
+    ])
+    .sort();
+  return { success: true, lines, scope: { chosenTier: terms.chosenTier, sourceIds } };
 }
 
 async function createDepositDraft(
-  caller: DraftCaller,
+  { orgId, userId }: DraftCaller,
   input: ParsedDraftInput,
   work: WorkLeadTarget,
 ): Promise<ActionResult<{ invoiceId: string }>> {
-  const { orgId, userId } = caller;
   const earlier = await draftOfAttempt(orgId, userId, input.attemptKey);
   if (earlier === 'load_failed') return { success: false, error: 'load_failed' };
-  if (earlier) return { success: true, invoiceId: earlier };
 
-  const prepared = await readDepositLines(work);
+  // A retry skips the work reads but still matches the request in the write function.
+  const prepared: ActionResult<DepositPreparation> = earlier
+    ? { success: true, ...EMPTY_DEPOSIT }
+    : await readDepositLines(work);
   if (!prepared.success) return prepared;
-  if (prepared.lines.length === 0) return createEmptyInvoiceDraft(caller, input);
   const amounts = draftAmountsOrNull(prepared.lines);
   if (!amounts) return { success: false, error: 'save_failed' };
-  const { data, error } = await createSupabaseAdminClient().rpc('create_prefilled_deposit_invoice', {
-    p_actor_id: userId,
-    p_organization_id: orgId,
-    p_attempt_key: input.attemptKey,
-    p_client_id: input.clientId,
-    p_work_kind: work.targetType,
-    p_work_id: work.targetId,
-    p_lines: storedDraftLines(prepared.lines, amounts),
-    p_totals: amounts.totals,
-  });
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    'create_prefilled_deposit_invoice',
+    rpcArgs('create_prefilled_deposit_invoice', {
+      p_actor_id: userId,
+      p_organization_id: orgId,
+      p_attempt_key: input.attemptKey,
+      p_client_id: input.clientId,
+      p_work_kind: work.targetType,
+      p_work_id: work.targetId,
+      p_expected_scope: prepared.scope,
+      p_lines: storedDraftLines(prepared.lines, amounts),
+      p_totals: amounts.totals,
+    }),
+  );
   if (error || !data)
     return refusal(error, 'save_failed', 'createInvoice: create_prefilled_deposit_invoice failed');
   return { success: true, invoiceId: data };

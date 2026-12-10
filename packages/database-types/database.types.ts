@@ -21772,6 +21772,7 @@ export type Database = {
           p_actor_id: string;
           p_attempt_key: string;
           p_client_id: string;
+          p_expected_scope: Json;
           p_lines: Json;
           p_organization_id: string;
           p_totals: Json;
