@@ -5,6 +5,8 @@
 // without a membership, and XML the EN 16931 rules refuse is never sent: the
 // office reads the profile fields to fix instead.
 import assert from 'node:assert/strict';
+import { spyOn } from 'bun:test';
+import { INVOICE_CHECK_UNAVAILABLE_MESSAGE } from '@/lib/invoices/types';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
@@ -44,6 +46,19 @@ await expectRefusal(403);
 signInAs(world, 'employee');
 world.activeOrganizationCookie = ORGANIZATION_B;
 await expectRefusal(403);
+
+// The sample download explains a missing rule report without exposing an unchecked PDF.
+signInAs(world, 'admin', ORGANIZATION_A);
+const { default: SaxonJS } = await import('saxon-js');
+const missingReport = spyOn(SaxonJS, 'transform').mockResolvedValue({ principalResult: undefined });
+try {
+  const response = await GET();
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(await response.text(), INVOICE_CHECK_UNAVAILABLE_MESSAGE);
+} finally {
+  missingReport.mockRestore();
+}
 
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role, ORGANIZATION_A);

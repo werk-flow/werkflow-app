@@ -68,6 +68,15 @@ test('family ids are unique', () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
+test('the invoice release reference requires loaded queue content and accepts an empty queue', () => {
+  const queue = APP_FAMILIES.find((family) => family.id === 'rechnungen-freigabe');
+  expect(queue?.readyText).toBeDefined();
+  expect('Keine Rechnung wartet auf Freigabe').toMatch(queue?.readyText ?? /^$/);
+  expect('Unauffällig (2)').toMatch(queue?.readyText ?? /^$/);
+  expect('Die Freigabe konnte nicht geladen werden').not.toMatch(queue?.readyText ?? /^$/);
+  expect('Zu viele Rechnungen warten').not.toMatch(queue?.readyText ?? /^$/);
+});
+
 test('every family has its desktop and phone references in light and dark, and no reference is orphaned', () => {
   const ids = [...APP_FAMILIES, ...STANDALONE_FAMILIES].map((family) => family.id);
   const present = new Set(readdirSync(SNAPSHOTS));

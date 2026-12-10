@@ -1,4 +1,4 @@
-import { type BoatClient } from './boat-api';
+import { BoatError, type BoatClient } from './boat-api';
 import { shellQuote } from './boat-machine';
 import { type TransferContext, type TransferPolicy, transfer, transportFailure } from './boat-transfer';
 
@@ -10,15 +10,18 @@ import { type TransferContext, type TransferPolicy, transfer, transportFailure }
 export type BoatUnavailable = { unavailable: string };
 
 /**
- * The machine's creation, before any machine exists: a connection that fails on the way to Boat
- * gets two fresh attempts over 30 s with the same idempotency key, so Boat starts one machine at
- * most. Boat's own refusal (a 401, 403, 429 or 503 with its code) gets none. Each request ends after
- * 60 s by itself (boat-api.ts), well inside the attempt's deadline.
+ * The machine's creation, before any machine exists: a connection that fails on the way to Boat,
+ * or Boat still creating the machine of the same key (409 idempotency_in_progress), gets two fresh
+ * attempts over 30 s with the same idempotency key, so Boat starts one machine at most and the run
+ * learns its id. Boat's other refusals (a 401, 403, 429 or 503 with its code) get none. Each request
+ * ends after 60 s by itself (boat-api.ts), well inside the attempt's deadline.
  */
 const MACHINE_START: TransferPolicy = {
   waits: [10_000, 20_000],
   attemptMs: 90_000,
-  retryable: transportFailure,
+  retryable: (error) =>
+    transportFailure(error) ||
+    (error instanceof BoatError && error.status === 409 && error.code === 'idempotency_in_progress'),
 };
 
 /**

@@ -22,6 +22,7 @@ export const REALTIME_TABLES = [
   'organization_members',
   'organization_settings',
   'ai_organization_settings',
+  'ai_memories',
   'profiles',
   'employee_records',
   'personnel_access_lifecycles',
@@ -138,6 +139,7 @@ export const OWN_USER_REALTIME_TABLES: readonly RealtimeTable[] = [
   'problem_report_signals',
   'employment_target_signals',
   'job_equipment_signals',
+  'ai_memories',
 ];
 
 // Published tables whose DEFAULT replica identity is already minimal:

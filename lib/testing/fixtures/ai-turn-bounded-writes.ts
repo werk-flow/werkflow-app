@@ -108,7 +108,9 @@ const hang = (name: string, when: (args: Record<string, unknown>) => boolean = (
     }
     return answerOf(call);
   };
-  const events = await readTurn(world, await postTurn('[replay:vergiftet] Was steht an?'));
+  // Two calls of a tool outside the registry: neither runs, so both join the step's batch.
+  const request = JSON.stringify({ name: 'ausserhalb', input: {}, mal: 2 });
+  const events = await readTurn(world, await postTurn(`[replay:stapel] ${request}`));
   world.rpc = answerOf;
   setSystemTime();
   assert.equal(events.at(-1)?.failure, 'interrupted', 'a tool-call batch past its limit must end the turn');
@@ -116,7 +118,7 @@ const hang = (name: string, when: (args: Record<string, unknown>) => boolean = (
     rows('ai_run_attempts').flatMap((row) =>
       String(row.p_outcome).startsWith('tool_call_') ? [row.p_outcome] : [],
     ),
-    ['tool_call_auftraege_finden_failed', 'tool_call_anfrage_anlegen_not_run'],
+    ['tool_call_unknown_not_run'],
     'the batch must stop at its shared limit',
   );
   assert.deepEqual(runStatus(), ['failed'], 'the run must still settle');

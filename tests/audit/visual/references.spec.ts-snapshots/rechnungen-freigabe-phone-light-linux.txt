@@ -1,0 +1,7 @@
+Menü öffnen
+Rechnungen
+Freigabe
+Vorgelegte Rechnungen: unauffällige gemeinsam, auffällige einzeln freigeben.
+Keine Rechnung wartet auf Freigabe
+Sobald das Büro eine Rechnung zur Freigabe vorlegt, steht sie hier.
+Nicht eingestempelt

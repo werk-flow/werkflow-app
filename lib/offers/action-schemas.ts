@@ -8,7 +8,7 @@ import { z } from '@/lib/zod';
 import { MAX_ADJUSTMENT_HUNDREDTHS } from './amounts';
 import { MAX_COST_CENTS } from './calculation';
 import { contentFitsOneSave, OFFER_CONTENT_LIMITS } from './content-form';
-import { skontoTiersSchema } from './skonto-tiers';
+import { skontoTierSchema, skontoTiersSchema } from './skonto-tiers';
 import { ACCEPTANCE_CHANNELS, OFFER_CHANNELS } from './types';
 
 // The inputs of the offer actions. The forms check title, customer and the
@@ -243,6 +243,8 @@ export const acceptOfferSchema = z.object({
   note: z.string().trim().max(2000),
   /** The chosen Bedarfs- and Alternativpositionen by their printed numbers. */
   chosenOptions: z.array(z.string().regex(/^\d{1,4}\.\d{1,4}$/)).max(OFFER_CONTENT_LIMITS.positions),
+  /** The „Skonto für Anzahlung“ tier the customer ticked: one of the revision's, null when it has none. */
+  skontoTier: skontoTierSchema.nullable(),
   /** The signed copy or the customer's email, uploaded under a library ticket; optional. */
   document: z
     .object({
