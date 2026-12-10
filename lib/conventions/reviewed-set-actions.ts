@@ -2,7 +2,7 @@ import ts from 'typescript';
 import { outsideQuotes, type DatabaseFunction } from './database-functions';
 import { liveValueDeclaration, liveViewProgram } from './live-view-program';
 import { type SourceHost } from './module-imports';
-import { chainCalls, stringValue, unwrap } from './query-chains';
+import { chainCalls, continuationCalls, stringValue, unwrap } from './query-chains';
 
 // Source-only check of the reviewed premise at the action boundary. Ordinary
 // aggregate ids and retry keys identify an operation, not the reviewed rows.
@@ -99,53 +99,96 @@ function schemaPaths(node: ts.Expression, checker: ts.TypeChecker, seen = new Se
   ];
 }
 
-function premisePaths(origin: Origin, checker: ts.TypeChecker): string[][] {
-  return schemaPaths(origin.schema, checker).filter((path) => {
-    // safeParse's result marker is internal; the schema starts after data.
-    if (origin.path[0] === 'safeParse' && origin.path[1] !== 'data') return false;
+/** Paths within the forwarded value that carry a parsed reviewed premise; [] is the whole value. */
+function premisePaths(value: ts.Expression, scope: Scope): string[][] {
+  const origin = inputOrigin(value, scope);
+  if (origin) {
+    if (origin.path[0] === 'safeParse' && origin.path[1] !== 'data') return [];
     const from = origin.path[0] === 'safeParse' ? origin.path.slice(2) : origin.path;
-    return from.every((part, index) => path[index] === part) && path.some((part) => PREMISE.test(part));
+    return schemaPaths(origin.schema, scope.checker)
+      .filter(
+        (path) =>
+          from.every((part, index) => path[index] === part) && path.some((part) => PREMISE.test(part)),
+      )
+      .map((path) => path.slice(from.length));
+  }
+  if (!ts.isObjectLiteralExpression(value)) return [];
+  return value.properties.flatMap((property) => {
+    if (!property.name || !(ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)))
+      return [];
+    const key = property.name.text;
+    const inner = ts.isPropertyAssignment(property)
+      ? property.initializer
+      : ts.isShorthandPropertyAssignment(property)
+        ? property.name
+        : undefined;
+    return inner ? premisePaths(inner, scope).map((path) => [key, ...path]) : [];
   });
 }
 
-/** Input premise carried by the value, including a whole parsed object. */
-function carriesPremise(value: ts.Expression, scope: Scope): boolean {
-  const origin = inputOrigin(value, scope);
-  if (origin) return premisePaths(origin, scope.checker).length > 0;
-  if (ts.isObjectLiteralExpression(value))
-    return value.properties.some((property) =>
-      ts.isPropertyAssignment(property)
-        ? carriesPremise(property.initializer, scope)
-        : ts.isShorthandPropertyAssignment(property)
-          ? carriesPremise(property.name, scope)
-          : false,
-    );
-  if (ts.isArrayLiteralExpression(value))
-    return value.elements.some((element) => carriesPremise(element, scope));
-  return false;
-}
-
-function sqlCompares(fn: DatabaseFunction | undefined, parameter: string): boolean {
+function sqlCompares(
+  fn: DatabaseFunction | undefined,
+  parameter: string,
+  paths: readonly string[][],
+): boolean {
   if (!fn || !fn.parameters.includes(parameter)) return false;
   // Only predicate regions count, never SET, INSERT values, a response, or a
   // request hash. Quoted SQL is not executable; parameter names are tokens.
-  const body = outsideQuotes(fn.body);
-  const refusals = [...body.matchAll(/\b(?:if|elsif)\b([\s\S]*?)\bthen\b\s*(?:raise|return)\b/g)].map(
-    (match) => match[1] ?? '',
-  );
-  const writes = body
-    .split(';')
-    .filter((statement) => /\b(?:update|delete\s+from)\b/.test(statement))
-    .flatMap((statement) => {
-      const where = statement.indexOf('where');
-      return where < 0 ? [] : [statement.slice(where)];
+  const executable = outsideQuotes(fn.body);
+  let body = executable;
+  // Restore executable JSON keys only; quoted fake predicates stay masked.
+  for (const match of fn.body.matchAll(/->>?\s*'[a-z_0-9]+'/g)) {
+    if (body.slice(match.index, match.index + 2) === '->')
+      body = body.slice(0, match.index) + match[0] + body.slice(match.index + match[0].length);
+  }
+  const firstWrite =
+    /\b(?:insert\s+into|update\s+(?:only\s+)?[a-z_][a-z_0-9.]*\s+(?:(?:as\s+)?[a-z_][a-z_0-9]*\s+)?set|delete\s+from)\b/.exec(
+      executable,
+    )?.index ?? body.length;
+  const refusals = [
+    ...executable.matchAll(
+      /\b(?:if|elsif)\b([\s\S]*?)\bthen\b\s*(raise\s+exception\b|return\b(?!\s+(?:next|query)\b))/g,
+    ),
+  ]
+    .filter((match) => match[2] !== 'return' || match.index < firstWrite)
+    .map((match) => {
+      const condition = match[1] ?? '';
+      const start = match.index + match[0].indexOf(condition);
+      return body.slice(start, start + condition.length);
     });
+  const writes = body.split(';').flatMap((statement) => {
+    const code = outsideQuotes(statement);
+    if (!/\b(?:update|delete\s+from)\b/.test(code)) return [];
+    const where = /\bwhere\b/.exec(code)?.index;
+    return where === undefined ? [] : [statement.slice(where)];
+  });
   const predicates = [...refusals, ...writes];
-  return predicates.some((predicate) =>
-    new RegExp(
-      String.raw`\b${parameter}\b\s*(?:=|<>|!=|is\s+(?:not\s+)?distinct\s+from)|(?:=|<>|!=|is\s+(?:not\s+)?distinct\s+from)\s*${parameter}\b|\bany\s*\(\s*${parameter}\b`,
-    ).test(predicate),
-  );
+  // A JSON object containing a revision is not itself that revision. Compare
+  // the complete object or the actual reviewed field, never an id-only extraction.
+  const expressions = [
+    parameter,
+    ...paths
+      .filter((path) => path.length > 0 && path.every((part) => /^[a-z_0-9]+$/i.test(part)))
+      .map(
+        (path) =>
+          parameter +
+          path
+            .map(
+              (part, index) => `\\s*${index === path.length - 1 ? '->>' : '->'}\\s*'${part.toLowerCase()}'`,
+            )
+            .join(''),
+      ),
+  ];
+  return expressions.some((expression) => {
+    const suffix = String.raw`\s*(?:\)\s*)*(?:::\s*[a-z_][a-z_0-9]*(?:\[\])?\s*)?`;
+    const operand = String.raw`\b${expression}${expression === parameter ? '\\b' : ''}(?!${suffix}(?:->|#>|\[))`;
+    const compared = String.raw`(?:=|<>|!=|is\s+(?:not\s+)?distinct\s+from)`;
+    return predicates.some((predicate) =>
+      new RegExp(
+        String.raw`${operand}${suffix}${compared}|${compared}\s*(?:\(\s*)*${operand}|\bany\s*\(\s*${operand}`,
+      ).test(predicate),
+    );
+  });
 }
 
 function rpcGuards(call: ts.CallExpression, scope: Scope, functions: readonly DatabaseFunction[]): boolean {
@@ -166,19 +209,43 @@ function rpcGuards(call: ts.CallExpression, scope: Scope, functions: readonly Da
     if (!ts.isPropertyAssignment(property)) return false;
     const parameter =
       ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name) ? property.name.text : '';
-    return carriesPremise(property.initializer, scope) && targets.some((fn) => sqlCompares(fn, parameter));
+    const paths = premisePaths(property.initializer, scope);
+    return paths.length > 0 && targets.some((fn) => sqlCompares(fn, parameter, paths));
   });
 }
 
+/** Whether a mutation receiver comes from a table builder, through local bindings. */
+function tableBuilder(value: ts.Expression, checker: ts.TypeChecker, seen = new Set<ts.Node>()): boolean {
+  const node = unwrap(value);
+  if (seen.has(node)) return false;
+  seen.add(node);
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression))
+    return node.expression.name.text === 'from' || tableBuilder(node.expression.expression, checker, seen);
+  if (!ts.isIdentifier(node)) return false;
+  const declaration = liveValueDeclaration(checker, node);
+  return (
+    declaration !== undefined &&
+    ts.isVariableDeclaration(declaration) &&
+    declaration.initializer !== undefined &&
+    tableBuilder(declaration.initializer, checker, seen)
+  );
+}
+
 function filteredWrite(call: ts.CallExpression, scope: Scope): boolean | undefined {
-  if (!ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== 'from')
+  if (
+    !ts.isPropertyAccessExpression(call.expression) ||
+    !/^(?:update|delete)$/.test(call.expression.name.text) ||
+    !tableBuilder(call.expression.expression, scope.checker)
+  )
     return undefined;
-  const { calls } = chainCalls(call);
-  if (!calls.some(({ method }) => /^(?:update|delete)$/.test(method))) return undefined;
+  const chain = chainCalls(call);
+  const calls = [...chain.calls, ...continuationCalls(chain.top)];
   return calls.some(
     ({ method, call: filter }) =>
       /^(?:eq|in|match)$/.test(method) &&
-      filter.arguments.slice(method === 'match' ? 0 : 1).some((value) => carriesPremise(value, scope)),
+      filter.arguments
+        .slice(method === 'match' ? 0 : 1)
+        .some((value) => premisePaths(value, scope).length > 0),
   );
 }
 

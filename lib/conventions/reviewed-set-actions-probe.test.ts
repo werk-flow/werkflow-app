@@ -160,3 +160,68 @@ test('one guarded write cannot hide a second write without the reviewed premise'
     ),
   ).toEqual(finding);
 });
+
+test('a stale-input notice does not refuse the write, but exception and return do', () => {
+  const query = action(write('parsed.data.priceFingerprint'));
+  expect(
+    scan(
+      query,
+      sql("if p_price_fingerprint is distinct from v_digest then raise notice 'prices_changed'; end if;"),
+    ),
+  ).toEqual(finding);
+  expect(scan(query, sql('if p_price_fingerprint is distinct from v_digest then return; end if;'))).toEqual(
+    [],
+  );
+});
+
+test('a return after an applied write is not a stale-input refusal', () => {
+  expect(
+    scan(
+      action(write('parsed.data.priceFingerprint')),
+      sql(
+        'update public.items set price = 2; if p_price_fingerprint is distinct from v_digest then return; end if;',
+      ),
+    ),
+  ).toEqual(finding);
+});
+
+test('each mutation through a builder binding needs its own revision filter', () => {
+  const guarded = `await db.from('items').delete().eq('revision', parsed.data.priceFingerprint);`;
+  const split = `const builder = db.from('items'); await builder.delete().eq('id', parsed.data.importId)`;
+  expect(scan(action(`${guarded} ${split};`))).toEqual(finding);
+  expect(scan(action(`${split}.eq('revision', parsed.data.priceFingerprint);`))).toEqual([]);
+  expect(
+    scan(
+      action(
+        `const builder = db.from('items'); const removing = builder.delete(); await removing.eq('revision', parsed.data.priceFingerprint);`,
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test('a JSON predicate must compare the reviewed field or the whole value, not just its id', () => {
+  const query = action(`await db.rpc('remove_rows', { p_input: parsed.data });`);
+  const database = (where: string): string =>
+    `create function public.remove_rows(p_input jsonb) returns void language sql as $$ delete from public.items where ${where} $$;`;
+  expect(scan(query, database("batch_id = p_input ->> 'importId'"))).toEqual(finding);
+  expect(scan(query, database("batch_id = (p_input) ->> 'importId'"))).toEqual(finding);
+  expect(scan(query, database("batch_id = p_input::jsonb ->> 'importId'"))).toEqual(finding);
+  expect(scan(query, database("batch_id = p_input['importId']"))).toEqual(finding);
+  expect(scan(query, database("digest = p_input ->> 'priceFingerprint'"))).toEqual([]);
+  expect(scan(query, database("(p_input ->> 'priceFingerprint')::text = digest"))).toEqual([]);
+  expect(scan(query, database('reviewed_input = p_input'))).toEqual([]);
+  expect(
+    scan(
+      action(
+        `await db.rpc('remove_rows', { p_input: { id: parsed.data.importId, shown: parsed.data.priceFingerprint } });`,
+      ),
+      database("digest = p_input ->> 'shown'"),
+    ),
+  ).toEqual([]);
+});
+
+test('a JSON key named where cannot turn a revision assignment into a filter', () => {
+  const query = action(`await db.rpc('remove_rows', { p_input: parsed.data });`);
+  const database = `create function public.remove_rows(p_input jsonb) returns void language sql as $$ update public.items set note = p_input ->> 'where', digest = p_input ->> 'priceFingerprint' where id = (p_input ->> 'importId')::uuid $$;`;
+  expect(scan(query, database)).toEqual(finding);
+});
