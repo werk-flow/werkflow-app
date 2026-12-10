@@ -11,6 +11,7 @@ import {
   inputTokenCeiling,
   maxTurnCostMicroUsd,
 } from '@/lib/ai/limits';
+import { readPersonMemory } from '@/lib/ai/memory/person-memory';
 import { type AiModel, isAllowedModel, resolveAiModel } from '@/lib/ai/model';
 import {
   TurnStop,
@@ -380,14 +381,18 @@ async function runTurn(context: TurnContext): Promise<AiTurnEnd> {
   let end: AiTurnEnd;
   const toolCalls = newToolCalls();
   try {
-    const history = await readHistory(context.admin, command, context.userItem.sequence, turnSignal);
-    if (history === 'load_failed') {
+    const [history, memory] = await Promise.all([
+      readHistory(context.admin, command, context.userItem.sequence, turnSignal),
+      readPersonMemory(context.admin, command, turnSignal),
+    ]);
+    if (history === 'load_failed' || memory === 'load_failed') {
       end = turnSignal.aborted ? failedEnd('cancelled', 'timeout') : failedEnd('failed', 'interrupted');
     } else {
       const modelContext = await buildAiContext({
         tools: aiToolsFor(command.role),
         thread: [...history, { role: 'user', text: command.text }],
         subject: command.subject,
+        personMemory: memory.content,
         // The thread leaves room for the turn's tool results, which share their own cap, and their framing.
         inputTokenCap: limits.maxInputTokens - limits.maxToolResultBytes - limits.toolFramingBytes,
       });

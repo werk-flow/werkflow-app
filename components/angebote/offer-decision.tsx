@@ -4,6 +4,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { Badge } from '@/components/ui/badge';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-scope';
+import { skontoTierText } from '@/lib/offers/skonto-tiers';
 import { ACCEPTANCE_CHANNEL_LABELS, type OfferAcceptance, type OfferDecisions } from '@/lib/offers/types';
 import type { OfferWork } from '@/lib/orders/types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
@@ -71,6 +72,7 @@ function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance;
           {acceptance.recordedBy ? ` · Annahme erfasst von ${acceptance.recordedBy}` : ' · Annahme erfasst'}
         </p>
         {acceptance.note && <p className="whitespace-pre-line text-muted-foreground">{acceptance.note}</p>}
+        {acceptance.skontoTier && <p>{`Skonto für Anzahlung: ${skontoTierText(acceptance.skontoTier)}`}</p>}
         {acceptance.document && (
           <p>
             {'Beleg der Annahme: '}
