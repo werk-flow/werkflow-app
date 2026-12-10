@@ -1,3 +1,4 @@
+// check:changed scans public/icons/icon-*.png
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

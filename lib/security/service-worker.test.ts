@@ -1,3 +1,4 @@
+// check:changed scans lib/offline/service-worker-caches.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

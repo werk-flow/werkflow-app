@@ -1,3 +1,4 @@
+// check:changed scans app/api/ki/threads/\[threadId\]/turns/route.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

@@ -1,3 +1,4 @@
+// check:changed scans eslint.config.mjs
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { getTestGroups } from '../selection/test-groups';

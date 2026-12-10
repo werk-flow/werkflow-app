@@ -3,6 +3,7 @@ import * as fsPromises from 'node:fs/promises';
 import { basename, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importedFiles } from '../../conventions/module-specifier';
+import { PRODUCT_ROOTS, type ProductRoot, productSourceRoot } from '../../conventions/product-source-root';
 import { SCRIPT_FLAG, SHELLS, program, readShell } from '../../security/shell-words';
 
 // The repository listing guard (Tier 2): `check:changed` selects a unit test that lists repository
@@ -13,17 +14,22 @@ import { SCRIPT_FLAG, SHELLS, program, readShell } from '../../security/shell-wo
 // fails the file when one lists a repository path that neither the file's globs nor those of a
 // module it imports reach. A recursive listing (a recursive read or copy, a git listing, a `**`
 // scan) needs a glob that reaches each folder below its path, and each file a Glob scan returns
-// needs a glob that matches it. A path outside the repository, such as a temporary folder, or one
+// needs a glob that matches it. A read of one file (`readFile`, `readFileSync`, `createReadStream`,
+// a Bun.file reader) needs a glob that matches it too, unless selection picks the test for that
+// file another way (checkRead). A path outside the repository, such as a temporary folder, or one
 // .gitignore ignores is no tracked file and needs no declaration.
 //
-// Its limits: a listing in a child process that does not load the preload goes unseen, and one a
-// test leaves running after its file ends counts against the next file. `fs.glob` and the Bun
-// shell's `run()` go unwatched: the repository's Node and Bun types do not declare them, so no test
-// can call them.
+// Its limits: a listing or read in a child process that does not load the preload goes unseen, and
+// one a test leaves running after its file ends counts against the next file. A read when a module
+// loads happens once per process, against the first test file that loads it, so the module that
+// reads declares it, and each importer inherits that. `fs.glob`, the Bun shell's `run()`, `open`
+// with `read` and `Bun.write` of a Bun.file go unwatched. Existence and stat checks are no reads.
 
 /** A declaration of the repository files a file lists. */
 const DECLARATION = /^\/\/ check:changed scans (.+)$/gm;
 const GLOB_CHARACTER = /[*?[{]/;
+/** The characters a glob reads as a pattern, escaped to name a path literally. */
+const GLOB_SPECIAL = /[*?[\]{}!\\]/g;
 /** Git commands that list repository files. */
 const GIT_LISTINGS = new Set(['ls-files', 'ls-tree', 'grep']);
 /** Git's own options that take the next word as their value. */
@@ -52,6 +58,22 @@ const FRAME_FILE = /(\/[^\s():]+\.(?:ts|tsx|mts|mjs|js)):\d+:\d+/g;
 export function declaredGlobs(text: string): string[] {
   return [...text.matchAll(DECLARATION)].flatMap((match) =>
     (match[1] ?? '').trim().split(/\s+/).filter(Boolean),
+  );
+}
+
+/**
+ * Whether a test's source names `file`, a file outside lib/, or a folder of it two levels deep or
+ * more, as a string literal: check:changed selects the test when that file changes, so reading it
+ * needs no declaration.
+ */
+export function namesFileOutsideLib(source: string, file: string): boolean {
+  if (file.startsWith('lib/')) return false;
+  const segments = file.split('/');
+  const paths = [file, ...segments.slice(2).map((_, index) => segments.slice(0, index + 2).join('/'))];
+  return paths.some((path) =>
+    ["'", '"', '`'].some(
+      (quote) => source.includes(`${quote}${path}${quote}`) || source.includes(`${quote}${path}/`),
+    ),
   );
 }
 
@@ -255,6 +277,8 @@ interface Scan {
 }
 /** Checks one path a Glob scan returned. */
 type CheckScanned = (path: string, scan: Scan) => void;
+/** Checks one read of a single file. */
+type CheckRead = (target: unknown, how: string) => void;
 type MockModule = (name: string, factory: () => Record<string, unknown>) => unknown;
 
 const realFs = { ...fs };
@@ -279,7 +303,12 @@ class Listings {
   private readonly inherited = new Map<string, string[]>();
   private readonly ignored = new Map<string, boolean>();
   private readonly allowed = new Set<string>();
-  private folders: string[] | undefined;
+  private readonly closures = new Map<string, Set<string>>();
+  /** The product roots the walker listed for each test file, which selection picks it by. */
+  private readonly walkedRoots = new Map<string, Set<ProductRoot>>();
+  /** The (test file, path) pairs whose reads were checked. */
+  private readonly read = new Set<string>();
+  private listed: { files: Set<string>; folders: string[] } | undefined;
 
   constructor(private readonly repositoryRoot: string) {}
 
@@ -293,6 +322,9 @@ class Listings {
     const path = this.repositoryPath(resolve(cwd, text));
     if (path === undefined) return;
     const file = Bun.main;
+    const walked = PRODUCT_ROOTS.find((root) => root === path);
+    if (walked !== undefined && this.productWalkerOnStack())
+      this.walkedRoots.set(file, (this.walkedRoots.get(file) ?? new Set()).add(walked));
     // One failure names the file; the rest of an undeclared walk adds nothing to it.
     if (this.failures.has(file)) return;
     const below = recursive ? this.foldersUnder(path, within, excluded) : [];
@@ -321,6 +353,32 @@ class Listings {
     const glob = posix.join(this.repositoryPath(resolve(cwd)) ?? '', pattern);
     this.failures.set(file, [
       `[unit-listings] ${file} lists ${path} (${how}), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans ${glob}`,
+    ]);
+  };
+
+  /**
+   * A read of one tracked or unignored file needs what selects the test when that file changes: a
+   * glob that matches it, the file's own import closure, a product root the file walked, or its
+   * path spelled in the test's source (namesFileOutsideLib). Each (test file, path) is checked once.
+   */
+  checkRead: CheckRead = (target, how) => {
+    const text = pathText(target);
+    if (text === undefined) return;
+    const absolute = resolve(text);
+    const file = Bun.main;
+    const key = `${file}\0${absolute}`;
+    if (this.read.has(key)) return;
+    this.read.add(key);
+    if (this.failures.has(file)) return;
+    const path = this.repositoryPath(absolute);
+    if (path === undefined || !this.repositoryFiles().files.has(path)) return;
+    if (this.closureOf(file).has(absolute)) return;
+    if (this.inheritedGlobs(file).some((glob) => matches(glob, path))) return;
+    const root = productSourceRoot(path);
+    if (root !== undefined && this.walkedRoots.get(file)?.has(root)) return;
+    if (namesFileOutsideLib(sourceText(file), path)) return;
+    this.failures.set(file, [
+      `[unit-reads] ${file} reads ${path} (${how}), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans ${path.replace(GLOB_SPECIAL, '\\$&')}`,
     ]);
   };
 
@@ -353,10 +411,9 @@ class Listings {
    * (relative to `path`) can reach when it is given, and none at or below an excluded one.
    */
   private foldersUnder(path: string, within: string | undefined, excluded: readonly string[]): string[] {
-    this.folders ??= this.repositoryFolders();
     const prefix = path === '' ? '' : `${path}/`;
     const left = excluded.flatMap((absolute) => this.repositoryPath(absolute) ?? []);
-    return this.folders.filter(
+    return this.repositoryFiles().folders.filter(
       (folder) =>
         (folder === path || folder.startsWith(prefix)) &&
         (within === undefined || reaches(within, folder.slice(prefix.length), false)) &&
@@ -364,16 +421,20 @@ class Listings {
     );
   }
 
-  private repositoryFolders(): string[] {
+  /** The tracked and untracked unignored files, and the folders that hold them, listed once. */
+  private repositoryFiles(): { files: Set<string>; folders: string[] } {
+    if (this.listed) return this.listed;
     const run = realSpawnSync(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
       cwd: this.repositoryRoot,
     });
+    const files = new Set(run.stdout.toString().split('\0').filter(Boolean));
     const folders = new Set(['']);
-    for (const listed of run.stdout.toString().split('\0')) {
+    for (const listed of files) {
       const parts = listed.split('/');
       for (let length = 1; length < parts.length; length++) folders.add(parts.slice(0, length).join('/'));
     }
-    return [...folders];
+    this.listed = { files, folders: [...folders] };
+    return this.listed;
   }
 
   /** The failures of a test file, which reading empties. */
@@ -407,13 +468,21 @@ class Listings {
   private inheritedGlobs(file: string): string[] {
     const known = this.inherited.get(file);
     if (known) return known;
+    // Unexpanded, as selection matches them: `covers` spells out braces for folder reach only.
+    const globs = [...this.closureOf(file)].flatMap(this.globsOf);
+    this.inherited.set(file, globs);
+    return globs;
+  }
+
+  /** `file` and the modules it imports, directly or through others, as absolute paths. */
+  private closureOf(file: string): Set<string> {
+    const known = this.closures.get(file);
+    if (known) return known;
     const reached = new Set([file]);
     // A Set visits what it gains while it is iterated.
     for (const source of reached) for (const imported of this.importsOf(source)) reached.add(imported);
-    // Unexpanded, as selection matches them: `covers` spells out braces for folder reach only.
-    const globs = [...reached].flatMap(this.globsOf);
-    this.inherited.set(file, globs);
-    return globs;
+    this.closures.set(file, reached);
+    return reached;
   }
 
   /**
@@ -459,8 +528,11 @@ function recursiveOption(options: unknown): boolean {
   return isRecord(options) && options.recursive === true;
 }
 
-/** Directory reads and recursive copies of folders, through every import of `fs` and `fs/promises`. */
-function watchFileSystem(check: Check, mockModule: MockModule): void {
+/**
+ * Directory reads, recursive copies of folders and file reads, through every import of `fs` and
+ * `fs/promises`.
+ */
+function watchFileSystem(check: Check, checkRead: CheckRead, mockModule: MockModule): void {
   const watched =
     (how: string, real: (...args: never[]) => unknown) =>
     (...args: unknown[]): unknown => {
@@ -476,14 +548,24 @@ function watchFileSystem(check: Check, mockModule: MockModule): void {
         check(source, how, { recursive: recursiveOption(args[2]) });
       return Reflect.apply(real, undefined, args);
     };
+  const reading =
+    (how: string, real: (...args: never[]) => unknown) =>
+    (...args: unknown[]): unknown => {
+      checkRead(args[0], how);
+      return Reflect.apply(real, undefined, args);
+    };
   const promises = {
     ...realPromises,
+    readFile: reading('readFile', realPromises.readFile),
     readdir: watched('readdir', realPromises.readdir),
     opendir: watched('opendir', realPromises.opendir),
     cp: copied('cp', realPromises.cp),
   };
   const fileSystem = {
     ...realFs,
+    readFile: reading('readFile', realFs.readFile),
+    readFileSync: reading('readFileSync', realFs.readFileSync),
+    createReadStream: reading('createReadStream', realFs.createReadStream),
     readdir: watched('readdir', realFs.readdir),
     readdirSync: watched('readdirSync', realFs.readdirSync),
     opendir: watched('opendir', realFs.opendir),
@@ -495,6 +577,27 @@ function watchFileSystem(check: Check, mockModule: MockModule): void {
   for (const name of ['node:fs', 'fs']) mockModule(name, () => ({ ...fileSystem, default: fileSystem }));
   for (const name of ['node:fs/promises', 'fs/promises'])
     mockModule(name, () => ({ ...promises, default: promises }));
+}
+
+/** The readers of a file Bun.file opens by its path. */
+const FILE_READERS = ['text', 'json', 'arrayBuffer', 'bytes', 'stream'];
+
+/**
+ * Reads through Bun.file. A BunFile is a Blob whose name is the path it opened; a File's name is no
+ * path, and a Blob or a descriptor's BunFile has none.
+ */
+function watchBunFiles(checkRead: CheckRead): void {
+  for (const reader of FILE_READERS) {
+    const real: unknown = Reflect.get(Blob.prototype, reader);
+    if (typeof real !== 'function') continue;
+    Object.defineProperty(Blob.prototype, reader, {
+      value: function (this: Blob, ...args: unknown[]): unknown {
+        const name: unknown = Reflect.get(this, 'name');
+        if (typeof name === 'string' && !(this instanceof File)) checkRead(name, `Bun.file().${reader}`);
+        return Reflect.apply(real, this, args);
+      },
+    });
+  }
 }
 
 /** Git listings a process runs: every child_process launcher runs through Bun.spawn or Bun.spawnSync. */
@@ -638,7 +741,8 @@ export function registerRepositoryListingGuard(
   mockModule: MockModule,
 ): (file: string) => string[] {
   const listings = new Listings(repositoryRoot);
-  watchFileSystem(listings.check, mockModule);
+  watchFileSystem(listings.check, listings.checkRead, mockModule);
+  watchBunFiles(listings.checkRead);
   watchLaunchers(listings.check, repositoryRoot);
   watchGlobs(listings.check, listings.checkScanned);
   watchShell(listings.check, repositoryRoot);

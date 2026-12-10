@@ -1,3 +1,4 @@
+// check:changed scans tests/**/*.spec.ts
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LAB_SPEC_DIRECTORY } from '../lab-steps';

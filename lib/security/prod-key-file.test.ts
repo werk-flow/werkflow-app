@@ -1,6 +1,7 @@
 // Rule test: no agent machine keeps the PROD key file, so `bun run agent-access:check` fails while
 // any worktree of the repository holds it or a link by its name, and the links go without a read
 // of their target (docs/technical/environments.md, "Work on production"). Every value is made up.
+// check:changed scans scripts/setup-worktree.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import {

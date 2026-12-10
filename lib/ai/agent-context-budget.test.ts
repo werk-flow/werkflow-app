@@ -1,6 +1,7 @@
 // Rule test: the agent context budget (check 2 of werk-flow/werkflow-planning#20) holds the measured
 // byte sizes of what every turn sends before the thread. Growth over the merge base with main fails
 // the shrink-only gate unless the owner adds `approved: context growth` (docs/technical/testing.md).
+// check:changed scans lib/ai/agent-context-budget.json
 import { expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
