@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { TextLink } from '@/components/ui/text-link';
-import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
 import { getAiThreadPage, getAiThreadWindow } from '@/lib/ai/thread-reads';
 import { resolveActionContext } from '@/lib/org/action-context';
@@ -53,7 +53,8 @@ async function KiData({ searchParams }: { searchParams: SearchParams }) {
           <TextLink href="/einstellungen/organisation">In den Einstellungen einschalten</TextLink>
         ) : (
           'Ein Admin kann sie in den Einstellungen einschalten.'
-        )}
+        )}{' '}
+        <TextLink href="/ki/gedaechtnis">{AI_MEMORY_PAGE_TITLE}</TextLink>
       </Notice>
     );
   const [threads, window] = await Promise.all([

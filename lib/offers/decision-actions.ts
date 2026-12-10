@@ -17,7 +17,7 @@ import {
   type AcceptOfferInput,
   type OfferDecisionReasonInput,
 } from './action-schemas';
-import { readRevisionContent } from './decision-reads';
+import { readSentRevision } from './decision-reads';
 
 // The customer's decision on a sent offer, as the office records it
 // (supabase/migrations/20270701120000_record_an_offer_acceptance_and_freeze_its_scope.sql).
@@ -60,7 +60,8 @@ async function officeCaller() {
 
 /**
  * „Annahme erfassen“: the newest sent revision is accepted by the person the
- * office names, on a day, through a channel, with the chosen options, and
+ * office names, on a day, through a channel, with the chosen options, the
+ * „Skonto für Anzahlung“ tier the customer ticked when it offers tiers, and
  * optionally the signed copy or the customer's email the browser uploaded. The
  * server computes the Auftragsumfang's totals from the frozen revision; the
  * database builds and freezes its lines and registers and files the document,
@@ -75,29 +76,34 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
     const caller = await officeCaller();
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
-    const content = await readRevisionContent(orgId, input.offerId, input.revision);
+    const sent = await readSentRevision(orgId, input.offerId, input.revision);
     // No such revision of this organization: the call refuses with the reason, before any total counts.
-    const totals = content
-      ? acceptedScopeTotals(content, input.chosenOptions)
+    const totals = sent
+      ? acceptedScopeTotals(sent.content, input.chosenOptions)
       : { netCents: 0, taxCents: 0, grossCents: 0 };
     if (!totals) return { success: false, error: 'invalid_input' };
-    const copied = content ? await prepareAcceptanceDocument(caller.context, input) : null;
+    const copied = sent ? await prepareAcceptanceDocument(caller.context, input) : null;
     if (copied && !copied.success) return copied;
-    const { data, error } = await createSupabaseAdminClient().rpc('accept_offer_with_document', {
-      p_actor_id: userId,
-      p_organization_id: orgId,
-      p_offer_id: input.offerId,
-      p_expected_version: input.expectedVersion,
-      p_attempt_key: input.attemptKey,
-      p_revision: input.revision,
-      p_accepted_by_name: input.acceptedByName,
-      p_accepted_on: input.acceptedOn,
-      p_channel: input.channel,
-      p_note: input.note,
-      p_chosen_options: input.chosenOptions,
-      p_totals: toJson(totals),
-      p_document: copied ? toJson(copied.document) : null,
-    });
+    const { data, error } = await createSupabaseAdminClient().rpc(
+      'accept_offer_with_document_and_skonto_choice',
+      {
+        p_actor_id: userId,
+        p_organization_id: orgId,
+        p_offer_id: input.offerId,
+        p_expected_version: input.expectedVersion,
+        p_attempt_key: input.attemptKey,
+        p_revision: input.revision,
+        p_accepted_by_name: input.acceptedByName,
+        p_accepted_on: input.acceptedOn,
+        p_channel: input.channel,
+        p_note: input.note,
+        p_chosen_options: input.chosenOptions,
+        p_totals: toJson(totals),
+        p_document: copied ? toJson(copied.document) : null,
+        // The database refuses a revision with tiers without one of them, and one without tiers with any.
+        p_skonto_choice: toJson({ tier: input.skontoTier }),
+      },
+    );
     const answer = acceptedSchema.safeParse(data);
     // After an unknown outcome copy and upload stay: the Annahme may still commit, and a retry copies again.
     if (copied && (answer.success || isConfirmedWriteRefusal(error))) {
@@ -107,7 +113,12 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
       logError('acceptOffer: document registration outcome unknown', error);
       return { success: false, error: 'save_outcome_unknown' };
     }
-    return decided(input.offerId, data, error, 'acceptOffer: accept_offer_with_document failed');
+    return decided(
+      input.offerId,
+      data,
+      error,
+      'acceptOffer: accept_offer_with_document_and_skonto_choice failed',
+    );
   } catch (error) {
     logError('acceptOffer: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

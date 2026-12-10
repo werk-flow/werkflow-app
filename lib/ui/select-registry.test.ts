@@ -8,6 +8,7 @@ import {
   EQUIPMENT_SUBTYPES_BY_CATEGORY,
   getAllowedEquipmentTransitions,
 } from '@/lib/installed-equipment/types';
+import { MAX_SKONTO_TIERS } from '@/lib/offers/skonto-tiers';
 
 const root = resolve(import.meta.dir, '../..');
 const parsed = new Map<string, ts.SourceFile>();
@@ -96,6 +97,8 @@ function optionBound(node: ts.Node, seen = new Set<ts.Node>()): number | undefin
 // These choices are runtime subsets/configuration. Each is reviewed against
 // its finite domain; unknown new expressions fail rather than silently skip.
 const runtimeChoices: Record<string, string> = {
+  'components/angebote/offer-acceptance-choices.tsx:tiers':
+    'A sent revision holds at most MAX_SKONTO_TIERS „Skonto für Anzahlung“ tiers, bounded by the test below.',
   'components/service/equipment-detail-content.tsx:transitionStates':
     'Allowed transitions are bounded by the lifecycle test below.',
   'components/service/equipment-form-dialog.tsx:subtypeOptions':
@@ -109,6 +112,10 @@ test('runtime equipment enum subsets stay under the raw Select limit', () => {
   // Subtype Select includes the additional "Nicht angegeben" option.
   for (const subtypes of Object.values(EQUIPMENT_SUBTYPES_BY_CATEGORY))
     expect(subtypes.length + 1).toBeLessThan(10);
+});
+
+test('the Skonto tiers an Annahme picks from stay under the raw Select limit', () => {
+  expect(MAX_SKONTO_TIERS).toBeLessThan(10);
 });
 
 test('every raw Select has fewer than ten bounded enum options', () => {

@@ -19,7 +19,16 @@ const approvalSchema = z.object({
   state: z.enum(['pending', 'executed', 'denied', 'failed', 'expired']),
   expiresAt: z.string().max(100),
   title: z.string().max(300),
-  fields: z.array(z.object({ label: z.string().max(100), value: z.string().max(2000) })).max(20),
+  fields: z
+    .array(
+      z.object({
+        label: z.string().max(100),
+        value: z.string().max(2000),
+        change: z.enum(['added', 'removed']).optional(),
+      }),
+    )
+    .max(20),
+  kind: z.enum(['memory']).optional(),
   // A link only to a page of WerkFlow, never elsewhere.
   result: z
     .object({ label: z.string().max(200), href: z.string().regex(/^\/[a-z0-9/_-]{1,200}$/) })
