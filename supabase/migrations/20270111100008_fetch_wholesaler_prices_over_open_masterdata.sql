@@ -141,6 +141,8 @@ as $$
 $$;
 
 -- 4. Writes a previewed batch, as in 20261217090000, with the batch's source.
+-- An OMD batch's lines already carry unit codes and no rebate groups, so its
+-- confirm maps each unit to itself and saves no rebate, whatever it is sent.
 -- Refusals: not_authorized, import_not_found, invalid_input, prices_changed.
 create or replace function public.confirm_supplier_catalog_import(
   p_organization_id uuid,
@@ -184,6 +186,14 @@ begin
   end if;
   if p_rebates is not null and not app_private.is_supplier_rebate_mapping(p_rebates) then
     raise exception 'invalid_input';
+  end if;
+  if v_import.source = 'omd' then
+    select coalesce(jsonb_object_agg(line.unit_text, line.unit_text), '{}'::jsonb) into p_unit_mapping
+    from (
+      select distinct staged.unit_text from public.inventory_supplier_catalog_import_lines staged
+      where staged.import_id = p_import_id and staged.kind = 'article' and staged.unit_text is not null
+    ) line;
+    p_rebates := case when p_rebates is null then null else '{}'::jsonb end;
   end if;
   -- One import of a supplier's catalog at a time; an article's FK check still passes.
   perform 1 from public.inventory_suppliers supplier

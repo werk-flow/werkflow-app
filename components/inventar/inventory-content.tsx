@@ -133,6 +133,7 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
             onImport={() => setImportDialogOpen(true)}
             onWholesalerImport={() => setWholesalerImportOpen(true)}
             suppliers={overview.suppliers}
+            omdOffered={overview.omdOffered}
             onCreateLocation={editing.location.openCreate}
             onCreateItem={editing.item.openCreate}
           />
@@ -186,12 +187,14 @@ function InventoryHeaderActions({
   onImport,
   onWholesalerImport,
   suppliers,
+  omdOffered,
   onCreateLocation,
   onCreateItem,
 }: {
   onImport: () => void;
   onWholesalerImport: () => void;
   suppliers: InventoryOverview['suppliers'];
+  omdOffered: boolean;
   onCreateLocation: () => void;
   onCreateItem: () => void;
 }) {
@@ -205,7 +208,7 @@ function InventoryHeaderActions({
         <PackageSearch className="size-4" />
         Großhandel importieren
       </Button>
-      <OmdRefreshAction suppliers={suppliers} />
+      {omdOffered && <OmdRefreshAction suppliers={suppliers} />}
       <Button variant="outline" className="gap-2" onClick={onCreateLocation}>
         <Warehouse className="size-4" />
         Lager anlegen

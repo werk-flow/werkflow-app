@@ -192,6 +192,7 @@ export function ArticleTermsContractFixture(): React.JSX.Element {
           locations={[]}
           savedArticle={open.item}
           articleTerms={open.terms}
+          omdOffered={false}
           articleWrites={recordingWrites}
           isSaving={false}
           error={null}

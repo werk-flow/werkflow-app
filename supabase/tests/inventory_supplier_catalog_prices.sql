@@ -811,4 +811,50 @@ begin
 end;
 $$;
 
+-- An OMD confirm takes the units its answers carry and no rebates: a mapping
+-- or a rebate the browser sends changes neither the price's unit nor a saved rebate.
+reset role;
+insert into public.inventory_supplier_rebates (
+  organization_id, supplier_id, rebate_group, rebate_basis_points, updated_by
+) values (
+  '47700000-0000-4000-8000-000000000010', '47700000-0000-4000-8000-000000000030', 'OMD-SAVED', 1500,
+  '47700000-0000-4000-8000-000000000002'
+);
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '47700000-0000-4000-8000-000000000010';
+  v_buero constant uuid := '47700000-0000-4000-8000-000000000002';
+  v_import uuid;
+  v_prices jsonb;
+begin
+  v_import := public.open_supplier_catalog_batch(v_org, v_buero, '47700000-0000-4000-8000-000000000030',
+    array['OMD'], md5(random()::text) || md5(random()::text),
+    jsonb_build_object('format_version', 'OMD', 'supplier_text', 'Großhandel Nordrohr',
+      'date', (now() at time zone 'Europe/Berlin')::date, 'currency', 'EUR'),
+    '[]', '[]', 'omd', jsonb_build_array(pg_temp.omd_line(0, 'NR-1801', 'meter', 47000, 100)));
+  perform public.preview_supplier_catalog_import(v_org, v_buero, v_import);
+  v_prices := public.preview_supplier_catalog_import_prices(v_org, v_buero, v_import, null);
+  perform public.confirm_supplier_catalog_import(v_org, v_buero, v_import, '{"meter":"piece"}',
+    '{"OMD-SAVED":null}', v_prices->>'fingerprint');
+  if not exists (
+    select 1 from public.inventory_supplier_catalog_articles
+    where organization_id = v_org and article_number = 'NR-1801' and unit = 'meter' and price_cents = 47000
+  ) or not exists (
+    select 1 from public.inventory_item_prices
+    where organization_id = v_org and item_id = '47700000-0000-4000-8000-000000000041'
+      and amount_cents = 47000 and source = 'omd'
+  ) then
+    raise exception 'an OMD confirm took the unit mapping it was sent';
+  end if;
+  if not exists (
+    select 1 from public.inventory_supplier_rebates
+    where organization_id = v_org and supplier_id = '47700000-0000-4000-8000-000000000030'
+      and rebate_group = 'OMD-SAVED' and rebate_basis_points = 1500
+  ) then
+    raise exception 'an OMD confirm cleared a saved rebate';
+  end if;
+end;
+$$;
+
 rollback;

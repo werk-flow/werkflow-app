@@ -49,6 +49,8 @@ type ItemDialogProps = {
   /** The saved article of an edit, `null` for a new one. */
   savedArticle: SavedArticle | null;
   articleTerms: ArticleTermsPage;
+  /** Whether this deployment offers a wholesaler with an OMD price service. */
+  omdOffered: boolean;
   articleWrites: ArticleTermWrites;
   isSaving: boolean;
   error: string | null;
@@ -199,6 +201,7 @@ export function ItemDialog(props: ItemDialogProps) {
               itemId={form.id}
               savedArticle={savedArticle}
               articleTerms={articleTerms}
+              omdOffered={props.omdOffered}
               writes={articleWrites}
               suppliers={props.suppliers}
               onClose={() => onOpenChange(false)}
@@ -218,6 +221,7 @@ function ArticleTermsTabs({
   itemId,
   savedArticle,
   articleTerms,
+  omdOffered,
   writes,
   suppliers,
   onClose,
@@ -226,6 +230,7 @@ function ArticleTermsTabs({
   itemId: string;
   savedArticle: SavedArticle;
   articleTerms: ArticleTermsPage;
+  omdOffered: boolean;
   writes: ArticleTermWrites;
   suppliers: Array<{ id: string; name: string }>;
   onClose: () => void;
@@ -261,6 +266,13 @@ function ArticleTermsTabs({
           itemId={itemId}
           baseUnit={savedArticle.unit}
           prices={terms?.prices ?? null}
+          // The wholesaler is asked under the preferred reference's article number; without one there is nothing to ask.
+          canFetchOmd={
+            omdOffered &&
+            (terms?.suppliers ?? []).some(
+              (reference) => reference.isPreferred && Boolean(reference.supplierArticleNumber?.trim()),
+            )
+          }
           priceDate={priceDate}
           onAdd={writes.addPrice}
           onClose={onClose}

@@ -107,6 +107,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
         locations={[]}
         savedArticle={legacyItem}
         articleTerms={{ status: 'loaded', priceDate: '2026-11-13', byItem: {} }}
+        omdOffered={false}
         articleWrites={noArticleWrites}
         isSaving={false}
         error={null}

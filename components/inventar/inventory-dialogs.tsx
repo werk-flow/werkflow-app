@@ -38,6 +38,7 @@ export function InventoryDialogs({
         locations={overview.locations}
         savedArticle={overview.items.find((item) => item.id === editing.item.form.id) ?? null}
         articleTerms={overview.articleTerms}
+        omdOffered={overview.omdOffered}
         articleWrites={articleWrites}
         isSaving={editing.item.isSaving}
         error={editing.formError}

@@ -69,6 +69,7 @@ export function ArticlePricesPanel({
   baseUnit,
   prices,
   priceDate,
+  canFetchOmd,
   onAdd,
   onClose,
   onPendingChange,
@@ -79,6 +80,8 @@ export function ArticlePricesPanel({
   prices: ArticlePriceEntry[] | null;
   /** The Berlin day the prices were read for. */
   priceDate: string;
+  /** Whether the wholesaler can be asked: an OMD service is offered and the article has a preferred article number. */
+  canFetchOmd: boolean;
   onAdd: (input: AddArticlePriceInput) => Promise<ActionResult<{ priceId: string }> | null>;
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
@@ -127,7 +130,7 @@ export function ArticlePricesPanel({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-6 py-1">
         <RecordedPrices prices={prices} priceDate={priceDate} />
-        <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} />
+        {canFetchOmd && <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} />}
         <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
       </DialogBody>
       <DialogFooter>
