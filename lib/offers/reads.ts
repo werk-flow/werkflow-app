@@ -163,6 +163,18 @@ export async function readOffer(organizationId: string, offerId: string): Promis
   return offerDetailOf(selected.data);
 }
 
+/** The Kunden-Nr. of one customer of the organization, for its offers' PDF; null when it has none. Throws on a failed read. */
+export async function readCustomerNumber(organizationId: string, clientId: string): Promise<string | null> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('clients')
+    .select('customer_number')
+    .eq('organization_id', organizationId)
+    .eq('id', clientId)
+    .maybeSingle();
+  if (error) throw new Error('offer_customer_read_failed');
+  return data?.customer_number ?? null;
+}
+
 const packageSourceSchema = z.object({
   packageId: uuidSchema,
   versionId: uuidSchema,

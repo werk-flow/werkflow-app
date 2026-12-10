@@ -42,7 +42,7 @@ Wrong turn: granting `authenticated`, so the browser runs the function past ever
 
 ### Add a storage path
 
-Start the key with the owning organization id and go through `lib/storage/r2.ts`. Authorize on the server, then sign a short-lived URL; the browser moves the bytes ([document storage](document-storage-and-access.md)).
+Start the key with the organization id; the server builds the rest, never from client input. Authorize, then sign a short-lived URL with `lib/storage/r2.ts` ([document storage](document-storage-and-access.md)).
 
 ### Log a failure
 

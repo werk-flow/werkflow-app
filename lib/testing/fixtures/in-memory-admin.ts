@@ -28,6 +28,21 @@ function comparable(value: unknown, filterValue: string): [number | string, numb
     : [String(value ?? ''), filterValue];
 }
 
+/**
+ * Postgres `->>` on a top-level key: the value as text, null for a missing key, a JSON null or a
+ * column that is no object. A nested object or array would need jsonb's own text form, which this
+ * fake does not render, so it refuses one rather than answer differently from Postgres.
+ */
+function jsonKeyText(value: unknown, key: string): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.hasOwn(value, key))
+    return null;
+  const field: unknown = Reflect.get(value, key);
+  if (field === null) return null;
+  if (typeof field === 'string') return field;
+  if (typeof field === 'number' || typeof field === 'boolean') return String(field);
+  throw new Error(`in-memory admin: ->> on the nested value of ${key} is not modeled`);
+}
+
 /** SQL `ilike` with `%` as its only wildcard: case-insensitive, anchored at both ends. */
 function ilikeMatcher(pattern: string): (text: string) => boolean {
   const escaped = pattern
@@ -151,8 +166,21 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   lte(column: string, value: string): this {
     return this.compare(column, (field) => String(field) <= value);
   }
-  /** A dotted column on a seeded embedded array filters that embed's items; any other column, the row. */
+  /**
+   * A dotted column on a seeded embedded array filters that embed's items; `column->>key`, the
+   * text of a top-level key of a JSON column; any other column, the row.
+   */
   private compare(column: string, test: (field: unknown) => boolean): this {
+    const arrow = column.indexOf('->>');
+    if (arrow !== -1) {
+      const json = column.slice(0, arrow);
+      const key = column.slice(arrow + 3);
+      // As in SQL, a null text fails every comparison.
+      return this.where((row) => {
+        const text = jsonKeyText(row[json], key);
+        return text !== null && test(text);
+      });
+    }
     const dot = column.indexOf('.');
     if (dot !== -1) {
       const embedded = column.slice(0, dot);

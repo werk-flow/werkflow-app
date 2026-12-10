@@ -162,13 +162,13 @@ test('a post preference opens the manual record and still allows email', async (
   await expect(page.getByLabel('Empfänger')).toHaveValue('rechnung@lindenhof.example');
 });
 
-test('a failed delivery proposal offers another press and sends nothing', async ({ page }) => {
+test('a failed delivery proposal can be retried from its region', async ({ page }) => {
   await openContractFixture(page, 'invoice-deliveries-issued');
   await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, 'load_failed');
   await expect(visibleText(page, 'Die Versandvorschläge konnten nicht geladen werden.')).toBeVisible();
-  await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+  await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, null);
   await expect(page.getByRole('heading', { name: 'Rechnung per E-Mail senden' })).toBeVisible();

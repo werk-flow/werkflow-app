@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
-import type { InvoiceMailDefaults } from '@/lib/invoices/delivery-defaults';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
@@ -40,13 +39,13 @@ export function InvoiceDeliveries({
   invoiceId,
   invoiceNumber,
   list,
-  defaults,
+  sendMode,
 }: {
   invoiceId: string;
   invoiceNumber: string;
   list: DeliveryList;
-  /** What the email form proposes; null for a cancelled invoice, which takes no further send. */
-  defaults: InvoiceMailDefaults | null;
+  /** Preferred channel for the button. A cancelled invoice takes no further send. */
+  sendMode: 'email' | 'post' | null;
 }) {
   useRealtimeRouterRefresh({ tables: ['document_deliveries', 'clients'] });
   const router = useRouter();
@@ -58,7 +57,7 @@ export function InvoiceDeliveries({
         <SectionTitle as="h2" id="invoice-delivery-title" className="mr-auto">
           Versand
         </SectionTitle>
-        {defaults && (
+        {sendMode && (
           <>
             <Button
               type="button"
@@ -77,7 +76,7 @@ export function InvoiceDeliveries({
               onClick={() => void prepareSend()}
             >
               <Mail className="size-4" />
-              {defaults.preferPost ? 'Versand vorbereiten' : 'Per E-Mail senden'}
+              {sendMode === 'post' ? 'Versand vorbereiten' : 'Per E-Mail senden'}
             </Button>
           </>
         )}
@@ -85,25 +84,25 @@ export function InvoiceDeliveries({
       {read.failure && <SectionError failure={read.failure} />}
       <DeliveryEntryList
         list={list}
-        empty={defaults ? EMPTY_SENDS.open : EMPTY_SENDS.cancelled}
+        empty={sendMode ? EMPTY_SENDS.open : EMPTY_SENDS.cancelled}
         host={
-          defaults && {
+          sendMode && {
             retry: retry.run,
             failureMessages: DELIVERY_FAILURE_MESSAGES,
             onChange: () => router.refresh(),
           }
         }
       />
-      {defaults && open === 'email' && (
+      {sendMode && open === 'email' && proposed && (
         <SendInvoiceEmailDialog
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
-          defaults={proposed ?? defaults}
+          defaults={proposed}
           sentBefore={priorEmailAdvice(list.entries)}
           onClose={() => setOpen(null)}
         />
       )}
-      {defaults && open === 'manual' && (
+      {sendMode && open === 'manual' && (
         <ManualDeliveryDialog
           invoiceId={invoiceId}
           onClose={() => setOpen(null)}
