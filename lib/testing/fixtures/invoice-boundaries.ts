@@ -123,23 +123,135 @@ await assertRefused(
   'one-call',
 );
 
+const ownProjectId = '97100000-0000-4000-8000-000000000002';
+const deposit = (kind: 'job' | 'project', id: string) =>
+  createInvoice({ attemptKey, clientId: ownClientId, work: { kind, id }, kind: 'anzahlungsrechnung' });
+const tier = { prepaymentShareBasisPoints: 3000, skontoBasisPoints: 300 };
+const pricedPosition = {
+  kind: 'free',
+  number: '1.1',
+  name: 'Montage',
+  description: '',
+  quantity: '1',
+  unit: 'flat_rate',
+  unitLabel: 'Pauschale',
+  unitPriceCents: 10001,
+  priceQuantity: 1,
+  taxRateBasisPoints: 1900,
+  amountCents: 10001,
+};
+const acceptedOrder = {
+  id: ownJobId,
+  offerId: ownJobId,
+  offerNumber: 'ANG-2037-001',
+  revision: 1,
+  acceptedByName: 'Erika Musterfrau',
+  acceptedOn: '2037-11-01',
+  scope: [{ number: '1', title: 'Montage', netCents: 10001, positions: [pricedPosition] }],
+  netCents: 10001,
+  taxCents: 1900,
+  grossCents: 11901,
+  convertedAt: '2037-11-01T10:00:00Z',
+  convertedBy: null,
+  changes: [],
+  rateChanges: [],
+};
+
+signInAs(world, 'employee');
 await assertRefused(
   world,
-  [
-    [
-      'createInvoice Anzahlungsrechnung for a foreign job',
-      () =>
-        createInvoice({
-          attemptKey,
-          clientId: ownClientId,
-          work: { kind: 'job', id: foreignJobId },
-          kind: 'anzahlungsrechnung',
-        }),
-    ],
-  ],
-  { success: false, error: 'work_not_found' },
-  'one-call',
+  [['createInvoice deposit prefill', () => deposit('job', ownJobId)]],
+  { success: false, error: 'not_authorized' },
+  'none',
 );
+let chosenTier: typeof tier | null = tier;
+let earlierDraft: string | null = null;
+let scopeChanged = false;
+world.rpc = ({ name, args }) => {
+  assert.equal(args.p_organization_id, ORGANIZATION_A);
+  switch (name) {
+    case 'get_invoice_created_by_attempt':
+      return { data: earlierDraft, error: null };
+    case 'get_work_skonto_terms':
+      return {
+        data:
+          args.p_work_id === foreignJobId
+            ? null
+            : { orders: [{ tiers: [tier], chosenTier }], chargingBasis: null },
+        error: null,
+      };
+    case 'get_work_orders':
+      return { data: [acceptedOrder], error: null };
+    case 'get_work_extras':
+      return { data: [], error: null };
+    case 'create_prefilled_deposit_invoice':
+      if (earlierDraft && args.p_work_id !== ownJobId)
+        return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
+      if (scopeChanged) return { data: null, error: { code: 'P0001', message: 'invoice_deposit_changed' } };
+      return { data: ownInvoiceId, error: null };
+    default:
+      throw new Error(`Unexpected RPC: ${name}`);
+  }
+};
+
+for (const [role, workKind, workId] of [
+  ['admin', 'job', ownJobId],
+  ['buero', 'project', ownProjectId],
+] as const) {
+  signInAs(world, role);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await deposit(workKind, workId), { success: true, invoiceId: ownInvoiceId });
+  const call = world.rpcCalls.at(-1);
+  assert.equal(call?.name, 'create_prefilled_deposit_invoice');
+  assert.equal(call?.args.p_actor_id, CALLER_ID);
+  assert.equal(call?.args.p_work_kind, workKind);
+  assert.equal(call?.args.p_work_id, workId);
+  assert.deepEqual(call?.args.p_expected_scope, { chosenTier: tier, sourceIds: [acceptedOrder.id] });
+  assert.deepEqual(call?.args.p_totals, { lineNetCents: 3001, taxCents: 570, grossCents: 3571 });
+  assert.deepEqual(call?.args.p_lines, [
+    {
+      name: 'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+      description: '',
+      quantity: '1',
+      unit: 'flat_rate',
+      unitPriceCents: 3001,
+      priceQuantity: 1,
+      taxRateBasisPoints: 1900,
+      taxCategory: 'S',
+      netCents: 3001,
+    },
+  ]);
+}
+world.rpcCalls.length = 0;
+assert.deepEqual(await deposit('job', foreignJobId), { success: false, error: 'work_not_found' });
+assert.deepEqual(
+  world.rpcCalls.map(({ name }) => name),
+  ['get_invoice_created_by_attempt', 'get_work_skonto_terms'],
+);
+
+scopeChanged = true;
+assert.deepEqual(await deposit('job', ownJobId), { success: false, error: 'invoice_deposit_changed' });
+scopeChanged = false;
+
+chosenTier = null;
+world.rpcCalls.length = 0;
+assert.deepEqual(await deposit('job', ownJobId), { success: true, invoiceId: ownInvoiceId });
+assert.deepEqual(
+  world.rpcCalls.map(({ name }) => name),
+  ['get_invoice_created_by_attempt', 'get_work_skonto_terms', 'create_prefilled_deposit_invoice'],
+);
+
+assert.equal(world.rpcCalls.at(-1)?.args.p_expected_scope, null);
+assert.deepEqual(world.rpcCalls.at(-1)?.args.p_lines, []);
+
+earlierDraft = ownInvoiceId;
+world.rpcCalls.length = 0;
+assert.deepEqual(await deposit('job', ownJobId), { success: true, invoiceId: ownInvoiceId });
+assert.deepEqual(
+  world.rpcCalls.map(({ name }) => name),
+  ['get_invoice_created_by_attempt', 'create_prefilled_deposit_invoice'],
+);
+assert.deepEqual(await deposit('project', ownProjectId), { success: false, error: 'attempt_changed' });
 
 // A bad id, a unit outside the list, a fourth decimal or an instalment without an Auftrag or Projekt
 // never reaches the database.

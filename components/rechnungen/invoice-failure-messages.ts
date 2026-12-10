@@ -25,6 +25,8 @@ export const INVOICE_FAILURE_MESSAGES = {
   },
   invoice_deductions_moved:
     'Inzwischen wurde eine Anzahlung oder ein Abschlag dieses Auftrags ausgestellt oder storniert. Lade die Seite neu und prüfe die Abzüge.',
+  invoice_deposit_changed:
+    'Die Grundlage für die Anzahlung hat sich inzwischen geändert. Versuche es erneut.',
   invoice_skonto_moved:
     'Das Skonto für Anzahlung dieser Schlussrechnung hat sich inzwischen geändert. Lade die Seite neu und prüfe es.',
   invoice_final_negative: 'Die abgezogenen Anzahlungen und Abschläge übersteigen die Gesamtleistung.',

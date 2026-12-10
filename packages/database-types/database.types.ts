@@ -21796,6 +21796,20 @@ export type Database = {
         };
         Returns: string[];
       };
+      create_prefilled_deposit_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_expected_scope: Json;
+          p_lines: Json;
+          p_organization_id: string;
+          p_totals: Json;
+          p_work_id: string;
+          p_work_kind: string;
+        };
+        Returns: string;
+      };
       create_project_with_template: {
         Args: {
           p_actor_id: string;
@@ -21975,6 +21989,7 @@ export type Database = {
           p_organization_id: string;
           p_proposed_snapshot: Json;
           p_reason: string;
+          p_request?: Json;
           p_responsibility_snapshot?: Json;
           p_source_fingerprint: string;
           p_source_scope_key: string;
@@ -23136,6 +23151,29 @@ export type Database = {
         Returns: Json;
       };
       issue_final_invoice_with_allowances: {
+        Args: {
+          p_actor_id: string;
+          p_allowances: Json;
+          p_attempt_key: string;
+          p_deductions: Json;
+          p_expected_issue_date: string;
+          p_expected_number: string;
+          p_expected_version: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_original_content_hash?: string;
+          p_original_document_id?: string;
+          p_original_file_name?: string;
+          p_original_size_bytes?: number;
+          p_original_storage_path?: string;
+          p_prepayment_skonto_removed: boolean;
+          p_skonto_tiers: Json;
+          p_snapshot: Json;
+          p_totals: Json;
+        };
+        Returns: Json;
+      };
+      issue_final_invoice_with_work_skonto: {
         Args: {
           p_actor_id: string;
           p_allowances: Json;

@@ -450,7 +450,7 @@ invoices.ready = waitingDraft(ids.ready);
 answerWaiting(['final', 'ready']);
 const answerWithoutConflict = world.rpc;
 world.rpc = (call) =>
-  call.name === 'issue_final_invoice_with_allowances'
+  call.name === 'issue_final_invoice_with_work_skonto'
     ? {
         data: null,
         error: { code: 'P0001', message: 'invoice_other_recipient_instalment', details: 'AB-2037-012' },
@@ -515,8 +515,46 @@ for (const { conflictRead, blocker } of [
   assert.deepEqual(outcome, conflictRead === 1 ? { success: false, error: 'release_set_changed' } : expected);
   assert.deepEqual(
     world.rpcCalls
-      .filter(({ name }) => name === 'issue_final_invoice_with_allowances' || name === 'issue_invoice')
+      .filter(({ name }) => name === 'issue_final_invoice_with_work_skonto' || name === 'issue_invoice')
       .map(({ args }) => args.p_invoice_id),
     conflictRead === 1 ? [] : [ids.ready],
   );
+}
+
+// With a reached Skonto tier, batch release directs the Admin to individual release.
+const depositId = '98300000-0000-4000-8000-000000000006';
+invoices.final = waitingDraft(ids.final, {
+  kind: 'schlussrechnung',
+  work: { kind: 'job', id: '95200000-0000-4000-8000-000000000001', number: 'K-50', title: 'Heizung Neubau' },
+  lines: [line('10', 72000)],
+  deductibleCount: 1,
+  deductible: [
+    {
+      invoiceId: depositId,
+      invoiceNumber: 'RE-2037-003',
+      issueDate: '2037-10-01',
+      kind: 'anzahlungsrechnung',
+      taxCents: 1900,
+      rates: [{ taxRateBasisPoints: 1900, netCents: 10000 }],
+    },
+  ],
+});
+const tiers = [{ prepaymentShareBasisPoints: 1000, skontoBasisPoints: 200 }];
+for (const terms of [
+  { orders: [{ tiers }], chargingBasis: null },
+  { orders: [], chargingBasis: { tiers } },
+]) {
+  answerWaiting(['final']);
+  const answer = world.rpc;
+  world.rpc = (call) =>
+    call.name === 'get_work_skonto_terms' && call.args.p_organization_id === ORGANIZATION_A
+      ? { data: terms, error: null }
+      : answer(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await releaseUnremarkableInvoices({ invoices: [pressed('final', 3, [depositId])] }), {
+    success: true,
+    released: [],
+    failed: [{ invoiceId: ids.final, error: 'invoice_skonto_moved', findings: [] }],
+  });
+  assert.ok(!world.rpcCalls.some(({ name }) => name.startsWith('issue_')));
 }
