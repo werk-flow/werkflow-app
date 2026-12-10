@@ -279,7 +279,6 @@ const stackDdlSchema = z.array(
     applicationName: z.string(),
     sessionRole: z.string(),
     recordedAt: z.string(),
-    statement: z.string().nullable(),
   }),
 );
 
@@ -289,7 +288,7 @@ export type StackDdl = z.infer<typeof stackDdlSchema>[number];
 /** The record, oldest first; a stack whose sync has not installed the trigger yet has none. */
 const STACK_DDL_QUERY = `select to_regclass('${STACK_DDL_TABLE}') is not null as installed \\gset
 \\if :installed
-select coalesce(json_agg(json_build_object('commandTag', command_tag, 'objectType', object_type, 'objectIdentity', object_identity, 'applicationName', application_name, 'sessionRole', session_role, 'recordedAt', recorded_at, 'statement', statement) order by id), '[]') from ${STACK_DDL_TABLE};
+select coalesce(json_agg(json_build_object('commandTag', command_tag, 'objectType', object_type, 'objectIdentity', object_identity, 'applicationName', application_name, 'sessionRole', session_role, 'recordedAt', recorded_at) order by id), '[]') from ${STACK_DDL_TABLE};
 \\else
 select '[]';
 \\endif

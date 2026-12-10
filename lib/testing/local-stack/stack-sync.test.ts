@@ -33,7 +33,6 @@ const pasted = {
   applicationName: 'psql',
   sessionRole: 'postgres',
   recordedAt: '2026-12-10T09:14:03.512+00:00',
-  statement: 'create or replace function public.save_billing_step(p_job uuid, p_step jsonb) returns void',
 };
 
 test('a stack that matches main is current, and one that lacks merged migrations takes them', () => {
@@ -122,18 +121,12 @@ test('a schema change committed outside the sync refuses the sync, naming its ob
   expect(lines).toContain('Reset the shared stack');
   // Pending migrations never hide it: applying them restores nothing the record names.
   expect(syncDecision({ ...none, treeOnly: ['merged_one'] }, [pasted]).kind).toBe('ahead');
-  // A grant names no single object.
-  const grant = syncDecision(none, [
-    {
-      ...pasted,
-      commandTag: 'GRANT',
-      objectType: 'TABLE',
-      objectIdentity: null,
-      statement: 'grant select\n  on public.invoices to anon;',
-    },
+  // A change Postgres reports without an identity names its object type.
+  const defaults = syncDecision(none, [
+    { ...pasted, commandTag: 'ALTER DEFAULT PRIVILEGES', objectType: 'TABLES', objectIdentity: null },
   ]);
-  expect(grant.kind === 'ahead' && grant.lines.join('\n')).toContain(
-    'GRANT TABLE (grant select on public.invoices to anon;) by postgres (psql)',
+  expect(defaults.kind === 'ahead' && defaults.lines.join('\n')).toContain(
+    'ALTER DEFAULT PRIVILEGES TABLES by postgres (psql)',
   );
   const many = syncDecision(
     none,
@@ -194,6 +187,10 @@ test('the record trigger skips the sync session and keeps firing, and the sync i
   expect(GUARD_SQL).toContain("where command.schema_name is distinct from 'pg_temp'");
   expect(GUARD_QUERY).toContain(
     "evtname in ('werkflow_record_ddl', 'werkflow_record_drop') and evtenabled = 'A') = 2",
+  );
+  // A stack holding an older record function reinstalls this one on its next sync.
+  expect(GUARD_QUERY).toMatch(
+    /to_regprocedure\('supabase_migrations\.werkflow_record_ddl\(\)'\) and md5\(prosrc\) = '[0-9a-f]{32}'/,
   );
   const script = read('scripts/local-stack.ts');
   expect(script).toContain('sql(GUARD_SQL, SYNC_OPTIONS)');

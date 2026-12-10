@@ -28,7 +28,6 @@ create table if not exists supabase_migrations.werkflow_schema_changes (
   object_identity text,
   application_name text not null,
   session_role text not null,
-  statement text,
   recorded_at timestamptz not null default clock_timestamp()
 );
 create or replace function supabase_migrations.werkflow_record_ddl() returns event_trigger
@@ -38,16 +37,16 @@ begin
     return;
   end if;
   if tg_event = 'sql_drop' then
-    insert into supabase_migrations.werkflow_schema_changes (command_tag, object_type, object_identity, application_name, session_role, statement)
-    select tg_tag, dropped.object_type, dropped.object_identity, current_setting('application_name'), session_user, left(current_query(), 500)
+    insert into supabase_migrations.werkflow_schema_changes (command_tag, object_type, object_identity, application_name, session_role)
+    select tg_tag, dropped.object_type, dropped.object_identity, current_setting('application_name'), session_user
     from pg_event_trigger_dropped_objects() dropped
     where dropped.original and not dropped.is_temporary
       and coalesce(dropped.object_identity, '') not like '% on pg_temp.%';
   else
-    insert into supabase_migrations.werkflow_schema_changes (command_tag, object_type, object_identity, application_name, session_role, statement)
-    select command.command_tag, command.object_type, command.object_identity, current_setting('application_name'), session_user, left(current_query(), 500)
+    insert into supabase_migrations.werkflow_schema_changes (command_tag, object_type, object_identity, application_name, session_role)
+    select command.command_tag, command.object_type, command.object_identity, current_setting('application_name'), session_user
     from pg_event_trigger_ddl_commands() command
-    where command.schema_name is distinct from 'pg_temp'
+    where command.schema_name is distinct from 'pg_temp' and command.command_tag not in ('GRANT', 'REVOKE')
       and coalesce(command.object_identity, '') not like '% on pg_temp.%';
   end if;
 end
@@ -102,21 +101,21 @@ end;
 $$;
 
 -- A branch's session: each committed schema change is recorded with its object, session and time,
--- under session_replication_role = replica too, and a drop and a grant as well. One that rolls back
--- and a temporary object, or one bound to it, leave no row, so a test that creates objects in its
--- own transaction records nothing.
+-- under session_replication_role = replica too, and a drop as well. One that rolls back, a
+-- temporary object or one bound to it, and a grant, which Postgres reports without its object,
+-- leave no row, so a test that creates objects in its own transaction records nothing.
 set local werkflow.stack_sync = 'main';
 create schema stack_ddl_probe;
 create function stack_ddl_probe.main_probe() returns integer language sql as 'select 0';
-create table stack_ddl_probe.main_table (id integer);
 set local werkflow.stack_sync = 'branch';
 drop function stack_ddl_probe.main_probe();
-grant select on stack_ddl_probe.main_table to service_role;
 create or replace function stack_ddl_probe.branch_probe() returns integer language sql as 'select 1';
 savepoint before_rolled_back_probe;
 create or replace function stack_ddl_probe.rolled_back_probe() returns integer language sql as 'select 2';
 rollback to savepoint before_rolled_back_probe;
 create temporary table stack_ddl_temporary_probe (id integer);
+grant select on stack_ddl_temporary_probe to service_role;
+revoke select on stack_ddl_temporary_probe from service_role;
 -- Policy DDL locks Supabase's own tables until it rolls back (lib/conventions/sql-test-stack-locks.test.ts).
 savepoint temporary_policy_probe;
 create policy stack_ddl_temporary_policy on stack_ddl_temporary_probe using (true);
@@ -156,12 +155,6 @@ begin
   ) then
     raise exception 'a drop outside the sync left no record';
   end if;
-  if not exists (
-    select 1 from supabase_migrations.werkflow_schema_changes
-    where command_tag = 'GRANT' and statement like 'grant select on stack_ddl_probe.main_table to service_role%'
-  ) then
-    raise exception 'a grant outside the sync left no record of its statement';
-  end if;
   if exists (
     select 1 from supabase_migrations.werkflow_schema_changes where object_identity = 'stack_ddl_probe.rolled_back_probe()'
   ) then
@@ -169,9 +162,9 @@ begin
   end if;
   if exists (
     select 1 from supabase_migrations.werkflow_schema_changes
-    where object_identity like '%stack_ddl_temporary_%' or statement like '%stack_ddl_temporary_%'
+    where object_identity like '%stack_ddl_temporary_%' or command_tag in ('GRANT', 'REVOKE')
   ) then
-    raise exception 'a temporary object left a record';
+    raise exception 'a temporary object or a grant left a record';
   end if;
 end;
 $$;
