@@ -11,9 +11,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mock, spyOn } from 'bun:test';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -25,9 +22,8 @@ import {
 import { companyProfileRow } from './company-profile-rows';
 import { assertRefused } from './operations-boundary-refusals';
 
-const invoiceId = '98200000-0000-4000-8000-000000000001';
+import { invoiceId, issuedDeliveryInvoice, originalId } from './invoice-delivery-rows';
 const foreignInvoiceId = '98200000-0000-4000-8000-000000000009';
-const originalId = '98200000-0000-4000-8000-000000000101';
 const foreignDocumentId = '98200000-0000-4000-8000-000000000109';
 const originalPath = `${ORGANIZATION_A}/${originalId}/Rechnung RE-2037-001.pdf`;
 const pdf = new TextEncoder().encode('%PDF-1.7 Rechnung RE-2037-001');
@@ -66,63 +62,7 @@ const { memoryOutbox } = await import('@/lib/delivery/memory-outbox');
 const { getInvoiceDeliveryDefaults, markInvoiceSentManually, retryInvoiceDelivery, sendInvoiceEmail } =
   await import('@/lib/invoices/delivery-actions');
 
-const issued = {
-  id: invoiceId,
-  invoiceNumber: 'RE-2037-001',
-  status: 'ausgestellt',
-  version: 3,
-  serviceStart: '2037-11-02',
-  serviceEnd: '2037-11-02',
-  paymentDueDays: 14,
-  discountDays: null,
-  discountBasisPoints: null,
-  orderReference: '',
-  buyerReference: '',
-  openingText: '',
-  closingText: '',
-  lineNetCents: 10800,
-  taxCents: 2052,
-  grossCents: 12852,
-  issueDate: '2037-11-20',
-  issueSnapshot: {
-    organizationName: 'Haustechnik Sonnenberg',
-    profile: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Sonnenberg GmbH' },
-    files: { logo: null, stationery_first: null, stationery_following: null },
-    buyer: {
-      name: 'Hausverwaltung Lindenhof GmbH',
-      address: { lines: ['Hofweg 1'], postalCode: '10117', city: 'Berlin', countryCode: 'DE' },
-    },
-  },
-  original: { documentId: originalId, filed: true },
-  cancels: null,
-  cancellationReason: null,
-  chain: [
-    {
-      id: invoiceId,
-      invoiceNumber: 'RE-2037-001',
-      status: 'ausgestellt',
-      kind: 'rechnung',
-      issueDate: '2037-11-20',
-    },
-  ],
-  client: { id: '97200000-0000-4000-8000-000000000001', name: 'Hausverwaltung Lindenhof GmbH' },
-  recipient: {
-    id: '97200000-0000-4000-8000-000000000001',
-    name: 'Hausverwaltung Lindenhof GmbH',
-    address: null,
-  },
-  work: null,
-  lines: [],
-  lineSources: [],
-  kind: 'rechnung',
-  instalments: [],
-  instalmentCount: 0,
-  deductions: [],
-  nonDeductible: [],
-  nonDeductibleCount: 0,
-  deductibleCount: 0,
-  deductible: [],
-};
+const issued = issuedDeliveryInvoice();
 
 // The database functions: one row per attempt key, a claim per attempt, a settle per claim.
 // A delivery keeps what the action forwarded, as the table does, and answers it on every attempt.
@@ -627,51 +567,3 @@ for (const role of ['admin', 'buero'] as const) {
 }
 world.failingTables.add('clients');
 assert.deepEqual(await getInvoiceDeliveryDefaults(invoiceId), { success: false, error: 'load_failed' });
-
-// A failed defaults read leaves the issued invoice's real delivery section usable.
-const { readIssuedInvoice } = await import('@/lib/invoices/reads');
-const invoice = await readIssuedInvoice(ORGANIZATION_A, invoiceId);
-assert.ok(invoice);
-const originalRpc = world.rpc;
-world.rpc = (call) =>
-  call.name === 'list_document_deliveries'
-    ? {
-        data: {
-          total: 1,
-          rows: [
-            {
-              id: crypto.randomUUID(),
-              channel: 'manual',
-              state: 'sent',
-              recipient: null,
-              subject: null,
-              note: 'Per Post am 20.11.',
-              attempts: 1,
-              failureCode: null,
-              outcomeUnknown: false,
-              createdAt: '2037-11-20T12:00:00Z',
-              sentAt: '2037-11-20T12:00:00Z',
-              createdBy: null,
-              retryFrom: null,
-              retryUntil: null,
-            },
-          ],
-        },
-        error: null,
-      }
-    : originalRpc(call);
-mock.module('next/navigation', () => ({
-  useRouter: () => ({ refresh: () => {} }),
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => `/rechnungen/${invoiceId}`,
-}));
-const { InvoiceDeliverySection } = await import('@/components/rechnungen/invoice-delivery-section');
-const { BannerProvider } = await import('@/components/ui/banner');
-const section = await InvoiceDeliverySection({
-  caller: { userId: CALLER_ID, orgId: ORGANIZATION_A, isManagerOrAbove: true },
-  invoice,
-});
-const markup = renderToStaticMarkup(createElement(BannerProvider, null, section));
-assert.match(markup, /Manuell versendet: Per Post am 20\.11\./, 'history survives the defaults failure');
-assert.match(markup, /Als manuell versendet markieren/);
-assert.match(markup, /Per E-Mail senden/);
