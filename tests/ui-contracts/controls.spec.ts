@@ -217,7 +217,9 @@ test(
   },
   async ({ page }) => {
     const section = page.getByRole('region', { name: 'Leseaktivierung' });
-    await page.clock.install();
+    // A paused clock: the debounce stays pending until the refresh started, however long the click takes.
+    await page.clock.install({ time: new Date('2026-09-08T08:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T08:00:01Z'));
     await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
     await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');

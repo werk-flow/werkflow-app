@@ -256,7 +256,7 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
       'jobs',
     ],
     eventFilter: (event) => isClockStateEventRelevant(event, activeJobIdRef.current, viewerId),
-    read: async ({ signal }) => {
+    read: async ({ signal, isCurrent }) => {
       if (!activeOrgId) return { ok: true, data: null };
       const startedAt = new Date().toISOString();
       const from = performance.now();
@@ -267,7 +267,8 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
         return { ok: true, data: { state: result.state, from } };
       }
       // A read that fails without network is no answer: the shown clock keeps waiting (shown-clock-rule.ts).
-      if (!signal.aborted && navigator.onLine) setFailedFrom(from);
+      // A read a newer one replaced reports nothing: the newer read answers.
+      if (isCurrent() && navigator.onLine) setFailedFrom(from);
       return { ok: false, error: result.error };
     },
     resetKey: activeOrgId,

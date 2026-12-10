@@ -66,7 +66,12 @@ export type UseLiveViewOptions<T> = {
    * Action: the view reads on mount, on every event and beside a save, and a
    * Server Action read would queue ahead of the user's next save.
    */
-  read: (request: { invalidatedAt: number; signal: AbortSignal }) => Promise<LiveViewResult<T>>;
+  read: (request: {
+    invalidatedAt: number;
+    signal: AbortSignal;
+    /** False once the result can no longer commit: aborted, discarded or dropped for a newer read. */
+    isCurrent: () => boolean;
+  }) => Promise<LiveViewResult<T>>;
   /**
    * Server-rendered data for the initial paint. When present, the mount read
    * is skipped (the route render just produced this data).
@@ -189,7 +194,8 @@ function createViewReads<T>(
   const { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
   return createLiveReads<LiveViewResult<T>>({
-    read: (signal) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal }),
+    read: (signal, isCurrent) =>
+      readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, isCurrent }),
     readKey: () => readKeyRef.current,
     reading: (on) => {
       liveRead.reading(on);

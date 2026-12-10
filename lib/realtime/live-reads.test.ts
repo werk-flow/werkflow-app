@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { createLiveReads, type LiveReads } from './live-reads';
 
-type HeldRead = { readKey: string; signal: AbortSignal; answer: (value: string) => Promise<void> };
+type HeldRead = {
+  readKey: string;
+  signal: AbortSignal;
+  isCurrent: () => boolean;
+  answer: (value: string) => Promise<void>;
+};
 
 /** A live view whose reads wait until the test answers them, recording what each step did. */
 function heldLiveReads(): {
@@ -20,11 +25,12 @@ function heldLiveReads(): {
   let readKey = 'inputs-a';
   let suspended = false;
   const reads = createLiveReads<string>({
-    read: (signal) =>
+    read: (signal, isCurrent) =>
       new Promise<string>((resolve) => {
         started.push({
           readKey,
           signal,
+          isCurrent,
           answer: async (value) => {
             resolve(value);
             // Drain the queued continuations: the read's commit and a follow-up it starts.
@@ -208,4 +214,18 @@ test('an event-only follow-up waits while the view is suspended; a refresh still
   void view.reads.request('refresh');
   await readAt(view.started, 1).answer('dropped');
   expect(view.started, 'A refresh bypasses the suspension, as refresh() always did.').toHaveLength(3);
+});
+
+test('a reader learns that a refresh replaced it, so its side effects stay out', () => {
+  const view = heldLiveReads();
+  void view.reads.request('event');
+  expect(readAt(view.started, 0).isCurrent()).toBe(true);
+  void view.reads.request('event');
+  expect(readAt(view.started, 0).isCurrent(), 'An event lets the read in flight commit.').toBe(true);
+
+  void view.reads.request('refresh');
+  expect(readAt(view.started, 0).isCurrent(), 'A refresh drops the read in flight without aborting it.').toBe(
+    false,
+  );
+  expect(readAt(view.started, 0).signal.aborted).toBe(false);
 });

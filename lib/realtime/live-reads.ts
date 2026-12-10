@@ -21,7 +21,8 @@
 export type LiveReadRequest = 'event' | 'refresh';
 
 export type LiveReadsOptions<Result> = {
-  read: (signal: AbortSignal) => Promise<Result>;
+  /** `isCurrent` tells a reader with side effects whether its outcome will still commit. */
+  read: (signal: AbortSignal, isCurrent: () => boolean) => Promise<Result>;
   /** The inputs a read requested now reads for, such as a search. */
   readKey: () => string;
   /** True from the first read until no read runs or waits. */
@@ -54,7 +55,7 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
 
   const run = async (read: InFlightRead): Promise<void> => {
     try {
-      const result = await options.read(read.controller.signal);
+      const result = await options.read(read.controller.signal, () => mayCommit(read));
       if (mayCommit(read)) options.commit(result);
     } catch (error) {
       if (mayCommit(read)) options.fail(error);
