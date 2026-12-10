@@ -495,6 +495,20 @@ begin
     v_actor, v_org, v_final, v_attempt, pg_temp.snapshot(), 'WRONG-001', v_today, v_deductions,
     '{"lineNetCents":80000,"taxCents":15200,"grossCents":95200}', '[]', '[]'), 'invoice_number_moved');
 
+  -- The new entry point refuses a field worker and another organization; the issue below proves the
+  -- draft stayed unissued.
+  perform pg_temp.expect_refusal(label, format(
+    'select public.issue_final_invoice_with_work_skonto(%L,%L,%L,2,%L,%L,%L,%L,%L,%L,%L,false,%L)',
+    actor, organization, v_final, gen_random_uuid(), pg_temp.snapshot(), v_next_number, v_today, v_deductions,
+    '{"lineNetCents":78000,"taxCents":14820,"grossCents":92820}',
+    jsonb_build_array(pg_temp.allowance(1900, 200, 100000, 2000)), v_read_tiers), refusal)
+  from (values
+    ('a field worker''s issue with work Skonto', '38300000-0000-4000-8000-000000000003'::uuid, v_org,
+      'not_authorized'),
+    ('another organization''s issue with work Skonto', '38300000-0000-4000-8000-000000000004'::uuid,
+      '38300000-0000-4000-8000-000000000011'::uuid, 'invoice_not_found')
+  ) as cases(label, actor, organization, refusal);
+
   perform public.record_work_charging_basis(v_actor, v_org, 'job', v_job, 1, gen_random_uuid(), 'festpreis',
     'Erika Musterfrau', v_today, 'telefon', '', 100000, 'Heizung tauschen', null, 'Skonto geändert', v_new_tiers);
   perform pg_temp.expect_refusal('an issue prepared with superseded charging-basis tiers', format(
