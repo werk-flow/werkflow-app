@@ -1,3 +1,4 @@
+// check:changed scans app/(app)/**/page.tsx
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

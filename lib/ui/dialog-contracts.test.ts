@@ -1,3 +1,4 @@
+// check:changed scans {app,components}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { inspectDialogs, readProductSources, type DialogContract } from './dialog-discovery';

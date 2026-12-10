@@ -1,4 +1,5 @@
 // Rule test: axe runs only through tests/audit/support/axe.ts, and an exception names its surface and reason.
+// check:changed scans tests/**/*.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

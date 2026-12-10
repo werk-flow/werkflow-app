@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   CHANGED_CHECK_BASE,
+  SELECTION_SOURCES,
   changedCheckPlan,
   isChangedCheckFile,
   testSelectionSourcesOf,
@@ -36,24 +37,7 @@ const changed = [
   ]),
 ];
 const selectionSources = testSelectionSourcesOf(
-  git(
-    'ls-files',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    '-z',
-    'lib/*.test.ts',
-    'lib/*.test.tsx',
-    'lib/*.test.mjs',
-    'packages/*.test.ts',
-    'packages/*.test.tsx',
-    'packages/*.test.mjs',
-    'apps/mobile/src/*.test.ts',
-    'apps/mobile/src/*.test.tsx',
-    'lib/conventions/*.ts',
-    'lib/conventions/*.tsx',
-    'lib/conventions/*.mjs',
-  ),
+  git('ls-files', '--cached', '--others', '--exclude-standard', '-z', ...SELECTION_SOURCES),
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );
@@ -65,7 +49,7 @@ const importGraph = changed.some((file) => file.startsWith('packages/'))
       selectionSources,
     )
   : new Map<string, string[]>();
-const plan = changedCheckPlan(changed, present, selectionSources, repositoryRoot, importGraph);
+const plan = changedCheckPlan(changed, present, selectionSources, importGraph);
 
 console.info(
   `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (merge base with ${CHANGED_CHECK_BASE}); ${plan.unitTests.length} unit test files.`,

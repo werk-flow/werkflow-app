@@ -1,4 +1,5 @@
 // Rule test: every top-level page area of the app shell has its organization-switch skeleton.
+// check:changed scans app/(app)/*/{page,layout}.tsx components/sidebar/org-switch-overlay.tsx
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';

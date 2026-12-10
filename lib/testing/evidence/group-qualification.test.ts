@@ -1,3 +1,4 @@
+// check:changed scans * {app,components,hooks,lib,tests,scripts,supabase,public,eslint-rules}/**
 import { expect, test } from 'bun:test';
 import { Glob } from 'bun';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';

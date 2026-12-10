@@ -1,6 +1,7 @@
 // PR-only images never live in this public repository: no branch holds them
 // (.github/scripts/pr-asset-branches.sh, weekly) and no commit adds one (the tracked-image rule
 // below). A PR embeds them as assets of the `pr-screenshots` prerelease (the file-pr skill).
+// check:changed scans **/*.{[pP][nN][gG],[jJ][pP][gG],[jJ][pP][eE][gG],[gG][iI][fF],[wW][eE][bB][pP],[aA][vV][iI][fF]}
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';

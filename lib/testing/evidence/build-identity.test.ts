@@ -1,3 +1,4 @@
+// check:changed scans {app,components,hooks,lib}/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} {middleware,proxy,instrumentation,instrumentation-client}.{js,jsx,ts,tsx,cjs,mjs,cts,mts}
 import { expect, test } from 'bun:test';
 import {
   existsSync,

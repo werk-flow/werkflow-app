@@ -77,7 +77,7 @@ The platform injects `SUPABASE_SECRET_KEYS` into every function; `supabase_secre
 
 The test groups run against the Supabase CLI's Docker composition: Docker Engine in WSL Ubuntu, Colima on macOS. `supabase/config.toml` owns ports, auth posture, storage bucket and mail capture.
 
-- A workstation's stack holds only `main`'s merged migrations. `check:changed` fails while it holds another.
+- A workstation's stack holds only `main`'s schema. `check:changed` fails on any other change.
 - The keys are the CLI's shared defaults, not secrets.
 - Auth mail lands in Mailpit.
 - Analytics is off: Logflare filled the disk. The lab recorder reads Kong's access log through `docker logs`.
