@@ -1,6 +1,6 @@
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 
-// The existing synthetic layout customer and issued invoice cover these dialogs.
+// werk-flow/werkflow-planning#827. The synthetic layout customer and issued invoice cover these dialogs.
 // Employees have no customer or invoice route. Boundary tests prove their denial.
 const screen = { widths: [1280, 375], schemes: ['light', 'dark'] } as const;
 
