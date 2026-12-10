@@ -23,6 +23,7 @@ const receiptRefusal = writeRefusalFor(
     'receipt_unit_mismatch',
     'receipt_unit_changed',
     'receipt_exceeds_order',
+    'receipt_order_changed',
     'location_not_found',
     'item_archived',
     'item_not_tracked',
@@ -59,7 +60,13 @@ export async function bookGoodsReceipt(
         unit: line.unit,
         locationId: input.locationId,
       })),
+      p_expected_received_lines: input.expectedReceivedLines,
+      p_delivered_at: null,
       p_delivery_note_number: input.deliveryNoteNumber || null,
+      // Only a server function reading a delivery note names a Kommission and a source.
+      p_kommission: null,
+      p_source_kind: null,
+      p_source_id: null,
     }),
   );
   if (error || !data) return receiptRefusal(error, 'save_failed', 'bookGoodsReceipt: booking failed');

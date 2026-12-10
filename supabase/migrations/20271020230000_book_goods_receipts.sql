@@ -27,6 +27,8 @@
 --    takes only transaction-scoped locks, and every refusal is a named
 --    exception that rolls the caller back. A repeat under the same operation
 --    id, or of the same source, books once.
+-- 5. The caller names the order lines it showed with what they had received;
+--    a receipt against lines that changed since is refused.
 
 alter table public.inventory_purchase_order_lines
   add column received_quantity_in_base_unit numeric(12,3) not null default 0;
@@ -161,7 +163,9 @@ for each row execute function app_private.guard_inventory_ledger_append_only();
 -- in unit, a code from the unit list that is the line's base unit or its order
 -- unit (null with a unitText: the note's unit maps to none); locationId the Lager,
 -- or null for the order's own Lager, or straight onto the job of a job's or
--- project's order. p_kommission is the note's „geliefert im … der …“ and must
+-- project's order. p_expected_received_lines is an array of {orderLineId,
+-- receivedBaseQuantity}: the lines the caller showed, each booked line among
+-- them, with the received quantity it showed. p_kommission is the note's „geliefert im … der …“ and must
 -- match the order's. Refusals: not_authorized, invalid_input, order_not_found,
 -- order_not_receivable, receipt_kommission_mismatch, order_line_not_found and
 -- order_line_ambiguous (detail: the position), order_line_unmapped,
@@ -169,13 +173,14 @@ for each row execute function app_private.guard_inventory_ledger_append_only();
 -- receipt_exceeds_order (detail: the order line and what is still open),
 -- location_not_found, item_archived, item_not_tracked, work_changed,
 -- work_cancelled, material_line_not_found, material_line_cancelled,
--- goods_receipt_idempotency_conflict, goods_receipt_source_conflict.
+-- receipt_order_changed, goods_receipt_idempotency_conflict, goods_receipt_source_conflict.
 create function public.book_goods_receipt(
   p_organization_id uuid,
   p_actor_id uuid,
   p_order_id uuid,
   p_operation_id uuid,
   p_lines jsonb,
+  p_expected_received_lines jsonb,
   p_delivered_at timestamptz default null,
   p_delivery_note_number text default null,
   p_kommission text default null,
@@ -218,6 +223,8 @@ begin
     or (p_source_kind is not null and p_source_kind !~ '^[a-z_]{1,40}$')
     or p_lines is null or jsonb_typeof(p_lines) <> 'array'
     or jsonb_array_length(p_lines) not between 1 and 500
+    or p_expected_received_lines is null or jsonb_typeof(p_expected_received_lines) <> 'array'
+    or jsonb_array_length(p_expected_received_lines) not between 1 and 500
     or length(btrim(coalesce(p_delivery_note_number, ''))) > 100 or length(v_kommission) > 200
   then
     raise exception 'invalid_input';
@@ -234,6 +241,7 @@ begin
   -- step any role executes (security.md, "Add a privileged function", point 1 (a)).
   -- The time in UTC, so a retry from a session in another time zone sends the same request.
   v_request := jsonb_build_object('orderId', p_order_id, 'lines', p_lines,
+    'expectedReceivedLines', p_expected_received_lines,
     'deliveredAt', p_delivered_at at time zone 'UTC',
     'deliveryNoteNumber', p_delivery_note_number, 'kommission', p_kommission,
     'sourceKind', p_source_kind, 'sourceId', p_source_id);
@@ -268,6 +276,18 @@ begin
     and lower(v_kommission) <> lower(btrim(regexp_replace(v_order.kommission, '\s+', ' ', 'g')))
   then
     raise exception 'receipt_kommission_mismatch';
+  end if;
+  -- The caller's amounts answer what its lines had received when it showed them; under the
+  -- order lock, every line it showed must still have received exactly that.
+  if p_expected_received_lines is distinct from (
+    select coalesce(jsonb_agg(jsonb_build_object('orderLineId', line.id,
+      'receivedBaseQuantity', line.received_quantity_in_base_unit) order by shown.ordinality), '[]'::jsonb)
+    from jsonb_array_elements(p_expected_received_lines) with ordinality shown(value, ordinality)
+    join public.inventory_purchase_order_lines line
+      on line.id::text = shown.value ->> 'orderLineId'
+      and line.order_id = v_order.id and line.organization_id = p_organization_id)
+  then
+    raise exception 'receipt_order_changed';
   end if;
 
   -- Each line resolves to its order line, its quantity in base units and its place.
@@ -304,6 +324,9 @@ begin
       where line.order_id = v_order.id and line.organization_id = p_organization_id
         and line.supplier_article_number = btrim(v_line ->> 'supplierArticleNumber');
       if not found then raise exception 'order_line_not_found' using detail = v_position::text; end if;
+    end if;
+    if not p_expected_received_lines @> jsonb_build_array(jsonb_build_object('orderLineId', v_order_line.id)) then
+      raise exception 'receipt_order_changed';
     end if;
     if v_order_line.quantity_in_base_unit is null then
       raise exception 'order_line_unmapped' using detail = v_position::text;
@@ -479,7 +502,7 @@ begin
   return v_receipt_id;
 end;
 $$;
-revoke all on function public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, timestamptz, text, text, text, uuid)
+revoke all on function public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, jsonb, timestamptz, text, text, text, uuid)
   from public, anon, authenticated;
-grant execute on function public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, timestamptz, text, text, text, uuid)
+grant execute on function public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, jsonb, timestamptz, text, text, text, uuid)
   to service_role;

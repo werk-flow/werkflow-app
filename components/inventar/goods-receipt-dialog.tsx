@@ -46,6 +46,8 @@ function receiptMessages(target: PurchaseOrderDetail['target']['kind']) {
       'Die Einheit eines Artikels wurde nach der Bestellung geändert. Stell im Inventar wieder die Einheit der Bestellung ein und buche dann.',
     receipt_exceeds_order:
       'Inzwischen ist schon Ware eingegangen: Eine Menge ist jetzt größer als offen. Lade die Seite neu und prüfe die Mengen.',
+    receipt_order_changed:
+      'Seit du das Formular geöffnet hast, ist zu dieser Bestellung Ware gebucht worden. Lade die Seite neu und prüfe die offenen Mengen.',
     location_not_found: 'Dieses Lager ist nicht mehr aktiv. Wähle ein anderes.',
     item_archived: `Ein Artikel ist archiviert und lässt sich nicht ins Lager buchen.${ontoWork}`,
     item_not_tracked: `Für einen Artikel wird kein Bestand geführt, er lässt sich nicht ins Lager buchen.${ontoWork}`,
@@ -179,6 +181,10 @@ function useReceiptForm(
           quantity: amount,
           unit: line.baseUnit,
         })),
+        expectedReceivedLines: lines.map((line) => ({
+          orderLineId: line.id,
+          receivedBaseQuantity: line.receivedBaseQuantity,
+        })),
       }).catch(() => null);
       if (!result?.success) {
         setError(result ? describeFailure(result, receiptMessages(order.target.kind), FAILED) : FAILED);
@@ -217,7 +223,10 @@ function ReceiptForm({
   onDone: () => void;
   onPendingChange: (pending: boolean) => void;
 }) {
-  const form = useReceiptForm(order, lines, onDone, onPendingChange);
+  // The lines as this opening showed them: a refresh behind the dialog changes neither the
+  // open quantities nor the premise the receipt sends.
+  const [shown] = useState(lines);
+  const form = useReceiptForm(order, shown, onDone, onPendingChange);
   return (
     <form onSubmit={form.submit} noValidate className="contents">
       <DialogHeader>
@@ -229,7 +238,7 @@ function ReceiptForm({
       <DialogBody className="space-y-4">
         <ReceiptHeadFields order={order} form={form} />
         <ul className="divide-y rounded-lg border" aria-label="Positionen">
-          {lines.map((line) => (
+          {shown.map((line) => (
             <ReceiptLineRow key={line.id} line={line} form={form} />
           ))}
         </ul>

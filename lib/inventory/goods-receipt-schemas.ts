@@ -24,6 +24,16 @@ export const bookGoodsReceiptInputSchema = z.object({
     )
     .min(1)
     .max(500),
+  /** Every line the dialog showed, with what it had received then; a receipt in between refuses the booking. */
+  expectedReceivedLines: z
+    .array(
+      z.object({
+        orderLineId: uuidSchema,
+        receivedBaseQuantity: z.number().finite().nonnegative().max(999999999.999).multipleOf(0.001),
+      }),
+    )
+    .min(1)
+    .max(500),
 });
 export type BookGoodsReceiptInput = z.infer<typeof bookGoodsReceiptInputSchema>;
 

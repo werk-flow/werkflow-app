@@ -20306,6 +20306,7 @@ export type Database = {
           p_actor_id: string;
           p_delivered_at?: string;
           p_delivery_note_number?: string;
+          p_expected_received_lines: Json;
           p_kommission?: string;
           p_lines: Json;
           p_operation_id: string;

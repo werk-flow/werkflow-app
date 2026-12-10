@@ -21,6 +21,7 @@ const input: BookGoodsReceiptInput = {
   locationId,
   deliveryNoteNumber: 'LS-1001',
   lines: [{ orderLineId, quantity: 6, unit: 'piece' }],
+  expectedReceivedLines: [{ orderLineId, receivedBaseQuantity: 4 }],
 };
 
 signInAs(world, 'employee');
@@ -61,6 +62,8 @@ assert.equal(call?.args.p_actor_id, CALLER_ID);
 assert.equal(call?.args.p_order_id, orderId);
 assert.equal(call?.args.p_delivery_note_number, 'LS-1001');
 assert.deepEqual(call?.args.p_lines, [{ orderLineId, quantity: 6, unit: 'piece', locationId }]);
+// The lines the dialog showed reach the call that compares them under the order's lock.
+assert.deepEqual(call?.args.p_expected_received_lines, [{ orderLineId, receivedBaseQuantity: 4 }]);
 
 // Straight onto the work: no Lager on any line.
 signInAs(world, 'admin');

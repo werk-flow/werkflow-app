@@ -1,7 +1,7 @@
 -- Two receipts of one order at the same time (werk-flow/werkflow-planning#769,
 -- migration 20271020230000_book_goods_receipts.sql). The order row serializes
--- its receipts: the second waits for the first, then sees what the first
--- received, so together they never book more than ordered. A concurrent repeat
+-- its receipts: the second waits for the first, then sees that the line it
+-- showed has received since, so together they never book more than ordered. A concurrent repeat
 -- under the first receipt's operation id waits on its advisory lock and then
 -- answers the first receipt. A receipt onto the job with two lines of one
 -- article locks both lines before the article's reservation lock, so a
@@ -59,19 +59,23 @@ create function pg_temp.try_receipt(command text) returns text language plpgsql 
 begin execute command; return 'booked'; exception when others then return sqlerrm; end $$;
 $helper$);
 
--- One receipt call: the given pieces of the 10 ordered under the given operation id.
+-- One receipt call: the given pieces of the 10 ordered under the given operation id, shown
+-- with the given pieces already received.
 create temporary table receipt_race_line on commit drop as
 select line_id from dblink('receipt_setup', $read$
   select line.id from public.inventory_purchase_order_lines line
   join public.inventory_purchase_orders purchase_order on purchase_order.id = line.order_id
   where purchase_order.operation_id = 'c19b1000-0000-4000-8000-0000000000a1'
 $read$) as line(line_id uuid);
-create function pg_temp.receipt_call(operation uuid, pieces integer) returns text language sql as $$
-  select format('select public.book_goods_receipt(%L, %L, (select id from public.inventory_purchase_orders where operation_id = %L), %L, %L)',
+create function pg_temp.receipt_call(operation uuid, pieces integer, received integer) returns text
+language sql as $$
+  select format('select public.book_goods_receipt(%L, %L, (select id from public.inventory_purchase_orders where operation_id = %L), %L, %L, %L)',
     'c19b1000-0000-4000-8000-000000000010', 'c19b1000-0000-4000-8000-000000000001',
     'c19b1000-0000-4000-8000-0000000000a1', operation,
     jsonb_build_array(jsonb_build_object('orderLineId', (select line_id from receipt_race_line),
-      'quantity', pieces, 'unit', 'piece')))
+      'quantity', pieces, 'unit', 'piece')),
+    jsonb_build_array(jsonb_build_object('orderLineId', (select line_id from receipt_race_line),
+      'receivedBaseQuantity', received)))
 $$;
 
 -- Wait for the fact being proved, without a sleep or a private deadline.
@@ -91,25 +95,25 @@ begin
   end loop;
 end $$;
 
--- Two receipts of 6 against 10 ordered: the second waits, then is refused.
+-- Two receipts of 6 against 10 ordered, both shown nothing received: the second waits, then is refused.
 select dblink_exec('receipt_first', 'begin');
-select * from dblink('receipt_first', pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b1', 6)) as booked(id uuid);
+select * from dblink('receipt_first', pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b1', 6, 0)) as booked(id uuid);
 select dblink_send_query('receipt_second', format('select pg_temp.try_receipt(%L)',
-  pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b2', 6)));
+  pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b2', 6, 0)));
 select pg_temp.await_receipt_wait();
 select dblink_exec('receipt_first', 'commit');
 do $$ declare answer text; begin
   select result into answer from dblink_get_result('receipt_second') as result(result text);
   perform * from dblink_get_result('receipt_second') as done(result text);
-  if answer is distinct from 'receipt_exceeds_order' then
-    raise exception 'two concurrent receipts must not book more than ordered: %', answer;
+  if answer is distinct from 'receipt_order_changed' then
+    raise exception 'a receipt against a line that received since it was shown must be refused: %', answer;
   end if;
 end $$;
 
 -- A concurrent repeat of a receipt waits for it and answers it, booking nothing more.
 select dblink_exec('receipt_first', 'begin');
-select * from dblink('receipt_first', pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b3', 4)) as booked(id uuid);
-select dblink_send_query('receipt_second', pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b3', 4));
+select * from dblink('receipt_first', pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b3', 4, 6)) as booked(id uuid);
+select dblink_send_query('receipt_second', pg_temp.receipt_call('c19b1000-0000-4000-8000-0000000000b3', 4, 6));
 select pg_temp.await_receipt_wait();
 select dblink_exec('receipt_first', 'commit');
 do $$ declare answer uuid; facts record; begin
@@ -165,10 +169,12 @@ select * from dblink('receipt_first', format(
   'select id from public.job_material_lines where id = %L for no key update',
   (select material from receipt_deadlock_lines where position = 2))) as held(id uuid);
 select dblink_send_query('receipt_second', format('select pg_temp.try_receipt(%L)', format(
-  'select public.book_goods_receipt(%L, %L, (select id from public.inventory_purchase_orders where operation_id = %L), %L, %L)',
+  'select public.book_goods_receipt(%L, %L, (select id from public.inventory_purchase_orders where operation_id = %L), %L, %L, %L)',
   'c19b1000-0000-4000-8000-000000000010', 'c19b1000-0000-4000-8000-000000000001',
   'c19b1000-0000-4000-8000-0000000000a2', 'c19b1000-0000-4000-8000-0000000000b4',
   (select jsonb_agg(jsonb_build_object('orderLineId', order_line, 'quantity', 4, 'unit', 'piece') order by position)
+    from receipt_deadlock_lines),
+  (select jsonb_agg(jsonb_build_object('orderLineId', order_line, 'receivedBaseQuantity', 0) order by position)
     from receipt_deadlock_lines))));
 select pg_temp.await_receipt_wait();
 select * from dblink('receipt_first', format(
