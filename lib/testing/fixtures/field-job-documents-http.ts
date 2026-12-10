@@ -42,7 +42,8 @@ const visible = document('visible', 'Montageplan.pdf');
 const personnel = document('personnel', 'Governance personnel file');
 const offer = document('offer', 'Commercial offer original', 'offer');
 const invoice = document('invoice', 'Commercial invoice original', 'invoice');
-const draft = { ...document('draft', 'Coworker draft attachment'), uploaded_by: coworker };
+const revisionOnly = { ...document('draft', 'Coworker revision-only attachment'), uploaded_by: coworker };
+const jobPhoto = { ...document('worker-photo', 'Baustellenfoto.jpg', 'photo'), uploaded_by: coworker };
 const trashed = { ...document('trash', 'Trashed job document'), deleted_at: now };
 const foreign = {
   ...document('foreign', 'Foreign document'),
@@ -57,12 +58,13 @@ const world = installActionWorld({
     { id: foreignJob, organization_id: ORGANIZATION_B, project_id: null },
   ],
   job_assignments: [assignment],
-  documents: [visible, personnel, offer, invoice, draft, trashed, foreign],
+  documents: [visible, personnel, offer, invoice, revisionOnly, jobPhoto, trashed, foreign],
   personnel_documents: [{ document_id: personnel.id, organization_id: ORGANIZATION_A }],
   // The protected personnel file is outside the database view used by the real reader.
-  ordinary_documents: [visible, offer, invoice, draft, trashed, foreign],
+  ordinary_documents: [visible, offer, invoice, revisionOnly, jobPhoto, trashed, foreign],
   document_links: [
     link(visible.id, { job_id: jobId }),
+    link(jobPhoto.id, { job_id: jobId }),
     link(personnel.id, { job_id: jobId }),
     link(offer.id, { offer_id: 'sent-offer' }),
     link(invoice.id, { client_id: 'invoice-client' }),
@@ -72,7 +74,8 @@ const world = installActionWorld({
   work_artifacts: [{ id: 'artifact', organization_id: ORGANIZATION_A, job_id: jobId, status: 'draft' }],
   work_artifact_revisions: [{ id: 'revision', organization_id: ORGANIZATION_A, created_by: coworker }],
   work_artifact_revision_documents: [
-    { revision_id: 'revision', document_id: draft.id, organization_id: ORGANIZATION_A },
+    { revision_id: 'revision', document_id: revisionOnly.id, organization_id: ORGANIZATION_A },
+    { revision_id: 'revision', document_id: jobPhoto.id, organization_id: ORGANIZATION_A },
   ],
 });
 
@@ -106,7 +109,7 @@ assert.equal(response.status, 200);
 assert.equal(response.headers.get('cache-control'), 'private, no-store');
 assert.equal(response.headers.get('etag'), null, 'a signed download response has no ETag');
 const body = await response.text();
-for (const hidden of [personnel, offer, invoice, draft, trashed, foreign]) {
+for (const hidden of [personnel, offer, invoice, revisionOnly, trashed, foreign]) {
   assert.ok(!body.includes(hidden.display_name), `${hidden.display_name} is withheld`);
   assert.ok(!body.includes(hidden.storage_path), `${hidden.display_name} receives no signed URL`);
 }
@@ -116,7 +119,8 @@ const { items, overflow } = fieldJobDocumentsSchema.parse(rawBody);
 assert.equal(overflow, false);
 assert.deepEqual(
   items.map(({ id, name }) => ({ id, name })),
-  [{ id: visible.id, name: visible.display_name }],
+  [visible, jobPhoto].map(({ id, display_name: name }) => ({ id, name })),
+  'a photo registered on the job stays a job document when a coworker references it in a draft',
 );
 const [file] = items;
 assert.ok(file);
