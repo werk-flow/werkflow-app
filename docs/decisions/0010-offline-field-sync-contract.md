@@ -465,3 +465,12 @@ Decided for werk-flow/werkflow-planning#716. The phone can keep the caller's rec
 - `GET /api/field-sync/v1/material/recent` answers with active articles from the caller's recent takes and uses, newest first. It reports `overflow` when more articles match than the phone can keep or when the booking read exceeds its limit.
 - `GET /api/field-sync/v1/material/search?q=&cursor=` searches active articles by name, SKU, manufacturer or barcode. Send `nextCursor` with the same query to continue. Start a new search without a cursor when the text changes. A null cursor in the answer marks the end.
 - Both reads resolve the caller and current role before reading the active organization. A named organization outside the caller's memberships is refused. Article details come from the web picker. The answers include stock at active Lager. Supplier and billability details are office-only. Prices and booking costs are absent for every role. Both reads use private `no-store` and weak ETags.
+
+## Amendment 2026-12-10: the database refuses a permanently deleted photo
+
+Decided for werk-flow/werkflow-planning#835. It closes the race the photo amendment left open: a resend whose check found no earlier registration, and that reached the database only after the first send committed and an Admin permanently deleted the photo, registered it again.
+
+- **The database is the gate.** `finalize_document_upload` refuses a document id whose permanent deletion committed in the organization, with `already_finalized`, the answer for an id a registration took. It and `permanently_delete_document` take one lock per document id, so a registration that starts while the deletion runs waits for it and is then refused. The check and the insert run in one transaction.
+- **Answers stay.** The server tells the caller's photo from another document by the deletion's audit event, as before: a deleted photo of the claim answers `replayed`, another document's id `rejected` with `idempotency_conflict`. That read only chooses the answer.
+- **The deletion read has no time bound.** An index of permanent deletions by organization and document id serves it. The claim keeps its digest and time, and a resend compares only the digest, so a claim stays readable by this release and the previous one across a deploy or a rollback.
+- **The web's upload** gets the same refusal when its finalize reaches the database, and answers it as a saved upload. A web finalize whose staged bytes are gone still answers `file_missing` before the database, as before.
