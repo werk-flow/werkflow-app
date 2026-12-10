@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, type RefObject } from 'react';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import type { WeeklyTimeDataPoint, WeeklyTimeLabel } from '@/lib/time-tracking/types';
@@ -40,6 +40,17 @@ function weekSnapshotOf(
     todayIndex: getTodayIndex(),
     weekLabel: computeWeekLabel(monday),
   };
+}
+
+/** A read's week: its targets become the fallback of later reads only once it commits, never when dropped. */
+function committedWeek(
+  snapshot: WeekSnapshot,
+  fallbackTargets: RefObject<DailyTarget[] | undefined>,
+): LiveViewResult<WeekSnapshot> {
+  const onCommit = () => {
+    fallbackTargets.current = snapshot.weekTargets;
+  };
+  return { ok: true, data: snapshot, onCommit };
 }
 
 interface UseWeeklyTimeDataOptions {
@@ -106,7 +117,7 @@ export function useWeeklyTimeData({
       ...DAILY_TARGET_LIVE_TABLES,
     ],
     eventFilter: (event) => isCorrectionEventFor(event, userId ? [userId] : []),
-    read: async ({ signal, isCurrent }): Promise<LiveViewResult<WeekSnapshot>> => {
+    read: async ({ signal }): Promise<LiveViewResult<WeekSnapshot>> => {
       // Recompute week bounds fresh on every read so we never use stale dates
       const { monday, sunday } = getWeekBounds();
 
@@ -135,11 +146,9 @@ export function useWeeklyTimeData({
       const nextTargets = targetsResult.success
         ? targetsResult.targets
         : targetsOfWeek(lastKnownTargetsRef.current, monday);
-      // A dropped read's targets never show, so they never become the fallback either.
-      if (isCurrent()) lastKnownTargetsRef.current = nextTargets;
-
       const weekData = buildWeeklyTimeData(result.entries || [], monday, livePolicy, nextTargets);
-      return { ok: true, data: weekSnapshotOf(weekData, nextTargets, monday, !targetsResult.success) };
+      const snapshot = weekSnapshotOf(weekData, nextTargets, monday, !targetsResult.success);
+      return committedWeek(snapshot, lastKnownTargetsRef);
     },
     initialData: initialWeekData
       ? {

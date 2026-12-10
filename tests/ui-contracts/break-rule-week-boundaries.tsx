@@ -114,6 +114,26 @@ export function readBreakRuleWeekTargets(): { success: true; targets: DailyTarge
   };
 }
 
+/**
+ * The `weekly-targets` read as the week views perform it: it answers the contract's daily hours as
+ * they were when it started, or fails when they were `null`, after `targetsHeld` if that was set.
+ */
+export async function readBreakRuleWeekTargetsLive(): Promise<
+  { success: true; targets: DailyTarget[] } | { success: false; error: string }
+> {
+  const { targetHours: hours, targetsHeld } = window.breakRuleWeekContract;
+  await targetsHeld;
+  if (hours === null) return { success: false, error: 'load_failed' };
+  return {
+    success: true,
+    targets: readBreakRuleWeekTargets().targets.map((target) =>
+      target.targetMinutes > 0
+        ? { ...target, targetMinutes: hours * 60, baseTargetMinutes: hours * 60 }
+        : target,
+    ),
+  };
+}
+
 /** Manual breaks, saved before the history existed: no recorded versions. */
 const MANUAL_WITHOUT_VERSIONS: BreakPolicy = {
   breakMode: 'manual',
@@ -155,13 +175,26 @@ const SAVED_ON_TUESDAY: BreakPolicy = {
 declare global {
   interface Window {
     /**
-     * What the `break-policy` read answers: the saved rule, or `null` for a failed read; and
-     * whether the office approved the correction that ends Wednesday's shift.
+     * What the `break-policy` read answers: the saved rule, or `null` for a failed read; whether
+     * the office approved the correction that ends Wednesday's shift; and what the `weekly-targets`
+     * read answers (`readBreakRuleWeekTargetsLive`).
      */
-    breakRuleWeekContract: { policy: BreakPolicy | null; policyReads: number; correctionApproved: boolean };
+    breakRuleWeekContract: {
+      policy: BreakPolicy | null;
+      policyReads: number;
+      correctionApproved: boolean;
+      targetHours: number | null;
+      targetsHeld: Promise<void> | null;
+    };
   }
 }
-window.breakRuleWeekContract = { policy: MANUAL_WITHOUT_VERSIONS, policyReads: 0, correctionApproved: false };
+window.breakRuleWeekContract = {
+  policy: MANUAL_WITHOUT_VERSIONS,
+  policyReads: 0,
+  correctionApproved: false,
+  targetHours: 8,
+  targetsHeld: null,
+};
 
 /** The `break-policy` read: the rule the contract set, or a failure. */
 export function readBreakRuleWeekPolicy():
@@ -225,7 +258,7 @@ function MitarbeiterListRow() {
  * week's own read after the organization_settings event.
  */
 function ZeiterfassungWeekLive() {
-  const { weekData, todayIndex, weekLabel, weekTargets, isStale } = useWeeklyTimeData({
+  const { weekData, todayIndex, weekLabel, weekTargets, isStale, targetsStale, refetch } = useWeeklyTimeData({
     organizationId: ORGANIZATION_ID,
     userId: USER_ID,
     breakPolicy: MANUAL_WITHOUT_VERSIONS,
@@ -233,6 +266,10 @@ function ZeiterfassungWeekLive() {
   return (
     <section aria-label="Zeiterfassung live">
       <output aria-label="Wochenstand">{isStale ? 'veraltet' : 'aktuell'}</output>
+      <output aria-label="Sollstand">{targetsStale ? 'letzter Stand' : 'aktuell'}</output>
+      <button type="button" onClick={() => void refetch()}>
+        Woche neu laden
+      </button>
       <WeeklyHoursChart
         weekData={weekData}
         todayIndex={todayIndex}

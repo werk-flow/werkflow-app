@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
@@ -232,6 +232,48 @@ test('a clock read that fails after the send keeps the clock-in apart from the s
   await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
 
   expect(await screens(page)).toEqual([...KEPT_START, 'Arbeit · Wird übertragen', 'Fehler', 'Arbeit']);
+});
+
+test('a clock read whose answer a refresh dropped never changes what the next tap without network expects', async ({
+  page,
+}) => {
+  const { server, release } = await keptStartBackOnline(page);
+  // Each clock read from now on waits at the server until the test answers it.
+  const reads: Route[] = [];
+  await page.route('**/api/time-tracking-state?**', (route) => {
+    reads.push(route);
+  });
+  const sessionId = ACCEPTED.state?.sessionId ?? 'no session';
+
+  // The server records the start, and the settled send asks for a read.
+  server.state = RECORDED_START;
+  release();
+  await expect.poll(() => reads.length).toBe(1);
+  // The signal goes and comes back while that read runs: its return asks for a read again, which
+  // drops the running read's answer and follows it once.
+  await setConnection(page, server, false);
+  await setConnection(page, server, true);
+  await setConnection(page, server, false);
+  await reads[0]?.fulfill({ json: { success: true, state: RECORDED_START } });
+  // The follow-up finds no network, so the clock the page read last stays the one before the send.
+  await expect.poll(() => reads.length).toBe(2);
+  await reads[1]?.abort('internetdisconnected');
+  await expect(clockDock(page).locator('[data-clock-unsent]')).toHaveText('Wartet auf Netz');
+  await expect(page.getByLabel('Zeitstatus')).toHaveText(/^Bereit/);
+
+  // A tap without network goes on from the session the recorded start left, never from the clock
+  // the page read before it: the dropped answer never moved the time of the page's last read.
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(clockStatus(page)).toHaveText('Pause');
+  await page.unroute('**/api/time-tracking-state?**');
+  server.state = { ...RECORDED_START, sessionVersion: 2 };
+  await setConnection(page, server, true);
+  await expect(clockDock(page).locator('[data-clock-unsent]')).toHaveCount(0);
+  expect(recorded(server).map((envelope) => envelope.payload)).toMatchObject([
+    { action: 'start', expectedSessionId: null, expectedVersion: null },
+    { action: 'switch', expectedSessionId: sessionId, expectedVersion: 1 },
+  ]);
+  expect(reads, 'The dropped read was followed exactly once.').toHaveLength(2);
 });
 
 test('a start whose outbox code cannot load shows its failure with a retry, no clock and no usable control', async ({

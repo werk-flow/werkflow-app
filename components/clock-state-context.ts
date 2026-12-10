@@ -26,6 +26,7 @@ export type ClockStateContextValue = {
   isReady: boolean;
   isPending: boolean;
   statusError: string | null;
+  /** Reads the clock now and replaces a read still in flight: a person's retry never waits behind a stuck read. */
   refresh: () => Promise<void>;
   transitionActivity: (selection: TimeActivitySelection) => Promise<TimeTransitionResult>;
   recoverAndContinue: (selection: TimeActivitySelection) => Promise<TimeTransitionResult>;

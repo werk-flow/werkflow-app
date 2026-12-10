@@ -40,7 +40,9 @@ import { useRealtimeTables } from '@/hooks/use-realtime-tables';
  * - Ordered reads (lib/realtime/live-reads.ts): a read for the inputs of the
  *   read in flight waits for it and runs once after it, so the server never
  *   drops work it started and every save costs the same reads. A read for
- *   other inputs (`readKey`) aborts the one in flight. Data, `isStale` and
+ *   other inputs (`readKey`), or a `replace`, aborts the one in flight. A
+ *   reader returns its result and writes nothing: `onCommit` applies what it
+ *   learned beyond its data only when the result commits. Data, `isStale` and
  *   `error` follow the newest committed read; an older result never
  *   overwrites a newer one.
  * - Keep-last-known: a failed read keeps the previous data and marks the
@@ -55,7 +57,13 @@ import { useRealtimeTables } from '@/hooks/use-realtime-tables';
  * a filter must treat a missing column as relevant.
  */
 
-export type LiveViewResult<T> = { ok: true; data: T } | { ok: false; error?: string };
+export type LiveViewResult<T> = ({ ok: true; data: T } | { ok: false; error?: string }) & {
+  /**
+   * What the read learned beyond its data (a ref, a cache, a failure time), applied when the result
+   * commits. A reader writes nothing itself: a dropped or aborted read still completes.
+   */
+  onCommit?: () => void;
+};
 
 export type UseLiveViewOptions<T> = {
   /** Tables whose events invalidate this view. */
@@ -66,15 +74,7 @@ export type UseLiveViewOptions<T> = {
    * Action: the view reads on mount, on every event and beside a save, and a
    * Server Action read would queue ahead of the user's next save.
    */
-  read: (request: {
-    invalidatedAt: number;
-    signal: AbortSignal;
-    /**
-     * False once the result can no longer commit: aborted, discarded or dropped for a newer read.
-     * A dropped read still completes, so a reader writes a ref or state only while this is true.
-     */
-    isCurrent: () => boolean;
-  }) => Promise<LiveViewResult<T>>;
+  read: (request: { invalidatedAt: number; signal: AbortSignal }) => Promise<LiveViewResult<T>>;
   /**
    * Server-rendered data for the initial paint. When present, the mount read
    * is skipped (the route render just produced this data).
@@ -129,6 +129,11 @@ export type LiveViewState<T> = {
    * aborted, but its result is dropped: it may predate the caller's save.
    */
   refresh: () => Promise<void>;
+  /**
+   * Aborts the read in flight, also for the same inputs, and reads now. For a
+   * person's explicit retry: a read that may be stuck never holds it up.
+   */
+  replace: () => Promise<void>;
   /**
    * Discards the read in flight and its follow-up without starting a new one.
    * Call before applying an optimistic local mutation so a stale response
@@ -197,14 +202,14 @@ function createViewReads<T>(
   const { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
   return createLiveReads<LiveViewResult<T>>({
-    read: (signal, isCurrent) =>
-      readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, isCurrent }),
+    read: (signal) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal }),
     readKey: () => readKeyRef.current,
     reading: (on) => {
       liveRead.reading(on);
       setIsRefreshing(on);
     },
     commit: (result) => {
+      result.onCommit?.();
       if (result.ok) {
         hasDataRef.current = true;
         setData(result.data);
@@ -386,23 +391,26 @@ function useEventReads(
 }
 
 /**
- * Leaving a scope (disable, reset, unmount) discards its reads; `refresh`
- * reads now, bypassing the debounce and the suspension.
+ * Leaving a scope (disable, reset, unmount) discards its reads; `refresh` and
+ * `replace` read now, bypassing the debounce and the suspension.
  */
 function useScopeTeardown(
   pendingWhileSuspendedRef: RefObject<boolean>,
   actions: { discard: () => void; runRead: (kind: LiveReadRequest) => Promise<void> },
   scope: { enabled: boolean; resetKey: string | null },
-): () => Promise<void> {
+): (kind: 'refresh' | 'replace') => Promise<void> {
   const { discard, runRead } = actions;
   const { enabled, resetKey } = scope;
 
   useEffect(() => discard, [discard, enabled, resetKey]);
 
-  return useCallback(async () => {
-    pendingWhileSuspendedRef.current = false;
-    await runRead('refresh');
-  }, [runRead, pendingWhileSuspendedRef]);
+  return useCallback(
+    async (kind: 'refresh' | 'replace') => {
+      pendingWhileSuspendedRef.current = false;
+      await runRead(kind);
+    },
+    [runRead, pendingWhileSuspendedRef],
+  );
 }
 
 /** The returned view keeps its identity until a value in it changes. */
@@ -412,12 +420,12 @@ function useViewState<T>(
     hasSettled: boolean;
     isRefreshing: boolean;
   },
-  actions: Pick<LiveViewState<T>, 'refresh' | 'invalidate'> & {
+  actions: Pick<LiveViewState<T>, 'refresh' | 'replace' | 'invalidate'> & {
     setDataExternally: LiveViewState<T>['setData'];
   },
 ): LiveViewState<T> {
   const { data, enabled, hasSettled, isRefreshing, isStale, error } = state;
-  const { refresh, invalidate, setDataExternally } = actions;
+  const { refresh, replace, invalidate, setDataExternally } = actions;
   return useMemo<LiveViewState<T>>(
     () => ({
       data,
@@ -426,10 +434,22 @@ function useViewState<T>(
       isStale,
       error,
       refresh,
+      replace,
       invalidate,
       setData: setDataExternally,
     }),
-    [data, enabled, hasSettled, isRefreshing, isStale, error, refresh, invalidate, setDataExternally],
+    [
+      data,
+      enabled,
+      hasSettled,
+      isRefreshing,
+      isStale,
+      error,
+      refresh,
+      replace,
+      invalidate,
+      setDataExternally,
+    ],
   );
 }
 
@@ -512,7 +532,9 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initialData is mount-time data only (freshness contract rule 3)
   }, [enabled, resetKey, discard, runRead]);
 
-  const refresh = useScopeTeardown(pendingWhileSuspendedRef, { discard, runRead }, { enabled, resetKey });
+  const readNow = useScopeTeardown(pendingWhileSuspendedRef, { discard, runRead }, { enabled, resetKey });
+  const refresh = useCallback(() => readNow('refresh'), [readNow]);
+  const replace = useCallback(() => readNow('replace'), [readNow]);
 
   const setDataExternally = useCallback(
     (updater: (previous: T | undefined) => T | undefined) =>
@@ -522,6 +544,6 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   return useViewState(
     { data, enabled, hasSettled, isRefreshing, isStale, error },
-    { refresh, invalidate: discard, setDataExternally },
+    { refresh, replace, invalidate: discard, setDataExternally },
   );
 }

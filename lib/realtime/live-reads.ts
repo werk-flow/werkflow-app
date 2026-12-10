@@ -13,16 +13,23 @@
  *   state before it.
  * - A request for other inputs (`readKey`) aborts the read in flight and reads
  *   at once; the aborted result never commits.
+ * - A replace request does the same for the same inputs: a person's explicit
+ *   retry never waits behind a read that may be stuck.
+ * - A read only returns its result; whatever it learned beyond its data
+ *   applies in `commit`, so a dropped or aborted read changes nothing.
  * - A follow-up only events asked for waits while the view is suspended
  *   (`holdFollowUp`): an open dialog gets its one catch-up read on close.
  */
 
-/** Why a read is requested: a Realtime event, or a caller that needs data newer than now. */
-export type LiveReadRequest = 'event' | 'refresh';
+/**
+ * Why a read is requested: a Realtime event, a caller that needs data newer
+ * than now, or a person's retry that replaces the read in flight.
+ */
+export type LiveReadRequest = 'event' | 'refresh' | 'replace';
 
 export type LiveReadsOptions<Result> = {
-  /** `isCurrent` tells a reader with side effects whether its outcome will still commit. */
-  read: (signal: AbortSignal, isCurrent: () => boolean) => Promise<Result>;
+  /** Returns the result and writes nothing: `commit` applies it, and only when it may still commit. */
+  read: (signal: AbortSignal) => Promise<Result>;
   /** The inputs a read requested now reads for, such as a search. */
   readKey: () => string;
   /** True from the first read until no read runs or waits. */
@@ -55,7 +62,7 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
 
   const run = async (read: InFlightRead): Promise<void> => {
     try {
-      const result = await options.read(read.controller.signal, () => mayCommit(read));
+      const result = await options.read(read.controller.signal);
       if (mayCommit(read)) options.commit(result);
     } catch (error) {
       if (mayCommit(read)) options.fail(error);
@@ -93,12 +100,12 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
   return {
     request: (kind) => {
       const current = inFlight;
-      if (current && current.readKey === options.readKey()) {
+      if (current && kind !== 'replace' && current.readKey === options.readKey()) {
         if (kind === 'refresh') current.dropResult = true;
         current.followUp ??= Promise.withResolvers<void>();
         return current.followUp.promise;
       }
-      // Other inputs: the read in flight answers nothing any more.
+      // Other inputs, or a replace: the read in flight answers nothing any more.
       current?.controller.abort();
       const covers = current?.followUp ?? null;
       if (current) current.followUp = null;

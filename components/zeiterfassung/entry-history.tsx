@@ -129,13 +129,17 @@ async function readEntryHistory(
       return { ok: true, data: { entries: [], ownChanges: ownChanges.events, days, jobLabels } };
     }
 
-    const entriesWithProfiles = await withProfileNames(result.entries, knownNames, signal);
-    if (!entriesWithProfiles) return { ok: false };
+    const named = await withProfileNames(result.entries, knownNames, signal);
+    if (!named) return { ok: false };
     // Sort by reviewedAt descending (most recent first), fallback to createdAt
     return {
       ok: true,
+      // Names a dropped read learned stay out: the next read asks for them again.
+      onCommit: () => {
+        for (const [userId, name] of named.learned) knownNames.set(userId, name);
+      },
       data: {
-        entries: entriesWithProfiles.sort((a, b) => {
+        entries: named.entries.sort((a, b) => {
           const dateA = a.reviewedAt ? new Date(a.reviewedAt).getTime() : new Date(a.createdAt).getTime();
           const dateB = b.reviewedAt ? new Date(b.reviewedAt).getTime() : new Date(b.createdAt).getTime();
           return dateB - dateA;

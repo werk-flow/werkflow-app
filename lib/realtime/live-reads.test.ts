@@ -4,7 +4,6 @@ import { createLiveReads, type LiveReads } from './live-reads';
 type HeldRead = {
   readKey: string;
   signal: AbortSignal;
-  isCurrent: () => boolean;
   answer: (value: string) => Promise<void>;
 };
 
@@ -25,12 +24,11 @@ function heldLiveReads(): {
   let readKey = 'inputs-a';
   let suspended = false;
   const reads = createLiveReads<string>({
-    read: (signal, isCurrent) =>
+    read: (signal) =>
       new Promise<string>((resolve) => {
         started.push({
           readKey,
           signal,
-          isCurrent,
           answer: async (value) => {
             resolve(value);
             // Drain the queued continuations: the read's commit and a follow-up it starts.
@@ -216,16 +214,64 @@ test('an event-only follow-up waits while the view is suspended; a refresh still
   expect(view.started, 'A refresh bypasses the suspension, as refresh() always did.').toHaveLength(3);
 });
 
-test('a reader learns that a refresh replaced it, so its side effects stay out', () => {
+test('a replace aborts the read in flight for the same inputs and reads at once', async () => {
   const view = heldLiveReads();
-  void view.reads.request('event');
-  expect(readAt(view.started, 0).isCurrent()).toBe(true);
-  void view.reads.request('event');
-  expect(readAt(view.started, 0).isCurrent(), 'An event lets the read in flight commit.').toBe(true);
-
   void view.reads.request('refresh');
-  expect(readAt(view.started, 0).isCurrent(), 'A refresh drops the read in flight without aborting it.').toBe(
-    false,
+  let answered = false;
+  void view.reads.request('event').then(() => (answered = true));
+  const replaced = view.reads.request('replace');
+
+  expect(readAt(view.started, 0).signal.aborted, 'A retry must not wait behind a stuck read.').toBe(true);
+  expect(view.started, 'The replacing read starts without waiting.').toHaveLength(2);
+
+  await readAt(view.started, 1).answer('replacement');
+  await replaced;
+  expect(answered, 'A requester waiting for the replaced read is answered by the new one.').toBe(true);
+  await readAt(view.started, 0).answer('stuck');
+  expect(view.committed, 'The replaced read never commits, even when it answers late.').toEqual([
+    'replacement',
+  ]);
+  expect(view.started).toHaveLength(2);
+  expect(view.reading.at(-1)).toBe(false);
+});
+
+test('a refresh in the microtask after a reader returns drops its answer: nothing it learned applies', async () => {
+  // A reader returns what it learned beyond its data with its result; only the commit applies it.
+  type Learned = { answer: string; apply: () => void };
+  const applied: string[] = [];
+  const failures: unknown[] = [];
+  const network: PromiseWithResolvers<string>[] = [];
+  const reads = createLiveReads<Learned>({
+    read: async () => {
+      const call = Promise.withResolvers<string>();
+      network.push(call);
+      const answer = await call.promise;
+      return { answer, apply: () => applied.push(answer) };
+    },
+    readKey: () => 'inputs-a',
+    reading: () => undefined,
+    commit: (result) => result.apply(),
+    fail: (error) => failures.push(error),
+    holdFollowUp: () => false,
+  });
+  void reads.request('event');
+  const first = network[0];
+  if (!first) throw new Error('The first read never started.');
+
+  // The reader resumes and returns; the refresh runs before the coordinator sees the result.
+  first.resolve('before save');
+  const refreshed = new Promise<void>((done) =>
+    queueMicrotask(() => void reads.request('refresh').then(done)),
   );
-  expect(readAt(view.started, 0).signal.aborted).toBe(false);
+  await new Promise<void>((drained) => setImmediate(drained));
+
+  const followUp = network[1];
+  if (!followUp) throw new Error('The follow-up read never started.');
+  followUp.reject(new Error('offline'));
+  await refreshed;
+
+  expect(applied, 'An answer the refresh dropped must apply nothing, also when it returned first.').toEqual(
+    [],
+  );
+  expect(failures, 'The failed follow-up is the outcome the view reports.').toHaveLength(1);
 });

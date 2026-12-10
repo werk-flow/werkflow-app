@@ -256,21 +256,24 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
       'jobs',
     ],
     eventFilter: (event) => isClockStateEventRelevant(event, activeJobIdRef.current, viewerId),
-    read: async ({ signal, isCurrent }) => {
+    read: async ({ signal }) => {
       if (!activeOrgId) return { ok: true, data: null };
       const startedAt = new Date().toISOString();
       const from = performance.now();
+      // When the newest read started, also one whose answer is dropped: a later read then follows it.
       readStartRef.current = from;
       const result = await fetchCurrentClockState(activeOrgId, signal);
       if (result.success) {
-        // A dropped read's answer never shows, so the outbox must not expect its session version.
-        if (isCurrent()) readAtRef.current = startedAt;
-        return { ok: true, data: { state: result.state, from } };
+        // Only an answer that shows moves the outbox's expected session version.
+        const onCommit = () => {
+          readAtRef.current = startedAt;
+        };
+        return { ok: true, data: { state: result.state, from }, onCommit };
       }
       // A read that fails without network is no answer: the shown clock keeps waiting (shown-clock-rule.ts).
       // A read a newer one replaced reports nothing: the newer read answers.
-      if (isCurrent() && navigator.onLine) setFailedFrom(from);
-      return { ok: false, error: result.error };
+      if (!navigator.onLine) return { ok: false, error: result.error };
+      return { ok: false, error: result.error, onCommit: () => setFailedFrom(from) };
     },
     resetKey: activeOrgId,
   });
@@ -289,7 +292,7 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     [],
   );
   // The clock owns its failure contract (lib/conventions/live-view-stale.test.ts): a failed read shows statusError.
-  const { isLoading, error, refresh, invalidate, setData } = view;
+  const { isLoading, error, refresh, replace, invalidate, setData } = view;
   return {
     serverState,
     serverFrom: view.data?.from ?? -1,
@@ -297,6 +300,7 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     isLoading,
     error,
     refresh,
+    replace,
     invalidate,
     setData,
     readTimes,
@@ -420,12 +424,14 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
     standsOnDevice: Boolean(unsent?.state) || outbox.kept || (Boolean(view.error) && !online),
     outboxFailed: outbox.loadFailed,
   });
-  // The dock's retry also loads the outbox's code again when that is what failed.
+  // The dock's retry also loads the outbox's code again when that is what failed. It replaces a read
+  // still in flight: a stuck read never holds up the person's retry.
   const { loadFailed: outboxFailed, retry: retryOutbox } = outbox;
+  const { replace } = view;
   const retry = useCallback(async () => {
     if (outboxFailed) retryOutbox();
-    await refresh();
-  }, [outboxFailed, refresh, retryOutbox]);
+    await replace();
+  }, [outboxFailed, replace, retryOutbox]);
   const execute = useClockTransitionExecute({
     holder: { activeOrgId, userId },
     isReady,
