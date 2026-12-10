@@ -1,6 +1,7 @@
 import { test } from '../support/fixtures';
 import { surfaceTests } from '../../../lib/testing/selection/surface-groups';
 import { auditSurfaceTest } from '../support/surface-audit';
+import { WORK_OPENERS } from '../support/dialog-openers/work';
 
 // Rendered audit of the job detail's assignment, dispatch and record dialogs (werkflow-design, "Checklist"): every page in
 // both themes, every in-page tab at every width and every dialog at 1280, 768
@@ -10,7 +11,7 @@ import { auditSurfaceTest } from '../support/surface-audit';
 test.describe('@AUDIT-LAYOUT-SURFACES job-actions: tabs and dialogs fit, pass axe and keep their keyboard path', () => {
   for (const piece of surfaceTests('job-actions')) {
     test(piece.title, async ({ adminPage, world, businessDate }) => {
-      await auditSurfaceTest({ page: adminPage, role: 'admin', world, businessDate }, piece);
+      await auditSurfaceTest({ page: adminPage, role: 'admin', world, businessDate }, piece, WORK_OPENERS);
     });
   }
 });
