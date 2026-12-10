@@ -25,6 +25,7 @@ Inventar
 1 Artikel · 1 Lager · 0 geplante Artikel
 CSV importieren
 Großhandel importieren
+Preise vom Großhandel holen
 Lager anlegen
 Artikel anlegen
 Artikel mit Bestand

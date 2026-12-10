@@ -154,7 +154,7 @@ for (const role of ['admin', 'buero'] as const) {
     source: null,
     chosenTier: null,
   });
-  // An order without tiers: its revision had none, or the customer ticked none (20271204120000).
+  // An order without tiers: its revision had none, or the customer ticked none (20271204140000).
   answers.set(ownJob, { orders: [order([]), order([])], chargingBasis: null });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), {
     success: true,

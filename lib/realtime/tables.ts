@@ -113,6 +113,8 @@ export const REALTIME_TABLES = [
   'werkflow_billing_page_signals',
   // The „Großhändler“ page's signal: a saved or removed wholesaler login reaches Admin's and Büro's open page.
   'inventory_supplier_connection_signals',
+  // The billing review's signal: every saved billing step reaches Admin's and Büro's open „Abrechnung prüfen“.
+  'billing_review_signals',
 ] as const;
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];
@@ -163,6 +165,7 @@ export const DEFAULT_IDENTITY_REALTIME_TABLES: readonly RealtimeTable[] = [
 // table lacks the default or the trigger.
 export const TRANSACTION_STAMPED_TABLES: readonly RealtimeTable[] = [
   'ai_organization_settings',
+  'billing_review_signals',
   'client_communication_preferences',
   'client_communication_settings',
   'client_contacts',

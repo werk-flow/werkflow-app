@@ -95,3 +95,19 @@ test.each(['DZN', 'GRM', 'HLT', 'TNE', 'MMT', 'CMT', 'CMK', 'CMQ', 'unknown', '_
     expect(mapOmdUnit(code)).toEqual({ success: false, error: 'unknown_unit' });
   },
 );
+
+test('an answer whose text carries a NUL character is unreadable, the same answer without it is read', () => {
+  const valid = {
+    ...productWithPrice('1.00'),
+    descriptions: { shorttext1: 'Kupferrohr', shorttext2: 'blank' },
+  };
+  const withNul = { ...valid, descriptions: { shorttext1: 'Kupferrohr', shorttext2: 'bl\u0000ank' } };
+  expect(parseOmdProduct(valid).success).toBe(true);
+  expect(parseOmdProduct(withNul)).toEqual({ success: false, error: 'invalid_product' });
+  expect(
+    parseOmdProduct({ ...valid, basic: { ...valid.basic, productShortDescr: 'Kupfer\u0000rohr' } }),
+  ).toEqual({
+    success: false,
+    error: 'invalid_product',
+  });
+});
