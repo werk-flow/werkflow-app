@@ -525,10 +525,12 @@ function planCiDiff(
       ...wallClockSteps,
     ]);
   // A row-only registry change selects no browser group through the groups that import the registry:
-  // the page, tab or dialog a row adds selects its own sweep (surface-closure.ts).
+  // the page, tab or dialog a row adds selects its own sweep (surface-closure.ts). Rows the runner
+  // loads still run the runner integration pilots, below.
   const changed = input.changedFiles.filter(
     (file) => !tooling.lintOnly.includes(file) && !input.rowChanges.includes(file),
   );
+  const runnerRows = input.rowChanges.find((file) => input.runnerModules.has(file));
   // Every browser group's support counts as shared; the plan then never runs a wall-clock group.
   const request: Parameters<typeof select>[0] = {
     mode: 'change',
@@ -543,6 +545,9 @@ function planCiDiff(
   const pathSelections = new Set(
     browserGroups.filter((group) => credited.has(group.id)).map((group) => group.id),
   );
+  if (runnerRows)
+    for (const id of RUNNER_PILOTS)
+      if (!reasons.has(id)) reasons.set(id, `Runner integration pilot (${runnerRows})`);
   if (tooling.browser) {
     const seconds = groupSecondsOf(input.durations);
     for (const id of RUNNER_PILOTS)
