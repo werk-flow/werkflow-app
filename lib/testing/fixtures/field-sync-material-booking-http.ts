@@ -66,7 +66,12 @@ const world = installActionWorld({
   ],
   projects: [{ id: project, organization_id: ORGANIZATION_A }],
   job_assignments: [
-    { id: '71700000-0000-4000-8000-000000000020', organization_id: ORGANIZATION_A, job_id: job, user_id: CALLER_ID },
+    {
+      id: '71700000-0000-4000-8000-000000000020',
+      organization_id: ORGANIZATION_A,
+      job_id: job,
+      user_id: CALLER_ID,
+    },
   ],
   job_material_lines: [
     line(plannedLine),
@@ -116,7 +121,10 @@ function bookMovement(raw: Record<string, unknown>) {
       booked.quantity_delta === args.p_quantity_delta &&
       booked.job_material_line_id === args.p_job_material_line_id;
     return same
-      ? { data: [{ quantity_before: booked.quantity_before, quantity_after: booked.quantity_after }], error: null }
+      ? {
+          data: [{ quantity_before: booked.quantity_before, quantity_after: booked.quantity_after }],
+          error: null,
+        }
       : refuse('material_idempotency_conflict');
   }
   if (bookedUnder('job_material_use_events', raw)) return refuse('material_idempotency_conflict');
@@ -312,7 +320,11 @@ const giveBack = (overrides: Record<string, unknown> = {}) => ({
 function cookieRequest(body: unknown): Request {
   return new Request('http://localhost/api/field-sync/v1/operations', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', origin: 'http://localhost' },
+    headers: {
+      'content-type': 'application/json',
+      'sec-fetch-site': 'same-origin',
+      origin: 'http://localhost',
+    },
     body: JSON.stringify(body),
   });
 }
@@ -382,7 +394,12 @@ assert.equal(takeCall.args.p_operation_id, batch[0]?.operationId);
 const bookedLine = findLine(deviceLine);
 assert.ok(bookedLine);
 assert.deepEqual(
-  [bookedLine.taken_quantity, bookedLine.used_quantity, bookedLine.returned_quantity, stock.get(`${item}:${lager}`)],
+  [
+    bookedLine.taken_quantity,
+    bookedLine.used_quantity,
+    bookedLine.returned_quantity,
+    stock.get(`${item}:${lager}`),
+  ],
   [4, 2, 1, 7],
 );
 

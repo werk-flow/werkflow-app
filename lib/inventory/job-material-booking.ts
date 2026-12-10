@@ -51,7 +51,12 @@ export type JobMaterialBookingError =
   | 'load_failed';
 
 type AccessError = 'load_failed' | 'job_not_found' | 'project_not_found' | 'not_authorized';
-const ACCESS_ERRORS: readonly AccessError[] = ['load_failed', 'job_not_found', 'project_not_found', 'not_authorized'];
+const ACCESS_ERRORS: readonly AccessError[] = [
+  'load_failed',
+  'job_not_found',
+  'project_not_found',
+  'not_authorized',
+];
 
 /** A refusal of `getJobContext` or `getProjectContext`; an unknown code is a failed read. */
 function accessError(code: string): AccessError {
@@ -106,31 +111,27 @@ export async function recordMovement(
     operationId?: string;
   },
 ): Promise<ActionResult<{ quantityAfter: number }, MovementError>> {
-  const { data, error } = await admin.rpc(
-    'record_inventory_movement',
-    rpcArgs('record_inventory_movement', {
-      p_organization_id: context.orgId,
-      p_actor_id: context.userId,
-      p_item_id: input.itemId,
-      p_location_id: input.locationId,
-      p_movement_type: input.movementType,
-      p_quantity_delta: input.quantityDelta,
-      p_job_id: input.jobId ?? null,
-      p_project_id: input.projectId ?? null,
-      p_job_material_line_id: input.jobMaterialLineId ?? null,
-      p_import_batch_id: null,
-      p_reason: cleanText(input.reason),
-      p_operation_id: input.operationId ?? null,
-    }),
-  );
+  // The function returns the one movement it recorded, or the first booking's under a repeated id.
+  const { data: movement, error } = await admin
+    .rpc(
+      'record_inventory_movement',
+      rpcArgs('record_inventory_movement', {
+        p_organization_id: context.orgId,
+        p_actor_id: context.userId,
+        p_item_id: input.itemId,
+        p_location_id: input.locationId,
+        p_movement_type: input.movementType,
+        p_quantity_delta: input.quantityDelta,
+        p_job_id: input.jobId ?? null,
+        p_project_id: input.projectId ?? null,
+        p_job_material_line_id: input.jobMaterialLineId ?? null,
+        p_import_batch_id: null,
+        p_reason: cleanText(input.reason),
+        p_operation_id: input.operationId ?? null,
+      }),
+    )
+    .single();
   if (error) return { success: false, error: movementError('Error recording inventory movement.', error) };
-
-  // The function returns one row per recorded movement.
-  const [movement] = data ?? [];
-  if (!movement) {
-    logError('Error recording inventory movement: no movement row returned.');
-    return { success: false, error: 'movement_failed' };
-  }
   return { success: true, quantityAfter: toNumber(movement.quantity_after) };
 }
 

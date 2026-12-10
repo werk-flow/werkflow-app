@@ -120,6 +120,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'job_material_use_concurrency.sql',
   'job_material_retries.sql',
   'job_material_retries_concurrency.sql',
+  'job_material_device_line.sql',
   'job_material_planning.sql',
   'job_material_planning_concurrency.sql',
   'inventory_supplier_catalog_concurrency.sql',

@@ -91,7 +91,5 @@ export async function replayMaterialBooking(
   if (bookedBefore === null) return UNAVAILABLE;
   const result = await book(context, operation.operationId, payload.data);
   if (!result.success) return REFUSAL_VERDICTS[result.error];
-  return bookedBefore
-    ? { outcome: 'replayed', code: 'replayed' }
-    : { outcome: 'accepted', code: 'accepted' };
+  return bookedBefore ? { outcome: 'replayed', code: 'replayed' } : { outcome: 'accepted', code: 'accepted' };
 }
