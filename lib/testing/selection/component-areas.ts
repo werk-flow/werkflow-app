@@ -70,6 +70,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'ki-rows',
       'ki-files',
       'ki-navigation',
+      'ki-memory',
       'auth-url-session',
       'company-',
       'join-requests',
