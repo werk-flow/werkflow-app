@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
-import { LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
+import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
 
 const pageErrors = new WeakMap<Page, string[]>();
 
@@ -207,6 +207,61 @@ test(
     );
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
     await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+  },
+);
+
+test(
+  'an echo that lands before the save answers still costs its one read after the refresh',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await page.clock.install();
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    // The echo arrives first; the refresh after the save follows inside the debounce.
+    await page.evaluate(() => window.calendarContract.emit('jobs', { id: 'echo', organization_id: 'org-a' }));
+    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await page.clock.runFor(1_000);
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    // Echo first or answer first: the same two reads after the save.
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
+  },
+);
+
+test(
+  'an event during a read waits while a dialog is open and catches up once when it closes',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    const heldMarker = (): Promise<string | null> =>
+      page.evaluate((name) => document.documentElement.getAttribute(name), LIVE_READ_HELD_ATTRIBUTE);
+    await page.clock.install();
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    // The event's debounced read joins the read in flight before the dialog opens.
+    await page.evaluate(() =>
+      window.calendarContract.emit('jobs', { id: 'other', organization_id: 'org-a' }),
+    );
+    await page.clock.runFor(1_000);
+    await section.getByRole('button', { name: 'Dialog öffnen', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
+    await expect.poll(heldMarker).toBe('true');
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    await section.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+    await page.clock.runFor(1_000);
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect.poll(heldMarker).toBeNull();
   },
 );
 

@@ -180,11 +180,13 @@ function createViewReads<T>(
     readKeyRef: RefObject<string>;
     invalidatedAtRef: RefObject<number>;
     hasDataRef: RefObject<boolean>;
+    suspendedRef: RefObject<boolean>;
+    pendingWhileSuspendedRef: RefObject<boolean>;
   },
   liveRead: LiveReadMarker,
   setters: ReadStateSetters<T>,
 ): LiveReads {
-  const { readRef, readKeyRef, invalidatedAtRef, hasDataRef } = refs;
+  const { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
   return createLiveReads<LiveViewResult<T>>({
     read: (signal) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal }),
@@ -214,6 +216,12 @@ function createViewReads<T>(
       // an outdated error.
       setError(null);
       setHasSettled(true);
+    },
+    // An event's follow-up during a suspension becomes the one catch-up read after it.
+    holdFollowUp: () => {
+      if (!suspendedRef.current) return false;
+      pendingWhileSuspendedRef.current = true;
+      return true;
     },
   });
 }
@@ -443,13 +451,11 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
   const enabledRef = useRef(enabled);
   const invalidatedAtRef = useRef(0);
   const [reads] = useState(() =>
-    createViewReads({ readRef, readKeyRef, invalidatedAtRef, hasDataRef }, liveRead, {
-      setData,
-      setIsRefreshing,
-      setIsStale,
-      setError,
-      setHasSettled,
-    }),
+    createViewReads(
+      { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef },
+      liveRead,
+      { setData, setIsRefreshing, setIsStale, setError, setHasSettled },
+    ),
   );
 
   useLatestOptions(
@@ -467,14 +473,14 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
     clearTimer();
   }, [reads, clearTimer]);
 
-  /** A read requested now also answers the events queued before it. */
+  // A queued event read still runs after a refresh: every event costs its one
+  // read whatever order the echo and the save's answer arrive in.
   const runRead = useCallback(
     async (kind: LiveReadRequest) => {
       if (!enabledRef.current) return;
-      clearTimer();
       await reads.request(kind);
     },
-    [reads, clearTimer],
+    [reads],
   );
 
   useEventReads(

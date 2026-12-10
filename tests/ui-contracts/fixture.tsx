@@ -143,6 +143,8 @@ import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searcha
 import { TimeInput } from '@/components/ui/time-input';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { OpenDialogProvider, RegisterOpenDialog } from '@/components/ui/open-dialog-context';
 import { useSignOut } from '@/hooks/use-sign-out';
 import { SubscribeButton } from '@/app/upgrade/subscribe-button';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
@@ -446,13 +448,15 @@ function SettlementFixture({
 
 function LiveViewEnableFixture(): React.JSX.Element {
   const [enabled, setEnabled] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [search, setSearch] = useState('a');
   const [aborted, setAborted] = useState(0);
   const [requests, setRequests] = useState<
     Array<{ signal: AbortSignal; complete: () => void; fail: () => void }>
   >([]);
   const view = useLiveView<number>({
-    tables: [],
+    // The contract emits job events through the fake channel (calendar-service-boundaries.tsx).
+    tables: ['jobs'],
     enabled,
     read: ({ signal }) =>
       new Promise<LiveViewResult<number>>((resolve) => {
@@ -487,6 +491,10 @@ function LiveViewEnableFixture(): React.JSX.Element {
       <button type="button" onClick={() => setSearch((previous) => (previous === 'a' ? 'b' : 'a'))}>
         Suche ändern
       </button>
+      <button type="button" onClick={() => setDialogOpen((previous) => !previous)}>
+        {dialogOpen ? 'Dialog schließen' : 'Dialog öffnen'}
+      </button>
+      {dialogOpen && <RegisterOpenDialog />}
       <output aria-label="Lesevorgänge">{requests.length}</output>
       <output aria-label="Lesezustand">{view.isRefreshing ? 'Lädt' : 'Ruhend'}</output>
       <output aria-label="Abgebrochene Lesevorgänge">{aborted}</output>
@@ -783,7 +791,11 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'live-view' ? (
     <main>
       <h1>Komponentenverträge</h1>
-      <LiveViewEnableFixture />
+      <OpenDialogProvider>
+        <RealtimeProvider>
+          <LiveViewEnableFixture />
+        </RealtimeProvider>
+      </OpenDialogProvider>
     </main>
   ) : window.uiContractFixture === 'clock' ? (
     <ClockContractFixture />

@@ -13,6 +13,8 @@
  *   state before it.
  * - A request for other inputs (`readKey`) aborts the read in flight and reads
  *   at once; the aborted result never commits.
+ * - A follow-up only events asked for waits while the view is suspended
+ *   (`holdFollowUp`): an open dialog gets its one catch-up read on close.
  */
 
 /** Why a read is requested: a Realtime event, or a caller that needs data newer than now. */
@@ -26,6 +28,8 @@ export type LiveReadsOptions<Result> = {
   reading: (on: boolean) => void;
   commit: (result: Result) => void;
   fail: (error: unknown) => void;
+  /** True when the view is suspended and keeps an event-only follow-up for its catch-up. */
+  holdFollowUp: () => boolean;
 };
 
 export type LiveReads = {
@@ -58,7 +62,8 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
     // An aborted or discarded read handed its follow-up on and its marker off.
     if (inFlight !== read) return;
     inFlight = null;
-    if (!read.followUp) {
+    if (!read.followUp || (!read.dropResult && options.holdFollowUp())) {
+      read.followUp?.resolve();
       options.reading(false);
       return;
     }

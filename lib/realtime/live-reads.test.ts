@@ -11,12 +11,14 @@ function heldLiveReads(): {
   failed: unknown[];
   reading: boolean[];
   setReadKey: (key: string) => void;
+  suspend: (on: boolean) => void;
 } {
   const started: HeldRead[] = [];
   const committed: string[] = [];
   const failed: unknown[] = [];
   const reading: boolean[] = [];
   let readKey = 'inputs-a';
+  let suspended = false;
   const reads = createLiveReads<string>({
     read: (signal) =>
       new Promise<string>((resolve) => {
@@ -34,8 +36,17 @@ function heldLiveReads(): {
     reading: (on) => reading.push(on),
     commit: (result) => committed.push(result),
     fail: (error) => failed.push(error),
+    holdFollowUp: () => suspended,
   });
-  return { reads, started, committed, failed, reading, setReadKey: (key) => (readKey = key) };
+  return {
+    reads,
+    started,
+    committed,
+    failed,
+    reading,
+    setReadKey: (key) => (readKey = key),
+    suspend: (on) => (suspended = on),
+  };
 }
 
 function readAt(started: HeldRead[], index: number): HeldRead {
@@ -167,6 +178,7 @@ test('a thrown read reports its failure only while it is current', async () => {
     reading: () => undefined,
     commit: () => undefined,
     fail: (error) => failures.push(error),
+    holdFollowUp: () => false,
   });
   const first = reads.request('refresh');
   fail(new Error('network'));
@@ -178,4 +190,22 @@ test('a thrown read reports its failure only while it is current', async () => {
   fail(new Error('aborted'));
   await second;
   expect(failures, 'A discarded read must not report a failure.').toHaveLength(1);
+});
+
+test('an event-only follow-up waits while the view is suspended; a refresh still reads', async () => {
+  const view = heldLiveReads();
+  void view.reads.request('event');
+  const echo = view.reads.request('event');
+  view.suspend(true);
+
+  await readAt(view.started, 0).answer('before dialog');
+  await echo;
+  expect(view.committed).toEqual(['before dialog']);
+  expect(view.started, 'An open dialog must keep the event follow-up for its catch-up.').toHaveLength(1);
+  expect(view.reading.at(-1)).toBe(false);
+
+  void view.reads.request('event');
+  void view.reads.request('refresh');
+  await readAt(view.started, 1).answer('dropped');
+  expect(view.started, 'A refresh bypasses the suspension, as refresh() always did.').toHaveLength(3);
 });
