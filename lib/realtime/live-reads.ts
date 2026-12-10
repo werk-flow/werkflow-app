@@ -12,7 +12,8 @@
  *   have started before the save the refresh follows, and must not show the
  *   state before it.
  * - A request for other inputs (`readKey`) aborts the read in flight and reads
- *   at once; the aborted result never commits.
+ *   at once; the aborted result never commits, and the new read answers the
+ *   requests the aborted read and its follow-up would have answered.
  * - A replace request does the same for the same inputs: a person's explicit
  *   retry never waits behind a read that may be stuck.
  * - A read only returns its result; whatever it learned beyond its data
@@ -51,6 +52,8 @@ type InFlightRead = {
   controller: AbortController;
   readKey: string;
   dropResult: boolean;
+  /** Resolves the requests this read answers when it settles. */
+  waiters: (() => void)[];
   followUp: PromiseWithResolvers<void> | null;
 };
 
@@ -60,6 +63,10 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
   const mayCommit = (read: InFlightRead): boolean =>
     inFlight === read && !read.dropResult && read.readKey === options.readKey();
 
+  const answer = (waiters: (() => void)[]): void => {
+    for (const resolve of waiters) resolve();
+  };
+
   const run = async (read: InFlightRead): Promise<void> => {
     try {
       const result = await options.read(read.controller.signal);
@@ -67,34 +74,36 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
     } catch (error) {
       if (mayCommit(read)) options.fail(error);
     }
-    // An aborted or discarded read handed its follow-up on and its marker off.
+    // An aborted read handed its waiters to the read that replaced it; a discarded one answered them.
     if (inFlight !== read) return;
     inFlight = null;
     if (!read.followUp || (!read.dropResult && options.holdFollowUp())) {
+      answer(read.waiters);
       read.followUp?.resolve();
       options.reading(false);
       return;
     }
-    const followUp = start(read.followUp);
     // A dropped result answered nobody: its requesters wait for the follow-up.
-    if (read.dropResult) await followUp;
+    if (read.dropResult) {
+      start([...read.waiters, read.followUp.resolve]);
+      return;
+    }
+    start([read.followUp.resolve]);
+    answer(read.waiters);
   };
 
-  /** Runs a read now; `covers` resolves the requests the read answers. */
-  const start = async (covers: PromiseWithResolvers<void> | null): Promise<void> => {
+  /** Runs a read now for the requests it answers. */
+  const start = (waiters: (() => void)[]): void => {
     const read: InFlightRead = {
       controller: new AbortController(),
       readKey: options.readKey(),
       dropResult: false,
+      waiters,
       followUp: null,
     };
     inFlight = read;
     options.reading(true);
-    try {
-      await run(read);
-    } finally {
-      covers?.resolve();
-    }
+    void run(read);
   };
 
   return {
@@ -105,16 +114,23 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
         current.followUp ??= Promise.withResolvers<void>();
         return current.followUp.promise;
       }
-      // Other inputs, or a replace: the read in flight answers nothing any more.
-      current?.controller.abort();
-      const covers = current?.followUp ?? null;
-      if (current) current.followUp = null;
-      return start(covers);
+      // Other inputs, or a replace: the read in flight answers nothing any more, so the new read
+      // answers its requesters and those of its follow-up.
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const waiters = [resolve];
+      if (current) {
+        current.controller.abort();
+        waiters.push(...current.waiters);
+        if (current.followUp) waiters.push(current.followUp.resolve);
+      }
+      start(waiters);
+      return promise;
     },
     discard: () => {
       const current = inFlight;
       inFlight = null;
       current?.controller.abort();
+      if (current) answer(current.waiters);
       current?.followUp?.resolve();
       options.reading(false);
     },

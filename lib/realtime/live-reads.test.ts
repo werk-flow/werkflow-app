@@ -5,7 +5,11 @@ type HeldRead = {
   readKey: string;
   signal: AbortSignal;
   answer: (value: string) => Promise<void>;
+  reject: (error: Error) => Promise<void>;
 };
+
+/** Drains the queued continuations: a read's commit and a follow-up it starts. */
+const drained = (): Promise<void> => new Promise<void>((done) => setImmediate(done));
 
 /** A live view whose reads wait until the test answers them, recording what each step did. */
 function heldLiveReads(): {
@@ -25,14 +29,17 @@ function heldLiveReads(): {
   let suspended = false;
   const reads = createLiveReads<string>({
     read: (signal) =>
-      new Promise<string>((resolve) => {
+      new Promise<string>((resolve, reject) => {
         started.push({
           readKey,
           signal,
           answer: async (value) => {
             resolve(value);
-            // Drain the queued continuations: the read's commit and a follow-up it starts.
-            await new Promise<void>((drained) => setImmediate(drained));
+            await drained();
+          },
+          reject: async (error) => {
+            reject(error);
+            await drained();
           },
         });
       }),
@@ -274,4 +281,58 @@ test('a refresh in the microtask after a reader returns drops its answer: nothin
     [],
   );
   expect(failures, 'The failed follow-up is the outcome the view reports.').toHaveLength(1);
+});
+
+test('a save waiting for a follow-up that a retry replaces stays pending until the replacement commits', async () => {
+  const view = heldLiveReads();
+  void view.reads.request('event');
+  let saved = false;
+  void view.reads.request('refresh').then(() => (saved = true));
+  await readAt(view.started, 0).answer('before save');
+  expect(view.started, 'The save waits for the follow-up its refresh queued.').toHaveLength(2);
+
+  void view.reads.request('replace');
+  expect(readAt(view.started, 1).signal.aborted, 'The retry aborts the follow-up.').toBe(true);
+  await readAt(view.started, 1).answer('aborted follow-up');
+  expect(saved, 'The aborted follow-up must not answer the save before the replacement did.').toBe(false);
+  expect(view.committed).toEqual([]);
+
+  await readAt(view.started, 2).answer('replacement');
+  expect(saved, 'The replacement answers the save once it commits.').toBe(true);
+  expect(view.committed).toEqual(['replacement']);
+  expect(view.reading.at(-1)).toBe(false);
+});
+
+test('a save waiting for a follow-up that a retry replaces is answered once the replacement fails', async () => {
+  const view = heldLiveReads();
+  void view.reads.request('event');
+  let saved = false;
+  void view.reads.request('refresh').then(() => (saved = true));
+  await readAt(view.started, 0).answer('before save');
+  void view.reads.request('replace');
+  await readAt(view.started, 1).reject(new Error('aborted'));
+  expect(saved, 'The aborted follow-up must not answer the save before the replacement did.').toBe(false);
+  expect(view.failed, 'The aborted follow-up reports no failure.').toEqual([]);
+
+  const offline = new Error('offline');
+  await readAt(view.started, 2).reject(offline);
+  expect(view.failed, 'The failed replacement is the outcome the view reports.').toEqual([offline]);
+  expect(saved, 'A failed replacement answers the save, as any failed read answers its requesters.').toBe(
+    true,
+  );
+  expect(view.reading.at(-1)).toBe(false);
+});
+
+test('the request that started a read a retry replaces waits for the replacement', async () => {
+  const view = heldLiveReads();
+  let loaded = false;
+  void view.reads.request('refresh').then(() => (loaded = true));
+  const retried = view.reads.request('replace');
+
+  await readAt(view.started, 0).answer('stuck');
+  expect(loaded, 'The replaced read answers nobody.').toBe(false);
+  await readAt(view.started, 1).answer('replacement');
+  await retried;
+  expect(loaded).toBe(true);
+  expect(view.committed).toEqual(['replacement']);
 });

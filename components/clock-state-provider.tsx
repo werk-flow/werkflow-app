@@ -390,6 +390,22 @@ function clockReadiness(input: {
   };
 }
 
+/**
+ * The dock's retry also loads the outbox's code again when that is what failed. It replaces a read
+ * still in flight: a stuck read never holds up the person's retry. A save refreshes instead: a read in
+ * flight for it finishes, so settling a save never aborts one.
+ */
+function useClockRetry(
+  outbox: { loadFailed: boolean; retry: () => void },
+  replace: () => Promise<void>,
+): () => Promise<void> {
+  const { loadFailed, retry: retryOutbox } = outbox;
+  return useCallback(async () => {
+    if (loadFailed) retryOutbox();
+    await replace();
+  }, [loadFailed, replace, retryOutbox]);
+}
+
 export function ClockStateProvider({ children }: { children: ReactNode }) {
   const { activeOrgId } = useOrganization();
   const userId = useUserProfile().profile?.id ?? null;
@@ -424,14 +440,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
     standsOnDevice: Boolean(unsent?.state) || outbox.kept || (Boolean(view.error) && !online),
     outboxFailed: outbox.loadFailed,
   });
-  // The dock's retry also loads the outbox's code again when that is what failed. It replaces a read
-  // still in flight: a stuck read never holds up the person's retry.
-  const { loadFailed: outboxFailed, retry: retryOutbox } = outbox;
-  const { replace } = view;
-  const retry = useCallback(async () => {
-    if (outboxFailed) retryOutbox();
-    await replace();
-  }, [outboxFailed, replace, retryOutbox]);
+  const retry = useClockRetry(outbox, view.replace);
   const execute = useClockTransitionExecute({
     holder: { activeOrgId, userId },
     isReady,
@@ -460,7 +469,8 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
       isReady,
       isPending,
       statusError,
-      refresh: retry,
+      refresh,
+      retry,
       ...commands,
     }),
     [
@@ -472,6 +482,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
       statusError,
       view.isLoading,
       isReady,
+      refresh,
       retry,
     ],
   );
