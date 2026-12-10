@@ -1,7 +1,7 @@
-import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { issueInvoiceSchema } from './action-schemas';
 import type { IssueFinding } from './issue-model';
-import { MAX_DEDUCTED_INSTALMENTS, type InvoiceKind } from './types';
+import type { InvoiceKind } from './types';
 import type { UnusualReason } from './unusual';
 
 // „Alle unauffälligen freigeben“: the Admin releases every submitted draft
@@ -29,6 +29,8 @@ export type ReleaseQueueEntry = {
   recipientName: string | null;
   /** Gross after deductions, or null when there are more deductions than the reader returns. */
   grossCents: number | null;
+  /** The Skonto shown for confirmation when a Schlussrechnung deducts one. */
+  skonto: { basisPoints: number; netCents: number } | null;
   /** A Schlussrechnung's instalments it deducts now; empty for any other kind. */
   deductedInvoiceIds: string[];
   /** Why it stands out; empty when it is unremarkable. */
@@ -43,14 +45,7 @@ export function batchOf(queue: readonly ReleaseQueueEntry[]): ReleaseQueueEntry[
 export const batchReleaseSchema = z.object({
   /** The drafts the Admin saw in the batch, each with its own attempt key from the confirmation. */
   invoices: z
-    .array(
-      z.object({
-        invoiceId: uuidSchema,
-        expectedVersion: z.number().int().min(1),
-        attemptKey: uuidSchema,
-        deductedInvoiceIds: z.array(uuidSchema).max(MAX_DEDUCTED_INSTALMENTS),
-      }),
-    )
+    .array(issueInvoiceSchema.required({ deductedInvoiceIds: true }))
     .min(1)
     .max(BATCH_RELEASE_MAX)
     .refine((invoices) => new Set(invoices.map((entry) => entry.invoiceId)).size === invoices.length),

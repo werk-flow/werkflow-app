@@ -5,6 +5,7 @@ import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { ReleaseQueueEntry } from './batch-release';
+import { allowancePercentOf } from './prepayment-skonto';
 import { readIssuedInvoice } from './reads';
 import { issuedGrossCentsOf, unusualReasonsOf } from './unusual';
 
@@ -57,6 +58,9 @@ async function entryOf(organizationId: string, row: Waiting): Promise<ReleaseQue
   const invoice = await readIssuedInvoice(organizationId, row.id);
   // Every release, return and switch moves the version, so the same version is the same waiting draft.
   if (!invoice || invoice.status !== 'entwurf' || invoice.version !== row.version) return null;
+  const grossCents = issuedGrossCentsOf(invoice);
+  const skontoBasisPoints =
+    invoice.kind === 'schlussrechnung' && grossCents !== null ? allowancePercentOf(invoice.allowances) : null;
   return {
     id: invoice.id,
     version: invoice.version,
@@ -65,7 +69,14 @@ async function entryOf(organizationId: string, row: Waiting): Promise<ReleaseQue
     kind: invoice.kind,
     clientName: invoice.client.name,
     recipientName: invoice.recipient.id === invoice.client.id ? null : invoice.recipient.name,
-    grossCents: issuedGrossCentsOf(invoice),
+    grossCents,
+    skonto:
+      skontoBasisPoints === null
+        ? null
+        : {
+            basisPoints: skontoBasisPoints,
+            netCents: invoice.allowances.reduce((sum, entry) => sum + entry.amountCents, 0),
+          },
     deductedInvoiceIds:
       invoice.kind === 'schlussrechnung'
         ? [...new Set(invoice.deductions.map((entry) => entry.invoiceId))]

@@ -10,6 +10,7 @@ import {
   type BatchReleaseOutcome,
 } from './batch-release';
 import { issueInvoice } from './issue-actions';
+import { allowancePercentOf } from './prepayment-skonto';
 import { readIssuedInvoice } from './reads';
 import { readIssueAttempts } from './release-queue';
 import { readInvoiceRelease } from './release-reads';
@@ -26,7 +27,7 @@ const UNCERTAIN_ISSUES = new Set(['issue_failed', 'unexpected_error']);
  * the list showed them (oldest submission first). Nothing issues when a
  * pressed draft is not waiting for release or changed since: issued under
  * another key, returned, at another version, standing out, or a
- * Schlussrechnung deducting other instalments. A draft that stands out by
+ * Schlussrechnung deducting other instalments or Skonto. A draft that stands out by
  * its turn, or that the rules or the database refuse, is not issued and the
  * answer names why; the others still issue. An issue whose answer was lost
  * is looked up by its key before the answer calls it not issued.
@@ -69,6 +70,7 @@ export async function releaseUnremarkableInvoices(
         outcome.failed.push(refusal);
         continue;
       }
+      // The single release checks the confirmed instalments and Skonto against its own read.
       const result = await issueInvoice(entry);
       if (result.success) {
         const { invoiceNumber, originalFiled } = result;
@@ -132,12 +134,13 @@ type ReadInvoice = Awaited<ReturnType<typeof readIssuedInvoice>>;
 /**
  * Whether the draft is still the one the Admin saw waiting: a draft at the
  * same version (every release, return and switch moves it), without an
- * unusual fact, a Schlussrechnung deducting the same instalments.
+ * unusual fact, a Schlussrechnung deducting the same instalments and Skonto.
  */
 function unchangedSince(pressed: PressedInvoice, invoice: ReadInvoice): boolean {
   if (!invoice || invoice.status !== 'entwurf' || invoice.version !== pressed.expectedVersion) return false;
   if (unusualReasonsOf(invoice).length > 0) return false;
   if (invoice.kind !== 'schlussrechnung') return true;
+  if (allowancePercentOf(invoice.allowances) !== (pressed.expectedSkontoBasisPoints ?? null)) return false;
   const deducted = new Set(invoice.deductions.map((entry) => entry.invoiceId));
   const confirmed = new Set(pressed.deductedInvoiceIds);
   return deducted.size === confirmed.size && [...confirmed].every((id) => deducted.has(id));
