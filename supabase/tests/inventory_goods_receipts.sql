@@ -134,7 +134,7 @@ begin
   end if;
   if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, %L, %L)', org, admin, f.lager_order,
       'c19b0000-0000-4000-8000-0000000000b1', jsonb_build_array(jsonb_build_object('orderLineId', f.lager_line,
-        'quantity', 49, 'unit', 'piece')))) is distinct from 'goods_receipt_idempotency_conflict' then
+        'quantity', 49, 'unit', 'piece')))) is distinct from 'attempt_changed' then
     raise exception 'a repeat with other lines must be refused';
   end if;
   if pg_temp.refusal(format('select public.book_goods_receipt(%L, %L, %L, gen_random_uuid(), %L)', org, admin,

@@ -26,7 +26,9 @@
 --    reference (KI-18, werk-flow/werkflow-planning#544): it never commits,
 --    takes only transaction-scoped locks, and every refusal is a named
 --    exception that rolls the caller back. A repeat under the same operation
---    id, or of the same source, books once.
+--    id, or of the same source, books once. The operation id is claimed through
+--    app_private.claim_write_attempt, so a caller that claimed a key itself
+--    passes another one for this call.
 
 alter table public.inventory_purchase_order_lines
   add column received_quantity_in_base_unit numeric(12,3) not null default 0;
@@ -169,7 +171,7 @@ for each row execute function app_private.guard_inventory_ledger_append_only();
 -- receipt_exceeds_order (detail: the order line and what is still open),
 -- location_not_found, item_archived, item_not_tracked, work_changed,
 -- work_cancelled, material_line_not_found, material_line_cancelled,
--- goods_receipt_idempotency_conflict, goods_receipt_source_conflict.
+-- attempt_changed (claim_write_attempt), goods_receipt_source_conflict.
 create function public.book_goods_receipt(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -191,6 +193,7 @@ declare
   v_existing public.inventory_goods_receipts;
   v_order public.inventory_purchase_orders;
   v_receipt_id uuid;
+  v_first_attempt boolean;
   v_line jsonb;
   v_position integer := 0;
   v_order_line public.inventory_purchase_order_lines;
@@ -222,25 +225,28 @@ begin
     raise exception 'invalid_input';
   end if;
 
-  perform 1 from public.organization_members member
-    where member.organization_id = p_organization_id and member.user_id = p_actor_id
-      and member.role in ('admin', 'buero') for share;
-  if not found or not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
+  perform app_private.lock_inventory_manager(p_organization_id, p_actor_id);
+  if not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
     raise exception 'not_authorized';
   end if;
 
-  -- A repeat answers the first receipt when it sent exactly the same; two concurrent calls
-  -- wait for each other here. Checked before any live state, which may have changed since.
+  -- A repeat that sent exactly the same answers the first call's receipt, and the same key with
+  -- another request raises attempt_changed; a concurrent repeat waits for the first call here.
+  -- Checked before any live state, which may have changed since.
   v_request := jsonb_build_object('orderId', p_order_id, 'lines', p_lines, 'deliveredAt', p_delivered_at,
     'deliveryNoteNumber', p_delivery_note_number, 'kommission', p_kommission,
     'sourceKind', p_source_kind, 'sourceId', p_source_id);
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-    p_organization_id::text || ':goods_receipt:' || p_operation_id::text, 0));
-  select * into v_existing from public.inventory_goods_receipts receipt
-  where receipt.organization_id = p_organization_id and receipt.operation_id = p_operation_id;
-  if found then
-    if v_existing.request = v_request then return v_existing.id; end if;
-    raise exception 'goods_receipt_idempotency_conflict';
+  v_first_attempt := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_operation_id,
+    'book_goods_receipt', v_request);
+  if not v_first_attempt then
+    -- The first call booked under this key, or answered the receipt of its source.
+    select receipt.id into v_receipt_id from public.inventory_goods_receipts receipt
+    where receipt.organization_id = p_organization_id
+      and (receipt.operation_id = p_operation_id
+        or (receipt.source_kind = p_source_kind and receipt.source_id = p_source_id))
+    order by receipt.operation_id = p_operation_id desc
+    limit 1;
+    return v_receipt_id;
   end if;
   if p_source_id is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
