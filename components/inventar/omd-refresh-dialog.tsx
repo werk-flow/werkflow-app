@@ -30,7 +30,6 @@ import { OMD_FAILURE_REASONS, type OmdPartOutcome, type OmdStop } from '@/lib/in
 import type { InventorySupplier } from '@/lib/inventory/types';
 import { isInventoryUnitCode, type InventoryUnitCode } from '@/lib/inventory/units';
 import {
-  abandonWholesalerImport,
   confirmWholesalerImport,
   previewWholesalerImport,
   previewWholesalerPrices,
@@ -41,6 +40,7 @@ import type {
 } from '@/lib/inventory/wholesaler-import-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { RevealedImportRows } from './inventory-import-outcomes';
+import { abandonOmdDraft } from './omd-draft';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
 // Prices from a wholesaler's Open Masterdata service (werk-flow/werkflow-planning#770):
@@ -84,16 +84,6 @@ function omdFailureText(result: ActionFailure | null, fallback: string): string 
   return result ? describeFailure(result.error, FAILURE_MESSAGES, fallback) : fallback;
 }
 
-/** Drops a batch the office leaves; a failure leaves it for the person's next fetch to drop. */
-async function abandonOmdBatch(importId: string): Promise<boolean> {
-  const dropped = await abandonWholesalerImport({ importId }).catch(() => null);
-  return dropped?.success ?? false;
-}
-
-function abandon(importId: string): void {
-  void abandonOmdBatch(importId);
-}
-
 function unitMapping(units: readonly string[]): Record<string, InventoryUnitCode | null> {
   return Object.fromEntries(units.map((unit) => [unit, isInventoryUnitCode(unit) ? unit : null]));
 }
@@ -105,12 +95,12 @@ async function previewOmdBatch(
 ): Promise<{ preview: OmdPreview } | { error: string }> {
   const previewed = await previewWholesalerImport({ importId }).catch(() => null);
   if (!previewed?.success) {
-    abandon(importId);
+    abandonOmdDraft(importId);
     return { error: omdFailureText(previewed, FETCH_FAILED) };
   }
   const priced = await previewWholesalerPrices({ importId, rebates: null }).catch(() => null);
   if (!priced?.success) {
-    abandon(importId);
+    abandonOmdDraft(importId);
     return { error: omdFailureText(priced, FETCH_FAILED) };
   }
   return {
@@ -201,16 +191,20 @@ function omdResultText(result: WholesalerImportResult): string {
 }
 
 /** The article fetch's state: the fetched preview and the failure; a confirm's result shows as a Banner. */
-function useOmdArticleFetch(itemId: string) {
+function useOmdArticleFetch(itemId: string, onDraftChange: (importId: string | null) => void) {
   const { showBanner } = useBanner();
-  const [preview, setPreview] = useState<OmdPreview | null>(null);
+  const [preview, setShown] = useState<OmdPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
+  const setPreview = (next: OmdPreview | null) => {
+    onDraftChange(next?.importId ?? null);
+    setShown(next);
+  };
 
   const fetchPrice = () =>
     run(async () => {
       setError(null);
-      if (preview) abandon(preview.importId);
+      if (preview) abandonOmdDraft(preview.importId);
       setPreview(null);
       const fetched = await fetchOmdArticlePrice({ itemId }).catch(() => null);
       if (!fetched?.success) {
@@ -240,7 +234,7 @@ function useOmdArticleFetch(itemId: string) {
     });
 
   const discard = (shown: OmdPreview) => {
-    abandon(shown.importId);
+    abandonOmdDraft(shown.importId);
     setPreview(null);
   };
 
@@ -254,11 +248,17 @@ function useOmdArticleFetch(itemId: string) {
 export function OmdArticleFetch({
   itemId,
   onPendingChange,
+  onDraftChange,
 }: {
   itemId: string;
   onPendingChange: (pending: boolean) => void;
+  /** The draft the section shows, for the article dialog to drop when it closes. */
+  onDraftChange: (importId: string | null) => void;
 }) {
-  const { preview, error, isPending, fetchPrice, confirm, discard } = useOmdArticleFetch(itemId);
+  const { preview, error, isPending, fetchPrice, confirm, discard } = useOmdArticleFetch(
+    itemId,
+    onDraftChange,
+  );
   useReportPending(isPending, onPendingChange);
   return (
     <section className="space-y-3 border-t pt-4" aria-label="Preis beim Großhandel">
@@ -320,7 +320,7 @@ async function fetchAllParts(
       timeouts,
     }).catch(() => null);
     if (!part?.success) {
-      abandon(importId);
+      abandonOmdDraft(importId);
       return { error: omdFailureText(part, FETCH_FAILED) };
     }
     const outcome: OmdPartOutcome = part.outcome;
@@ -357,7 +357,7 @@ function useOmdRefresh(onOpenChange: (open: boolean) => void) {
 
   const close = (next: boolean) => {
     if (next) return onOpenChange(true);
-    if (step.kind === 'preview') abandon(step.preview.importId);
+    if (step.kind === 'preview') abandonOmdDraft(step.preview.importId);
     reset();
   };
 

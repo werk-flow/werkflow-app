@@ -28,6 +28,7 @@ import {
 } from './inventory-item-form-fields';
 import { parseDecimalInput } from '@/lib/ui/decimal';
 import { ArticlePricesPanel } from './article-prices-panel';
+import { useOmdDraftOnClose } from './omd-draft';
 import { ArticleSuppliersPanel } from './article-suppliers-panel';
 import type { ArticleTermWrites } from './use-article-terms';
 
@@ -150,6 +151,7 @@ export function ItemDialog(props: ItemDialogProps) {
   const [attempted, setAttempted] = useState(false);
   const [tab, setTab] = useState<ArticleTab>('stammdaten');
   const [pricePending, setPricePending] = useState(false);
+  const omdDraft = useOmdDraftOnClose(onOpenChange);
   // A reopened dialog starts on its first tab without the previous attempt's errors (adjust state on prop change).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -162,14 +164,14 @@ export function ItemDialog(props: ItemDialogProps) {
   const masterDataForm = (
     <MasterDataForm
       {...props}
-      onCancel={() => onOpenChange(false)}
+      onCancel={() => omdDraft.close(false)}
       attempted={attempted}
       onAttempt={() => setAttempted(true)}
     />
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isSaving || pricePending}>
+    <Dialog open={open} onOpenChange={omdDraft.close} pending={isSaving || pricePending}>
       <DialogContent size="3xl">
         <DialogHeader>
           <DialogTitle>{form.id ? 'Artikel bearbeiten' : 'Artikel anlegen'}</DialogTitle>
@@ -204,8 +206,9 @@ export function ItemDialog(props: ItemDialogProps) {
               omdOffered={props.omdOffered}
               writes={articleWrites}
               suppliers={props.suppliers}
-              onClose={() => onOpenChange(false)}
+              onClose={() => omdDraft.close(false)}
               onPricePendingChange={setPricePending}
+              onOmdDraftChange={omdDraft.track}
             />
           </Tabs>
         ) : (
@@ -226,6 +229,7 @@ function ArticleTermsTabs({
   suppliers,
   onClose,
   onPricePendingChange,
+  onOmdDraftChange,
 }: {
   itemId: string;
   savedArticle: SavedArticle;
@@ -235,6 +239,7 @@ function ArticleTermsTabs({
   suppliers: Array<{ id: string; name: string }>;
   onClose: () => void;
   onPricePendingChange: (pending: boolean) => void;
+  onOmdDraftChange: (importId: string | null) => void;
 }) {
   const terms =
     articleTerms.status === 'loaded' ? (articleTerms.byItem[itemId] ?? { suppliers: [], prices: [] }) : null;
@@ -277,6 +282,7 @@ function ArticleTermsTabs({
           onAdd={writes.addPrice}
           onClose={onClose}
           onPendingChange={onPricePendingChange}
+          onOmdDraftChange={onOmdDraftChange}
         />
       </TabsContent>
     </>

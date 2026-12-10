@@ -41,6 +41,30 @@ test('the article dialog stays open while its OMD fetch runs, and the accepted p
   await expect(fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true })).toBeVisible();
 });
 
+test('closing the article dialog drops the OMD draft it shows', async ({ page }) => {
+  await openContractFixture(page, 'article-terms', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractArticleTermsOmdOffered = true;
+    window.uiContractOmd.answers = true;
+  });
+  await page.getByRole('button', { name: 'Artikel mit Preisen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
+  await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
+  const fetch = dialog.getByRole('region', { name: 'Preis beim Großhandel' });
+  await fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true }).click();
+  await expect(fetch.getByRole('button', { name: 'Übernehmen', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWholesalerImport.abandoned)).toEqual([]);
+
+  await dialog
+    .getByLabel('Preise', { exact: true })
+    .getByRole('button', { name: 'Schließen', exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWholesalerImport.abandoned))
+    .toEqual(['omd-article']);
+});
+
 test('the bulk refresh keeps a failed confirm open with its preview, and closes with a Banner on success', async ({
   page,
 }) => {

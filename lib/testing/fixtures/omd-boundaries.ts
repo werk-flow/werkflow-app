@@ -280,6 +280,36 @@ try {
     ['NR-1801', 'status-429', 'status-404', 'NR-1802'],
   );
 
+  // An answer whose text PostgreSQL cannot hold is refused as unreadable; the other answer of
+  // the same part is still staged, so one bad answer never costs the part.
+  references.splice(1, references.length - 1);
+  references.push(
+    reference(ORGANIZATION_A, '77000000-0000-4000-8000-000000000027', ownSupplierId, 'nul-text'),
+  );
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await omd.fetchOmdPriceRefreshPart({ importId: ownImportId, after: null, timeouts: 0 }), {
+    success: true,
+    outcome: {
+      read: 2,
+      staged: 1,
+      surcharged: [],
+      refused: [{ articleNumber: 'nul-text', reason: OMD_FAILURE_REASONS.invalid_product }],
+      next: null,
+      stopped: null,
+      timeouts: 0,
+    },
+  });
+  const nulLines = world.rpcCalls[0]?.args.p_lines;
+  assert.ok(Array.isArray(nulLines));
+  assert.deepEqual(
+    nulLines.map((line: Record<string, unknown>) => [line.kind, line.article_number, line.reason_code]),
+    [
+      ['article', 'NR-1801', null],
+      ['rejection', 'nul-text', 'invalid_product'],
+    ],
+  );
+  assert.ok(!JSON.stringify(nulLines).includes('\\u0000'), 'a NUL character reached the staging');
+
   // A connection that moves to another supplier between the action's two reads opens nothing
   // for the supplier asked for: its login and customer number are the other supplier's.
   const movedSupplierId = '77000000-0000-4000-8000-000000000033';

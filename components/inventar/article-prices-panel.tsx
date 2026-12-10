@@ -73,6 +73,7 @@ export function ArticlePricesPanel({
   onAdd,
   onClose,
   onPendingChange,
+  onOmdDraftChange,
 }: {
   itemId: string;
   baseUnit: string;
@@ -85,6 +86,7 @@ export function ArticlePricesPanel({
   onAdd: (input: AddArticlePriceInput) => Promise<ActionResult<{ priceId: string }> | null>;
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
+  onOmdDraftChange: (importId: string | null) => void;
 }) {
   const { draft: form, edit, saved } = useFormDraft(() => emptyPriceForm(priceDate));
   const [attempted, setAttempted] = useState(false);
@@ -130,7 +132,9 @@ export function ArticlePricesPanel({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <DialogBody className="space-y-6 py-1">
         <RecordedPrices prices={prices} priceDate={priceDate} />
-        {canFetchOmd && <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} />}
+        {canFetchOmd && (
+          <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} onDraftChange={onOmdDraftChange} />
+        )}
         <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
       </DialogBody>
       <DialogFooter>

@@ -1,3 +1,4 @@
+// check:changed scans package.json packages/*/package.json instrumentation.ts next.config.*
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
