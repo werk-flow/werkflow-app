@@ -8171,6 +8171,7 @@ export type Database = {
           recorded_by: string | null;
           revision: number;
           scope: Json;
+          skonto_none_ticked: boolean;
           skonto_tier: Json | null;
           tax_cents: number;
         };
@@ -8189,6 +8190,7 @@ export type Database = {
           recorded_by?: string | null;
           revision: number;
           scope: Json;
+          skonto_none_ticked?: boolean;
           skonto_tier?: Json | null;
           tax_cents: number;
         };
@@ -8207,6 +8209,7 @@ export type Database = {
           recorded_by?: string | null;
           revision?: number;
           scope?: Json;
+          skonto_none_ticked?: boolean;
           skonto_tier?: Json | null;
           tax_cents?: number;
         };

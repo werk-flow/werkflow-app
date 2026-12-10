@@ -29,6 +29,7 @@ const decisionsSchema = z.object({
       note: z.string(),
       chosenOptions: z.array(z.string()),
       skontoTier: skontoTierSchema.nullable(),
+      skontoNoneTicked: z.boolean(),
       scope: acceptedScopeSchema,
       netCents: z.number().int(),
       taxCents: z.number().int(),

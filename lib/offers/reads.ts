@@ -314,8 +314,9 @@ export async function readOfferWithRevisions(
 /**
  * A job's or project's Skonto terms. `tiers` ordered by share, empty when
  * none were agreed. `source`: `angebot` when they come from the Annahme of
- * the work's orders: the one tier the customer ticked, else, for an Annahme
- * without one, the accepted revision's tiers (20271105130000);
+ * the work's orders: the one tier the customer ticked, none when the office
+ * recorded „Keine Stufe angekreuzt“ (20271204120000), else, for an Annahme
+ * without a choice, the accepted revision's tiers (20271204110000);
  * `abrechnungsgrundlage` when they are the newest version's of the charging
  * basis of work without an order; null for work without either.
  */
@@ -325,8 +326,9 @@ type WorkSkontoTerms = {
   /**
    * The tier the customer ticked at the Annahme, when every order of the
    * work ticked it. Null for work without an order, an Annahme of a revision
-   * without tiers or of the previous build, or orders that did not all tick
-   * one: then `tiers` holds what the Schlussrechnung may pick from.
+   * without tiers, with none ticked or of the previous build, or orders that
+   * did not all tick one: then `tiers` holds what the Schlussrechnung may
+   * pick from.
    */
   chosenTier: SkontoTier | null;
 };

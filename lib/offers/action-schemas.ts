@@ -245,6 +245,8 @@ export const acceptOfferSchema = z.object({
   chosenOptions: z.array(z.string().regex(/^\d{1,4}\.\d{1,4}$/)).max(OFFER_CONTENT_LIMITS.positions),
   /** The „Skonto für Anzahlung“ tier the customer ticked: one of the revision's, null when it has none. */
   skontoTier: skontoTierSchema.nullable(),
+  /** „Keine Stufe angekreuzt“: the revision has tiers and the customer ticked none; then no tier. */
+  skontoNoneTicked: z.boolean().default(false),
   /** The signed copy or the customer's email, uploaded under a library ticket; optional. */
   document: z
     .object({

@@ -93,7 +93,9 @@ test('a changed offer component selects the EmptyState copy test that scans its 
   expect(selected('components/angebote/offer-skonto-tier-fields.tsx')).toEqual([`./${copyTest}`]);
   expect(selected('app/(app)/angebote/page.tsx')).toEqual([`./${cacheTest}`, `./${copyTest}`]);
   expect(selected('lib/data/cached.ts')).toEqual([`./${cacheTest}`]);
-  expect(selected('components/angebote/offer-helpers.ts')).toEqual([]);
+  // A helper outside the scanned *.tsx, in a folder no reviewed sentence names (the copy test names
+  // components/angebote/ for a reviewed sentence, which selects it for every file there).
+  expect(selected('components/rechnungen/invoice-helpers.ts')).toEqual([]);
   expect(selected('tests/ui-contracts/offers-boundaries.tsx')).toEqual([]);
   expect(selected('scripts/check-changed.ts')).toEqual([]);
 

@@ -3,6 +3,10 @@
 -- frozen with the Annahme and its history, and read as the work's terms; the
 -- previous build's Annahme, through the functions it calls, records none
 -- (migration 20271204110000_record_the_skonto_tier_with_the_annahme.sql).
+-- „Keine Stufe angekreuzt“ records that the customer ticked none: the work
+-- gets no Skonto für Anzahlung from it, and it stays told apart from an
+-- Annahme recorded without a choice
+-- (20271204120000_record_an_annahme_without_a_ticked_skonto_tier.sql).
 begin;
 
 -- Every later migration must replace the recorders, preserving named calls from older builds.
@@ -182,9 +186,10 @@ select pg_temp.sent_offer('plain', '[]');
 select pg_temp.sent_offer('older', pg_temp.tiers());
 select pg_temp.sent_offer('oldest', pg_temp.tiers());
 select pg_temp.sent_offer('corrected', pg_temp.tiers());
+select pg_temp.sent_offer('none ticked', pg_temp.tiers());
 
--- A revision with tiers refuses an Annahme without one, a tier it does not offer, and a choice of
--- another shape; nothing is recorded.
+-- A revision with tiers refuses an Annahme without one, a tier it does not offer, a tier together
+-- with „none ticked“, and a choice of another shape; nothing is recorded.
 select pg_temp.expect_refusal(format('the Annahme of a revision with tiers with the choice %s', bad.choice),
   format('select pg_temp.accept(%L, %L)', pg_temp.id('tiered'), bad.choice), 'invalid_input')
 from (values
@@ -195,6 +200,12 @@ from (values
   ('{"tier": {"prepaymentShareBasisPoints": "5000", "skontoBasisPoints": 500}}'),
   ('{"tier": [5000, 500]}'),
   ('{"tier": {"prepaymentShareBasisPoints": 5000, "skontoBasisPoints": 500}, "note": ""}'),
+  ('{"tier": null, "noneTicked": false}'),
+  ('{"tier": {"prepaymentShareBasisPoints": 5000, "skontoBasisPoints": 500}, "noneTicked": true}'),
+  ('{"noneTicked": true}'),
+  ('{"tier": null, "noneTicked": "true"}'),
+  ('{"tier": null, "noneTicked": null}'),
+  ('{"tier": null, "noneTicked": true, "note": ""}'),
   ('{}'),
   ('[]'),
   ('"5000"')
@@ -208,9 +219,12 @@ begin
 end;
 $$;
 
--- A revision without tiers refuses any tier.
+-- A revision without tiers refuses any tier, and „none ticked“, which it offered nothing to tick.
 select pg_temp.expect_refusal('the Annahme of a revision without tiers with a tier',
   format('select pg_temp.accept(%L, %L)', pg_temp.id('plain'), jsonb_build_object('tier', pg_temp.twenty())),
+  'invalid_input');
+select pg_temp.expect_refusal('the Annahme of a revision without tiers with none ticked',
+  format('select pg_temp.accept(%L, %L)', pg_temp.id('plain'), '{"tier": null, "noneTicked": true}'),
   'invalid_input');
 
 -- Only Admin and Büro of the offer's organization record an Annahme with a tier.
@@ -220,6 +234,13 @@ select pg_temp.expect_refusal('an employee''s Annahme with a tier',
 select pg_temp.expect_refusal('another organization''s Annahme with a tier',
   format('select pg_temp.accept(%L, %L, ''82100000-0000-4000-8000-000000000004'',
     ''82100000-0000-4000-8000-000000000011'')', pg_temp.id('tiered'), jsonb_build_object('tier', pg_temp.fifty())),
+  'offer_not_found');
+select pg_temp.expect_refusal('an employee''s Annahme with none ticked',
+  format('select pg_temp.accept(%L, %L, ''82100000-0000-4000-8000-000000000003'')', pg_temp.id('none ticked'),
+    '{"tier": null, "noneTicked": true}'), 'not_authorized');
+select pg_temp.expect_refusal('another organization''s Annahme with none ticked',
+  format('select pg_temp.accept(%L, %L, ''82100000-0000-4000-8000-000000000004'',
+    ''82100000-0000-4000-8000-000000000011'')', pg_temp.id('none ticked'), '{"tier": null, "noneTicked": true}'),
   'offer_not_found');
 
 -- The ticked tier is recorded with the Annahme, named by its history and read by the offer page;
@@ -246,6 +267,33 @@ begin
     or v_event.payload -> 'skontoTier' is distinct from 'null'::jsonb then
     raise exception 'the Annahme of a revision without tiers recorded the tier %',
       pg_temp.recorded_tier(pg_temp.id('plain'));
+  end if;
+end;
+$$;
+
+-- „Keine Stufe angekreuzt“ records the Annahme of a revision with tiers without a tier, marked as
+-- none ticked in the row, its history and the offer page; a ticked tier and a revision without
+-- tiers are not marked.
+do $$
+declare
+  v_answer jsonb := pg_temp.accept(pg_temp.id('none ticked'), '{"tier": null, "noneTicked": true}');
+  v_event public.offer_events;
+  v_marked jsonb := (select jsonb_object_agg(offer.name, acceptance.skonto_none_ticked)
+    from ids offer join public.offer_acceptances acceptance on acceptance.offer_id = offer.id);
+begin
+  select * into v_event from public.offer_events
+  where offer_id = pg_temp.id('none ticked') and event_type = 'accepted';
+  if (select status from public.offers where id = pg_temp.id('none ticked')) is distinct from 'angenommen'
+    or pg_temp.recorded_tier(pg_temp.id('none ticked')) is not null
+    or v_event.payload -> 'skontoTier' is distinct from 'null'::jsonb
+    or v_event.payload -> 'skontoNoneTicked' is distinct from 'true'::jsonb
+    or public.get_offer_decisions('82100000-0000-4000-8000-000000000010', pg_temp.id('none ticked'))
+      #> '{acceptances,0,skontoNoneTicked}' is distinct from 'true'::jsonb
+    or public.get_offer_decisions('82100000-0000-4000-8000-000000000010', pg_temp.id('tiered'))
+      #> '{acceptances,0,skontoNoneTicked}' is distinct from 'false'::jsonb
+    or v_marked is distinct from '{"none ticked": true, "tiered": false, "plain": false}'::jsonb then
+    raise exception 'the Annahme % with none ticked recorded % with the history %, and the marks %', v_answer,
+      pg_temp.recorded_tier(pg_temp.id('none ticked')), v_event.payload, v_marked;
   end if;
 end;
 $$;
@@ -308,8 +356,9 @@ begin
 end;
 $$;
 
--- The previous build's Annahme, which offered no choice, records none, also for a revision with tiers,
--- through accept_offer_with_document and through accept_offer alike.
+-- The previous build's Annahme, which offered no choice, records no tier and is not marked as none
+-- ticked, also for a revision with tiers, through accept_offer_with_document and through accept_offer
+-- alike.
 do $$
 declare
   v_offer text;
@@ -320,8 +369,9 @@ begin
     if (select status from public.offers where id = pg_temp.id(v_offer)) is distinct from 'angenommen'
       or (select count(*) from public.offer_acceptances where offer_id = pg_temp.id(v_offer))
         is distinct from 1::bigint
-      or pg_temp.recorded_tier(pg_temp.id(v_offer)) is not null then
-      raise exception 'the previous build''s Annahme of % recorded the tier %', v_offer,
+      or pg_temp.recorded_tier(pg_temp.id(v_offer)) is not null
+      or (select skonto_none_ticked from public.offer_acceptances where offer_id = pg_temp.id(v_offer)) then
+      raise exception 'the previous build''s Annahme of % recorded the tier % or none ticked', v_offer,
         pg_temp.recorded_tier(pg_temp.id(v_offer));
     end if;
   end loop;
@@ -359,31 +409,47 @@ reset role;
 select pg_temp.expect_refusal('the owner changes the ticked tier',
   format('update public.offer_acceptances set skonto_tier = %L where offer_id = %L', pg_temp.twenty(),
     pg_temp.id('tiered')), 'event_ledger_history_immutable');
+select pg_temp.expect_refusal('the owner marks a ticked tier as none ticked',
+  format('update public.offer_acceptances set skonto_tier = null, skonto_none_ticked = true where offer_id = %L',
+    pg_temp.id('tiered')), 'event_ledger_history_immutable');
 select pg_temp.expect_refusal('the owner deletes an Annahme with a tier',
   format('delete from public.offer_acceptances where offer_id = %L', pg_temp.id('tiered')),
   'event_ledger_history_immutable');
--- The check holds for every writer: a tier of another shape is refused.
+-- The checks hold for every writer: a tier of another shape is refused, and so is a tier marked as
+-- none ticked.
 select pg_temp.expect_refusal('an owner''s insert of a tier of another shape',
   format($statement$insert into public.offer_acceptances (organization_id, offer_id, revision, accepted_by_name,
     accepted_on, channel, scope, net_cents, tax_cents, gross_cents, skonto_tier)
     values ('82100000-0000-4000-8000-000000000010', %L, 1, 'Erika Musterfrau', current_date, 'email', '[]',
       0, 0, 0, '{"prepaymentShareBasisPoints": 0, "skontoBasisPoints": 500}')$statement$, pg_temp.id('tiered')),
   '23514');
+select pg_temp.expect_refusal('an owner''s insert of a tier marked as none ticked',
+  format($statement$insert into public.offer_acceptances (organization_id, offer_id, revision, accepted_by_name,
+    accepted_on, channel, scope, net_cents, tax_cents, gross_cents, skonto_tier, skonto_none_ticked)
+    values ('82100000-0000-4000-8000-000000000010', %L, 1, 'Erika Musterfrau', current_date, 'email', '[]',
+      0, 0, 0, '{"prepaymentShareBasisPoints": 5000, "skontoBasisPoints": 500}', true)$statement$,
+    pg_temp.id('tiered')),
+  '23514');
 set local role service_role;
 
 -- The work's terms are the order's ticked tier alone, named as ticked; the previous build's
--- Annahme, which ticked none, leaves the revision's tiers and names none.
+-- Annahme, which recorded no choice, leaves the revision's tiers and names none; an Annahme with
+-- none ticked leaves no tier, so the work gets no Skonto für Anzahlung.
 insert into ids values ('tiered job', pg_temp.convert(pg_temp.id('tiered')));
 insert into ids values ('older job', pg_temp.convert(pg_temp.id('older')));
+insert into ids values ('none ticked job', pg_temp.convert(pg_temp.id('none ticked')));
 do $$
 begin
   if pg_temp.work_orders(pg_temp.id('tiered job')) is distinct from jsonb_build_array(jsonb_build_object(
       'tiers', jsonb_build_array(pg_temp.fifty()), 'chosenTier', pg_temp.fifty()))
     or pg_temp.work_orders(pg_temp.id('older job'))
       is distinct from jsonb_build_array(jsonb_build_object('tiers', pg_temp.tiers(), 'chosenTier', null))
+    or pg_temp.work_orders(pg_temp.id('none ticked job'))
+      is distinct from jsonb_build_array(jsonb_build_object('tiers', '[]'::jsonb, 'chosenTier', null))
     or pg_temp.work_orders(pg_temp.id('tiered job'), '82100000-0000-4000-8000-000000000011') is not null then
-    raise exception 'the work''s orders read %, % and another organization %',
+    raise exception 'the work''s orders read %, %, % and another organization %',
       pg_temp.work_orders(pg_temp.id('tiered job')), pg_temp.work_orders(pg_temp.id('older job')),
+      pg_temp.work_orders(pg_temp.id('none ticked job')),
       pg_temp.work_orders(pg_temp.id('tiered job'), '82100000-0000-4000-8000-000000000011');
   end if;
 end;
@@ -408,6 +474,7 @@ declare
 begin
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_column_privilege(v_role, 'public.offer_acceptances', 'skonto_tier', 'SELECT')
+      or has_column_privilege(v_role, 'public.offer_acceptances', 'skonto_none_ticked', 'SELECT')
       or has_function_privilege(v_role,
         'public.accept_offer(uuid,uuid,uuid,integer,uuid,integer,text,date,text,text,text[],jsonb)', 'EXECUTE')
       or has_function_privilege(v_role,

@@ -9,7 +9,8 @@ import { parsePercentHundredths } from './content-form';
 // accepted revision's are the work's Skonto terms
 // (supabase/migrations/20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql,
 // whose app_private.skonto_tiers_are_valid holds the same shape). The Annahme
-// records the tier the customer ticked (20271105130000). WerkFlow deducts
+// records the tier the customer ticked (20271204110000), or that they ticked
+// none (20271204120000). WerkFlow deducts
 // nothing here: the Schlussrechnung does.
 
 /** At most this many tiers per offer. */

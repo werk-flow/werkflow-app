@@ -73,6 +73,7 @@ function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance;
         </p>
         {acceptance.note && <p className="whitespace-pre-line text-muted-foreground">{acceptance.note}</p>}
         {acceptance.skontoTier && <p>{`Skonto für Anzahlung: ${skontoTierText(acceptance.skontoTier)}`}</p>}
+        {acceptance.skontoNoneTicked && <p>Skonto für Anzahlung: Keine Stufe angekreuzt</p>}
         {acceptance.document && (
           <p>
             {'Beleg der Annahme: '}

@@ -9,7 +9,8 @@ import type { OfferOption } from '@/lib/offers/accepted-scope';
 import { skontoTierText, type SkontoTier } from '@/lib/offers/skonto-tiers';
 
 // What the customer chose on the revision, as „Annahme erfassen“ records it:
-// the Bedarfs- and Alternativpositionen and the „Skonto für Anzahlung“ tier.
+// the Bedarfs- and Alternativpositionen and the „Skonto für Anzahlung“ tier,
+// or that the customer ticked none.
 
 /** The element id of the tier's select, which a press without a tier focuses. */
 export const ACCEPTANCE_SKONTO_TIER_FIELD = 'offer-accept-skonto-tier';
@@ -73,28 +74,39 @@ export function AcceptanceOptions({
   );
 }
 
-/** The „Skonto für Anzahlung“ tier the customer ticked on the revision; one of its tiers. */
+/** The customer's choice of tier: one of the revision's, or none ticked; both null and false while unchosen. */
+export type AcceptanceSkontoChoice = { skontoTier: SkontoTier | null; skontoNoneTicked: boolean };
+
+const NONE_TICKED = 'keine';
+
+/** The „Skonto für Anzahlung“ tier the customer ticked on the revision: one of its tiers, or none. */
 export function AcceptanceSkontoTier({
   tiers,
-  tier,
+  choice,
   error,
   disabled,
   onChange,
 }: {
   /** At most MAX_SKONTO_TIERS, as the revision froze them. */
   tiers: readonly SkontoTier[];
-  tier: SkontoTier | null;
+  choice: AcceptanceSkontoChoice;
   error: string | undefined;
   disabled: boolean;
-  onChange: (tier: SkontoTier | null) => void;
+  onChange: (choice: AcceptanceSkontoChoice) => void;
 }) {
-  const chosen = tier ? tiers.indexOf(tier) : -1;
+  const chosen = choice.skontoTier ? tiers.indexOf(choice.skontoTier) : -1;
   return (
     <Field label="Skonto für Anzahlung" htmlFor={ACCEPTANCE_SKONTO_TIER_FIELD} required error={error}>
       <Select
-        value={chosen < 0 ? '' : String(chosen)}
+        value={choice.skontoNoneTicked ? NONE_TICKED : chosen < 0 ? '' : String(chosen)}
         disabled={disabled}
-        onValueChange={(value) => onChange(tiers[Number(value)] ?? null)}
+        onValueChange={(value) =>
+          onChange(
+            value === NONE_TICKED
+              ? { skontoTier: null, skontoNoneTicked: true }
+              : { skontoTier: tiers[Number(value)] ?? null, skontoNoneTicked: false },
+          )
+        }
       >
         <SelectTrigger id={ACCEPTANCE_SKONTO_TIER_FIELD} className="w-full">
           <SelectValue placeholder="Angekreuzte Stufe auswählen" />
@@ -105,6 +117,7 @@ export function AcceptanceSkontoTier({
               {skontoTierText(option)}
             </SelectItem>
           ))}
+          <SelectItem value={NONE_TICKED}>Keine Stufe angekreuzt</SelectItem>
         </SelectContent>
       </Select>
     </Field>
