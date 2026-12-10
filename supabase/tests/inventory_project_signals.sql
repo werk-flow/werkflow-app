@@ -183,6 +183,48 @@ begin
   if signalled is distinct from true then
     raise exception 'the commit must signal after the signal row lock is released';
   end if;
+
+  -- An organization's deletion holds its row and then waits for the job's row,
+  -- so the commit's first signal must not wait for the organization's key.
+  -- An ordinary organization edit never conflicts with that key, so it signals.
+  for scenario in select * from (values
+    ('for update', false, 'an organization held for deletion never blocks the first signal'),
+    ('for no key update', true, 'an organization edit leaves the first signal')
+  ) holds(lock_mode, expected, invariant) loop
+    step := scenario.invariant;
+    -- Reattaching signals at its own commit, so the signal row goes afterwards.
+    perform dblink_exec('project_signal_setup', $reset$
+      update public.jobs set project_id = 'c2400000-0000-4000-8000-000000000040'
+        where id = 'c2400000-0000-4000-8000-000000000050';
+    $reset$);
+    perform dblink_exec('project_signal_setup', $reset$
+      delete from public.inventory_page_signals where organization_id = 'c2400000-0000-4000-8000-000000000010';
+    $reset$);
+    perform dblink_exec('project_signal_holder', 'begin');
+    perform * from dblink('project_signal_holder', format(
+      'select id from public.organizations where id = %L %s',
+      'c2400000-0000-4000-8000-000000000010', scenario.lock_mode)) as held(id uuid);
+    perform dblink_exec('project_signal_test', $detach$
+      begin;
+      update public.jobs set project_id = null where id = 'c2400000-0000-4000-8000-000000000050';
+    $detach$);
+    perform dblink_send_query('project_signal_test', 'commit');
+    while dblink_is_busy('project_signal_test') = 1 loop
+      if holder_pid = any(pg_blocking_pids(test_pid)) then
+        raise exception 'the commit waited for the organization''s row';
+      end if;
+    end loop;
+    perform * from dblink_get_result('project_signal_test') as committed(status text);
+    perform * from dblink_get_result('project_signal_test') as done(status text);
+    perform dblink_exec('project_signal_holder', 'rollback');
+    select present into signalled from dblink('project_signal_setup', $read$
+      select exists (select 1 from public.inventory_page_signals
+        where organization_id = 'c2400000-0000-4000-8000-000000000010')
+    $read$) as facts(present boolean);
+    if signalled is distinct from scenario.expected then
+      raise exception 'expected a first signal: %, got: %', scenario.expected, signalled;
+    end if;
+  end loop;
 exception when others then
   get stacked diagnostics message = message_text;
   begin

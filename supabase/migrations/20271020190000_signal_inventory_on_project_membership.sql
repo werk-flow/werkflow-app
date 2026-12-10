@@ -5,6 +5,9 @@
 -- Keep one owner of signal coalescing for membership, execution events and
 -- metadata. The deferred triggers take the signal row lock only at commit,
 -- after the mutation's row locks, and write each organization's signal once.
+-- The organization's key lock skips a row its deletion holds: that deletion
+-- waits for the mutation's rows, so waiting for it in turn would deadlock the
+-- first signal's foreign-key check, and a deleted organization has no page.
 create or replace function app_private.signal_inventory_page()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -21,6 +24,7 @@ begin
   else v_organization_id := new.organization_id; end if;
   insert into public.inventory_page_signals (organization_id)
     select organization.id from public.organizations organization where organization.id = v_organization_id
+      for key share skip locked
     on conflict (organization_id) do update set updated_at = excluded.updated_at
     where public.inventory_page_signals.updated_at is distinct from excluded.updated_at;
   return null;
