@@ -46,8 +46,11 @@ insert into public.projects (id, organization_id, name, project_number, client_i
 ('38100000-0000-4000-8000-000000000060', '38100000-0000-4000-8000-000000000010', 'Wohnanlage Lindenhof',
  'KP-60', '38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000002');
 
-create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
+create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text, p_detail text default null)
+returns void
 language plpgsql as $$
+declare
+  v_detail text;
 begin
   begin
     execute p_statement;
@@ -55,12 +58,16 @@ begin
     if sqlerrm is distinct from p_refusal and sqlstate is distinct from p_refusal then
       raise exception '% refused with % (%) instead of %', p_label, sqlerrm, sqlstate, p_refusal;
     end if;
+    get stacked diagnostics v_detail = pg_exception_detail;
+    if p_detail is not null and v_detail is distinct from p_detail then
+      raise exception '% named % instead of %', p_label, v_detail, p_detail;
+    end if;
     return;
   end;
   raise exception '% was not refused', p_label;
 end;
 $$;
-grant execute on function pg_temp.expect_refusal(text, text, text) to service_role, authenticated;
+grant execute on function pg_temp.expect_refusal(text, text, text, text) to service_role, authenticated;
 
 -- Grants: the new function and table stay server-only.
 do $$
@@ -100,13 +107,23 @@ from (values
   ('cancelled', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('late', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
   ('project', 'project', '38100000-0000-4000-8000-000000000060'::uuid, 'abschlagsrechnung'),
-  ('earlier', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
-  ('readdressed', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'abschlagsrechnung'),
+  ('readdressed', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'anzahlungsrechnung'),
   ('final', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('small', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('second', 'job', '38100000-0000-4000-8000-000000000050'::uuid, 'schlussrechnung'),
   ('visit', 'job', '38100000-0000-4000-8000-000000000051'::uuid, 'rechnung')
 ) as cases(name, work_kind, work_id, kind);
+
+-- Issues in this transaction share issued_at. Assign the earlier issue the lower id for the tie-break.
+with blockers as materialized (
+  select public.create_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    gen_random_uuid(), '38100000-0000-4000-8000-000000000020', 'job',
+    '38100000-0000-4000-8000-000000000050', 'abschlagsrechnung') as id
+  from generate_series(1, 2)
+)
+insert into ids
+select case row_number() over (order by id) when 1 then 'earlier' else 'newer' end, id
+from blockers;
 
 -- A Schlussrechnung names an Auftrag or Projekt, as an instalment does.
 select pg_temp.expect_refusal('a Schlussrechnung without work', format('select public.create_invoice(%L, %L,
@@ -114,12 +131,15 @@ select pg_temp.expect_refusal('a Schlussrechnung without work', format('select p
   '38100000-0000-4000-8000-000000000010', '38100000-0000-4000-8000-000000000020'), 'invoice_work_required');
 
 -- An Abschlag billed to the job's earlier customer, before the job moved to the present one.
-update public.invoices set client_id = '38100000-0000-4000-8000-000000000021',
-  recipient_client_id = '38100000-0000-4000-8000-000000000021'
+update public.invoices set client_id = '38100000-0000-4000-8000-000000000021'
 where id = pg_temp.id('earlier');
--- An Abschlag of the same customer addressed to an earlier Rechnungsempfänger.
+-- An Anzahlung and the newer Abschlag addressed to an earlier Rechnungsempfänger.
 update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000021'
-where id = pg_temp.id('readdressed');
+where id in (pg_temp.id('readdressed'), pg_temp.id('newer'));
+
+-- Another work's Abschlag never blocks the job's Schlussrechnung, even with a different recipient.
+update public.invoices set recipient_client_id = '38100000-0000-4000-8000-000000000021'
+where id = pg_temp.id('project');
 
 -- Lines at the server's amounts: 19 % only, or 19 % and 7 %.
 create function pg_temp.fill(p_name text, p_lines jsonb, p_totals jsonb) returns integer language sql as $$
@@ -145,6 +165,8 @@ select pg_temp.fill(name, lines, totals) from (values
   ('readdressed', jsonb_build_array(pg_temp.line(100000, 1900)),
     '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
   ('earlier', jsonb_build_array(pg_temp.line(100000, 1900)),
+    '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
+  ('newer', jsonb_build_array(pg_temp.line(100000, 1900)),
     '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
   ('project', jsonb_build_array(pg_temp.line(100000, 1900)),
     '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}'::jsonb),
@@ -261,6 +283,52 @@ begin
 end;
 $$;
 
+-- The oldest standing Abschlag blocks first, whether its customer or recipient differs.
+-- Cancel both in turn. The successful issue below still leaves the other recipient's Anzahlung undeducted.
+select pg_temp.issue('newer');
+select pg_temp.expect_refusal('the lower id when both Abschläge have the same issue time',
+  'select pg_temp.issue_final(''final'', pg_temp.copy(), pg_temp.left_over())',
+  'invoice_other_recipient_instalment', (
+    select invoice_number from public.invoices
+    where organization_id = '38100000-0000-4000-8000-000000000010' and id = pg_temp.id('earlier')
+  ));
+
+-- Model an earlier transaction in this rolled-back fixture: the higher id was issued first.
+reset role;
+set local session_replication_role = replica;
+update public.invoices set issued_at = issued_at - interval '1 minute'
+where organization_id = '38100000-0000-4000-8000-000000000010' and id = pg_temp.id('newer');
+set local session_replication_role = origin;
+set local role service_role;
+
+do $$
+declare
+  v_org constant uuid := '38100000-0000-4000-8000-000000000010';
+  v_name text;
+  v_number text;
+begin
+  foreach v_name in array array['newer', 'earlier'] loop
+    select invoice_number into strict v_number from public.invoices
+    where organization_id = v_org and id = pg_temp.id(v_name);
+    perform pg_temp.expect_refusal('the oldest standing Abschlag',
+      'select pg_temp.issue_final(''final'', pg_temp.copy(), pg_temp.left_over())',
+      'invoice_other_recipient_instalment', v_number);
+    if public.get_invoice_with_billing_positions(v_org, pg_temp.id('final')) ->> 'blockingInstalmentNumber'
+      is distinct from v_number then
+      raise exception 'the server read must name the % standing Abschlag (%)', v_name, v_number;
+    end if;
+    perform public.cancel_invoice('38100000-0000-4000-8000-000000000002', v_org,
+      pg_temp.id(v_name), gen_random_uuid(), 'Falscher Rechnungsempfänger', false,
+      public.get_invoice_settings(v_org) ->> 'nextInvoiceNumber',
+      (clock_timestamp() at time zone 'Europe/Berlin')::date);
+  end loop;
+  if public.get_invoice_with_billing_positions(v_org, pg_temp.id('final')) ->> 'blockingInstalmentNumber'
+    is not null then
+    raise exception 'the server read must omit the blocker after both Abschläge are cancelled';
+  end if;
+end;
+$$;
+
 -- a. The copy is exactly the work's instalments as issued, through the function and by a direct issue.
 select pg_temp.expect_refusal(label, statement, refusal)
 from (values
@@ -286,7 +354,7 @@ from (values
   ('a copy with the earlier customer''s Abschlag', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
     'final', pg_temp.deduction('earlier', 1900, 100000, 19000),
     '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
-  ('a copy with the Abschlag to an earlier Rechnungsempfänger', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
+  ('a copy with the Anzahlung to an earlier Rechnungsempfänger', format('select pg_temp.issue_final(%L, pg_temp.copy() || jsonb_build_array(%L::jsonb), %L)',
     'final', pg_temp.deduction('readdressed', 1900, 100000, 19000),
     '{"lineNetCents":110000,"taxCents":19700,"grossCents":129700}'), 'invoice_deductions_moved'),
   ('totals that are not the lines less the deductions', format('select pg_temp.issue_final(%L, pg_temp.copy(), %L)',

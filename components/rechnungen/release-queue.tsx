@@ -272,7 +272,7 @@ function shownFailuresOf(
     reason:
       failure.findings.length > 0
         ? `Die Prüfung fand fehlende Angaben (${failure.findings.map((finding) => finding.label).join(', ')}).`
-        : describeFailure(failure.error, ITEM_FAILURE_MESSAGES, RELEASE_FAILED),
+        : describeFailure(failure, ITEM_FAILURE_MESSAGES, RELEASE_FAILED),
   }));
 }
 
