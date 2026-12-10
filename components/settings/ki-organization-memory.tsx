@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import { useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@/lib/action-messages';
 import {
@@ -183,7 +184,10 @@ export function KiOrganizationMemory({
   const [shown, setShown] = useState(memory);
   if (memory && memory !== shown) setShown(memory);
   const { refresh } = useRouterRefresh();
-  // A proposal, a review and a save each change the document's row, which the page follows.
+  // A proposal, a review and a save each change the document's row, which the page follows. An
+  // expiry writes no row: the page reads again when the soonest proposal expires.
+  const expiries = (shown?.proposals ?? []).map((proposal) => Date.parse(proposal.expiresAt));
+  useDeadlineRefresh(expiries.length > 0 ? Math.min(...expiries) : null, refresh);
   return (
     <div className="space-y-8">
       <LiveRouteRefresh tables={MEMORY_LIVE_TABLES} />

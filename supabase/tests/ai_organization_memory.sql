@@ -286,21 +286,24 @@ begin
   if v_refusal is distinct from 'ai_memory_too_large' then
     raise exception 'A document over the 2,000 bytes a turn loads was not refused: %', v_refusal;
   end if;
-  if pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000002', 'regeln', 1,
-      'Von Hand', 'null')) is not null
-    or pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 2, null, 1))
-      is not null
+  v_refusal := pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000002', 'regeln', 1,
+    'Von Hand', 'null'));
+  v_refusal := coalesce(v_refusal,
+    pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 2, null, 1)));
+  if v_refusal is not null
     or (select content || ' ' || version from public.ai_memories where organization_id = v_org::uuid
         and document = 'regeln') is distinct from 'Regel 1 3' then
-    raise exception 'Admin or Büro could not write a document or take back a version';
+    raise exception 'Admin or Büro could not write a document or take back a version: %', v_refusal;
   end if;
   -- A line as long as a document, whatever its JSON escaping takes, can be proposed for removal.
-  if pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 3,
-      repeat('"', 2000), 'null')) is not null
-    or pg_temp.refusal(format('select public.propose_organization_memory(%L, %L, %L, %L, %L, %L)', v_org,
+  v_refusal := pg_temp.refusal(format(v_save, v_org, 'ae710000-0000-4000-8000-000000000001', 'regeln', 3,
+    repeat('"', 2000), 'null'));
+  v_refusal := coalesce(v_refusal,
+    pg_temp.refusal(format('select public.propose_organization_memory(%L, %L, %L, %L, %L, %L)', v_org,
       'ae710000-0000-4000-8000-000000000002', 'ae710000-0000-4000-8000-000000000020', 'call-quotes', 'regeln',
-      jsonb_build_object('aktion', 'entfernen', 'alt', repeat('"', 2000)))) is not null then
-    raise exception 'A document-long line of quotes could not be proposed for removal';
+      jsonb_build_object('aktion', 'entfernen', 'alt', repeat('"', 2000)))));
+  if v_refusal is not null then
+    raise exception 'A document-long line of quotes could not be proposed for removal: %', v_refusal;
   end if;
 end;
 $$;

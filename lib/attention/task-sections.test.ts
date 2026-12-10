@@ -5,7 +5,7 @@ import {
   formatOpenSince,
   groupAttentionTasks,
   groupOfficeStartTasks,
-  nextCallbackDeadline,
+  nextTaskDeadline,
 } from './task-sections';
 import type { AttentionTask } from './types';
 
@@ -250,7 +250,7 @@ describe('groupOfficeStartTasks', () => {
   });
 });
 
-describe('nextCallbackDeadline', () => {
+describe('nextTaskDeadline', () => {
   const openRequest = (sourceId: string, callbackDueAt: string | null): AttentionTask => ({
     sourceType: 'client_request_open',
     sourceId,
@@ -267,7 +267,7 @@ describe('nextCallbackDeadline', () => {
 
   test("the earliest callback that would make an open Anfrage the viewer's overdue task", () => {
     expect(
-      nextCallbackDeadline([
+      nextTaskDeadline([
         openRequest('later', '2026-11-07T12:00:00.000Z'),
         openRequest('sooner', '2026-11-07T10:00:00.000Z'),
         openRequest('none', null),
@@ -276,8 +276,22 @@ describe('nextCallbackDeadline', () => {
   });
 
   test('no open Anfrage with a callback of the viewer sets no deadline; an overdue one is already shown', () => {
-    expect(nextCallbackDeadline([openRequest('none', null)])).toBeNull();
-    expect(nextCallbackDeadline(TASK_OF_EVERY_KIND)).toBeNull();
+    expect(nextTaskDeadline([openRequest('none', null)])).toBeNull();
+    expect(nextTaskDeadline(TASK_OF_EVERY_KIND)).toBeNull();
+  });
+
+  test('a waiting WerkFlow KI approval leaves Aufgaben when it expires', () => {
+    const approval: AttentionTask = {
+      sourceType: 'ki_approval',
+      sourceId: 'proposal-1',
+      title: 'Vorschlag für das Wissen des Betriebs: Regeln',
+      agentName: 'WerkFlow KI',
+      href: '/einstellungen/organisation/ki-wissen',
+      expiresAt: '2026-11-07T09:00:00.000Z',
+    };
+    expect(nextTaskDeadline([openRequest('later', '2026-11-07T12:00:00.000Z'), approval])).toBe(
+      Date.parse('2026-11-07T09:00:00.000Z'),
+    );
   });
 });
 

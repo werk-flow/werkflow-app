@@ -21,8 +21,8 @@ revoke all on function app_private.organization_memory_cap() from public, anon, 
 
 -- A change WerkFlow KI proposed to an organization document, waiting for its review until it
 -- expires. A decision ends it by expiring it now: a taken-over change lives on as the document's
--- version, which names it, and the row keeps its call until the daily job deletes it, so a repeat
--- of that call queues nothing again.
+-- version, which names it, and the row keeps its call for a day after, so a repeat of that call
+-- queues nothing again.
 create table public.ai_memory_proposals (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations (id) on delete cascade,
@@ -77,9 +77,10 @@ grant select (id, organization_id, document, change, created_at, expires_at)
   on table public.ai_memory_proposals to authenticated;
 grant select on table public.ai_memory_proposals to service_role;
 
--- An expired proposal goes the day after; no reader shows it before.
+-- An expired or decided proposal goes a day after it ended; no reader shows it before. The day
+-- keeps its call far past any turn that could repeat it (AI_TURN_LIMITS), so a repeat queues nothing.
 select cron.schedule('werkflow-ai-memory-proposal-expiry', '41 3 * * *',
-  'delete from public.ai_memory_proposals where expires_at < now()');
+  'delete from public.ai_memory_proposals where expires_at < now() - interval ''1 day''');
 
 -- The organization document, created empty on first use and locked for the write that follows,
 -- after the KI switch and the member's membership. Refuses ai_actor_without_access without
@@ -275,8 +276,8 @@ grant execute on function public.save_organization_memory(uuid, uuid, public.ai_
   to service_role;
 
 -- read_office_attention_sets of 20271002090000, with the organization's waiting memory proposals,
--- soonest expiry first, while WerkFlow KI is on, for Admin and Büro (the only callers): each one of
--- them reviews them.
+-- soonest expiry first, for Admin and Büro (the only callers): each one of them reviews them. One
+-- waiting while WerkFlow KI is off stays a task: it can be rejected, and taken over once it is on.
 create or replace function public.read_office_attention_sets(p_organization_id uuid, p_user_id uuid, p_limit integer)
 returns jsonb
 language sql
@@ -312,11 +313,6 @@ as $$
         select proposal.id, proposal.document, proposal.expires_at
         from public.ai_memory_proposals proposal
         where proposal.organization_id = p_organization_id and proposal.expires_at > now()
-          -- Switched off, a proposal cannot be taken over, so it is no task.
-          and exists (
-            select from public.ai_organization_settings setting
-            where setting.organization_id = p_organization_id and setting.enabled
-          )
         order by proposal.expires_at, proposal.id
         limit p_limit + 1
       ) waiting
