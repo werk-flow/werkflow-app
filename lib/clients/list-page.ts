@@ -1,3 +1,4 @@
+import { INVOICE_DELIVERY_OPTIONS } from './types';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
@@ -22,6 +23,8 @@ const clientSchema = z.object({
   name: z.string(),
   clientType: z.enum(['privat', 'gewerblich']),
   customerNumber: z.string().nullable(),
+  invoiceEmail: z.string().nullable().default(null),
+  invoiceDelivery: z.enum(INVOICE_DELIVERY_OPTIONS).default('email'),
   email: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),

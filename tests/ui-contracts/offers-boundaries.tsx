@@ -10,6 +10,7 @@ import { OfferSendActions } from '@/components/angebote/offer-sending';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
+import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 
 // „Angebot anlegen“: a press without title or customer marks both fields,
@@ -20,7 +21,9 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // save's revalidated page would. „Vorschau“ reads the PDF the spec routes.
 // With `uiContractOfferSent` set before the bundle loads, the offer is sent
 // as revision 1, „Bearbeiten“ starts revision 2 instead, and „Annahme
-// erfassen“ records its Annahme with a Bedarfsposition to choose. With
+// erfassen“ records its Annahme with a Bedarfsposition to choose; with
+// `uiContractOfferSkontoTiers` set too, revision 1 offers two „Skonto für
+// Anzahlung“ tiers, of which the Annahme records one. With
 // `uiContractOfferAccepted` set, the offer is accepted and „In Arbeit
 // übernehmen“ converts it; the spec renders the page with its work.
 // With `uiContractOfferLegacyRecipient` set, the draft's recorded default
@@ -32,6 +35,7 @@ declare global {
   interface Window {
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
+    uiContractOfferSkontoTiers?: boolean;
     uiContractOfferAccepted?: boolean;
     uiContractOfferLegacyRecipient?: boolean;
     uiContractOfferConvertedRender: ((version: number) => void) | null;
@@ -115,11 +119,18 @@ const SENT_CONTENT: RevisionContent = [
   },
 ];
 
+// Revision 1's „Skonto für Anzahlung“: 2 % Skonto at 20 % Anzahlung, 5 % at 50 %.
+const SENT_TIERS: SkontoTier[] = [
+  { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
+  { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+];
+
 export function OffersContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(1);
   const [content, setContent] = useState({ contentVersion: 1, sections: OFFER.sections });
   const [sent] = useState(() => window.uiContractOfferSent === true);
+  const [skontoTiers] = useState(() => (window.uiContractOfferSkontoTiers === true ? SENT_TIERS : []));
   const [accepted] = useState(() => window.uiContractOfferAccepted === true);
   const [headerOffer] = useState(() =>
     window.uiContractOfferLegacyRecipient === true ? LEGACY_RECIPIENT_OFFER : OFFER,
@@ -152,7 +163,7 @@ export function OffersContractFixture(): React.JSX.Element {
             <AcceptOfferButton
               offer={{ ...OFFER, status: 'gesendet', version }}
               revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}
-              content={movedOn ? null : SENT_CONTENT}
+              sent={movedOn ? null : { content: SENT_CONTENT, skontoTiers }}
             />
           </>
         ) : (

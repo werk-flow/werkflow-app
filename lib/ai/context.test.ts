@@ -10,6 +10,7 @@ import {
   recordText,
   untrustedToolOutput,
 } from '@/lib/ai/context';
+import { PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
 
 const CAP = 60_000;
@@ -173,4 +174,21 @@ test("a page's subject reaches the model as WerkFlow's note with its id after th
     role: 'user',
     content: `Fasse diesen Auftrag zusammen.\n\n(WerkFlow: Die Person hat den Auftrag mit der ID ${subject.id} geöffnet. Lies ihn mit auftrag_lesen und dieser ID als nummer.)`,
   });
+});
+
+test('a note whose JSON-escaped text passes the cap reaches the model cut at the cap and marked, never whole', async () => {
+  const thread = [{ role: 'user', text: 'Hallo' }] as const;
+  const read = async (personMemory: string) => {
+    const [memory] = (await buildAiContext({ tools: [], thread, inputTokenCap: CAP, personMemory })).messages;
+    return typeof memory?.content === 'string' ? memory.content : '';
+  };
+  const whole = await read('Kurze Antworten, bitte.');
+  expect(whole).toContain(
+    JSON.stringify({ notiz: { source: 'person_memory', text: 'Kurze Antworten, bitte.' } }),
+  );
+  const quoted = await read('"'.repeat(PERSON_MEMORY_CAP_BYTES));
+  expect(quoted).toContain(
+    JSON.stringify({ source: 'person_memory', text: '"'.repeat(PERSON_MEMORY_CAP_BYTES / 2) }),
+  );
+  expect(quoted).toContain('"gekuerzt":true');
 });

@@ -16,14 +16,15 @@ import {
 import { join } from 'node:path';
 
 import { BoatError, boatClient } from './boat-api';
+import { type BoatBudget } from './boat-budget';
 import { readBoatKey } from './boat-key';
+import { gitEnvironment } from './git-environment';
 import { createMachine, runScript } from './boat-machine';
 import { withMachine } from './machine-reuse';
 import { backendValueDigests } from '../evidence/proof-environment';
 import {
   boatFailure,
   changedSinceHead,
-  gitEnvironment,
   copyResults,
   keepRefusal,
   evidenceFiles,
@@ -40,6 +41,9 @@ import {
   withheldFile,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
+
+/** A budget with room left: these tests start machines without asking werkflow-planning. */
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 test('change plans and ordinary groups may run on Boat', () => {
   expect(localReason([], {})).toBeUndefined();
@@ -113,7 +117,7 @@ test('an expired, malformed or exposed key falls back to local with the reason',
 });
 
 test('a Boat refusal keeps its status and code, and the key never appears in a message', async () => {
-  const client = boatClient('boat_secret', async () =>
+  const client = boatClient('boat_secret', withinBudget, async () =>
     Response.json(
       // A provider body may echo the request; none of it may reach a message or a log.
       {
@@ -153,7 +157,7 @@ test('a command streams its output in order and reports its exit and a memory ki
     },
   ];
   const offsets: string[] = [];
-  const client = boatClient('boat_secret', async (url) => {
+  const client = boatClient('boat_secret', withinBudget, async (url) => {
     if (url.endsWith('/commands')) return Response.json({ processId: 7 });
     offsets.push(new URL(url).search);
     return Response.json(frames.shift());
@@ -386,7 +390,7 @@ test('an existing destination link whose name holds a backslash or a newline is 
 test('a Ctrl-C while a machine starts deletes it and never falls back to a local run', async () => {
   const interrupt = new AbortController();
   const calls: string[] = [];
-  const client = boatClient('boat_secret', async (url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     calls.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`);
     if (init?.method === 'POST') {
       interrupt.abort();
@@ -415,7 +419,7 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
 test('a run machine keeps no snapshot and no monitoring; only the snapshot build keeps both', async () => {
   const created = async (purpose: 'run' | 'snapshot') => {
     let body: unknown;
-    const client = boatClient('boat_secret', async (_url, init) => {
+    const client = boatClient('boat_secret', withinBudget, async (_url, init) => {
       if (init?.method === 'POST') {
         body = JSON.parse(String(init.body));
         return Response.json({ sandbox: { id: 'bx_test', state: 'provisioning' } });
@@ -501,7 +505,7 @@ test('a Ctrl-C during packing stops the run instead of falling back', async () =
 
 test('a Ctrl-C during the cleanup after a failed setup never falls back', async () => {
   const controller = new AbortController();
-  const client = boatClient('boat_secret', async (url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     if (init?.method === 'DELETE') {
       controller.abort();
       return Response.json({ operation: { id: 'op', status: 'pending' } });
@@ -518,7 +522,7 @@ test('a Ctrl-C during the cleanup after a failed setup never falls back', async 
   ).catch((error: unknown) => error);
   expect(outcome instanceof Error && outcome.name).toBe('AbortError');
   // Without an interruption the fallback stands.
-  const quiet = boatClient('boat_secret', async (_url, init) =>
+  const quiet = boatClient('boat_secret', withinBudget, async (_url, init) =>
     init?.method === 'DELETE'
       ? Response.json({ operation: { id: 'op', status: 'pending' } })
       : Response.json({ code: 'not_found' }, { status: 404 }),

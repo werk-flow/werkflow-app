@@ -287,6 +287,9 @@ mock.module('@/lib/service-reports/page-actions', () => ({
   getCompletedVisitPage: seam('completed-maintenance-visits'),
   getServiceReportDelivery: seam('service-report-delivery'),
 }));
+mock.module('@/lib/invoices/delivery-actions', () => ({
+  getInvoiceDeliveryDefaults: seam('invoice-delivery-defaults'),
+}));
 mock.module('@/lib/offers/delivery-read', () => ({
   getOfferRevisionDelivery: seam('offer-revision-delivery'),
 }));
@@ -510,6 +513,7 @@ const inputs: Record<string, unknown> = {
   'completed-maintenance-visits': { organizationId, page: 2 },
   'service-report-delivery': { reportId: jobId },
   'offer-revision-delivery': { offerId: jobId, revision: 2 },
+  'invoice-delivery-defaults': { invoiceId: jobId },
   'published-work-templates': { targetType: 'project' },
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
   'approved-artifact-actions': { targetType: 'job', targetId: jobId },
@@ -555,6 +559,7 @@ const inputs: Record<string, unknown> = {
 };
 // What each reader receives: some take the bare identifier, the rest the validated object.
 const readerArguments: Record<string, unknown> = {
+  'invoice-delivery-defaults': jobId,
   'completed-maintenance-visits': { page: 2 },
   'organization-member-options': organizationId,
   'profiles-by-ids': [jobId],
