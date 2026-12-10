@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   DOCUMENT_REGISTER_KIND,
+  MATERIAL_BOOKING_KIND,
   TIME_CORRECTION_REQUEST_KIND,
   TIME_TRANSITION_KIND,
   WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
@@ -14,6 +15,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { replayDocumentRegister } from './document-register';
+import { replayMaterialBooking } from './material-booking';
 import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
 import { replayWorkArtifactCustomerDecision } from './work-artifact-customer-decision';
@@ -43,6 +45,7 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
     envelope.kind !== WORK_ARTIFACT_DRAFT_KIND &&
     envelope.kind !== DOCUMENT_REGISTER_KIND &&
     envelope.kind !== WORK_ARTIFACT_CUSTOMER_DECISION_KIND &&
+    envelope.kind !== MATERIAL_BOOKING_KIND &&
     envelope.kind !== TIME_CORRECTION_REQUEST_KIND
   )
     return INVALID;
@@ -57,6 +60,7 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
   if (envelope.kind === DOCUMENT_REGISTER_KIND) return replayDocumentRegister(context, envelope);
   if (envelope.kind === WORK_ARTIFACT_CUSTOMER_DECISION_KIND)
     return replayWorkArtifactCustomerDecision(context, envelope);
+  if (envelope.kind === MATERIAL_BOOKING_KIND) return replayMaterialBooking(context, envelope);
   if (envelope.kind === TIME_CORRECTION_REQUEST_KIND) return replayTimeCorrectionRequest(context, envelope);
   return replayTimeTransition(
     { userId: context.userId, organizationId: context.orgId },

@@ -15,6 +15,8 @@ export const TIME_TRANSITION_KIND = 'time.transition';
 export const WORK_ARTIFACT_DRAFT_KIND = 'work_artifact.draft';
 /** A job photo the person uploaded, registered as a document of the job once. */
 export const DOCUMENT_REGISTER_KIND = 'document.register';
+/** A take, use or return of material on a job's material line. */
+export const MATERIAL_BOOKING_KIND = 'material.booking';
 /** A `Zeitkorrektur` of the person's own recorded time, filed for the office to decide. */
 export const TIME_CORRECTION_REQUEST_KIND = 'time.correction_request';
 /** The customer's decision and signature on the exact Arbeitsnachweis revision they saw. */
