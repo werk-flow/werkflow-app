@@ -210,6 +210,11 @@ export type JobMaterialTake = {
   itemId: string | null;
   /** The id of the new unplanned line when the device made it. */
   newLineId: string | null;
+  /**
+   * The article the device saw on `lineId`. The movement refuses a line that
+   * holds another article, under its line lock; null books the line's article.
+   */
+  expectedItemId: string | null;
 };
 
 /** Takes material from a Lager for a job the caller may act on. */
@@ -239,7 +244,7 @@ export async function takeJobMaterialAs(
     if (lineError) return { success: false, error: 'load_failed' };
     if (!line) return { success: false, error: 'line_not_found' };
     result = await recordMovement(admin, context, {
-      itemId: line.item_id,
+      itemId: input.expectedItemId ?? line.item_id,
       locationId: input.locationId,
       movementType: 'job_take',
       quantityDelta: -quantity,
@@ -354,7 +359,6 @@ export async function recordJobMaterialUseAs(
   );
   if (lineError) return { success: false, error: 'load_failed' };
   if (!line) return { success: false, error: 'line_not_found' };
-  if (line.status === 'cancelled') return { success: false, error: 'line_cancelled' };
 
   // A job line needs the job's assignment; a project's own line stays with the office.
   const access = line.job_id
@@ -364,6 +368,8 @@ export async function recordJobMaterialUseAs(
       : null;
   if (!access) return { success: false, error: 'line_not_found' };
   if (!access.success) return { success: false, error: accessError(access.error) };
+  // Only a caller who may act on the line learns that the office removed it.
+  if (line.status === 'cancelled') return { success: false, error: 'line_cancelled' };
 
   const { data, error } = await admin.rpc(
     'record_job_material_use',

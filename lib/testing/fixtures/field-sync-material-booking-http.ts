@@ -39,6 +39,7 @@ const foreignLine = '71700000-0000-4000-8000-000000000012';
 const removedLine = '71700000-0000-4000-8000-000000000013';
 const unitChangedLine = '71700000-0000-4000-8000-000000000014';
 const deviceLine = '71700000-0000-4000-8000-000000000015';
+const unassignedRemovedLine = '71700000-0000-4000-8000-000000000016';
 const accessToken = 'fixture-access-token';
 
 function line(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -79,6 +80,7 @@ const world = installActionWorld({
     line(foreignLine, { organization_id: ORGANIZATION_B, job_id: foreignJob, project_id: null }),
     line(removedLine, { status: 'cancelled', taken_quantity: 2 }),
     line(unitChangedLine, { status: 'taken', taken_quantity: 3, unit_changed: true }),
+    line(unassignedRemovedLine, { job_id: unassignedJob, project_id: null, status: 'cancelled', taken_quantity: 1 }),
   ],
   inventory_movements: [],
   job_material_use_events: [],
@@ -295,7 +297,8 @@ const take = (overrides: Record<string, unknown> = {}) => ({
   action: 'take',
   jobId: job,
   lineId: plannedLine,
-  itemId: null,
+  itemId: item,
+  newLine: false,
   locationId: lager,
   quantity: 1,
   note: null,
@@ -377,7 +380,7 @@ const idempotencyConflict = { outcome: 'rejected', code: 'idempotency_conflict' 
 //    carries no price or cost.
 signInAs(world, 'employee');
 const batch = [
-  operation(take({ lineId: deviceLine, itemId: item, quantity: 4, note: 'Nachgekauft' })),
+  operation(take({ lineId: deviceLine, itemId: item, newLine: true, quantity: 4, note: 'Nachgekauft' })),
   operation(usage({ quantity: 2 })),
   operation(giveBack({ quantity: 1 })),
 ];
@@ -413,7 +416,7 @@ assert.deepEqual(
   batch.map((op) => ({ operationId: op.operationId, outcome: 'replayed', code: 'replayed' })),
 );
 for (const [index, payload] of [
-  [0, take({ lineId: deviceLine, itemId: item, quantity: 3, note: 'Nachgekauft' })],
+  [0, take({ lineId: deviceLine, itemId: item, newLine: true, quantity: 3, note: 'Nachgekauft' })],
   [1, usage({ quantity: 1 })],
   [2, giveBack({ quantity: 2 })],
 ] as const) {
@@ -472,14 +475,16 @@ for (const { payload, web } of webBookings) {
 world.rpcCalls.length = 0;
 const beforeRefusals = serverState();
 for (const [payload, expected] of [
-  [take({ jobId: unassignedJob, lineId: id(), itemId: item }), forbidden],
+  [take({ jobId: unassignedJob, lineId: id(), itemId: item, newLine: true }), forbidden],
   [usage({ lineId: projectLine }), forbidden],
+  // The assignment comes before the line's state: no office_changed for a stranger.
+  [usage({ lineId: unassignedRemovedLine }), forbidden],
   [giveBack({ lineId: projectLine }), forbidden],
   [take({ lineId: projectLine }), notFound],
   [usage({ lineId: foreignLine }), notFound],
   [giveBack({ lineId: foreignLine }), notFound],
   [take({ lineId: foreignLine }), notFound],
-  [take({ jobId: foreignJob, lineId: id(), itemId: item }), notFound],
+  [take({ jobId: foreignJob, lineId: id(), itemId: item, newLine: true }), notFound],
 ] as const) {
   const refused = operation(payload);
   assert.deepEqual(
@@ -490,19 +495,20 @@ for (const [payload, expected] of [
 }
 assert.equal(world.rpcCalls.length, 0, 'a refused booking reached a database function');
 
-// 5. Server state wins: a line the office removed or whose unit changed is
-//    office_changed; a use or return beyond what was taken and a take beyond
+// 5. Server state wins: a line the office removed, whose article it replaced
+//    since the device read it, or whose unit changed is office_changed; a use or return beyond what was taken and a take beyond
 //    the stock are version_conflict; a device line id that names an existing
 //    line is an idempotency_conflict. None changes the server.
 for (const [payload, expected] of [
   [take({ lineId: removedLine }), officeChanged],
+  [take({ itemId: id() }), officeChanged],
   [usage({ lineId: removedLine }), officeChanged],
   [usage({ lineId: unitChangedLine }), officeChanged],
   [usage({ quantity: 5 }), stateMoved],
   [giveBack({ quantity: 5 }), stateMoved],
   [take({ quantity: 50 }), stateMoved],
-  [take({ lineId: plannedLine, itemId: item }), idempotencyConflict],
-  [take({ lineId: foreignLine, itemId: item }), idempotencyConflict],
+  [take({ lineId: plannedLine, itemId: item, newLine: true }), idempotencyConflict],
+  [take({ lineId: foreignLine, itemId: item, newLine: true }), idempotencyConflict],
 ] as const) {
   const conflicted = operation(payload);
   assert.deepEqual(
@@ -563,8 +569,8 @@ for (const [message, payload, expected] of [
   ['inventory item is not available for stock movement', take(), officeChanged],
   ['inventory location is not available for stock movement', take(), officeChanged],
   ['material_line_item_changed', take(), officeChanged],
-  ['attempt_changed', take({ lineId: id(), itemId: item }), idempotencyConflict],
-  ['not_authorized', take({ lineId: id(), itemId: item }), forbidden],
+  ['attempt_changed', take({ lineId: id(), itemId: item, newLine: true }), idempotencyConflict],
+  ['not_authorized', take({ lineId: id(), itemId: item, newLine: true }), forbidden],
   ['material_line_not_found', usage(), notFound],
   ['connection reset', giveBack(), { outcome: 'retry', code: 'unavailable' }],
 ] as const) {

@@ -67,17 +67,16 @@ function book(
     const { lineId, locationId, quantity, note } = payload;
     return returnJobMaterialAs(context, { operationId, lineId, locationId, quantity, reason: note });
   }
-  // A take with an article is an unplanned one onto the line id the device made.
-  return takeJobMaterialAs(context, {
-    operationId,
-    jobId: payload.jobId,
-    locationId: payload.locationId,
-    quantity: payload.quantity,
-    reason: payload.note,
-    lineId: payload.itemId === null ? payload.lineId : null,
-    itemId: payload.itemId,
-    newLineId: payload.itemId === null ? null : payload.lineId,
-  });
+  const { jobId, lineId, itemId, newLine, locationId, quantity, note } = payload;
+  const take = { operationId, jobId, locationId, quantity, reason: note };
+  // A new line is an unplanned take onto the line id the device made; an
+  // existing line books only while it still holds the article the device saw.
+  return takeJobMaterialAs(
+    context,
+    newLine
+      ? { ...take, lineId: null, itemId, newLineId: lineId, expectedItemId: null }
+      : { ...take, lineId, itemId: null, newLineId: null, expectedItemId: itemId },
+  );
 }
 
 /** Books one `material.booking` operation for a caller whose membership in the organization is established. */

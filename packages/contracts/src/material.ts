@@ -53,17 +53,19 @@ const bookingNoteSchema = z.string().trim().max(2000).nullable();
 /**
  * The payload of `material.booking`: a take, use or return on a job's
  * material line (decision record 0010, the material booking amendment). A
- * take with `itemId` takes an article the job never planned onto a new line
- * whose id the device made, `lineId`; a take with `itemId: null` books on the
- * existing line `lineId`. A use and a return name a line of the caller's job,
- * also one an earlier take of the device created.
+ * take names the article the device saw. With `newLine` it takes an article
+ * the job never planned onto a new line whose id the device made, `lineId`;
+ * without, it books on the existing line `lineId`, and a line whose article
+ * the office replaced meanwhile refuses it. A use and a return name a line of
+ * the caller's job, also one an earlier take of the device created.
  */
 export const materialBookingPayloadSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('take'),
     jobId: idSchema,
     lineId: idSchema,
-    itemId: idSchema.nullable(),
+    itemId: idSchema,
+    newLine: z.boolean(),
     locationId: idSchema,
     quantity: bookingQuantitySchema,
     note: bookingNoteSchema,

@@ -383,6 +383,7 @@ export async function takeJobMaterial(
     lineId: input.lineId ?? null,
     itemId: input.itemId ?? null,
     newLineId: null,
+    expectedItemId: null,
   });
   if (!result.success) return { success: false, error: webMaterialError(result.error) };
   return { success: true, quantityAfter: result.quantityAfter };
