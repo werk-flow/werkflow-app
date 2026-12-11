@@ -241,6 +241,29 @@ function noteChangeProposed(): void {
     assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
 }
 
+const RULE = 'Erst das Rohrnetz spülen, dann befüllen.';
+const RULE_PROPOSED = { dokument: 'regeln', aktion: 'hinzufuegen', neu: RULE };
+
+/** A's rules and B's: the caller is a member of A only here. */
+function seedOrganizationRules(): void {
+  world.tables.ai_memories = [
+    {
+      organization_id: ORGANIZATION_A,
+      document: 'regeln',
+      user_id: null,
+      content: 'Vor Ort Schuhe aus.',
+      version: 1,
+    },
+    {
+      organization_id: ORGANIZATION_B,
+      document: 'regeln',
+      user_id: null,
+      content: 'Fremde Regel',
+      version: 1,
+    },
+  ];
+}
+
 /** The panel of A's offer at the version its editor loaded. */
 const OFFER_SUBJECT = { kind: 'angebot', id: OFFER_IDS.offer, version: 1 };
 /** A draft with a Leistung and a free Position, which goes in at 0 €. */
@@ -460,6 +483,50 @@ const CASES = {
     },
     suspendedMember: () => suspendedMember('merken', SKONTO_WEG),
   },
+  betrieb_merken: {
+    // The model names a rule of another organization: A's rules hold no such line, so nothing waits
+    // for review. A's own rule waits in A's queue, proposed by the caller, and changes no document.
+    async foreignOrganization() {
+      seedOrganizationRules();
+      signInAs(world, 'buero');
+      const foreign = { dokument: 'regeln', aktion: 'entfernen', alt: 'Fremde Regel' };
+      assert.equal(await callHarnessTool('betrieb_merken', foreign), 200);
+      assert.deepEqual(
+        tableRows(world, 'ai_memory_proposals'),
+        [],
+        "another organization's rule must get no proposal",
+      );
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_betrieb_merken_refused']);
+      signInAs(world, 'buero');
+      assert.equal(await callHarnessTool('betrieb_merken', RULE_PROPOSED), 200);
+      assert.deepEqual(
+        tableRows(world, 'ai_memory_proposals').map((row) => [
+          row.organization_id,
+          row.proposed_by,
+          row.document,
+        ]),
+        [[ORGANIZATION_A, CALLER_ID, 'regeln']],
+        "the proposal must wait in the caller's own organization",
+      );
+      assert.deepEqual(toolCallOutcomes(world), ['tool_call_betrieb_merken_ok']);
+      assert.equal(
+        tableRows(world, 'ai_memories').some((row) => String(row.content).includes(RULE)),
+        false,
+        'a proposal must change no document before its review',
+      );
+      world.tables.ai_memories = [];
+    },
+    // An employee never gets the tool, and a call is refused, not queued (B6).
+    async lowerRole() {
+      await notOfferedTo('betrieb_merken', RULE_PROPOSED, 'propose_organization_memory');
+      assert.deepEqual(
+        tableRows(world, 'ai_memory_proposals'),
+        [],
+        "an employee's proposal must not be queued",
+      );
+    },
+    suspendedMember: () => suspendedMember('betrieb_merken', RULE_PROPOSED),
+  },
   anfrage_lesen: {
     // A's Anfrage under the number both organizations use, in lower case; B's stays hidden, and the
     // caller's phone and email never reach the model (B19).
@@ -650,4 +717,72 @@ for (const cases of Object.values(CASES)) {
     'a failed job read must reach the model as failed',
   );
   assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_failed']);
+}
+
+// `betrieb_merken` writes a proposal only when the turn still admits it and the answer has room to
+// report it: one written after a stop, a switch-off or a lowered role, or one the harness reports as
+// refused, would wait unseen in the queue.
+{
+  const { betriebMerken } = await import('@/lib/ai/tools/betrieb-merken');
+  const { personMemoryChange } = await import('@/lib/ai/memory/note');
+  const ctx = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true } as const;
+  const run = (gate: { admit: boolean; roomBytes: number }) =>
+    ({
+      threadId: THREAD_ID,
+      callKey: 'turn-1:tool:1',
+      subject: null,
+      beforeSequence: 1,
+      signal: new AbortController().signal,
+      progress: () => undefined,
+      canCallModel: () => false,
+      remainingResultBytes: () => gate.roomBytes,
+      admit: async () => gate.admit,
+      modelCall: async () => 'over_cap' as const,
+    }) as const;
+  resetAiTables(world);
+  seedOrganizationRules();
+  signInAs(world, 'buero');
+  const stopped = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: false, roomBytes: 32_000 }));
+  assert.deepEqual(stopped, { status: 'failed' });
+  const full = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: true, roomBytes: 0 }));
+  assert.equal(full.status, 'refused');
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals'),
+    [],
+    'a proposal the turn may not make or cannot report must never be written',
+  );
+  const admitted = await betriebMerken.execute(RULE_PROPOSED, ctx, run({ admit: true, roomBytes: 32_000 }));
+  assert.equal(admitted.status, 'ok', `an admitted proposal must be written: ${JSON.stringify(admitted)}`);
+  assert.equal(tableRows(world, 'ai_memory_proposals').length, 1);
+  // A line the model writes decomposed („Cafe“ and a combining accent) is a visible line: it is
+  // proposed composed, as the documents are stored and as the model reads them.
+  const decomposed = await betriebMerken.execute(
+    { dokument: 'regeln', aktion: 'hinzufuegen', neu: 'Cafe\u0301 nur bis 17 Uhr' },
+    ctx,
+    { ...run({ admit: true, roomBytes: 32_000 }), callKey: 'turn-1:tool:2' },
+  );
+  assert.equal(decomposed.status, 'ok', `a decomposed line must be proposed: ${JSON.stringify(decomposed)}`);
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals').at(-1)?.change,
+    { aktion: 'hinzufuegen', neu: 'Caf\u00e9 nur bis 17 Uhr' },
+    'a proposed line must be stored composed (NFC)',
+  );
+  // A line within the input's 300 code units that composing lengthens past them (U+0958 composes
+  // to two code units) is refused: stored, it would fail the settings page's and Aufgaben's read of
+  // every waiting proposal until it expired.
+  const lengthened = await betriebMerken.execute(
+    { dokument: 'betrieb', aktion: 'hinzufuegen', neu: '\u0958'.repeat(300) },
+    ctx,
+    { ...run({ admit: true, roomBytes: 32_000 }), callKey: 'turn-1:tool:3' },
+  );
+  assert.equal(
+    lengthened.status,
+    'refused',
+    `a lengthened line must be refused: ${JSON.stringify(lengthened)}`,
+  );
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals').map((row) => personMemoryChange.safeParse(row.change).success),
+    [true, true],
+    'every stored proposal must stay readable by the schema its readers use',
+  );
 }

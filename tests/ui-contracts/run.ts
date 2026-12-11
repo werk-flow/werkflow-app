@@ -52,6 +52,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|lib\/documents\/actions|lib\/data\/background-read-client)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('document-viewer-dialog.tsx'))
+                  return { path: join(import.meta.dir, 'document-viewer-boundaries.tsx') };
+              },
+            );
             // The auth URL contracts drive the real browser client against routed Auth requests.
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (

@@ -7,7 +7,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { AttentionNotification, AttentionOverview } from '@/lib/attention/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useBusinessDayRefresh, useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
-import { nextCallbackDeadline } from '@/lib/attention/task-sections';
+import { taskDeadlines } from '@/lib/attention/task-sections';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 
@@ -62,6 +62,8 @@ const AUFGABEN_OVERVIEW_TABLES = [
   'organization_responsibility_configurations',
   'organization_responsibility_assignments',
   'organization_responsibility_delegations',
+  // WerkFlow KI's proposals for the organization's memory: queuing or deciding one touches its document.
+  'ai_memories',
 ] as const;
 
 /** Clears the dot of one notification, or of every one when `sourceId` is null. */
@@ -107,8 +109,9 @@ export function useLiveAttentionOverview() {
   });
   // A new Berlin day moves jobs past their last visit and due maintenance into Aufgaben.
   useBusinessDayRefresh(view.refresh);
-  // A promised callback that passes moves its request into „Rückruf überfällig“.
-  useDeadlineRefresh(nextCallbackDeadline(view.data?.tasks ?? []), view.refresh);
+  // A promised callback that passes moves its request into „Rückruf überfällig“; an expired
+  // WerkFlow KI approval leaves.
+  useDeadlineRefresh(taskDeadlines(view.data?.tasks ?? []), view.refresh);
   return view;
 }
 

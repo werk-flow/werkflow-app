@@ -38,9 +38,12 @@ export function balanceOf({
 
 /** basis × rate ÷ 10 000, rounded half away from zero; the basis may be negative. */
 export function taxCentsOf(basisCents: number, rateBasisPoints: number): number {
-  const doubled = Math.abs(basisCents) * rateBasisPoints * 2 + 10000;
-  if (!Number.isSafeInteger(doubled)) throw new RangeError('The tax basis is too large.');
-  const rounded = Math.floor(doubled / 20000);
+  if (!Number.isSafeInteger(basisCents) || !Number.isSafeInteger(rateBasisPoints) || rateBasisPoints < 0) {
+    throw new RangeError('The tax basis is too large.');
+  }
+  const product = BigInt(Math.abs(basisCents)) * BigInt(rateBasisPoints);
+  const rounded = Number((product + BigInt(5000)) / BigInt(10000));
+  if (!Number.isSafeInteger(rounded)) throw new RangeError('The tax basis is too large.');
   // A negative basis whose tax rounds to nothing owes 0, never -0.
   return basisCents < 0 && rounded > 0 ? -rounded : rounded;
 }

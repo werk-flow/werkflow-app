@@ -27,10 +27,9 @@ type ExcludedTable =
   | 'ai_thread_files'
   | 'ai_approvals'
   | 'ai_drafts'
-  // A person's note is private to them like their threads (werk-flow/werkflow-planning#538); the
-  // organization layer's documents share the tables and join the export with their writers (#539).
-  | 'ai_memories'
-  | 'ai_memory_versions'
+  // A change WerkFlow KI proposed to the organization's memory is no record until an Admin or Büro
+  // member takes it over, and then lives on as the document's version (#539).
+  | 'ai_memory_proposals'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -101,10 +100,12 @@ export type ExportTable = Exclude<TableName, ExcludedTable>;
 type ColumnOf<Table extends ExportTable> = keyof PublicTables[Table]['Row'] & string;
 type ExportColumn = { [Table in ExportTable]: ColumnOf<Table> }[ExportTable];
 
-/** Capability secrets: a join code or an invite code admits a person to the organization. */
+/** Capability secrets: a join code or an invite code admits a person to the organization, a hook token returns a basket. */
 const SECRET_COLUMNS = {
   organizations: ['unique_code'],
   organization_invites: ['invite_code'],
+  // The SHA-256 of a shop's one-time return address; useless once used or expired, kept out anyway.
+  inventory_ids_baskets: ['token_hash'],
 } satisfies { [Table in ExportTable]?: readonly ColumnOf<Table>[] };
 type SecretColumn = (typeof SECRET_COLUMNS)[keyof typeof SECRET_COLUMNS][number];
 /**
@@ -126,6 +127,9 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  // Only the organization's documents: a person's note stays private like their threads (#538, #539).
+  ai_memories: 'KI_Wissen_des_Betriebs',
+  ai_memory_versions: 'KI_Wissen_des_Betriebs_Fassungen',
   attention_events: 'Hinweise_Ereignisse',
   attention_read_states: 'Hinweise_Lesestatus',
   billing_step_positions: 'Abrechnungsschritte_Positionen',
@@ -167,6 +171,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_asset_instances: 'Lager_Einzelstücke',
   inventory_audit_events: 'Lager_Protokoll',
   inventory_categories: 'Lager_Kategorien',
+  inventory_ids_baskets: 'Lager_Shop_Warenkörbe',
   inventory_import_batches: 'Lager_Importe',
   inventory_item_barcodes: 'Lager_Barcodes',
   inventory_item_prices: 'Lager_Artikelpreise',

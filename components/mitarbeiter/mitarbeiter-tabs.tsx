@@ -248,7 +248,7 @@ export function MitarbeiterTabs({
   const scheduleRefresh = useRealtimeRouterRefresh({ tables: MITARBEITER_TABS_REFRESH_TABLES });
 
   const deadlineMs = nextHolderAccessChangeAt === null ? null : Date.parse(nextHolderAccessChangeAt);
-  useDeadlineRefresh(deadlineMs, scheduleRefresh);
+  useDeadlineRefresh(deadlineMs === null ? [] : [deadlineMs], scheduleRefresh);
 
   // Count pending invites for the badge
   const pendingCount = invites.filter(

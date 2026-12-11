@@ -18,7 +18,7 @@ Wrong turn: a policy checking membership but not role lets every member read man
 
 ### Add a Server Action or route handler
 
-1. Put the action in its domain's `'use server'` module and export only actions. A helper that needs the admin client or a trusted user id lives in a `server-only` module. A module a Bun script imports (`lib/storage/r2.ts`) cannot import `server-only`, which throws outside Next.
+1. Put the action in its domain's `'use server'` module and export only actions. A helper that needs the admin client or a trusted user id lives in a `server-only` module. A module a Bun script imports (`lib/storage/r2.ts`) skips `server-only`, which throws outside Next.
 2. Parse every parameter with a schema before its first use. An id goes through `uuidSchema`.
 3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or a loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it.
 4. Check the role. Then load the target inside the caller's organization and check object permission and lifecycle.
@@ -32,13 +32,13 @@ Wrong turn: trusting an id because the UI offers only own records. Every export 
 
 ### Add a privileged function
 
-1. Write `SECURITY DEFINER` only when one transaction must cross RLS, such as an approval that creates a membership. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor's role and organization; (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
+1. Write `SECURITY DEFINER` only when one transaction must cross RLS, such as an approval that creates a membership. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor (step 3); (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
 2. A public function is executable by `service_role` only. An RLS helper that policies call goes into `app_private`, is granted to `authenticated` only, and joins the definer-execution inventory with the policy that needs it.
-3. The server caller resolves organization and role first.
+3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
-5. Run `bun run test:verify --group sql:security` and the function's SQL group.
+5. Run `bun run test:verify --group sql:security`, the function's SQL group and `effective-member-checks.test.ts`.
 
-Wrong turn: granting `authenticated`, so the browser runs the function past every policy with its owner's rights.
+Wrong turn: granting `authenticated`, so the browser runs the function past every policy as its owner.
 
 ### Add a storage path
 
@@ -57,7 +57,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 ### Requests
 
 - **Server Actions.** Every exported action and [agent tool](../features/ai-automations.md#add-an-agent-tool) has a boundary test for a foreign id or a lower role, unless it is self-scoped and takes no id.
-- **Route handlers.** Each handler or its action authenticates the caller; field sync also takes bearer tokens, Stripe's and Resend's webhooks only signatures. No response or redirect carries an error's message or details.
+- **Route handlers.** Each handler or its action authenticates the caller; field sync also takes bearer tokens, Stripe's and Resend's webhooks only signatures. The cross-site IDS basket return (`/api/ids/warenkorb/<token>`) takes only its one-time token, never a cookie. No response or redirect carries an error's message or details.
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
@@ -66,7 +66,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random. A code creates a join request, never a membership; only an Admin or Büro approval in that organization creates it, in one database function. A signed-in user gets limited join attempts per hour.
 - **Cross-organization writes.** Check organization and applicable person against the caller. Validated same-organization operations with mismatched `actorUserId` write nothing (`retry` `unauthenticated`).
-- **Abuse limits.** Invite mail, document mail, invite redemption, join codes, email-change codes, the simulated payment, WerkFlow KI turns and health checks pass a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
+- **Abuse limits.** Each action of `lib/security/rate-limit.ts` passes a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
 
 ### Database
 
@@ -76,7 +76,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - Client roles write no table directly, except a user's own name and avatar.
 - Grant the sequence privileges an intended insert needs. The service role bypasses RLS, not SQL privileges.
 - A ledger table refuses direct UPDATE and DELETE, also for privileged roles, with a real denial and a permitted-cleanup assertion. Cascade or reference-nulling follows the domain's retention rule.
-- **Service-role queries.** A query on organization data passes an organization from the resolved context, or carries a reviewed `tenant-scope` reason.
+- **Service-role queries** filter organization data by the resolved organization, or carry a reviewed `tenant-scope` reason.
 - **Closed periods.** A closed period freezes the recorded time of its month for every writer, service-role code included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Close refuses with `period_open_sessions` while a session that began before the period end is open.
 - **Account and email change.** Transitions stay atomic and server-only. One service-only RPC serializes every challenge transition per account. Send windows per mailbox survive a reset of the wizard. A completion claim permits one Auth update. Client roles read neither state table.
 - A seeded demo account gets a password generated per run, never one from the repository, and PROD refuses a chosen one (`lib/security/demo-member-password.test.ts`).

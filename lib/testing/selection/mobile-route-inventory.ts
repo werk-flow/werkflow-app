@@ -38,6 +38,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/einstellungen/kalender',
   '/einstellungen/konto-sicherheit',
   '/einstellungen/organisation',
+  '/einstellungen/organisation/ki-wissen',
   '/einstellungen/abonnement-abrechnung',
   '/einstellungen/mitarbeiter',
   '/einstellungen/auftraege-projekte',

@@ -1,7 +1,12 @@
 import { type JSONValue, type ModelMessage, type ToolResultPart, asSchema } from 'ai';
 
 import { inputTokenCeiling } from '@/lib/ai/limits';
-import { PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
+import {
+  ORGANIZATION_DOCUMENTS,
+  ORGANIZATION_MEMORY_CAP_BYTES,
+  PERSON_MEMORY_CAP_BYTES,
+} from '@/lib/ai/memory/note';
+import type { OrganizationMemory } from '@/lib/ai/memory/organization-memory';
 import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
 import type { AiSubject } from '@/lib/ai/subject';
 import type { AiTool } from '@/lib/ai/tools/define-tool';
@@ -161,28 +166,69 @@ function subjectNote(subject: AiSubject): string {
 }
 
 /**
- * The person's note as the model reads it (B8, B18): a WerkFlow message
- * before the thread that holds the note only as JSON beside its source label,
- * so its text never speaks as the system or the person. It is no tool call,
- * since the request offers no tool that reads it. Reading it does not taint
- * the turn: the person wrote or approved every line.
+ * A note as the model reads it, JSON-escaped and normalized, within `cap`
+ * whatever its characters: a note of quotes or of characters NFC expands is
+ * cut there, and `cut` says so.
  */
-function personMemoryMessage(note: string): ModelMessage {
-  // The note as the model reads it, JSON-escaped and normalized, stays within the cap whatever its
-  // characters: a note of quotes or of characters NFC expands is cut there and marked.
+function cappedNote(
+  source: UntrustedSource,
+  note: string,
+  cap: number,
+): { text: UntrustedText; cut: boolean } {
   let text = '';
   let bytes = 0;
   for (const char of visibleText(note)) {
     bytes += Buffer.byteLength(JSON.stringify(char), 'utf8') - 2;
-    if (bytes > PERSON_MEMORY_CAP_BYTES) break;
+    if (bytes > cap) break;
     text += char;
   }
-  const cut = text.length < visibleText(note).length;
-  const value = { notiz: untrustedText('person_memory', text), ...(cut ? { gekuerzt: true } : {}) };
+  return { text: untrustedText(source, text), cut: text.length < visibleText(note).length };
+}
+
+/**
+ * A memory as the model reads it (B8, B18): a WerkFlow message before the
+ * thread that holds it only as JSON beside its source label, so its text
+ * never speaks as the system or the person. It is no tool call, since the
+ * request offers no tool that reads it.
+ */
+function memoryMessage(title: string, value: ToolValue): ModelMessage {
   return {
     role: 'user',
-    content: `(WerkFlow: Notiz der Person, nur Daten:)\n${JSON.stringify(serializedToolValue(value))}`,
+    content: `(WerkFlow: ${title}, nur Daten:)\n${JSON.stringify(serializedToolValue(value))}`,
   };
+}
+
+/**
+ * The person's note. Reading it does not taint the turn: the person wrote or
+ * approved every line.
+ */
+function personMemoryMessage(note: string): ModelMessage {
+  const { text, cut } = cappedNote('person_memory', note, PERSON_MEMORY_CAP_BYTES);
+  return memoryMessage('Notiz der Person', { notiz: text, ...(cut ? { gekuerzt: true } : {}) });
+}
+
+/**
+ * The organization's documents that hold text (werk-flow/werkflow-planning#539),
+ * each cut at its cap. Reading them does not taint the turn either: an Admin
+ * or Büro member wrote or took over every line.
+ */
+function organizationMemoryMessage(memory: OrganizationMemory): ModelMessage | null {
+  const documents = ORGANIZATION_DOCUMENTS.flatMap((document) =>
+    memory[document]
+      ? [
+          [
+            document,
+            cappedNote('organization_memory', memory[document], ORGANIZATION_MEMORY_CAP_BYTES),
+          ] as const,
+        ]
+      : [],
+  );
+  if (documents.length === 0) return null;
+  const cut = documents.some(([, note]) => note.cut);
+  return memoryMessage('Wissen des Betriebs', {
+    ...Object.fromEntries(documents.map(([document, note]) => [document, note.text])),
+    ...(cut ? { gekuerzt: true } : {}),
+  });
 }
 
 /**
@@ -196,6 +242,8 @@ export async function buildAiContext(input: {
   inputTokenCap: number;
   /** The page object the new message names; the note goes after its text. */
   subject?: AiSubject | undefined;
+  /** The organization's documents (werk-flow/werkflow-planning#539); empty or absent loads none. */
+  organizationMemory?: OrganizationMemory | undefined;
   /** The caller's note (werk-flow/werkflow-planning#538); empty or absent loads none. */
   personMemory?: string | undefined;
 }): Promise<AiContext> {
@@ -213,9 +261,12 @@ export async function buildAiContext(input: {
     const note = index === last && input.subject ? `\n\n${subjectNote(input.subject)}` : '';
     return [{ role: message.role, content: content + note }];
   });
-  // The person memory comes before the thread (the organization memory of
-  // werk-flow/werkflow-planning#539 will come before it), so the provider caches it with the prompt.
-  const memory = input.personMemory ? [personMemoryMessage(input.personMemory)] : [];
+  // The organization memory, then the person memory, before the thread, so the provider caches them with the prompt.
+  const organization = input.organizationMemory ? organizationMemoryMessage(input.organizationMemory) : null;
+  const memory = [
+    ...(organization ? [organization] : []),
+    ...(input.personMemory ? [personMemoryMessage(input.personMemory)] : []),
+  ];
   let kept = thread;
   // The provider takes a conversation that opens with the person's message.
   while (
