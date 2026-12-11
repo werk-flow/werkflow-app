@@ -36,17 +36,22 @@ insert into public.clients (id, organization_id, name, client_type, address) val
 insert into public.inventory_items (id, organization_id, name, item_type, unit, internal_sku, is_active) values
 ('39950000-0000-4000-8000-000000000040', '39950000-0000-4000-8000-000000000010', 'Heizkörper 600 x 1000',
  'material', 'piece', 'HK-610', true);
--- 50 Festpreis, 51 „nach Aufwand“, 52 without a basis; project 60 Festpreis.
+-- 50 Festpreis, 51 „nach Aufwand“, 52 without a basis, 53 Festpreis without a customer; project 60
+-- Festpreis, project 61 for an order.
 insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by) values
 ('39950000-0000-4000-8000-000000000050', '39950000-0000-4000-8000-000000000010', 'Spülkasten Hofweg 1',
  'FPEXTRA-1', '39950000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39950000-0000-4000-8000-000000000001'),
 ('39950000-0000-4000-8000-000000000051', '39950000-0000-4000-8000-000000000010', 'Wartung Hofweg 1',
  'FPEXTRA-2', '39950000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39950000-0000-4000-8000-000000000001'),
 ('39950000-0000-4000-8000-000000000052', '39950000-0000-4000-8000-000000000010', 'Rohrbruch Hofweg 1',
- 'FPEXTRA-3', '39950000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39950000-0000-4000-8000-000000000001');
+ 'FPEXTRA-3', '39950000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '39950000-0000-4000-8000-000000000001'),
+('39950000-0000-4000-8000-000000000053', '39950000-0000-4000-8000-000000000010', 'Therme Hofweg 1',
+ 'FPEXTRA-4', null, 'nicht_bearbeitet', '39950000-0000-4000-8000-000000000001');
 insert into public.projects (id, organization_id, name, project_number, client_id, created_by) values
 ('39950000-0000-4000-8000-000000000060', '39950000-0000-4000-8000-000000000010', 'Sanierung Hofweg 1',
- 'FPEXTRA-P1', '39950000-0000-4000-8000-000000000020', '39950000-0000-4000-8000-000000000001');
+ 'FPEXTRA-P1', '39950000-0000-4000-8000-000000000020', '39950000-0000-4000-8000-000000000001'),
+('39950000-0000-4000-8000-000000000061', '39950000-0000-4000-8000-000000000010', 'Neubau Hofweg 1',
+ 'FPEXTRA-P2', '39950000-0000-4000-8000-000000000020', '39950000-0000-4000-8000-000000000001');
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
 select '39950000-0000-4000-8000-000000000010', job.id, '39950000-0000-4000-8000-000000000003',
   '39950000-0000-4000-8000-000000000001'
@@ -183,6 +188,7 @@ grant execute on function pg_temp.change_lines(jsonb) to service_role;
 select pg_temp.basis('festpreis1', 'job', '39950000-0000-4000-8000-000000000050', 1, 'festpreis');
 select pg_temp.basis('aufwand1', 'job', '39950000-0000-4000-8000-000000000051', 1, 'nach_aufwand');
 select pg_temp.basis('project festpreis1', 'project', '39950000-0000-4000-8000-000000000060', 1, 'festpreis');
+select pg_temp.basis('clientless festpreis1', 'job', '39950000-0000-4000-8000-000000000053', 1, 'festpreis');
 
 set local role service_role;
 
@@ -192,6 +198,7 @@ select pg_temp.submit('festpreis nachweis', 'job', '39950000-0000-4000-8000-0000
 select pg_temp.submit('aufwand nachweis', 'job', '39950000-0000-4000-8000-000000000051');
 select pg_temp.submit('plain nachweis', 'job', '39950000-0000-4000-8000-000000000052');
 select pg_temp.submit('project nachweis', 'project', '39950000-0000-4000-8000-000000000060');
+select pg_temp.submit('clientless nachweis', 'job', '39950000-0000-4000-8000-000000000053');
 do $$
 begin
   insert into ids select 'extra', pg_temp.extra_of('festpreis nachweis') where pg_temp.extra_of('festpreis nachweis') is not null;
@@ -216,6 +223,12 @@ select pg_temp.expect_refusal('a Festpreis Nachtrag agreed „nach Aufwand“',
     '39950000-0000-4000-8000-000000000002', pg_temp.id('extra'),
     (select version from public.order_extras where id = pg_temp.id('extra')), gen_random_uuid(), null)$$,
   'order_not_found');
+-- A Nachtragsangebot needs the work's customer: work on a Festpreis without one says so.
+select pg_temp.expect_refusal('a Nachtragsangebot on work without a customer',
+  $$select public.create_extra_offer('39950000-0000-4000-8000-000000000002', '39950000-0000-4000-8000-000000000010',
+    pg_temp.extra_of('clientless nachweis'),
+    (select version from public.order_extras where id = pg_temp.extra_of('clientless nachweis')), gen_random_uuid())$$,
+  'client_required');
 do $$
 begin
   if public.get_order_extra_rate_inputs('39950000-0000-4000-8000-000000000010', pg_temp.id('extra')) is not null then
@@ -328,6 +341,51 @@ begin
 end;
 $$;
 
+-- Once the job's project holds an order, which supersedes the job's Festpreis, the change belongs
+-- to the project's review: the job's lists it no more, and the project's bills what remains of it.
+reset role;
+update public.jobs set project_id = '39950000-0000-4000-8000-000000000061'
+where id = '39950000-0000-4000-8000-000000000050';
+set local role service_role;
+do $$
+declare
+  v_offer uuid := public.create_offer('39950000-0000-4000-8000-000000000002', '39950000-0000-4000-8000-000000000010',
+    gen_random_uuid(), 'Neubau Hofweg 1', '39950000-0000-4000-8000-000000000020', null, null, 'project',
+    '39950000-0000-4000-8000-000000000061');
+  v_document uuid := gen_random_uuid();
+  v_project jsonb;
+begin
+  perform public.save_offer_content('39950000-0000-4000-8000-000000000002',
+    '39950000-0000-4000-8000-000000000010', v_offer, 1, gen_random_uuid(),
+    jsonb_build_array(jsonb_build_object('title', 'Montage', 'netCents', 80000, 'positions', jsonb_build_array(
+      jsonb_build_object('kind', 'free', 'name', 'Montagepauschale', 'description', '', 'quantity', '1',
+        'unit', 'piece', 'unitLabel', 'Stk.', 'unitPriceCents', 80000, 'priceQuantity', 1,
+        'taxRateBasisPoints', 1900, 'amountCents', 80000, 'positionType', jsonb_build_object('kind', 'normal'))))),
+    '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200, "positionTypes": true}');
+  perform public.send_offer('39950000-0000-4000-8000-000000000002', '39950000-0000-4000-8000-000000000010',
+    v_offer, 1, 2, gen_random_uuid(), 'post', (now() at time zone 'Europe/Berlin')::date,
+    'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin', '{"site": null, "positionTypes": true}', v_document,
+    '39950000-0000-4000-8000-000000000010/' || v_document || '/Angebot.pdf', 'Angebot.pdf', 2048, repeat('b', 64));
+  perform public.accept_offer('39950000-0000-4000-8000-000000000002', '39950000-0000-4000-8000-000000000010',
+    v_offer, 2, gen_random_uuid(), 1, 'Erika Musterfrau', (now() at time zone 'Europe/Berlin')::date, 'unterschrift',
+    '', '{}', '{"netCents": 80000, "taxCents": 15200, "grossCents": 95200}');
+  perform public.convert_offer_to_work('39950000-0000-4000-8000-000000000002',
+    '39950000-0000-4000-8000-000000000010', v_offer, 3, gen_random_uuid(), 'offer_work', '');
+  v_project := public.get_billing_review('39950000-0000-4000-8000-000000000010', 'project',
+    '39950000-0000-4000-8000-000000000061');
+  if pg_temp.change_lines() is not null
+    or pg_temp.change_lines(v_project) is distinct from array['Heizkörper 600 x 1000 1.000 1.000/0'] then
+    raise exception 'the project''s order moves the job''s change to its review: job %, project %',
+      pg_temp.change_lines(), pg_temp.change_lines(v_project);
+  end if;
+  perform pg_temp.expect_refusal('the project bills more of the change than remains', format(
+    $q$select public.save_billing_step('39950000-0000-4000-8000-000000000002',
+      '39950000-0000-4000-8000-000000000010', 'project', '39950000-0000-4000-8000-000000000061', 0,
+      gen_random_uuid(), null, jsonb_build_array(pg_temp.changed('Heizkörper 600 x 1000', '1')))$q$),
+    'quantity_exceeds_remaining');
+end;
+$$;
+
 -- The link names exactly one baseline, a version of its own organization; no signed-in role reads it.
 reset role;
 do $$
@@ -348,7 +406,16 @@ begin
 end;
 $$;
 select pg_temp.expect_refusal('a link with both an order and a Festpreis',
-  $$update public.order_extra_offers set order_id = gen_random_uuid() where offer_id = pg_temp.id('change offer')$$,
-  'event_ledger_history_immutable');
+  $$insert into public.order_extra_offers (offer_id, organization_id, order_extra_id, evidence_revision_id, order_id,
+      charging_basis_id)
+    select gen_random_uuid(), link.organization_id, link.order_extra_id, link.evidence_revision_id,
+      (select id from public.orders where project_id = '39950000-0000-4000-8000-000000000061'), link.charging_basis_id
+    from public.order_extra_offers link where link.offer_id = pg_temp.id('change offer')$$,
+  '23514');
+select pg_temp.expect_refusal('a link without a baseline',
+  $$insert into public.order_extra_offers (offer_id, organization_id, order_extra_id, evidence_revision_id)
+    select gen_random_uuid(), link.organization_id, link.order_extra_id, link.evidence_revision_id
+    from public.order_extra_offers link where link.offer_id = pg_temp.id('change offer')$$,
+  '23514');
 
 rollback;

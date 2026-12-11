@@ -84,35 +84,48 @@ async function readLeadsAndOrders(
       ? ({ targetType: 'project', targetId: project.details.project.id } as const)
       : null;
   const chargingPromise = officeTarget ? readWorkChargingBases(officeTarget) : null;
-  const [[ordersResult, skontoResult], leadScopeResult, chargingResult] = await Promise.all([
-    officeTarget && chargingPromise ? readOrdersAndSkontoTerms(officeTarget, chargingPromise) : [null, null],
+  const [[ordersResult, skontoResult, extrasFailed], leadScopeResult, chargingResult] = await Promise.all([
+    officeTarget && chargingPromise
+      ? readOrdersAndSkontoTerms(officeTarget, chargingPromise)
+      : [null, null, false],
     ledOverviewResult?.success
       ? readWorkScope({ targetType: 'project', targetId: ledOverviewResult.overview.projectId })
       : null,
     chargingPromise,
   ]);
-  return { ...workLeadReads, ordersResult, skontoResult, leadScopeResult, chargingResult, officeTarget };
+  return {
+    ...workLeadReads,
+    ordersResult,
+    skontoResult,
+    extrasFailed,
+    leadScopeResult,
+    chargingResult,
+    officeTarget,
+  };
 }
 
 /**
  * The project's orders and, once it holds one, its agreed Skonto tiers.
  * Without an order, its Nachträge once it holds one or its newest
- * Abrechnungsgrundlage is a Festpreis, which opens them.
+ * Abrechnungsgrundlage is a Festpreis, which opens them; the third value says
+ * that read failed, which only the Nachträge section shows.
  */
 async function readOrdersAndSkontoTerms(
   officeTarget: { targetType: 'project'; targetId: string },
   chargingPromise: ReturnType<typeof readWorkChargingBases>,
 ) {
   const ordersResult = await readWorkOrders(officeTarget);
-  if (!ordersResult.success) return [ordersResult, null] as const;
-  if (ordersResult.orders.length > 0) return [ordersResult, await readWorkSkontoTerms(officeTarget)] as const;
+  if (!ordersResult.success) return [ordersResult, null, false] as const;
+  if (ordersResult.orders.length > 0)
+    return [ordersResult, await readWorkSkontoTerms(officeTarget), false] as const;
   // A failed read of the Abrechnungsgrundlage shows in its own section; the Nachträge are read anyway.
   const charging = await chargingPromise;
-  if (charging.success && charging.versions.length === 0) return [ordersResult, null] as const;
+  if (charging.success && charging.versions.length === 0) return [ordersResult, null, false] as const;
   const extrasResult = await readWorkOrders(officeTarget, false);
+  if (!extrasResult.success) return [ordersResult, null, true] as const;
   const festpreis = charging.success && charging.versions[0]?.basis.kind === 'festpreis';
-  const shown = !extrasResult.success || festpreis || Boolean(extrasResult.extras?.items.length);
-  return [shown ? extrasResult : ordersResult, null] as const;
+  const shown = festpreis || Boolean(extrasResult.extras?.items.length);
+  return [shown ? extrasResult : ordersResult, null, false] as const;
 }
 
 async function loadProjectDetailReads({
@@ -212,19 +225,20 @@ function ledOverviewFrom(
 function projectScopeSection({
   ordersResult,
   skontoResult,
+  extrasFailed,
   leadScopeResult,
   chargingResult,
   officeTarget,
 }: Pick<
   ProjectDetailReads,
-  'ordersResult' | 'skontoResult' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
+  'ordersResult' | 'skontoResult' | 'extrasFailed' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
 >): ReactNode {
   if (ordersResult && officeTarget)
     return (
       <>
         <WorkOrdersSection
           orders={ordersResult.success ? ordersResult.orders : 'failed'}
-          extras={ordersResult.success ? ordersResult.extras : 'failed'}
+          extras={!ordersResult.success || extrasFailed ? 'failed' : ordersResult.extras}
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
@@ -258,6 +272,7 @@ function projectDetailRegions(
     ledOverviewResult,
     ordersResult,
     skontoResult,
+    extrasFailed,
     leadScopeResult,
     chargingResult,
     officeTarget,
@@ -314,6 +329,7 @@ function projectDetailRegions(
     scopeSection: projectScopeSection({
       ordersResult,
       skontoResult,
+      extrasFailed,
       leadScopeResult,
       chargingResult,
       officeTarget,

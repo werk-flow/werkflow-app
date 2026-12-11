@@ -18,9 +18,11 @@
 --    opens on work with an order or with such a Festpreis.
 -- 4. create_extra_offer, rebuilt from 20271020150000: without an order it
 --    names the work's Festpreis version; neither refuses with order_not_found
---    as before.
+--    as before. Work without a customer refuses with client_required.
 -- 5. billing_order_changes, rebuilt from 20271105100001: also each billable
---    change whose Nachtragsangebot names a version of the work's own basis.
+--    change whose Nachtragsangebot names a version of the work's own basis;
+--    a job's moves to its project's review once the project holds an order,
+--    which supersedes the job's basis.
 --    get_billing_review and save_billing_step read changes only through it,
 --    so the review lists such a change and a step bills its lines, with the
 --    locks and checks of 20271204130000 unchanged.
@@ -241,6 +243,8 @@ begin
     select project.client_id, project.site_id, project.contact_id into v_client_id, v_site_id, v_contact_id
     from public.projects project where project.organization_id = p_organization_id and project.id = v_extra.project_id;
   end if;
+  -- Work on a Festpreis may have no customer yet; an offer needs one.
+  if v_client_id is null then raise exception 'client_required'; end if;
   select 'Nachtrag: ' || left(btrim(revision.title), 190) into v_title from public.work_artifact_revisions revision
   where revision.organization_id = p_organization_id and revision.id = v_extra.evidence_revision_id;
 
@@ -259,8 +263,8 @@ $$;
 
 -- 5. As in 20271105100001: the changes of the job or project p_work_id (p_kind 'job' or 'project')
 -- that are billable now, each accepted Nachtragsangebot of one of its orders or of a version of its
--- own Abrechnungsgrundlage whose Nachtrag stands released and agreed for the revision it priced, and
--- is not withdrawn.
+-- own Abrechnungsgrundlage, or for an ordered project of one of its jobs', whose Nachtrag stands
+-- released and agreed for the revision it priced, and is not withdrawn.
 create or replace function app_private.billing_order_changes(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns table (acceptance_id uuid, offer_number text, title text, created_at timestamptz)
 language sql stable security invoker set search_path = '' as $$
@@ -282,10 +286,20 @@ language sql stable security invoker set search_path = '' as $$
         where work_order.organization_id = p_organization_id
           and ((p_kind = 'job' and work_order.job_id = p_work_id)
             or (p_kind = 'project' and work_order.project_id = p_work_id)))
+      -- A job's Festpreis change belongs to its project's review once the project's order supersedes
+      -- the job's basis, as the project's Auftragsumfang covers the job.
       or link.charging_basis_id in (
         select basis.id from public.work_charging_bases basis
+        left join public.jobs job on job.organization_id = p_organization_id and job.id = basis.job_id
         where basis.organization_id = p_organization_id
-          and ((p_kind = 'job' and basis.job_id = p_work_id) or (p_kind = 'project' and basis.project_id = p_work_id))))
+          and case p_kind
+            when 'job' then basis.job_id = p_work_id and not exists (
+              select 1 from public.orders project_order
+              where project_order.organization_id = p_organization_id and project_order.project_id = job.project_id)
+            else basis.project_id = p_work_id or (job.project_id = p_work_id and exists (
+              select 1 from public.orders project_order
+              where project_order.organization_id = p_organization_id and project_order.project_id = p_work_id))
+          end))
     and state.decision = 'released' and state.price_status = 'agreed' and extra.lead_state <> 'withdrawn';
 $$;
 
