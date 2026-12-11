@@ -956,4 +956,31 @@ begin
 end $$;
 reset role;
 
+-- A suspended member keeps their membership row, its role and their
+-- assignment, and reports nothing: the coworker on job 20 is suspended.
+reset role;
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now()
+from public.employee_records record
+where record.organization_id = '72200000-0000-4000-8000-000000000010'
+  and record.user_id = '72200000-0000-4000-8000-000000000003';
+set local role service_role;
+do $$
+begin
+  begin
+    perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+      '72200000-0000-4000-8000-000000000003', gen_random_uuid(), '72200000-0000-4000-8000-000000000020',
+      'partial', 'Gesperrt gemeldet', null, null, now());
+    raise exception 'a suspended member must not report a visit';
+  exception when others then
+    if sqlerrm is distinct from 'job_visit_not_authorized' then raise; end if;
+  end;
+  if exists (select 1 from public.job_visit_reports
+      where organization_id = '72200000-0000-4000-8000-000000000010' and open_point = 'Gesperrt gemeldet')
+  then
+    raise exception 'a suspended member''s report must write nothing';
+  end if;
+end $$;
+reset role;
+
 rollback;

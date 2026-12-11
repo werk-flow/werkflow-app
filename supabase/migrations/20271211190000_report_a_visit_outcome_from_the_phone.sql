@@ -162,7 +162,8 @@ begin
         and (p_not_possible_reason <> 'other' or p_note is not null)
     end, false)
   then raise exception 'job_visit_invalid_input'; end if;
-  if not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
+  -- An effective member until commit, so a suspension cannot commit before the report.
+  if app_private.effective_member_role(p_organization_id, p_actor_id) is null then
     raise exception 'job_visit_not_authorized';
   end if;
 
