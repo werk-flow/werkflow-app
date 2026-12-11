@@ -7,7 +7,12 @@ import { z } from './zod';
 // outcome or a gate leaves or changes meaning only in `/v2/`.
 
 /** Why a visit could not take place: Kunde nicht angetroffen, kein Zutritt, Kunde lehnt ab, anderer Grund. */
-export const JOB_VISIT_NOT_POSSIBLE_REASONS = ['customer_absent', 'no_access', 'customer_declined', 'other'] as const;
+export const JOB_VISIT_NOT_POSSIBLE_REASONS = [
+  'customer_absent',
+  'no_access',
+  'customer_declined',
+  'other',
+] as const;
 
 /** One id, one job: an id is compared in its canonical lowercase form, as Postgres stores it. */
 const jobIdSchema = uuidSchema.transform((value) => value.toLowerCase());
@@ -41,13 +46,11 @@ export type JobVisitNotPossibleReason = (typeof JOB_VISIT_NOT_POSSIBLE_REASONS)[
  * predecessors, missing required evidence, open blockers, open completion
  * dependencies, and, for work not yet in progress, open start dependencies.
  */
-export const COMPLETION_GATES = [
-  'running_clock',
-  'open_required_instructions',
-  'reopened_predecessors',
-  'missing_evidence',
-  'open_blockers',
-  'open_completion_dependencies',
-  'open_start_dependencies',
-] as const;
-export type CompletionGate = (typeof COMPLETION_GATES)[number];
+export type CompletionGate =
+  | 'running_clock'
+  | 'open_required_instructions'
+  | 'reopened_predecessors'
+  | 'missing_evidence'
+  | 'open_blockers'
+  | 'open_completion_dependencies'
+  | 'open_start_dependencies';

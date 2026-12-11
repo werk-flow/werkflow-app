@@ -34,7 +34,11 @@ import {
 } from './types';
 import { mapWorkError } from './read-errors';
 import { readWorkLifecycleSnapshot } from './snapshot-read';
-import { transitionInputSchema, transitionWorkExecutionAs, type WorkTransitionResult } from './execution-core';
+import {
+  transitionInputSchema,
+  transitionWorkExecutionAs,
+  type WorkTransitionResult,
+} from './execution-core';
 
 const targetSchema = z.object({
   targetType: z.enum(['job', 'project']),

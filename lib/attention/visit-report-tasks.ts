@@ -11,7 +11,10 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { JOB_VISIT_NOT_POSSIBLE_REASONS, type JobVisitNotPossibleReason } from '@werkflow/contracts/visit-outcome';
+import {
+  JOB_VISIT_NOT_POSSIBLE_REASONS,
+  type JobVisitNotPossibleReason,
+} from '@werkflow/contracts/visit-outcome';
 import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
 

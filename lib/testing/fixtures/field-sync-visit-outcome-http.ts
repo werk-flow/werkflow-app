@@ -75,7 +75,12 @@ function refuse(message: string, details?: string) {
 
 function recordVisitOutcome(raw: Record<string, unknown>) {
   const args = reportArgs.parse(raw);
-  const { p_organization_id: organization, p_actor_id: actor, p_operation_id: operationId, ...request } = args;
+  const {
+    p_organization_id: organization,
+    p_actor_id: actor,
+    p_operation_id: operationId,
+    ...request
+  } = args;
   if (organization !== ORGANIZATION_A || actor !== CALLER_ID) return refuse('job_visit_not_authorized');
   const claimKey = `${organization}:${operationId}`;
   const claimed = claims.get(claimKey);
@@ -243,7 +248,11 @@ assert.equal(serverState(), reported, 'a blocked erledigt changed the server');
 //    closed after the report is its change. None changes the server.
 for (const [payload, capturedAt, expected] of [
   [partial({ jobId: unassignedJob }), '2026-10-21T07:00:00.000Z', forbidden],
-  [notPossible({ jobId: foreignJob }), '2026-10-21T07:00:00.000Z', { outcome: 'rejected', code: 'not_found' }],
+  [
+    notPossible({ jobId: foreignJob }),
+    '2026-10-21T07:00:00.000Z',
+    { outcome: 'rejected', code: 'not_found' },
+  ],
   [notPossible({ jobId: cancelledJob }), '2026-10-21T08:00:00.000Z', forbidden],
   [done({ jobId: finishedJob }), '2026-10-21T08:00:00.000Z', forbidden],
   [

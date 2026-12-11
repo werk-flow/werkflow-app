@@ -390,7 +390,7 @@ if (ISOLATED) {
             detail: 'Kunde nicht angetroffen: Zweimal geklingelt',
             reporterName: 'Mara Monteurin',
             reportedAt: '2025-01-02T08:00:00Z',
-            maintenanceHref: expect.stringContaining('WPL-7'),
+            maintenanceHref: '/service/wartung?q=WPL-7',
           },
         ]);
         expect((await readAs('buero', getAttentionCounts)).queries).toEqual(MANAGER_COUNT_QUERIES);
