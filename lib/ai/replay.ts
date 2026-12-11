@@ -4,6 +4,7 @@ import { APICallError } from 'ai';
 
 import { AI_EXTRACT_LIMITS } from '@/lib/ai/limits';
 import type { AiDocumentRequest, AiModel } from '@/lib/ai/model';
+import { redactedThinking, refusedThinking, signedThinking, thinking } from '@/lib/ai/replay-thinking';
 import { z } from '@/lib/zod';
 
 /**
@@ -11,7 +12,9 @@ import { z } from '@/lib/zod';
  * network, no cost (check 4 of werk-flow/werkflow-planning#20). A user message
  * that starts with `[replay:<name>]` picks a transcript; any other message gets
  * the plain answer. Each transcript is the provider's answer to each attempt,
- * in order; the last one repeats.
+ * in order; the last one repeats. As Anthropic does, the replay binds each
+ * thinking block to the request that produced it and refuses a later request
+ * that sends one back changed, or after its tools or earlier messages changed.
  */
 export const AI_REPLAY_PROVIDER = 'werkflow.replay';
 
@@ -250,12 +253,7 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
   // The model thinks for about three seconds before it writes: a stop while it thinks ends the request too.
   gruebeln: [
     () => [
-      { type: 'reasoning-start', id: 'denken' },
-      ...Array.from(
-        { length: 30 },
-        (): StreamPart => ({ type: 'reasoning-delta', id: 'denken', delta: 'Hm. ' }),
-      ),
-      { type: 'reasoning-end', id: 'denken' },
+      ...thinking('denken', ...Array.from({ length: 30 }, () => 'Hm. ')),
       ...textParts('Erst das Ventil öffnen.'),
       finish('stop', 900, 900),
     ],
@@ -315,6 +313,18 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
   'zwei-schritte': [
     () => [toolCall('auftrag_lesen', { auftrag: 'A-1001' }), finish('tool-calls', 1100, 30)],
     () => [...textParts('Der Auftrag ist erledigt.'), finish('stop', 1300, 20)],
+  ],
+  // Thinks before it calls the tool the message names, then thinks again and answers
+  // (werk-flow/werkflow-planning#927): the follow-up must send the first step's thinking back unchanged,
+  // or none of it.
+  'denken-werkzeug': [
+    (userText) => {
+      const call = requestedToolCall(userText);
+      return call
+        ? [...thinking('denken'), ...redactedThinking('verdeckt'), call, finish('tool-calls', 1100, 160)]
+        : [...textParts('Diese Aufzeichnung braucht ein Werkzeug.'), finish('stop', 900, 10)];
+    },
+    () => [...thinking('nachdenken'), ...textParts('Erledigt.'), finish('stop', 1300, 60)],
   ],
   // Calls the tool the message names, `{"name": …, "input": …}`, then answers: one tool through the real harness.
   werkzeug: [
@@ -764,6 +774,9 @@ export function createReplayModel(modelId: string): AiModel {
           ),
         });
       }
+      // A request whose thinking the provider would refuse gets its error, and no answer of the transcript.
+      const refused = refusedThinking(options);
+      if (refused) return Promise.reject(providerError(400, refused));
       const userText = latestUserText(options);
       const name = /^\[replay:([a-z-]+)\]\s*/.exec(userText);
       const transcriptName =
@@ -774,7 +787,10 @@ export function createReplayModel(modelId: string): AiModel {
       attempts += 1;
       const outcome = attempt(name ? userText.slice(name[0].length) : userText);
       if (outcome instanceof APICallError) return Promise.reject(outcome);
-      const parts: StreamPart[] = [{ type: 'stream-start', warnings: [] }, ...outcome];
+      const parts: StreamPart[] = [
+        { type: 'stream-start', warnings: [] },
+        ...signedThinking(outcome, options),
+      ];
       return Promise.resolve({
         stream: replayStream(parts, PACED_PART_MS[transcriptName] ?? 0, options.abortSignal),
       });

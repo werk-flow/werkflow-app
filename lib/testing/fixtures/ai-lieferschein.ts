@@ -17,7 +17,7 @@ import {
   stopAnswer,
   toolCallOutcomes,
 } from './ai-turn-world';
-import { IDS, installAiToolWorld, toolResults } from './ai-tool-world';
+import { IDS, installAiToolWorld, offeredTools, toolResults } from './ai-tool-world';
 import {
   attachFile,
   chatRequests,
@@ -32,6 +32,7 @@ const registry = await import('@/lib/ai/tools/registry');
 const { defineTool } = await import('@/lib/ai/tools/define-tool');
 const { LIEFERSCHEIN_EXTRACTION } = await import('@/lib/ai/extract/lieferschein');
 const { z } = await import('@/lib/zod');
+const { createReplayModel } = await import('@/lib/ai/replay');
 
 // A planted read tool with a large result, for the cap on all tool results of one turn.
 const grossLesen = defineTool({
@@ -156,6 +157,119 @@ async function readWith(
     maxTurnCostMicroUsd('chat'),
     'the run reserves its extractions at their caps',
   );
+}
+
+type ModelRequest = (typeof world.streamRequests)[number];
+type AssistantPart = Extract<ModelRequest['prompt'][number], { role: 'assistant' }>['content'][number];
+type ThinkingPart = Extract<AssistantPart, { type: 'reasoning' }>;
+/** The thinking blocks a request sends back. */
+const thinkingParts = (request: ModelRequest | undefined): ThinkingPart[] =>
+  (request?.prompt ?? []).flatMap((message) =>
+    message.role === 'assistant'
+      ? message.content.flatMap((part) => (part.type === 'reasoning' ? [part] : []))
+      : [],
+  );
+/** The request with each thinking block it sends back changed, or left out for null. */
+function withThinking(
+  request: ModelRequest,
+  change: (part: ThinkingPart) => ThinkingPart | null,
+): ModelRequest {
+  return {
+    ...request,
+    prompt: request.prompt.map((message) =>
+      message.role === 'assistant'
+        ? {
+            ...message,
+            content: message.content.flatMap((part): AssistantPart[] => {
+              if (part.type !== 'reasoning') return [part];
+              const changed = change(part);
+              return changed ? [changed] : [];
+            }),
+          }
+        : message,
+    ),
+  };
+}
+/** Whether Anthropic, as the replay checks for it, takes the request. */
+const verdict = (request: ModelRequest) =>
+  createReplayModel('claude-haiku-5-5')
+    .doStream(request)
+    .then(
+      () => 'taken',
+      () => 'refused',
+    );
+
+// A step that thinks before a tool call sends that thinking back unchanged, its signature and redacted
+// data included; the replay refuses a follow-up that drops a signature or changes what a block is bound
+// to, as Anthropic does, and takes one that leaves the thinking out (werk-flow/werkflow-planning#927).
+{
+  resetAiTables(world);
+  signInAs(world, 'buero');
+  const plan = {
+    name: 'plan_zeigen',
+    input: { schritte: [{ text: 'Lieferschein lesen', erledigt: false }] },
+  };
+  const events = await readTurn(world, await postTurn(`[replay:denken-werkzeug] ${JSON.stringify(plan)}`));
+  assert.deepEqual(
+    events.at(-1),
+    { type: 'end', status: 'complete' },
+    'a turn that thought before an untainted tool call must take its next step',
+  );
+  const [first, followUp] = chatRequests(world);
+  assert.ok(first && followUp, 'the turn must take a second step');
+  assert.deepEqual(offeredTools(followUp), offeredTools(first), 'an untainted turn keeps its tools');
+  assert.deepEqual(
+    thinkingParts(followUp).map((part) => Object.keys(part.providerOptions?.anthropic ?? {})),
+    [['signature'], ['redactedData']],
+    'the next step must send the thinking back with its signature and redacted data',
+  );
+  assert.equal(await verdict(followUp), 'taken');
+  assert.equal(
+    await verdict(withThinking(followUp, (part) => ({ ...part, providerOptions: {} }))),
+    'refused',
+    'a thinking block without its signature must be refused',
+  );
+  assert.equal(
+    await verdict(withThinking(followUp, (part) => ({ ...part, text: 'Anders gedacht.' }))),
+    'refused',
+    'a changed thinking block must be refused',
+  );
+  assert.equal(
+    await verdict({ ...followUp, tools: (followUp.tools ?? []).slice(1) }),
+    'refused',
+    'a thinking block sent back with other tools must be refused',
+  );
+  assert.equal(
+    await verdict(withThinking(followUp, () => null)),
+    'taken',
+    'a request without thinking is taken',
+  );
+}
+
+// A turn that thinks before it reads a Lieferschein takes its next step (werk-flow/werkflow-planning#927).
+// The read taints the turn, so the next step offers no memory write (B10). Anthropic binds each thinking
+// block to the tools before it, so the turn sends its earlier thinking back no more.
+{
+  const events = await readWith(
+    { body: lieferscheinPdf('sauber'), mimeType: PDF, pages: 1 },
+    'denken-werkzeug',
+  );
+  assert.deepEqual(
+    events.at(-1),
+    { type: 'end', status: 'complete' },
+    'a turn that thought before a tainting read must take its next step: its follow-up may send no thinking block the changed tools invalidated',
+  );
+  const [first, second] = chatRequests(world);
+  assert.ok(
+    offeredTools(first).includes('merken') && !offeredTools(second).includes('merken'),
+    'the read must taint the turn and remove its memory write (B10)',
+  );
+  assert.deepEqual(
+    thinkingParts(second),
+    [],
+    'a step after the tools changed sends no earlier thinking back',
+  );
+  assert.deepEqual(toolCallOutcomes(world), ['tool_call_lieferschein_lesen_ok']);
 }
 
 // A moved file keeps its earlier item for the sequence, but only its current item counts
