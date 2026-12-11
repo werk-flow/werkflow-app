@@ -11,7 +11,7 @@
 // The phone and the web's Server Action record through one core.
 //
 // The database functions are modeled after
-// 20271211170000_record_a_customer_decision_from_the_phone.sql, whose refusals
+// 20271211200000_record_a_customer_decision_from_the_phone.sql, whose refusals
 // supabase/tests/work_artifact_customer_decision_operations.sql proves on Postgres.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';

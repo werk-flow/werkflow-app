@@ -123,7 +123,7 @@ export const JobQualificationSection = memo(function JobQualificationSection({
   if (detail === undefined) {
     if (view.isLoading) return <JobQualificationSectionLoading />;
     return (
-      <SectionError onRetry={() => void refresh()}>
+      <SectionError onRetry={() => void view.replace()}>
         Qualifikationsabdeckung konnte nicht geladen werden.
       </SectionError>
     );
@@ -139,7 +139,7 @@ export const JobQualificationSection = memo(function JobQualificationSection({
     <Card className="gap-4 p-4">
       <JobQualificationSectionHeading isAdding={isBusy(ADD_BUSY_ID)} />
 
-      <StaleRegion stale={view.isStale} onRetry={refresh} className="flex flex-col gap-4">
+      <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
         {canEdit && (
           <JobQualificationAddForm
             detail={detail}

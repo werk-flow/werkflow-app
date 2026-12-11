@@ -555,6 +555,15 @@ begin
     or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
       '39500000-0000-4000-8000-000000000061') @> v_change) is distinct from false
   then raise exception 'another job of the project reads no change from this job''s Nachweis'; end if;
+  -- Withdrawn after the release, the Nachweis takes its change out of the field's scope, as out of billing.
+  perform public.record_work_artifact_action('39500000-0000-4000-8000-000000000010',
+    '39500000-0000-4000-8000-000000000003', v_artifact, v_artifact, gen_random_uuid(),
+    (select version from public.work_artifacts where id = v_artifact), 'review_withdrawn', null, null, null, null, null);
+  if (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
+      '39500000-0000-4000-8000-000000000060') @> v_change) is distinct from false
+    or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project) @> v_change)
+      is distinct from false
+  then raise exception 'a withdrawn Nachweis leaves its change in the field''s scope'; end if;
 end;
 $$;
 

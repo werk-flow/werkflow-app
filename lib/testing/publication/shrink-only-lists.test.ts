@@ -1,7 +1,7 @@
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
 // check:changed scans supabase/tests/{hot_read_volume,security_boundaries}.sql tests/golden/support/timeouts.ts
-// check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers}.test.ts
+// check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{form-validation-focus,live-view-reads,live-view-stale,navigation-refresh}.test.ts
 // check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,related-writes,reviewed-set-actions}.test.ts
 // check:changed scans lib/conventions/{route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts

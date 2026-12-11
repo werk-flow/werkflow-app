@@ -312,7 +312,6 @@ function ServiceCaseListResults({
   const live = useLiveView({
     tables: ['service_cases'],
     initialData: initialPage,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
@@ -350,7 +349,7 @@ function ServiceCaseListResults({
   return (
     <>
       {live.isStale && (
-        <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+        <SectionError onRetry={live.replace}>
           Die angezeigten Servicefälle konnten nicht aktualisiert werden.
         </SectionError>
       )}

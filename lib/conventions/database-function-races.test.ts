@@ -13,16 +13,14 @@ import {
 } from './database-functions';
 import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 
-// Tier 2 for row-lock and replay rules in docs/technical/code-quality.md, "Write related rows".
-// Scan the latest committed public and app_private definitions. Version bumps lock first or
-// compare the expected version, and take an expected-version or retry key (JSON versions count).
-// A trigger already acts on its statement's row and needs no key. Clock writes first lock the
-// employee record for update. Job-project copies hold for share or stronger against project moves.
-// Retry claims follow a raising actor guard, precede every return and run on every path as a
-// standalone perform or assignment. They bind the operation, actor and request to the key.
-// State decisions hold a share-or-stronger row lock or compare that same state on write.
-// unlocked-state-reads.json records older findings and reviewed indirect locks; it only shrinks.
-// Reviewed-set action inputs and write predicates: reviewed-set-actions.test.ts.
+// Tier 2 for row-lock and replay rules in docs/technical/code-quality.md, "Write related rows". Version bumps
+// lock first or compare the expected version, and take an expected-version or retry key (JSON versions
+// count). A trigger already acts on its statement's row and needs no key. Clock writes first lock the
+// employee record for update. Job-project copies hold for share or stronger against project moves. Retry
+// claims follow a raising actor guard, precede every return and run on every path as a standalone perform or
+// assignment. They bind the operation, actor and request to the key. State decisions hold a share-or-stronger
+// row lock or compare that same state on write. unlocked-state-reads.json records older findings and reviewed
+// indirect locks; it only shrinks. Reviewed-set action rules: reviewed-set-actions.test.ts.
 
 /** Reviewed version bumps, keyed `function::table`, with the reason the rule does not fit. Shrink only. */
 const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
@@ -128,6 +126,8 @@ function unlockedJobProjectCopies(functions: readonly DatabaseFunction[]): strin
 const RETRY_KEY_EXEMPTIONS: Readonly<Record<string, string>> = {
   'public.get_invoice_created_by_attempt(uuid, uuid, uuid)':
     'a read: it names the invoice an earlier attempt created and writes nothing',
+  'public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, jsonb, timestamp with time zone, text, text, text, uuid)':
+    'a SECURITY DEFINER write, which security_boundaries.sql forbids to reach claim_write_attempt (service_role executes it); under an advisory lock on its key it compares the full request and refuses a changed one (goods_receipt_idempotency_conflict)',
 };
 
 const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;

@@ -1,4 +1,4 @@
--- The phone's customer decision (20271211170000_record_a_customer_decision_from_the_phone.sql,
+-- The phone's customer decision (20271211200000_record_a_customer_decision_from_the_phone.sql,
 -- werk-flow/werkflow-planning#718) binds to the exact revision the customer
 -- saw. A revision of another Arbeitsnachweis, a later revision and a voided
 -- Arbeitsnachweis are refused, and so is a revision that holds a decision:

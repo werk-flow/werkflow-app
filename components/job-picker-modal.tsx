@@ -89,8 +89,10 @@ function useJobPickerState({
     tables: ['jobs', 'projects', 'job_assignments'],
     // Reads over GET, so opening the picker never waits behind a clock transition. The
     // database searches and ranks today's own visits first; the list re-reads what it shows.
-    read: ({ signal }) =>
-      readJobPickerPage(signal, { organizationId, request: requestRef.current, mode, currentJobId }),
+    // The reader reads the request of its render: the view publishes it with `readKey`.
+    read: ({ signal }) => readJobPickerPage(signal, { organizationId, request, mode, currentJobId }),
+    // A new search or length aborts the read for the old one.
+    readKey: `${request.limit}:${request.query}`,
     // Only read while the modal is open; each open triggers a fresh read.
     enabled: open,
     resetKey: organizationId,
@@ -223,7 +225,7 @@ export function JobPickerModal({
             isLoading={picker.isLoading}
             page={picker.page}
             stale={picker.view.isStale}
-            onRefresh={picker.view.refresh}
+            onRefresh={picker.view.replace}
             loadFailed={picker.view.data === undefined}
             filteredJobs={picker.filteredJobs}
             selectedJobId={picker.selectedJobId}

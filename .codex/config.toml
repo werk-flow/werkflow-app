@@ -1,0 +1,5 @@
+# The DEV MCP server `supabase` for Codex in this checkout (docs/technical/machine-setup.md, step 4).
+# The path is relative to the checkout's root, so start Codex there.
+[mcp_servers.supabase]
+command = "bun"
+args = ["scripts/mcp/supabase-dev.ts", "--project-ref=mbkkzuqjbdvzelqvuzcn"]

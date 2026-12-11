@@ -27,10 +27,9 @@ type ExcludedTable =
   | 'ai_thread_files'
   | 'ai_approvals'
   | 'ai_drafts'
-  // A person's note is private to them like their threads (werk-flow/werkflow-planning#538); the
-  // organization layer's documents share the tables and join the export with their writers (#539).
-  | 'ai_memories'
-  | 'ai_memory_versions'
+  // A change WerkFlow KI proposed to the organization's memory is no record until an Admin or Büro
+  // member takes it over, and then lives on as the document's version (#539).
+  | 'ai_memory_proposals'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -101,10 +100,12 @@ export type ExportTable = Exclude<TableName, ExcludedTable>;
 type ColumnOf<Table extends ExportTable> = keyof PublicTables[Table]['Row'] & string;
 type ExportColumn = { [Table in ExportTable]: ColumnOf<Table> }[ExportTable];
 
-/** Capability secrets: a join code or an invite code admits a person to the organization. */
+/** Capability secrets: a join code or an invite code admits a person to the organization, a hook token returns a basket. */
 const SECRET_COLUMNS = {
   organizations: ['unique_code'],
   organization_invites: ['invite_code'],
+  // The SHA-256 of a shop's one-time return address; useless once used or expired, kept out anyway.
+  inventory_ids_baskets: ['token_hash'],
 } satisfies { [Table in ExportTable]?: readonly ColumnOf<Table>[] };
 type SecretColumn = (typeof SECRET_COLUMNS)[keyof typeof SECRET_COLUMNS][number];
 /**
@@ -126,6 +127,9 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  // Only the organization's documents: a person's note stays private like their threads (#538, #539).
+  ai_memories: 'KI_Wissen_des_Betriebs',
+  ai_memory_versions: 'KI_Wissen_des_Betriebs_Fassungen',
   attention_events: 'Hinweise_Ereignisse',
   attention_read_states: 'Hinweise_Lesestatus',
   billing_step_positions: 'Abrechnungsschritte_Positionen',
@@ -167,6 +171,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_asset_instances: 'Lager_Einzelstücke',
   inventory_audit_events: 'Lager_Protokoll',
   inventory_categories: 'Lager_Kategorien',
+  inventory_ids_baskets: 'Lager_Shop_Warenkörbe',
   inventory_import_batches: 'Lager_Importe',
   inventory_item_barcodes: 'Lager_Barcodes',
   inventory_item_prices: 'Lager_Artikelpreise',
@@ -174,6 +179,8 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   inventory_items: 'Lager_Artikel',
   inventory_locations: 'Lager_Lagerorte',
   inventory_movements: 'Lager_Bewegungen',
+  inventory_goods_receipt_lines: 'Lager_Wareneingangspositionen',
+  inventory_goods_receipts: 'Lager_Wareneingänge',
   inventory_purchase_order_lines: 'Lager_Bestellpositionen',
   inventory_purchase_orders: 'Lager_Bestellungen',
   inventory_reservation_events: 'Lager_Reservierungsverlauf',
@@ -397,6 +404,16 @@ function listed(lists: Record<string, readonly string[]>, table: ExportTable, co
   );
 }
 
+/**
+ * Labels for a column that names another kind of record in one table than in
+ * the dictionary: `order_id` is a job scope elsewhere, a wholesaler order here.
+ */
+const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, string>>>> = {
+  inventory_goods_receipt_lines: { order_line_id: 'Bestellposition (ID)' },
+  inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
+  inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
+};
+
 /** One exported column: its database name and its German name. */
 export type ExportedColumn = { column: string; label: string };
 
@@ -408,6 +425,8 @@ export type ExportedColumn = { column: string; label: string };
 export function exportedColumns(table: ExportTable, columns: readonly string[]): ExportedColumn[] {
   return columns.flatMap((column) => {
     if (listed(SECRET_COLUMNS, table, column) || listed(RETIRED_COLUMNS, table, column)) return [];
+    const tableLabel = TABLE_COLUMN_LABELS[table]?.[column];
+    if (tableLabel) return [{ column, label: tableLabel }];
     if (!isLabeledColumn(column)) throw new Error('export_dictionary_incomplete');
     return [{ column, label: COLUMN_LABELS[column] }];
   });

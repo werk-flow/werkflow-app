@@ -28,7 +28,7 @@ export function AufgabenContent() {
     return (
       <div className="mx-auto max-w-3xl space-y-8">
         <PersonnelOwnActionsSection />
-        <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
+        <SectionError onRetry={view.replace}>
           Die Aufgaben konnten nicht geladen werden. Bitte versuche es erneut.
         </SectionError>
       </div>
@@ -39,7 +39,7 @@ export function AufgabenContent() {
     <UsableContent name="aufgaben" count={overview.tasks.length}>
       <div className="mx-auto max-w-3xl space-y-8" data-testid="aufgaben-content" data-loaded="true">
         <PersonnelOwnActionsSection />
-        <StaleRegion stale={view.isStale} onRetry={view.refresh} className="space-y-8">
+        <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-8">
           <AufgabenTaskSection tasks={overview.tasks} />
 
           <AufgabenNotificationsSection

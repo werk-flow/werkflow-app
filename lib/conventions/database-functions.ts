@@ -13,6 +13,8 @@ export type DatabaseFunction = {
   parameters: readonly string[];
   /** A trigger function acts on the row its statement changes and takes no parameters. */
   isTrigger: boolean;
+  /** Declared `stable` or `immutable`: it may read, but neither write nor lock a row. */
+  isReadOnly: boolean;
   /** The body between its dollar quotes, lower case, comments and simple identifier quotes removed. */
   body: string;
   /** The same body with quoted identifiers preserved for keyword-sensitive checks. */
@@ -36,7 +38,7 @@ export function committedMigrations(): Migration[] {
 }
 
 /** The SQL without `--` and block comments; quoted identifiers, string literals and dollar-quoted bodies kept. */
-function withoutComments(sql: string): string {
+export function withoutComments(sql: string): string {
   let result = '';
   let index = 0;
   while (index < sql.length) {
@@ -163,6 +165,22 @@ const EVENT = new RegExp(
 );
 const RENAME = /^\s*rename\s+to\s+([a-z_][a-z_0-9]*)/;
 const SET_SCHEMA = /^\s*set\s+schema\s+([a-z_][a-z_0-9]*)/;
+// An action word, not a name after RENAME TO, SET SCHEMA, OWNER TO or a setting's value.
+const VOLATILITY = /(?<![.\w])(?<!\bto\s+)(?<!\bschema\s+)(?<![=]\s*)(volatile|stable|immutable)\b/;
+
+/**
+ * Where a definition's dollar-quoted body opens: the literal after `as`, past the
+ * parameter list and within the statement, so a parameter default or the next
+ * function's body is no body. Null for a `begin atomic`, `return` or string body.
+ */
+export function bodyTag(definition: string, listEnd: number): { index: number; tag: string } | null {
+  const found = /\bas\s*(\$(?:[a-z_][a-z0-9_]*)?\$)/i.exec(definition.slice(listEnd));
+  const tag = found?.[1];
+  // A `;` before it ends this statement, so the quote opens a later one's body.
+  if (!found || !tag || outsideQuotes(definition.slice(listEnd, listEnd + found.index)).includes(';'))
+    return null;
+  return { index: listEnd + found.index + found[0].length - tag.length, tag };
+}
 
 const qualified = (name: string): string => (name.includes('.') ? name : `public.${name}`);
 
@@ -192,19 +210,27 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         : null;
       const signature = `${name}(${(declarations ?? []).map((item) => item.type).join(', ')})`;
       if (verb.startsWith('alter')) {
-        const rest = sql.slice(start + list.length + 1);
-        const renamed = RENAME.exec(rest)?.[1];
-        const schema = SET_SCHEMA.exec(rest)?.[1];
-        const existing = functions.get(signature);
-        if (!existing || (!renamed && !schema)) continue;
+        // Past the closing parenthesis when a list stands there; the statement ends at its first unquoted `;`.
+        const rest = sql.slice(start + (open ? list.length + 1 : 0));
+        const statement = rest.slice(0, `${outsideQuotes(rest)};`.indexOf(';'));
+        const renamed = RENAME.exec(statement)?.[1];
+        const schema = SET_SCHEMA.exec(statement)?.[1];
+        // Without a list, the name alone picks the function when it is unique.
+        const named = [...functions.values()].filter((fn) => fn.name === name);
+        const found = open ? functions.get(signature) : named.length === 1 ? named[0] : undefined;
+        if (!found) continue;
+        // ALTER FUNCTION ... VOLATILE undoes a STABLE in its CREATE, and the reverse.
+        const volatility = VOLATILITY.exec(outsideQuotes(statement))?.[1];
+        const existing = volatility ? { ...found, isReadOnly: volatility !== 'volatile' } : found;
+        if (!renamed && !schema) {
+          functions.set(found.signature, existing);
+          continue;
+        }
         const [currentSchema = '', currentName = ''] = name.split('.');
         const target = `${schema ?? currentSchema}.${renamed ?? currentName}`;
-        functions.delete(signature);
-        functions.set(`${target}${signature.slice(name.length)}`, {
-          ...existing,
-          signature: `${target}${signature.slice(name.length)}`,
-          name: target,
-        });
+        const moved = `${target}${found.signature.slice(name.length)}`;
+        functions.delete(found.signature);
+        functions.set(moved, { ...existing, signature: moved, name: target });
         continue;
       }
       if (verb.startsWith('drop')) {
@@ -213,15 +239,18 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         continue;
       }
       const after = sql.slice(start);
-      const tag = /\$(?:[a-z_][a-z0-9_]*)?\$/.exec(after);
+      const tag = bodyTag(after, list.length);
       if (!tag) continue;
-      const close = after.indexOf(tag[0], tag.index + tag[0].length);
-      const quotedBody = after.slice(tag.index + tag[0].length, close < 0 ? undefined : close);
+      const close = after.indexOf(tag.tag, tag.index + tag.tag.length);
+      const quotedBody = after.slice(tag.index + tag.tag.length, close < 0 ? undefined : close);
+      // The attributes stand before the body, or after it in the same statement.
+      const attributes = `${after.slice(list.length, tag.index)} ${after.slice(close < 0 ? after.length : close).split(';')[0] ?? ''}`;
       functions.set(signature, {
         signature,
         name,
         parameters: (declarations ?? []).flatMap((item) => (item.name ? [item.name] : [])),
         isTrigger: /\breturns\s+trigger\b/.test(after.slice(list.length, tag.index)),
+        isReadOnly: /(?<![.\w])(?:stable|immutable)\b/.test(outsideQuotes(attributes)),
         body: quotedBody.replace(/"([a-z_][a-z_0-9]*)"/g, '$1'),
         quotedBody,
         file,

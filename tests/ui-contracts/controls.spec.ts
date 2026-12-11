@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
-import { LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
+import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
 
 const pageErrors = new WeakMap<Page, string[]>();
 
@@ -152,41 +152,196 @@ test(
 );
 
 test(
-  'an older read that returns while the newer read is still pending is applied; the newer result still wins',
+  'a refresh during a read waits for it, drops its result and reads exactly once after it',
   {
     annotation: { type: 'fixture', description: 'live-view' },
   },
   async ({ page }) => {
     const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    const pendingMarker = (): Promise<string | null> =>
+      page.evaluate((name) => document.documentElement.getAttribute(name), LIVE_READ_PENDING_ATTRIBUTE);
     await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    // Two refreshes while the first read runs: the server finishes the work it
+    // started, and both refreshes join one follow-up read.
     await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-    // The first read returns while the second is pending: its data is fresher than
-    // the state and must show; the surface stays refreshing for the second read.
+    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
+    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Aktiv');
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    // The first read may predate the save behind the refresh: its result never shows.
     await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('Unbekannt');
+    await expect(section.getByLabel('Abgebrochene Lesevorgänge', { exact: true })).toHaveText('0');
+    // The view reads without a gap from the first read to the follow-up, so a settle step cannot end between them.
     await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Lädt');
+    await expect.poll(pendingMarker).toBe('true');
     await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
     await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
-    // Out of order the other way round: the older result never overwrites the newer one.
-    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('4');
-    await section.getByRole('button', { name: 'Lesen 4 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('4');
-    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
-    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    );
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('4');
+    await expect.poll(pendingMarker).toBeNull();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
   },
 );
 
 test(
-  'a failed newer read keeps the surface stale while an older success still lands its data',
+  'a changed read input aborts the read in flight, and its late result never replaces the newer one',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    await section.getByRole('button', { name: 'Suche ändern', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Abgebrochen');
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
+    // The aborted read for the old search still answers: it must not show.
+    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+  },
+);
+
+test(
+  "a read for the old search that answers before the new search's passive effects never shows",
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    // Read 1 answers in the commit of the new search, before the view's passive effects.
+    await section
+      .getByRole('button', { name: 'Suche ändern, während das Lesen antwortet', exact: true })
+      .click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('Unbekannt');
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
+  },
+);
+
+test(
+  'after a failed first read, the retry replaces a stalled event read and stays pending only for its own read',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await page.clock.install();
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 1 fehlschlagen', exact: true }).click();
+    const retry = section.getByRole('alert').getByRole('button', { name: 'Erneut laden', exact: true });
+    await expect(retry).toBeEnabled();
+    // An event's read starts in the background and never answers.
+    await page.evaluate(() =>
+      window.calendarContract.emit('jobs', { id: 'other', organization_id: 'org-a' }),
+    );
+    await page.clock.runFor(1_000);
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Lädt');
+    // The person's retry is not held by that read: it replaces it.
+    await expect(retry).toBeEnabled();
+    await retry.click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await expect(section.getByLabel('Lesesignal 2', { exact: true })).toHaveText('Abgebrochen');
+    await expect(retry).toBeDisabled();
+    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
+    await expect(section.getByRole('alert')).toHaveCount(0);
+  },
+);
+
+test(
+  'a retry in the commit of a new search, before its passive effects, reads the new search',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesesuche 1', { exact: true })).toHaveText('a');
+    // The retry runs in a layout effect of the commit that changes the search to „b“.
+    await section.getByRole('button', { name: 'Suche ändern und sofort erneut laden', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Abgebrochen');
+    await expect(section.getByLabel('Lesesuche 2', { exact: true })).toHaveText('b');
+    // The search's own refresh follows the retry's read instead of aborting it.
+    await expect(section.getByLabel('Lesesignal 2', { exact: true })).toHaveText('Aktiv');
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await expect(section.getByLabel('Lesesuche 3', { exact: true })).toHaveText('b');
+  },
+);
+
+test(
+  'an echo that lands before the save answers still costs its one read after the refresh',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    // A paused clock: the debounce stays pending until the refresh started, however long the click takes.
+    await page.clock.install({ time: new Date('2026-09-08T08:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T08:00:01Z'));
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    // The echo arrives first; the refresh after the save follows inside the debounce.
+    await page.evaluate(() => window.calendarContract.emit('jobs', { id: 'echo', organization_id: 'org-a' }));
+    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await page.clock.runFor(1_000);
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    // Echo first or answer first: the same two reads after the save.
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
+  },
+);
+
+test(
+  'an event during a read waits while a dialog is open and catches up once when it closes',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    const heldMarker = (): Promise<string | null> =>
+      page.evaluate((name) => document.documentElement.getAttribute(name), LIVE_READ_HELD_ATTRIBUTE);
+    await page.clock.install();
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    // The event's debounced read joins the read in flight before the dialog opens.
+    await page.evaluate(() =>
+      window.calendarContract.emit('jobs', { id: 'other', organization_id: 'org-a' }),
+    );
+    await page.clock.runFor(1_000);
+    await section.getByRole('button', { name: 'Dialog öffnen', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
+    await expect.poll(heldMarker).toBe('true');
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
+    await section.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+    await page.clock.runFor(1_000);
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect.poll(heldMarker).toBeNull();
+  },
+);
+
+test(
+  'a failed follow-up keeps the last data visible and stale; a newer success clears it',
   {
     annotation: { type: 'fixture', description: 'live-view' },
   },
@@ -195,20 +350,16 @@ test(
     await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
     await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
+    // Read 2 runs; a second refresh during it coalesces into follow-up read 3.
     await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
     await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
     await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
-    // The newest read fails: last-known data stays, the surface is stale.
     await section.getByRole('button', { name: 'Lesen 3 fehlschlagen', exact: true }).click();
     await expect(section.getByLabel('Lesestatus', { exact: true })).toHaveText('Veraltet');
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
-    // The older read succeeds afterwards: its data is fresher than the state and
-    // lands; the status still reports the newest completed read.
-    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Lesestatus', { exact: true })).toHaveText('Veraltet');
     await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
-    // A newer success clears it.
     await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
     await section.getByRole('button', { name: 'Lesen 4 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('4');

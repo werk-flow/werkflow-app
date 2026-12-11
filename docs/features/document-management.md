@@ -24,7 +24,7 @@ Admin and Büro organize ordinary organization files in the central library. Ope
 
 ### Current limits
 
-- Not built: OCR, invoice parsing, AI classification, thumbnails, dedicated offer, contract or invoice records.
+- Not built: OCR, invoice parsing, AI classification, thumbnails, dedicated contract records.
 - No import of legacy archives exists. Admin and Büro enter an origin one document at a time.
 - A filed document is never deleted on its own, also after its retention period; it goes only with its organization. Nothing deletes a document when its period ends.
 - No external delivery, public link or customer portal exists for any document or handover package.

@@ -78,17 +78,17 @@ export function groupAttentionTasks(tasks: readonly AttentionTask[]): AttentionT
 }
 
 /**
- * The earliest instant (epoch milliseconds) at which an open Anfrage becomes
- * the viewer's overdue callback, or null. Passing it writes no row, so the
- * Aufgaben page reads its overview again then.
+ * The instants (epoch milliseconds) at which an open Anfrage becomes the
+ * viewer's overdue callback or a WerkFlow KI approval expires. Passing one
+ * writes no row, so the Aufgaben page reads its overview again then.
  */
-export function nextCallbackDeadline(tasks: readonly AttentionTask[]): number | null {
-  const deadlines = tasks.flatMap((task) =>
-    task.sourceType === 'client_request_open' && task.callbackDueAt !== null
+export function taskDeadlines(tasks: readonly AttentionTask[]): number[] {
+  return tasks.flatMap((task) => {
+    if (task.sourceType === 'ki_approval') return [Date.parse(task.expiresAt)];
+    return task.sourceType === 'client_request_open' && task.callbackDueAt !== null
       ? [Date.parse(task.callbackDueAt)]
-      : [],
-  );
-  return deadlines.length > 0 ? Math.min(...deadlines) : null;
+      : [];
+  });
 }
 
 /** How long an approval or an Anfrage has waited, in Berlin calendar days. */

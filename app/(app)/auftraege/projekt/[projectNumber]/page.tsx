@@ -25,6 +25,7 @@ import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-rea
 import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
 import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
+import { extraOfferWork } from '@/lib/orders/extra-types';
 import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
@@ -83,21 +84,54 @@ async function readLeadsAndOrders(
     isAdminOrManager && project.success
       ? ({ targetType: 'project', targetId: project.details.project.id } as const)
       : null;
-  const [[ordersResult, skontoResult], leadScopeResult, chargingResult] = await Promise.all([
-    officeTarget ? readOrdersAndSkontoTerms(officeTarget) : [null, null],
+  const chargingPromise = officeTarget ? readWorkChargingBases(officeTarget) : null;
+  const [[ordersResult, skontoResult, extrasFailed], leadScopeResult, chargingResult] = await Promise.all([
+    officeTarget && chargingPromise
+      ? readOrdersAndSkontoTerms(officeTarget, chargingPromise)
+      : [null, null, false],
     ledOverviewResult?.success
       ? readWorkScope({ targetType: 'project', targetId: ledOverviewResult.overview.projectId })
       : null,
-    officeTarget ? readWorkChargingBases(officeTarget) : null,
+    chargingPromise,
   ]);
-  return { ...workLeadReads, ordersResult, skontoResult, leadScopeResult, chargingResult, officeTarget };
+  return {
+    ...workLeadReads,
+    ordersResult,
+    skontoResult,
+    extrasFailed,
+    leadScopeResult,
+    chargingResult,
+    officeTarget,
+    offerWork: extraOfferWork({
+      ordered: Boolean(ordersResult?.success && ordersResult.orders.length > 0),
+      versions: chargingResult?.success ? chargingResult.versions : null,
+      customer: project.success ? project.details.project.clientId !== null : null,
+    }),
+  };
 }
 
-/** The project's orders and, once it holds one, its agreed Skonto tiers. */
-async function readOrdersAndSkontoTerms(officeTarget: { targetType: 'project'; targetId: string }) {
+/**
+ * The project's orders and, once it holds one, its agreed Skonto tiers.
+ * Without an order, its Nachträge once it holds one or its newest
+ * Abrechnungsgrundlage is a Festpreis, which opens them; the third value says
+ * that read failed, which only the Nachträge section shows.
+ */
+async function readOrdersAndSkontoTerms(
+  officeTarget: { targetType: 'project'; targetId: string },
+  chargingPromise: ReturnType<typeof readWorkChargingBases>,
+) {
   const ordersResult = await readWorkOrders(officeTarget);
-  const ordered = ordersResult.success && ordersResult.orders.length > 0;
-  return [ordersResult, ordered ? await readWorkSkontoTerms(officeTarget) : null] as const;
+  if (!ordersResult.success) return [ordersResult, null, false] as const;
+  if (ordersResult.orders.length > 0)
+    return [ordersResult, await readWorkSkontoTerms(officeTarget), false] as const;
+  // A failed read of the Abrechnungsgrundlage shows in its own section; the Nachträge are read anyway.
+  const charging = await chargingPromise;
+  if (charging.success && charging.versions.length === 0) return [ordersResult, null, false] as const;
+  const extrasResult = await readWorkOrders(officeTarget, false);
+  if (!extrasResult.success) return [ordersResult, null, true] as const;
+  const festpreis = charging.success && charging.versions[0]?.basis.kind === 'festpreis';
+  const shown = festpreis || Boolean(extrasResult.extras?.items.length);
+  return [shown ? extrasResult : ordersResult, null, false] as const;
 }
 
 async function loadProjectDetailReads({
@@ -197,19 +231,28 @@ function ledOverviewFrom(
 function projectScopeSection({
   ordersResult,
   skontoResult,
+  extrasFailed,
   leadScopeResult,
   chargingResult,
   officeTarget,
+  offerWork,
 }: Pick<
   ProjectDetailReads,
-  'ordersResult' | 'skontoResult' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
+  | 'ordersResult'
+  | 'skontoResult'
+  | 'extrasFailed'
+  | 'leadScopeResult'
+  | 'chargingResult'
+  | 'officeTarget'
+  | 'offerWork'
 >): ReactNode {
   if (ordersResult && officeTarget)
     return (
       <>
         <WorkOrdersSection
           orders={ordersResult.success ? ordersResult.orders : 'failed'}
-          extras={ordersResult.success ? ordersResult.extras : 'failed'}
+          extras={!ordersResult.success || extrasFailed ? 'failed' : ordersResult.extras}
+          offerWork={offerWork}
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
@@ -243,9 +286,11 @@ function projectDetailRegions(
     ledOverviewResult,
     ordersResult,
     skontoResult,
+    extrasFailed,
     leadScopeResult,
     chargingResult,
     officeTarget,
+    offerWork,
   }: ProjectDetailReads,
   isAdminOrManager: boolean,
 ) {
@@ -299,9 +344,11 @@ function projectDetailRegions(
     scopeSection: projectScopeSection({
       ordersResult,
       skontoResult,
+      extrasFailed,
       leadScopeResult,
       chargingResult,
       officeTarget,
+      offerWork,
     }),
   } satisfies Partial<ProjectDetailContentProps>;
 }

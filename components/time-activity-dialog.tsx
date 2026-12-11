@@ -232,7 +232,7 @@ function TimeActivityDialogForm({
   preferredJobId = null,
 }: TimeActivityDialogProps) {
   const clock = useClockState();
-  const { state, isReady, isPending, statusError, refresh } = clock;
+  const { state, isReady, isPending, statusError, retry } = clock;
   const { showBanner } = useBanner();
   const current = state?.currentActivity;
   const draft = useTimeActivityDraft(current, preferredJobId);
@@ -275,7 +275,7 @@ function TimeActivityDialogForm({
             onPickJob={() => setShowJobPicker(true)}
             isReady={isReady}
             statusError={statusError}
-            onRetry={() => void refresh()}
+            onRetry={() => void retry()}
             error={error}
           />
           <TimeActivityDialogFooter

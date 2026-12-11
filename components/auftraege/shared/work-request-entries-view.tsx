@@ -16,7 +16,7 @@ const REFRESH_FAILED =
 
 type EntriesView = Pick<
   LiveViewState<WorkRequestEntry[]>,
-  'data' | 'isLoading' | 'isStale' | 'isRefreshing' | 'error' | 'refresh'
+  'data' | 'isLoading' | 'isStale' | 'isRefreshing' | 'error' | 'replace'
 >;
 
 /**
@@ -35,29 +35,21 @@ export function WorkRequestEntriesView({
 }) {
   if (view.data === undefined) {
     return view.isLoading ? null : (
-      <SectionError
-        className={className}
-        onRetry={() => void view.refresh()}
-        retryPending={view.isRefreshing}
-      >
+      <SectionError className={className} onRetry={view.replace}>
         {view.error ?? WORK_REQUEST_ENTRIES_LOAD_FAILED}
       </SectionError>
     );
   }
   if (view.data.length === 0) {
     return view.isStale ? (
-      <SectionError
-        className={className}
-        onRetry={() => void view.refresh()}
-        retryPending={view.isRefreshing}
-      >
+      <SectionError className={className} onRetry={view.replace}>
         {REFRESH_FAILED}
       </SectionError>
     ) : null;
   }
 
   return (
-    <StaleRegion stale={view.isStale} onRetry={view.refresh} className={className}>
+    <StaleRegion stale={view.isStale} onRetry={view.replace} className={className}>
       <section
         aria-labelledby={`work-request-entries-${id}`}
         className="rounded-lg border bg-card p-4 sm:p-5"

@@ -93,12 +93,10 @@ function visibleCorrectionRequests(
 function TimeCorrectionRequestsLoadError({
   view,
 }: {
-  view: Pick<LiveViewState<CorrectionList>, 'refresh' | 'isRefreshing'>;
+  view: Pick<LiveViewState<CorrectionList>, 'replace' | 'isRefreshing'>;
 }) {
   return (
-    <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
-      Die Zeitkorrekturen konnten nicht geladen werden.
-    </SectionError>
+    <SectionError onRetry={view.replace}>Die Zeitkorrekturen konnten nicht geladen werden.</SectionError>
   );
 }
 
