@@ -41,8 +41,8 @@ function fakeBoat(
       checkout?: string;
     }
   >,
-  /** Every command's exit code, or each one's by its script. */
-  wipeExit: number | ((script: string) => number) = 0,
+  /** Every command's exit code, a command result with output, or an exit code by script. */
+  wipeExit: number | { exitCode: number; stdout: string; stderr: string } | ((script: string) => number) = 0,
   /** Called as Boat reports a command finished; a test's interruption at that moment. */
   onExit: () => void = () => undefined,
   /** Calls Boat refuses with a 500, as `GET /sandboxes?…` or `GET /sandboxes/bx_…`. */
@@ -92,6 +92,8 @@ function fakeBoat(
     }
     if (pathname.endsWith('/commands/7')) {
       onExit();
+      if (typeof wipeExit === 'object')
+        return Response.json({ status: 'exited', running: false, ...wipeExit });
       const exitCode = typeof wipeExit === 'number' ? wipeExit : wipeExit(commands.at(-1) ?? '');
       return Response.json({
         status: 'exited',
@@ -305,6 +307,39 @@ test('a failed wipe deletes the machine, and the run keeps its result', async ()
     'Boat machine bx_kept0001 deleted: wipe failed: /tmp still holds: run.log ; 2 s of large, $0.0010.',
   );
 });
+
+test.each([
+  {
+    name: 'the last three non-empty lines from both streams',
+    stdout: 'old output\n  checking the snapshot  \n',
+    stderr: '\n  cleaning /tmp  \n\n  bash: line 25: HOME: unbound variable  \n',
+    tail: 'checking the snapshot | cleaning /tmp | bash: line 25: HOME: unbound variable',
+  },
+  {
+    name: 'at most 300 characters of output',
+    stdout: '',
+    stderr: `discarded prefix ${'x'.repeat(300)}\n`,
+    tail: 'x'.repeat(300),
+  },
+])(
+  'a wipe without an explicit reason logs $name when deleting the machine',
+  async ({ stdout, stderr, tail }) => {
+    const records = temporaryDirectory('boat-idle-');
+    const boat = fakeBoat({ bx_kept0001: { lifeMs: 120 * MINUTE } }, { exitCode: 1, stdout, stderr });
+    const lines: string[] = [];
+    const machine = { id: 'bx_kept0001', client: boat.client, log: (line: string) => lines.push(line) };
+    const signal = new AbortController().signal;
+    await withMachine(
+      machine,
+      signal,
+      async () => 0,
+      () => keepMachine(machine, { repository, form: 'main', signal, records, wipeScript }, () => undefined),
+    );
+    expect(lines.at(-1)).toBe(
+      `Boat machine bx_kept0001 deleted: wipe failed: the wipe exited 1: ${tail}; 2 s of large, $0.0010.`,
+    );
+  },
+);
 
 test('a wipe script that cannot be read from origin/main deletes the machine, and starts none', async () => {
   const records = temporaryDirectory('boat-idle-');

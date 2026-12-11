@@ -141,8 +141,7 @@ function wipeCommand(script: string, args: readonly string[]): string {
 }
 
 /**
- * Runs the wipe script; a non-zero exit throws with the script's own reason. The login shell may
- * print after it, such as clear_console's complaint about TERM.
+ * Runs the wipe script. A non-zero exit throws with its explicit reason or a short output tail.
  */
 async function runWipe(machine: Machine, command: string, signal: AbortSignal): Promise<void> {
   let output = '';
@@ -153,7 +152,16 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
   if (exitCode === 0) return;
   // Unanchored: stdout and stderr interleave, so the line may follow output without a newline.
   const reason = /\[boat\] wipe failed: ([^\n]*)/.exec(output)?.[1];
-  throw new Error(reason ?? `the wipe exited ${exitCode}`);
+  if (reason !== undefined) throw new Error(reason);
+  const tail = output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-3)
+    .join(' | ')
+    .slice(-300)
+    .trimStart();
+  throw new Error(`the wipe exited ${exitCode}${tail ? `: ${tail}` : ''}`);
 }
 
 /**
