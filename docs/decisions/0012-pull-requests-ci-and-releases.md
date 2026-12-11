@@ -95,3 +95,7 @@ The owner decided that only unexplained integration cost needs approval. Plan me
 ## Amendment 2026-12-03: Per-PR cost and current approval evidence
 
 Measure each queued PR against its own squash parent. A runtime dependency, a config that integration uses, an installed patch, or an unreadable Git diff explains the full selection under the cost rule. Conservative selection fallbacks still select every group. Approval events on the same PR head run in sequence. A growth event also reruns Plan if a cost label changed since Plan started. Check reports a cost denial from the failed Plan receipt of its own run and attempt.
+
+## Amendment 2026-12-11: Reserve CodeRabbit reviews for level 2 PRs
+
+The coordinator ended the [level 1 trial](#amendment-2026-12-03-coderabbit-on-level-1-prs-a-one-week-trial) and reserved CodeRabbit reviews for level 2, so level 1 merges on Sol's review alone. The trial delivered zero level 1 reviews because the fair-usage limit triggered the fallback, and CodeRabbit throttled requests for about two days. The median time from label to request for level 2 rose from 37 to 108 minutes. [Trial results, werk-flow/werkflow-planning#29](https://github.com/werk-flow/werkflow-planning/issues/29#issuecomment-7613574351)
