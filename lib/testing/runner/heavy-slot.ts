@@ -211,21 +211,68 @@ export async function tryHeavySlot(
   };
 }
 
+const TICKET_NAME = /^([1-9]\d*)-([1-9]\d*)-[a-f0-9-]+$/;
+
+function registerWaiter(directory: string): string {
+  // The registration command releases its lock when it exits, even if its parent is killed.
+  const registered = spawnSync(
+    'flock',
+    [
+      join(directory, '..', 'queue-register'),
+      'sh',
+      '-ec',
+      `sequence=0
+      for path in "$1"/*; do
+        name=\${path##*/}
+        order=\${name%%-*}
+        case "$order" in ''|0*|*[!0-9]*) continue ;; esac
+        if [ "$order" -gt "$sequence" ]; then sequence=$order; fi
+      done
+      ticket=$((sequence + 1))-$2-$3
+      set -C
+      : > "$1/$ticket"
+      printf '%s\\n' "$ticket"`,
+      'queue-register',
+      directory,
+      String(process.pid),
+      randomUUID(),
+    ],
+    { encoding: 'utf8' },
+  );
+  const ticket = registered.stdout?.trim();
+  if (registered.status !== 0 || !ticket || !TICKET_NAME.test(ticket))
+    throw new Error(
+      `Could not register heavy slot waiter: ${registered.error?.message ?? registered.stderr?.trim()}`,
+    );
+  return ticket;
+}
+
+function liveWaiter(pid: number, state: string | undefined): boolean {
+  if (state !== undefined) return !state.startsWith('Z');
+  // If ps missed the process or could not run, only a confirmed absence makes it stale.
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === 'ESRCH') return false;
+    // -- EPERM confirms the PID exists even if this user cannot signal it.
+    if (errorCode(error) === 'EPERM') return true;
+    throw error;
+  }
+}
+
 function queuePosition(directory: string, ticket: string): number {
+  const names = readdirSync(directory).filter((name) => name !== ticket);
+  if (!names.length) return 0;
+  const position = Number(ticket.split('-', 1)[0]);
+  const states = new Map(processTable().map(({ pid, state }) => [pid, state]));
   let ahead = 0;
-  for (const name of readdirSync(directory)) {
-    const pid = /^\d+-(0*[1-9]\d*)-[a-f0-9-]+$/.exec(name)?.[1];
-    if (pid === undefined || name === ticket) continue;
-    try {
-      process.kill(Number(pid), 0);
-    } catch (error) {
-      if (errorCode(error) === 'ESRCH') {
-        rmSync(join(directory, name), { force: true });
-        continue;
-      }
-      if (errorCode(error) !== 'EPERM') throw error;
-    }
-    if (name < ticket) ahead += 1;
+  for (const name of names) {
+    const [, sequence, pidText] = TICKET_NAME.exec(name) ?? [];
+    if (sequence === undefined || pidText === undefined) continue;
+    const pid = Number(pidText);
+    if (!liveWaiter(pid, states.get(pid))) rmSync(join(directory, name), { force: true });
+    else if (Number(sequence) < position) ahead += 1;
   }
   return ahead;
 }
@@ -256,7 +303,7 @@ async function waitForHeavySlot(
   signal?: AbortSignal,
 ): Promise<HeavySlot> {
   const count = heavySlotCount(totalmem());
-  let announced = false;
+  let explainedWait = false;
   let lastAhead = 0;
   let warned = false;
   for (;;) {
@@ -265,13 +312,11 @@ async function waitForHeavySlot(
     if (ahead > 0) {
       if (ahead !== lastAhead) {
         console.info(`[heavy-slot] ${label} waits: ${ahead} ${ahead === 1 ? 'waiter' : 'waiters'} ahead.`);
-        announced = true;
       }
       lastAhead = ahead;
       await waitForSlotPoll(signal);
       continue;
     }
-    lastAhead = 0;
     const reading = readMachineRoom();
     const watched = 'room' in reading;
     const processes = watched ? processTable() : [];
@@ -304,7 +349,7 @@ async function waitForHeavySlot(
       }
       if (held) {
         process.env[HEAVY_SLOT_VARIABLE] = String(slot);
-        if (announced) console.info(`[heavy-slot] ${label} took heavy slot ${slot}.`);
+        if (explainedWait || lastAhead > 0) console.info(`[heavy-slot] ${label} took heavy slot ${slot}.`);
         if (!offer.unwatched && !offer.measured) console.info(`[heavy-slot] ${label}: ${offer.reason}`);
         return {
           ...held,
@@ -315,8 +360,8 @@ async function waitForHeavySlot(
         };
       }
     }
-    if (!announced) {
-      announced = true;
+    if (!explainedWait) {
+      explainedWait = true;
       const why =
         offer.slots.length > 0
           ? `every heavy slot it may take is busy (${directory}). ${offer.reason}`
@@ -339,12 +384,8 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
   const directory = heavySlotDirectory(process.env);
   const queueDirectory = resolve(directory, 'queue');
   mkdirSync(queueDirectory, { recursive: true });
-  // The filename publishes the whole ticket in one create. Sort by arrival, then PID.
-  const arrived = String(Date.now()).padStart(16, '0');
-  const pid = String(process.pid).padStart(10, '0');
-  const ticket = `${arrived}-${pid}-${randomUUID()}`;
+  const ticket = registerWaiter(queueDirectory);
   const path = join(queueDirectory, ticket);
-  writeFileSync(path, '', { flag: 'wx' });
   const leave = (): void => rmSync(path, { force: true });
   process.once('exit', leave);
   try {
