@@ -10,11 +10,11 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
+import { useUserProfile } from '@/components/user/user-profile-context';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
-import { saveOfferContent } from '@/lib/offers/actions';
 import {
   contentFormOf,
   contentLimitSentence,
@@ -23,12 +23,11 @@ import {
   type SectionForm,
   type PositionForm,
 } from '@/lib/offers/content-form';
-import type { SaveOfferContentInput } from '@/lib/offers/action-schemas';
 import type { OfferCalculation } from '@/lib/offers/calculation';
 import type { OfferWithCosts } from '@/lib/offers/types';
-import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useReportOfferUnsaved } from '../offer-unsaved';
+import { readContentSaveAttempt, saveTrackedContent } from './content-save-attempt';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 
@@ -54,6 +53,7 @@ export type OfferPickKind = InvoiceLineSourceKind | 'package';
 export type OfferPickHandler = (kind: OfferPickKind, name: string) => (failure?: string) => void;
 
 type Draft = {
+  userId: string | null;
   sections: SectionForm[];
   notInserted: Array<{ picker: string; message: string }>;
   saveError: string | null;
@@ -65,6 +65,8 @@ type Draft = {
   edited: boolean;
   /** One per change: only a repeat of the same press answers with the first save. */
   attemptKey: string;
+  /** This form was reconstructed without the original request's content. */
+  restoredAttempt: ReturnType<typeof readContentSaveAttempt>;
   /**
    * Untouched text that catalog picks hold while their prices are read: the
    * attempt key it had and how many picks hold it. When the last of them adds
@@ -74,22 +76,54 @@ type Draft = {
 };
 
 type CatalogPickHold = Pick<Draft, 'attemptKey'> & { picker: string };
+type SavedAttempt = Awaited<ReturnType<typeof saveTrackedContent>>['attempt'];
 
 function catalogPickerKey(section: SectionForm, kind: OfferPickKind): string {
   return `${section.key}/${kind}`;
 }
 
-function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()): Draft {
+function contentDraftOf(
+  offer: OfferWithCosts,
+  userId: string | null,
+  keyPrefix = crypto.randomUUID(),
+): Draft {
+  const restoredAttempt = userId ? readContentSaveAttempt({ offerId: offer.id, userId }) : null;
   return {
+    userId,
     sections: contentFormOf(offer.sections, keyPrefix),
     notInserted: [],
     saveError: null,
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
-    attemptKey: crypto.randomUUID(),
+    attemptKey: restoredAttempt?.attemptKey ?? crypto.randomUUID(),
+    restoredAttempt,
     held: null,
   };
+}
+
+/** Hydrating identity never replaces text, notices, errors or pending picks. */
+function withDraftOwner(draft: Draft, owner: { offerId: string; userId: string | null }): Draft {
+  const restoredAttempt =
+    !draft.edited && owner.userId
+      ? readContentSaveAttempt({ offerId: owner.offerId, userId: owner.userId })
+      : null;
+  return {
+    ...draft,
+    userId: owner.userId,
+    restoredAttempt,
+    attemptKey: restoredAttempt?.attemptKey ?? draft.attemptKey,
+  };
+}
+
+/** Reconstructed text cannot claim the original request's key before that request commits. */
+function restoredSaveRefusal(draft: Draft, contentVersion: number): string | null {
+  const restored = draft.restoredAttempt;
+  return restored &&
+    restored.attemptKey === draft.attemptKey &&
+    contentVersion <= restored.expectedContentVersion
+    ? SAVE_FAILED
+    : null;
 }
 
 /** Append by the original Titel's identity, or name every Position that could not be inserted. */
@@ -126,7 +160,7 @@ function appendCatalogPositions(
 
 /** Starting a picker clears only its own previous notice, and holds untouched content until its read ends. */
 function holdCatalogPick(current: Draft, pick: CatalogPickHold, holdsUntouched: boolean): Draft {
-  if (current.attemptKey !== pick.attemptKey) return current;
+  if (current.attemptKey !== pick.attemptKey && current.held?.key !== pick.attemptKey) return current;
   const picks = current.held?.key === pick.attemptKey ? current.held.picks : 0;
   return {
     ...current,
@@ -141,7 +175,7 @@ function releaseCatalogPick(current: Draft, pick: CatalogPickHold, failure: stri
     ? { ...current, notInserted: [...current.notInserted, { picker: pick.picker, message: failure }] }
     : current;
   const { held } = next;
-  if (!held || held.key !== pick.attemptKey || next.attemptKey !== pick.attemptKey) return next;
+  if (!held || held.key !== pick.attemptKey) return next;
   return held.picks > 1
     ? { ...next, held: { key: pick.attemptKey, picks: held.picks - 1 } }
     : { ...next, edited: false, held: null };
@@ -149,9 +183,12 @@ function releaseCatalogPick(current: Draft, pick: CatalogPickHold, failure: stri
 
 /** An own save adopts stored values but keeps Titel identities for reads still pending. */
 function useContentDraft(offer: OfferWithCosts, saving: boolean) {
-  const [draft, setDraft] = useState(() => contentDraftOf(offer));
+  const { profile } = useUserProfile();
+  const userId = profile?.id ?? null;
+  const [draft, setDraft] = useState(() => contentDraftOf(offer, userId));
   const newer = offer.contentVersion > draft.baseVersion;
-  if (newer && offer.contentVersion === draft.savedVersion) {
+  if (draft.userId !== userId) setDraft(withDraftOwner(draft, { offerId: offer.id, userId }));
+  else if (newer && offer.contentVersion === draft.savedVersion) {
     const stored = contentFormOf(offer.sections);
     setDraft({
       ...draft,
@@ -164,7 +201,11 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
           })),
     });
   } else if (newer && !draft.edited)
-    setDraft({ ...contentDraftOf(offer), notInserted: draft.notInserted, saveError: draft.saveError });
+    setDraft({
+      ...contentDraftOf(offer, userId),
+      notInserted: draft.notInserted,
+      saveError: draft.saveError,
+    });
   return {
     draft,
     error: draft.saveError,
@@ -188,7 +229,10 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
      * after a read that added nothing, untouched text is untouched again.
      */
     hold: (section: SectionForm, kind: OfferPickKind, name: string) => {
-      const pick = { attemptKey: draft.attemptKey, picker: catalogPickerKey(section, kind) };
+      const pick = {
+        attemptKey: draft.held?.key ?? draft.attemptKey,
+        picker: catalogPickerKey(section, kind),
+      };
       const holdsUntouched = !draft.edited || draft.held?.key === pick.attemptKey;
       setDraft((current) => holdCatalogPick(current, pick, holdsUntouched));
       return (failure?: string) =>
@@ -200,17 +244,29 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
           ),
         );
     },
-    /** The save under `attemptKey` was stored as `contentVersion`; text changed since stays edited. */
-    saved: (attemptKey: string, contentVersion: number) =>
-      setDraft((current) => ({
-        ...current,
-        savedVersion: contentVersion,
-        ...(current.attemptKey === attemptKey
-          ? { edited: false, attemptKey: crypto.randomUUID(), held: null }
-          : {}),
-      })),
+    /** A replay confirms an earlier request, not the current reconstructed text. */
+    saved: (attempt: SavedAttempt, contentVersion: number) =>
+      setDraft((current) => {
+        if (attempt.userId && current.userId !== attempt.userId) return current;
+        const restored = current.restoredAttempt;
+        const replayed =
+          restored !== null &&
+          restored.attemptKey === attempt.attemptKey &&
+          restored.expectedContentVersion === attempt.expectedContentVersion;
+        return {
+          ...current,
+          savedVersion: replayed ? current.savedVersion : contentVersion,
+          ...(current.attemptKey === attempt.attemptKey
+            ? {
+                attemptKey: crypto.randomUUID(),
+                restoredAttempt: null,
+                ...(replayed ? {} : { edited: false, held: null }),
+              }
+            : {}),
+        };
+      }),
     // New keys: an article pick still pending targets a Titel of the discarded text, which no longer exists.
-    reload: () => setDraft(contentDraftOf(offer, `reload-${crypto.randomUUID()}`)),
+    reload: () => setDraft(contentDraftOf(offer, userId, `reload-${crypto.randomUUID()}`)),
   };
 }
 
@@ -251,9 +307,9 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
       focusFirstInvalidField(parsed.errors);
       return;
     }
-    const limit = contentLimitSentence(parsed.sections);
-    if (limit) {
-      setError(limit);
+    const refusal = contentLimitSentence(parsed.sections) ?? restoredSaveRefusal(draft, offer.contentVersion);
+    if (refusal) {
+      setError(refusal);
       return;
     }
     void run(async () => {
@@ -264,12 +320,13 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
         expectedContentVersion: draft.baseVersion,
         attemptKey: draft.attemptKey,
         sections: parsed.sections,
+        userId: draft.userId,
       }).catch(() => null);
       if (!result?.success) {
         setError(failureSentence(result?.error ?? null, draft.edited));
         return;
       }
-      saved(draft.attemptKey, result.contentVersion);
+      saved(result.attempt, result.contentVersion);
       setAttempted(false);
       // A retry after a lost answer can name a version the page already shows or has passed.
       const confirmed = result.contentVersion <= offer.contentVersion || (await settle.confirmChange(since));
@@ -313,11 +370,6 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
       <SaveRow error={error} pending={pending} />
     </form>
   );
-}
-
-/** One content save, recorded so this tab skips the Realtime echo of it (lib/realtime/own-writes.ts). */
-function saveTrackedContent(input: SaveOfferContentInput) {
-  return ownWrites.track(saveOfferContent(input));
 }
 
 /** The save's failure sentence beside „Speichern“. */

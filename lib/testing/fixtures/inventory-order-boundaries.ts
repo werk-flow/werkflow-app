@@ -103,3 +103,30 @@ signInAs(world, 'admin');
 refuseForeignIds(world, new Map(), 'storniert');
 assert.deepEqual(await cancelPurchaseOrder(orderId), { success: true });
 assert.equal(world.rpcCalls.at(-1)?.args.p_order_id, orderId);
+
+// A receipt history that cannot be read, such as one grown past its read bound, fails alone:
+// the order still opens, and its history says it failed instead of showing none.
+world.tables.inventory_purchase_orders = [
+  {
+    id: orderId,
+    organization_id: ORGANIZATION_A,
+    state: 'teilweise_geliefert',
+    supplier_order_number: null,
+    kommission: null,
+    created_at: '2037-03-02T08:00:00Z',
+    created_by: CALLER_ID,
+    cancelled_at: null,
+    cancelled_by: null,
+    supplier: { name: 'Großhandel Nordrohr' },
+    job: { id: jobId, job_number: null, title: 'Bad EG' },
+    project: null,
+    location: null,
+  },
+];
+world.failingTables.add('inventory_goods_receipt_lines');
+const withoutHistory = await readPurchaseOrder(orderId);
+world.failingTables.delete('inventory_goods_receipt_lines');
+assert.equal(withoutHistory.success, true, 'a failed receipt history must not hide the order');
+assert.equal(withoutHistory.success && withoutHistory.order.receipts, null);
+const withHistory = await readPurchaseOrder(orderId);
+assert.deepEqual(withHistory.success && withHistory.order.receipts, []);

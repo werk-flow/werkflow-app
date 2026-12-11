@@ -10,10 +10,12 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { readOrderGoodsReceipts } from './goods-receipt-reads';
 import {
   toPurchaseOrderState,
   type PurchaseOrderDetail,
   type PurchaseOrderFilter,
+  type PurchaseOrderLine,
   type PurchaseOrderPage,
   type PurchaseOrderTargetLabel,
 } from './order-schemas';
@@ -27,6 +29,41 @@ const ORDER_COLUMNS =
   'id, state, supplier_order_number, kommission, created_at, created_by, cancelled_at, cancelled_by, supplier:inventory_suppliers(name), job:jobs(id, job_number, title), project:projects(id, project_number, name), location:inventory_locations(id, name)';
 /** PostgREST's answer to a range past the last row. */
 const RANGE_NOT_SATISFIABLE = 'PGRST103';
+
+const ORDER_LINE_COLUMNS =
+  'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, quantity_in_base_unit, base_unit, received_quantity_in_base_unit, price_cents, price_quantity';
+
+type OrderLineRow = {
+  id: string;
+  position: number;
+  supplier_article_number: string | null;
+  short_text: string;
+  item_id: string | null;
+  quantity: number;
+  unit_text: string;
+  quantity_in_base_unit: number | null;
+  base_unit: string | null;
+  received_quantity_in_base_unit: number;
+  price_cents: number | null;
+  price_quantity: number;
+};
+
+function toPurchaseOrderLine(line: OrderLineRow): PurchaseOrderLine {
+  return {
+    id: line.id,
+    position: line.position,
+    supplierArticleNumber: line.supplier_article_number,
+    shortText: line.short_text,
+    itemId: line.item_id,
+    quantity: toNumber(line.quantity),
+    unitText: line.unit_text,
+    baseQuantity: line.quantity_in_base_unit === null ? null : toNumber(line.quantity_in_base_unit),
+    baseUnit: line.base_unit,
+    receivedBaseQuantity: toNumber(line.received_quantity_in_base_unit),
+    priceCents: line.price_cents,
+    priceQuantity: line.price_quantity,
+  };
+}
 
 const ORDER_LIST_COLUMNS =
   'id, state, supplier_order_number, kommission, created_at, supplier:inventory_suppliers(name), job:jobs(id, job_number, title), project:projects(id, project_number, name), location:inventory_locations(id, name), lines:inventory_purchase_order_lines(count)';
@@ -165,9 +202,7 @@ export async function readPurchaseOrder(
       (from, to) =>
         admin
           .from('inventory_purchase_order_lines')
-          .select(
-            'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, quantity_in_base_unit, base_unit, price_cents, price_quantity',
-          )
+          .select(ORDER_LINE_COLUMNS)
           .eq('organization_id', orgId)
           .eq('order_id', orderId.data)
           .order('position')
@@ -183,16 +218,17 @@ export async function readPurchaseOrder(
   if (!row) return { success: false, error: 'order_not_found' };
   const state = toPurchaseOrderState(row.state);
   const target = toTarget(row);
-  const [names, hasRecordedUse] = await Promise.all([
+  const [names, hasRecordedUse, receipts] = await Promise.all([
     readProfileNamesById([row.created_by, row.cancelled_by].flatMap((id) => (id ? [id] : []))),
     readRecordedUse(
       admin,
       orgId,
       linesRead.data.map((line) => line.id),
     ),
+    readOrderGoodsReceipts(admin, orgId, row.id),
   ]);
-  if (!state || !target || !row.supplier || !names || hasRecordedUse === null) {
-    logError('readPurchaseOrder: unexpected order shape, or names or use read failed');
+  if (!state || !target || !row.supplier || !names || hasRecordedUse === null || !receipts) {
+    logError('readPurchaseOrder: unexpected order shape, or names, use or Lager read failed');
     return { success: false, error: 'load_failed' };
   }
   return {
@@ -209,19 +245,9 @@ export async function readPurchaseOrder(
       cancelledAt: row.cancelled_at,
       cancelledByName: row.cancelled_by ? (names.get(row.cancelled_by) ?? 'Ehemaliges Mitglied') : null,
       hasRecordedUse,
-      lines: linesRead.data.map((line) => ({
-        id: line.id,
-        position: line.position,
-        supplierArticleNumber: line.supplier_article_number,
-        shortText: line.short_text,
-        itemId: line.item_id,
-        quantity: toNumber(line.quantity),
-        unitText: line.unit_text,
-        baseQuantity: line.quantity_in_base_unit === null ? null : toNumber(line.quantity_in_base_unit),
-        baseUnit: line.base_unit,
-        priceCents: line.price_cents,
-        priceQuantity: line.price_quantity,
-      })),
+      lines: linesRead.data.map(toPurchaseOrderLine),
+      receipts: receipts.receipts,
+      locations: receipts.locations,
     },
   };
 }
