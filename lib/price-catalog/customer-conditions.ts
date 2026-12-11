@@ -1,6 +1,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { lineAmountCents, type PriceQuantity } from '@/lib/inventory/line-amount';
 import type { InventoryUnitCode } from '@/lib/inventory/units';
+import type { RealtimeChangeEvent } from '@/lib/realtime/events';
 import type { LeistungKind } from './types';
 
 // Kundenkonditionen: a customer's own prices, kept by Admin and Büro as
@@ -68,6 +69,22 @@ export type CustomerConditions = {
  * values expects: a save never overwrites, it records the next version.
  */
 export type ConditionChanged = ActionFailure<'condition_changed'> & { currentVersion: number };
+
+/**
+ * Whether another session's change of a Leistung reaches the shown
+ * conditions: one an own price of a shown version names, renamed, renumbered
+ * or archived. A Leistung's signal carries the Leistung's id as its own.
+ */
+export function namesConditionLeistung(
+  conditions: CustomerConditions | null,
+  event: RealtimeChangeEvent,
+): boolean {
+  const id = (event.new ?? event.old)?.id;
+  return (
+    conditions?.versions.some((version) => version.leistungPrices.some((price) => price.leistungId === id)) ??
+    false
+  );
+}
 
 /** The kind of line of a catalog entry; a Leistung of another kind takes no discount. */
 export function conditionLineKind(

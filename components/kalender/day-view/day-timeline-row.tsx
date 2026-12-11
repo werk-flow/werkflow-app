@@ -70,7 +70,7 @@ function dayRowHeader(
         {canCreate && model.userId !== null && (
           <PlainButton
             type="button"
-            className="ml-auto rounded-md p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/row:opacity-100"
+            className="ml-auto rounded-md p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-control group-hover/row:opacity-100"
             aria-label={`Termin am ${formatRefusalDate(dateIso)} für ${model.name} planen`}
             onClick={() => actions.onAddEntry({ date: dateIso, userId: model.userId ?? undefined })}
           >

@@ -1,5 +1,9 @@
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import type { CreateLeistungInput, LeistungFieldsInput } from '@/lib/price-catalog/action-schemas';
+import type {
+  CreateLeistungInput,
+  LeistungFieldsInput,
+  UpdateLeistungInput,
+} from '@/lib/price-catalog/action-schemas';
 import { centsToEuroInput, MAX_PRICE_CENTS, parseEuroCents } from '@/lib/price-catalog/money';
 import type { LeistungKind, LeistungListEntry, LeistungTaxRate } from '@/lib/price-catalog/types';
 
@@ -33,7 +37,7 @@ export function leistungFieldsOf(entry: LeistungListEntry): LeistungFieldsForm {
     name: entry.name,
     description: entry.description,
     kind: entry.kind,
-    // A stored code outside the list must be chosen again before a save.
+    // Shown only: a Leistung keeps the unit it was created with.
     unit: entry.unit ?? '',
     taxRate: entry.taxRateBasisPoints === 700 ? 700 : entry.taxRateBasisPoints === 0 ? 0 : 1900,
   };
@@ -53,12 +57,15 @@ export function emptyLeistungPrice(latest?: {
 
 const PRICE_MESSAGE = `Gib einen Betrag in Euro ein, zum Beispiel 65,50, höchstens ${(MAX_PRICE_CENTS / 100).toLocaleString('de-DE')} €.`;
 
-/** Errors of the master-data fields, keyed by control id in visual order. */
-export function leistungFieldErrors(form: LeistungFieldsForm): Record<string, string | undefined> {
+/** Errors of the master-data fields, keyed by control id in visual order; only a new Leistung picks its unit. */
+export function leistungFieldErrors(
+  form: LeistungFieldsForm,
+  mode: 'create' | 'edit',
+): Record<string, string | undefined> {
   return {
     'leistung-number': form.leistungNumber.trim() ? undefined : 'Gib eine Nummer ein, zum Beispiel L-100.',
     'leistung-name': form.name.trim() ? undefined : 'Gib der Leistung einen Namen.',
-    'leistung-unit': form.unit ? undefined : 'Wähle eine Einheit.',
+    'leistung-unit': mode === 'edit' || form.unit ? undefined : 'Wähle eine Einheit.',
   };
 }
 
@@ -83,6 +90,18 @@ export function leistungFieldsInput(form: LeistungFieldsForm): LeistungFieldsInp
     description: form.description,
     kind: form.kind,
     unit: form.unit,
+    taxRateBasisPoints: form.taxRate,
+  };
+}
+
+/** The changed master data of an existing Leistung: everything but its unit. */
+export function leistungEditInput(form: LeistungFieldsForm, leistungId: string): UpdateLeistungInput {
+  return {
+    leistungId,
+    leistungNumber: form.leistungNumber,
+    name: form.name,
+    description: form.description,
+    kind: form.kind,
     taxRateBasisPoints: form.taxRate,
   };
 }

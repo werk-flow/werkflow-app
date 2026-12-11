@@ -2113,10 +2113,47 @@ const noDarkColorClassesRule = compositionRule(
   },
 );
 
+// Pointer focus on a field can also match :focus-visible. The registry owns
+// its quiet border and the keyboard indicators of controls and surfaces.
+const noPointerFocusRingRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      pointerFocus:
+        'Focus belongs to the UI primitive: use its field, control or surface focus appearance. Pointer focus must not paint an accent ring (werkflow-design: Shape and type).',
+    },
+  },
+  create(context) {
+    function check(node, value) {
+      const pointerFocus = /(?:^|:)(?:(?:has|group|peer)-)?focus(?:-within)?(?:\/[^:]+)?(?:$|:)/;
+      const pointerSelector = /:focus(?!-visible)(?:-within)?(?:[^a-z-]|$)/;
+      const paintsIndicator =
+        /^(.*):!?(?:(?:ring|outline)(?:-|$)|border-(?:primary|ring|brand-orange)(?:-|\/|$))/;
+      if (
+        value.split(/\s+/).some((token) => {
+          const variants = paintsIndicator.exec(token)?.[1];
+          return variants !== undefined && (pointerFocus.test(variants) || pointerSelector.test(variants));
+        })
+      )
+        context.report({ node, messageId: 'pointerFocus' });
+    }
+    return {
+      Literal(node) {
+        if (typeof node.value === 'string') check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked ?? node.value.raw);
+      },
+    };
+  },
+};
+
 export const uiRules = {
   rules: {
     'no-hand-built-status-pill': noHandBuiltStatusPillRule,
     'no-dark-color-classes': noDarkColorClassesRule,
+    'no-pointer-focus-ring': noPointerFocusRingRule,
     'no-hand-built-box': noHandBuiltBoxRule,
     'no-raw-heading-classes': noRawHeadingClassesRule,
     'no-nested-card': noNestedCardRule,

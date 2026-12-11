@@ -1,0 +1,235 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { openContractFixture } from './open-fixture';
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-11T09:00:00Z'));
+  await openContractFixture(page, 'focus', { stylesheet: true });
+});
+
+function focusPaint(element: HTMLElement | SVGElement) {
+  const style = getComputedStyle(element);
+  const probe = document.createElement('span');
+  probe.style.color = style.getPropertyValue('--focus-indicator');
+  document.body.append(probe);
+  const neutral = getComputedStyle(probe).color;
+  probe.remove();
+  return {
+    visible: element.matches(':focus-visible'),
+    opacity: Number(style.opacity),
+    border: style.borderColor,
+    outline: style.outlineStyle,
+    outlineColor: style.outlineColor,
+    shadow: style.boxShadow,
+    neutral,
+    width: element.getBoundingClientRect().width,
+  };
+}
+
+/** Wait for the rendered state after Radix restoration, OTP activation or a transition. */
+async function expectFocusPaint(target: Locator, expected: Partial<ReturnType<typeof focusPaint>>) {
+  await expect.poll(() => target.evaluate(focusPaint)).toMatchObject(expected);
+}
+
+function keyboardIndicator(element: HTMLElement | SVGElement, bannerFill = false) {
+  const style = getComputedStyle(element);
+  const color = (value: string) => {
+    const probe = document.createElement('span');
+    probe.style.color = value;
+    element.append(probe);
+    const rgb = getComputedStyle(probe)
+      .color.match(/[\d.]+/g)
+      ?.map(Number);
+    probe.remove();
+    if (!rgb || rgb.length < 3) throw new Error('Unresolved focus color');
+    const [red = 0, green = 0, blue = 0] = rgb.map((channel) => {
+      const srgb = channel / 255;
+      return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+    });
+    return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  };
+  const foreground = color(style.outlineColor);
+  const background = color(
+    bannerFill
+      ? element.parentElement
+        ? getComputedStyle(element.parentElement).backgroundColor
+        : 'transparent'
+      : style.getPropertyValue('--background'),
+  );
+  return {
+    opacity: Number(style.opacity),
+    style: style.outlineStyle,
+    width: parseFloat(style.outlineWidth),
+    contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
+  };
+}
+
+for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
+  for (const width of [375, 1280]) {
+    test.describe(`focus at ${width} in ${colorScheme}`, () => {
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await page.setViewportSize({ width, height: 900 });
+      });
+      test('@ACCEPT e17-focus pointer surfaces and fields', async ({ page }, testInfo) => {
+        const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
+        for (const label of [
+          'Fokusfeld',
+          'Fokusnotiz',
+          'Auftragskarte',
+          'Auftragszeile',
+          'Kontomenü öffnen',
+        ]) {
+          const target = region.getByLabel(label, { exact: true });
+          const before = await target.evaluate(focusPaint);
+          await target.click();
+          // A text field may match :focus-visible after a click. Its border is
+          // deliberately quiet, while a pointer-focused surface has no outline.
+          const after = await target.evaluate(focusPaint);
+          expect(after.shadow, label).toBe(before.shadow);
+          expect(after.outline, label).toBe('none');
+          if (label === 'Fokusfeld') {
+            expect(after.width).toBe(before.width);
+            expect(after.border).not.toBe(before.border);
+            await testInfo.attach('input-focus', {
+              body: await region.screenshot(),
+              contentType: 'image/png',
+            });
+          }
+          if (label === 'Kontomenü öffnen') {
+            await page.keyboard.press('Escape');
+            await expect(target).toBeFocused();
+            // Use an actual Tab for the keyboard indicator; Escape restoration
+            // can retain pointer modality in a browser's focus-visible heuristic.
+            await page.keyboard.press('Shift+Tab');
+            await page.keyboard.press('Tab');
+            await expect(target).toBeFocused();
+            await expectFocusPaint(target, { outline: 'solid', outlineColor: before.neutral });
+            await testInfo.attach('profile-focus', {
+              body: await region.screenshot(),
+              contentType: 'image/png',
+            });
+          }
+        }
+        const select = region.getByRole('combobox');
+        const selectShadow = await select.evaluate((element) => getComputedStyle(element).boxShadow);
+        await select.click();
+        await page.keyboard.press('Escape');
+        expect(await select.evaluate((element) => getComputedStyle(element).boxShadow)).toBe(selectShadow);
+      });
+      test('@ACCEPT e17-focus invalid and verification-code fields', async ({ page }) => {
+        const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
+        await region.getByRole('button', { name: 'Fehler markieren' }).click();
+        const invalid = region.getByRole('textbox', { name: 'Fehlerfeld', exact: false });
+        await expect(invalid).toHaveAttribute('aria-invalid', 'true');
+        const invalidBefore = await invalid.evaluate(focusPaint);
+        await page.keyboard.press('Tab');
+        await expect(invalid).toBeFocused();
+        const invalidKeyboard = await invalid.evaluate(focusPaint);
+        expect(invalidKeyboard.border).not.toBe(invalidBefore.border);
+        expect(invalidKeyboard.border).toBe(invalidKeyboard.neutral);
+        await region.getByRole('button', { name: 'Fehler zeigen' }).click();
+        await expect(invalid).toBeFocused();
+        const invalidAfter = await invalid.evaluate(focusPaint);
+        expect(invalidAfter.border).not.toBe(invalidBefore.border);
+        expect(invalidAfter.border).toBe(invalidAfter.neutral);
+        expect(invalidAfter.shadow).toBe(invalidBefore.shadow);
+        expect(invalidAfter.outline).toBe('none');
+        await expect(region.getByText('Gib eine Bezeichnung ein.', { exact: true })).toBeVisible();
+
+        const slot = region.locator('[data-code-character="first"]');
+        const slotBefore = await slot.evaluate(focusPaint);
+        await region.getByRole('textbox', { name: 'Bestätigungscode' }).click();
+        await expect(slot).toHaveAttribute('data-active', 'true');
+        await expectFocusPaint(slot, { border: slotBefore.neutral });
+        const slotAfter = await slot.evaluate(focusPaint);
+        expect(slotAfter.border).not.toBe(slotBefore.border);
+        expect(slotAfter.border).toBe(slotAfter.neutral);
+        expect(slotAfter.shadow).toBe(slotBefore.shadow);
+        expect(slotAfter.outline).toBe('none');
+      });
+      test('@ACCEPT e17-focus segmented field submit and calendar pointer', async ({ page }) => {
+        const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
+        for (const { label, submit } of [
+          { label: 'Fehlerdatum', submit: 'Datum prüfen' },
+          { label: 'Fehlerzeit', submit: 'Uhrzeit prüfen' },
+        ]) {
+          const field = region.getByRole('group', { name: label, exact: false });
+          const before = await field.evaluate(focusPaint);
+          await region.getByRole('button', { name: submit }).click();
+          await expect(field).toBeFocused();
+          expect(await field.evaluate((element) => element.matches(':focus-visible'))).toBe(false);
+          const after = await field.evaluate(focusPaint);
+          expect(after.border).not.toBe(before.border);
+          expect(after.border).toBe(after.neutral);
+          expect(after.shadow).toBe(before.shadow);
+          expect(after.outline).toBe('none');
+        }
+        await region.getByRole('button', { name: 'Kalender öffnen' }).click();
+        const day = page.getByRole('button', { name: /15\. Dezember 2026/ });
+        const before = await day.evaluate(focusPaint);
+        await day.hover();
+        await page.mouse.down();
+        try {
+          await expect(day).toBeFocused();
+          expect(await day.evaluate((element) => element.matches(':focus-visible'))).toBe(false);
+          const after = await day.evaluate(focusPaint);
+          expect(after.shadow).toBe(before.shadow);
+          expect(after.outline).toBe('none');
+        } finally {
+          await page.mouse.up();
+        }
+      });
+      test('@ACCEPT e17-focus banner keyboard contrast', async ({ page }) => {
+        const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
+        for (const opener of ['Fehlerhinweis zeigen', 'Infohinweis zeigen']) {
+          await region.getByRole('button', { name: opener }).click();
+          const close = region.getByRole('button', { name: 'Hinweis schließen' });
+          await close.focus();
+          await page.keyboard.press('Shift+Tab');
+          await page.keyboard.press('Tab');
+          await expect(close).toBeFocused();
+          await expectFocusPaint(close, { opacity: 1, outline: 'solid' });
+          const indicator = await close.evaluate(keyboardIndicator, true);
+          expect(indicator.opacity).toBe(1);
+          expect(indicator.style).toBe('solid');
+          expect(indicator.width).toBeGreaterThanOrEqual(2);
+          expect(indicator.contrast).toBeGreaterThanOrEqual(3);
+          await close.click();
+        }
+      });
+      test('@ACCEPT e17-focus menu keyboard indicator', async ({ page }) => {
+        const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
+        const select = region.getByRole('combobox');
+        await select.click();
+        const option = page.getByRole('option', { name: 'Eins' });
+        await option.hover();
+        // Radix can move focus to an option that matches :focus-visible even
+        // after a pointer open. The indicator must follow that state and stay neutral.
+        const pointer = await option.evaluate(focusPaint);
+        expect(pointer.outline).toBe(pointer.visible ? 'solid' : 'none');
+        if (pointer.visible) expect(pointer.outlineColor).toBe(pointer.neutral);
+        await page.keyboard.press('Escape');
+        await expect(select).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(option).toBeFocused();
+        await expectFocusPaint(option, { outline: 'solid', outlineColor: pointer.neutral });
+        const after = await option.evaluate(focusPaint);
+        expect(after.outline).toBe('solid');
+        expect(after.outlineColor).toBe(after.neutral);
+      });
+      test('@ACCEPT e17-focus keyboard contrast', async ({ page }) => {
+        const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
+        await region.getByRole('button', { name: 'Fokus starten' }).click();
+        await page.keyboard.press('Tab');
+        await expect(region.getByLabel('Fokusfeld', { exact: true })).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        const button = region.getByRole('button', { name: 'Fokus starten' });
+        await expect(button).toBeFocused();
+        const indicator = await button.evaluate(keyboardIndicator);
+        expect(indicator.style).toBe('solid');
+        expect(indicator.width).toBeGreaterThanOrEqual(2);
+        expect(indicator.contrast).toBeGreaterThanOrEqual(3);
+      });
+    });
+  }
+}

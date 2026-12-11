@@ -28,6 +28,7 @@ import {
   getJobMaterialLines,
 } from '@/lib/inventory/actions';
 import { searchSupplierCatalog } from '@/lib/inventory/supplier-catalog-search';
+import { readShopChoices } from '@/lib/wholesaler-access/connection-read';
 import { supplierCatalogSearchInputSchema } from '@/lib/inventory/wholesaler-import-schemas';
 import { equipmentListQuerySchema } from '@/lib/installed-equipment/list-page';
 import { getInstalledEquipmentDetailByNumber } from '@/lib/installed-equipment/actions';
@@ -368,6 +369,8 @@ export const BACKGROUND_READS = {
       .refine((input) => input.search !== '' || input.exactItemId !== undefined),
     (input) => getInventoryPickerPage(input.search, input.exactItemId),
   ),
+  // „Im Shop bestellen“ reads the wholesalers with a stored login when it opens; a field worker is refused.
+  'shop-choices': defineRead(organizationInput, () => readShopChoices()),
   // The office's search of the imported wholesaler catalogs; a field worker is refused.
   'supplier-catalog-search': defineRead(supplierCatalogSearchInputSchema, (input) =>
     searchSupplierCatalog(input.search),

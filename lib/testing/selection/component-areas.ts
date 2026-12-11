@@ -91,6 +91,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'browser-observation',
       'busy-elements',
       'controls',
+      'focus',
       'global-search',
       'hidden-copy',
       'hydration-settle',

@@ -416,6 +416,13 @@ export const INVENTORY_OPENERS = {
     },
     layer: (page) => page.getByRole('dialog', { name: 'Bestellung anlegen', exact: true }),
   },
+  'inventory.ids-shop': {
+    trigger: async ({ page }) => {
+      await page.goto('/inventar?tab=orders');
+      return page.getByRole('button', { name: 'Im Shop bestellen', exact: true }).first();
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Im Shop bestellen', exact: true }),
+  },
   'inventory.order-cancel': {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Stornieren', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),

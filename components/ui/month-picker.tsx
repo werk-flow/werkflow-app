@@ -75,7 +75,7 @@ function MonthGridYearNav({
         type="button"
         aria-label="Vorheriges Jahr"
         onClick={() => setGridYear((year) => year - 1)}
-        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control"
       >
         <ChevronLeft className="size-4" />
       </button>
@@ -84,7 +84,7 @@ function MonthGridYearNav({
         type="button"
         aria-label="Nächstes Jahr"
         onClick={() => setGridYear((year) => year + 1)}
-        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control"
       >
         <ChevronRight className="size-4" />
       </button>
@@ -155,7 +155,7 @@ function MonthTextInput({
       }}
       className={cn(
         'border-input dark:bg-input/30 placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-transparent py-1 pr-9 pl-3 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
-        'focus-visible:ring-ring/50 focus-visible:ring-2',
+        'focus-field',
         'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
       )}
@@ -189,7 +189,7 @@ function MonthGridPopover({
           type="button"
           disabled={disabled}
           aria-label="Auswahl öffnen"
-          className="absolute right-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+          className="absolute right-2 text-muted-foreground transition-colors hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-50"
         >
           <CalendarIcon className="size-4" />
         </button>
@@ -211,7 +211,7 @@ function MonthGridPopover({
                   setOpen(false);
                 }}
                 className={cn(
-                  'h-9 rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                  'h-9 rounded-md text-sm transition-colors focus-control',
                   isSelected
                     ? 'bg-primary text-primary-foreground'
                     : 'hover:bg-accent hover:text-accent-foreground',
