@@ -1776,24 +1776,75 @@ const noRawCodeFallbackRule = {
 
 // Composition examines possible class recipes. Other rules need their existing,
 // narrower extraction, particularly when deciding whether an icon has a name.
-function compositionStrings(node) {
-  if (!node) return [];
-  if (node.type === 'CallExpression') return node.arguments.flatMap(compositionStrings);
-  if (node.type === 'ObjectExpression')
-    return node.properties.flatMap((property) =>
-      property.type === 'Property' ? compositionStrings(property.key) : [],
-    );
-  if (node.type === 'LogicalExpression' || node.type === 'BinaryExpression')
-    return [...compositionStrings(node.left), ...compositionStrings(node.right)];
-  if (node.type === 'ConditionalExpression')
-    return [...compositionStrings(node.consequent), ...compositionStrings(node.alternate)];
-  return collectStringLiterals(node);
+function combineRecipes(left, right) {
+  return left.flatMap((prefix) => right.map((suffix) => [...prefix, ...suffix]));
 }
 
-function compositionTokens(node) {
+function compositionRecipes(expression, sourceCode, seen = new Set()) {
+  const node = withoutTypeWrappers(expression);
+  if (!node) return [[]];
+  if (node.type === 'Identifier') {
+    const binding = variableOf(node, sourceCode);
+    if (!binding || seen.has(binding)) return [[]];
+    const definition = binding.defs.find(
+      (candidate) =>
+        candidate.type === 'Variable' &&
+        candidate.parent.kind === 'const' &&
+        candidate.node.id.type === 'Identifier',
+    );
+    return definition?.node.init
+      ? compositionRecipes(definition.node.init, sourceCode, new Set([...seen, binding]))
+      : [[]];
+  }
+  if (node.type === 'ConditionalExpression')
+    return [
+      ...compositionRecipes(node.consequent, sourceCode, seen),
+      ...compositionRecipes(node.alternate, sourceCode, seen),
+    ];
+  if (node.type === 'LogicalExpression') {
+    const right = compositionRecipes(node.right, sourceCode, seen);
+    return node.operator === '&&'
+      ? [[], ...right]
+      : [...compositionRecipes(node.left, sourceCode, seen), ...right];
+  }
+  if (node.type === 'CallExpression' || node.type === 'ArrayExpression') {
+    const parts = node.type === 'CallExpression' ? node.arguments : node.elements;
+    return parts.reduce(
+      (recipes, part) => combineRecipes(recipes, compositionRecipes(part, sourceCode, seen)),
+      [[]],
+    );
+  }
+  if (node.type === 'BinaryExpression' && node.operator === '+')
+    return combineRecipes(
+      compositionRecipes(node.left, sourceCode, seen),
+      compositionRecipes(node.right, sourceCode, seen),
+    );
+  if (node.type === 'TemplateLiteral')
+    return node.expressions.reduce(
+      (recipes, part) => combineRecipes(recipes, compositionRecipes(part, sourceCode, seen)),
+      [node.quasis.map((quasi) => quasi.value.raw)],
+    );
+  if (node.type === 'ObjectExpression')
+    return [
+      node.properties.flatMap((property) => {
+        if (property.type !== 'Property') return [];
+        if (!property.computed && property.key.type === 'Identifier') return [property.key.name];
+        return collectStringLiterals(property.key);
+      }),
+    ];
+  return [collectStringLiterals(node)];
+}
+
+function classRecipes(node, sourceCode) {
   const value = jsxAttribute(node.openingElement, 'className')?.value;
   const expression = value?.type === 'JSXExpressionContainer' ? value.expression : value;
-  return compositionStrings(expression).join(' ').split(/\s+/).filter(Boolean);
+  return compositionRecipes(expression, sourceCode).map((parts) =>
+    parts.join(' ').split(/\s+/).filter(Boolean),
+  );
+}
+
+function compositionTokens(node, sourceCode) {
+  return classRecipes(node, sourceCode).flat();
 }
 
 const BORDER_WIDTH = /^border(?:-[1-9]\d*)?$/;
@@ -1806,9 +1857,9 @@ function utilityOf(token) {
 function hasRadius(token) {
   return /^rounded(?:-|$)/.test(token) && !/(?:^|-)(?:none|0)$/.test(token);
 }
-function compositionFingerprint(kind, node) {
+function compositionFingerprint(kind, node, sourceCode) {
   if (kind === 'nestedCards') return 'Card';
-  const relevant = compositionTokens(node).filter((token) => {
+  const relevant = compositionTokens(node, sourceCode).filter((token) => {
     const utility = utilityOf(token);
     return kind === 'headings'
       ? HEADING_STYLE.test(utility)
@@ -1834,7 +1885,7 @@ function compositionRule(kind, message, matches) {
       return {
         JSXElement(node) {
           if (!matches(node, context, file)) return;
-          const fingerprint = compositionFingerprint(kind, node);
+          const fingerprint = compositionFingerprint(kind, node, context.sourceCode);
           const hash = createHash('sha256').update(fingerprint).digest('hex').slice(0, 16);
           const occurrence = (occurrences.get(hash) ?? 0) + 1;
           occurrences.set(hash, occurrence);
@@ -1873,12 +1924,14 @@ const noHandBuiltBoxRule = compositionRule(
       ].includes(jsxElementName(node))
     )
       return false;
-    const tokens = compositionTokens(node).map(utilityOf);
-    return (
-      tokens.some((token) => BORDER_WIDTH.test(token)) &&
-      tokens.some(hasRadius) &&
-      tokens.some((token) => PADDING.test(token))
-    );
+    return classRecipes(node, context.sourceCode).some((recipe) => {
+      const tokens = recipe.map(utilityOf);
+      return (
+        tokens.some((token) => BORDER_WIDTH.test(token)) &&
+        tokens.some(hasRadius) &&
+        tokens.some((token) => PADDING.test(token))
+      );
+    });
   },
 );
 
@@ -1893,7 +1946,7 @@ const noRawHeadingClassesRule = compositionRule(
   'Use PageHeader, SubpageHeader or SectionTitle. Heading size and weight belong to the heading component.',
   (node, context, file) => {
     if (HEADING_HOMES.has(file)) return false;
-    const classes = compositionTokens(node).join(' ');
+    const classes = compositionTokens(node, context.sourceCode).join(' ');
     const headingLike = classes.includes('font-semibold uppercase tracking-wide text-muted-foreground');
     const role = node.openingElement.attributes.some(
       (attribute) =>
@@ -1916,7 +1969,7 @@ const noRawHeadingClassesRule = compositionRule(
       ].includes(jsxElementName(node))
     )
       return false;
-    return compositionTokens(node).some((token) => HEADING_STYLE.test(utilityOf(token)));
+    return compositionTokens(node, context.sourceCode).some((token) => HEADING_STYLE.test(utilityOf(token)));
   },
 );
 
