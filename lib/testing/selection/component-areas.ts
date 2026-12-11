@@ -88,6 +88,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'shell',
     [
       'audit-measures',
+      'skeleton-geometry',
       'browser-observation',
       'busy-elements',
       'controls',

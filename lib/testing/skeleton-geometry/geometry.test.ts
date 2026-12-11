@@ -1,0 +1,32 @@
+// Rule test: loading frames hold geometry within 8 px and never replace a region's skeleton layout.
+import { expect, test } from 'bun:test';
+import { changingSkeletons, frameBreaches, type LoadingFrame } from './geometry';
+
+const box = { x: 24, y: 80, width: 800, height: 48 };
+const frame: LoadingFrame = { headerRetained: true, parts: { header: box }, skeletons: { body: [box] } };
+
+test('the same frame and an 8 px change pass; a larger move or a missing part fails', () => {
+  expect(frameBreaches(frame, frame)).toEqual([]);
+  expect(frameBreaches(frame, { ...frame, parts: { header: { ...box, x: 32 } } })).toEqual([]);
+  for (const edge of ['x', 'y', 'width', 'height']) {
+    expect(frameBreaches(frame, { ...frame, parts: { header: { ...box, [edge]: 1000 } } })).toEqual([
+      'header',
+    ]);
+  }
+  expect(frameBreaches(frame, { ...frame, parts: {} })).toEqual(['header']);
+  expect(frameBreaches({ ...frame, parts: {} }, frame)).toEqual(['header']);
+});
+
+test('one skeleton may disappear, but an intermediate different fallback fails even if the first returns', () => {
+  const different = { ...frame, skeletons: { body: [{ ...box, width: 400 }] } };
+  expect(changingSkeletons([frame, frame, { ...frame, skeletons: {} }])).toEqual([]);
+  expect(changingSkeletons([frame, different, frame])).toEqual(['body']);
+  expect(changingSkeletons([frame, { ...frame, skeletons: { body: [box, box] } }])).toEqual(['body']);
+});
+
+test('independent regions can finish in any order', () => {
+  const second = { ...frame, skeletons: { other: [box] } };
+  expect(
+    changingSkeletons([frame, { ...frame, skeletons: { ...frame.skeletons, ...second.skeletons } }, second]),
+  ).toEqual([]);
+});

@@ -20,6 +20,9 @@ import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import type { SurfaceContext } from './surface-fixtures';
 import { settleLiveShell } from './performance-steps';
 import { openSurface } from './surface-routes';
+import { startSkeletonGeometry } from './skeleton-geometry-recorder';
+import { nextFrames } from './layout-measure';
+import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
 
 // The browser half of the state captures (acceptance-state-plan.ts owns the
 // plan): it reaches the planned state through the test's route interception
@@ -38,6 +41,7 @@ type Interception = {
   heldNavigations: () => number;
   /** Ends intercepting; a held request stays unanswered until the next document load cancels it. */
   release: () => Promise<void>;
+  resume: () => Promise<void>;
 };
 
 const ALL_REQUESTS = '**/*';
@@ -50,12 +54,14 @@ async function interceptFor(page: Page, plan: StatePlan, path: string): Promise<
   // The app's origin, read when the capture arms on a loaded page: before a dialog's fresh load the page may be blank.
   let origin: string | null = null;
   let heldNavigations = 0;
+  const held: Route[] = [];
   const handler = async (route: Route): Promise<void> => {
     const kind = origin ? interceptsRequest(plan, observed(route.request()), { origin, path }) : null;
     if (kind === null) return route.fallback();
     if (plan.response === 'abort') return route.abort('failed');
     // Held: no answer while the capture runs.
     if (kind === 'navigation') heldNavigations += 1;
+    held.push(route);
   };
   await page.route(ALL_REQUESTS, handler);
   return {
@@ -66,6 +72,10 @@ async function interceptFor(page: Page, plan: StatePlan, path: string): Promise<
     },
     heldNavigations: () => heldNavigations,
     release: () => page.unroute(ALL_REQUESTS, handler),
+    resume: async () => {
+      await page.unroute(ALL_REQUESTS, handler);
+      await Promise.all(held.map((route) => route.continue()));
+    },
   };
 }
 
@@ -196,6 +206,7 @@ async function reachState(
   view: OpenedView,
   plan: StatePlan,
   width: number,
+  beforeGesture?: () => Promise<void>,
 ): Promise<{ scope: Locator; interception: Interception }> {
   const { page, route } = context;
   const main = page.getByRole('main');
@@ -221,6 +232,7 @@ async function reachState(
     // held navigation behind it in the router, and the target's skeleton would never show.
     await settleLiveShell(page);
     interception = await interceptFor(page, plan, route);
+    await beforeGesture?.();
     if (navigates) await navigateHeld(page, route, interception, inFlight);
     else await interception.arm();
   } finally {
@@ -230,8 +242,15 @@ async function reachState(
   if (plan.reach === 'page-load') await page.goto(route);
   if (view.kind === 'tab') {
     const tab = inPageTab(main, view.value);
-    await tab.click();
-    await expect(tab).toHaveAttribute('data-state', 'active');
+    const hiddenPaneSwitch =
+      beforeGesture &&
+      width >= NARROW_ONLY_HIDDEN_FROM &&
+      (await narrowOnlyTab(main, view.value).count()) > 0;
+    if (!hiddenPaneSwitch) {
+      await tab.click();
+      if (beforeGesture) await nextFrames(page);
+      else await expect(tab).toHaveAttribute('data-state', 'active');
+    }
   }
   return { scope: main, interception };
 }
@@ -347,6 +366,37 @@ export async function withStandaloneLoading(
     await capture();
   } finally {
     inFlight.stop();
+    await interception.release();
+  }
+}
+
+/** Holds the loading state, then resumes the same navigation through all client fallbacks to usable. */
+export async function loadingGeometryJourney(
+  context: SurfaceContext,
+  view: Exclude<OpenedView, { kind: 'dialog' }>,
+  width: number,
+  capture: (phase: 'loading' | 'ready') => Promise<void>,
+): Promise<void> {
+  const plan = stateCapturePlan('loading', view.kind);
+  const { scope, interception } = await reachState(context, view, plan, width, () =>
+    startSkeletonGeometry(context.page),
+  );
+  try {
+    if (view.kind === 'page') await expectState(context.page, scope, plan, interception);
+    // Synchronous tabs have no placeholder. A held tab read has already
+    // committed its busy state when its active trigger is observed.
+    await capture('loading');
+    await interception.resume();
+    await settled(context.page);
+    if (view.kind === 'tab') {
+      const main = context.page.getByRole('main');
+      const hiddenPaneSwitch =
+        width >= NARROW_ONLY_HIDDEN_FROM && (await narrowOnlyTab(main, view.value).count()) > 0;
+      if (!hiddenPaneSwitch)
+        await expect(inPageTab(main, view.value)).toHaveAttribute('data-state', 'active');
+    }
+    await capture('ready');
+  } finally {
     await interception.release();
   }
 }

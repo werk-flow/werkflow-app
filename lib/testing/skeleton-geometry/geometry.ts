@@ -1,0 +1,43 @@
+/** CSS pixel boxes, independent of text, color and skeleton pulse animations. */
+export type FrameBox = { x: number; y: number; width: number; height: number };
+export type LoadingFrame = {
+  headerRetained: boolean;
+  parts: Record<string, FrameBox>;
+  skeletons: Record<string, FrameBox[]>;
+};
+
+const EDGES = ['x', 'y', 'width', 'height'] as const;
+
+function differs(left: FrameBox, right: FrameBox): boolean {
+  return EDGES.some((edge) => Math.abs(left[edge] - right[edge]) > 8);
+}
+
+/** Missing frame parts fail too. Only content height may depend on the number of loaded rows. */
+export function frameBreaches(loading: LoadingFrame, ready: LoadingFrame): string[] {
+  return [...new Set([...Object.keys(loading.parts), ...Object.keys(ready.parts)])].filter((part) => {
+    const before = loading.parts[part];
+    const after = ready.parts[part];
+    return !before || !after || differs(before, after);
+  });
+}
+
+/** A disappearing region is allowed; its replacement skeleton must retain the first layout. */
+export function changingSkeletons(frames: readonly LoadingFrame[]): string[] {
+  const first = new Map<string, FrameBox[]>();
+  const changed = new Set<string>();
+  for (const frame of frames) {
+    for (const [region, boxes] of Object.entries(frame.skeletons)) {
+      const previous = first.get(region);
+      if (!previous) first.set(region, boxes);
+      else if (
+        previous.length !== boxes.length ||
+        boxes.some((box, index) => {
+          const initial = previous[index];
+          return !initial || differs(initial, box);
+        })
+      )
+        changed.add(region);
+    }
+  }
+  return [...changed];
+}

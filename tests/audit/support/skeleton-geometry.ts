@@ -1,0 +1,81 @@
+import { expect, type TestInfo } from '@playwright/test';
+import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
+import {
+  changingSkeletons,
+  frameBreaches,
+  type LoadingFrame,
+} from '../../../lib/testing/skeleton-geometry/geometry';
+import type { CaptureSpec } from './acceptance-rounds';
+import type { SurfaceContext } from './surface-fixtures';
+import { loadingGeometryJourney } from './acceptance-states';
+import { readSkeletonGeometry, stopSkeletonGeometry } from './skeleton-geometry-recorder';
+import { expectReady, writeCapture } from './acceptance-captures';
+
+/** A role, route, tab and viewport cannot borrow another view's exceptions. */
+export async function captureSkeletonGeometry(
+  context: SurfaceContext,
+  testInfo: TestInfo,
+  set: string,
+  capture: CaptureSpec,
+): Promise<void> {
+  const accepted: readonly string[] = baseline;
+  const view = capture.view;
+  if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
+  for (const width of capture.widths) {
+    for (const scheme of capture.schemes) {
+      await context.page.emulateMedia({ colorScheme: scheme });
+      let loading: LoadingFrame | undefined;
+      try {
+        await loadingGeometryJourney(context, view, width, async (phase) => {
+          if (phase === 'ready') await expectReady(context.page, context.page.getByRole('main'), view.kind);
+          const frame = await readSkeletonGeometry(context.page);
+          if (phase === 'loading') loading = frame;
+          await writeCapture(
+            context.page,
+            testInfo,
+            set,
+            {
+              id: `${capture.id}${phase === 'loading' ? '-loading' : ''}`,
+              role: capture.role,
+              view: view.kind,
+            },
+            context.route,
+            width,
+            scheme,
+          );
+        });
+        expect(new URL(context.page.url()).pathname).toBe(context.route);
+        const frames = await stopSkeletonGeometry(context.page);
+        const ready = await readSkeletonGeometry(context.page);
+        if (!loading) throw new Error('The journey captured no loading frame.');
+        const problems = [
+          ...frameBreaches(loading, ready).map((part) => `geometry:${part}`),
+          ...changingSkeletons(frames).map((region) => `replacement:${region}`),
+          ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
+            ? ['tab:page-header-skeleton']
+            : []),
+        ];
+        const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? view.value : 'page'}|${width}|${scheme}|`;
+        const breaches = problems.map((problem) => `${prefix}${problem}`);
+        await testInfo.attach('skeleton-geometry.json', {
+          body: JSON.stringify({ breaches, loading, ready, frames }),
+          contentType: 'application/json',
+        });
+        expect
+          .soft(
+            accepted.filter((entry) => entry.startsWith(prefix) && !breaches.includes(entry)),
+            'Remove fixed skeleton breaches from the shrink-only baseline',
+          )
+          .toEqual([]);
+        expect
+          .soft(
+            breaches.filter((breach) => !accepted.includes(breach)),
+            'Frame parts move at most 8 CSS px; each region shows one skeleton layout; tabs keep their header',
+          )
+          .toEqual([]);
+      } finally {
+        await context.page.evaluate(() => window.__skeletonGeometry?.stop());
+      }
+    }
+  }
+}
