@@ -161,14 +161,14 @@ test('a tab retains its visible header throughout the transition', async ({ page
     .getByRole('main')
     .locator('header')
     .evaluate((element) => {
-      element.hidden = true;
+      element.setAttribute('hidden', '');
     });
   await nextFrames(page);
   await page
     .getByRole('main')
     .locator('header')
     .evaluate((element) => {
-      element.hidden = false;
+      element.removeAttribute('hidden');
     });
   await nextFrames(page);
   await page
