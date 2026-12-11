@@ -73,6 +73,9 @@ test('the expiry date still warns and the day after fails with rotation steps', 
 });
 
 test('every tracked expiry matches exactly one rotation entry in the credential tables', () => {
+  // The script reads these three columns by name.
+  const header = readFileSync(join(root, '.github/scripts/credential-expiry.tsv'), 'utf8').split('\n')[0];
+  expect(header).toBe('Credential\tEnvironment\tExpires');
   const catalog = runExpiry(root, '1970-01-01');
   expect(catalog.status, catalog.log).toBe(0);
   const folder = writeFixture();
