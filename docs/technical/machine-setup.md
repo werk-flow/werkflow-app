@@ -68,7 +68,7 @@ The three agent machines (`pc`, `mac`, `netcup`) share one setup. Apart from OS 
 
 | Job | Runs on |
 | --- | --- |
-| `worktree-cleanup`: removes finished worktrees and their branches, fast-forwards each root checkout's `main` and installs its `bun.lock` | Each machine, for itself |
+| `worktree-cleanup`: removes finished worktrees and their branches, fast-forwards each root checkout's `main` and installs a changed `bun.lock` | Each machine, for itself |
 | Load watch (`workstation-load`), [notifier](#keep-the-agents-moving) | Each machine, for itself; the notifier's GitHub read on the netcup VM |
 | `boat-starts`: counts Boat's machine starts per day and raises an alert before the plan's limit | The netcup VM; the PC only while the VM is gone (a shared lease) |
 | [CodeRabbit queue](coderabbit.md#the-coderabbit-queue), `ci-alert`, which also starts a late [production watcher](recovery-and-incidents.md#monitoring) run and the weekday release | The netcup VM; the PC only while the VM is gone (a shared lease) |
