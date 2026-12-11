@@ -2,7 +2,7 @@ import 'server-only';
 
 // The pending office sets of a manager's attention derivation, read in one
 // call (read_office_attention_sets, migration
-// 20271210090000_review_organization_memory_for_werkflow_ki.sql): the open requests, the
+// 20271211170000_review_organization_memory_for_werkflow_ki.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
 // the configured open due maintenance candidates, and the caller's own
 // WerkFlow KI changes that wait for their confirmation, and the organization's

@@ -1,4 +1,4 @@
--- WerkFlow KI's organization memory (migration 20271210090000, werk-flow/werkflow-planning#539,
+-- WerkFlow KI's organization memory (migration 20271211170000, werk-flow/werkflow-planning#539,
 -- B6 of #20): only Admin and Büro of the organization propose, review, write and read it; an
 -- employee, a foreign organization's member and a suspended Büro member are refused; a proposal
 -- waits, ten at most per document, and a repeat of its call proposes nothing new; a take-over
