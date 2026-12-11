@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -11,6 +11,7 @@ import {
   heavySlotSkip,
   offeredHeavySlots,
   startedTogether,
+  tryFlock,
   tryHeavySlot,
   type HeavySlot,
 } from './heavy-slot';
@@ -353,7 +354,7 @@ if (hasFlock()) {
           WERKFLOW_HEAVY_SLOT_DIR: directory,
           WERKFLOW_LOAD_WATCH: join(directory, 'no-watch.py'),
         },
-        stdio: ['ignore', 'pipe', 'inherit'],
+        stdio: ['pipe', 'pipe', 'inherit'],
       },
     );
     processes.push(child);
@@ -390,18 +391,133 @@ if (hasFlock()) {
     expect(await cleaned).toContain('cleaned');
   });
 
-  test('an aborted signal ends the wait for a slot while every slot is busy', async () => {
+  async function fillSlots(directory: string): Promise<void> {
+    const { pid } = owner();
+    for (let slot = 0; slot < heavySlotCount(totalmem()); slot += 1) await held(directory, slot, pid);
+  }
+
+  async function freeSlots(): Promise<void> {
+    const busy = slots.splice(0);
+    for (const slot of busy) slot.release();
+    await Promise.all(busy.map((slot) => slot.released));
+  }
+
+  // Drive the acquisition poll through stdin. Keep the flock holder's timers real.
+  const pollOnInput = `
+    const schedule = globalThis.setTimeout;
+    globalThis.setTimeout = (resume, delay, ...args) => {
+      if (delay < 5000 || delay >= 7000) return schedule(resume, delay, ...args);
+      process.stdin.once('data', () => { process.stdin.pause(); resume(); });
+      process.stdin.resume();
+    };
+  `;
+
+  test('the older waiter takes a freed slot even when the newer waiter polls first', async () => {
     const directory = slotDirectory();
-    // Every slot this machine's runner uses: its count follows memory.
-    for (let slot = 0; slot < heavySlotCount(totalmem()); slot += 1) await held(directory, slot, owner().pid);
+    await fillSlots(directory);
+    const older = slotScript(
+      directory,
+      `${pollOnInput} Date.now = () => 2; const slot = await acquireHeavySlot('older'); slot.release(); await slot.released;`,
+    );
+    await printed(older, 'older waits');
+    await freeSlots();
+
+    const newer = slotScript(
+      directory,
+      `${pollOnInput} Date.now = () => 1; const slot = await acquireHeavySlot('newer'); console.log('[heavy-slot] newer acquired'); slot.release(); await slot.released;`,
+    );
+    expect(await printed(newer, '[heavy-slot] newer ')).toContain('newer waits: 1 waiter ahead.');
+    const acquired = printed(older, 'older took heavy slot');
+    const olderEnded = exited(older);
+    older.stdin?.write('poll');
+    expect(await acquired).toContain('older took heavy slot');
+    expect(await olderEnded).toBe(0);
+
+    await fillSlots(directory);
+    const blockedAtFront = printed(newer, 'newer waits: every heavy slot');
+    newer.stdin?.write('poll');
+    expect(await blockedAtFront).toContain('newer waits: every heavy slot');
+    await freeSlots();
+
+    const newerEnded = exited(newer);
+    newer.stdin?.write('poll');
+    expect(await newerEnded).toBe(0);
+  });
+
+  test.each(['dead', 'zombie'])(
+    'a %s waiter does not block the next waiter and its ticket is removed',
+    async (state) => {
+      const directory = slotDirectory();
+      const queue = join(directory, 'queue');
+      await fillSlots(directory);
+      const dead = slotScript(directory, `${pollOnInput} await acquireHeavySlot('doomed');`);
+      await printed(dead, 'doomed waits');
+      let fakeProcessTable = '';
+      if (state === 'dead') {
+        const ended = exited(dead);
+        dead.kill('SIGKILL');
+        await ended;
+      } else {
+        const bin = slotDirectory();
+        writeFileSync(join(bin, 'ps'), `#!/bin/sh\nprintf '%s\\n' '${dead.pid} 1 0 Z+'\n`, { mode: 0o700 });
+        fakeProcessTable = `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH;`;
+      }
+      expect(readdirSync(queue)).toHaveLength(1);
+      await freeSlots();
+
+      const next = slotScript(
+        directory,
+        `${fakeProcessTable} const slot = await acquireHeavySlot('next'); console.log('[heavy-slot] next acquired'); slot.release(); await slot.released;`,
+      );
+      const nextEnded = exited(next);
+      expect(await printed(next, '[heavy-slot] next ')).toContain('next acquired');
+      expect(await nextEnded).toBe(0);
+      expect(readdirSync(queue)).toEqual([]);
+    },
+  );
+
+  test('a waiter can abort while ticket registration is locked', async () => {
+    const directory = slotDirectory();
+    const registration = join(directory, 'queue-register');
+    const lock = await tryFlock(registration, process.pid);
+    if (!lock) throw new Error('Registration lock was already held.');
+    try {
+      const waiting = slotScript(
+        directory,
+        `const stop = new AbortController();
+        process.on('SIGTERM', () => stop.abort(new Error('stopped during registration')));
+        console.log('registering');
+        try { await acquireHeavySlot('registration test', stop.signal); }
+        catch (error) { console.log(error.message); process.exit(3); }`,
+      );
+      const ended = exited(waiting);
+      await printed(waiting, 'registering');
+      const aborted = printed(waiting, 'stopped during registration');
+      waiting.kill('SIGTERM');
+      expect(await ended, await aborted).toBe(3);
+      expect(readdirSync(join(directory, 'queue'))).toEqual([]);
+      const second = await tryFlock(registration, process.pid);
+      second?.release();
+      expect(second).toBeNull();
+    } finally {
+      lock.release();
+      await lock.released;
+    }
+  });
+
+  test('an aborted waiter removes its ticket while every slot is busy', async () => {
+    const directory = slotDirectory();
+    await fillSlots(directory);
     const waiting = slotScript(
       directory,
       "const stop = new AbortController(); process.on('SIGTERM', () => stop.abort(new Error('stopped'))); try { await acquireHeavySlot('abort test', stop.signal); } catch (error) { console.log(`aborted: ${error.message}`); process.exit(3); }",
     );
     await printed(waiting, 'abort test waits');
+    expect(readdirSync(join(directory, 'queue'))).toHaveLength(1);
     const aborted = printed(waiting, 'aborted: stopped');
     waiting.kill('SIGTERM');
     expect(await exited(waiting)).toBe(3);
     expect(await aborted).toContain('aborted: stopped');
+    expect(readdirSync(join(directory, 'queue'))).toEqual([]);
   });
 }
