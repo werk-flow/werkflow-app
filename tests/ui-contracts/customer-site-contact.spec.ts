@@ -16,6 +16,7 @@ for (const fixture of ['edit-job', 'offers'] as const) {
     // Opening by keyboard and clearing return focus to the field.
     await site.focus();
     await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Einsatzort suchen…', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('option', { name: 'Kein Einsatzort', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
