@@ -5,6 +5,7 @@
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
   'work_artifact_customer_decisions.sql',
+  'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
 ];
 
