@@ -178,10 +178,13 @@ test('database readiness recovers changes after channel join for route and calen
   await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
   await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
   await page.clock.runFor(151);
-  await readCount(page, 4);
+  // The readiness read joins the live read in flight and starts once that read answers, so it
+  // still begins after the database is ready and sees the changes of the gap.
+  await readCount(page, 3);
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh', 'refresh']);
-  await resolveRead(page, 3, 'nach Datenbankbereitschaft');
   await resolveRead(page, 2, 'veraltete Wiederherstellung');
+  await readCount(page, 4);
+  await resolveRead(page, 3, 'nach Datenbankbereitschaft');
   await resolveRead(page, 1, 'veraltete Antwort');
   await expect(page.getByLabel('Daten')).toHaveText('nach Datenbankbereitschaft');
 });

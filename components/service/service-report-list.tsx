@@ -173,7 +173,6 @@ function ServiceReportPage({
   const live = useLiveView({
     tables: ['maintenance_due_work', 'documents'],
     initialData: initial,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
@@ -191,7 +190,7 @@ function ServiceReportPage({
   const actions = useReportActions(live.refresh, setDelivering);
 
   return (
-    <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+    <StaleRegion stale={live.isStale} onRetry={live.replace}>
       {view.total === 0 ? (
         <EmptyState
           icon={ClipboardCheck}

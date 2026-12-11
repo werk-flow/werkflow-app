@@ -2,6 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 
+declare global {
+  interface Window {
+    releaseWeekTargets?: () => void;
+  }
+}
+
 async function mountBreakRuleWeek(page: Page): Promise<void> {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
@@ -153,4 +159,41 @@ test('Zeiterfassung: a failed read of the saved rule marks the open week stale',
     'veraltet',
   );
   await expect(dayBar(page, region, 'Di')).toHaveAttribute('aria-label', /, Pause 0 Min\.,/);
+});
+
+test('Zeiterfassung: a retry replaces the running week read, and a failed replacement keeps the targets that showed', async ({
+  page,
+}) => {
+  await mountBreakRuleWeek(page);
+  const region = 'Zeiterfassung live';
+  const week = page.getByRole('region', { name: region, exact: true });
+  // Eight hours a day: Monday's ten hours owe two hours of overtime.
+  const mondayAgainstEightHours = `Mo: Anwesenheit ${formatDuration(600)}, Arbeitszeit ${formatDuration(480)}, Pause ${formatDuration(0)}, Überstunden ${formatDuration(120)}`;
+  await expect(dayBar(page, region, 'Mo')).toHaveAttribute('aria-label', mondayAgainstEightHours);
+
+  // The next targets read answers six hours a day and waits at the server.
+  await page.evaluate(() => {
+    const contract = window.breakRuleWeekContract;
+    contract.targetHours = 6;
+    contract.targetsHeld = new Promise<void>((release) => {
+      window.releaseWeekTargets = release;
+    });
+  });
+  await week.getByRole('button', { name: 'Woche neu laden', exact: true }).click();
+  // A retry during that read aborts it and reads at once; the replacement's targets read fails.
+  await page.evaluate(() => {
+    window.breakRuleWeekContract.targetHours = null;
+  });
+  await week.getByRole('button', { name: 'Woche neu laden', exact: true }).click();
+  // Both answer now: the aborted read still returns its six hours.
+  await page.evaluate(() => {
+    window.breakRuleWeekContract.targetsHeld = null;
+    window.releaseWeekTargets?.();
+  });
+
+  // The replacement shows the week with its last known targets: those that showed, eight hours a day.
+  // The aborted read's six hours never became that fallback.
+  await expect(week.getByLabel('Sollstand')).toHaveText('letzter Stand');
+  await expect(week.getByLabel('Wochenstand')).toHaveText('aktuell');
+  await expect(dayBar(page, region, 'Mo')).toHaveAttribute('aria-label', mondayAgainstEightHours);
 });

@@ -402,8 +402,7 @@ function ProjectDetailWorkColumn({ content, state }: ProjectDetailSectionProps) 
         isLoadingTime={state.isLoadingTime}
         timeLoadError={state.timeLoadError}
         timeStale={timeView.isStale}
-        onRetry={timeView.refresh}
-        retryPending={timeView.isRefreshing}
+        onRetry={timeView.replace}
         projectTimeSummary={state.projectTimeSummary}
       />
     </div>

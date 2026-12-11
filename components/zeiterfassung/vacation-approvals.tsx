@@ -152,9 +152,7 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
   // A failed initial load must be visible, never an empty screen.
   if (loadFailed && pending.length === 0 && approved.length === 0) {
     return (
-      <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
-        Die Urlaubsanträge konnten nicht geladen werden.
-      </SectionError>
+      <SectionError onRetry={view.replace}>Die Urlaubsanträge konnten nicht geladen werden.</SectionError>
     );
   }
 
@@ -171,7 +169,7 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
 
       <ApprovedVacationEffects approvedHere={approvedHere} onClose={dismissApproved} />
 
-      <StaleRegion stale={view.isStale} onRetry={view.refresh} className="space-y-3">
+      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
         {pending.map((item) => (
           <VacationApprovalPendingCard
             key={item.request.id}

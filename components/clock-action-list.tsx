@@ -208,7 +208,7 @@ export function ClockActionList({
   className?: string;
 }) {
   const clock = useClockState();
-  const { state, isReady, isPending, statusError, refresh } = clock;
+  const { state, isReady, isPending, statusError, retry } = clock;
   const { isRunning, pendingId, error, setError, perform } = useClockTransitionRunner(
     onSettled,
     onPendingChange,
@@ -225,7 +225,7 @@ export function ClockActionList({
     <div className={cn('space-y-3', className)}>
       {recovery && <ClockRecoveryNotice />}
       <ClockActionButtons actions={actions} busy={busy} pendingId={pendingId} onActivate={activate} />
-      <TimeActivityStatusNotice isReady={isReady} statusError={statusError} onRetry={() => void refresh()} />
+      <TimeActivityStatusNotice isReady={isReady} statusError={statusError} onRetry={() => void retry()} />
       <ErrorText>{error}</ErrorText>
       {clock.deviceFailed && (
         <ErrorText>

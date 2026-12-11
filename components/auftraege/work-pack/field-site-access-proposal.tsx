@@ -91,13 +91,13 @@ export function FieldSiteAccessButton({
 
 /** The proposal's state could not be read; the Einsatzort says so and offers a retry. */
 export function FieldSiteAccessReadError(): ReactElement {
-  const retry = useRouterRefresh();
+  const { refresh, isPending } = useRouterRefresh();
   return (
     <SectionError
       className="mt-2"
       title="Zugangshinweis nicht geladen"
-      onRetry={retry.refresh}
-      retryPending={retry.isPending}
+      onRetry={refresh}
+      retryPending={isPending}
     >
       Ob das Büro deinen Hinweis zum Zugang schon geprüft hat, ist gerade nicht bekannt.
     </SectionError>

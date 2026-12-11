@@ -28,6 +28,8 @@ export function useDispatchPanelOverview(): {
   /** A refresh failed: the overview is last-known and its row actions are inert. */
   isStale: boolean;
   refresh: LiveViewState<DispatchOverview>['refresh'];
+  /** A person's retry: replaces a read in flight. */
+  retry: LiveViewState<DispatchOverview>['replace'];
   openChallenges: DispatchPanelOpenChallenge[];
 } {
   // The window starts today; a panel left open overnight reads the new day's
@@ -77,5 +79,5 @@ export function useDispatchPanelOverview(): {
     );
   }, [overview]);
 
-  return { today, overview, loadError, isStale: view.isStale, refresh, openChallenges };
+  return { today, overview, loadError, isStale: view.isStale, refresh, retry: view.replace, openChallenges };
 }

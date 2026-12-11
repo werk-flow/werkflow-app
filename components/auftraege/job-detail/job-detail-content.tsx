@@ -88,7 +88,7 @@ function useJobDetailTimeEntries(jobId: string) {
     timeParticipants,
     isLoadingTime: timeView.isLoading,
     isTimeStale: timeView.isStale,
-    refreshTime: timeView.refresh,
+    retryTime: timeView.replace,
   };
 }
 
@@ -179,7 +179,7 @@ function useJobDetailContentView({
     isAdminOrManager,
     applyLiveJobPatch,
   });
-  const { timeEntries, timeParticipants, isLoadingTime, isTimeStale, refreshTime } = useJobDetailTimeEntries(
+  const { timeEntries, timeParticipants, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
     liveJob.id,
   );
   const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate();
@@ -204,7 +204,7 @@ function useJobDetailContentView({
     timeEntries,
     isLoadingTime,
     isTimeStale,
-    refreshTime,
+    retryTime,
     isDeletingRef,
     suppressRefreshRef,
     timeSummary,
@@ -257,7 +257,7 @@ function JobDetailContentColumns({
         inventoryLocations={content.inventoryLocations}
         isLoadingTime={view.isLoadingTime}
         isTimeStale={view.isTimeStale}
-        refreshTime={view.refreshTime}
+        retryTime={view.retryTime}
         timeSummary={view.timeSummary}
         setShowProjectDialog={view.dialogs.setShowProjectDialog}
         workLeadSection={
