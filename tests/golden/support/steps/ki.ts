@@ -198,7 +198,7 @@ export async function expectKiTurnEnded(page: Page): Promise<void> {
 }
 
 /** The open thread's row of a tool call, by the tool's German label: a button that opens its detail. */
-export function kiToolRow(page: Page, label: string): Locator {
+function kiToolRow(page: Page, label: string): Locator {
   return confirmed(
     page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
   ).getByRole('button', { name: new RegExp(`^${escapeRegExp(label)}`) });
