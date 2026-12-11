@@ -502,25 +502,76 @@ begin
   end if;
 end $$;
 
--- 7. Settled: the worker resumes job 20; job 21 is parked after its report,
---    shows again once unparked, and a newly planned visit settles it.
+-- 7. A report after the office cancelled the day's visit still belongs to it:
+--    one review per visit.
+reset role;
+set local session_replication_role = replica;
+update public.planning_occurrences set status = 'cancelled' where id = '72200000-0000-4000-8000-000000000040';
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+declare
+  v_entries jsonb;
+begin
+  perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+    '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a9',
+    '72200000-0000-4000-8000-000000000020', 'partial', 'Ventil fehlt noch', null, null, now());
+  if (select visit_id from public.job_visit_reports where operation_id = '72200000-0000-4000-8000-0000000000a9')
+    is distinct from '72200000-0000-4000-8000-000000000040'
+  then
+    raise exception 'a report must find the day''s visit the office cancelled since';
+  end if;
+  v_entries := public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports';
+  if (select count(*) from jsonb_array_elements(v_entries) entry
+      where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000020') <> 1
+  then
+    raise exception 'two reports of one visit must stay one review, got %', v_entries;
+  end if;
+end $$;
+
+-- 8. Settled when the office moves the job on after it received the report:
+--    moving a visit of job 20 (not only changing its people), parking job 21,
+--    which shows again once unparked, and a newly planned visit of job 21.
 --    Resuming the maintenance visit settles nothing until E11's outcome is
 --    recorded on its due item.
 do $$
-declare
-  v_org constant uuid := '72200000-0000-4000-8000-000000000010';
-  v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
 begin
   perform public.transition_work_execution(
-    p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job',
-    p_target_id => '72200000-0000-4000-8000-000000000020', p_expected_version => 2, p_to_state => 'in_progress');
-  perform public.transition_work_execution(
-    p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job',
-    p_target_id => '72200000-0000-4000-8000-000000000026', p_expected_version => 2, p_to_state => 'in_progress');
+    p_organization_id => '72200000-0000-4000-8000-000000000010', p_actor_id => '72200000-0000-4000-8000-000000000002',
+    p_target_type => 'job', p_target_id => '72200000-0000-4000-8000-000000000026',
+    p_expected_version => 2, p_to_state => 'in_progress');
 end $$;
 
 reset role;
 set local session_replication_role = replica;
+insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, status, start_at, end_at, created_at) values
+('72200000-0000-4000-8000-000000000042', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000020', 'job_visit', 'timed', 'scheduled',
+ now() + interval '2 days', now() + interval '2 days 1 hour', now() - interval '3 hours');
+insert into public.planning_events (organization_id, occurrence_id, event_type, mutation_scope, before_state, after_state, created_at) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000042', 'edited', 'one',
+ jsonb_build_object('start_at', now() + interval '2 days', 'end_at', now() + interval '2 days 1 hour'),
+ jsonb_build_object('start_at', now() + interval '2 days', 'end_at', now() + interval '2 days 1 hour'),
+ now() + interval '1 minute');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  if (select count(*) from jsonb_array_elements(
+      public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports') entry
+      where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000020') <> 1
+  then
+    raise exception 'changing only the people of a visit must settle nothing';
+  end if;
+end $$;
+
+reset role;
+set local session_replication_role = replica;
+insert into public.planning_events (organization_id, occurrence_id, event_type, mutation_scope, before_state, after_state, created_at) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000042', 'edited', 'one',
+ jsonb_build_object('start_at', now() + interval '2 days', 'end_at', now() + interval '2 days 1 hour'),
+ jsonb_build_object('start_at', now() + interval '1 day', 'end_at', now() + interval '1 day 1 hour'),
+ now() + interval '1 minute');
 -- A job holds one open parking: the office unparks job 21, then parks it again.
 update public.work_blockers set state = 'resolved' where id = '72200000-0000-4000-8000-000000000061';
 insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy) values
@@ -536,7 +587,7 @@ begin
   if jsonb_array_length(v_entries) is distinct from 1
     or v_entries -> 0 ->> 'job_id' is distinct from '72200000-0000-4000-8000-000000000026'
   then
-    raise exception 'a resumed job and a job parked after its report must settle their entries, the maintenance visit stays, got %', v_entries;
+    raise exception 'a moved visit and a job parked after its report must settle their entries, the maintenance visit stays, got %', v_entries;
   end if;
 end $$;
 
@@ -578,24 +629,22 @@ begin
   end if;
 end $$;
 
--- 8. A session hears of a report only as Admin or Büro of its organization,
---    or as its reporter: never a coworker, never another organization.
+-- 9. A session hears of a report only as Admin or Büro of its organization:
+--    never an employee, not even its reporter, never another organization.
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '72200000-0000-4000-8000-000000000001', true);
 do $$
 begin
-  if (select count(*) from public.job_visit_reports) <> 6 then
+  if (select count(*) from public.job_visit_reports) <> 7 then
     raise exception 'Admin must hear of every report of the organization';
   end if;
 end $$;
 select set_config('request.jwt.claim.sub', '72200000-0000-4000-8000-000000000003', true);
 do $$
 begin
-  if (select count(*) from public.job_visit_reports) <> 1
-    or exists (select 1 from public.job_visit_reports where job_id <> '72200000-0000-4000-8000-000000000020')
-  then
-    raise exception 'a coworker must hear only of their own report';
+  if exists (select 1 from public.job_visit_reports) then
+    raise exception 'an employee must hear of no report, not even their own';
   end if;
 end $$;
 select set_config('request.jwt.claim.sub', '72200000-0000-4000-8000-000000000004', true);
@@ -645,6 +694,38 @@ select pg_temp.expect_refusal('the resend of a deleted job''s report',
     '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a8',
     '72200000-0000-4000-8000-000000000029', 'not_possible', null, 'no_access', null, now())$q$,
   'job_visit_job_not_found');
+reset role;
+
+-- A step of the job's execution after the report settles it.
+insert into public.jobs (id, organization_id, title, job_number, created_by) values
+('72200000-0000-4000-8000-000000000030', '72200000-0000-4000-8000-000000000010',
+ 'Gestartet', 'AUF-VO-10', '72200000-0000-4000-8000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000030',
+ '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-000000000001');
+set local role service_role;
+do $$
+declare
+  v_open integer;
+begin
+  perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+    '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000b0',
+    '72200000-0000-4000-8000-000000000030', 'not_possible', null, 'customer_declined', null, now());
+  select count(*) into v_open from jsonb_array_elements(
+    public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports') entry
+  where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000030';
+  if v_open <> 1 then raise exception 'a nicht möglich must ask the office to check the visit'; end if;
+  perform public.transition_work_execution(
+    p_organization_id => '72200000-0000-4000-8000-000000000010', p_actor_id => '72200000-0000-4000-8000-000000000002',
+    p_target_type => 'job', p_target_id => '72200000-0000-4000-8000-000000000030',
+    p_expected_version => 0, p_to_state => 'in_progress');
+  if exists (select 1 from jsonb_array_elements(
+      public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports') entry
+    where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000030')
+  then
+    raise exception 'a step of the job''s execution after the report must settle its entry';
+  end if;
+end $$;
 reset role;
 
 rollback;

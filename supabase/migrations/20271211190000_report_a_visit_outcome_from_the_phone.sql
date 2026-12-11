@@ -67,18 +67,13 @@ create index job_visit_reports_reported_by_fk_idx on public.job_visit_reports (r
 create index job_visit_reports_open_idx on public.job_visit_reports (organization_id, created_at)
   where outcome <> 'done';
 
--- A session reads only the columns that signal a change: Admin and Büro of
--- the organization, and the reporter while a member. The server reads the rest.
+-- A session reads only the columns that signal a change, and only as Admin
+-- or Büro of the organization: no field reader needs a report. The server
+-- reads the rest.
 alter table public.job_visit_reports enable row level security;
-create policy "Managers and the reporter can view visit reports" on public.job_visit_reports
+create policy "Managers can view visit reports" on public.job_visit_reports
   for select to authenticated
-  using (
-    organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid())))
-    or (
-      reported_by = (select auth.uid())
-      and organization_id in (select app_private.get_user_org_ids((select auth.uid())))
-    )
-  );
+  using (organization_id in (select app_private.get_user_admin_or_manager_org_ids((select auth.uid()))));
 revoke all on table public.job_visit_reports from public, anon, authenticated, service_role;
 grant select (id, organization_id, job_id, created_at) on table public.job_visit_reports to authenticated;
 grant select on table public.job_visit_reports to service_role;
@@ -205,9 +200,10 @@ begin
   end if;
 
   v_day := (v_reported_at at time zone 'Europe/Berlin')::date;
+  -- Whatever its status now: parking or the office may have cancelled it since,
+  -- and every report of that visit belongs to one review.
   select visit.id into v_visit_id from public.planning_occurrences visit
   where visit.organization_id = p_organization_id and visit.job_id = v_job.id
-    and visit.status = 'scheduled'
     and v_day between coalesce((visit.start_at at time zone 'Europe/Berlin')::date, visit.start_date)
       and coalesce(
         ((visit.end_at - interval '1 microsecond') at time zone 'Europe/Berlin')::date,
@@ -215,8 +211,9 @@ begin
         (visit.start_at at time zone 'Europe/Berlin')::date,
         visit.start_date
       )
-  -- The visit that started last before the report, else the day's first.
-  order by coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin') <= v_reported_at desc,
+  -- A scheduled visit first; then the one that started last before the report, else the day's first.
+  order by visit.status = 'scheduled' desc,
+    coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin') <= v_reported_at desc,
     case when coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin') <= v_reported_at
       then coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin') end desc nulls last,
     coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin'), visit.id
@@ -534,6 +531,18 @@ as $$
                 select 1 from public.planning_occurrences visit
                 where visit.organization_id = p_organization_id and visit.job_id = job.id
                   and visit.status = 'scheduled' and visit.created_at > report.created_at
+              )
+              -- A visit the office moved after the report; a change of only its people settles nothing.
+              and not exists (
+                select 1 from public.planning_events moved
+                join public.planning_occurrences visit on visit.id = moved.occurrence_id
+                  and visit.organization_id = p_organization_id
+                where moved.organization_id = p_organization_id and visit.job_id = job.id
+                  and visit.status = 'scheduled' and moved.created_at > report.created_at
+                  and (moved.before_state ->> 'start_at', moved.before_state ->> 'end_at',
+                    moved.before_state ->> 'start_date', moved.before_state ->> 'end_date_exclusive')
+                    is distinct from (moved.after_state ->> 'start_at', moved.after_state ->> 'end_at',
+                    moved.after_state ->> 'start_date', moved.after_state ->> 'end_date_exclusive')
               )
           end
         order by report.created_at, report.id
