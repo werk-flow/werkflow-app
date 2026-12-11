@@ -1,5 +1,7 @@
 'use client';
 
+import { isDocumentLinkRefreshEvent } from '@/lib/documents/realtime';
+
 import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { useState, type ComponentProps } from 'react';
 
@@ -189,11 +191,11 @@ function RequestDetailDialogs({ data, openDialog, onOpenDialogChange, onSaved }:
  * against change.
  */
 function useRequestLiveUpdates(callerUnmatched: boolean, namesEquipment: boolean): void {
-  const tables: RealtimeTable[] = ['client_requests', 'documents', 'document_links'];
+  const tables: RealtimeTable[] = ['client_requests', 'documents', 'document_links', 'invoices'];
   if (namesEquipment) tables.push('installed_equipment');
   if (callerUnmatched) tables.push('clients', 'client_contacts');
   // One hook, so one burst across these tables refreshes the route once.
-  useRealtimeRouterRefresh({ tables });
+  useRealtimeRouterRefresh({ tables, eventFilter: isDocumentLinkRefreshEvent });
 }
 
 export function RequestDetailContent({ data }: { data: RequestDetailData }) {
