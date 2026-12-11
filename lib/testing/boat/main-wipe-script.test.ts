@@ -29,21 +29,24 @@ test('the wipe saves its failure reason outside the command logs and still exits
 });
 
 test.each([
-  ['chromium_headless_shell-1234/DEPENDENCIES_VALIDATED', true],
-  ['firefox-5678/DEPENDENCIES_VALIDATED', true],
-  ['firefox-5678/firefox', false],
-  ['.links/DEPENDENCIES_VALIDATED', false],
-  ['firefox-5678-old/DEPENDENCIES_VALIDATED', false],
-  ['firefox-5678/browser/DEPENDENCIES_VALIDATED', false],
-  ['firefox-5678/DEPENDENCIES_VALIDATED/browser', false],
-] as const)('the wipe classifies changed browser cache path %s', (path, spared) => {
+  ['chromium_headless_shell-1234/DEPENDENCIES_VALIDATED', true, ''],
+  ['firefox-5678/DEPENDENCIES_VALIDATED', true, ''],
+  ['webkit_ubuntu20.04_x64_special-2092/DEPENDENCIES_VALIDATED', true, ''],
+  ['chromium_headless_shell-1234/DEPENDENCIES_VALIDATED', false, 'run data'],
+  ['firefox-5678/firefox', false, ''],
+  ['.links/DEPENDENCIES_VALIDATED', false, ''],
+  ['scratch-1234/DEPENDENCIES_VALIDATED', false, ''],
+  ['firefox-5678-old/DEPENDENCIES_VALIDATED', false, ''],
+  ['firefox-5678/browser/DEPENDENCIES_VALIDATED', false, ''],
+  ['firefox-5678/DEPENDENCIES_VALIDATED/browser', false, ''],
+] as const)('the wipe classifies changed browser cache path %s', (path, spared, contents) => {
   const root = temporaryDirectory('boat-wipe-home-');
   const home = join(root, 'home');
   const file = join(home, '.local/share/ms-playwright', path);
   const recordedAt = join(root, 'marker');
   const changed = join(root, 'changed');
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, '');
+  writeFileSync(file, contents);
   writeFileSync(recordedAt, '');
   utimesSync(recordedAt, 100, 100);
   utimesSync(file, 200, 200);
