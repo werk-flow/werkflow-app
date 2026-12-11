@@ -41,8 +41,8 @@ const world = installActionWorld({
   document_audit_events: [],
   invoices: [
     { id: invoiceId, organization_id: ORGANIZATION_A, original_document_id: cases[3]?.id },
-    // A foreign record must not close an ordinary document to new links in this organization.
-    { id: offerId, organization_id: ORGANIZATION_B, original_document_id: cases[5]?.id },
+    // A foreign record must not close an invoice copy to new links in this organization.
+    { id: offerId, organization_id: ORGANIZATION_B, original_document_id: cases[4]?.id },
   ],
 });
 const { getDocumentDetails } = await import('@/lib/documents/actions');

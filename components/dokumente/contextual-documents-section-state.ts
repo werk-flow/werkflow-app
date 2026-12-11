@@ -1,5 +1,7 @@
 'use client';
 
+import { isDocumentLinkRefreshEvent } from '@/lib/documents/realtime';
+
 import { useState, type DragEvent } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
@@ -88,6 +90,7 @@ export function useContextualDocumentsSectionState({
 
   useRealtimeRouterRefresh({
     tables: ['documents', 'document_links', 'document_audit_events', 'document_versions', 'invoices'],
+    eventFilter: isDocumentLinkRefreshEvent,
   });
 
   function showFeedback(variant: 'success' | 'error', message: string) {
