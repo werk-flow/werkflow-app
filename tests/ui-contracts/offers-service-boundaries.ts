@@ -8,6 +8,13 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 declare global {
   interface Window {
     uiContractOfferCreates: number;
+    uiContractPickReads: Record<
+      'article' | 'leistung' | 'package',
+      {
+        hold: boolean;
+        release: (() => void) | null;
+      }
+    >;
     /** While true, the article picker's price read waits until the spec calls `uiContractArticleRead`. */
     uiContractHoldArticleRead: boolean;
     uiContractArticleRead: (() => void) | null;
@@ -19,6 +26,19 @@ declare global {
 }
 
 window.uiContractOfferCreates = 0;
+window.uiContractPickReads = {
+  article: { hold: false, release: null },
+  leistung: { hold: false, release: null },
+  package: { hold: false, release: null },
+};
+
+async function waitForPick(kind: keyof Window['uiContractPickReads']) {
+  const gate = window.uiContractPickReads[kind];
+  if (gate.hold)
+    await new Promise<void>((resolve) => {
+      gate.release = resolve;
+    });
+}
 window.uiContractHoldArticleRead = false;
 window.uiContractArticleRead = null;
 window.uiContractArticleUnpriced = false;
@@ -68,7 +88,14 @@ export async function saveOfferContent(
   const refusal = await holdWrite('save-offer-content', input);
   if (refusal && refusal !== 'answer_lost') return { success: false, error: refusal };
   const key = attemptKeyOf(input);
-  const contentVersion = contentVersions.get(key) ?? contentVersions.size + 2;
+  const expectedVersion =
+    typeof input === 'object' &&
+    input !== null &&
+    'expectedContentVersion' in input &&
+    typeof input.expectedContentVersion === 'number'
+      ? input.expectedContentVersion
+      : 1;
+  const contentVersion = contentVersions.get(key) ?? expectedVersion + 1;
   contentVersions.set(key, contentVersion);
   if (refusal === 'answer_lost') throw new Error('The answer of the save was lost.');
   return {
@@ -86,6 +113,7 @@ export async function saveOfferContent(
 export async function readOfferArticleLine(): Promise<
   { success: true; line: OfferCatalogLine } | { success: false; error: 'source_unpriced' }
 > {
+  await waitForPick('article');
   if (window.uiContractHoldArticleRead) {
     await new Promise<void>((resolve) => {
       window.uiContractArticleRead = resolve;
@@ -205,6 +233,7 @@ export async function sendOffer(
 
 /** The Leistung picker's price read: one hour at the customer's own price, with its cost rate. */
 export async function readOfferLeistungLine(): Promise<{ success: true; line: OfferCatalogLine }> {
+  await waitForPick('leistung');
   return {
     success: true,
     line: {
@@ -236,8 +265,33 @@ export function useRouter(): { push: () => void } {
   return { push: () => undefined };
 }
 
-/** No contract inserts or keeps a Leistungspaket: the boundary test drives the real actions. */
-export const readOfferPackage = unexpectedWrite;
+/** Two priced lines arrive together, after the contract releases the Paket read. */
+export async function readOfferPackage(): Promise<
+  {
+    success: true;
+  } & import('@/lib/price-catalog/packages').PackageInsert
+> {
+  await waitForPick('package');
+  return {
+    success: true,
+    source: {
+      packageId: 'contract-package',
+      versionId: 'contract-package-version',
+      version: 1,
+      name: 'Wartungspaket',
+    },
+    lines: ['Dichtungssatz', 'Brenner reinigen'].map((name) => ({
+      kind: 'free',
+      name,
+      description: '',
+      quantity: '1',
+      unit: 'piece',
+      unitPriceCents: 2500,
+      taxRateBasisPoints: 1900,
+    })),
+    skipped: [],
+  };
+}
 export async function savePackage(input: import('@/lib/price-catalog/action-schemas').SavePackageInput) {
   const refusal = await holdWrite('save-package', input);
   return refusal ? { success: false, error: refusal } : { success: true, version: input.expectedVersion + 1 };

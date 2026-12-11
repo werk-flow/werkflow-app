@@ -20,6 +20,7 @@ import {
   liveContentFigures,
   parseContentForm,
   type SectionForm,
+  type PositionForm,
 } from '@/lib/offers/content-form';
 import type { SaveOfferContentInput } from '@/lib/offers/action-schemas';
 import type { OfferCalculation } from '@/lib/offers/calculation';
@@ -50,6 +51,9 @@ function failureSentence(error: string | null, edited: boolean): string {
 
 type Draft = {
   sections: SectionForm[];
+  notInserted: string[];
+  /** Identifies a load even when its stored Titel keys are reused. An own save keeps it. */
+  loadKey: string;
   /** The content version the text was filled from; the save names it. */
   baseVersion: number;
   /** The version this tab's last save stored: its render is no other session's change. */
@@ -66,9 +70,11 @@ type Draft = {
   held: { key: string; picks: number } | null;
 };
 
-function contentDraftOf(offer: OfferWithCosts, keyPrefix?: string): Draft {
+function contentDraftOf(offer: OfferWithCosts, keyPrefix = 'stored'): Draft {
   return {
     sections: contentFormOf(offer.sections, keyPrefix),
+    notInserted: [],
+    loadKey: crypto.randomUUID(),
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
@@ -77,23 +83,56 @@ function contentDraftOf(offer: OfferWithCosts, keyPrefix?: string): Draft {
   };
 }
 
-/**
- * The text of the editor. Newer content replaces it while nothing is typed;
- * with own changes it waits for „Neu laden“. A save leaves the text unedited
- * at its base version, so the page's render of the saved content replaces it
- * as stored, whether it arrives before or after the answer. While the own
- * save runs, its rendered answer is no other session's.
- */
+/** Append by the original Titel's identity, or name every Position that could not be inserted. */
+function appendCatalogPositions(
+  current: Draft,
+  loadKey: string,
+  section: SectionForm,
+  positions: PositionForm[],
+): Draft {
+  if (current.loadKey !== loadKey || !current.sections.some((entry) => entry.key === section.key)) {
+    const names = positions.map((position) => `„${position.name}“`).join(', ');
+    return {
+      ...current,
+      notInserted: [
+        ...current.notInserted,
+        `${names} nicht eingefügt: Der ursprüngliche Titel „${section.title}“ wurde entfernt oder neu geladen. Füge die Auswahl im gewünschten Titel erneut hinzu.`,
+      ],
+    };
+  }
+  return {
+    ...current,
+    sections: current.sections.map((entry) =>
+      entry.key === section.key ? { ...entry, positions: [...entry.positions, ...positions] } : entry,
+    ),
+    edited: true,
+    attemptKey: crypto.randomUUID(),
+    held: null,
+  };
+}
+
+/** An own save adopts stored values but keeps Titel identities for reads still pending. */
 function useContentDraft(offer: OfferWithCosts, saving: boolean) {
   const [draft, setDraft] = useState(() => contentDraftOf(offer));
   const newer = offer.contentVersion > draft.baseVersion;
-  if (newer && !draft.edited) setDraft(contentDraftOf(offer));
-  // Text changed after the own save started, such as an article whose price arrived, stays on its version.
-  else if (newer && offer.contentVersion === draft.savedVersion)
-    setDraft({ ...draft, baseVersion: draft.savedVersion });
+  if (newer && offer.contentVersion === draft.savedVersion) {
+    const stored = contentFormOf(offer.sections);
+    setDraft({
+      ...draft,
+      baseVersion: draft.savedVersion,
+      sections: draft.edited
+        ? draft.sections
+        : stored.map((section, index) => ({
+            ...section,
+            key: draft.sections[index]?.key ?? section.key,
+          })),
+    });
+  } else if (newer && !draft.edited) setDraft(contentDraftOf(offer));
   return {
     draft,
     newerElsewhere: newer && draft.edited && !saving,
+    addCatalog: (section: SectionForm, positions: PositionForm[]) =>
+      setDraft((current) => appendCatalogPositions(current, draft.loadKey, section, positions)),
     /** An update of the current text: an article's price arrives after other edits may have landed. */
     edit: (next: SetStateAction<SectionForm[]>) =>
       setDraft((current) => ({
@@ -165,7 +204,7 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   // The saved content is on screen once the page renders the content version the save answered.
   const settle = useSettleOnChange(offer.contentVersion);
   const { run, isPending: pending } = usePendingTask();
-  const { draft, newerElsewhere, edit, hold, saved, reload } = useContentDraft(offer, pending);
+  const { draft, newerElsewhere, edit, addCatalog, hold, saved, reload } = useContentDraft(offer, pending);
   useReportOfferUnsaved(draft.edited);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -231,11 +270,13 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
           // A sentence about the earlier content no longer applies to the changed one.
           setError(null);
         }}
+        onAddCatalog={addCatalog}
         onHold={hold}
         newKey={newKey}
         errors={errors}
         disabled={pending}
       />
+      <ErrorText className="break-words">{draft.notInserted.join(' ')}</ErrorText>
       <InvoiceTotals amounts={figures?.amounts ?? null} />
       <OfferCalculationPanel sections={draft.sections} calculation={figures?.calculation ?? null} />
       <SaveRow error={error} pending={pending} />
@@ -279,6 +320,7 @@ function OfferSectionList({
   sections,
   calculation,
   onChange,
+  onAddCatalog,
   onHold,
   newKey,
   errors,
@@ -288,6 +330,7 @@ function OfferSectionList({
   sections: SectionForm[];
   calculation: OfferCalculation | null;
   onChange: (sections: SetStateAction<SectionForm[]>) => void;
+  onAddCatalog: (section: SectionForm, positions: PositionForm[]) => void;
   /** Holds the text while a catalog pick reads its price; the answer calls the release. */
   onHold: () => () => void;
   newKey: () => string;
@@ -316,15 +359,7 @@ function OfferSectionList({
               onMove={(direction) => onChange(move(sections, index, direction))}
               onRemove={() => onChange(sections.filter((_section, at) => at !== index))}
               onPickCatalog={onHold}
-              onAddCatalog={(positions) =>
-                onChange((current) =>
-                  current.map((entry) =>
-                    entry.key === section.key
-                      ? { ...entry, positions: [...entry.positions, ...positions] }
-                      : entry,
-                  ),
-                )
-              }
+              onAddCatalog={(positions) => onAddCatalog(section, positions)}
               newKey={newKey}
               errors={errors}
               disabled={disabled}
