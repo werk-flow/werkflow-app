@@ -195,7 +195,8 @@ begin
     or v_report.visit_id is distinct from '72200000-0000-4000-8000-000000000040'::uuid
     or v_report.reported_by is distinct from v_worker or v_report.execution_version is distinct from 2
     or v_report.maintenance_visit
-    or (v_first ->> 'replayed')::boolean or not (v_repeat ->> 'replayed')::boolean
+    or (v_first ->> 'replayed')::boolean is distinct from false
+    or (v_repeat ->> 'replayed')::boolean is distinct from true
     or v_repeat ->> 'reportId' is distinct from v_report.id::text
     or (select count(*) from public.job_visit_reports where job_id = v_job) <> 1
     or (select reason from public.work_execution_events
@@ -314,7 +315,7 @@ begin
   perform public.set_instruction_item_completion(v_org, v_worker, '72200000-0000-4000-8000-000000000030', 0, true);
   v_answer := public.record_job_visit_outcome(v_org, v_worker, v_key, v_job, 'done', null, null, null, now());
   if (select execution_state from public.jobs where id = v_job) is distinct from 'execution_complete'
-    or (v_answer ->> 'replayed')::boolean
+    or (v_answer ->> 'replayed')::boolean is distinct from false
     or (select count(*) from public.work_execution_events where job_id = v_job) <> 4
     or (select outcome from public.job_visit_reports where job_id = v_job) is distinct from 'done'
   then
@@ -426,10 +427,11 @@ reset role;
 do $$
 begin
   perform pg_temp.expect_refusal('rewriting a report',
-    $q$update public.job_visit_reports set open_point = 'Neuer Inhalt' where outcome = 'partial'$q$,
+    $q$update public.job_visit_reports set open_point = 'Neuer Inhalt'
+      where organization_id = '72200000-0000-4000-8000-000000000010' and outcome = 'partial'$q$,
     'event_ledger_history_immutable');
   perform pg_temp.expect_refusal('erasing a report',
-    $q$delete from public.job_visit_reports$q$, 'event_ledger_history_immutable');
+    $q$delete from public.job_visit_reports where organization_id = '72200000-0000-4000-8000-000000000010'$q$, 'event_ledger_history_immutable');
   -- A visit of another organization never stands on a report.
   perform pg_temp.expect_refusal('a report on another organization''s visit',
     $q$insert into public.job_visit_reports (organization_id, job_id, visit_id, operation_id, outcome,
@@ -442,7 +444,8 @@ end $$;
 -- The reports were sent an hour ago: a plan or step the office makes after
 -- it received them settles them.
 set local session_replication_role = replica;
-update public.job_visit_reports set created_at = created_at - interval '1 hour';
+update public.job_visit_reports set created_at = created_at - interval '1 hour'
+where organization_id = '72200000-0000-4000-8000-000000000010';
 insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy, created_at) values
 ('72200000-0000-4000-8000-000000000061', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000021', 'parking', 'open', true, now() - interval '2 hours');
@@ -804,8 +807,72 @@ begin
     or (select count(*) from jsonb_array_elements(v_entries) entry where entry ->> 'job_id' = v_job::text) <> 1
     or (select entry ->> 'open_point' from jsonb_array_elements(v_entries) entry where entry ->> 'job_id' = v_job::text)
       is distinct from 'Neuere Meldung'
+    -- The entry carries when the worker captured the report, which the task shows.
+    or (select (entry ->> 'captured_at')::timestamptz from jsonb_array_elements(v_entries) entry
+      where entry ->> 'job_id' = v_job::text)
+      is distinct from (select captured_at from public.job_visit_reports
+        where organization_id = v_org and job_id = v_job and open_point = 'Neuere Meldung')
   then
     raise exception 'a late report that interrupts again must reopen the review with the newer report, got %', v_entries;
+  end if;
+end $$;
+reset role;
+
+-- A report captured on its visit's day finds that visit after the office moved
+-- it away before the upload: by the window the calendar's move kept (job 34),
+-- or, after a move that kept none, by an earlier upload of the same day (job 35).
+insert into public.jobs (id, organization_id, title, job_number, created_by) values
+('72200000-0000-4000-8000-000000000034', '72200000-0000-4000-8000-000000000010',
+ 'Kalender verschoben', 'AUF-VO-14', '72200000-0000-4000-8000-000000000001'),
+('72200000-0000-4000-8000-000000000035', '72200000-0000-4000-8000-000000000010',
+ 'Formular verschoben', 'AUF-VO-15', '72200000-0000-4000-8000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+select '72200000-0000-4000-8000-000000000010', job_id::uuid, '72200000-0000-4000-8000-000000000002',
+  '72200000-0000-4000-8000-000000000001'
+from (values ('72200000-0000-4000-8000-000000000034'), ('72200000-0000-4000-8000-000000000035')) as assigned(job_id);
+set local session_replication_role = replica;
+-- Both visits ran an hour ago and now lie in two days.
+insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, status, start_at, end_at, created_at) values
+('72200000-0000-4000-8000-000000000045', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000034', 'job_visit', 'timed', 'scheduled',
+ now() + interval '2 days', now() + interval '2 days 1 hour', now() - interval '3 hours'),
+('72200000-0000-4000-8000-000000000046', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000035', 'job_visit', 'timed', 'scheduled',
+ now() + interval '2 days', now() + interval '2 days 1 hour', now() - interval '3 hours');
+insert into public.planning_events (organization_id, occurrence_id, event_type, mutation_scope, before_state, after_state, created_at) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000045', 'edited', 'one',
+ jsonb_build_object('start_at', now() - interval '1 hour', 'end_at', now()),
+ jsonb_build_object('start_at', now() + interval '2 days', 'end_at', now() + interval '2 days 1 hour'),
+ now() - interval '10 minutes'),
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000046', 'legacy_synced', 'system',
+ null, jsonb_build_object('planned_date', current_date + 2, 'planned_time', '08:00', 'estimated_duration_minutes', 60),
+ now() - interval '10 minutes');
+-- Job 35's newer report of that day arrived before the move.
+insert into public.job_visit_reports (id, organization_id, job_id, visit_id, reported_by, operation_id, outcome,
+  open_point, captured_at, execution_version, maintenance_visit, created_at) values
+('72200000-0000-4000-8000-000000000065', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000035', '72200000-0000-4000-8000-000000000046',
+ '72200000-0000-4000-8000-000000000002', gen_random_uuid(), 'partial', 'Vor der Verschiebung',
+ now() - interval '30 minutes', 0, false, now() - interval '20 minutes');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '72200000-0000-4000-8000-000000000010';
+  v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
+begin
+  perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(),
+    '72200000-0000-4000-8000-000000000034', 'not_possible', null, 'customer_absent', null, now() - interval '50 minutes');
+  perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(),
+    '72200000-0000-4000-8000-000000000035', 'partial', 'Nach der Verschiebung', null, null, now() - interval '50 minutes');
+  if (select visit_id from public.job_visit_reports
+      where organization_id = v_org and job_id = '72200000-0000-4000-8000-000000000034')
+      is distinct from '72200000-0000-4000-8000-000000000045'::uuid
+    or (select count(*) from public.job_visit_reports
+      where organization_id = v_org and job_id = '72200000-0000-4000-8000-000000000035'
+        and visit_id is distinct from '72200000-0000-4000-8000-000000000046'::uuid) is distinct from 0::bigint
+  then
+    raise exception 'a report captured on its visit''s day must stand on that visit after the office moved it';
   end if;
 end $$;
 reset role;

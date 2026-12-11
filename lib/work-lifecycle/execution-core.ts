@@ -29,6 +29,11 @@ export const transitionInputSchema = z.object({
 });
 
 type WorkTransition = Database['public']['Functions']['transition_work_execution']['Returns'][number];
+// The state and version the caller continues from; a row without them is no completed step.
+const workTransitionStepSchema = z.object({
+  execution_state: z.enum(WORK_EXECUTION_STATES),
+  execution_version: z.number().int().nonnegative(),
+});
 export type WorkTransitionResult = ActionResult<{ transition: WorkTransition }>;
 
 /** Moves a job or project to another execution state at the version the caller saw. */
@@ -49,8 +54,13 @@ export async function transitionWorkExecutionAs(
       p_override_gates: input.overrideGates ?? false,
     })
     .single();
-  if (error || !data) return { success: false, error: mapWorkError(error) };
-  return { success: true, transition: data };
+  if (error) return { success: false, error: mapWorkError(error) };
+  const step = workTransitionStepSchema.safeParse(data);
+  if (!step.success) {
+    logError('transitionWorkExecutionAs: unexpected answer', step.error);
+    return { success: false, error: mapWorkError(null) };
+  }
+  return { success: true, transition: { ...data, ...step.data } };
 }
 
 /** Every way a visit report writes nothing. */

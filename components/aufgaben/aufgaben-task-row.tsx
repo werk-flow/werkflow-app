@@ -165,7 +165,7 @@ function VisitReviewTaskRow({ task }: { task: Extract<AttentionTask, { sourceTyp
       ariaLabel={`${task.maintenanceHref ? 'Wartung zu Auftrag' : 'Auftrag'} ${task.jobLabel} öffnen, ${outcome}, ${reported}`}
       sourceId={task.sourceId}
     >
-      <p className="truncate text-sm font-medium">{task.jobLabel}</p>
+      <p className="text-sm font-medium wrap-anywhere">{task.jobLabel}</p>
       <p className="text-sm wrap-anywhere">
         {outcome}: {task.detail}
       </p>

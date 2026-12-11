@@ -341,6 +341,8 @@ if (ISOLATED) {
       const report = {
         job_id: '9b5c6d7e-8f90-4a1b-b2c3-d4e5f6a7b8c9',
         visit_id: 'ac6d7e8f-90a1-4b2c-83d4-e5f6a7b8c9d0',
+        // Captured offline at 07:00, uploaded at 08:00: the task shows the capture.
+        captured_at: '2025-01-02T07:00:00Z',
         created_at: '2025-01-02T08:00:00Z',
         job_number: 'A-1002',
         job_title: 'Heizkörper tauschen',
@@ -378,7 +380,7 @@ if (ISOLATED) {
             outcome: 'partial',
             detail: 'Zweiter Heizkörper fehlt noch',
             reporterName: 'Mara Monteurin',
-            reportedAt: '2025-01-02T08:00:00Z',
+            reportedAt: '2025-01-02T07:00:00Z',
             maintenanceHref: null,
           },
           {
@@ -389,7 +391,7 @@ if (ISOLATED) {
             outcome: 'not_possible',
             detail: 'Kunde nicht angetroffen: Zweimal geklingelt',
             reporterName: 'Mara Monteurin',
-            reportedAt: '2025-01-02T08:00:00Z',
+            reportedAt: '2025-01-02T07:00:00Z',
             maintenanceHref: '/service/wartung?q=WPL-7',
           },
         ]);

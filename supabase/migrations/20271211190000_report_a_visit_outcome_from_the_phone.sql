@@ -218,6 +218,46 @@ begin
       then coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin') end desc nulls last,
     coalesce(visit.start_at, visit.start_date::timestamp at time zone 'Europe/Berlin'), visit.id
   limit 1;
+  -- A visit the office moved off the capture day after the report: its window then,
+  -- as the first move after the report recorded it before (the calendar and batches do).
+  if v_visit_id is null then
+    select first_move.occurrence_id into v_visit_id
+    from public.planning_occurrences visit
+    cross join lateral (
+      select moved.occurrence_id, moved.before_state as state
+      from public.planning_events moved
+      where moved.organization_id = p_organization_id and moved.occurrence_id = visit.id
+        and moved.created_at > v_reported_at
+      order by moved.created_at, moved.id
+      limit 1
+    ) first_move
+    where visit.organization_id = p_organization_id and visit.job_id = v_job.id
+      and v_day between coalesce(
+          ((coalesce(first_move.state ->> 'start_at', first_move.state ->> 'startAt'))::timestamptz
+            at time zone 'Europe/Berlin')::date,
+          (coalesce(first_move.state ->> 'start_date', first_move.state ->> 'startDate'))::date
+        )
+        and coalesce(
+          (((coalesce(first_move.state ->> 'end_at', first_move.state ->> 'endAt'))::timestamptz - interval '1 microsecond')
+            at time zone 'Europe/Berlin')::date,
+          (coalesce(first_move.state ->> 'end_date_exclusive', first_move.state ->> 'endDateExclusive'))::date - 1,
+          ((coalesce(first_move.state ->> 'start_at', first_move.state ->> 'startAt'))::timestamptz
+            at time zone 'Europe/Berlin')::date,
+          (coalesce(first_move.state ->> 'start_date', first_move.state ->> 'startDate'))::date
+        )
+    order by visit.id
+    limit 1;
+  end if;
+  -- Else the visit an earlier upload of the same capture day found, so one visit stays one review
+  -- even after a move that kept no window (the job form's).
+  if v_visit_id is null then
+    select report.visit_id into v_visit_id from public.job_visit_reports report
+    where report.organization_id = p_organization_id and report.job_id = v_job.id
+      and report.visit_id is not null
+      and (report.captured_at at time zone 'Europe/Berlin')::date = v_day
+    order by report.captured_at desc, report.id desc
+    limit 1;
+  end if;
 
   v_version := v_job.execution_version;
   if p_outcome = 'done' then
@@ -485,7 +525,7 @@ as $$
       from (
         select
           report.id, report.job_id, report.visit_id, report.outcome, report.open_point,
-          report.not_possible_reason, report.note, report.created_at,
+          report.not_possible_reason, report.note, report.captured_at, report.created_at,
           job.job_number, job.title as job_title, job.project_id,
           (
             select case when project.organization_id = p_organization_id then project.project_number end

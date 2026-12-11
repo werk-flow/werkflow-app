@@ -30,7 +30,8 @@ const NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
 const reportBaseSchema = z.object({
   job_id: uuidSchema,
   visit_id: uuidSchema.nullable(),
-  created_at: z.string(),
+  // When the worker captured it on the phone, which can be long before the upload.
+  captured_at: z.string(),
   job_number: z.string().nullable(),
   job_title: z.string(),
   project_id: uuidSchema.nullable(),
@@ -81,7 +82,7 @@ function toVisitReportTasks(rows: readonly VisitReportRow[]): AttentionTask[] {
         last_name: row.reporter_last_name,
         email: null,
       }),
-      reportedAt: row.created_at,
+      reportedAt: row.captured_at,
       maintenanceHref: row.plan_number ? maintenancePlanSearchHref(row.plan_number) : null,
     }),
   );
