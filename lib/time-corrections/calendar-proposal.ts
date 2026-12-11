@@ -1,6 +1,6 @@
 import type { ActionResult } from '@/lib/action-result';
 import {
-  normalizeTimestampSourceVersion,
+  isSameSourceVersion,
   type TimeCorrectionFact,
   type TimeCorrectionSnapshot,
   type TimeCorrectionSource,
@@ -70,13 +70,7 @@ function proposeSourceFacts(
   const boundaries = allBoundaries.filter(
     (boundary) => boundary.source.kind === source.kind && boundary.source.id === source.id,
   );
-  if (
-    boundaries.some(
-      (boundary) =>
-        normalizeTimestampSourceVersion(boundary.source.version) !==
-        normalizeTimestampSourceVersion(source.version),
-    )
-  ) {
+  if (boundaries.some((boundary) => !isSameSourceVersion(boundary.source.version, source.version))) {
     return 'time_correction_stale_source';
   }
   const sourceFacts = sourceFactsOf(context, source, points);

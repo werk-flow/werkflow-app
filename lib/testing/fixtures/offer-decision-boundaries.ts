@@ -91,6 +91,10 @@ const reason = {
 const calls = (offerId: string) =>
   [
     ['acceptOffer', () => acceptOffer({ ...accept, offerId })],
+    [
+      'acceptOffer with no tier ticked',
+      () => acceptOffer({ ...accept, offerId, skontoTier: null, skontoNoneTicked: true }),
+    ],
     ['withdrawOfferAcceptance', () => withdrawOfferAcceptance({ ...reason, offerId })],
     ['closeOffer', () => closeOffer({ ...reason, offerId, outcome: 'abgelehnt' })],
   ] as const;
@@ -134,9 +138,15 @@ await assertRefused(
 // Büro records the Annahme in its own organization, as itself, with the totals the server
 // computed: 4.890,00 € at 19 % and the chosen 185,00 € at 7 %, and the tier the customer ticked.
 // Without a tier the call says so, and the database refuses it for a revision with tiers.
+// „Keine Stufe angekreuzt“ sends no tier and says the customer ticked none.
 world.rpcCalls.length = 0;
 assert.deepEqual(await acceptOffer(accept), { success: true, offerId: ownOfferId, ...decided });
 assert.deepEqual(await acceptOffer({ ...accept, skontoTier: null }), {
+  success: true,
+  offerId: ownOfferId,
+  ...decided,
+});
+assert.deepEqual(await acceptOffer({ ...accept, skontoTier: null, skontoNoneTicked: true }), {
   success: true,
   offerId: ownOfferId,
   ...decided,
@@ -157,7 +167,7 @@ assert.deepEqual(
       CALLER_ID,
       ['1.2'],
       { netCents: 507500, taxCents: 94205, grossCents: 601705 },
-      { tier: fifty },
+      { tier: fifty, noneTicked: false },
     ],
     [
       'accept_offer_with_document_and_skonto_choice',
@@ -165,7 +175,15 @@ assert.deepEqual(
       CALLER_ID,
       ['1.2'],
       { netCents: 507500, taxCents: 94205, grossCents: 601705 },
-      { tier: null },
+      { tier: null, noneTicked: false },
+    ],
+    [
+      'accept_offer_with_document_and_skonto_choice',
+      ORGANIZATION_A,
+      CALLER_ID,
+      ['1.2'],
+      { netCents: 507500, taxCents: 94205, grossCents: 601705 },
+      { tier: null, noneTicked: true },
     ],
   ],
 );

@@ -789,6 +789,7 @@ test('an Annahme keeps the version it opened on and locks its fields; a retry ke
     channel: 'telefon',
     chosenOptions: ['1.2'],
     skontoTier: null,
+    skontoNoneTicked: false,
   });
   await answerHeldWrite(page, 'save_failed');
   await expect(dialog.getByText('Das konnte nicht festgehalten werden. Versuche es erneut.')).toBeVisible();
@@ -844,6 +845,32 @@ test('an Annahme of a revision with Skonto tiers needs the ticked tier and sends
     acceptedByName: 'Erika Musterfrau',
     channel: 'unterschrift',
     skontoTier: { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 },
+    skontoNoneTicked: false,
+  });
+});
+
+// A customer who signed without ticking a tier: „Keine Stufe angekreuzt“ answers the required field,
+// and the Annahme sends no tier and says that none was ticked.
+test('an Annahme of a revision with Skonto tiers can record that no tier was ticked', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+    window.uiContractOfferSkontoTiers = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Unterschriebenes Angebot', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Skonto für Anzahlung' }).click();
+  await page.getByRole('option', { name: 'Keine Stufe angekreuzt', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  await expectHeldWrite(page, 'accept-offer');
+  await expect(dialog.getByText('Wähle die Stufe, die der Kunde angekreuzt hat.')).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    acceptedByName: 'Erika Musterfrau',
+    skontoTier: null,
+    skontoNoneTicked: true,
   });
 });
 
