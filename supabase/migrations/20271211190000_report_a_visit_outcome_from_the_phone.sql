@@ -213,7 +213,9 @@ begin
           'activeJobClocks', 'incompleteRequiredInstructions', 'reopenedInstructionPredecessors',
           'incompleteInstructionEvidence', 'openBlockers', 'openCompletionDependencies', 'openStartDependencies'
         )
-        and gate.value ~ '^[0-9]+$' and gate.value::integer > 0;
+        and gate.value ~ '^[0-9]+$' and gate.value::integer > 0
+        -- Open start dependencies block only a start or a resume, never running work's completion.
+        and (gate.key <> 'openStartDependencies' or sqlerrm = 'work_transition_start_blocked');
       raise exception 'job_visit_completion_blocked' using detail = coalesce(v_gates, '');
     end;
   elsif v_state = 'in_progress' then
@@ -239,7 +241,7 @@ begin
     open_point, not_possible_reason, note, captured_at, execution_version, maintenance_visit
   ) values (
     p_organization_id, v_job.id, v_visit_id, p_operation_id, p_actor_id, p_outcome,
-    p_open_point, p_not_possible_reason, p_note, p_captured_at, v_version,
+    p_open_point, p_not_possible_reason, p_note, v_reported_at, v_version,
     exists (
       select 1 from public.maintenance_due_work due_work
       where due_work.organization_id = p_organization_id and due_work.job_id = v_job.id
@@ -460,12 +462,12 @@ as $$
         left join public.profiles profile on profile.id = report.reported_by
         where report.organization_id = p_organization_id
           and report.outcome <> 'done'
-          -- The visit's latest report.
+          -- The visit's latest report by capture: a report sent late never replaces a newer one.
           and not exists (
             select 1 from public.job_visit_reports later
             where later.organization_id = p_organization_id and later.job_id = report.job_id
               and later.visit_id is not distinct from report.visit_id
-              and (later.created_at, later.id) > (report.created_at, report.id)
+              and (later.captured_at, later.created_at, later.id) > (report.captured_at, report.created_at, report.id)
           )
           and case when report.maintenance_visit then exists (
               select 1 from public.maintenance_due_work due_work
@@ -473,7 +475,12 @@ as $$
                 and due_work.status = 'visit_created'
             )
             else job.execution_version = report.execution_version
-              and job.status <> 'geparkt'
+              and not exists (
+                select 1 from public.work_blockers parking
+                where parking.organization_id = p_organization_id and parking.job_id = job.id
+                  and parking.kind = 'parking' and parking.state = 'open'
+                  and parking.created_at > report.created_at
+              )
               and not exists (
                 select 1 from public.planning_occurrences visit
                 where visit.organization_id = p_organization_id and visit.job_id = job.id

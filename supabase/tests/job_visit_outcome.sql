@@ -245,6 +245,41 @@ end $$;
 
 -- 3. Erledigt names the failing gates and writes nothing; once the worker
 --    ticked the instruction, the same operation resumes and completes.
+--    Running work names no open start dependency: it blocks only a start.
+do $$
+begin
+  perform public.transition_work_execution(
+    p_organization_id => '72200000-0000-4000-8000-000000000010', p_actor_id => '72200000-0000-4000-8000-000000000002',
+    p_target_type => 'job', p_target_id => '72200000-0000-4000-8000-000000000022',
+    p_expected_version => 0, p_to_state => 'in_progress');
+end $$;
+
+reset role;
+set local session_replication_role = replica;
+insert into public.work_dependencies (id, organization_id, dependent_job_id, predecessor_job_id, effect) values
+('72200000-0000-4000-8000-000000000060', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000022', '72200000-0000-4000-8000-000000000023', 'blocks_start');
+set local session_replication_role = origin;
+set local role service_role;
+
+do $$
+declare
+  v_detail text;
+begin
+  perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000002',
+    '72200000-0000-4000-8000-0000000000a3', '72200000-0000-4000-8000-000000000022', 'done', null, null, null, now());
+  raise exception 'an erledigt on running work with an open required instruction must be refused';
+exception when raise_exception then
+  get stacked diagnostics v_detail = pg_exception_detail;
+  if sqlerrm <> 'job_visit_completion_blocked' or v_detail is distinct from 'incompleteRequiredInstructions' then
+    raise exception 'an erledigt on running work must name only the gates of completion, got % (%)', sqlerrm, v_detail;
+  end if;
+end $$;
+
+reset role;
+delete from public.work_dependencies where id = '72200000-0000-4000-8000-000000000060';
+set local role service_role;
+
 do $$
 declare
   v_org constant uuid := '72200000-0000-4000-8000-000000000010';
@@ -254,9 +289,6 @@ declare
   v_detail text;
   v_answer jsonb;
 begin
-  perform public.transition_work_execution(
-    p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job', p_target_id => v_job,
-    p_expected_version => 0, p_to_state => 'in_progress');
   perform public.transition_work_execution(
     p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job', p_target_id => v_job,
     p_expected_version => 1, p_to_state => 'interrupted', p_reason => 'Material fehlt');
@@ -367,13 +399,20 @@ end $$;
 -- The reports were sent an hour ago: a later plan or step settles them.
 reset role;
 update public.job_visit_reports set created_at = created_at - interval '1 hour';
+set local session_replication_role = replica;
+insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy, created_at) values
+('72200000-0000-4000-8000-000000000061', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000021', 'parking', 'open', true, now() - interval '2 hours');
+set local session_replication_role = origin;
 update public.planning_occurrences set created_at = created_at - interval '2 hours'
 where id = '72200000-0000-4000-8000-000000000040';
 set local role service_role;
 
--- 6. Aufgaben: one entry per visit, the visit's latest report. A coworker's
---    second teilweise on the same visit replaces the first; the unscheduled
---    job and the maintenance visit have their own; erledigt has none.
+-- 6. Aufgaben: one entry per visit, the visit's latest report by capture. A
+--    coworker's second teilweise on the same visit replaces the first, and an
+--    older capture sent later does not; the unscheduled job and the
+--    maintenance visit have their own; erledigt has none. Job 21 was parked
+--    before its report, which keeps the entry.
 do $$
 declare
   v_org constant uuid := '72200000-0000-4000-8000-000000000010';
@@ -384,6 +423,11 @@ begin
   perform public.record_job_visit_outcome(
     v_org, v_coworker, '72200000-0000-4000-8000-0000000000a6', '72200000-0000-4000-8000-000000000020',
     'partial', 'Ventil am zweiten Heizkörper fehlt', null, null, now());
+  -- A report captured before Kai's but sent after it never replaces his.
+  perform public.record_job_visit_outcome(
+    v_org, '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a7',
+    '72200000-0000-4000-8000-000000000020', 'partial', 'Alte Meldung ohne Ventil', null, null,
+    now() - interval '1 microsecond');
   v_sets := public.read_manager_attention_sets(v_org, 50);
   v_entries := v_sets -> 'visit_reports';
   if jsonb_array_length(v_entries) is distinct from 3
@@ -415,14 +459,14 @@ begin
   end if;
 end $$;
 
--- 7. Settled: the worker resumes job 20, the office plans a visit for job 21.
+-- 7. Settled: the worker resumes job 20; job 21 is parked after its report,
+--    shows again once unparked, and a newly planned visit settles it.
 --    Resuming the maintenance visit settles nothing until E11's outcome is
 --    recorded on its due item.
 do $$
 declare
   v_org constant uuid := '72200000-0000-4000-8000-000000000010';
   v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
-  v_entries jsonb;
 begin
   perform public.transition_work_execution(
     p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job',
@@ -430,6 +474,41 @@ begin
   perform public.transition_work_execution(
     p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job',
     p_target_id => '72200000-0000-4000-8000-000000000026', p_expected_version => 2, p_to_state => 'in_progress');
+end $$;
+
+reset role;
+set local session_replication_role = replica;
+insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy) values
+('72200000-0000-4000-8000-000000000062', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000021', 'parking', 'open', true);
+set local session_replication_role = origin;
+set local role service_role;
+
+do $$
+declare
+  v_entries jsonb := public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports';
+begin
+  if jsonb_array_length(v_entries) is distinct from 1
+    or v_entries -> 0 ->> 'job_id' is distinct from '72200000-0000-4000-8000-000000000026'
+  then
+    raise exception 'a resumed job and a job parked after its report must settle their entries, the maintenance visit stays, got %', v_entries;
+  end if;
+end $$;
+
+reset role;
+set local session_replication_role = replica;
+update public.work_blockers set state = 'resolved' where id = '72200000-0000-4000-8000-000000000062';
+set local session_replication_role = origin;
+set local role service_role;
+
+do $$
+declare
+  v_org constant uuid := '72200000-0000-4000-8000-000000000010';
+  v_entries jsonb;
+begin
+  if jsonb_array_length(public.read_manager_attention_sets(v_org, 50) -> 'visit_reports') is distinct from 2 then
+    raise exception 'an unparked job''s report must show again until a new visit settles it';
+  end if;
   insert into public.planning_occurrences (organization_id, job_id, entry_kind, time_kind, status, start_at, end_at)
   values (v_org, '72200000-0000-4000-8000-000000000021', 'job_visit', 'timed', 'scheduled',
     now() + interval '1 day', now() + interval '1 day 1 hour');
@@ -437,7 +516,7 @@ begin
   if jsonb_array_length(v_entries) is distinct from 1
     or v_entries -> 0 ->> 'job_id' is distinct from '72200000-0000-4000-8000-000000000026'
   then
-    raise exception 'a resumed job and a newly planned visit must settle their entries, the maintenance visit stays, got %', v_entries;
+    raise exception 'a newly planned visit must settle its job''s entry, the maintenance visit stays, got %', v_entries;
   end if;
 end $$;
 
@@ -461,7 +540,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '72200000-0000-4000-8000-000000000001', true);
 do $$
 begin
-  if (select count(*) from public.job_visit_reports) <> 5 then
+  if (select count(*) from public.job_visit_reports) <> 6 then
     raise exception 'Admin must hear of every report of the organization';
   end if;
 end $$;
