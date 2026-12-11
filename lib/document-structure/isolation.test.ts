@@ -3,8 +3,8 @@
 // call or another process could carry their text away.
 // check:changed scans lib/{document-structure,export-profile}/*.ts lib/testing/fixtures/document-structure.ts
 import { describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { chmodSync, existsSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { delimiter, join, relative } from 'node:path';
 import ts from 'typescript';
 import { repositorySources, resolveModuleFile } from '../conventions/module-imports';
 import { temporaryDirectory } from '../testing/temporary-directory';
@@ -117,43 +117,6 @@ describe('structure probe isolation', () => {
     expect(binaryCalls(extract).filter(({ startsMemoryOnly }) => startsMemoryOnly)).toHaveLength(1);
   });
 
-  test('only the self-test runs ImageMagick in a folder of its choosing; every page goes through runBinary', () => {
-    const choosing = [...graph]
-      .filter(([, { source }]) => source.includes('runImageMagickIn'))
-      .map(([file]) => file)
-      .sort();
-    expect(choosing).toEqual([SPAWNING_MODULE, SELF_TEST]);
-  });
-
-  test('every ImageMagick call gets a fresh private folder on /dev/shm as its temporary folder and working directory, removed after the call', () => {
-    // A stand-in ImageMagick that reports where it would put its temporary
-    // copy of a piped image, and leaves a file there.
-    const stub = temporaryDirectory('structure-probe-stub-');
-    for (const name of ['magick', 'convert']) {
-      writeFileSync(
-        join(stub, name),
-        '#!/bin/sh\nprintf \'%s\\n\' "$MAGICK_TEMPORARY_PATH" "$TMPDIR" "$(pwd -P)" "$(stat -c %a .)"\n: > magick-copy\n',
-      );
-      chmodSync(join(stub, name), 0o755);
-    }
-    const path = process.env.PATH;
-    process.env.PATH = `${stub}${delimiter}${path ?? ''}`;
-    try {
-      const folders = ['magick', 'convert', 'magick'].map((name) => {
-        const result = runBinary(name, ['png:-', 'png:-'], Buffer.from('page'));
-        if (!result.ok) throw new Error(`${name} failed (exit ${result.exitCode ?? '?'})`);
-        const [temporary = '', tmpdir, workingDirectory, mode] = result.stdout.toString('utf8').split('\n');
-        expect(temporary).toStartWith('/dev/shm/werkflow-probe-');
-        expect([tmpdir, workingDirectory, mode]).toEqual([temporary, temporary, '700']);
-        expect(existsSync(temporary)).toBe(false);
-        return temporary;
-      });
-      expect(new Set(folders).size).toBe(3);
-    } finally {
-      process.env.PATH = path;
-    }
-  });
-
   test('the spawn wrapper refuses every binary that is not on its exact list', () => {
     for (const name of [
       'sh',
@@ -167,3 +130,81 @@ describe('structure probe isolation', () => {
       expect(() => runBinary(name, [])).toThrow('structure probe: binary not on the allow-list');
   });
 });
+
+// Stand-ins for ImageMagick. The honest one fails in /proc, as the real one
+// does when it cannot write its temporary copy there, leaves a file in the
+// folder it is given and reports where that folder is. The stand-ins sit on
+// PATH through a relative entry, which must still find them from that folder.
+const HONEST_STUB = `#!/bin/sh
+[ "$(pwd -P)" = /proc ] && exit 1
+[ -n "$MAGICK_TEMPORARY_PATH" ] && : > "$MAGICK_TEMPORARY_PATH/magick-copy"
+printf '%s\\n' "$MAGICK_TEMPORARY_PATH" "$TMPDIR" "$(pwd -P)" "$(stat -c %a .)"
+`;
+
+function withStubImageMagick(body: (stub: string) => string, run: (stub: string) => void) {
+  const stub = temporaryDirectory('structure-probe-stub-');
+  for (const name of ['magick', 'convert']) {
+    writeFileSync(join(stub, name), body(stub));
+    chmodSync(join(stub, name), 0o755);
+  }
+  const path = process.env.PATH;
+  process.env.PATH = `${relative(process.cwd(), stub)}${delimiter}${path ?? ''}`;
+  try {
+    run(stub);
+  } finally {
+    process.env.PATH = path;
+  }
+}
+
+const hasTmpfsDevShm = (() => {
+  try {
+    return statfsSync('/dev/shm').type === 0x01021994;
+  } catch {
+    return false;
+  }
+})();
+
+if (hasTmpfsDevShm) {
+  test('every ImageMagick call gets a fresh private folder on /dev/shm as its temporary folder and working directory, removed after the call', () => {
+    withStubImageMagick(
+      () => HONEST_STUB,
+      () => {
+        const folders = ['magick', 'convert', 'magick'].map((name) => {
+          const result = runBinary(name, ['png:-', 'png:-'], Buffer.from('page'));
+          if (!result.ok) throw new Error(`${name} failed (exit ${result.exitCode ?? '?'})`);
+          const [temporary = '', tmpdir, workingDirectory, mode] = result.stdout.toString('utf8').split('\n');
+          expect(temporary).toStartWith('/dev/shm/werkflow-probe-');
+          expect([tmpdir, workingDirectory, mode]).toEqual([temporary, temporary, '700']);
+          expect(existsSync(temporary)).toBe(false);
+          return temporary;
+        });
+        expect(new Set(folders).size).toBe(3);
+      },
+    );
+  });
+
+  test('an ImageMagick that writes its temporary copy elsewhere, as a policy.xml temporary-path makes it, never gets a page', () => {
+    withStubImageMagick(
+      (stub) => `#!/bin/sh\nprintf '%s\\n' "$*" >> '${join(stub, 'calls.log')}'\n`,
+      (stub) => {
+        expect(runBinary('magick', ['jpeg:-', 'png:-'], Buffer.from('page'))).toEqual({
+          ok: false,
+          exitCode: null,
+        });
+        expect(readFileSync(join(stub, 'calls.log'), 'utf8')).not.toContain('jpeg:-');
+      },
+    );
+  });
+} else {
+  // Without a tmpfs /dev/shm the calls above cannot succeed; this host proves the refusal instead.
+  test('without a tmpfs /dev/shm no ImageMagick call starts', () => {
+    withStubImageMagick(
+      () => HONEST_STUB,
+      () =>
+        expect(runBinary('magick', ['png:-', 'png:-'], Buffer.from('page'))).toEqual({
+          ok: false,
+          exitCode: null,
+        }),
+    );
+  });
+}

@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   hasBinary,
-  hasRamTemporaryFolder,
   imageMagick,
+  imageMagickKeepsCopiesInRam,
   runBinary,
-  runImageMagickIn,
 } from '../../lib/document-structure/binaries';
 import {
   FIXTURE_DOCUMENTS,
@@ -64,7 +63,10 @@ function missingTools(): string[] {
     (name) => !hasBinary(name),
   );
   if (!hasBinary('magick') && !hasBinary('convert')) missing.push('ImageMagick (magick or convert)');
-  if (!hasRamTemporaryFolder()) missing.push('a RAM-backed /dev/shm for ImageMagick');
+  else if (!imageMagickKeepsCopiesInRam())
+    missing.push(
+      'ImageMagick temporary files in RAM (a tmpfs /dev/shm, and no temporary-path in policy.xml)',
+    );
   if (!hasBinary('tesseract')) return missing;
   const listed = runBinary('tesseract', ['--list-langs']);
   const languages = listed.ok
@@ -118,24 +120,6 @@ function convertImage(input: Buffer, args: readonly string[]): Buffer {
   const result = runBinary(imageMagick(), ['png:-', ...args], input);
   if (!result.ok) throw new Error(`self-test: ImageMagick failed (exit ${result.exitCode ?? '?'})`);
   return result.stdout;
-}
-
-// ImageMagick copies a photo it reads from a pipe to a temporary file. /proc
-// takes no new file, not even from root: a read that works through the
-// probe's RAM folder and fails with /proc as its folder wrote nowhere else,
-// so not to /tmp. A policy.xml `temporary-path` would beat the probe's
-// folder; this check fails then too.
-function temporaryCopyOnlyInNamedFolder(): boolean {
-  const magick = imageMagick();
-  const blank = runBinary(magick, ['-size', '400x300', 'xc:white', 'png:-']);
-  if (!blank.ok) return false;
-  return [
-    { format: 'png', bytes: blank.stdout },
-    { format: 'jpeg', bytes: convertImage(blank.stdout, ['jpeg:-']) },
-  ].every(({ format, bytes }) => {
-    const args = [`${format}:-`, '-auto-orient', 'png:-'];
-    return runBinary(magick, args, bytes).ok && !runImageMagickIn('/proc', magick, args, bytes).ok;
-  });
 }
 
 function fixtureNamed(name: string): FixtureDocument {
@@ -327,10 +311,6 @@ export function runSelfTest(): SelfTestReport {
         name: `${name}: page read by OCR`,
         ok: (structure(name)?.ocr ?? null) !== null,
       })),
-      {
-        name: 'ImageMagick copies a piped photo only into its RAM folder, never to /tmp',
-        ok: temporaryCopyOnlyInNamedFolder(),
-      },
       { name: 'unsupported .heic counted, not read', ok: result.unsupported.get('.heic') === 1 },
       { name: 'name index outside the output folder', ok: !result.indexPath.startsWith(`${output}/`) },
     ];
