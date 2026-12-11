@@ -27,8 +27,12 @@ export function hashValue(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-/** Files no test executes: agent tooling, and the ignore files that only shape this listing. */
-const AGENT_TOOLING_INPUTS: readonly string[] = ['.mcp.json', '.codex/config.toml', 't3.json'];
+/**
+ * Files no test executes: agent tooling, and the ignore files that only shape this listing. The MCP
+ * configurations `.mcp.json` and `.codex/config.toml` are inputs: lib/security/production-access.test.ts
+ * pins them to the DEV wrapper.
+ */
+const AGENT_TOOLING_INPUTS: readonly string[] = ['t3.json'];
 
 /**
  * Files that wire the verification itself: the agent hooks that install the edit guard, and the
