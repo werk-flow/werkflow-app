@@ -20,7 +20,10 @@
 --    the reason.
 --
 -- Expand-only: one new table, two new functions and three triggers on
--- existing tables.
+-- existing tables. One write of the previous build is refused on purpose:
+-- its edit form still offers a unit, and saving a changed unit there, during
+-- the deploy or after an Instant Rollback, fails as a whole like any refused
+-- save. Every edit that keeps the unit saves.
 --
 -- Prevention: Tier 1 (the triggers, RLS, the policy and the grants), Tier 2
 -- supabase/tests/leistung_prices.sql and `bun run realtime:check`.
@@ -96,6 +99,7 @@ end;
 $$;
 revoke all on function app_private.keep_leistung_unit() from public, anon, authenticated;
 
+-- @destructive: after release d05d195e5: that build's Leistung form still offers a unit change, and refusing it is the intended refusal; every edit that keeps the unit saves
 create trigger leistungen_keep_unit
 before update of unit on public.leistungen
 for each row when (new.unit is distinct from old.unit)
