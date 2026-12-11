@@ -1,594 +1,124 @@
 {
-  "admin:admin-anfragen-requestId:1280:dark:main": [
-    "Als Servicefall übernehmen#1",
-    "Hochladen#1",
-    "Umwandeln#1"
-  ],
-  "admin:admin-anfragen-requestId:1280:light:main": [
-    "Als Servicefall übernehmen#1",
-    "Hochladen#1",
-    "Umwandeln#1"
-  ],
-  "admin:admin-anfragen-requestId:375:dark:main": [
-    "Als Servicefall übernehmen#1",
-    "Hochladen#1",
-    "Umwandeln#1"
-  ],
-  "admin:admin-anfragen-requestId:375:light:main": [
-    "Als Servicefall übernehmen#1",
-    "Hochladen#1",
-    "Umwandeln#1"
-  ],
-  "admin:admin-arbeitsvorlagen:1280:dark:main": [
-    "Erste Vorlage erstellen#1",
-    "Vorlage erstellen#1"
-  ],
-  "admin:admin-arbeitsvorlagen:1280:light:main": [
-    "Erste Vorlage erstellen#1",
-    "Vorlage erstellen#1"
-  ],
-  "admin:admin-arbeitsvorlagen:375:dark:main": [
-    "Erste Vorlage erstellen#1",
-    "Vorlage erstellen#1"
-  ],
-  "admin:admin-arbeitsvorlagen:375:light:main": [
-    "Erste Vorlage erstellen#1",
-    "Vorlage erstellen#1"
-  ],
-  "admin:admin-auftraege-jobNumber:1024:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-jobNumber:1024:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-jobNumber:1280:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-jobNumber:1280:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-jobNumber:375:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-jobNumber:375:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber-jobNumber:1280:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber-jobNumber:1280:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber-jobNumber:375:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber-jobNumber:375:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber:1024:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Auftrag hinzufügen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber:1024:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Auftrag hinzufügen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber:1280:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Auftrag hinzufügen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber:1280:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Auftrag hinzufügen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber:375:dark:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Auftrag hinzufügen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-auftraege-projekt-projectNumber:375:light:main": [
-    "Abrechnungsgrundlage erfassen#1",
-    "Auftrag hinzufügen#1",
-    "Hochladen#1",
-    "Neu#1"
-  ],
-  "admin:admin-einstellungen-auftraege-projekte:1280:dark:main": [
-    "Ansicht speichern#1",
-    "Wartungsvorlauf speichern#1"
-  ],
-  "admin:admin-einstellungen-auftraege-projekte:1280:light:main": [
-    "Ansicht speichern#1",
-    "Wartungsvorlauf speichern#1"
-  ],
-  "admin:admin-einstellungen-auftraege-projekte:375:dark:main": [
-    "Ansicht speichern#1",
-    "Wartungsvorlauf speichern#1"
-  ],
-  "admin:admin-einstellungen-auftraege-projekte:375:light:main": [
-    "Ansicht speichern#1",
-    "Wartungsvorlauf speichern#1"
-  ],
-  "admin:admin-einstellungen-dokumente:1280:dark:main": [
-    "Angaben speichern#1",
-    "Herunterladen#1"
-  ],
-  "admin:admin-einstellungen-dokumente:1280:light:main": [
-    "Angaben speichern#1",
-    "Herunterladen#1"
-  ],
-  "admin:admin-einstellungen-dokumente:375:dark:main": [
-    "Angaben speichern#1",
-    "Herunterladen#1"
-  ],
-  "admin:admin-einstellungen-dokumente:375:light:main": [
-    "Angaben speichern#1",
-    "Herunterladen#1"
-  ],
-  "admin:admin-einstellungen-grosshaendler:1280:dark:main": [
-    "Zugang speichern#1",
-    "Zugang speichern#2"
-  ],
-  "admin:admin-einstellungen-grosshaendler:1280:light:main": [
-    "Zugang speichern#1",
-    "Zugang speichern#2"
-  ],
-  "admin:admin-einstellungen-grosshaendler:375:dark:main": [
-    "Zugang speichern#1",
-    "Zugang speichern#2"
-  ],
-  "admin:admin-einstellungen-grosshaendler:375:light:main": [
-    "Zugang speichern#1",
-    "Zugang speichern#2"
-  ],
-  "admin:admin-einstellungen-konto-sicherheit:1280:dark:main": [
-    "E-Mail-Adresse ändern#1",
-    "Passwort ändern#1"
-  ],
-  "admin:admin-einstellungen-konto-sicherheit:1280:light:main": [
-    "E-Mail-Adresse ändern#1",
-    "Passwort ändern#1"
-  ],
-  "admin:admin-einstellungen-konto-sicherheit:375:dark:main": [
-    "E-Mail-Adresse ändern#1",
-    "Passwort ändern#1"
-  ],
-  "admin:admin-einstellungen-konto-sicherheit:375:light:main": [
-    "E-Mail-Adresse ändern#1",
-    "Passwort ändern#1"
-  ],
-  "admin:admin-einstellungen-mitarbeiter:1280:dark:main": [
-    "Verantwortung ändern#1",
-    "Verantwortung ändern#2",
-    "Verantwortung ändern#3",
-    "Verantwortung ändern#4",
-    "Vorlage#1"
-  ],
-  "admin:admin-einstellungen-mitarbeiter:1280:light:main": [
-    "Verantwortung ändern#1",
-    "Verantwortung ändern#2",
-    "Verantwortung ändern#3",
-    "Verantwortung ändern#4",
-    "Vorlage#1"
-  ],
-  "admin:admin-einstellungen-mitarbeiter:375:dark:main": [
-    "Verantwortung ändern#1",
-    "Verantwortung ändern#2",
-    "Verantwortung ändern#3",
-    "Verantwortung ändern#4",
-    "Vorlage#1"
-  ],
-  "admin:admin-einstellungen-mitarbeiter:375:light:main": [
-    "Verantwortung ändern#1",
-    "Verantwortung ändern#2",
-    "Verantwortung ändern#3",
-    "Verantwortung ändern#4",
-    "Vorlage#1"
-  ],
-  "admin:admin-einstellungen-profil:1280:dark:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "admin:admin-einstellungen-profil:1280:light:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "admin:admin-einstellungen-profil:375:dark:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "admin:admin-einstellungen-profil:375:light:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "admin:admin-einstellungen-rechnungen:1280:dark:main": [
-    "Speichern#1",
-    "Speichern#2"
-  ],
-  "admin:admin-einstellungen-rechnungen:1280:light:main": [
-    "Speichern#1",
-    "Speichern#2"
-  ],
-  "admin:admin-einstellungen-rechnungen:375:dark:main": [
-    "Speichern#1",
-    "Speichern#2"
-  ],
-  "admin:admin-einstellungen-rechnungen:375:light:main": [
-    "Speichern#1",
-    "Speichern#2"
-  ],
-  "admin:admin-einstellungen-zeiterfassung:1280:dark:main": [
-    "Feiertagskalender speichern#1",
-    "Pauschale speichern#1",
-    "Regel speichern#1",
-    "Zeiterfassung speichern#1"
-  ],
-  "admin:admin-einstellungen-zeiterfassung:1280:light:main": [
-    "Feiertagskalender speichern#1",
-    "Pauschale speichern#1",
-    "Regel speichern#1",
-    "Zeiterfassung speichern#1"
-  ],
-  "admin:admin-einstellungen-zeiterfassung:375:dark:main": [
-    "Feiertagskalender speichern#1",
-    "Pauschale speichern#1",
-    "Regel speichern#1",
-    "Zeiterfassung speichern#1"
-  ],
-  "admin:admin-einstellungen-zeiterfassung:375:light:main": [
-    "Feiertagskalender speichern#1",
-    "Pauschale speichern#1",
-    "Regel speichern#1",
-    "Zeiterfassung speichern#1"
-  ],
-  "admin:admin-inventar-tab-orders:1280:dark:main": [
-    "Artikel anlegen#1",
-    "Bestellung anlegen#1",
-    "Bestellung anlegen#2"
-  ],
-  "admin:admin-inventar-tab-orders:1280:light:main": [
-    "Artikel anlegen#1",
-    "Bestellung anlegen#1",
-    "Bestellung anlegen#2"
-  ],
-  "admin:admin-inventar-tab-orders:375:dark:main": [
-    "Artikel anlegen#1",
-    "Bestellung anlegen#1",
-    "Bestellung anlegen#2"
-  ],
-  "admin:admin-inventar-tab-orders:375:light:main": [
-    "Artikel anlegen#1",
-    "Bestellung anlegen#1",
-    "Bestellung anlegen#2"
-  ],
-  "admin:admin-kunden-clientId:1280:dark:main": [
-    "Erstellen#1",
-    "Hochladen#1",
-    "Nachfassaktion anlegen#1"
-  ],
-  "admin:admin-kunden-clientId:1280:light:main": [
-    "Erstellen#1",
-    "Hochladen#1",
-    "Nachfassaktion anlegen#1"
-  ],
-  "admin:admin-kunden-clientId:375:dark:main": [
-    "Erstellen#1",
-    "Hochladen#1",
-    "Nachfassaktion anlegen#1"
-  ],
-  "admin:admin-kunden-clientId:375:light:main": [
-    "Erstellen#1",
-    "Hochladen#1",
-    "Nachfassaktion anlegen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-qualifications:1280:dark:main": [
-    "Anlegen#1",
-    "Eintrag speichern#1",
-    "Mitarbeiter einladenEinladen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-qualifications:1280:light:main": [
-    "Anlegen#1",
-    "Eintrag speichern#1",
-    "Mitarbeiter einladenEinladen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-qualifications:375:dark:main": [
-    "Anlegen#1",
-    "Eintrag speichern#1",
-    "Mitarbeiter einladenEinladen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-qualifications:375:light:main": [
-    "Anlegen#1",
-    "Eintrag speichern#1",
-    "Mitarbeiter einladenEinladen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-teams:1280:dark:main": [
-    "Mitarbeiter einladenEinladen#1",
-    "Team anlegen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-teams:1280:light:main": [
-    "Mitarbeiter einladenEinladen#1",
-    "Team anlegen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-teams:375:dark:main": [
-    "Mitarbeiter einladenEinladen#1",
-    "Team anlegen#1"
-  ],
-  "admin:admin-mitarbeiter-tab-teams:375:light:main": [
-    "Mitarbeiter einladenEinladen#1",
-    "Team anlegen#1"
-  ],
-  "admin:admin-mitarbeiter-userId:1280:dark:main": [
-    "Auftrag erstellen#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-mitarbeiter-userId:1280:light:main": [
-    "Auftrag erstellen#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-mitarbeiter-userId:375:dark:main": [
-    "Auftrag erstellen#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-mitarbeiter-userId:375:light:main": [
-    "Auftrag erstellen#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-service-anlagen-equipmentNumber:1024:dark:main": [
-    "Hochladen#1",
-    "Zustand ändern#1"
-  ],
-  "admin:admin-service-anlagen-equipmentNumber:1024:light:main": [
-    "Hochladen#1",
-    "Zustand ändern#1"
-  ],
-  "admin:admin-service-anlagen-equipmentNumber:1280:dark:main": [
-    "Hochladen#1",
-    "Zustand ändern#1"
-  ],
-  "admin:admin-service-anlagen-equipmentNumber:1280:light:main": [
-    "Hochladen#1",
-    "Zustand ändern#1"
-  ],
-  "admin:admin-service-anlagen-equipmentNumber:375:dark:main": [
-    "Hochladen#1",
-    "Zustand ändern#1"
-  ],
-  "admin:admin-service-anlagen-equipmentNumber:375:light:main": [
-    "Hochladen#1",
-    "Zustand ändern#1"
-  ],
-  "admin:admin-service-faelle-caseNumber:1024:dark:main": [
-    "Bearbeiten#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-service-faelle-caseNumber:1024:light:main": [
-    "Bearbeiten#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-service-faelle-caseNumber:1280:dark:main": [
-    "Bearbeiten#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-service-faelle-caseNumber:1280:light:main": [
-    "Bearbeiten#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-service-faelle-caseNumber:375:dark:main": [
-    "Bearbeiten#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-service-faelle-caseNumber:375:light:main": [
-    "Bearbeiten#1",
-    "Hochladen#1"
-  ],
-  "admin:admin-zeiterfassung-einstellungen:1280:dark:main": [
-    "Alle eröffnen#1",
-    "Standardversion bestätigen#1",
-    "Zuordnung bestätigen#1"
-  ],
-  "admin:admin-zeiterfassung-einstellungen:1280:light:main": [
-    "Alle eröffnen#1",
-    "Standardversion bestätigen#1",
-    "Zuordnung bestätigen#1"
-  ],
-  "admin:admin-zeiterfassung-einstellungen:375:dark:main": [
-    "Alle eröffnen#1",
-    "Standardversion bestätigen#1",
-    "Zuordnung bestätigen#1"
-  ],
-  "admin:admin-zeiterfassung-einstellungen:375:light:main": [
-    "Alle eröffnen#1",
-    "Standardversion bestätigen#1",
-    "Zuordnung bestätigen#1"
-  ],
-  "admin:admin-zeiterfassung-tab-overview:1280:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung-tab-overview:1280:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung-tab-overview:375:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung-tab-overview:375:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung:1280:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung:1280:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung:375:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "admin:admin-zeiterfassung:375:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Manuelle Eintragung#1",
-    "Urlaub beantragen#1"
-  ],
-  "employee:employee-auftraege-jobNumber:1024:dark:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-jobNumber:1024:light:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-jobNumber:1280:dark:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-jobNumber:1280:light:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-jobNumber:375:dark:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-jobNumber:375:light:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-projekt-projectNumber-jobNumber:1280:dark:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-projekt-projectNumber-jobNumber:1280:light:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-projekt-projectNumber-jobNumber:375:dark:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-auftraege-projekt-projectNumber-jobNumber:375:light:main": [
-    "Arbeitszeit starten#1",
-    "Ausführung starten#1",
-    "Navigation zu Heizungsbauerstraße 125, 10115 Berlin öffnen#1"
-  ],
-  "employee:employee-einstellungen-profil:1280:dark:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "employee:employee-einstellungen-profil:1280:light:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "employee:employee-einstellungen-profil:375:dark:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "employee:employee-einstellungen-profil:375:light:main": [
-    "Profil speichern#1",
-    "Profilbild hochladen#1"
-  ],
-  "employee:employee-zeiterfassung-tab-overview:1280:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung-tab-overview:1280:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung-tab-overview:375:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung-tab-overview:375:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung:1280:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung:1280:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung:375:dark:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ],
-  "employee:employee-zeiterfassung:375:light:main": [
-    "Arbeit starten#1",
-    "Krank melden#1",
-    "Urlaub beantragen#1",
-    "Zeit nachtragen#1"
-  ]
+  "admin:/anfragen/[requestId]:page::ready:1280:dark:main": 3,
+  "admin:/anfragen/[requestId]:page::ready:1280:light:main": 3,
+  "admin:/anfragen/[requestId]:page::ready:375:dark:main": 3,
+  "admin:/anfragen/[requestId]:page::ready:375:light:main": 3,
+  "admin:/arbeitsvorlagen:page::ready:1280:dark:main": 2,
+  "admin:/arbeitsvorlagen:page::ready:1280:light:main": 2,
+  "admin:/arbeitsvorlagen:page::ready:375:dark:main": 2,
+  "admin:/arbeitsvorlagen:page::ready:375:light:main": 2,
+  "admin:/auftraege/[jobNumber]:page::ready:1024:dark:main": 3,
+  "admin:/auftraege/[jobNumber]:page::ready:1024:light:main": 3,
+  "admin:/auftraege/[jobNumber]:page::ready:1280:dark:main": 3,
+  "admin:/auftraege/[jobNumber]:page::ready:1280:light:main": 3,
+  "admin:/auftraege/[jobNumber]:page::ready:375:dark:main": 3,
+  "admin:/auftraege/[jobNumber]:page::ready:375:light:main": 3,
+  "admin:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:1280:dark:main": 3,
+  "admin:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:1280:light:main": 3,
+  "admin:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:375:dark:main": 3,
+  "admin:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:375:light:main": 3,
+  "admin:/auftraege/projekt/[projectNumber]:page::ready:1024:dark:main": 4,
+  "admin:/auftraege/projekt/[projectNumber]:page::ready:1024:light:main": 4,
+  "admin:/auftraege/projekt/[projectNumber]:page::ready:1280:dark:main": 4,
+  "admin:/auftraege/projekt/[projectNumber]:page::ready:1280:light:main": 4,
+  "admin:/auftraege/projekt/[projectNumber]:page::ready:375:dark:main": 4,
+  "admin:/auftraege/projekt/[projectNumber]:page::ready:375:light:main": 4,
+  "admin:/einstellungen/auftraege-projekte:page::ready:1280:dark:main": 2,
+  "admin:/einstellungen/auftraege-projekte:page::ready:1280:light:main": 2,
+  "admin:/einstellungen/auftraege-projekte:page::ready:375:dark:main": 2,
+  "admin:/einstellungen/auftraege-projekte:page::ready:375:light:main": 2,
+  "admin:/einstellungen/dokumente:page::ready:1280:dark:main": 2,
+  "admin:/einstellungen/dokumente:page::ready:1280:light:main": 2,
+  "admin:/einstellungen/dokumente:page::ready:375:dark:main": 2,
+  "admin:/einstellungen/dokumente:page::ready:375:light:main": 2,
+  "admin:/einstellungen/grosshaendler:page::ready:1280:dark:main": 2,
+  "admin:/einstellungen/grosshaendler:page::ready:1280:light:main": 2,
+  "admin:/einstellungen/grosshaendler:page::ready:375:dark:main": 2,
+  "admin:/einstellungen/grosshaendler:page::ready:375:light:main": 2,
+  "admin:/einstellungen/konto-sicherheit:page::ready:1280:dark:main": 2,
+  "admin:/einstellungen/konto-sicherheit:page::ready:1280:light:main": 2,
+  "admin:/einstellungen/konto-sicherheit:page::ready:375:dark:main": 2,
+  "admin:/einstellungen/konto-sicherheit:page::ready:375:light:main": 2,
+  "admin:/einstellungen/mitarbeiter:page::ready:1280:dark:main": 5,
+  "admin:/einstellungen/mitarbeiter:page::ready:1280:light:main": 5,
+  "admin:/einstellungen/mitarbeiter:page::ready:375:dark:main": 5,
+  "admin:/einstellungen/mitarbeiter:page::ready:375:light:main": 5,
+  "admin:/einstellungen/profil:page::ready:1280:dark:main": 2,
+  "admin:/einstellungen/profil:page::ready:1280:light:main": 2,
+  "admin:/einstellungen/profil:page::ready:375:dark:main": 2,
+  "admin:/einstellungen/profil:page::ready:375:light:main": 2,
+  "admin:/einstellungen/rechnungen:page::ready:1280:dark:main": 2,
+  "admin:/einstellungen/rechnungen:page::ready:1280:light:main": 2,
+  "admin:/einstellungen/rechnungen:page::ready:375:dark:main": 2,
+  "admin:/einstellungen/rechnungen:page::ready:375:light:main": 2,
+  "admin:/einstellungen/zeiterfassung:page::ready:1280:dark:main": 4,
+  "admin:/einstellungen/zeiterfassung:page::ready:1280:light:main": 4,
+  "admin:/einstellungen/zeiterfassung:page::ready:375:dark:main": 4,
+  "admin:/einstellungen/zeiterfassung:page::ready:375:light:main": 4,
+  "admin:/inventar:tab:orders:ready:1280:dark:main": 3,
+  "admin:/inventar:tab:orders:ready:1280:light:main": 3,
+  "admin:/inventar:tab:orders:ready:375:dark:main": 3,
+  "admin:/inventar:tab:orders:ready:375:light:main": 3,
+  "admin:/kunden/[clientId]:page::ready:1280:dark:main": 3,
+  "admin:/kunden/[clientId]:page::ready:1280:light:main": 3,
+  "admin:/kunden/[clientId]:page::ready:375:dark:main": 3,
+  "admin:/kunden/[clientId]:page::ready:375:light:main": 3,
+  "admin:/mitarbeiter:tab:qualifications:ready:1280:dark:main": 3,
+  "admin:/mitarbeiter:tab:qualifications:ready:1280:light:main": 3,
+  "admin:/mitarbeiter:tab:qualifications:ready:375:dark:main": 3,
+  "admin:/mitarbeiter:tab:qualifications:ready:375:light:main": 3,
+  "admin:/mitarbeiter:tab:teams:ready:1280:dark:main": 2,
+  "admin:/mitarbeiter:tab:teams:ready:1280:light:main": 2,
+  "admin:/mitarbeiter:tab:teams:ready:375:dark:main": 2,
+  "admin:/mitarbeiter:tab:teams:ready:375:light:main": 2,
+  "admin:/mitarbeiter/[userId]:page::ready:1280:dark:main": 2,
+  "admin:/mitarbeiter/[userId]:page::ready:1280:light:main": 2,
+  "admin:/mitarbeiter/[userId]:page::ready:375:dark:main": 2,
+  "admin:/mitarbeiter/[userId]:page::ready:375:light:main": 2,
+  "admin:/service/anlagen/[equipmentNumber]:page::ready:1024:dark:main": 2,
+  "admin:/service/anlagen/[equipmentNumber]:page::ready:1024:light:main": 2,
+  "admin:/service/anlagen/[equipmentNumber]:page::ready:1280:dark:main": 2,
+  "admin:/service/anlagen/[equipmentNumber]:page::ready:1280:light:main": 2,
+  "admin:/service/anlagen/[equipmentNumber]:page::ready:375:dark:main": 2,
+  "admin:/service/anlagen/[equipmentNumber]:page::ready:375:light:main": 2,
+  "admin:/service/faelle/[caseNumber]:page::ready:1024:dark:main": 2,
+  "admin:/service/faelle/[caseNumber]:page::ready:1024:light:main": 2,
+  "admin:/service/faelle/[caseNumber]:page::ready:1280:dark:main": 2,
+  "admin:/service/faelle/[caseNumber]:page::ready:1280:light:main": 2,
+  "admin:/service/faelle/[caseNumber]:page::ready:375:dark:main": 2,
+  "admin:/service/faelle/[caseNumber]:page::ready:375:light:main": 2,
+  "admin:/zeiterfassung/einstellungen:page::ready:1280:dark:main": 3,
+  "admin:/zeiterfassung/einstellungen:page::ready:1280:light:main": 3,
+  "admin:/zeiterfassung/einstellungen:page::ready:375:dark:main": 3,
+  "admin:/zeiterfassung/einstellungen:page::ready:375:light:main": 3,
+  "admin:/zeiterfassung:tab:overview:ready:1280:dark:main": 4,
+  "admin:/zeiterfassung:tab:overview:ready:1280:light:main": 4,
+  "admin:/zeiterfassung:tab:overview:ready:375:dark:main": 4,
+  "admin:/zeiterfassung:tab:overview:ready:375:light:main": 4,
+  "admin:/zeiterfassung:page::ready:1280:dark:main": 4,
+  "admin:/zeiterfassung:page::ready:1280:light:main": 4,
+  "admin:/zeiterfassung:page::ready:375:dark:main": 4,
+  "admin:/zeiterfassung:page::ready:375:light:main": 4,
+  "employee:/auftraege/[jobNumber]:page::ready:1024:dark:main": 3,
+  "employee:/auftraege/[jobNumber]:page::ready:1024:light:main": 3,
+  "employee:/auftraege/[jobNumber]:page::ready:1280:dark:main": 3,
+  "employee:/auftraege/[jobNumber]:page::ready:1280:light:main": 3,
+  "employee:/auftraege/[jobNumber]:page::ready:375:dark:main": 3,
+  "employee:/auftraege/[jobNumber]:page::ready:375:light:main": 3,
+  "employee:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:1280:dark:main": 3,
+  "employee:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:1280:light:main": 3,
+  "employee:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:375:dark:main": 3,
+  "employee:/auftraege/projekt/[projectNumber]/[jobNumber]:page::ready:375:light:main": 3,
+  "employee:/einstellungen/profil:page::ready:1280:dark:main": 2,
+  "employee:/einstellungen/profil:page::ready:1280:light:main": 2,
+  "employee:/einstellungen/profil:page::ready:375:dark:main": 2,
+  "employee:/einstellungen/profil:page::ready:375:light:main": 2,
+  "employee:/zeiterfassung:tab:overview:ready:1280:dark:main": 4,
+  "employee:/zeiterfassung:tab:overview:ready:1280:light:main": 4,
+  "employee:/zeiterfassung:tab:overview:ready:375:dark:main": 4,
+  "employee:/zeiterfassung:tab:overview:ready:375:light:main": 4,
+  "employee:/zeiterfassung:page::ready:1280:dark:main": 4,
+  "employee:/zeiterfassung:page::ready:1280:light:main": 4,
+  "employee:/zeiterfassung:page::ready:375:dark:main": 4,
+  "employee:/zeiterfassung:page::ready:375:light:main": 4
 }

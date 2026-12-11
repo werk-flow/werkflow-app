@@ -24,7 +24,7 @@ import { withState, type OpenedView } from './acceptance-states';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
-import { expectPrimaryActions } from './primary-actions';
+import { expectPrimaryActions, primaryView } from './primary-actions';
 import { shellSettlePlan } from './acceptance-settle-plan';
 import { settleShell } from './settle-shell';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
@@ -148,7 +148,7 @@ async function expectReady(page: Page, scope: Locator, view: CaptureSpec['view']
   });
 }
 
-type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & { id: string };
+type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & { id: string; primaryView: string };
 
 /** Writes the image of the screen as it is and its index entry; the caller proved the screen ready. */
 export async function writeCapture(
@@ -166,9 +166,14 @@ export async function writeCapture(
   const file = `${set}/${capture.id}-${renderedWidth}-${scheme}.png`;
   const path = resolve(acceptanceDirectory(), file);
   mkdirSync(resolve(path, '..'), { recursive: true });
-  await expectPrimaryActions(page, `${capture.role}:${capture.id}:${renderedWidth}:${scheme}`, testInfo, {
-    soft: true,
-  });
+  await expectPrimaryActions(
+    page,
+    `${capture.role}:${capture.primaryView}:${renderedWidth}:${scheme}`,
+    testInfo,
+    {
+      soft: true,
+    },
+  );
   const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),
@@ -237,7 +242,12 @@ async function captureState(
         : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
-  const identity = { id: capture.id, role: capture.role, view: capture.view.kind };
+  const identity = {
+    id: capture.id,
+    role: capture.role,
+    view: capture.view.kind,
+    primaryView: primaryView(capture),
+  };
   try {
     for (const width of capture.widths)
       await withState(context, view, plan, width, async (prove, scope) => {
@@ -335,7 +345,12 @@ export async function captureAcceptance(
       }
       if (sources.act) await sources.act(scope, world);
       await revealCapture(scope, capture.reveal);
-      const identity = { id: capture.id, role: capture.role, view: view.kind };
+      const identity = {
+        id: capture.id,
+        role: capture.role,
+        view: view.kind,
+        primaryView: primaryView(capture),
+      };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });
         await expectReady(page, scope, view.kind);

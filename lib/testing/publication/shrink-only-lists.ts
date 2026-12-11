@@ -53,6 +53,13 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
+  ...['pills', 'darkColors'].map(
+    (kind): ShrinkOnlyList => ({
+      id: `UI status styles ${kind}`,
+      file: 'eslint-rules/ui-status-style-ratchet.json',
+      extract: { kind: 'json', path: [kind] },
+    }),
+  ),
   ...['boxes', 'headings', 'nestedCards'].map(
     (kind): ShrinkOnlyList => ({
       id: `UI composition ${kind}`,

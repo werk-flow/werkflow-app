@@ -233,4 +233,7 @@ test('primary actions count each view and each dialog separately and exempt only
   await expectPrimaryActions(page, 'probe', testInfo);
   await show(page, primary + '<a href="#" class="bg-primary!">Anlegen</a>');
   await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(page, primary + '<button style="background-color:rgb(200,80,20)">Anlegen</button>');
+  await page.evaluate(() => document.documentElement.style.setProperty('--primary', 'rgb(200,80,20)'));
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
 });

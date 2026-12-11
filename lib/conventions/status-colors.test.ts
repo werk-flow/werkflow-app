@@ -1,21 +1,24 @@
 // Rule test: state colors have one owner; legacy mappings can only disappear.
 // check:changed scans {app,components,hooks,lib}/**/*.{ts,tsx} lib/ui/status-map-baseline.json
+import { isColorUtility } from '../../eslint-rules/ui-rules.mjs';
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
-import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
+import { listProductSources, repositoryRoot } from './product-sources';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { liveViewProgram, liveValueDeclaration, liveBindingValue } from './live-view-program';
 import baseline from '../ui/status-map-baseline.json';
 
 const STATUS_HOME = 'components/auftraege/status-classes.ts';
-const COLOR =
-  /(?:^|\s)(?:[\w-]+:)*!?(?:bg|text|border)-(?:secondary|success|warning|destructive|ongoing|brand-purple|muted|foreground|primary|accent|info)(?:[-/\w]*)!?$/;
 const VARIANTS = new Set(['secondary', 'success', 'warning', 'destructive', 'outline', 'ghost']);
 
-function stateColorMappings(file: string, text?: string): string[] {
-  if (file === STATUS_HOME || file === 'components/ui/badge.tsx' || /\.(?:test|spec)\./.test(file)) return [];
-  const source = parseProductSource(file, text);
+function stateColorMappings(file: string, text?: string, program?: ts.Program): string[] {
+  if (file === STATUS_HOME || file.startsWith('components/ui/')) return [];
+  const scanned = program ?? liveViewProgram([file], (path) => (path === file ? (text ?? null) : null));
+  const source = scanned.getSourceFile(file);
+  if (!source) throw new Error(`Missing status-color source: ${file}`);
+  const checker = scanned.getTypeChecker();
   const keys: string[] = [];
   const occurrences = new Map<string, number>();
   function visit(node: ts.Node): void {
@@ -44,11 +47,37 @@ function stateColorMappings(file: string, text?: string): string[] {
       node.parent.parent.tagName.getText(source) === 'Badge';
     if (/status|state|priority|urgency/i.test(decision) || badgeStyle) {
       let colors = false;
+      const seen = new Set<ts.Node>();
       function literals(child: ts.Node): void {
-        if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child)) return;
+        if (seen.has(child)) return;
+        seen.add(child);
+        if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) || ts.isTypeNode(child)) return;
+        if (ts.isPropertyAssignment(child)) {
+          literals(child.initializer);
+          return;
+        }
+        if (
+          ts.isCallExpression(child) &&
+          liveValueDeclaration(checker, child.expression)?.getSourceFile().fileName === STATUS_HOME
+        )
+          return;
+        if (ts.isIdentifier(child) || ts.isPropertyAccessExpression(child)) {
+          const declaration = liveValueDeclaration(checker, child);
+          if (
+            !declaration ||
+            declaration.getSourceFile().fileName === STATUS_HOME ||
+            declaration.getSourceFile().fileName.startsWith('components/ui/')
+          )
+            return;
+          const value = ts.isPropertyAssignment(declaration)
+            ? declaration.initializer
+            : liveBindingValue(checker, declaration);
+          if (value) literals(value);
+          return;
+        }
         if (
           ts.isStringLiteralLike(child) &&
-          (child.text.split(/\s+/).some((token) => COLOR.test(token)) ||
+          (child.text.split(/\s+/).some((token) => isColorUtility(token)) ||
             (VARIANTS.has(child.text) &&
               (!badgeStyle || ['success', 'warning', 'destructive'].includes(child.text))))
         )
@@ -71,14 +100,17 @@ function stateColorMappings(file: string, text?: string): string[] {
 }
 
 test('every state color mapping uses the status owner or is a recorded legacy breach', () => {
-  const actual = listProductSources(['app', 'components', 'hooks', 'lib'])
-    .flatMap((file) => stateColorMappings(file))
-    .sort();
+  const files = listProductSources(['app', 'components', 'hooks', 'lib']);
+  const sources = new Map(files.map((file) => [file, readFileSync(resolve(repositoryRoot, file), 'utf8')]));
+  const program = liveViewProgram(files, (file) => sources.get(file) ?? null);
+  const actual = files.flatMap((file) => stateColorMappings(file, undefined, program)).sort();
   expect(actual).toEqual(baseline);
 });
 
 test('new domains cannot define local state colors or badge variants', () => {
   for (const text of [
+    'const WAITING = "bg-warning-soft"; const STATUS_CLASSES = { pending: WAITING };',
+    'const FAMILY = { pending: "warning" }; const { pending } = FAMILY; const STATUS_VARIANTS = { waiting: pending };',
     'const P = () => <Badge variant="success">Fertig</Badge>;',
     'const COLORS: Record<OrderStatus, string> = { pending: "bg-warning-soft" };',
     'const STATUS = { pending: "bg-warning-soft text-warning-soft-foreground" };',
@@ -86,7 +118,11 @@ test('new domains cannot define local state colors or badge variants', () => {
     'function color(status: string) { switch (status) { case "done": return "bg-success-soft"; default: return "bg-secondary"; } }',
   ])
     expect(stateColorMappings('components/probe.tsx', text)).toHaveLength(1);
-  expect(stateColorMappings('components/probe.tsx', 'const STATUS_LABELS = { done: "Fertig" };')).toEqual([]);
+  for (const text of [
+    'const STATUS_LABELS = { done: "Fertig", "success": "Erledigt" };',
+    'const COLOR = "bg-warning-soft"; function local(COLOR: string) { const STATUS_LABELS = { done: COLOR }; }',
+  ])
+    expect(stateColorMappings('components/probe.tsx', text)).toEqual([]);
 });
 
 // Job, project and work states take their colors from one owner, so a state
