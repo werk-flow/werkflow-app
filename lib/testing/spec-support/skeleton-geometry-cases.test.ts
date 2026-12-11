@@ -1,4 +1,5 @@
 // check:changed scans tests/**/*.spec.ts
+// check:changed scans {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 // Rule test: every inventoried page and tab has a skeleton geometry case for its allowed role.
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
