@@ -10,6 +10,7 @@ import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
 import { useServerAction } from '@/hooks/use-server-action';
 
+import { getLinkBadges } from './document-library-file-labels';
 import { useDocumentLinkEmployees } from './use-document-link-employees';
 
 export type LinkTargetType = 'job' | 'project' | 'client' | 'employee' | 'equipment';
@@ -202,16 +203,35 @@ type DocumentLinkSearchesInput = {
   open: boolean;
   linked: LinkedIds;
   targetType: LinkTargetType;
+  searchQuery: string;
+  selected: LinkSelection;
+  picked: Map<string, JobEntityOption>;
 };
 
-function useDocumentLinkSearches({ document, open, linked, targetType }: DocumentLinkSearchesInput) {
+function useDocumentLinkSearches({
+  document,
+  open,
+  linked,
+  targetType,
+  searchQuery,
+  selected,
+  picked,
+}: DocumentLinkSearchesInput) {
   // Each list is one bounded page of the organization plus the linked records;
   // the server searches the rest. Staff is the one complete, small list.
-  const jobSearch = useJobEntityOptions({ kind: 'jobs' }, linked.job);
-  const projectSearch = useJobEntityOptions({ kind: 'projects' }, linked.project);
-  const clientSearch = useJobEntityOptions({ kind: 'clients' }, linked.client);
-  const equipmentSearch = useJobEntityOptions({ kind: 'equipment' }, linked.equipment);
-  const { employees, isLoadingEmployees, employeesFailure } = useDocumentLinkEmployees(open && !!document);
+  const jobSearch = useJobEntityOptions({ kind: 'jobs' }, document?.canAddLinks ? linked.job : []);
+  const projectSearch = useJobEntityOptions(
+    { kind: 'projects' },
+    document?.canAddLinks ? linked.project : [],
+  );
+  const clientSearch = useJobEntityOptions({ kind: 'clients' }, document?.canAddLinks ? linked.client : []);
+  const equipmentSearch = useJobEntityOptions(
+    { kind: 'equipment' },
+    document?.canAddLinks ? linked.equipment : [],
+  );
+  const { employees, isLoadingEmployees, employeesFailure } = useDocumentLinkEmployees(
+    open && !!document?.canAddLinks,
+  );
 
   const searches = {
     job: jobSearch,
@@ -219,15 +239,41 @@ function useDocumentLinkSearches({ document, open, linked, targetType }: Documen
     client: clientSearch,
     equipment: equipmentSearch,
   };
-  const activeSearch = targetType === 'employee' ? null : searches[targetType];
+  const activeSearch = !document?.canAddLinks || targetType === 'employee' ? null : searches[targetType];
   const { onSearchChange: searchActive } = activeSearch ?? {};
   // The first page of a tab loads when the tab is shown.
-  const isShown = open && !!document;
+  const isShown = open && !!document?.canAddLinks;
   useEffect(() => {
     if (isShown) searchActive?.('');
   }, [isShown, targetType, searchActive]);
 
-  return { activeSearch, employees, isLoadingEmployees, employeesFailure };
+  const visibleTargets = document?.canAddLinks
+    ? listVisibleTargets({
+        activeSearch,
+        employees,
+        targetType,
+        searchQuery,
+        selected,
+        picked,
+      })
+    : (document?.links.flatMap((link) => {
+        const target = TARGETS.find(({ type }) => type === targetType);
+        const id = target && link[target.linkKey];
+        return id
+          ? [{ value: id, label: getLinkBadges({ ...document, links: [link] })[0] ?? target.noun }]
+          : [];
+      }) ?? []);
+  const listFailure = document?.canAddLinks
+    ? activeSearch
+      ? activeSearch.loadFailure
+      : employeesFailure
+    : null;
+  const isLoadingList =
+    !!document?.canAddLinks &&
+    visibleTargets.length === 0 &&
+    (activeSearch ? activeSearch.loading : isLoadingEmployees);
+
+  return { activeSearch, visibleTargets, listFailure, isLoadingList };
 }
 
 type VisibleTargetsInput = {
@@ -303,29 +349,26 @@ export function useDocumentLinkDialogState({
   onComplete,
 }: DocumentLinkDialogProps) {
   const { run: runSaveLinks, isPending: isSaving } = useServerAction(updateDocumentLinks);
-  const [targetType, setTargetType] = useState<LinkTargetType>('job');
+  const targets = TARGETS.filter(
+    ({ linkKey }) => document?.canAddLinks || getLinkedIds(document, linkKey).length > 0,
+  );
+  const [preferredTargetType, setTargetType] = useState<LinkTargetType>('job');
+  const targetType =
+    targets.find(({ type }) => type === preferredTargetType)?.type ?? targets[0]?.type ?? 'job';
   const [searchQuery, setSearchQuery] = useState('');
   // Both failures render inside the dialog (feedback canon: the error sits at
   // the point of action and the dialog never closes on failure).
   const [saveError, setSaveError] = useState<string | null>(null);
   const { linked, selected, picked, toggle } = useDocumentLinkSelection(document, targetType);
-  const { activeSearch, employees, isLoadingEmployees, employeesFailure } = useDocumentLinkSearches({
+  const { activeSearch, visibleTargets, listFailure, isLoadingList } = useDocumentLinkSearches({
     document,
     open,
     linked,
-    targetType,
-  });
-  const visibleTargets = listVisibleTargets({
-    activeSearch,
-    employees,
     targetType,
     searchQuery,
     selected,
     picked,
   });
-  const listFailure = activeSearch ? activeSearch.loadFailure : employeesFailure;
-  const isLoadingList =
-    visibleTargets.length === 0 && (activeSearch ? activeSearch.loading : isLoadingEmployees);
   const { additions, removeLinkIds, changeCount, selectedCount } = summarizeLinkChanges(
     document,
     linked,
@@ -364,6 +407,7 @@ export function useDocumentLinkDialogState({
 
   return {
     isSaving,
+    targets,
     targetType,
     searchQuery,
     setSearchQuery,

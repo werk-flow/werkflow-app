@@ -5,6 +5,7 @@ import 'server-only';
 // admin client, or for documents the whole context, from an authorized caller in
 // the action modules and must never be exported from a 'use server' module.
 
+import { readDocumentsClosedToNewLinks } from './link-options';
 import { readProfileReferences } from '@/lib/profile-reference';
 import { readableDocumentLinks, type AuthorizedDocumentContext } from './access';
 import { logReadFailure } from '@/lib/data/read-request-cache';
@@ -420,7 +421,7 @@ export async function hydrateDocuments(
   // Every related read stays inside the documents' organizations; the admin client bypasses RLS.
   const organizationIds = [...new Set(rows.map((row) => row.organization_id))];
 
-  const [linksResult, peopleResult] = await Promise.all([
+  const [linksResult, peopleResult, closedToNewLinks] = await Promise.all([
     readInBatches(documentIds, (ids) =>
       readCompleteRows(
         (from, to) =>
@@ -435,6 +436,7 @@ export async function hydrateDocuments(
       ),
     ),
     readProfileReferences(admin, context.orgId, personIds),
+    context.isManagerOrAbove ? readDocumentsClosedToNewLinks(context, rows) : new Set<string>(),
   ]);
 
   if (linksResult.error || peopleResult.error)
@@ -451,6 +453,7 @@ export async function hydrateDocuments(
     toOrganizationDocument({
       row,
       uploader: peopleResult.data.get(row.uploaded_by) ?? null,
+      canAddLinks: context.isManagerOrAbove && !closedToNewLinks.has(row.id),
       links: linksByDocumentId.get(row.id) ?? [],
       archive: context.isManagerOrAbove
         ? toDocumentArchive(row, row.filed_by ? (peopleResult.data.get(row.filed_by) ?? null) : null)

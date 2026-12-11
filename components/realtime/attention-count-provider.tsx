@@ -96,6 +96,7 @@ export function AttentionCountProvider({
       'jobs',
       'projects',
       'work_handover_packages',
+      'job_visit_reports',
       'maintenance_plans',
       'maintenance_due_work',
       'organization_settings',

@@ -14,6 +14,7 @@ declare global {
 }
 
 const invoice: OrganizationDocument = {
+  canAddLinks: true,
   id: 'contract-document',
   organizationId: 'contract-organization',
   folderId: null,
