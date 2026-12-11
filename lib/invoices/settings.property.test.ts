@@ -1,19 +1,29 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { saveInvoiceSettingsSchema, type InvoiceSettingsValues } from './settings';
+import {
+  saveInvoiceNumberSeriesSchema,
+  saveInvoiceSettingsSchema,
+  type InvoiceTermsValues,
+  type NumberSeriesValues,
+} from './settings';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The settings are those of
-// docs/features/commercial-and-finance.md, "Invoice settings"; their limits are the save's own
-// (settings.ts, checked again by the invoice_settings table): a prefix of up to 20 letters, digits and
-// . _ / -, the year or not, 1 to 10 minimum digits and a next number from 1 to 999,999,999; a Zahlungsziel of 0 to
-// 365 days; a Skonto with both percent and days, its days within the Zahlungsziel.
+// docs/features/commercial-and-finance.md, "Invoice settings"; their limits are the saves' own
+// (settings.ts, checked again by the invoice_number_series and invoice_settings tables): a series' name of 1 to
+// 60 characters, a prefix of up to 20 letters, digits and . _ / -, the year or not, 1 to 10 minimum digits and a
+// next number from 1 to 999,999,999; a Zahlungsziel of 0 to 365 days; a Skonto with both percent and days, its
+// days within the Zahlungsziel.
 
-const settingsArbitrary: fc.Arbitrary<InvoiceSettingsValues> = fc
+type Settings = InvoiceTermsValues & NumberSeriesValues;
+
+const settingsArbitrary: fc.Arbitrary<Settings> = fc
   .record({
+    name: fc.stringMatching(/^[A-Za-z0-9äöüÄÖÜß]([A-Za-z0-9äöüÄÖÜß -]{0,58}[A-Za-z0-9äöüÄÖÜß])?$/),
     numberPrefix: fc.stringMatching(/^[A-Za-z0-9._/-]{0,20}$/),
     numberWithYear: fc.boolean(),
     numberMinDigits: fc.integer({ min: 1, max: 10 }),
     nextNumber: fc.integer({ min: 1, max: 999_999_999 }),
+    active: fc.boolean(),
     paymentDueDays: fc.integer({ min: 0, max: 365 }),
     discount: fc.option(
       fc.record({
@@ -32,14 +42,18 @@ const settingsArbitrary: fc.Arbitrary<InvoiceSettingsValues> = fc
     numberYear: 2037,
   }));
 
-const save = (settings: object) => ({
-  organizationId: '00000000-0000-4000-8000-000000000001',
-  expectedVersion: 0,
-  settings,
-});
+const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
+/** Whether both saves accept their part of `settings`. */
+const accepted = (settings: Record<string, unknown>): boolean =>
+  saveInvoiceSettingsSchema.safeParse({ organizationId: ORGANIZATION_ID, expectedVersion: 0, settings })
+    .success &&
+  saveInvoiceNumberSeriesSchema.safeParse({ organizationId: ORGANIZATION_ID, series: null, values: settings })
+    .success;
 
 /** One broken rule at a time, each on valid settings; null where the rule cannot break them. */
-const violations: Array<[string, (settings: InvoiceSettingsValues) => object | null]> = [
+const violations: Array<[string, (settings: Settings) => Record<string, unknown> | null]> = [
+  ['an empty name', (settings) => ({ ...settings, name: ' ' })],
+  ['a name of 61 characters', (settings) => ({ ...settings, name: 'N'.repeat(61) })],
   ['a space in the prefix', (settings) => ({ ...settings, numberPrefix: 'RE 2037' })],
   ['a prefix of 21 characters', (settings) => ({ ...settings, numberPrefix: 'R'.repeat(21) })],
   ['no minimum digit', (settings) => ({ ...settings, numberMinDigits: 0 })],
@@ -71,11 +85,11 @@ const violations: Array<[string, (settings: InvoiceSettingsValues) => object | n
   ],
 ];
 
-describe('The save of the invoice settings', () => {
-  test('accepts every valid number series, Zahlungsziel and Skonto', () => {
+describe('The saves of the invoice settings', () => {
+  test('accept every valid number series, Zahlungsziel and Skonto', () => {
     fc.assert(
       fc.property(settingsArbitrary, (settings) => {
-        expect(saveInvoiceSettingsSchema.safeParse(save(settings)).success).toBe(true);
+        expect(accepted(settings)).toBe(true);
       }),
     );
   });
@@ -85,7 +99,7 @@ describe('The save of the invoice settings', () => {
       fc.property(settingsArbitrary, fc.constantFrom(...violations), (settings, [, violate]) => {
         const broken = violate(settings);
         fc.pre(broken !== null);
-        expect(saveInvoiceSettingsSchema.safeParse(save(broken)).success).toBe(false);
+        expect(accepted(broken)).toBe(false);
       }),
     );
   });

@@ -159,7 +159,7 @@ export function ServiceCaseDetailContent({
   return (
     <div className="space-y-6">
       {live.isStale && (
-        <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+        <SectionError onRetry={live.replace}>
           Der Servicefall konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.
         </SectionError>
       )}

@@ -21,7 +21,7 @@ import {
 } from './action-boundary-world';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { companyProfileRow } from './company-profile-rows';
-import type { BatchReleaseInput } from '@/lib/invoices/batch-release';
+import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import { assertRefused } from './operations-boundary-refusals';
 
 const ids = {
@@ -46,9 +46,13 @@ const keys = {
 const clientId = '97300000-0000-4000-8000-000000000001';
 
 const stored: string[] = [];
+const discarded: string[] = [];
 const realStorage = await import('@/lib/storage/r2');
 mock.module('@/lib/storage/r2', () => ({
   ...realStorage,
+  discardStorageObjects: async ({ paths }: { paths: string[] }) => {
+    discarded.push(...paths);
+  },
   putStorageObject: async ({ path }: { path: string }) => {
     stored.push(path);
     return { created: true };
@@ -127,6 +131,8 @@ function waitingDraft(id: string, change: Record<string, unknown> = {}) {
     nonDeductibleCount: 0,
     deductibleCount: 0,
     deductible: [],
+    prepaymentSkontoRemoved: false,
+    allowances: [],
     ...change,
   };
 }
@@ -230,7 +236,7 @@ function answerWaiting(
       const listed = name === 'list_submitted_invoices' || name === 'list_invoice_issue_attempts';
       return { data: listed ? [] : null, error: null };
     }
-    if (name === 'get_invoice_settings') return { data: settings, error: null };
+    if (name === 'get_invoice_next_number') return { data: settings, error: null };
     if (name === 'list_submitted_invoices') {
       return {
         data: waiting.map((name, index) => ({
@@ -290,7 +296,11 @@ async function assertChanged(label: string, input: BatchReleaseInput): Promise<v
     { success: false, error: 'release_set_changed' },
     label,
   );
-  assert.deepEqual(issueCalls(), [], `${label} issued`);
+  assert.deepEqual(
+    world.rpcCalls.filter(({ name }) => name.startsWith('issue_')),
+    [],
+    `${label} issued`,
+  );
 }
 
 // A field worker and Büro reach nothing.
@@ -433,3 +443,179 @@ assert.deepEqual(lost, {
   released: [{ invoiceId: ids.late, invoiceNumber: 'RE-2037-007', originalFiled: true }],
   failed: [],
 });
+
+// An Abschlag to another recipient commits after the batch's reads. The
+// database names it in the refusal and the next draft still issues.
+invoices.final = waitingDraft(ids.final, {
+  kind: 'schlussrechnung',
+  work: { kind: 'job', id: '95200000-0000-4000-8000-000000000001', number: 'K-50', title: 'Heizung Neubau' },
+});
+invoices.ready = waitingDraft(ids.ready);
+answerWaiting(['final', 'ready']);
+const answerWithoutConflict = world.rpc;
+world.rpc = (call) =>
+  call.name === 'issue_final_invoice_with_work_skonto'
+    ? {
+        data: null,
+        error: { code: 'P0001', message: 'invoice_other_recipient_instalment', details: 'AB-2037-012' },
+      }
+    : answerWithoutConflict(call);
+stored.length = 0;
+const blocked = await releaseUnremarkableInvoices({ invoices: [pressed('final'), pressed('ready')] });
+const expectedBlocked: BatchReleaseOutcome & { success: true } = {
+  success: true,
+  released: [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+  failed: [
+    {
+      invoiceId: ids.final,
+      error: 'invoice_other_recipient_instalment',
+      blockingInstalmentNumber: 'AB-2037-012',
+      findings: [],
+    },
+  ],
+};
+assert.deepEqual(blocked, expectedBlocked);
+assert.equal(stored.length, 2, 'both drafts rendered under the numbers they expected');
+assert.deepEqual(discarded, [stored[0]], 'only the refused Schlussrechnung discarded its original');
+
+// An Abschlag beyond the display cap still keeps its reason when it arrives before the per-draft read.
+// The first batch read still rejects a changed confirmation as a whole.
+const earlierPrepayments = Array.from({ length: 101 }, (_, index) => ({
+  kind: 'anzahlungsrechnung',
+  invoiceNumber: `AZ-2037-${index + 1}`,
+  recipientName: 'Erika Musterfrau',
+}));
+for (const { conflictRead, blocker } of [
+  { conflictRead: 1, blocker: 'AB-2037-012' },
+  { conflictRead: 2, blocker: 'AB-2037-012' },
+  { conflictRead: 2, blocker: null },
+]) {
+  answerWaiting(['final', 'ready']);
+  const answerWaitingDraft = world.rpc;
+  let finalReads = 0;
+  world.rpc = (call) => {
+    if (
+      call.name === 'get_invoice_with_billing_positions' &&
+      call.args.p_invoice_id === ids.final &&
+      ++finalReads >= conflictRead
+    ) {
+      return {
+        data: {
+          ...invoices.final,
+          nonDeductibleCount: earlierPrepayments.length + (blocker ? 1 : 0),
+          nonDeductible: earlierPrepayments.slice(0, 100),
+          blockingInstalmentNumber: blocker,
+        },
+        error: null,
+      };
+    }
+    return answerWaitingDraft(call);
+  };
+  world.rpcCalls.length = 0;
+  const outcome = await releaseUnremarkableInvoices({ invoices: [pressed('final'), pressed('ready')] });
+  const expected: BatchReleaseOutcome & { success: true } = blocker
+    ? expectedBlocked
+    : { ...expectedBlocked, failed: [{ invoiceId: ids.final, error: 'invoice_unusual', findings: [] }] };
+  assert.deepEqual(outcome, conflictRead === 1 ? { success: false, error: 'release_set_changed' } : expected);
+  assert.deepEqual(
+    world.rpcCalls
+      .filter(({ name }) => name === 'issue_final_invoice_with_work_skonto' || name === 'issue_invoice')
+      .map(({ args }) => args.p_invoice_id),
+    conflictRead === 1 ? [] : [ids.ready],
+  );
+}
+
+// A reached Skonto tier needs the same confirmation as an individual release.
+const depositId = '98300000-0000-4000-8000-000000000006';
+invoices.final = waitingDraft(ids.final, {
+  kind: 'schlussrechnung',
+  work: { kind: 'job', id: '95200000-0000-4000-8000-000000000001', number: 'K-50', title: 'Heizung Neubau' },
+  lines: [line('10', 72000)],
+  deductibleCount: 1,
+  deductible: [
+    {
+      invoiceId: depositId,
+      invoiceNumber: 'RE-2037-003',
+      issueDate: '2037-10-01',
+      kind: 'anzahlungsrechnung',
+      taxCents: 1900,
+      rates: [{ taxRateBasisPoints: 1900, netCents: 10000 }],
+    },
+  ],
+});
+const tiers = [{ prepaymentShareBasisPoints: 1000, skontoBasisPoints: 200 }];
+for (const terms of [
+  { orders: [{ tiers }], chargingBasis: null },
+  { orders: [], chargingBasis: { tiers } },
+]) {
+  answerWaiting(['final', 'ready']);
+  const answer = world.rpc;
+  world.rpc = (call) => {
+    if (call.name === 'get_work_skonto_terms' && call.args.p_organization_id === ORGANIZATION_A) {
+      return { data: terms, error: null };
+    }
+    if (call.name === 'issue_final_invoice_with_work_skonto') {
+      return issuedAnswer(call.args.p_original_document_id ?? null);
+    }
+    return answer(call);
+  };
+  const draft = pressed('final', 3, [depositId]);
+  await assertChanged('a batch with a changed Skonto and the same instalments', {
+    invoices: [{ ...draft, expectedSkontoBasisPoints: 100 }, pressed('ready')],
+  });
+  await assertChanged('a batch with an unconfirmed Skonto', { invoices: [draft, pressed('ready')] });
+
+  const confirmed = { invoices: [{ ...draft, expectedSkontoBasisPoints: 200 }] };
+  for (const role of ['buero', 'employee'] as const) {
+    signInAs(world, role);
+    await assertRefused(
+      world,
+      [[`confirmed batch Skonto as ${role}`, () => releaseUnremarkableInvoices(confirmed)]],
+      { success: false, error: 'not_authorized' },
+      'none',
+    );
+  }
+  signInAs(world, 'admin', ORGANIZATION_B);
+  await assertChanged('a confirmed Skonto in another organization', confirmed);
+  signInAs(world, 'admin');
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await releaseUnremarkableInvoices(confirmed), {
+    success: true,
+    released: [{ invoiceId: ids.final, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+    failed: [],
+  });
+  const calls = world.rpcCalls.filter(({ name }) => name.startsWith('issue_'));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.name, 'issue_final_invoice_with_work_skonto');
+  assert.deepEqual(calls[0]?.args.p_allowances, [
+    {
+      taxRateBasisPoints: 1900,
+      percentBasisPoints: 200,
+      basisCents: 72000,
+      amountCents: 1440,
+      taxCategory: 'S',
+      reasonCode: '95',
+      reason: 'Skonto für Anzahlung',
+    },
+  ]);
+  assert.deepEqual(calls[0]?.args.p_skonto_tiers, tiers);
+  assert.deepEqual(calls[0]?.args.p_totals, { lineNetCents: 60560, taxCents: 11506, grossCents: 72066 });
+
+  const answerWithSkonto = world.rpc;
+  let skontoReads = 0;
+  world.rpc = (call) =>
+    call.name === 'get_work_skonto_terms' && ++skontoReads === 3
+      ? { data: { orders: [], chargingBasis: null }, error: null }
+      : answerWithSkonto(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(
+    await releaseUnremarkableInvoices({ invoices: [...confirmed.invoices, pressed('ready')] }),
+    {
+      success: true,
+      released: [{ invoiceId: ids.ready, invoiceNumber: 'RE-2037-007', originalFiled: true }],
+      failed: [{ invoiceId: ids.final, error: 'invoice_skonto_moved', findings: [] }],
+    },
+    'the single issue still refuses a Skonto that changes after batch preflight',
+  );
+  assert.ok(!world.rpcCalls.some(({ name }) => name === 'issue_final_invoice_with_work_skonto'));
+}

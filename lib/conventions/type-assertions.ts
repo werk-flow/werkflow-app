@@ -1,3 +1,4 @@
+// check:changed scans eslint-rules/type-assertion-ratchet.json
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';

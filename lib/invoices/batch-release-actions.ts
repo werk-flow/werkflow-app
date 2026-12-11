@@ -3,8 +3,14 @@
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
-import { batchReleaseSchema, type BatchReleaseInput, type BatchReleaseOutcome } from './batch-release';
+import {
+  batchReleaseSchema,
+  type BatchReleaseFailure,
+  type BatchReleaseInput,
+  type BatchReleaseOutcome,
+} from './batch-release';
 import { issueInvoice } from './issue-actions';
+import { allowancePercentOf } from './prepayment-skonto';
 import { readIssuedInvoice } from './reads';
 import { readIssueAttempts } from './release-queue';
 import { readInvoiceRelease } from './release-reads';
@@ -21,7 +27,7 @@ const UNCERTAIN_ISSUES = new Set(['issue_failed', 'unexpected_error']);
  * the list showed them (oldest submission first). Nothing issues when a
  * pressed draft is not waiting for release or changed since: issued under
  * another key, returned, at another version, standing out, or a
- * Schlussrechnung deducting other instalments. A draft that stands out by
+ * Schlussrechnung deducting other instalments or Skonto. A draft that stands out by
  * its turn, or that the rules or the database refuse, is not issued and the
  * answer names why; the others still issue. An issue whose answer was lost
  * is looked up by its key before the answer calls it not issued.
@@ -61,16 +67,24 @@ export async function releaseUnremarkableInvoices(
     for (const entry of pressed) {
       const refusal = replayed.has(entry.invoiceId) ? null : await refusalBeforeIssue(context.orgId, entry);
       if (refusal) {
-        outcome.failed.push({ invoiceId: entry.invoiceId, error: refusal, findings: [] });
+        outcome.failed.push(refusal);
         continue;
       }
+      // The single release checks the confirmed instalments and Skonto against its own read.
       const result = await issueInvoice(entry);
       if (result.success) {
         const { invoiceNumber, originalFiled } = result;
         outcome.released.push({ invoiceId: entry.invoiceId, invoiceNumber, originalFiled });
       } else {
         const findings = 'findings' in result ? result.findings : [];
-        outcome.failed.push({ invoiceId: entry.invoiceId, error: result.error, findings });
+        outcome.failed.push({
+          invoiceId: entry.invoiceId,
+          error: result.error,
+          findings,
+          ...('blockingInstalmentNumber' in result && {
+            blockingInstalmentNumber: result.blockingInstalmentNumber,
+          }),
+        });
       }
     }
     return { success: true, ...(await settledOutcome(context, pressed, outcome)) };
@@ -120,12 +134,13 @@ type ReadInvoice = Awaited<ReturnType<typeof readIssuedInvoice>>;
 /**
  * Whether the draft is still the one the Admin saw waiting: a draft at the
  * same version (every release, return and switch moves it), without an
- * unusual fact, a Schlussrechnung deducting the same instalments.
+ * unusual fact, a Schlussrechnung deducting the same instalments and Skonto.
  */
 function unchangedSince(pressed: PressedInvoice, invoice: ReadInvoice): boolean {
   if (!invoice || invoice.status !== 'entwurf' || invoice.version !== pressed.expectedVersion) return false;
   if (unusualReasonsOf(invoice).length > 0) return false;
   if (invoice.kind !== 'schlussrechnung') return true;
+  if (allowancePercentOf(invoice.allowances) !== (pressed.expectedSkontoBasisPoints ?? null)) return false;
   const deducted = new Set(invoice.deductions.map((entry) => entry.invoiceId));
   const confirmed = new Set(pressed.deductedInvoiceIds);
   return deducted.size === confirmed.size && [...confirmed].every((id) => deducted.has(id));
@@ -136,15 +151,26 @@ function unchangedSince(pressed: PressedInvoice, invoice: ReadInvoice): boolean 
  * Schlussrechnung's undeducted instalments change with another invoice of
  * its work, not with its own version. A failed read refuses this draft only.
  */
-async function refusalBeforeIssue(organizationId: string, pressed: PressedInvoice): Promise<string | null> {
+async function refusalBeforeIssue(
+  organizationId: string,
+  pressed: PressedInvoice,
+): Promise<BatchReleaseFailure | null> {
+  const failedDraft = { invoiceId: pressed.invoiceId, findings: [] };
   try {
     const invoice = await readIssuedInvoice(organizationId, pressed.invoiceId);
     // A draft gone or issued meanwhile is issueInvoice's to refuse.
-    if (!invoice || invoice.status !== 'entwurf') return null;
-    return unusualReasonsOf(invoice).length > 0 ? 'invoice_unusual' : null;
+    if (!invoice || invoice.status !== 'entwurf' || unusualReasonsOf(invoice).length === 0) return null;
+    const { blockingInstalmentNumber = null } = invoice;
+    return blockingInstalmentNumber !== null
+      ? {
+          ...failedDraft,
+          error: 'invoice_other_recipient_instalment',
+          blockingInstalmentNumber,
+        }
+      : { ...failedDraft, error: 'invoice_unusual' };
   } catch (error) {
     logError('releaseUnremarkableInvoices: a draft could not be read again', error);
-    return 'load_failed';
+    return { ...failedDraft, error: 'load_failed' };
   }
 }
 

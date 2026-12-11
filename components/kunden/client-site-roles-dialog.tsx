@@ -25,7 +25,7 @@ import { Field } from '@/components/ui/field';
 import { TextLink } from '@/components/ui/text-link';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { assignClientSiteRole, endClientSiteRole } from '@/lib/clients/site-role-actions';
 import {
   SITE_ROLE_KINDS,

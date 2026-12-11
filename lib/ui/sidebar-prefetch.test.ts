@@ -1,3 +1,4 @@
+// check:changed scans components/sidebar/app-shell.tsx
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

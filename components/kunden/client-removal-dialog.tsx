@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { archiveClient, deleteClient } from '@/lib/clients/actions';
 import type { ClientLinkKind, ClientLinks } from '@/lib/clients/types';
 

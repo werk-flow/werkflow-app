@@ -25,6 +25,7 @@ const plain: UnusualFacts = {
   kind: 'rechnung',
   lines: [line('1.500')],
   deductions: [],
+  allowances: [],
   deductibleCount: 0,
   nonDeductibleCount: 0,
   chain: [{ id: invoiceId, invoiceNumber: null, status: 'entwurf', kind: 'rechnung', issueDate: null }],
@@ -108,6 +109,30 @@ const cases: Array<[string, Partial<UnusualFacts>, UnusualReason[]]> = [
 
 test.each(cases)('%s', (_label, change, reasons) => {
   expect(unusualReasonsOf({ ...plain, ...change })).toEqual(reasons);
+});
+
+test('the queue shows the amount left after Skonto, VAT and the deducted instalment', () => {
+  const final = {
+    ...plain,
+    kind: 'schlussrechnung',
+    lines: [line('10')],
+    deductions: [{ ...deduction, kind: 'anzahlungsrechnung' }],
+    allowances: [{ taxRateBasisPoints: 1900, percentBasisPoints: 200, basisCents: 72000, amountCents: 1440 }],
+    deductibleCount: 1,
+  } satisfies UnusualFacts;
+  expect(issuedGrossCentsOf(final)).toBe(72066);
+});
+
+test('the queue flags a final invoice whose total turns negative only after Skonto', () => {
+  const final = {
+    ...plain,
+    kind: 'schlussrechnung',
+    lines: [line('1', 10200)],
+    deductions: [{ ...deduction, kind: 'anzahlungsrechnung' }],
+    allowances: [{ taxRateBasisPoints: 1900, percentBasisPoints: 200, basisCents: 10200, amountCents: 204 }],
+    deductibleCount: 1,
+  } satisfies UnusualFacts;
+  expect(unusualReasonsOf(final)).toEqual(['negative_total']);
 });
 
 test('a non-final draft ignores deductions the reader may carry', () => {

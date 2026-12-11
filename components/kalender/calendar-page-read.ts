@@ -23,7 +23,7 @@ import { logError } from '@/lib/logging';
 import { isManagerRole, type OrgRole } from '@/lib/roles';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { MemberListEntry } from '@/lib/members/profile-name';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 
 /** The calendar's first render, or which read kept it from rendering. */
 export type CalendarPageRead =

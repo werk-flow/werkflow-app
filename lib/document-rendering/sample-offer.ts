@@ -1,5 +1,5 @@
 import type { OfferLetterhead } from '@/lib/company-profile/letterhead';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { formatGermanDate } from '@/lib/utils';
 
 import type { BusinessDocument, DocumentPosition, DocumentTotals } from './model';
@@ -40,14 +40,20 @@ export function sampleOffer(
   issuedOn: string,
 ): BusinessDocument & { totals: DocumentTotals } {
   const { sender, footerColumns, stationery } = letterhead;
+  const head = [
+    { label: 'Angebot', value: 'Muster' },
+    { label: 'Kunden-Nr.', value: '10042' },
+    { label: 'Datum', value: formatGermanDate(issuedOn) },
+  ];
   return {
     issuedOn,
     sender,
     recipientLines: ['Hausverwaltung Ahornhof GmbH', 'Ahornweg 7', '09876 Ahornstadt'],
     title: 'Angebot: Austausch der Gasheizung',
+    followingPageHead: head,
+    runningSums: true,
     metaRows: [
-      { label: 'Angebot', value: 'Muster' },
-      { label: 'Datum', value: formatGermanDate(issuedOn) },
+      ...head,
       { label: 'Gültig bis', value: formatGermanDate(addLocalDays(issuedOn, letterhead.validityDays)) },
       { label: 'Objekt', value: 'Ahornweg 7, 09876 Ahornstadt' },
     ],

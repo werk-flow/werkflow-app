@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useRef, useState } from 'react';
 
 import { useServerAction } from '@/hooks/use-server-action';

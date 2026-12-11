@@ -6,7 +6,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { untilPageLeaves, useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { startFurtherOrganizationCheckout } from '@/lib/subscription/actions';
 
 // A further organization has its own subscription (werk-flow/werkflow-planning#495):

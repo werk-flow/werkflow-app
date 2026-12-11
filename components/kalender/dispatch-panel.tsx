@@ -62,7 +62,7 @@ function DispatchPanelList({
   overview,
   loadError,
   isStale,
-  refresh,
+  retry,
   openChallenges,
   rowBusy,
   dialogs,
@@ -71,7 +71,7 @@ function DispatchPanelList({
   overview: DispatchOverview | null;
   loadError: DispatchPanelOverview['loadError'];
   isStale: boolean;
-  refresh: DispatchPanelOverview['refresh'];
+  retry: DispatchPanelOverview['retry'];
   openChallenges: DispatchPanelOverview['openChallenges'];
   rowBusy: RowBusy;
   dialogs: ReturnType<typeof useDispatchPanelRowDialogs>;
@@ -79,10 +79,10 @@ function DispatchPanelList({
 }): React.JSX.Element {
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-4">
-      {loadError && <SectionError onRetry={() => void refresh()}>{loadError}</SectionError>}
+      {loadError && <SectionError onRetry={() => void retry()}>{loadError}</SectionError>}
       {!overview && !loadError && <DispatchPanelLoading />}
 
-      <StaleRegion stale={isStale} onRetry={refresh} className="space-y-5">
+      <StaleRegion stale={isStale} onRetry={retry} className="space-y-5">
         {openChallenges.length > 0 && (
           <DispatchPanelChallenges
             openChallenges={openChallenges}
@@ -150,7 +150,7 @@ export function DispatchPanel({
   const rowBusy = useBusyIds();
   const dialogs = useDispatchPanelRowDialogs();
   const { requestApproval, warningDialog } = usePlanningWarningConfirmation();
-  const { today, overview, loadError, isStale, refresh, openChallenges } = useDispatchPanelOverview();
+  const { today, overview, loadError, isStale, refresh, retry, openChallenges } = useDispatchPanelOverview();
   const panelRef = useDispatchPanelFocus(onClose);
   const { afterMutation, settleRow } = useDispatchRowSettling(refresh, onChanged, rowBusy, showBanner);
   const batch = useDispatchPanelBatch({ overview, today, requestApproval, afterMutation, showBanner });
@@ -178,7 +178,7 @@ export function DispatchPanel({
         overview={overview}
         loadError={loadError}
         isStale={isStale}
-        refresh={refresh}
+        retry={retry}
         openChallenges={openChallenges}
         rowBusy={rowBusy}
         dialogs={dialogs}

@@ -8,6 +8,7 @@ import {
 } from '../support/managed-buildings';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from '../support/layout-measure';
 import { auditSurfaceTest } from '../support/surface-audit';
+import { CUSTOMERS_OPENERS } from '../support/dialog-openers/customers';
 import { openSurface, type SurfaceDestination } from '../support/surface-routes';
 
 // Rendered audit of the customers pages (werkflow-design, "Checklist"): every page in
@@ -27,7 +28,11 @@ async function managedBuilding(world: TestWorld): Promise<SurfaceDestination> {
 test.describe('@AUDIT-LAYOUT-SURFACES customers: tabs and dialogs fit, pass axe and keep their keyboard path', () => {
   for (const piece of surfaceTests('customers')) {
     test(piece.title, async ({ adminPage, world, businessDate }) => {
-      await auditSurfaceTest({ page: adminPage, role: 'admin', world, businessDate }, piece);
+      await auditSurfaceTest(
+        { page: adminPage, role: 'admin', world, businessDate },
+        piece,
+        CUSTOMERS_OPENERS,
+      );
     });
   }
 

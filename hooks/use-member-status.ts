@@ -1,6 +1,6 @@
 'use client';
 
-import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { isCorrectionEventFor } from '@/lib/time-tracking/clock-state-events';
 import { memberStatusOf, type MemberStatus } from '@/lib/time-tracking/member-day';
@@ -40,6 +40,7 @@ export function useMemberStatus({
   /** A refresh failed: the statuses are last-known. `error` stays null when the read threw. */
   isStale: boolean;
   error: string | null;
+  /** A person's retry: replaces a read in flight, so a stuck read never holds it up. */
   refetch: () => Promise<void>;
 } {
   const view = useLiveView<MemberStatusMap>({
@@ -105,6 +106,6 @@ export function useMemberStatus({
     isLoading: view.isLoading,
     isStale: view.isStale,
     error: view.error,
-    refetch: view.refresh,
+    refetch: view.replace,
   };
 }

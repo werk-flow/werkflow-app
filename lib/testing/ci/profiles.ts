@@ -6,7 +6,7 @@
 // main this clone fetched last (lib/conventions/ci-profile-switch.test.ts).
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { BERLIN_TIME_ZONE } from '../../date-time/berlin';
+import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 import { z } from '../../zod';
 import { CI_EVENTS, CI_JOBS, type CiEvent, type CiJob } from './dag';
 import { type EventSchedule, type InventoryKey, SCHEDULE_NAMES, type TimedSchedule } from './inventory';

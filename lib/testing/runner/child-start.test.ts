@@ -99,7 +99,7 @@ test('a local start without room is refused with the numbers and the two ways on
     'Refused: this machine has no room to start a thread. 5.0 GiB available plus 0.0 held',
   );
   expect(reason).toContain(
-    'a thread needs 6.1: the floor of 1.6, 4.0 for a check:changed and 0.5 for each agent.',
+    'a thread needs 11.1: the floor of 1.6, 9.0 for a check:changed and 0.5 for each agent.',
   );
   expect(reason).toContain('`t3_environment_links` lists them, then pass `target.environmentId`');
   expect(reason).toContain('run `bun run room --wait thread`');
@@ -138,8 +138,8 @@ test('a local start above the load line is refused however much memory is free, 
 });
 
 test('a start with room passes, and so does every thread placed on another machine', () => {
-  expect(childStartRefusal(delegate(), measured(pc(6.1)), HERE)).toBeUndefined();
-  expect(childStartRefusal(launch(), measured(pc(6.1)), HERE)).toBeUndefined();
+  expect(childStartRefusal(delegate(), measured(pc(11.1)), HERE)).toBeUndefined();
+  expect(childStartRefusal(launch(), measured(pc(11.1)), HERE)).toBeUndefined();
   const never = (): Admission => {
     throw new Error('A thread placed elsewhere is never measured here.');
   };
@@ -171,17 +171,21 @@ test("a call naming this machine's environment is measured, another machine's pa
 });
 
 test('several threads in one call each cost an agent', () => {
-  // 7 GiB fits two threads (6.56 needed) and not four (7.56).
-  expect(childStartRefusal(create(undefined, undefined), measured(pc(7)), HERE)).toBeUndefined();
-  const reason = childStartRefusal(create(undefined, undefined, undefined, undefined), measured(pc(7)), HERE);
+  // 12 GiB fits two threads (11.56 needed) and not four (12.56).
+  expect(childStartRefusal(create(undefined, undefined), measured(pc(12)), HERE)).toBeUndefined();
+  const reason = childStartRefusal(
+    create(undefined, undefined, undefined, undefined),
+    measured(pc(12)),
+    HERE,
+  );
   expect(reason).toContain('no room to start 4 threads');
-  expect(reason).toContain('4 threads need 7.6');
+  expect(reason).toContain('4 threads need 12.6');
   expect(reason).toEndWith('Several threads fit sooner one at a time.');
   // Only the local ones count: three of these four go to the Mac.
   expect(
     childStartRefusal(
       create(undefined, { environmentId: MAC }, { environmentId: MAC }, { environmentId: MAC }),
-      measured(pc(7)),
+      measured(pc(12)),
       HERE,
     ),
   ).toBeUndefined();

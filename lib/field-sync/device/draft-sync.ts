@@ -1,12 +1,13 @@
 'use client';
 
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
+
 import { FIELD_SYNC_OPERATIONS_PATH, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { uploadDocumentDirect, type UploadFailureReason } from '@/lib/documents/upload-client';
 import { logError } from '@/lib/logging';
 import { z } from '@/lib/zod';
 import {
-  DRAFT_UNSENT_LIMIT_MS,
   changeDraftOnDevice,
   deleteShownDraftsOnDevice,
   listDraftsInScopeOnDevice,
@@ -47,11 +48,6 @@ export type DraftSendOutcome =
 
 /** The photo upload running now: which draft, and how many of its photos storage already holds. */
 export type DraftSendProgress = { draftId: string; uploaded: number; total: number };
-
-/** Whether nobody sends the draft automatically any more: the person has not changed it for seven days. */
-export function isPastUnsentLimit(draft: StoredDraft, now: Date = new Date()): boolean {
-  return now.getTime() - Date.parse(draft.updatedAt) > DRAFT_UNSENT_LIMIT_MS;
-}
 
 let holder: DraftHolder | null = null;
 /**

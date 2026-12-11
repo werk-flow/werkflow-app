@@ -269,7 +269,7 @@ type JobDetailSideColumnProps = {
   inventoryLocations: InventoryLocation[] | null;
   isLoadingTime: boolean;
   isTimeStale: boolean;
-  refreshTime: () => Promise<void>;
+  retryTime: () => Promise<void>;
   timeSummary: JobDetailTimeSummary;
   setShowProjectDialog: (open: boolean) => void;
   /** The „Projektleitung“ of a standalone job for Admin and Büro; null elsewhere. */
@@ -287,7 +287,7 @@ export function JobDetailSideColumn({
   inventoryLocations,
   isLoadingTime,
   isTimeStale,
-  refreshTime,
+  retryTime,
   timeSummary,
   setShowProjectDialog,
   workLeadSection,
@@ -351,7 +351,7 @@ export function JobDetailSideColumn({
       <JobDetailTimeCard
         isLoadingTime={isLoadingTime}
         isTimeStale={isTimeStale}
-        refreshTime={refreshTime}
+        retryTime={retryTime}
         progressTargetMinutes={liveJob.plannedWorkingMinutes}
         timeSummary={timeSummary}
       />

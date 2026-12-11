@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { formatBerlinLocalDate, formatBerlinLocalDateTime } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';

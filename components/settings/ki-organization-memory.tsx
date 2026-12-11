@@ -19,7 +19,7 @@ import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import {
   type DecideMemoryProposalResult,
   decideOrganizationMemoryProposal,

@@ -1,3 +1,4 @@
+// check:changed scans {app,components,lib,hooks}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -114,7 +115,8 @@ test('runtime equipment enum subsets stay under the raw Select limit', () => {
 });
 
 test('the Skonto tiers an Annahme picks from stay under the raw Select limit', () => {
-  expect(MAX_SKONTO_TIERS).toBeLessThan(10);
+  // The Select also offers „Keine Stufe angekreuzt“.
+  expect(MAX_SKONTO_TIERS + 1).toBeLessThan(10);
 });
 
 test('every raw Select has fewer than ten bounded enum options', () => {

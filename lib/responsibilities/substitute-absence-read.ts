@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { logReadErrors } from '@/lib/data/read-request-cache';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { SubstituteAbsenceSpan } from './substitute-absence';

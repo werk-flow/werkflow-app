@@ -1,6 +1,6 @@
 // Berlin-local date and schedule formatting of the dispatch panel.
 
-import { formatBerlinLocalDate, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { DispatchOverviewOccurrence } from '@/lib/dispatch/types';
 import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 

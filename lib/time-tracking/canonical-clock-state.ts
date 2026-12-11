@@ -14,7 +14,7 @@ import {
   UNUSUALLY_LONG_SESSION_MS,
   type TimeSegmentFact,
 } from './segments';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { computeDayBreakdown, currentBreakPolicy, type BreakPolicy } from './settings';
 import { standbyCountsOn } from './standby-rule';
 import type { ClockJobInfo, LiveClockState, TimeActivitySelection, TimeEntry } from './types';

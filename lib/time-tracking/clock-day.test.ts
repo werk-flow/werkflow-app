@@ -6,7 +6,7 @@
 // the child.
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
-import { getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayStart } from '@werkflow/domain/berlin';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { STANDBY_COUNTS } from '@/lib/testing/live-day-arbitraries';

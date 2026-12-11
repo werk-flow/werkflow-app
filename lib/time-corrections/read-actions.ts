@@ -24,7 +24,7 @@ import {
 import { groupPendingEntries } from '@/lib/time-tracking/pending-sessions';
 import { toTimeEntry } from '@/lib/time-tracking/types';
 import { getTimeEntries } from '@/lib/time-tracking/entry-read-actions';
-import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionHistoryResult, TimeCorrectionListResult } from './types';
 
 // The Server Actions that read time corrections: the approval queue, the

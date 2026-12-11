@@ -1,4 +1,5 @@
 // Rule test: a change plan selects the layout sweeps whose audited pages, tabs and dialogs render a changed product file, and a shared control selects none.
+// check:changed scans {app,components,hooks,lib}/**
 import { expect, test } from 'bun:test';
 import { Glob } from 'bun';
 import { existsSync } from 'node:fs';

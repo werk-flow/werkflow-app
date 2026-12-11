@@ -129,13 +129,17 @@ async function readEntryHistory(
       return { ok: true, data: { entries: [], ownChanges: ownChanges.events, days, jobLabels } };
     }
 
-    const entriesWithProfiles = await withProfileNames(result.entries, knownNames, signal);
-    if (!entriesWithProfiles) return { ok: false };
+    const named = await withProfileNames(result.entries, knownNames, signal);
+    if (!named) return { ok: false };
     // Sort by reviewedAt descending (most recent first), fallback to createdAt
     return {
       ok: true,
+      // Names a dropped read learned stay out: the next read asks for them again.
+      onCommit: () => {
+        for (const [userId, name] of named.learned) knownNames.set(userId, name);
+      },
       data: {
-        entries: entriesWithProfiles.sort((a, b) => {
+        entries: named.entries.sort((a, b) => {
           const dateA = a.reviewedAt ? new Date(a.reviewedAt).getTime() : new Date(a.createdAt).getTime();
           const dateB = b.reviewedAt ? new Date(b.reviewedAt).getTime() : new Date(b.createdAt).getTime();
           return dateB - dateA;
@@ -338,9 +342,7 @@ function EntryHistoryRegion({
   ...actionProps
 }: EntryHistoryRegionProps) {
   const loadError = (
-    <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
-      Die Einträge konnten nicht geladen werden.
-    </SectionError>
+    <SectionError onRetry={view.replace}>Die Einträge konnten nicht geladen werden.</SectionError>
   );
 
   return !hasRange ? (
@@ -354,7 +356,7 @@ function EntryHistoryRegion({
   ) : view.data === undefined ? (
     loadError
   ) : (
-    <StaleRegion stale={isStale} onRetry={view.refresh} className="space-y-4">
+    <StaleRegion stale={isStale} onRetry={view.replace} className="space-y-4">
       <EntryHistoryFound layout={layout} data={view.data} {...actionProps} />
       <OwnEntryChanges events={view.data.ownChanges} members={members} />
     </StaleRegion>
@@ -456,7 +458,7 @@ export function EntryHistory({
         setMemberFilter={setMemberFilter}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
-        onRefresh={view.refresh}
+        onRefresh={view.replace}
         hydrated={hydrated}
         onAddTime={addsTimeHere ? () => setCorrection({ entry: null, timeOnly: false }) : undefined}
         isSettlingNewEntry={settling.isBusy(NEW_ENTRY_ID)}

@@ -1,3 +1,4 @@
+// check:changed scans {components,lib}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { posix, resolve } from 'node:path';

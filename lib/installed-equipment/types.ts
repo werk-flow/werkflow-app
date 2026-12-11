@@ -1,4 +1,4 @@
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { MaintenancePlanItem, MaintenanceCoverageItem } from '@/lib/maintenance/types';
 import type { ActionResult } from '@/lib/action-result';
 import type { Database, Json } from '@werkflow/database-types';

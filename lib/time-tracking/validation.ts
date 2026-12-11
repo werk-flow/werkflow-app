@@ -1,6 +1,6 @@
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { BreakSession, TimeEntry, ManualEntryInput, ValidationResult, WorkSession } from './types';
-import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { getEffectiveTimeEntries } from './effective-entries';
 import { calculateBreakSessions, calculateWorkSessions, isToday } from './work-sessions';
 

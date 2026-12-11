@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure, SHARED_FAILURE_MESSAGES } from '@/lib/action-messages';
+import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { deleteAccount } from '@/lib/auth/actions';
 import { clearServiceWorkerCaches } from '@/lib/offline/service-worker-caches';
 import { loadDocument } from '@/lib/navigation/document-load';

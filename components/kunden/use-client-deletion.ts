@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { useBanner } from '@/components/ui/banner';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { CLIENT_RESTORE_ERROR_MESSAGES, type ClientRemoval } from './client-removal-dialog';

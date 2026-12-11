@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';

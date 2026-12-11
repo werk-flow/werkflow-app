@@ -17,7 +17,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { getDocumentSignedUrl } from '@/lib/documents/actions';
 import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
@@ -173,7 +173,6 @@ function ServiceReportPage({
   const live = useLiveView({
     tables: ['maintenance_due_work', 'documents'],
     initialData: initial,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
@@ -191,7 +190,7 @@ function ServiceReportPage({
   const actions = useReportActions(live.refresh, setDelivering);
 
   return (
-    <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+    <StaleRegion stale={live.isStale} onRetry={live.replace}>
       {view.total === 0 ? (
         <EmptyState
           icon={ClipboardCheck}

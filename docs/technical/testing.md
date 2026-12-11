@@ -8,7 +8,7 @@ Write each test at its boundary while building the behavior.
 
 ### Choose the boundary for a rule
 
-1. A calculation or a pure rule: a unit test beside its module under `lib/`.
+1. A calculation or a pure rule: a unit test beside its module.
 2. A permission, grant or history rule: a rolled-back SQL transaction in `supabase/tests/`, a failure message per invariant, NULL-safe comparisons, only its organizations' rows (`lib/conventions/sql-test-assertions.test.ts`).
 3. A Server Action's authorization: a boundary fixture on `lib/testing/fixtures/action-boundary-world.ts`.
 4. A shared control, pending feedback or a held write: a contract in `tests/ui-contracts/`.
@@ -44,7 +44,7 @@ Money, time and date rules get property tests of their spec's invariants.
 3. `bun run test:plan` shows why each group runs.
 4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 
-Declare custom convention scan inputs with repository-relative globs in `// check:changed scans <globs>`.
+Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
 ### Wait for a long run
 
@@ -79,10 +79,10 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 - **Lab groups** use the same triggers except shared test support.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
 - **Other groups** run nightly and in release mode.
-- A spec or support file selects the groups that import it.
+- A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
 - Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
 - CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
-- **Selection coverage (Tier 2).** Fast's `test:coverage` requires a concrete source trigger and a selecting path per group. Fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions name a verified group route or a source reason in `lib/testing/selection/selection-coverage.ts`.
+- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and a selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
 - Groups whose own spec or support changed run first.
 - `test:verify` refuses to start while a group it would run has an unclassified latest failure.
 

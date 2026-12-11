@@ -14,7 +14,15 @@ import { listProductSources, parseProductSource, repositoryRoot } from './produc
 //   (a) a hand-written `useState` that records a failed read, by its name;
 //   (b) an `ErrorText` that renders a read failure, which has no retry;
 //   (c) a stale live view rendered through `ErrorText`, or rendered by a file
-//       that offers no `StaleRegion`, `SectionError` or `RefreshButton`.
+//       that offers no `StaleRegion`, `SectionError` or `RefreshButton`;
+//   (d) one of those retry homes that calls a view's `.refresh`: a person's
+//       retry calls `replace()`, so a stuck read never holds it up (rule 5,
+//       docs/technical/realtime-and-caching.md). The scan reads syntax, so a
+//       `refresh` passed on under another name stays a reviewer's call;
+//   (e) a `retryPending` bound to a view's `.isRefreshing`: that flag is true
+//       during every background read, so a stuck read would disable the retry
+//       that replaces it. `SectionError` keeps its own retry pending. A
+//       flag destructured or passed on under another name stays a reviewer's call.
 
 /**
  * Names that say a read failed: `loadError`, `jobsLoadError`, `optionsError`,
@@ -37,6 +45,9 @@ const OWNER = 'hooks/use-client-read.ts';
 
 const STALE_HOMES = new Set(['StaleRegion', 'SectionError', 'RefreshButton']);
 
+/** The props through which a retry home runs its read. */
+const RETRY_PROPS = new Set(['onRetry', 'onRefresh']);
+
 function namesReadFailure(name: string): boolean {
   return READ_FAILURE_NAME.test(name) || HAND_LISTED_NAMES.has(name);
 }
@@ -46,6 +57,12 @@ function isUseStateCall(node: ts.Expression): boolean {
   const callee = node.expression;
   if (ts.isIdentifier(callee)) return callee.text === 'useState';
   return ts.isPropertyAccessExpression(callee) && callee.name.text === 'useState';
+}
+
+function jsxAttributes(node: ts.Node): ts.JsxAttributes | undefined {
+  if (ts.isJsxElement(node)) return node.openingElement.attributes;
+  if (ts.isJsxSelfClosingElement(node)) return node.attributes;
+  return undefined;
 }
 
 function tagName(node: ts.Node, source: ts.SourceFile): string | undefined {
@@ -150,6 +167,30 @@ export function clientReadFindings(file: string, text: string): string[] {
       );
       if (failing.length > 0) findings.push(`(b) ${file}:${line(node)} ErrorText renders a read failure`);
     }
+    if (STALE_HOMES.has(tagName(node, source) ?? '')) {
+      for (const attribute of jsxAttributes(node)?.properties ?? []) {
+        if (
+          ts.isJsxAttribute(attribute) &&
+          RETRY_PROPS.has(attribute.name.getText(source)) &&
+          attribute.initializer &&
+          contains(
+            attribute.initializer,
+            (child) => ts.isPropertyAccessExpression(child) && child.name.text === 'refresh',
+          )
+        )
+          findings.push(`(d) ${file}:${line(attribute)} a retry control calls .refresh instead of .replace`);
+      }
+    }
+    if (
+      ts.isJsxAttribute(node) &&
+      node.name.getText(source) === 'retryPending' &&
+      node.initializer &&
+      contains(
+        node.initializer,
+        (child) => ts.isPropertyAccessExpression(child) && child.name.text === 'isRefreshing',
+      )
+    )
+      findings.push(`(e) ${file}:${line(node)} a retry's pending flag is the view's isRefreshing`);
     ts.forEachChild(node, visit);
   });
 
@@ -171,7 +212,7 @@ test('client code shows every failed read with its retry', () => {
   );
   expect(
     findings,
-    'Read through useClientRead (hooks/use-client-read.ts) and render its failure with <SectionError failure={…} /> or a select’s loadFailure; a stale live view renders through StaleRegion, SectionError or RefreshButton.',
+    'Read through useClientRead (hooks/use-client-read.ts) and render its failure with <SectionError failure={…} /> or a select’s loadFailure; a stale live view renders through StaleRegion, SectionError or RefreshButton, whose retry calls the view’s replace() and keeps its own pending state, never the view’s isRefreshing.',
   ).toEqual([]);
 });
 
@@ -218,9 +259,40 @@ test('the scan flags a stale view rendered through ErrorText and accepts the ret
   const accepted = clientReadFindings(
     'components/planted.tsx',
     `function Header() {
-      const notice = <SectionError onRetry={view.refresh}>Nicht aktuell.</SectionError>;
+      const notice = <SectionError onRetry={view.replace}>Nicht aktuell.</SectionError>;
       return <>{view.isStale ? notice : null}</>;
     }`,
+  );
+  expect(accepted).toEqual([]);
+});
+
+test('the scan flags a retry control that calls a view’s refresh and accepts replace', () => {
+  const planted = clientReadFindings(
+    'components/planted.tsx',
+    `const a = <StaleRegion stale onRetry={view.refresh}>x</StaleRegion>;
+     const b = <SectionError onRetry={() => void live.refresh()}>x</SectionError>;
+     const c = <RefreshButton onRefresh={picker.view.refresh} />;`,
+  );
+  expect(planted.map((finding) => finding.slice(0, 3))).toEqual(['(d)', '(d)', '(d)']);
+  const accepted = clientReadFindings(
+    'components/planted.tsx',
+    `const a = <StaleRegion stale onRetry={view.replace}>x</StaleRegion>;
+     const b = <SectionError onRetry={() => void live.replace()}>x</SectionError>;`,
+  );
+  expect(accepted).toEqual([]);
+});
+
+test('the scan flags a retry whose pending flag is a view’s isRefreshing', () => {
+  const planted = clientReadFindings(
+    'components/planted.tsx',
+    `const a = <SectionError onRetry={view.replace} retryPending={view.isRefreshing}>x</SectionError>;
+     const b = <ReadinessSection onRetry={live.replace} retryPending={live.isRefreshing} />;`,
+  );
+  expect(planted.map((finding) => finding.slice(0, 3))).toEqual(['(e)', '(e)']);
+  const accepted = clientReadFindings(
+    'components/planted.tsx',
+    `const a = <SectionError onRetry={view.replace}>x</SectionError>;
+     const b = <SectionError onRetry={refreshRoute} retryPending={isPending}>x</SectionError>;`,
   );
   expect(accepted).toEqual([]);
 });

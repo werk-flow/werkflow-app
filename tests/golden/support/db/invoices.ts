@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '../../../../lib/company-profile/profile';
-import { getBusinessTodayIso } from '../../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { createAdminClient } from './shared';
 
@@ -9,7 +9,7 @@ import { createAdminClient } from './shared';
 // chain cancel with a correction and register the Stornorechnung's stand-in
 // original, as the actions do after rendering.
 
-const SNAPSHOT = {
+const INVOICE_SEED_SNAPSHOT = {
   organizationName: 'Haustechnik Sonnenberg',
   // A seller the EN 16931 rules accept, so a Stornorechnung of it passes the check.
   profile: {
@@ -203,7 +203,7 @@ export async function seedInvoiceChain(
       p_invoice_id: invoiceId,
       p_expected_version: 2,
       p_attempt_key: randomUUID(),
-      p_snapshot: SNAPSHOT,
+      p_snapshot: INVOICE_SEED_SNAPSHOT,
       p_expected_number: await nextNumber(),
       p_expected_issue_date: getBusinessTodayIso(),
     })

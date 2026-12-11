@@ -13,7 +13,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';

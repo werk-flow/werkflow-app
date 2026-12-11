@@ -186,9 +186,11 @@ end;
 $$;
 
 -- Step 1: the boiler, 5 of 12,5 m ordered pipe, the credit, 10 m used pipe billable and 2,5 m
--- excluded with its cost.
+-- excluded with its cost. The step leaves the job's row alone: its updated_at ages and orders the
+-- job's Übergabe (lib/attention/handover-tasks.ts).
 do $$
 declare
+  v_job_row tid := (select ctid from public.jobs where id = pg_temp.id('job'));
   v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.1', '1'), pg_temp.ordered('1.2', '5'),
     pg_temp.ordered('1.3', '-1'), pg_temp.material('10', 'billable', null, 800),
     pg_temp.material('2.5', 'excluded', 'Gewährleistung', 800)), 0, '39200000-0000-4000-8000-000000000101');
@@ -202,6 +204,9 @@ begin
     or v_step.created_by is distinct from '39200000-0000-4000-8000-000000000002'
     or v_step.corrects_step_id is not null then
     raise exception 'the first step answered % and was written as %', v_answer, to_jsonb(v_step);
+  end if;
+  if (select ctid from public.jobs where id = pg_temp.id('job')) is distinct from v_job_row then
+    raise exception 'a step must leave its job''s row, whose updated_at ages its Übergabe, alone';
   end if;
   select array_agg(position.position || ' ' || position.name || ' ' || position.quantity || ' '
       || position.unit_label || ' ' || position.decision || ' ' || coalesce(position.exclusion_reason, '-') || ' '
@@ -329,15 +334,45 @@ select pg_temp.expect_refusal('a step on another organization''s work',
   'select pg_temp.save(jsonb_build_array(pg_temp.ordered(''1.2'', ''1'')), 1, gen_random_uuid(), null,
     ''39200000-0000-4000-8000-000000000004'', ''39200000-0000-4000-8000-000000000011'')', 'work_not_found');
 
--- Step 2: the rest of the ordered pipe, and the Montage excluded as Gewährleistung.
+-- Step 2: the rest of the ordered pipe, and the Montage excluded as Gewährleistung. Order lines alone
+-- change no published row of their own, so the step touches its organization's billing review
+-- signal in the same call: the table is on the Realtime publication, and another session's open
+-- review reads again (werk-flow/werkflow-planning#800). This proves the database signal, not its
+-- delivery to a browser. The job's row stays as it was: its updated_at is the fallback completion
+-- day that ages the job's Übergabe and the order of the Übergabe tasks (lib/attention/handover-tasks.ts).
 do $$
 declare
+  v_before tid := (select ctid from public.jobs where id = pg_temp.id('job'));
+  -- Step 1 created the signal row; this step must write a new version of it.
+  v_signal_before tid := (select ctid from public.billing_review_signals
+    where organization_id = '39200000-0000-4000-8000-000000000010');
   v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.2', '7.5'),
     pg_temp.ordered('2.1', '1', 'excluded', 'Gewährleistung')), 1);
+  v_signal public.billing_review_signals;
 begin
   insert into ids values ('step2', (v_answer ->> 'stepId')::uuid);
   if v_answer ->> 'number' is distinct from '2' then
     raise exception 'the second step answered %', v_answer;
+  end if;
+  if (select ctid from public.jobs where id = pg_temp.id('job')) is distinct from v_before then
+    raise exception 'a step must leave its job''s row, whose updated_at ages its Übergabe, alone';
+  end if;
+  select * into v_signal from public.billing_review_signals
+  where organization_id = '39200000-0000-4000-8000-000000000010';
+  if v_signal_before is null or (select ctid from public.billing_review_signals
+      where organization_id = '39200000-0000-4000-8000-000000000010') is not distinct from v_signal_before
+    or v_signal.updated_at is distinct from now() then
+    raise exception 'a step of order lines alone must touch its organization''s billing review signal, it holds %',
+      to_jsonb(v_signal);
+  end if;
+  -- The answer names the signal and its stamp, so the saving tab knows its own echo.
+  if (v_answer ->> 'signalId')::uuid is distinct from v_signal.id
+    or (v_answer ->> 'updatedAt')::timestamptz is distinct from v_signal.updated_at then
+    raise exception 'a step must answer its signal and stamp, it answered %', v_answer;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime'
+    and schemaname = 'public' and tablename = 'billing_review_signals') then
+    raise exception 'billing_review_signals must be on the Realtime publication the open review listens to';
   end if;
 end;
 $$;
@@ -484,7 +519,37 @@ select pg_temp.expect_refusal('the employee''s review read',
 select pg_temp.expect_refusal('the employee''s step',
   format('select public.save_billing_step(''39200000-0000-4000-8000-000000000003'', ''39200000-0000-4000-8000-000000000010'', ''job'',
     %L, 4, gen_random_uuid(), null, ''[{}]'')', pg_temp.id('job')), '42501');
+-- The billing review signal reaches the office only: the employee hears no step.
+do $$
+begin
+  if exists (select 1 from public.billing_review_signals) then
+    raise exception 'the employee must not read the billing review signal';
+  end if;
+end;
+$$;
 reset role;
+-- Büro reads its organization's signal and writes none; anon reads nothing.
+select set_config('request.jwt.claims',
+  json_build_object('sub', '39200000-0000-4000-8000-000000000002', 'role', 'authenticated')::text, true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.billing_review_signals
+      where organization_id = '39200000-0000-4000-8000-000000000010') is distinct from 1::bigint then
+    raise exception 'Büro must read its organization''s billing review signal';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('Büro''s write of the billing review signal',
+  'update public.billing_review_signals set updated_at = now()', '42501');
+reset role;
+do $$
+begin
+  if has_table_privilege('anon', 'public.billing_review_signals', 'SELECT') then
+    raise exception 'anon must not read the billing review signal';
+  end if;
+end;
+$$;
 select set_config('request.jwt.claims',
   json_build_object('sub', '39200000-0000-4000-8000-000000000004', 'role', 'authenticated')::text, true);
 set local role authenticated;
@@ -497,6 +562,14 @@ select pg_temp.expect_refusal('a foreign organization''s admin''s review read',
 select pg_temp.expect_refusal('a foreign organization''s admin''s step',
   format('select public.save_billing_step(''39200000-0000-4000-8000-000000000004'', ''39200000-0000-4000-8000-000000000010'', ''job'',
     %L, 4, gen_random_uuid(), null, ''[{}]'')', pg_temp.id('job')), '42501');
+do $$
+begin
+  if exists (select 1 from public.billing_review_signals
+             where organization_id = '39200000-0000-4000-8000-000000000010') then
+    raise exception 'a foreign organization''s admin must not read the billing review signal';
+  end if;
+end;
+$$;
 reset role;
 
 -- The organization's teardown takes every step and position, a correction and the step it names included.

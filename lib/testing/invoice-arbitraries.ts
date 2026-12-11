@@ -1,14 +1,14 @@
 import fc from 'fast-check';
 import type { PriceQuantity } from '@/lib/inventory/line-amount';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { calculateInvoice } from '@/lib/invoicing/calculate';
 import type { InvoiceDraft, InvoiceTax } from '@/lib/invoicing/model';
 import { STANDARD_RATE_INVOICE } from '@/lib/invoicing/fixtures/reference-invoices';
 import type { IssueSnapshot } from '@/lib/invoices/issue-model';
 import { INVOICE_LINE_SOURCE_KINDS, type InvoiceLineSource } from '@/lib/invoices/line-sources';
 import { INVOICE_TAX_RATES, type InvoiceLineValues, type InvoiceTerms } from '@/lib/invoices/types';
-import { berlinDateArbitrary } from './berlin-arbitraries';
+import { berlinDateArbitrary } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 /**
  * Inputs for property tests of invoice amounts, and an oracle for the one rounding rule of the
@@ -104,9 +104,18 @@ export const invoiceDraftArbitrary: fc.Arbitrary<InvoiceDraft> = fc
  * invoice core computed them at its issue, so an instalment may have rates the work lacks.
  */
 export const finalInvoiceDraftArbitrary: fc.Arbitrary<InvoiceDraft> = fc
-  .tuple(invoiceDraftArbitrary, fc.array(invoiceDraftArbitrary, { maxLength: 6 }))
-  .map(([work, instalments]) => ({
+  .tuple(
+    invoiceDraftArbitrary,
+    fc.array(invoiceDraftArbitrary, { maxLength: 6 }),
+    // A Skonto für Anzahlung, or none.
+    fc.option(fc.integer({ min: 1, max: 10_000 }), { nil: null }),
+  )
+  .map(([work, instalments, skonto]) => ({
     ...work,
+    allowance:
+      skonto === null
+        ? null
+        : { percentBasisPoints: skonto, reasonCode: '95', reason: 'Skonto für Anzahlung' },
     deductions: instalments.map((instalment, index) => ({
       invoice: { number: `RE-2026-${String(index + 10).padStart(4, '0')}`, issueDate: '2026-10-01' },
       name: `Abzug Abschlagsrechnung ${index + 1}`,

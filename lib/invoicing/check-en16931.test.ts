@@ -1,3 +1,4 @@
+// check:changed scans lib/invoicing/rules/*.{gz,xslt}
 import { describe, expect, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

@@ -1,6 +1,6 @@
 // Rule test: an attention count reads rows in proportion to the pending work, never to the organization's history.
 import { describe, expect, mock, setSystemTime, test } from 'bun:test';
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { compare, parseOperand, termFilter, type Filter } from '@/lib/testing/postgrest-filter-fake';
 
 // Tier 2 for "attention count reads" (docs/technical/realtime-and-caching.md), beside count-reads.test.ts,

@@ -8,7 +8,7 @@ import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ErrorText } from '@/components/ui/error-text';
 import { useBanner } from '@/components/ui/banner';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   renewedContractFields,
   renewedContractSelection,

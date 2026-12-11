@@ -173,6 +173,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'wholesaler-import-boundaries.tsx'),
             }));
             // The Lager view's „Zählen“ opens no count in any contract.
+            // The article dialog's price fetch asks no wholesaler in any contract.
+            builder.onResolve({ filter: /^@\/lib\/inventory\/omd-actions$/ }, () => ({
+              path: join(import.meta.dir, 'omd-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
               path: join(import.meta.dir, 'stock-count-boundaries.ts'),
             }));
@@ -335,7 +339,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form)\.tsx$/.test(
                     args.importer,
                   )
                 )

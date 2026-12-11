@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
 import { formatRefusalDate } from '../../../lib/calendar/messages';
-import { getBusinessTodayIso } from '../../../lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   CALENDAR_PAGE_TITLE,
   calendarStepButton,

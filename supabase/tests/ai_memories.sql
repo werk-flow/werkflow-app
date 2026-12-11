@@ -245,6 +245,75 @@ begin
 end;
 $$;
 
+-- A suspension that becomes due inside the transaction blocks note saves and both approval tools.
+savepoint suspension_after_transaction_start;
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := 'ae700000-0000-4000-8000-000000000010';
+  v_author constant uuid := 'ae700000-0000-4000-8000-000000000002';
+  v_thread constant uuid := 'ae700000-0000-4000-8000-000000000020';
+  v_run uuid;
+begin
+  select started.run_id into v_run
+  from public.start_ai_turn(v_org, v_author, v_thread, 'Merken',
+    'suspension-turn', 'Merk dir das', 1000000) started;
+  perform public.record_ai_approval(v_org, v_author, v_run, 'suspension-merken:tool:1', 'toolu_suspension_memory',
+    'merken', '{"aktion":"hinzufuegen","neu":"Neue Notiz"}',
+    '{"revision":2,"label":"Merken","control":"confirm","outcome":"ok","approval":{"title":"Notiz","fields":[]}}',
+    'ledger:suspension', 'claude-haiku-5-5', 'v1', 'tool_call_merken_ok');
+  perform public.record_ai_approval(v_org, v_author, v_run, 'suspension-anfrage:tool:1', 'toolu_suspension_request',
+    'anfrage_anlegen', '{"kurzbeschreibung":"Heizung prüfen"}',
+    '{"revision":2,"label":"Anfrage anlegen","control":"confirm","outcome":"ok","approval":{"title":"Neue Anfrage","fields":[]}}',
+    'ledger:suspension-request', 'claude-haiku-5-5', 'v1', 'tool_call_anfrage_anlegen_ok');
+  perform public.settle_ai_run(v_org, v_run, 'succeeded');
+end;
+$$;
+reset role;
+
+-- Only scheduled_for is compared to the access check's clock.
+insert into public.personnel_access_lifecycles (
+  organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+)
+select organization_id, id, 'active', now(), 'suspended', pg_catalog.clock_timestamp()
+from public.employee_records
+where organization_id = 'ae700000-0000-4000-8000-000000000010' and user_id = 'ae700000-0000-4000-8000-000000000002';
+
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := 'ae700000-0000-4000-8000-000000000010';
+  v_author constant uuid := 'ae700000-0000-4000-8000-000000000002';
+  v_thread constant uuid := 'ae700000-0000-4000-8000-000000000020';
+  v_item_key text;
+  v_approval record;
+  v_refusal text;
+  v_decision jsonb;
+begin
+  foreach v_item_key in array array['suspension-anfrage:tool:1', 'suspension-merken:tool:1'] loop
+    select id, tool_name, arguments into strict v_approval from public.ai_approvals
+    where organization_id = v_org and thread_id = v_thread and item_key = v_item_key;
+    v_refusal := null;
+    v_decision := null;
+    begin
+      v_decision := public.decide_ai_card(v_org, v_author, v_thread, 'approve',
+        jsonb_build_object(v_approval.id::text, v_approval.arguments));
+    exception when raise_exception then
+      v_refusal := sqlerrm;
+    end;
+    if v_refusal is distinct from 'ai_actor_without_access' then
+      raise exception 'A suspension due after transaction start must block % approval (refusal %, written %)',
+        v_approval.tool_name, v_refusal, v_decision -> 'written';
+    end if;
+  end loop;
+  v_refusal := pg_temp.save(v_org, v_author, 15, 'Gesperrt', null);
+  if v_refusal is distinct from 'ai_actor_without_access' then
+    raise exception 'A suspension due after transaction start must block a direct note save (refusal %)', v_refusal;
+  end if;
+end;
+$$;
+rollback to savepoint suspension_after_transaction_start;
+
 -- A suspended member writes nothing; a removed member's note goes with their membership.
 insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
 values ('ae700000-0000-4000-8000-000000000011', (select id from public.employee_records

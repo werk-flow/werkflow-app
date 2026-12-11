@@ -1,7 +1,7 @@
 'use server';
 
 import type { ActionFailure } from '@/lib/action-result';
-import { getLocalDayEnd, getLocalDayStart, parseBerlinDateTimeInput } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart, parseBerlinDateTimeInput } from '@werkflow/domain/berlin';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { isManagerRole } from '@/lib/roles';

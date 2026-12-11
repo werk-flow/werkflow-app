@@ -12,6 +12,40 @@
 -- One rolled-back transaction.
 begin;
 
+-- Tier 2: artifact triggers can lock a project lead even without a linked offer. Taking the
+-- shared signal first would deadlock that decision against one with a linked offer.
+do $$
+declare
+  v_function record;
+  v_body text;
+  v_artifact integer;
+  v_signal integer;
+  v_lock integer;
+  v_material integer;
+begin
+  for v_function in
+    select routine.oid, routine.proname from pg_proc routine
+    join pg_namespace namespace on namespace.oid = routine.pronamespace
+    where (namespace.nspname = 'public' and routine.proname in
+      ('decide_order_extra', 'agree_order_extra_time_and_material'))
+      or (namespace.nspname = 'app_private' and routine.proname = 'record_order_change')
+  loop
+    -- Positions of executable statements only: a comment naming a statement must not satisfy the order.
+    v_body := regexp_replace(lower(pg_get_functiondef(v_function.oid)), '--[^\n]*', '', 'g');
+    v_artifact := position('update public.work_artifacts' in v_body);
+    v_signal := position('perform app_private.signal_order_change' in v_body);
+    v_lock := position('perform app_private.touch_order_change_work' in v_body);
+    v_material := position('perform app_private.plan_order_change_material' in v_body);
+    if v_artifact = 0 or v_signal <= v_artifact then
+      raise exception '% signals only after artifact triggers to prevent a lead/signal deadlock', v_function.proname;
+    end if;
+    if v_material > 0 and (v_lock = 0 or v_lock > v_material) then
+      raise exception '% locks the job and lead before planning Nachtrag material', v_function.proname;
+    end if;
+  end loop;
+end;
+$$;
+
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at
@@ -179,6 +213,38 @@ create function pg_temp.change_material() returns bigint language sql as $$
     and material.job_id = '39500000-0000-4000-8000-000000000050';
 $$;
 grant execute on function pg_temp.change_material() to service_role;
+
+-- Tier 2: a decision must not restart the completion fallback or reorder an Übergabe.
+create function pg_temp.release_without_aging(p_extra uuid, p_kind text, p_work uuid) returns void
+language plpgsql security definer as $$
+declare
+  v_before jsonb;
+  v_after jsonb;
+  v_signal timestamptz;
+  v_table text := case p_kind when 'job' then 'jobs' when 'project' then 'projects' end;
+begin
+  execute format('alter table public.%I disable trigger %I', v_table, v_table || '_updated_at');
+  execute format('update public.%I set updated_at = %L where id = $1 and organization_id = $2',
+    v_table, now() - interval '10 days') using p_work, '39500000-0000-4000-8000-000000000010'::uuid;
+  execute format('alter table public.%I enable trigger %I', v_table, v_table || '_updated_at');
+  execute format('select to_jsonb(work) from public.%I work where id = $1', v_table) into v_before using p_work;
+  alter table public.billing_review_signals disable trigger billing_review_signals_updated_at;
+  update public.billing_review_signals set updated_at = now() - interval '10 days'
+  where organization_id = '39500000-0000-4000-8000-000000000010';
+  alter table public.billing_review_signals enable trigger billing_review_signals_updated_at;
+  perform pg_temp.decide(p_extra, 'released');
+  execute format('select to_jsonb(work) from public.%I work where id = $1', v_table) into v_after using p_work;
+  if v_before is null or v_after is distinct from v_before then
+    raise exception 'a Nachtrag decision leaves the % row and handover age unchanged', p_kind;
+  end if;
+  select updated_at into v_signal from public.billing_review_signals
+  where organization_id = '39500000-0000-4000-8000-000000000010';
+  if v_signal is distinct from now() then
+    raise exception 'a Nachtrag decision refreshes the billing review signal: got %, expected %', v_signal, now();
+  end if;
+end;
+$$;
+grant execute on function pg_temp.release_without_aging(uuid, text, uuid) to service_role;
 
 set local role service_role;
 
@@ -349,7 +415,7 @@ do $$
 declare
   v_scope jsonb;
 begin
-  perform pg_temp.decide(pg_temp.id('extra'), 'released');
+  perform pg_temp.release_without_aging(pg_temp.id('extra'), 'job', '39500000-0000-4000-8000-000000000050');
   if pg_temp.change_material() is distinct from 2
     or (select planned_quantity from public.job_material_lines
       where item_id = '39500000-0000-4000-8000-000000000041' and source_kind = 'order_change_line'
@@ -475,7 +541,7 @@ begin
   v_change := jsonb_build_array(jsonb_build_object('change', true, 'offerNumber', v_change_number));
   perform pg_temp.send_and_accept(v_change_offer, pg_temp.change_content(),
     '{"netCents": 48125, "taxCents": 8769, "grossCents": 56894}', gen_random_uuid());
-  perform pg_temp.decide(v_extra, 'released');
+  perform pg_temp.release_without_aging(v_extra, 'project', v_project);
   if jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
       '39500000-0000-4000-8000-000000000060')) is distinct from 2
     or jsonb_array_length(public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project))
@@ -489,6 +555,15 @@ begin
     or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
       '39500000-0000-4000-8000-000000000061') @> v_change) is distinct from false
   then raise exception 'another job of the project reads no change from this job''s Nachweis'; end if;
+  -- Withdrawn after the release, the Nachweis takes its change out of the field's scope, as out of billing.
+  perform public.record_work_artifact_action('39500000-0000-4000-8000-000000000010',
+    '39500000-0000-4000-8000-000000000003', v_artifact, v_artifact, gen_random_uuid(),
+    (select version from public.work_artifacts where id = v_artifact), 'review_withdrawn', null, null, null, null, null);
+  if (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'job',
+      '39500000-0000-4000-8000-000000000060') @> v_change) is distinct from false
+    or (public.get_work_scope('39500000-0000-4000-8000-000000000010', 'project', v_project) @> v_change)
+      is distinct from false
+  then raise exception 'a withdrawn Nachweis leaves its change in the field''s scope'; end if;
 end;
 $$;
 

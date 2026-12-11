@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate } from '../../date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 export function resolveBusinessDate(anchor: string | undefined, now = new Date()): string {
   if (anchor === undefined) return formatBerlinLocalDate(now);

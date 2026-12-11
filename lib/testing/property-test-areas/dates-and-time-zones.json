@@ -1,8 +1,8 @@
 {
   "area": "Dates and time zones",
   "rule": "Europe/Berlin business dates, DST days, month and year turns",
-  "roots": ["lib/date-time"],
-  "covered": ["lib/date-time/berlin.ts"],
+  "roots": ["lib/date-time", "packages/domain/src/berlin.ts"],
+  "covered": ["packages/domain/src/berlin.ts"],
   "exempt": {
     "lib/date-time/deadline-tick.ts": "How often a UI deadline asks for a refresh; it compares two instants and names no date or business day.",
     "lib/date-time/tick-boundary.ts": "The delay of a UI clock tick; it names no date and no business day."

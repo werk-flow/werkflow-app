@@ -40,29 +40,37 @@ export type EntryHistoryData = {
  */
 export type ProfileNames = Map<string, { firstName: string | null; lastName: string | null }>;
 
-/** The entries with their people's names; null when the names could not be read. */
+/**
+ * The entries with their people's names, and the names read for them; null when the names could not
+ * be read. `knownNames` stays as it is: the view adds `learned` only when this read's result commits.
+ */
 export async function withProfileNames(
   entries: TimeEntry[],
   knownNames: ProfileNames,
   signal: AbortSignal,
-): Promise<EntryWithProfile[] | null> {
+): Promise<{ entries: EntryWithProfile[]; learned: ProfileNames } | null> {
   const unknownUserIds = [...new Set(entries.map((e) => e.userId))].filter(
     (userId) => !knownNames.has(userId),
   );
+  const learned: ProfileNames = new Map();
   if (unknownUserIds.length > 0) {
     const profiles = await readInBackground('profiles-by-ids', { userIds: unknownUserIds }, signal);
     if (!profiles.success) return null;
     // A name the server did not return is asked for again on the next read.
     for (const userId of unknownUserIds) {
       const profile = profiles.profiles[userId];
-      if (profile) knownNames.set(userId, profile);
+      if (profile) learned.set(userId, profile);
     }
   }
-  return entries.map((entry) => ({
-    ...entry,
-    firstName: knownNames.get(entry.userId)?.firstName ?? null,
-    lastName: knownNames.get(entry.userId)?.lastName ?? null,
-  }));
+  const nameOf = (userId: string) => learned.get(userId) ?? knownNames.get(userId);
+  return {
+    entries: entries.map((entry) => ({
+      ...entry,
+      firstName: nameOf(entry.userId)?.firstName ?? null,
+      lastName: nameOf(entry.userId)?.lastName ?? null,
+    })),
+    learned,
+  };
 }
 
 // The job labels of the activities: read with every read, so a renamed job shows its new title.

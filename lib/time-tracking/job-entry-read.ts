@@ -1,4 +1,4 @@
-import { getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { getJobContext } from '@/lib/inventory/job-project-access';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';

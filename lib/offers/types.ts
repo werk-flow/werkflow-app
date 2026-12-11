@@ -244,6 +244,8 @@ export type OfferAcceptance = {
   chosenOptions: string[];
   /** The „Skonto für Anzahlung“ tier the customer ticked; null when the revision had none, or none was recorded. */
   skontoTier: SkontoTier | null;
+  /** The office recorded „Keine Stufe angekreuzt“; false for an Annahme recorded without a choice. */
+  skontoNoneTicked: boolean;
   scope: AcceptedScopeSection[];
   totals: ScopeTotals;
   late: boolean;

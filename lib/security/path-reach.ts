@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-// Path containment and glob reach for the read guard (lib/security/boat-key-access.ts).
+// Path containment, glob reach and WSL share paths for the read guard (lib/security/boat-key-access.ts).
 
 /** Whether `path` is `folder` or lies inside it. */
 export function within(path: string, folder: string): boolean {
@@ -33,4 +33,16 @@ export function globReaches(pattern: string, target: string): boolean {
       );
     })
   );
+}
+
+/** A WSL share's path as Windows names it: `\\wsl$\Ubuntu`, `//wsl.localhost/Ubuntu`, `\\?\UNC\wsl$\Ubuntu`. */
+const WSL_SHARE = /^(?:\\\\|\/\/)(?:[?.][\\/]UNC[\\/])?wsl(?:\$|\.localhost)[\\/][^\\/]+/i;
+
+/**
+ * The Linux path a Windows path into WSL names: `\\wsl.localhost\Ubuntu\home\agent` is `/home/agent`.
+ * A Claude session on Windows sends such paths; the guard runs inside WSL. Any other text is unchanged.
+ */
+export function linuxPath(text: string): string {
+  const share = WSL_SHARE.exec(text);
+  return share ? `/${text.slice(share[0].length).replaceAll('\\', '/').replace(/^\/+/, '')}` : text;
 }

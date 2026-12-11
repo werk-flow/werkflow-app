@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { PARKING_ERROR_MESSAGES } from './types';
 
 // The actions need module mocks for identity, cookies and the database, which

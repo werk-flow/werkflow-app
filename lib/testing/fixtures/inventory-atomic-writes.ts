@@ -76,9 +76,16 @@ mock.module(resolve(root, 'lib/jobs/auth.ts'), () => ({
 mock.module(resolve(root, 'lib/supabase/admin.ts'), () => ({
   createSupabaseAdminClient: () => ({
     from: (table: string) => new Query(table),
-    rpc: async (name: string, args: Row) => {
+    rpc: (name: string, args: Row) => {
       rpcCalls.push({ name, args });
-      return rpcResult;
+      const outcome = Promise.resolve(rpcResult);
+      // A function that returns one row, read as that row.
+      const single = async (): Promise<RpcResult> => {
+        if (!Array.isArray(rpcResult.data)) return rpcResult;
+        const rows: unknown[] = rpcResult.data;
+        return { ...rpcResult, data: rows[0] ?? null };
+      };
+      return Object.assign(outcome, { single });
     },
   }),
 }));

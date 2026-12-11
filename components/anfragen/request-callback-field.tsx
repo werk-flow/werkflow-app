@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field } from '@/components/ui/field';
-import { formatBerlinDateTimeInput, tomorrowMorningInBerlin } from '@/lib/date-time/berlin';
+import { formatBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
 
 const HOUR_MS = 60 * 60 * 1000;
 

@@ -7,6 +7,7 @@
 // here; Mustang is to check the writer's output on the reference invoices in
 // CI (werk-flow/werkflow-planning#455).
 // A check that cannot run throws: no invoice counts as valid that no check read.
+// check:changed scans lib/invoicing/rules/en16931-cii.sef.json.gz
 
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';

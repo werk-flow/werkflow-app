@@ -188,6 +188,8 @@ describe('the editor parses what the office types', () => {
       deductions: [],
       nonDeductible: [],
       nonDeductibleCount: 0,
+      allowances: [],
+      prepaymentSkonto: null,
       deductibleCount: 0,
       version: 2,
       serviceStart: '2026-11-02',

@@ -3,7 +3,7 @@ import {
   formatBerlinDateTimeInput,
   getLocalWeekday,
   resolveBerlinWallTime,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 
 // The one home of the Bereitschaft time rules (werk-flow/werkflow-planning#469).
 // A shift is an interval of instants, so midnight, a weekend and a DST change

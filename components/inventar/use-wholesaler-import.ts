@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure } from '@/lib/action-result';
 import type { InventoryUnitCode } from '@/lib/inventory/units';
 import {

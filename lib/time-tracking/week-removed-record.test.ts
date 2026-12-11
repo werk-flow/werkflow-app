@@ -8,7 +8,7 @@
 // in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
-import { resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 

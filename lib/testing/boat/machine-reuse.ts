@@ -141,19 +141,43 @@ function wipeCommand(script: string, args: readonly string[]): string {
 }
 
 /**
- * Runs the wipe script; a non-zero exit throws with the script's own reason. The login shell may
- * print after it, such as clear_console's complaint about TERM.
+ * Runs the wipe script. A non-zero exit throws with its explicit reason or a short output tail.
  */
 async function runWipe(machine: Machine, command: string, signal: AbortSignal): Promise<void> {
-  let output = '';
-  const collect = (text: string) => {
-    output += text;
-  };
-  const { exitCode } = await runScript(machine, command, { stdout: collect, stderr: collect }, signal);
+  type Stream = 'stdout' | 'stderr';
+  const chunks: { stream: Stream; text: string }[] = [];
+  const { exitCode } = await runScript(
+    machine,
+    command,
+    {
+      stdout: (text) => chunks.push({ stream: 'stdout', text }),
+      stderr: (text) => chunks.push({ stream: 'stderr', text }),
+    },
+    signal,
+  );
   if (exitCode === 0) return;
   // Unanchored: stdout and stderr interleave, so the line may follow output without a newline.
+  const output = chunks.map(({ text }) => text).join('');
   const reason = /\[boat\] wipe failed: ([^\n]*)/.exec(output)?.[1];
-  throw new Error(reason ?? `the wipe exited ${exitCode}`);
+  if (reason !== undefined) throw new Error(reason);
+  // Boat can return the rest of a line in a later page, after output from the other stream.
+  const pending = new Map<Stream, { text: string; lines: string[] }>();
+  const pages = chunks.map(({ stream, text }) => {
+    const lines = ((pending.get(stream)?.text ?? '') + text).split('\n');
+    pending.set(stream, { text: lines.pop() ?? '', lines });
+    return lines;
+  });
+  // Place unfinished lines with the last chunk that contributed to them.
+  for (const { text, lines } of pending.values()) lines.push(text);
+  const tail = pages
+    .flat()
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-3)
+    .join(' | ')
+    .slice(-300)
+    .trimStart();
+  throw new Error(`the wipe exited ${exitCode}${tail ? `: ${tail}` : ''}`);
 }
 
 /**

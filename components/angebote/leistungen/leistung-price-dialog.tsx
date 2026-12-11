@@ -16,7 +16,7 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { formatEuroCents } from '@/lib/document-rendering/format';

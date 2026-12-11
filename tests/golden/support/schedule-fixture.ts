@@ -1,4 +1,4 @@
-import { resolveBerlinWallTime } from '../../../lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { createAdminClient } from './db/shared';
 import { getEmployeeRecordStateByUser } from './db/personnel';
 import type { TestWorld } from './world';

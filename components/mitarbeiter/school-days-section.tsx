@@ -26,7 +26,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { describeSchoolDay, type SchoolDay } from '@/lib/personnel/school-days';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 
@@ -75,11 +75,9 @@ function SchoolDaysList({ recordId }: { recordId: string }) {
       {view.isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : view.data === undefined ? (
-        <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
-          Die Berufsschultage konnten nicht geladen werden.
-        </SectionError>
+        <SectionError onRetry={view.replace}>Die Berufsschultage konnten nicht geladen werden.</SectionError>
       ) : (
-        <StaleRegion stale={view.isStale} onRetry={view.refresh}>
+        <StaleRegion stale={view.isStale} onRetry={view.replace}>
           <SchoolDayRows schoolDays={view.data} state={state} />
         </StaleRegion>
       )}
