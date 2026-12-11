@@ -275,7 +275,7 @@ begin
     raise exception 'a blocked erledigt must leave the job and write no report';
   end if;
 
-  update public.job_instruction_items set is_completed = true, completed_at = now(), completed_by = v_worker
+  update public.job_instruction_items set is_completed = true, last_status_changed_at = now(), last_status_changed_by = v_worker
   where id = '72200000-0000-4000-8000-000000000030';
   v_answer := public.record_job_visit_outcome(v_org, v_worker, v_key, v_job, 'done', null, null, null, now());
   if (select execution_state from public.jobs where id = v_job) is distinct from 'execution_complete'
