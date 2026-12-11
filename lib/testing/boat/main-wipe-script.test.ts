@@ -5,17 +5,18 @@
 // check:changed scans scripts/boat/wipe-machine.sh
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { mainWipeScript } from './main-wipe-script';
 import { temporaryDirectory } from '../temporary-directory';
 
 const SCRIPT = 'scripts/boat/wipe-machine.sh';
+const scriptPath = join(import.meta.dir, '../../..', SCRIPT);
 
 test('the wipe saves its failure reason outside the command logs and still exits 1', () => {
   const pristine = join(temporaryDirectory('boat-pristine-'), 'pristine');
-  const script = readFileSync(join(import.meta.dir, '../../..', SCRIPT), 'utf8')
+  const script = readFileSync(scriptPath, 'utf8')
     .replace('/var/lib/werkflow-pristine', pristine)
     .replaceAll('sudo ', '');
   const result = spawnSync('bash', ['-c', script, 'bash', 'wipe', '/unused-checkout', 'linked'], {
@@ -25,6 +26,41 @@ test('the wipe saves its failure reason outside the command logs and still exits
   expect(result.status).toBe(1);
   expect(result.stderr).toBe(diagnostic);
   expect(readFileSync(join(pristine, 'wipe-failure'), 'utf8')).toBe(diagnostic);
+});
+
+test.each([
+  ['chromium_headless_shell-1234/DEPENDENCIES_VALIDATED', true],
+  ['firefox-5678/DEPENDENCIES_VALIDATED', true],
+  ['firefox-5678/firefox', false],
+  ['firefox-5678/browser/DEPENDENCIES_VALIDATED', false],
+  ['firefox-5678/DEPENDENCIES_VALIDATED/browser', false],
+] as const)('the wipe classifies changed browser cache path %s', (path, spared) => {
+  const root = temporaryDirectory('boat-wipe-home-');
+  const home = join(root, 'home');
+  const file = join(home, '.local/share/ms-playwright', path);
+  const recordedAt = join(root, 'marker');
+  const changed = join(root, 'changed');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, '');
+  writeFileSync(recordedAt, '');
+  utimesSync(recordedAt, 100, 100);
+  utimesSync(file, 200, 200);
+
+  // Load the real functions without dispatching a host-level record or wipe.
+  const source = readFileSync(scriptPath, 'utf8');
+  const dispatch = source.lastIndexOf('\ncase "${1:-}" in');
+  expect(dispatch).toBeGreaterThan(0);
+  const script = `${source.slice(0, dispatch)}
+sudo() { "$@"; }
+marker="$1"
+changed_into "$HOME" "$2"`;
+  const result = spawnSync('bash', ['-c', script, 'bash', recordedAt, changed], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home },
+  });
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(0);
+  expect(readFileSync(changed, 'utf8')).toBe(spared ? '' : `${file}\0`);
 });
 
 function git(cwd: string, ...args: string[]): void {
