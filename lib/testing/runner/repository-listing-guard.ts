@@ -379,14 +379,15 @@ class Listings {
     const file = Bun.main;
     const key = `${file}\0${absolute}`;
     if (this.read.has(key)) return;
-    this.read.add(key);
     if (this.failures.has(file)) return;
     const path = this.repositoryPath(absolute);
-    if (path === undefined || !this.repositoryFiles().files.has(path)) return;
-    if (this.codeClosureOf(file).has(absolute)) return;
-    if (this.inheritedGlobs(file).some((glob) => matches(glob, path))) return;
+    const files = path === undefined ? undefined : this.repositoryFiles().files;
+    this.read.add(key);
+    if (path === undefined || !files?.has(path)) return;
     const root = productSourceRoot(path);
     if (root !== undefined && this.walkedRoots.get(file)?.has(root)) return;
+    if (this.inheritedGlobs(file).some((glob) => matches(glob, path))) return;
+    if (this.codeClosureOf(file).has(absolute)) return;
     if (namesFileOutsideLib(sourceText(file), path)) return;
     this.failures.set(file, [
       `[unit-reads] ${file} reads ${path} (${how}), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans ${path.replace(GLOB_SPECIAL, '\\$&')}`,
@@ -475,7 +476,9 @@ class Listings {
 
   /** The modules the code of `file` imports, as absolute paths of files on disk. */
   private codeImportsOf(file: string): string[] {
-    const known = this.codeImports.get(file) ?? this.onDisk(codeImportedFiles(file, sourceText(file)));
+    const known =
+      this.codeImports.get(file) ??
+      this.onDisk(codeImportedFiles(file, sourceText(file), this.repositoryRoot));
     this.codeImports.set(file, known);
     return known;
   }
