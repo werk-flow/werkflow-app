@@ -113,6 +113,7 @@ import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
+import { SectionError } from '@/components/ui/section-error';
 
 import { BannerProvider } from '@/components/ui/banner';
 import { LocationSelectWithCreate } from '@/components/inventar/location-select-with-create';
@@ -518,6 +519,10 @@ function LiveViewEnableFixture(): React.JSX.Element {
       <output aria-label="Abgebrochene Lesevorgänge">{aborted}</output>
       <output aria-label="Leseergebnis">{view.data ?? 'Unbekannt'}</output>
       <output aria-label="Lesestatus">{view.isStale ? 'Veraltet' : 'Aktuell'}</output>
+      {/* A first read that failed: the region's retry, as the live sections render it. */}
+      {view.data === undefined && view.error !== null && (
+        <SectionError onRetry={view.replace}>{view.error}</SectionError>
+      )}
       {requests.map((request, index) => (
         <div key={index}>
           <output aria-label={`Lesesignal ${index + 1}`}>

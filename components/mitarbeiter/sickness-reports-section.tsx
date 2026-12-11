@@ -88,9 +88,7 @@ export function SicknessReportsSection({ recordId }: { recordId: string }) {
       {view.isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : view.data === undefined ? (
-        <SectionError onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
-          Die Krankmeldungen konnten nicht geladen werden.
-        </SectionError>
+        <SectionError onRetry={view.replace}>Die Krankmeldungen konnten nicht geladen werden.</SectionError>
       ) : (
         <StaleRegion stale={view.isStale} onRetry={view.replace}>
           {sorted.length === 0 ? (

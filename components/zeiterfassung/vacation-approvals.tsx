@@ -152,9 +152,7 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
   // A failed initial load must be visible, never an empty screen.
   if (loadFailed && pending.length === 0 && approved.length === 0) {
     return (
-      <SectionError onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
-        Die Urlaubsanträge konnten nicht geladen werden.
-      </SectionError>
+      <SectionError onRetry={view.replace}>Die Urlaubsanträge konnten nicht geladen werden.</SectionError>
     );
   }
 

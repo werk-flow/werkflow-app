@@ -104,11 +104,7 @@ export function WorkLifecycleCardSections({
           openDialog={openDialog}
         />
       )}
-      <WorkLifecycleReadinessSection
-        snapshot={snapshot}
-        onRetry={() => void view.replace()}
-        retryPending={view.isRefreshing}
-      />
+      <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />
       <div id="offene-punkte" className="grid scroll-mt-28 gap-4 lg:grid-cols-2">
         <WorkLifecycleBlockersSection
           snapshot={snapshot}

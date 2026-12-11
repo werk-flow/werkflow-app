@@ -111,7 +111,7 @@ function BillingReadState({ live }: Pick<BillingView, 'live'>) {
       </div>
     );
   return (
-    <SectionError onRetry={() => void live.replace()} retryPending={live.isRefreshing}>
+    <SectionError onRetry={live.replace}>
       {live.data === null
         ? 'Du hast keinen Zugriff auf die Abrechnung.'
         : 'Die Abrechnung konnte nicht geladen werden.'}

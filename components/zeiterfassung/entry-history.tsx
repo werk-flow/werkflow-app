@@ -342,9 +342,7 @@ function EntryHistoryRegion({
   ...actionProps
 }: EntryHistoryRegionProps) {
   const loadError = (
-    <SectionError onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
-      Die Einträge konnten nicht geladen werden.
-    </SectionError>
+    <SectionError onRetry={view.replace}>Die Einträge konnten nicht geladen werden.</SectionError>
   );
 
   return !hasRange ? (

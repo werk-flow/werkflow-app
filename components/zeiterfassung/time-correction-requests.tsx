@@ -96,9 +96,7 @@ function TimeCorrectionRequestsLoadError({
   view: Pick<LiveViewState<CorrectionList>, 'replace' | 'isRefreshing'>;
 }) {
   return (
-    <SectionError onRetry={() => void view.replace()} retryPending={view.isRefreshing}>
-      Die Zeitkorrekturen konnten nicht geladen werden.
-    </SectionError>
+    <SectionError onRetry={view.replace}>Die Zeitkorrekturen konnten nicht geladen werden.</SectionError>
   );
 }
 

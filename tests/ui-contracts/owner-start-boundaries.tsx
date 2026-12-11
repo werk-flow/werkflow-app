@@ -119,11 +119,9 @@ const replace = () => Promise.resolve();
 
 /** A read in the state the live view reports: current, stale with its last data, still loading, or failed without data. */
 function read<T>(state: 'current' | 'stale' | 'loading' | 'failed', data: T): OfficeStartRead<T> {
-  if (state === 'loading')
-    return { data: undefined, isLoading: true, isRefreshing: true, isStale: false, replace };
-  if (state === 'failed')
-    return { data: undefined, isLoading: false, isRefreshing: false, isStale: true, replace };
-  return { data, isLoading: false, isRefreshing: false, isStale: state === 'stale', replace };
+  if (state === 'loading') return { data: undefined, isLoading: true, isStale: false, replace };
+  if (state === 'failed') return { data: undefined, isLoading: false, isStale: true, replace };
+  return { data, isLoading: false, isStale: state === 'stale', replace };
 }
 
 const attention = (tasks: AttentionTask[]) => ({ tasks, businessDate: BUSINESS_DATE });

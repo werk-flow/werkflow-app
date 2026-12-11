@@ -231,6 +231,37 @@ test(
 );
 
 test(
+  'after a failed first read, the retry replaces a stalled event read and stays pending only for its own read',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await page.clock.install();
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await section.getByRole('button', { name: 'Lesen 1 fehlschlagen', exact: true }).click();
+    const retry = section.getByRole('alert').getByRole('button', { name: 'Erneut laden', exact: true });
+    await expect(retry).toBeEnabled();
+    // An event's read starts in the background and never answers.
+    await page.evaluate(() =>
+      window.calendarContract.emit('jobs', { id: 'other', organization_id: 'org-a' }),
+    );
+    await page.clock.runFor(1_000);
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Lädt');
+    // The person's retry is not held by that read: it replaces it.
+    await expect(retry).toBeEnabled();
+    await retry.click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await expect(section.getByLabel('Lesesignal 2', { exact: true })).toHaveText('Abgebrochen');
+    await expect(retry).toBeDisabled();
+    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
+    await expect(section.getByRole('alert')).toHaveCount(0);
+  },
+);
+
+test(
   'an echo that lands before the save answers still costs its one read after the refresh',
   {
     annotation: { type: 'fixture', description: 'live-view' },

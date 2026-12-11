@@ -83,7 +83,6 @@ function useJobDispatchCards({
     loadError,
     refresh,
     retry: view.replace,
-    isRefreshing: view.isRefreshing,
     isStale: view.isStale,
   };
 }
@@ -126,15 +125,7 @@ async function acknowledgeDispatchCard({
 }
 
 /** The section with only its load failure and a retry. */
-function JobDispatchLoadError({
-  loadError,
-  retry,
-  isRefreshing,
-}: {
-  loadError: string;
-  retry: () => Promise<void>;
-  isRefreshing: boolean;
-}) {
+function JobDispatchLoadError({ loadError, retry }: { loadError: string; retry: () => Promise<void> }) {
   return (
     <section
       className="rounded-lg border bg-card p-4 sm:p-5"
@@ -144,9 +135,7 @@ function JobDispatchLoadError({
       <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-2">
         Mein Einsatz
       </SectionTitle>
-      <SectionError onRetry={() => void retry()} retryPending={isRefreshing}>
-        {loadError}
-      </SectionError>
+      <SectionError onRetry={retry}>{loadError}</SectionError>
     </section>
   );
 }
@@ -165,7 +154,7 @@ export function JobDispatchSection({
   } | null>(null);
   const { run: runOnCard, isBusy: isCardBusy } = useBusyIds();
   const { run: runChallenge, isPending: isChallenging } = useServerAction(challengeDispatch);
-  const { cards, loadError, refresh, retry, isRefreshing, isStale } = useJobDispatchCards({
+  const { cards, loadError, refresh, retry, isStale } = useJobDispatchCards({
     jobId,
     initialCards,
     initialError,
@@ -186,7 +175,7 @@ export function JobDispatchSection({
   // An initial load failure must stay visible instead of silently reading as
   // "kein Einsatz".
   if (loadError) {
-    return <JobDispatchLoadError loadError={loadError} retry={retry} isRefreshing={isRefreshing} />;
+    return <JobDispatchLoadError loadError={loadError} retry={retry} />;
   }
   if (!cards || cards.length === 0) return null;
   const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;

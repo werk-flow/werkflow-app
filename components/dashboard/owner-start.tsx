@@ -68,7 +68,7 @@ function ExceptionRegion({
   if (attention.isLoading) return <OfficeStartSkeleton />;
   if (!sections) {
     return (
-      <SectionError onRetry={() => void attention.replace()} retryPending={attention.isRefreshing}>
+      <SectionError onRetry={attention.replace}>
         Was deine Entscheidung braucht, konnte nicht geladen werden. Bitte versuche es erneut.
       </SectionError>
     );

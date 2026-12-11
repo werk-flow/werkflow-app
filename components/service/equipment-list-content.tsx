@@ -387,7 +387,7 @@ function EquipmentListResults({
   return (
     <UsableContent name="anlagen" count={page.equipment.length}>
       {live.isStale && (
-        <SectionError onRetry={() => void live.replace()} retryPending={live.isRefreshing}>
+        <SectionError onRetry={live.replace}>
           Die angezeigten Anlagendaten konnten nicht aktualisiert werden.
         </SectionError>
       )}
