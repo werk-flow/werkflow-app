@@ -347,6 +347,14 @@ test.each([
     output: [{ stdout: '', stderr: `discarded prefix ${'x'.repeat(300)}\n` }],
     tail: 'x'.repeat(300),
   },
+  {
+    name: 'the latest diagnostic after an older unterminated line',
+    output: [
+      { stdout: 'x'.repeat(300), stderr: '' },
+      { stdout: '', stderr: 'permission denied\n' },
+    ],
+    tail: `${'x'.repeat(280)} | permission denied`,
+  },
 ])('a wipe without an explicit reason logs $name when deleting the machine', async ({ output, tail }) => {
   const records = temporaryDirectory('boat-idle-');
   const boat = fakeBoat({ bx_kept0001: { lifeMs: 120 * MINUTE } }, { exitCode: 1, output });

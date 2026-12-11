@@ -144,7 +144,8 @@ function wipeCommand(script: string, args: readonly string[]): string {
  * Runs the wipe script. A non-zero exit throws with its explicit reason or a short output tail.
  */
 async function runWipe(machine: Machine, command: string, signal: AbortSignal): Promise<void> {
-  const chunks: { stream: 'stdout' | 'stderr'; text: string }[] = [];
+  type Stream = 'stdout' | 'stderr';
+  const chunks: { stream: Stream; text: string }[] = [];
   const { exitCode } = await runScript(
     machine,
     command,
@@ -160,15 +161,16 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
   const reason = /\[boat\] wipe failed: ([^\n]*)/.exec(output)?.[1];
   if (reason !== undefined) throw new Error(reason);
   // Boat can return the rest of a line in a later page, after output from the other stream.
-  const partial = { stdout: '', stderr: '' };
-  const lines = chunks.flatMap(({ stream, text }) => {
-    const complete = (partial[stream] + text).split('\n');
-    partial[stream] = complete.pop() ?? '';
-    return complete;
+  const pending = new Map<Stream, { text: string; lines: string[] }>();
+  const pages = chunks.map(({ stream, text }) => {
+    const lines = ((pending.get(stream)?.text ?? '') + text).split('\n');
+    pending.set(stream, { text: lines.pop() ?? '', lines });
+    return lines;
   });
-  if (chunks.at(-1)?.stream === 'stdout') lines.push(partial.stderr, partial.stdout);
-  else lines.push(partial.stdout, partial.stderr);
-  const tail = lines
+  // Place unfinished lines with the last chunk that contributed to them.
+  for (const { text, lines } of pending.values()) lines.push(text);
+  const tail = pages
+    .flat()
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(-3)
