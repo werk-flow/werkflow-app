@@ -373,6 +373,27 @@ begin
   end if;
 end $$;
 
+-- A job completed before the report and handed over after it was closed when
+-- the worker reported: no change of the office.
+reset role;
+set local session_replication_role = replica;
+insert into public.work_execution_events (
+  organization_id, job_id, event_type, from_state, to_state, previous_version, resulting_version,
+  gate_fingerprint, created_by, created_at
+) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000025', 'handed_over',
+ 'execution_complete', 'handed_over', 2, 3, repeat('0', 64), '72200000-0000-4000-8000-000000000001',
+ now() + interval '1 hour');
+update public.jobs set execution_state = 'handed_over', execution_version = 3
+where id = '72200000-0000-4000-8000-000000000025';
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.expect_refusal('a job completed before the report and handed over after it',
+  $q$select public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+    '72200000-0000-4000-8000-000000000002', gen_random_uuid(), '72200000-0000-4000-8000-000000000025',
+    'done', null, null, null, clock_timestamp())$q$,
+  'job_visit_job_closed');
+
 reset role;
 delete from public.organization_members
 where organization_id = '72200000-0000-4000-8000-000000000010' and user_id = '72200000-0000-4000-8000-000000000005';
@@ -418,10 +439,10 @@ begin
     'job_visit_report_visit_mismatch');
 end $$;
 
--- The reports were captured an hour ago and sent just now: a plan or step
--- after the capture settles them, even one the office made before the send.
+-- The reports were sent an hour ago: a plan or step the office makes after
+-- it received them settles them.
 set local session_replication_role = replica;
-update public.job_visit_reports set captured_at = captured_at - interval '1 hour';
+update public.job_visit_reports set created_at = created_at - interval '1 hour';
 insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy, created_at) values
 ('72200000-0000-4000-8000-000000000061', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000021', 'parking', 'open', true, now() - interval '2 hours');
@@ -606,6 +627,16 @@ set local role service_role;
 select public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
   '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a8',
   '72200000-0000-4000-8000-000000000029', 'not_possible', null, 'no_access', null, now());
+reset role;
+-- A replay is a fresh request: a worker taken off the job hears no receipt.
+delete from public.job_assignments
+where job_id = '72200000-0000-4000-8000-000000000029' and user_id = '72200000-0000-4000-8000-000000000002';
+set local role service_role;
+select pg_temp.expect_refusal('the resend of a worker taken off the job',
+  $q$select public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+    '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a8',
+    '72200000-0000-4000-8000-000000000029', 'not_possible', null, 'no_access', null, now())$q$,
+  'job_visit_not_authorized');
 reset role;
 delete from public.jobs where id = '72200000-0000-4000-8000-000000000029';
 set local role service_role;

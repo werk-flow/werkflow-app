@@ -281,6 +281,8 @@ for (const payload of [
   partial({ openPoint: 'x'.repeat(1001) }),
   partial({ openPoint: 'Ventil\u0000fehlt' }),
   notPossible({ reason: 'other', note: 'Notiz\u0000mit Nullzeichen' }),
+  partial({ openPoint: 'Ventil fehlt \ud800' }),
+  notPossible({ reason: 'other', note: 'Notiz \udc00 ohne Paar' }),
   notPossible({ reason: 'other', note: null }),
   notPossible({ reason: 'weather' }),
   done({ openPoint: 'Rest' }),

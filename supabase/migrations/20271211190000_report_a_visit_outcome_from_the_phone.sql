@@ -187,9 +187,16 @@ begin
   v_reported_at := least(p_captured_at, v_now);
   v_state := coalesce(v_job.execution_state, app_private.resolve_legacy_job_execution_state(v_job.status));
   if v_state in ('execution_complete', 'handed_over', 'cancelled') then
-    select max(event.created_at) into v_closed_at from public.work_execution_events event
+    -- When the job last closed: the first step into a closed state since it was last open,
+    -- so a handover after a completion the worker already saw is no change of the office.
+    select min(event.created_at) into v_closed_at from public.work_execution_events event
     where event.organization_id = p_organization_id and event.job_id = v_job.id
-      and event.to_state = v_state;
+      and event.to_state in ('execution_complete', 'handed_over', 'cancelled')
+      and event.created_at > coalesce((
+        select max(open_event.created_at) from public.work_execution_events open_event
+        where open_event.organization_id = p_organization_id and open_event.job_id = v_job.id
+          and open_event.to_state not in ('execution_complete', 'handed_over', 'cancelled')
+      ), '-infinity');
     -- Server state wins: closed after the worker reported is the office's change, before it a closed job.
     if v_closed_at is not null and v_closed_at > v_reported_at then
       raise exception 'job_visit_office_changed';
@@ -326,6 +333,16 @@ begin
     )
   );
   if not v_first then
+    -- A replay is a fresh request: the person must still be on the job.
+    if not exists (
+      select 1 from public.job_assignments assignment
+      where assignment.organization_id = p_organization_id and assignment.job_id = p_job_id
+        and assignment.user_id = p_actor_id
+    ) and exists (
+      select 1 from public.jobs job where job.organization_id = p_organization_id and job.id = p_job_id
+    ) then
+      raise exception 'job_visit_not_authorized';
+    end if;
     select * into v_report from public.job_visit_reports report
     where report.organization_id = p_organization_id and report.operation_id = p_operation_id;
     if not found then
@@ -511,12 +528,12 @@ as $$
                 select 1 from public.work_blockers parking
                 where parking.organization_id = p_organization_id and parking.job_id = job.id
                   and parking.kind = 'parking' and parking.state = 'open'
-                  and parking.created_at > report.captured_at
+                  and parking.created_at > report.created_at
               )
               and not exists (
                 select 1 from public.planning_occurrences visit
                 where visit.organization_id = p_organization_id and visit.job_id = job.id
-                  and visit.status = 'scheduled' and visit.created_at > report.captured_at
+                  and visit.status = 'scheduled' and visit.created_at > report.created_at
               )
           end
         order by report.created_at, report.id
