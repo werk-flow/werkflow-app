@@ -174,6 +174,7 @@ export async function writeCapture(
   if (capture.view === 'dialog' && mainTab) {
     const active = await page
       .locator('main [data-slot="tabs-trigger"][data-state="active"]')
+      .filter({ visible: true })
       .evaluateAll((tabs) =>
         tabs
           .filter((tab) => !tab.closest('[role="dialog"], [role="alertdialog"]'))
