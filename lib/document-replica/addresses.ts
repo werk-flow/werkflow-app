@@ -15,7 +15,7 @@ type Salutation = 'Herrn' | 'Frau' | 'Firma' | 'Familie' | 'Hausverwaltung';
 type RelationKind = 'Vermieter' | 'Mieter' | 'Eigentümer';
 
 export type ReplicaAddress = {
-  /** The first column's 5-digit number; the sample masked its label. */
+  /** The first column's 5-digit number, under an invented label. */
   addressNumber: string;
   group: string;
   number: string;

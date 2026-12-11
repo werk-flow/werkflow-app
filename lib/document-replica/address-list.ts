@@ -5,8 +5,8 @@ import { createPageFlow, type FlowRow } from './page-flow';
 // The address list twice: as printed to PDF, and as a semicolon-separated
 // export. The print is wider than a page, so it comes in column bands: every
 // row on the pages of band 1, then every row again on the pages of band 2,
-// and so on. Labels the sample masked („Adressnr.“, „Suchname“, „Typ“,
-// „Mobil“, „Geändert“, „Zusatz 1–4“) are invented here.
+// and so on. Some labels („Adressnr.“, „Suchname“, „Typ“, „Zusatz 1–4“)
+// are invented.
 
 type Column = { label: string; width: number; value: (address: ReplicaAddress) => string };
 
