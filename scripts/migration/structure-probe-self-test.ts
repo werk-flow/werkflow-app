@@ -22,9 +22,10 @@ import { isAllowedWord } from '../../lib/document-structure/redact';
 /** A check on one synthetic document carries, when it fails, what the probe measured for it. */
 type SelfTestCheck = { name: string; ok: boolean; measured?: string };
 
-export type SelfTestReport = { toolchain: string[]; missing: string[]; checks: SelfTestCheck[] };
+export type SelfTestReport = { missing: string[]; checks: SelfTestCheck[] };
 
-function toolchain(): string[] {
+/** The binaries' versions and limits, read before any fixture is made so that a failure while making one still names them. */
+export function selfTestToolchain(): string[] {
   const output = (name: 'tesseract' | 'magick' | 'convert', args: readonly string[]) => {
     if (!hasBinary(name)) return null;
     const result = runBinary(name, args);
@@ -241,9 +242,8 @@ function unlistedWords(text: string): string[] {
 
 /** Runs the probe on synthetic documents through the real binaries. */
 export function runSelfTest(): SelfTestReport {
-  const tools = toolchain();
   const missing = missingTools();
-  if (missing.length > 0) return { toolchain: tools, missing, checks: [] };
+  if (missing.length > 0) return { missing, checks: [] };
   const base = mkdtempSync(join(tmpdir(), 'structure-probe-self-test-'));
   try {
     const input = join(base, 'dokumente');
@@ -310,7 +310,7 @@ export function runSelfTest(): SelfTestReport {
       const name = check.name.split(':')[0] ?? '';
       return check.ok || !ids.has(name) ? check : { ...check, measured: measured(outcome(name)) };
     });
-    return { toolchain: tools, missing, checks: explained };
+    return { missing, checks: explained };
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
