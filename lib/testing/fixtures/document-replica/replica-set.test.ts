@@ -34,6 +34,10 @@ function pdfPageTexts(bytes: Buffer): string[][] {
   );
 }
 
+// A well-formed address under the reserved `.example` top-level domain (RFC 2606), so no
+// fixture mail can reach a real mailbox.
+const VALID_RESERVED_EMAIL = /^[a-z0-9]+(?:[.-][a-z0-9]+)*@[a-z0-9]+(?:-[a-z0-9]+)*\.example$/;
+
 describe('replica document set', () => {
   test('the same seed and row count give the same bytes; another seed gives other documents', () => {
     const again = generateReplicaSet({ seed: DEFAULT_REPLICA_SEED, rows: DEFAULT_REPLICA_ROWS });
@@ -59,7 +63,7 @@ describe('replica document set', () => {
 
   test('every person, email and account is invented', () => {
     for (const address of addresses) {
-      if (address.email !== '') expect(address.email).toMatch(/@(example\.de|[a-z-]+\.example)$/);
+      if (address.email !== '') expect(address.email).toMatch(VALID_RESERVED_EMAIL);
       if (address.iban !== '') expect(address.iban).toStartWith('DE00 ');
       if (address.phone !== '') expect(address.phone).toStartWith('0123 ');
     }

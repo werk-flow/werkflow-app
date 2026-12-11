@@ -37,7 +37,6 @@ type FlowOptions = {
 export type PageFlow = {
   /** Places the rows together on one page, starting a new page first when they do not fit. */
   block: (rows: readonly FlowRow[]) => void;
-  gap: (points: number) => void;
   newPage: () => void;
   /** The pages, each with the texts `decorate` adds for its number and the page count. */
   finish: (decorate?: (pageNumber: number, pageCount: number) => readonly PdfText[]) => PdfPage[];
@@ -67,9 +66,6 @@ export function createPageFlow(options: FlowOptions): PageFlow {
       if (y + needed > options.bottom && y > options.top)
         startPage(options.onBreak?.() ?? { footer: [], header: [] });
       rows.forEach(place);
-    },
-    gap: (points) => {
-      y += points;
     },
     newPage: () => startPage({ footer: [], header: [] }),
     finish: (decorate) =>

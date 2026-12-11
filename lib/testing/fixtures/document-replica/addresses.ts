@@ -109,7 +109,10 @@ function person(
   const surname = name?.surname ?? random.pick(SURNAMES);
   const firstName = name?.firstName ?? random.pick(FIRST_NAMES);
   const [postalCode, city] = random.pick(PLACES);
-  const local = `${firstName}.${surname}`.toLowerCase();
+  const local = [firstName, surname]
+    .filter((part) => part !== '')
+    .join('.')
+    .toLowerCase();
   return {
     type: 'Kunde',
     salutation,
@@ -120,7 +123,7 @@ function person(
     city,
     phone: random.chance(0.8) ? `0123 ${random.integer(100000, 999999)}` : '',
     fax: '',
-    email: random.chance(0.6) ? `${local}@example.de` : '',
+    email: random.chance(0.6) ? `${local}@privat.example` : '',
     vatKey: '1',
     accountHolder: '',
     iban: '',

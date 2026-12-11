@@ -18,7 +18,7 @@ const WIN_ANSI_EXTRAS: Readonly<Record<string, number>> = {
   '”': 0x94,
 };
 
-/** The Windows-1252 bytes of `text`; a character outside it becomes `?`. */
+/** The Windows-1252 bytes of `text`: Latin-1 and the extras above; any other character becomes `?`. */
 export function winAnsiBytes(text: string): Buffer {
   return Buffer.from(
     [...text.normalize('NFC')].map((character) => {
