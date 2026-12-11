@@ -22,14 +22,29 @@ export type FieldSyncAnsweredOperation = { envelope: FieldSyncEnvelope; verdict:
 
 const optionalId = uuidSchema.nullish().catch(null);
 
-/** The job or line a payload names, read the same way for every kind; anything else is no subject. */
+/**
+ * The job or line a payload names, read the same way for every kind: its own
+ * `jobId` and `lineId`, a clock selection's job, or the one job a correction's
+ * proposed facts share. Anything else is no subject.
+ */
 const subjectSchema = z
   .object({
     jobId: optionalId,
     lineId: optionalId,
     selection: z.object({ jobId: optionalId }).nullish().catch(null),
+    proposedFacts: z.array(z.object({ jobId: optionalId }).catch({ jobId: null })).catch([]),
   })
-  .catch({ jobId: null, lineId: null, selection: null });
+  .catch({ jobId: null, lineId: null, selection: null, proposedFacts: [] });
+
+type Subject = z.output<typeof subjectSchema>;
+
+function subjectJobId(subject: Subject): string | null {
+  const factJobs = new Set(
+    subject.proposedFacts.flatMap((fact) => (fact.jobId ? [fact.jobId.toLowerCase()] : [])),
+  );
+  const [onlyFactJob] = factJobs.size === 1 ? factJobs : [];
+  return subject.jobId ?? subject.selection?.jobId ?? onlyFactJob ?? null;
+}
 
 const RECORDED_OUTCOMES: ReadonlySet<FieldSyncVerdict['outcome']> = new Set([
   'rejected',
@@ -58,7 +73,7 @@ export async function recordFieldSyncVerdicts(
         code: verdict.code,
         capturedAt: envelope.capturedAt,
         sentAt: envelope.sentAt,
-        jobId: subject.jobId ?? subject.selection?.jobId ?? null,
+        jobId: subjectJobId(subject),
         lineId: subject.lineId ?? null,
       };
     });

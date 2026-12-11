@@ -170,3 +170,23 @@ assert.deepEqual(await send(conflicted), [
 ]);
 assert.equal(takeRecorded().length, 1);
 world.fieldSyncVerdictAnswer = { data: null, error: null };
+
+// A refused correction keeps the one job its proposed facts share, and no job when they name two.
+const sharedJob = operation({
+  kind: 'time.correction_request',
+  payload: { proposedFacts: [{ jobId }, { jobId: jobId.toUpperCase() }] },
+});
+const twoJobs = operation({
+  kind: 'time.correction_request',
+  payload: { proposedFacts: [{ jobId }, { jobId: '8e000000-0000-4000-8000-000000000021' }] },
+});
+assert.deepEqual(await send(sharedJob, twoJobs), [
+  { operationId: sharedJob.operationId, outcome: 'rejected', code: 'invalid' },
+  { operationId: twoJobs.operationId, outcome: 'rejected', code: 'invalid' },
+]);
+const correctionJobs = z
+  .array(z.array(z.object({ jobId: z.string().nullable() }).loose()))
+  .parse(takeRecorded())
+  .flat()
+  .map((entry) => entry.jobId);
+assert.deepEqual(correctionJobs, [jobId, null]);
