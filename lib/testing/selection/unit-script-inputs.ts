@@ -251,7 +251,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: 'scripts/migration/replica-documents.ts',
     coveredBy: [
-      { module: 'lib/document-replica/replica-set.ts', test: 'lib/document-replica/replica-set.test.ts' },
+      {
+        module: 'lib/testing/fixtures/document-replica/replica-set.ts',
+        test: 'lib/testing/fixtures/document-replica/replica-set.test.ts',
+      },
     ],
   },
   {

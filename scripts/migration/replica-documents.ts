@@ -5,7 +5,7 @@ import {
   DEFAULT_REPLICA_SEED,
   generateReplicaSet,
   writeReplicaSet,
-} from '../../lib/document-replica/replica-set';
+} from '@/lib/testing/fixtures/document-replica/replica-set';
 
 // Writes made-up documents in the layouts of the old software's prints (an
 // address list as print and as export, an offer, a maintenance contract, a

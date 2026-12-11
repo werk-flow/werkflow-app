@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { temporaryDirectory } from '@/lib/testing/temporary-directory';
 import {
   DEFAULT_REPLICA_ROWS,
   DEFAULT_REPLICA_SEED,
@@ -188,16 +188,12 @@ describe('replica contract and job sheet', () => {
 
 describe('writing a replica set', () => {
   test('writes every file and the manifest into an empty folder, and refuses a folder that holds anything', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'replica-documents-'));
-    try {
-      expect(writeReplicaSet(set, join(folder, 'neu'))).toBe('written');
-      expect(readdirSync(join(folder, 'neu')).sort()).toEqual(
-        [...set.files.map((entry) => entry.path), 'manifest.json'].sort(),
-      );
-      writeFileSync(join(folder, 'other.txt'), '');
-      expect(writeReplicaSet(set, folder)).toBe('folder_not_empty');
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    const folder = temporaryDirectory('replica-documents-');
+    expect(writeReplicaSet(set, join(folder, 'neu'))).toBe('written');
+    expect(readdirSync(join(folder, 'neu')).sort()).toEqual(
+      [...set.files.map((entry) => entry.path), 'manifest.json'].sort(),
+    );
+    writeFileSync(join(folder, 'other.txt'), '');
+    expect(writeReplicaSet(set, folder)).toBe('folder_not_empty');
   });
 });

@@ -2,7 +2,7 @@
 // encoded, at given positions, over an optional JPEG filling the page as a
 // scan. It renders the structure probe's self-test documents
 // (lib/testing/fixtures/document-structure.ts) and the made-up replica
-// documents (lib/document-replica/).
+// documents (lib/testing/fixtures/document-replica/).
 
 export type PdfText = { x: number; y: number; size: number; text: string };
 
