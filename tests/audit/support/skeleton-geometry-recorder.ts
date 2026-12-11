@@ -35,7 +35,8 @@ export async function startSkeletonGeometry(page: Page): Promise<void> {
       while (
         body?.children.length === 1 &&
         body.firstElementChild &&
-        !body.firstElementChild.matches('[data-slot="skeleton"], table, [data-slot="card"]')
+        !body.firstElementChild.matches('[data-slot="skeleton"], table, [data-slot="card"]') &&
+        !body.firstElementChild.querySelector(':scope > [data-slot="list-row"]')
       ) {
         body = body.firstElementChild;
       }
@@ -46,6 +47,14 @@ export async function startSkeletonGeometry(page: Page): Promise<void> {
           // Loaded row counts vary. The position and width of each region must not.
           parts[`content:${index}`] = { ...box, height: 0 };
         });
+      // DetailColumns owns these tracks, including grids nested inside cards.
+      main?.querySelectorAll('[class~="@container/detail"] > *').forEach((grid, index) => {
+        Array.from(grid.children)
+          .filter(visible)
+          .forEach((column, at) => {
+            parts[`detail:${index}:${at}`] = { ...boxOf(column), height: 0 };
+          });
+      });
       main?.querySelectorAll('[data-slot="skeleton"]').forEach((element) => {
         if (!visible(element)) return;
         let region = element;

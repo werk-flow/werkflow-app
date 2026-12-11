@@ -11,9 +11,9 @@ test('route and tab inventory changes automatically reach geometry capture round
     for (const target of surfaceTargets(group)) {
       const own = cases.filter((capture) => capture.route === target.route && capture.role === target.role);
       expect(own.filter((capture) => capture.view.kind === 'page')).toHaveLength(1);
-      expect(own.flatMap((capture) => (capture.view.kind === 'tab' ? [capture.view.value] : []))).toEqual(
-        target.tabs,
-      );
+      expect(own.flatMap((capture) => (capture.view.kind === 'tab' ? [capture.view.value] : []))).toEqual([
+        ...target.tabs,
+      ]);
       for (const capture of own) {
         expect(capture.widths).toEqual([1280, 375]);
         expect(capture.schemes).toEqual(['light', 'dark']);

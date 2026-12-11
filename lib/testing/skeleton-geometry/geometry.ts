@@ -1,5 +1,5 @@
 /** CSS pixel boxes, independent of text, color and skeleton pulse animations. */
-export type FrameBox = { x: number; y: number; width: number; height: number };
+type FrameBox = { x: number; y: number; width: number; height: number };
 export type LoadingFrame = {
   headerRetained: boolean;
   parts: Record<string, FrameBox>;

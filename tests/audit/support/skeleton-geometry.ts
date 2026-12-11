@@ -55,7 +55,7 @@ export async function captureSkeletonGeometry(
             ? ['tab:page-header-skeleton']
             : []),
         ];
-        const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? view.value : 'page'}|${width}|${scheme}|`;
+        const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? `tab:${view.value}` : 'page'}|${width}|${scheme}|`;
         const breaches = problems.map((problem) => `${prefix}${problem}`);
         await testInfo.attach('skeleton-geometry.json', {
           body: JSON.stringify({ breaches, loading, ready, frames }),

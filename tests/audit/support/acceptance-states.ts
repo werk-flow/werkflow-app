@@ -50,13 +50,22 @@ function observed(request: Request): ObservedRequest {
   return { method: request.method(), url: request.url(), headers: request.headers() };
 }
 
-async function interceptFor(page: Page, plan: StatePlan, path: string): Promise<Interception> {
+async function interceptFor(
+  page: Page,
+  plan: StatePlan,
+  path: string,
+  navigation: 'target' | 'any' = 'target',
+): Promise<Interception> {
   // The app's origin, read when the capture arms on a loaded page: before a dialog's fresh load the page may be blank.
   let origin: string | null = null;
   let heldNavigations = 0;
   const held: Route[] = [];
   const handler = async (route: Route): Promise<void> => {
-    const kind = origin ? interceptsRequest(plan, observed(route.request()), { origin, path }) : null;
+    const targetPath =
+      navigation === 'any' ? decodeURIComponent(new URL(route.request().url()).pathname) : path;
+    const kind = origin
+      ? interceptsRequest(plan, observed(route.request()), { origin, path: targetPath })
+      : null;
     if (kind === null) return route.fallback();
     if (plan.response === 'abort') return route.abort('failed');
     // Held: no answer while the capture runs.
@@ -231,7 +240,8 @@ async function reachState(
     // The Realtime join's catch-up refresh lands before the capture arms: held, it would queue the
     // held navigation behind it in the router, and the target's skeleton would never show.
     await settleLiveShell(page);
-    interception = await interceptFor(page, plan, route);
+    const heldPlan: StatePlan = beforeGesture ? { ...plan, intercepts: ['reads', 'navigation'] } : plan;
+    interception = await interceptFor(page, heldPlan, route, beforeGesture ? 'any' : 'target');
     await beforeGesture?.();
     if (navigates) await navigateHeld(page, route, interception, inFlight);
     else await interception.arm();
