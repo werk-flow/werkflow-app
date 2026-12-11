@@ -96,7 +96,13 @@ function DocumentDetailsMetadata({
   );
 }
 
-function DocumentDetailsLinks({ document }: { document: OrganizationDocument }) {
+function DocumentDetailsLinks({
+  document,
+  isTrashView,
+}: {
+  document: OrganizationDocument;
+  isTrashView: boolean;
+}) {
   return (
     <div>
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Verknüpfungen</p>
@@ -105,8 +111,12 @@ function DocumentDetailsLinks({ document }: { document: OrganizationDocument }) 
           size="compact"
           className="mt-1"
           title="Keine Verknüpfung zu Auftrag, Projekt, Kunde oder Mitarbeiter."
-          reason="Das Dokument liegt nur in der Ablage."
-          nextStep="Verknüpfen kannst du es über „Verknüpfungen verwalten“ im Aktionsmenü."
+          reason={isTrashView ? 'Das Dokument liegt im Papierkorb.' : 'Das Dokument liegt nur in der Ablage.'}
+          nextStep={
+            isTrashView
+              ? 'Stell es über „Wiederherstellen“ im Aktionsmenü wieder her, dann kannst du es verknüpfen.'
+              : 'Verknüpfen kannst du es über „Verknüpfungen verwalten“ im Aktionsmenü.'
+          }
         />
       ) : (
         <div className="mt-2 flex flex-wrap gap-1">
@@ -407,7 +417,7 @@ export function DocumentDetailsDialog({
               onUpdateOrigin={onUpdateOrigin}
               onFile={onFile}
             />
-            <DocumentDetailsLinks document={document} />
+            <DocumentDetailsLinks document={document} isTrashView={versionProps.isTrashView} />
             <DocumentDetailsVersions document={document} {...versionProps} />
             <DocumentDetailsHistory details={versionProps.details} isLoading={versionProps.isLoading} />
           </div>

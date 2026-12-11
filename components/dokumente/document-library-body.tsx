@@ -48,6 +48,7 @@ type DocumentLibraryBodyProps = {
 export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
   const { pendingView, isWorkView, documents, jobs, projects, clients, employees, isItemBusy, rowActions } =
     props;
+  const { empty } = props;
   if (pendingView !== null) {
     return (
       <DokumenteTabContentSkeleton
@@ -68,6 +69,7 @@ export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
     return (
       <DocumentWorkContextView
         documents={documents}
+        onResetFilters={empty.onReset}
         jobs={jobs}
         projects={projects}
         clients={clients}

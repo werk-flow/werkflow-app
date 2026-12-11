@@ -39,6 +39,8 @@ import type { DocumentActionHandlers } from './document-row-actions';
 
 type DocumentWorkContextViewProps = {
   documents: OrganizationDocument[];
+  /** Clears the library's search and filters while they narrow the view; null when nothing narrows it. */
+  onResetFilters: (() => void) | null;
   jobs: Job[];
   projects: ProjectWithDetails[];
   clients: Client[];
@@ -347,6 +349,7 @@ function useExpandedRowIds() {
 
 export function DocumentWorkContextView({
   documents,
+  onResetFilters,
   jobs,
   projects,
   clients,
@@ -402,6 +405,16 @@ export function DocumentWorkContextView({
     return job.projectId ? (projectById.get(job.projectId) ?? null) : null;
   }
 
+  if (!hasGroups && onResetFilters) {
+    return (
+      <EmptyState
+        icon={Briefcase}
+        title="Keine verknüpften Dateien gefunden"
+        reason="Zu Suche und Filtern passt keine verknüpfte Datei."
+        onReset={onResetFilters}
+      />
+    );
+  }
   if (!hasGroups) {
     return (
       <EmptyState

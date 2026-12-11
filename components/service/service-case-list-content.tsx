@@ -274,8 +274,9 @@ export function ServiceCaseListContent({
         onPageChange={(page) => navigation.navigate({ page })}
         onResetFilters={() => {
           setSearch('');
-          setStatus('open');
-          navigation.navigate({ q: null, status: null, page: null });
+          // Back to every status, not the fresh-visit default: open cases may be the very ones missing.
+          setStatus('all');
+          navigation.navigate({ q: null, status: 'all', page: null });
         }}
       />
     </>

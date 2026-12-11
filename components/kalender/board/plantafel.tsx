@@ -211,6 +211,17 @@ function usePlantafelView(props: PlantafelProps) {
   };
 }
 
+/** No person and no visit is left for the board's filters and search, on either layout. */
+function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
+  return (
+    <EmptyState
+      title="Keine Zeilen für diese Auswahl"
+      reason="Zu Filtern und Suche passt keine Person und kein Termin."
+      onReset={onReset}
+    />
+  );
+}
+
 /**
  * The Plantafel (P1-24a, criteria 1 to 22): people rows against day
  * columns over one to six weeks, one CSS grid per row, capacity per cell,
@@ -226,6 +237,8 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const scrollable = preferences.horizonWeeks > 1;
 
   if (phone) {
+    // Without rows the phone list would call every day free; it shows what the filters hid instead.
+    if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
     return (
       <PhoneBoard
         columns={columns}
@@ -264,13 +277,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           <BoardHeader columns={columns} scrollable={scrollable} labels={headerLabels} />
           <div role="rowgroup">
             {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
-            {rowModels.length === 0 && (
-              <EmptyState
-                title="Keine Zeilen für diese Auswahl"
-                reason="Zu Filtern und Suche passt keine Person und kein Termin."
-                onReset={props.onResetFilters}
-              />
-            )}
+            {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
           </div>
           <div
             ref={highlightRef}

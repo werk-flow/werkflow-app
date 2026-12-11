@@ -328,8 +328,9 @@ export function AnfragenContent({ entries, total, hasAnyRequest, query }: Anfrag
             reason="Zu Suche und Status passt keine Anfrage."
             onReset={() => {
               setSearch('');
-              setStatus('aktiv');
-              navigation.navigate({ q: null, status: null, page: null });
+              // Back to every status, not the fresh-visit default: active requests may be the very ones missing.
+              setStatus('alle');
+              navigation.navigate({ q: null, status: 'alle', page: null });
             }}
           />
         )

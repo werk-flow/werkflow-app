@@ -109,12 +109,12 @@ function MaintenanceOfficeContent({
             [MAINTENANCE_PAGE_PARAMS.due]: null,
           })
         }
-        onResetFilters={() => {
+        onResetSearch={(overdueToo) => {
           setSearch('');
           navigation.navigate({
             q: null,
             billingPage: null,
-            [MAINTENANCE_DUE_FILTER_PARAM]: null,
+            ...(overdueToo ? { [MAINTENANCE_DUE_FILTER_PARAM]: null } : {}),
             [MAINTENANCE_PAGE_PARAMS.due]: null,
             [MAINTENANCE_PAGE_PARAMS.plans]: null,
             [MAINTENANCE_PAGE_PARAMS.coverages]: null,
@@ -161,7 +161,7 @@ type MaintenanceTabsProps = {
   busy: boolean;
   onPageChange: (list: MaintenanceList, page: number) => void;
   onOverdueOnlyChange: (overdueOnly: boolean) => void;
-  onResetFilters: () => void;
+  onResetSearch: (overdueToo: boolean) => void; // Only Fälligkeiten's reset also clears „Überfällig“.
   isBusy: (id: string) => boolean;
   pendingPlans: ReturnType<typeof useMaintenancePendingCreates>['pendingPlans'];
   pendingCoverages: ReturnType<typeof useMaintenancePendingCreates>['pendingCoverages'];
@@ -262,7 +262,7 @@ function MaintenanceTabs({
   busy,
   onPageChange,
   onOverdueOnlyChange,
-  onResetFilters,
+  onResetSearch,
   isBusy,
   pendingPlans,
   pendingCoverages,
@@ -274,7 +274,7 @@ function MaintenanceTabs({
       onTabChange={onTabChange}
       totals={workspace?.totals ?? null}
       billing={billing}
-      onClearSearch={onResetFilters}
+      onClearSearch={() => onResetSearch(false)}
     >
       {workspace ? (
         <StaleRegion stale={stale && tab !== 'billing'} onRetry={onRetry}>
@@ -285,7 +285,7 @@ function MaintenanceTabs({
               busy={busy}
               onPageChange={(page) => onPageChange('due', page)}
               onOverdueOnlyChange={onOverdueOnlyChange}
-              onResetFilters={onResetFilters}
+              onResetFilters={() => onResetSearch(true)}
               isBusy={isBusy}
               onDueActionClick={targets.setDueAction}
             />
@@ -294,7 +294,7 @@ function MaintenanceTabs({
             <MaintenancePlanCards
               plans={workspace.plans}
               hasAnyPlan={workspace.totals.plans.hasAny}
-              onResetSearch={onResetFilters}
+              onResetSearch={() => onResetSearch(false)}
               pendingPlans={pendingPlans}
               isBusy={isBusy}
               onEditClick={targets.setEditPlan}
@@ -315,7 +315,7 @@ function MaintenanceTabs({
               query={query}
               busy={busy}
               onPageChange={(page) => onPageChange('coverages', page)}
-              onResetSearch={onResetFilters}
+              onResetSearch={() => onResetSearch(false)}
               pendingCoverages={pendingCoverages}
               targets={targets}
             />
@@ -391,7 +391,7 @@ type MaintenanceTabsRouteProps = Pick<
   | 'busy'
   | 'onPageChange'
   | 'onOverdueOnlyChange'
-  | 'onResetFilters'
+  | 'onResetSearch'
 >;
 
 function MaintenanceWorkspaceView({
