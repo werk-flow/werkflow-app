@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -1177,4 +1177,342 @@ test.describe('an offer change confirms only on its page', () => {
       expect(shown.filter((text) => text.includes(change.success))).toEqual([]);
     });
   }
+});
+
+const PICKS = [
+  { kind: 'article', label: 'Artikel', option: 'Kupferbogen', names: ['Kupferbogen 15 mm'] },
+  { kind: 'leistung', label: 'Leistung', option: 'Monteurstunde', names: ['Monteurstunde'] },
+  {
+    kind: 'package',
+    label: 'Leistungspaket',
+    option: 'Wartungspaket',
+    names: ['Dichtungssatz', 'Brenner reinigen'],
+  },
+] as const;
+
+async function startPick(page: Page, pick: (typeof PICKS)[number], title = 2) {
+  await page.evaluate((kind) => {
+    window.uiContractPickReads[kind].hold = true;
+  }, pick.kind);
+  const label =
+    pick.kind === 'package'
+      ? `Leistungspaket in Titel ${title} einfügen`
+      : `${pick.label} zu Titel ${title} hinzufügen`;
+  const request = await page.evaluate(() => window.optionContract.requests.length);
+  await page.getByRole('combobox', { name: label }).click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(request + 1);
+  await page.evaluate(
+    ({ index, option }) => window.optionContract.resolve(index, [{ value: 'contract-pick', label: option }]),
+    { index: request, option: pick.option },
+  );
+  await page.getByRole('option', { name: pick.option, exact: true }).click();
+  await expect
+    .poll(() => page.evaluate((kind) => window.uiContractPickReads[kind].release !== null, pick.kind))
+    .toBe(true);
+}
+
+for (const pick of PICKS) {
+  for (const origin of ['new Titel', 'moved stored Titel']) {
+    for (const order of ['render first', 'answer first']) {
+      test(`a pending ${pick.kind} stays under its ${origin} across an own save (${order})`, async ({
+        page,
+      }) => {
+        await openContractFixture(page, 'offers');
+        const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+        const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+        if (origin === 'new Titel') {
+          for (const [index, title] of ['Heizung', 'Material'].entries()) {
+            await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+            await editor.getByRole('textbox', { name: `Titel ${index + 1}` }).fill(title);
+          }
+        } else {
+          await page.evaluate(() =>
+            window.uiContractOfferContentRender?.(2, [
+              { title: 'Heizung', positions: [] },
+              { title: 'Material', positions: [] },
+            ]),
+          );
+        }
+        await startPick(page, pick);
+        await editor.getByRole('button', { name: 'Titel 2 nach oben', exact: true }).click();
+        await save.click();
+        await expectHeldWrite(page, 'save-offer-content');
+        const version = origin === 'new Titel' ? 2 : 3;
+        if (order === 'answer first') {
+          await answerHeldWrite(page, null);
+          await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer)).toBeNull();
+        }
+        await page.evaluate(
+          (contentVersion) =>
+            window.uiContractOfferContentRender?.(contentVersion, [
+              { title: 'Material', positions: [] },
+              { title: 'Heizung', positions: [] },
+            ]),
+          version,
+        );
+        if (order === 'render first') await answerHeldWrite(page, null);
+        await expect(save).not.toHaveAttribute('aria-busy', 'true');
+        await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+        const material = editor
+          .getByRole('listitem')
+          .filter({ has: page.getByRole('textbox', { name: 'Titel 1', exact: true }) });
+        const heizung = editor
+          .getByRole('listitem')
+          .filter({ has: page.getByRole('textbox', { name: 'Titel 2', exact: true }) });
+        await expect
+          .poll(() =>
+            material
+              .getByRole('textbox', { name: 'Bezeichnung', exact: true })
+              .evaluateAll((inputs) =>
+                inputs.map((input) => (input instanceof HTMLInputElement ? input.value : null)),
+              ),
+          )
+          .toEqual(pick.names);
+        await expect(heizung.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+        await expect(editor.getByText(/inzwischen geändert/)).toHaveCount(0);
+        if (pick.kind === 'article') {
+          await material.getByRole('combobox', { name: 'Einheit', exact: true }).click();
+          await page.getByRole('option', { name: 'Stück', exact: true }).click();
+        }
+        await save.click();
+        await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+        expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toMatchObject({
+          expectedContentVersion: version,
+          sections: [
+            { title: 'Material', positions: pick.names.map((name) => ({ name })) },
+            { title: 'Heizung', positions: [] },
+          ],
+        });
+      });
+    }
+  }
+
+  test(`a newer load after an own save cannot reuse a pending ${pick.kind}'s Titel`, async ({ page }) => {
+    await openContractFixture(page, 'offers');
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+    const sections = [
+      { title: 'Heizung', positions: [] },
+      { title: 'Material', positions: [] },
+    ];
+    await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
+    await startPick(page, pick);
+    await save.click();
+    await expectHeldWrite(page, 'save-offer-content');
+    await answerHeldWrite(page, null);
+    await page.evaluate((content) => window.uiContractOfferContentRender?.(3, content), sections);
+    await expect(save).not.toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(
+      (content) => window.uiContractOfferContentRender?.(4, content),
+      [...sections].reverse(),
+    );
+    await expect(editor.getByRole('textbox', { name: 'Titel 2', exact: true })).toHaveValue('Heizung');
+    await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+    await expect(editor.getByText(/nicht eingefügt/)).toBeVisible();
+    for (const name of pick.names) await expect(editor.getByText(/nicht eingefügt/)).toContainText(name);
+    await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+  });
+
+  test(`a discarded Titel names its pending ${pick.kind} as not inserted`, async ({ page }, testInfo) => {
+    await openContractFixture(page, 'offers', { stylesheet: pick.kind === 'package' });
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    await page.evaluate(() =>
+      window.uiContractOfferContentRender?.(2, [
+        { title: 'Heizung', positions: [] },
+        { title: 'Material', positions: [] },
+      ]),
+    );
+    await startPick(page, pick);
+    await page.evaluate(() =>
+      window.uiContractOfferContentRender?.(3, [
+        { title: 'Material', positions: [] },
+        { title: 'Heizung', positions: [] },
+      ]),
+    );
+    await editor.getByRole('button', { name: 'Neu laden', exact: true }).click();
+    if (pick.kind === 'package') await captureNotice(page, testInfo, 'before');
+    await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+    await expect(editor.getByText(/nicht eingefügt/)).toBeVisible();
+    for (const name of pick.names) await expect(editor.getByText(/nicht eingefügt/)).toContainText(name);
+    await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+    if (pick.kind === 'package') await captureNotice(page, testInfo, 'after');
+  });
+}
+
+/** The plain notice in the isolated editor, using the same viewports before and after the late result. */
+async function captureNotice(page: Page, testInfo: TestInfo, phase: string) {
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme === 'dark' ? 'dark' : 'light' });
+      const path = testInfo.outputPath(`${phase}-${width}-${theme}.png`);
+      await page
+        .getByRole('form', { name: 'Titel und Positionen' })
+        .screenshot({ path, animations: 'disabled' });
+      await testInfo.attach(`${phase}-${width}-${theme}`, { path, contentType: 'image/png' });
+    }
+  }
+}
+
+for (const pick of PICKS) {
+  for (const replacement of ['removed Titel', 'reused picker']) {
+    test(`a failed pending ${pick.kind} is named after its ${replacement} saves`, async ({ page }) => {
+      await openContractFixture(page, 'offers');
+      const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+      const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+      await page.evaluate(() => {
+        window.uiContractFailPickReads = true;
+        window.uiContractOfferContentRender?.(2, [
+          { title: 'Heizung', positions: [] },
+          { title: 'Material', positions: [] },
+        ]);
+      });
+      await startPick(page, pick);
+      await editor
+        .getByRole('button', {
+          name: replacement === 'removed Titel' ? 'Titel 2 entfernen' : 'Titel 2 nach oben',
+          exact: true,
+        })
+        .click();
+      await save.click();
+      await expectHeldWrite(page, 'save-offer-content');
+      await answerHeldWrite(page, null);
+      const sections =
+        replacement === 'removed Titel'
+          ? [{ title: 'Heizung', positions: [] }]
+          : [
+              { title: 'Material', positions: [] },
+              { title: 'Heizung', positions: [] },
+            ];
+      await page.evaluate((content) => window.uiContractOfferContentRender?.(3, content), sections);
+      await expect(save).not.toHaveAttribute('aria-busy', 'true');
+      if (replacement === 'reused picker')
+        await page.evaluate((content) => window.uiContractOfferContentRender?.(4, content), sections);
+      await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+      const failure = editor.getByRole('alert');
+      await expect(failure).toContainText(pick.option);
+      await expect(failure).toContainText('Material');
+      await expect(failure).toContainText('nicht eingefügt');
+      const heizung = editor.getByRole('listitem').filter({
+        has: page.getByRole('textbox', {
+          name: replacement === 'removed Titel' ? 'Titel 1' : 'Titel 2',
+          exact: true,
+        }),
+      });
+      await expect(heizung.getByRole('alert')).toHaveCount(0);
+      await expect(heizung.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0);
+      await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+    });
+  }
+}
+
+test('a successful pending pick clears the earlier save error', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Heizung', positions: [] },
+      { title: 'Material', positions: [] },
+    ]),
+  );
+  await startPick(page, PICKS[0]);
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, 'invalid_input');
+  const stale = editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
+    exact: true,
+  });
+  await expect(stale).toBeVisible();
+  await page.evaluate(() => window.uiContractPickReads.article.release?.());
+  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveValue(
+    'Kupferbogen 15 mm',
+  );
+  await expect(stale).toHaveCount(0);
+  await expect(editor.getByText('Wähle eine Einheit.', { exact: true })).toBeVisible();
+});
+
+for (const pick of PICKS) {
+  test(`a failed ${pick.kind} read can still retry under its current Titel`, async ({ page }) => {
+    await openContractFixture(page, 'offers');
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    await page.evaluate(() => {
+      window.uiContractFailPickReads = true;
+      window.uiContractOfferContentRender?.(2, [
+        { title: 'Heizung', positions: [] },
+        { title: 'Material', positions: [] },
+      ]);
+    });
+    await startPick(page, pick);
+    await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+    await expect(editor.getByRole('alert')).toContainText(pick.option);
+    await page.evaluate((kind) => {
+      window.uiContractFailPickReads = false;
+      window.uiContractPickReads[kind].release = null;
+    }, pick.kind);
+    await editor.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await expect
+      .poll(() => page.evaluate((kind) => window.uiContractPickReads[kind].release !== null, pick.kind))
+      .toBe(true);
+    await expect(editor.getByRole('alert')).toHaveCount(0);
+    await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+    const material = editor
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('textbox', { name: 'Titel 2', exact: true }) });
+    await expect
+      .poll(() =>
+        material
+          .getByRole('textbox', { name: 'Bezeichnung', exact: true })
+          .evaluateAll((inputs) =>
+            inputs.map((input) => (input instanceof HTMLInputElement ? input.value : null)),
+          ),
+      )
+      .toEqual(pick.names);
+  });
+}
+
+for (const title of [1, 2]) {
+  test(`starting another picker in Titel ${title} preserves the earlier failed-pick notice`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'offers');
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    await page.evaluate(() => {
+      window.uiContractFailPickReads = true;
+      window.uiContractOfferContentRender?.(2, [
+        { title: 'Heizung', positions: [] },
+        { title: 'Material', positions: [] },
+      ]);
+    });
+    await startPick(page, PICKS[0]);
+    await page.evaluate(() => window.uiContractPickReads.article.release?.());
+    await expect(editor.getByRole('alert')).toContainText('Kupferbogen');
+    await startPick(page, PICKS[1], title);
+    await expect(editor.getByRole('alert')).toContainText('Kupferbogen');
+    await expect(editor.getByRole('alert')).toContainText('Material');
+    await expect(editor.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  });
+}
+
+test('a discarded result preserves the failed save error when it inserts nothing', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Heizung', positions: [] },
+      { title: 'Material', positions: [] },
+    ]),
+  );
+  await startPick(page, PICKS[0]);
+  await editor.getByRole('button', { name: 'Titel 2 entfernen', exact: true }).click();
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, 'save_failed');
+  const failure = editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.', {
+    exact: true,
+  });
+  await expect(failure).toBeVisible();
+  await page.evaluate(() => window.uiContractPickReads.article.release?.());
+  await expect(editor.getByText(/nicht eingefügt/)).toContainText('Kupferbogen');
+  await expect(failure).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
 });

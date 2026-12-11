@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 
+import type { OfferPickHandler } from './offer-content-editor';
+
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -80,13 +81,12 @@ export function OfferCatalogPicker({
    * The pick is an own change at once, so another session's content cannot move
    * its Titel meanwhile. It answers the release a read that adds nothing calls.
    */
-  onPick: () => () => void;
+  onPick: OfferPickHandler;
   onAdd: (line: OfferCatalogLine) => void;
   disabled: boolean;
 }) {
   const catalog = CATALOG[kind];
   const [picked, setPicked] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [retryId, setRetryId] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
   const search = useJobEntityOptions({ kind: catalog.options }, picked ? [picked] : []);
@@ -94,9 +94,12 @@ export function OfferCatalogPicker({
   const add = (entryId: string) => {
     if (!entryId) return;
     setPicked(entryId);
-    const release = onPick();
+    const release = onPick(
+      kind,
+      search.options.find((option) => option.value === entryId)?.label ??
+        (kind === 'leistung' ? 'Leistung' : 'Artikel'),
+    );
     void run(async () => {
-      setError(null);
       setRetryId(null);
       const result = await (
         kind === 'leistung'
@@ -107,8 +110,7 @@ export function OfferCatalogPicker({
       setPicked((current) => (current === entryId ? '' : current));
       if (!result?.success) {
         // Nothing was added: the editor has no change of this pick to save.
-        release();
-        setError(result ? describeFailure(result.error, catalog.messages, catalog.failed) : catalog.failed);
+        release(result ? describeFailure(result.error, catalog.messages, catalog.failed) : catalog.failed);
         // A reason of the entry stays; any other failure may pass on a second try.
         if (!result || !Object.hasOwn(catalog.messages, result.error)) setRetryId(entryId);
         return;
@@ -137,7 +139,6 @@ export function OfferCatalogPicker({
         />
         <InlinePending active={isPending} label="Preis wird übernommen" />
       </div>
-      <ErrorText>{error}</ErrorText>
       {retryId && (
         <Button type="button" variant="outline" size="sm" onClick={() => add(retryId)} disabled={disabled}>
           Erneut versuchen
