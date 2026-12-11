@@ -728,4 +728,86 @@ begin
 end $$;
 reset role;
 
+-- A batch reschedule (camelCase states) and the job form (legacy_synced) move
+-- a visit too: each settles the review of a report received before it.
+insert into public.jobs (id, organization_id, title, job_number, created_by) values
+('72200000-0000-4000-8000-000000000031', '72200000-0000-4000-8000-000000000010',
+ 'Sammelverschiebung', 'AUF-VO-11', '72200000-0000-4000-8000-000000000001'),
+('72200000-0000-4000-8000-000000000032', '72200000-0000-4000-8000-000000000010',
+ 'Auftragsformular', 'AUF-VO-12', '72200000-0000-4000-8000-000000000001'),
+('72200000-0000-4000-8000-000000000033', '72200000-0000-4000-8000-000000000010',
+ 'Spät gesendet', 'AUF-VO-13', '72200000-0000-4000-8000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+select '72200000-0000-4000-8000-000000000010', job_id::uuid, '72200000-0000-4000-8000-000000000002',
+  '72200000-0000-4000-8000-000000000001'
+from (values ('72200000-0000-4000-8000-000000000031'), ('72200000-0000-4000-8000-000000000032'),
+  ('72200000-0000-4000-8000-000000000033')) as assigned(job_id);
+set local session_replication_role = replica;
+insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, status, start_at, end_at, created_at) values
+('72200000-0000-4000-8000-000000000043', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000031', 'job_visit', 'timed', 'scheduled',
+ now() + interval '3 days', now() + interval '3 days 1 hour', now() - interval '3 hours'),
+('72200000-0000-4000-8000-000000000044', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000032', 'job_visit', 'timed', 'scheduled',
+ now() + interval '3 days', now() + interval '3 days 1 hour', now() - interval '3 hours');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+    '72200000-0000-4000-8000-000000000002', gen_random_uuid(), job_id, 'partial', 'Rest offen', null, null, now())
+  from unnest(array['72200000-0000-4000-8000-000000000031', '72200000-0000-4000-8000-000000000032']::uuid[]) job_id;
+end $$;
+reset role;
+set local session_replication_role = replica;
+insert into public.planning_events (organization_id, occurrence_id, event_type, mutation_scope, before_state, after_state, created_at) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000043', 'batch_rescheduled', 'one',
+ jsonb_build_object('startAt', now() + interval '3 days', 'endAt', now() + interval '3 days 1 hour'),
+ jsonb_build_object('startAt', now() + interval '4 days', 'endAt', now() + interval '4 days 1 hour'),
+ now() + interval '1 minute'),
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000044', 'legacy_synced', 'system',
+ null, jsonb_build_object('planned_date', current_date + 4, 'planned_time', '08:00', 'estimated_duration_minutes', 60),
+ now() + interval '1 minute');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  if exists (select 1 from jsonb_array_elements(
+      public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports') entry
+    where entry ->> 'job_id' in ('72200000-0000-4000-8000-000000000031', '72200000-0000-4000-8000-000000000032'))
+  then
+    raise exception 'a visit moved by a batch or the job form after the report must settle its review';
+  end if;
+end $$;
+
+-- A report captured earlier but sent after the office moved on from a newer
+-- one interrupts the work again: the review opens again and shows the newer.
+do $$
+declare
+  v_org constant uuid := '72200000-0000-4000-8000-000000000010';
+  v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
+  v_job constant uuid := '72200000-0000-4000-8000-000000000033';
+  v_entries jsonb;
+begin
+  perform public.transition_work_execution(
+    p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job', p_target_id => v_job,
+    p_expected_version => 0, p_to_state => 'in_progress');
+  perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(), v_job, 'partial', 'Neuere Meldung',
+    null, null, now());
+  perform public.transition_work_execution(
+    p_organization_id => v_org, p_actor_id => v_worker, p_target_type => 'job', p_target_id => v_job,
+    p_expected_version => 2, p_to_state => 'in_progress');
+  perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(), v_job, 'partial', 'Ältere Meldung',
+    null, null, now() - interval '10 minutes');
+  v_entries := public.read_manager_attention_sets(v_org, 50) -> 'visit_reports';
+  if (select execution_state from public.jobs where id = v_job) is distinct from 'interrupted'
+    or (select count(*) from jsonb_array_elements(v_entries) entry where entry ->> 'job_id' = v_job::text) <> 1
+    or (select entry ->> 'open_point' from jsonb_array_elements(v_entries) entry where entry ->> 'job_id' = v_job::text)
+      is distinct from 'Neuere Meldung'
+  then
+    raise exception 'a late report that interrupts again must reopen the review with the newer report, got %', v_entries;
+  end if;
+end $$;
+reset role;
+
 rollback;

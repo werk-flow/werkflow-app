@@ -515,36 +515,50 @@ as $$
               and later.visit_id is not distinct from report.visit_id
               and (later.captured_at, later.created_at, later.id) > (report.captured_at, report.created_at, report.id)
           )
-          and case when report.maintenance_visit then exists (
-              select 1 from public.maintenance_due_work due_work
-              where due_work.organization_id = p_organization_id and due_work.job_id = job.id
-                and due_work.status = 'visit_created'
-            )
-            else job.execution_version = report.execution_version
-              and not exists (
-                select 1 from public.work_blockers parking
-                where parking.organization_id = p_organization_id and parking.job_id = job.id
-                  and parking.kind = 'parking' and parking.state = 'open'
-                  and parking.created_at > report.created_at
-              )
-              and not exists (
-                select 1 from public.planning_occurrences visit
-                where visit.organization_id = p_organization_id and visit.job_id = job.id
-                  and visit.status = 'scheduled' and visit.created_at > report.created_at
-              )
-              -- A visit the office moved after the report; a change of only its people settles nothing.
-              and not exists (
-                select 1 from public.planning_events moved
-                join public.planning_occurrences visit on visit.id = moved.occurrence_id
-                  and visit.organization_id = p_organization_id
-                where moved.organization_id = p_organization_id and visit.job_id = job.id
-                  and visit.status = 'scheduled' and moved.created_at > report.created_at
-                  and (moved.before_state ->> 'start_at', moved.before_state ->> 'end_at',
-                    moved.before_state ->> 'start_date', moved.before_state ->> 'end_date_exclusive')
-                    is distinct from (moved.after_state ->> 'start_at', moved.after_state ->> 'end_at',
-                    moved.after_state ->> 'start_date', moved.after_state ->> 'end_date_exclusive')
-              )
-          end
+          -- Open while any report of the visit is: a report that arrives late may interrupt
+          -- work again after the office moved on from the one shown.
+          and exists (
+            select 1 from public.job_visit_reports pending
+            where pending.organization_id = p_organization_id and pending.job_id = report.job_id
+              and pending.visit_id is not distinct from report.visit_id and pending.outcome <> 'done'
+              and case when pending.maintenance_visit then exists (
+                  select 1 from public.maintenance_due_work due_work
+                  where due_work.organization_id = p_organization_id and due_work.job_id = job.id
+                    and due_work.status = 'visit_created'
+                )
+                else job.execution_version = pending.execution_version
+                  and not exists (
+                    select 1 from public.work_blockers parking
+                    where parking.organization_id = p_organization_id and parking.job_id = job.id
+                      and parking.kind = 'parking' and parking.state = 'open'
+                      and parking.created_at > pending.created_at
+                  )
+                  and not exists (
+                    select 1 from public.planning_occurrences visit
+                    where visit.organization_id = p_organization_id and visit.job_id = job.id
+                      and visit.status = 'scheduled' and visit.created_at > pending.created_at
+                  )
+                  -- A visit the office moved after the report, by the calendar, a batch or the
+                  -- job form; a change of only its people settles nothing.
+                  and not exists (
+                    select 1 from public.planning_events moved
+                    join public.planning_occurrences visit on visit.id = moved.occurrence_id
+                      and visit.organization_id = p_organization_id
+                    where moved.organization_id = p_organization_id and visit.job_id = job.id
+                      and visit.status = 'scheduled' and moved.created_at > pending.created_at
+                      and (moved.event_type = 'legacy_synced'
+                        or (coalesce(moved.before_state ->> 'start_at', moved.before_state ->> 'startAt'),
+                          coalesce(moved.before_state ->> 'end_at', moved.before_state ->> 'endAt'),
+                          coalesce(moved.before_state ->> 'start_date', moved.before_state ->> 'startDate'),
+                          coalesce(moved.before_state ->> 'end_date_exclusive', moved.before_state ->> 'endDateExclusive'))
+                        is distinct from
+                          (coalesce(moved.after_state ->> 'start_at', moved.after_state ->> 'startAt'),
+                          coalesce(moved.after_state ->> 'end_at', moved.after_state ->> 'endAt'),
+                          coalesce(moved.after_state ->> 'start_date', moved.after_state ->> 'startDate'),
+                          coalesce(moved.after_state ->> 'end_date_exclusive', moved.after_state ->> 'endDateExclusive')))
+                  )
+              end
+          )
         order by report.created_at, report.id
         limit p_limit + 1
       ) open_report
