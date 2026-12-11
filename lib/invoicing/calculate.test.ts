@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { calculateInvoice } from './calculate';
+import { calculateInvoice, taxCentsOf } from './calculate';
 import {
   EXEMPT_INVOICE,
   FINAL_INVOICE,
@@ -250,6 +250,38 @@ describe('calculateInvoice', () => {
     expect(invoice.taxSubtotals[0]?.taxCents).toBe(2);
   });
 
+  test.each([
+    {
+      quantity: '1',
+      lineNetCents: 3_000_000_000_000,
+      taxCents: 570_000_000_000,
+      grossCents: 3_570_000_000_000,
+    },
+    {
+      quantity: '-1',
+      lineNetCents: -3_000_000_000_000,
+      taxCents: -570_000_000_000,
+      grossCents: -3_570_000_000_000,
+    },
+  ])(
+    'three lines at the per-line limit total $grossCents cents including VAT',
+    ({ quantity, lineNetCents, taxCents, grossCents }) => {
+      const invoice = calculateInvoice({
+        ...STANDARD_RATE_INVOICE,
+        lines: ['1', '2', '3'].map((id) => ({
+          ...firstStandardLine,
+          id,
+          quantity,
+          unitPriceCents: 1_000_000_000_000,
+        })),
+      });
+      expect(invoice.taxSubtotals).toEqual([
+        { tax: firstStandardLine.tax, basisCents: lineNetCents, taxCents },
+      ]);
+      expect(invoice.totals).toMatchObject({ lineNetCents, taxCents, grossCents });
+    },
+  );
+
   test('the due date is the Zahlungsziel after the invoice date', () => {
     expect(calculateInvoice(STANDARD_RATE_INVOICE).dueDate).toBe('2026-11-28');
   });
@@ -317,6 +349,11 @@ describe('calculateInvoice', () => {
     expect(() => calculateInvoice({ ...MIXED_RATE_INVOICE, lines: [zeroRated, taxed] })).toThrow(RangeError);
   });
 
+  test('the rounded VAT can reach the safe integer limit but cannot exceed it', () => {
+    expect(taxCentsOf(Number.MAX_SAFE_INTEGER, 10000)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(() => taxCentsOf(Number.MAX_SAFE_INTEGER, 10001)).toThrow(RangeError);
+  });
+
   test('a paid amount leaves the gross minus it due (BR-CO-16)', () => {
     const invoice = calculateInvoice({ ...EXEMPT_INVOICE, payee: null, paidCents: 3000 });
     expect(invoice.totals).toMatchObject({ grossCents: 8250, paidCents: 3000, dueCents: 5250 });
@@ -358,17 +395,20 @@ describe('calculateInvoice', () => {
     expect(cancelled.allowances.map((row) => row.tax)).toEqual([first.tax]);
   });
 
-  test('an allowance whose product leaves the safe integer range is refused, never dropped', () => {
+  test('a large allowance rounds half away from zero and reduces the taxable basis', () => {
     const [first] = MIXED_RATE_INVOICE.lines;
     if (!first) throw new Error('fixture without lines');
-    // 50 % of 10 Mrd. € at a zero rate: the issue turns the refusal into a finding (issue-sources.ts).
-    expect(() =>
-      calculateInvoice({
-        ...MIXED_RATE_INVOICE,
-        lines: [{ ...first, quantity: '1', unitPriceCents: 1_000_000_000_001, tax: { category: 'Z' } }],
-        allowance: { percentBasisPoints: 5000, reasonCode: '95', reason: 'Skonto für Anzahlung' },
-      }),
-    ).toThrow(RangeError);
+    const invoice = calculateInvoice({
+      ...MIXED_RATE_INVOICE,
+      lines: [{ ...first, quantity: '1', unitPriceCents: 1_000_000_000_001 }],
+      allowance: { percentBasisPoints: 5000, reasonCode: '95', reason: 'Skonto für Anzahlung' },
+    });
+    expect(invoice.totals).toMatchObject({
+      allowanceCents: 500_000_000_001,
+      taxBasisCents: 500_000_000_000,
+      taxCents: 95_000_000_000,
+      grossCents: 595_000_000_000,
+    });
   });
 
   test('an allowance outside 0,01 to 100 % is refused', () => {

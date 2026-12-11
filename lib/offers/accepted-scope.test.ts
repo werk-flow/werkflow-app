@@ -119,7 +119,7 @@ describe('acceptedScopeTotals', () => {
     ];
     expect(acceptedScopeTotals(twoAlternatives, ['1.2', '1.3'])).toBeNull();
   });
-  test('answers null, never a throw, for options whose sum the amount rule refuses', () => {
+  test('totals three selected options at the line limit and still refuses an oversized line', () => {
     const line = { unitPriceCents: 1_000_000_000_000, amountCents: 1_000_000_000_000 };
     const huge: RevisionContent = [
       {
@@ -130,10 +130,21 @@ describe('acceptedScopeTotals', () => {
           priced('1.1', { ...line, positionType: 'bedarf' }),
           priced('1.2', { ...line, positionType: 'bedarf' }),
           priced('1.3', { ...line, positionType: 'bedarf' }),
+          priced('1.4', {
+            ...line,
+            quantity: '2',
+            amountCents: 2 * line.amountCents,
+            positionType: 'bedarf',
+          }),
         ],
       },
     ];
-    expect(acceptedScopeTotals(huge, ['1.1', '1.2', '1.3'])).toBeNull();
+    expect(acceptedScopeTotals(huge, ['1.1', '1.2', '1.3'])).toEqual({
+      netCents: 3_000_000_000_000,
+      taxCents: 570_000_000_000,
+      grossCents: 3_570_000_000_000,
+    });
+    expect(acceptedScopeTotals(huge, ['1.4'])).toBeNull();
   });
 });
 

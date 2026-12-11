@@ -201,8 +201,7 @@ describe('A draft’s amounts', () => {
     );
   });
 
-  // known bug: werk-flow/werkflow-planning#520 the VAT product of one rate passes the safe-integer range
-  test.failing('total three lines of ten billion euros at 19 %, which the save accepts', () => {
+  test('total three lines of ten billion euros at 19 %, which the save accepts', () => {
     const atTheCap = line(BigInt(10_000_000), 100_000_000, 1);
     expect(draftAmounts([atTheCap, atTheCap, atTheCap]).totals.grossCents).toBe(3_570_000_000_000);
   });
