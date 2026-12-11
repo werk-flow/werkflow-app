@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "bun",
+      "args": ["scripts/mcp/supabase-dev.ts", "--project-ref=mbkkzuqjbdvzelqvuzcn"]
+    }
+  }
+}
