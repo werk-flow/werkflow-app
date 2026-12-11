@@ -2,9 +2,23 @@ import { z } from './zod';
 
 export const FIELD_WORK_PACK_LIST_LIMIT = 500;
 export type WorkPackList<Item> = { items: Item[]; overflow: boolean };
+export function boundWorkPackList<Item>(items: readonly Item[]): WorkPackList<Item> {
+  return {
+    items: items.slice(0, FIELD_WORK_PACK_LIST_LIMIT),
+    overflow: items.length > FIELD_WORK_PACK_LIST_LIMIT,
+  };
+}
+
 const nullableText = z.string().nullable();
 const workPackListSchema = <Item extends z.ZodType>(item: Item) =>
   z.object({ items: z.array(item).max(FIELD_WORK_PACK_LIST_LIMIT), overflow: z.boolean() });
+
+const fieldJobDocumentSchema = z.object({ id: z.string(), name: z.string() });
+
+export const fieldJobDocumentsSchema = workPackListSchema(
+  fieldJobDocumentSchema.extend({ signedUrl: z.string() }),
+);
+export type FieldJobDocuments = z.infer<typeof fieldJobDocumentsSchema>;
 
 /** Only the facts an assigned employee may read, with an explicit bound on each list. */
 export const fieldWorkPackSchema = z.object({
@@ -57,7 +71,7 @@ export const fieldWorkPackSchema = z.object({
       title: z.string(),
     }),
   ),
-  documents: workPackListSchema(z.object({ id: z.string(), name: z.string() })),
+  documents: workPackListSchema(fieldJobDocumentSchema),
   materialLines: workPackListSchema(
     z.object({
       id: z.string(),
