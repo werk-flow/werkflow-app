@@ -478,6 +478,8 @@ end $$;
 
 reset role;
 set local session_replication_role = replica;
+-- A job holds one open parking: the office unparks job 21, then parks it again.
+update public.work_blockers set state = 'resolved' where id = '72200000-0000-4000-8000-000000000061';
 insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy) values
 ('72200000-0000-4000-8000-000000000062', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000021', 'parking', 'open', true);
