@@ -1,4 +1,4 @@
-import type { PdfPage, PdfText } from '@/lib/document-structure/pdf-writer';
+import type { PdfPage, PdfText } from '@/lib/testing/fixtures/pdf-writer';
 
 // Rows of text flowed down pages: a row that does not fit starts a new page,
 // whose repeated header (and an optional carry-over such as an Übertrag) the

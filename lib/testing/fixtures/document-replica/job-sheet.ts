@@ -1,4 +1,4 @@
-import { writePdf } from '@/lib/document-structure/pdf-writer';
+import { writePdf } from '@/lib/testing/fixtures/pdf-writer';
 import { REPLICA_COMPANY, REPLICA_WORKERS, type ReplicaAddress } from './addresses';
 import { A4_PORTRAIT, cellsRow, createPageFlow, textRow } from './page-flow';
 import type { Random } from './random';

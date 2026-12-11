@@ -1,4 +1,4 @@
-import { winAnsiBytes, writePdf, type PdfPage } from '@/lib/document-structure/pdf-writer';
+import { winAnsiBytes, writePdf, type PdfPage } from '@/lib/testing/fixtures/pdf-writer';
 import type { ReplicaAddress } from './addresses';
 import { createPageFlow, type FlowRow } from './page-flow';
 

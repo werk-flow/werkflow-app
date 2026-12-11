@@ -1,5 +1,5 @@
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import { writePdf } from '@/lib/document-structure/pdf-writer';
+import { writePdf } from '@/lib/testing/fixtures/pdf-writer';
 import { REPLICA_COMPANY, type ReplicaAddress } from './addresses';
 import { A4_PORTRAIT, cellsRow, createPageFlow, textRow, type FlowRow } from './page-flow';
 import type { Random } from './random';

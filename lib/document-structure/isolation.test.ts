@@ -1,7 +1,7 @@
 // Rule test: the structure probe stays offline and starts only its listed
 // binaries. It reads customer documents on the owner's machine, so a network
 // call or another process could carry their text away.
-// check:changed scans lib/{document-structure,export-profile}/*.ts lib/testing/fixtures/document-structure.ts
+// check:changed scans lib/{document-structure,export-profile}/*.ts lib/testing/fixtures/{document-structure,pdf-writer}.ts
 import { describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { delimiter, join, relative } from 'node:path';
