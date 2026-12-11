@@ -222,12 +222,12 @@ function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
   );
 }
 
-/** The search leaves no visit, while people rows may remain: free cells would hide that the search found nothing. */
+/** No visit the search matches survives the filters, while rows remain: free cells alone would hide that. */
 function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element {
   return (
     <EmptyState
       title="Keine Termine gefunden"
-      reason="Zur Suche passt kein Termin in diesem Zeitraum."
+      reason="Zu Suche und Filtern passt kein Termin in diesem Zeitraum."
       onReset={onReset}
     />
   );
@@ -250,20 +250,23 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   if (phone) {
     // Without rows the phone list would call every day free; it shows what the filters hid instead.
     if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
-    if (model.searchHidesVisits) return <NoBoardVisits onReset={props.onResetFilters} />;
+    // The day list stays, so its absences stay visible; the reset sits above it.
     return (
-      <PhoneBoard
-        columns={columns}
-        rowModels={rowModels}
-        jobsByRow={jobsByRow}
-        vacation={props.vacation}
-        sickness={props.sickness}
-        school={props.school}
-        dispatch={model.dispatch}
-        materialDemandJobIds={model.materialDemandJobIds}
-        actions={actions}
-        headerLabels={headerLabels}
-      />
+      <>
+        {model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
+        <PhoneBoard
+          columns={columns}
+          rowModels={rowModels}
+          jobsByRow={jobsByRow}
+          vacation={props.vacation}
+          sickness={props.sickness}
+          school={props.school}
+          dispatch={model.dispatch}
+          materialDemandJobIds={model.materialDemandJobIds}
+          actions={actions}
+          headerLabels={headerLabels}
+        />
+      </>
     );
   }
 

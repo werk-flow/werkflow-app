@@ -316,14 +316,23 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
 /** Why the page is empty: no equipment at all, a search or category, or only archived equipment while it is hidden. */
 function EquipmentEmptyState({
   hasAnyEquipment,
+  total,
   query,
   onChangeFilters,
 }: {
   hasAnyEquipment: boolean;
+  total: number;
   query: EquipmentListFilters;
   onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
 }): ReactElement {
-  if (hasAnyEquipment && !query.includeArchived && query.search === '' && query.category === 'all') {
+  // `total` 0, not only an empty page: a page past the end of active equipment is no archive case.
+  if (
+    hasAnyEquipment &&
+    total === 0 &&
+    !query.includeArchived &&
+    query.search === '' &&
+    query.category === 'all'
+  ) {
     return (
       <EmptyState
         icon={Wrench}
@@ -420,6 +429,7 @@ function EquipmentListResults({
       {page.equipment.length === 0 && visiblePending.length === 0 ? (
         <EquipmentEmptyState
           hasAnyEquipment={page.hasAnyEquipment}
+          total={page.total}
           query={query}
           onChangeFilters={onChangeFilters}
         />

@@ -156,7 +156,27 @@ function useBoardRowCards(input: BoardRowCardsInput) {
       }),
     [dispatch, people, preferences.dispatchStates, rowModels, visibleJobs],
   );
-  return { visibleJobs, groups, rowModels, jobsByRow };
+  // A set search shows its reset when no visit it matches survives the filters, on any kept row, collapsed teams included.
+  const searchHidesVisits = useMemo(() => {
+    if (!preferences.showJobs || preferences.search.trim() === '') return false;
+    const kept = boardJobsByRow({
+      rowModels: groups.flatMap((group) => group.rows),
+      visibleJobs,
+      dispatch,
+      dispatchStates: preferences.dispatchStates,
+      people,
+    });
+    return [...kept.values()].every((rowJobs) => rowJobs.length === 0);
+  }, [
+    dispatch,
+    groups,
+    people,
+    preferences.dispatchStates,
+    preferences.search,
+    preferences.showJobs,
+    visibleJobs,
+  ]);
+  return { groups, rowModels, jobsByRow, searchHidesVisits };
 }
 
 /**
@@ -189,7 +209,7 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     nowTick,
   });
 
-  const { visibleJobs, groups, rowModels, jobsByRow } = useBoardRowCards({
+  const { groups, rowModels, jobsByRow, searchHidesVisits } = useBoardRowCards({
     preferences,
     board,
     jobs,
@@ -213,8 +233,8 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     groups,
     rowModels,
     jobsByRow,
-    /** A search is set and no visit matches it: the board shows the search's reset, not free days. */
-    searchHidesVisits: preferences.search.trim() !== '' && visibleJobs.length === 0,
+    /** A search is set and no visit it matches survives the filters: the board shows its reset, not only free days. */
+    searchHidesVisits,
   };
 }
 
