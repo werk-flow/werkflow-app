@@ -11,6 +11,7 @@ import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
 import { type AiThreadWindow, kiThreadHref } from '@/lib/ai/thread-types';
+import type { OrgRole } from '@/lib/roles';
 import { KiInput, KiIntro, KiThread, shownMessages } from './ki-chat';
 import { KiComposer } from './ki-composer';
 import { useKiChat } from './use-ki-chat';
@@ -26,6 +27,7 @@ export type KiPanelKept = { threadId: string; window: AiThreadWindow };
 type KiPanelChatProps = {
   organizationId: string;
   userId: string;
+  role: OrgRole;
   subject: AiSubject;
   kept: KiPanelKept | null;
   onKeep: (kept: KiPanelKept | null) => void;
@@ -38,10 +40,12 @@ const NO_THREADS = { threads: [], hasMore: false };
  * draft is empty: a message the person typed, or one a refusal put back, goes from the composer.
  */
 function KiPanelStart({
+  role,
   subject,
   draft,
   onAsk,
 }: {
+  role: OrgRole;
   subject: AiSubject;
   draft: string;
   onAsk: () => void;
@@ -54,7 +58,7 @@ function KiPanelStart({
   );
   return (
     <div className="space-y-4">
-      <KiIntro />
+      <KiIntro role={role} />
       {!typed.trim() && (
         <Button variant="outline" className="h-auto whitespace-normal text-left" onClick={onAsk}>
           {AI_SUBJECT_TASKS[subject.kind].task}
@@ -64,7 +68,14 @@ function KiPanelStart({
   );
 }
 
-function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelChatProps): React.JSX.Element {
+function KiPanelChat({
+  organizationId,
+  userId,
+  role,
+  subject,
+  kept,
+  onKeep,
+}: KiPanelChatProps): React.JSX.Element {
   'use memo';
   const { views, readWindow, threadId, show, turn, error, place } = useKiChat({
     organizationId,
@@ -95,6 +106,7 @@ function KiPanelChat({ organizationId, userId, subject, kept, onKeep }: KiPanelC
         <div className="space-y-6">
           {threadId === null ? (
             <KiPanelStart
+              role={role}
               subject={subject}
               draft={draft}
               onAsk={() => turn.send(AI_SUBJECT_TASKS[subject.kind].task, draft, [])}

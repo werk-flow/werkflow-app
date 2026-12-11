@@ -178,3 +178,35 @@ test('the lab network read keeps the rows of a read that replaced an aborted one
   const payload = network.read().payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
   expect(payload).toMatchObject({ requests: 2, rows: 90 });
 });
+
+test('the page measure rejects nested Cards regardless of component boundaries and allows siblings', async ({
+  page,
+}) => {
+  await show(
+    page,
+    '<div data-slot="card"><section><div data-slot="card">Unterabschnitt</div></section></div>',
+  );
+  await expect(expectNoSidewaysOverflow(page, 'nested cards')).rejects.toThrow(
+    'a Card contains another Card',
+  );
+  await show(
+    page,
+    '<div data-slot="card"><section>Abschnitt</section></div><div data-slot="card">Objekt</div>',
+  );
+  await expectNoSidewaysOverflow(page, 'sibling cards');
+});
+
+test('the dialog measure rejects nested Cards and allows sibling Cards', async ({ page }) => {
+  await show(
+    page,
+    '<div role="dialog" aria-label="Probe" style="height:100px"><div data-slot="card"><section><div data-slot="card">Unterabschnitt</div></section></div></div>',
+  );
+  await expect(expectDialogFits(page.getByRole('dialog'), 'nested dialog cards')).rejects.toThrow(
+    'a Card contains another Card',
+  );
+  await show(
+    page,
+    '<div role="dialog" aria-label="Probe" style="height:100px"><div data-slot="card">Objekt</div><div data-slot="card">Objekt</div></div>',
+  );
+  await expectDialogFits(page.getByRole('dialog'), 'sibling dialog cards');
+});

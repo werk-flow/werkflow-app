@@ -3,6 +3,8 @@
 // the no (decision 0005).
 
 import { relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
 
@@ -1772,6 +1774,235 @@ const noRawCodeFallbackRule = {
   },
 };
 
+// Composition examines possible class recipes. Other rules need their existing,
+// narrower extraction, particularly when deciding whether an icon has a name.
+function combineRecipes(left, right) {
+  return left.flatMap((prefix) => right.map((suffix) => [...prefix, ...suffix]));
+}
+
+function compositionRecipes(expression, sourceCode, seen = new Set()) {
+  const node = withoutTypeWrappers(expression);
+  if (!node) return [[]];
+  if (node.type === 'Identifier') {
+    const binding = variableOf(node, sourceCode);
+    if (!binding || seen.has(binding)) return [[]];
+    const definition = binding.defs.find(
+      (candidate) =>
+        candidate.type === 'Variable' &&
+        candidate.parent.kind === 'const' &&
+        candidate.node.id.type === 'Identifier',
+    );
+    return definition?.node.init
+      ? compositionRecipes(definition.node.init, sourceCode, new Set([...seen, binding]))
+      : [[]];
+  }
+  if (node.type === 'ConditionalExpression')
+    return [
+      ...compositionRecipes(node.consequent, sourceCode, seen),
+      ...compositionRecipes(node.alternate, sourceCode, seen),
+    ];
+  if (node.type === 'LogicalExpression') {
+    const right = compositionRecipes(node.right, sourceCode, seen);
+    return node.operator === '&&'
+      ? [[], ...right]
+      : [...compositionRecipes(node.left, sourceCode, seen), ...right];
+  }
+  if (node.type === 'CallExpression' || node.type === 'ArrayExpression') {
+    const parts = node.type === 'CallExpression' ? node.arguments : node.elements;
+    return parts.reduce(
+      (recipes, part) => combineRecipes(recipes, compositionRecipes(part, sourceCode, seen)),
+      [[]],
+    );
+  }
+  if (node.type === 'BinaryExpression' && node.operator === '+')
+    return combineRecipes(
+      compositionRecipes(node.left, sourceCode, seen),
+      compositionRecipes(node.right, sourceCode, seen),
+    );
+  if (node.type === 'TemplateLiteral')
+    return node.expressions.reduce(
+      (recipes, part) => combineRecipes(recipes, compositionRecipes(part, sourceCode, seen)),
+      [node.quasis.map((quasi) => quasi.value.raw)],
+    );
+  if (node.type === 'ObjectExpression')
+    return [
+      node.properties.flatMap((property) => {
+        if (property.type !== 'Property') return [];
+        if (!property.computed && property.key.type === 'Identifier') return [property.key.name];
+        return collectStringLiterals(property.key);
+      }),
+    ];
+  return [collectStringLiterals(node)];
+}
+
+function classRecipes(node, sourceCode) {
+  const value = jsxAttribute(node.openingElement, 'className')?.value;
+  const expression = value?.type === 'JSXExpressionContainer' ? value.expression : value;
+  return compositionRecipes(expression, sourceCode).map((parts) =>
+    parts.join(' ').split(/\s+/).filter(Boolean),
+  );
+}
+
+function compositionTokens(node, sourceCode) {
+  return classRecipes(node, sourceCode).flat();
+}
+
+const BORDER_WIDTH = /^border(?:-[1-9]\d*)?$/;
+const PADDING = /^p[xytrblse]?-(?!0$)/;
+const HEADING_STYLE =
+  /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
+function utilityOf(token) {
+  return token.split(':').at(-1).replace(/^!|!$/g, '');
+}
+function hasRadius(token) {
+  return /^rounded(?:-|$)/.test(token) && !/(?:^|-)(?:none|0)$/.test(token);
+}
+function compositionFingerprint(kind, node, sourceCode) {
+  if (kind === 'nestedCards') return 'Card';
+  const relevant = compositionTokens(node, sourceCode).filter((token) => {
+    const utility = utilityOf(token);
+    return kind === 'headings'
+      ? HEADING_STYLE.test(utility)
+      : BORDER_WIDTH.test(utility) || hasRadius(utility) || PADDING.test(utility);
+  });
+  return [...new Set(relevant)].sort().join(' ');
+}
+
+// Keep each legacy occurrence addressable when unrelated lines move. Identical
+// recipes have separate ordinals, so copying an allowed box still fails.
+function compositionRule(kind, message, matches) {
+  return {
+    meta: {
+      type: 'problem',
+      schema: [
+        { type: 'object', properties: { baseline: { type: 'boolean' } }, additionalProperties: false },
+      ],
+      messages: { composition: message + ' [{{key}}]' },
+    },
+    create(context) {
+      const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/');
+      const occurrences = new Map();
+      return {
+        JSXElement(node) {
+          if (!matches(node, context, file)) return;
+          const fingerprint = compositionFingerprint(kind, node, context.sourceCode);
+          const hash = createHash('sha256').update(fingerprint).digest('hex').slice(0, 16);
+          const occurrence = (occurrences.get(hash) ?? 0) + 1;
+          occurrences.set(hash, occurrence);
+          const key = `${file}:${hash}:${occurrence}`;
+          if (context.options[0]?.baseline !== false && compositionBaseline[kind].includes(key)) return;
+          context.report({ node: node.openingElement, messageId: 'composition', data: { key } });
+        },
+      };
+    },
+  };
+}
+
+const noHandBuiltBoxRule = compositionRule(
+  'boxes',
+  'Use Card for a separate object, or space, headings and dividers for sections. Do not hand-build a bordered box.',
+  (node, context, file) => {
+    if (/^components\/(ui|shared)\//.test(file)) return false;
+    if (
+      ![
+        'div',
+        'section',
+        'article',
+        'aside',
+        'form',
+        'fieldset',
+        'li',
+        'ul',
+        'ol',
+        'header',
+        'footer',
+        'main',
+        'nav',
+        'dl',
+        'dd',
+        'dt',
+      ].includes(jsxElementName(node))
+    )
+      return false;
+    return classRecipes(node, context.sourceCode).some((recipe) => {
+      const tokens = recipe.map(utilityOf);
+      return (
+        tokens.some((token) => BORDER_WIDTH.test(token)) &&
+        tokens.some(hasRadius) &&
+        tokens.some((token) => PADDING.test(token))
+      );
+    });
+  },
+);
+
+const HEADING_HOMES = new Set([
+  'components/shared/page-header.tsx',
+  'components/shared/subpage-header.tsx',
+  'components/shared/section-title.tsx',
+  'components/shared/standalone-screen.tsx',
+]);
+const noRawHeadingClassesRule = compositionRule(
+  'headings',
+  'Use PageHeader, SubpageHeader or SectionTitle. Heading size and weight belong to the heading component.',
+  (node, context, file) => {
+    if (HEADING_HOMES.has(file)) return false;
+    const headingLike = classRecipes(node, context.sourceCode).some((recipe) =>
+      recipe.join(' ').includes('font-semibold uppercase tracking-wide text-muted-foreground'),
+    );
+    const role = node.openingElement.attributes.some(
+      (attribute) =>
+        attribute.type === 'JSXAttribute' &&
+        attribute.name.name === 'role' &&
+        attribute.value?.type === 'Literal' &&
+        attribute.value.value === 'heading',
+    );
+    if (
+      !/^h[1-4]$/.test(jsxElementName(node) ?? '') &&
+      !role &&
+      !headingLike &&
+      ![
+        'SectionTitle',
+        'PageHeader',
+        'SubpageHeader',
+        'CardTitle',
+        'DialogTitle',
+        'AlertDialogTitle',
+      ].includes(jsxElementName(node))
+    )
+      return false;
+    return compositionTokens(node, context.sourceCode).some((token) => HEADING_STYLE.test(utilityOf(token)));
+  },
+);
+
+function isCardElement(node, sourceCode) {
+  if (jsxElementName(node) === 'Card') return true;
+  if (node?.type !== 'JSXElement' || node.openingElement.name.type !== 'JSXIdentifier') return false;
+  const variable = variableOf(node.openingElement.name, sourceCode);
+  return (
+    variable?.defs.some(
+      (definition) =>
+        definition.type === 'ImportBinding' &&
+        definition.node.type === 'ImportSpecifier' &&
+        definition.node.imported.name === 'Card' &&
+        /(?:^|\/)ui\/card$/.test(definition.parent.source.value),
+    ) ?? false
+  );
+}
+
+const noNestedCardRule = compositionRule(
+  'nestedCards',
+  'Do not put a Card inside another Card. Separate sections with space, headings and dividers.',
+  (node, context) => {
+    if (!isCardElement(node, context.sourceCode)) return false;
+    let parent = node.parent;
+    while (parent) {
+      if (isCardElement(parent, context.sourceCode)) return true;
+      parent = parent.parent;
+    }
+    return false;
+  },
+);
+
 // Pointer focus on a field can also match :focus-visible. The registry owns
 // its quiet border and the keyboard indicators of controls and surfaces.
 const noPointerFocusRingRule = {
@@ -1811,6 +2042,9 @@ const noPointerFocusRingRule = {
 export const uiRules = {
   rules: {
     'no-pointer-focus-ring': noPointerFocusRingRule,
+    'no-hand-built-box': noHandBuiltBoxRule,
+    'no-raw-heading-classes': noRawHeadingClassesRule,
+    'no-nested-card': noNestedCardRule,
     'no-raw-code-fallback': noRawCodeFallbackRule,
     'label-in-spaced-container': labelInSpacedContainerRule,
     'no-lucide-stroke-width': noLucideStrokeWidthRule,

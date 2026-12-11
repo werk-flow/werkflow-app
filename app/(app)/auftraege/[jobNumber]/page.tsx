@@ -282,7 +282,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
       ordersSection={jobOrdersSection(job.id, result, ordersResult, chargingResult, skontoResult)}
-      {...kiPanelProps(activeOrgId, user.id, { kind: 'auftrag', id: job.id })}
+      {...kiPanelProps(activeOrgId, user.id, membership.role, { kind: 'auftrag', id: job.id })}
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />
   );
