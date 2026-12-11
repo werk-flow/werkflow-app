@@ -20,3 +20,13 @@ export function skeletonGeometryCases(group: SurfaceGroup): CaptureSpec[] {
     });
   });
 }
+
+/** Keep the larger areas within the same runtime target as the layout sweeps. */
+export const SKELETON_ROUND_PARTS: Readonly<Partial<Record<SurfaceGroup, number>>> = {
+  settings: 3,
+  service: 2,
+};
+
+export function skeletonGeometryRoundCases(group: SurfaceGroup, part = 0): CaptureSpec[] {
+  return skeletonGeometryCases(group).slice(part * 16, (part + 1) * 16);
+}

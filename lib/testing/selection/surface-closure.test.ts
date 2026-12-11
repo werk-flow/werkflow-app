@@ -56,3 +56,13 @@ test('each area with pages selects its skeleton capture round on the same render
     expect(RENDERED.get(`audit:layout:skeletons:${group}`)).toEqual(RENDERED.get(`audit:layout:${group}`));
   }
 });
+
+test('split skeleton rounds keep their area selection', () => {
+  for (const [part, area] of [
+    ['settings-2', 'settings'],
+    ['settings-3', 'settings'],
+    ['service-2', 'service'],
+  ]) {
+    expect(RENDERED.get(`audit:layout:skeletons:${part}`)).toEqual(RENDERED.get(`audit:layout:${area}`));
+  }
+});

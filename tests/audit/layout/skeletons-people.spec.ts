@@ -1,5 +1,5 @@
 import { test } from '../support/fixtures';
-import { skeletonGeometryCases } from '../support/skeleton-geometry-cases';
+import { skeletonGeometryRoundCases } from '../support/skeleton-geometry-cases';
 import { captureSkeletonGeometry } from '../support/skeleton-geometry';
 import { surfaceDestination } from '../support/surface-routes';
 import { settleAcceptanceEntries } from '../support/acceptance-captures';
@@ -8,7 +8,7 @@ test.afterEach(async ({}, info) => {
   settleAcceptanceEntries(info);
 });
 
-for (const capture of skeletonGeometryCases('people')) {
+for (const capture of skeletonGeometryRoundCases('people')) {
   test(`@AUDIT-LAYOUT-SKELETON people ${capture.id}`, async ({ rolePage, world, businessDate }, info) => {
     const page = await rolePage(capture.role);
     const destination = await surfaceDestination(capture.route, page, world, businessDate);

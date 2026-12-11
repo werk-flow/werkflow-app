@@ -1,7 +1,14 @@
+// check:changed scans tests/**/*.spec.ts
 // Rule test: every inventoried page and tab has a skeleton geometry case for its allowed role.
 import { expect, test } from 'bun:test';
+import { resolve } from 'node:path';
+import { getTestGroups } from '../selection/test-groups';
 import { SURFACE_GROUPS, surfaceTargets } from '../selection/surface-groups';
-import { skeletonGeometryCases } from '../../../tests/audit/support/skeleton-geometry-cases';
+import {
+  skeletonGeometryCases,
+  skeletonGeometryRoundCases,
+  SKELETON_ROUND_PARTS,
+} from '../../../tests/audit/support/skeleton-geometry-cases';
 import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from '../publication/shrink-only-lists';
 
 test('route and tab inventory changes automatically reach geometry capture rounds', () => {
@@ -41,4 +48,18 @@ test('the actual geometry baseline registry refuses a new exception', () => {
   if (!base || !current) throw new Error('The geometry baseline must be a readable JSON array.');
   expect(growthProblems(list, base, current)).toHaveLength(1);
   expect(growthProblems(list, current, base)).toEqual([]);
+});
+
+test('bounded area rounds cover every geometry case exactly once', () => {
+  const registered = getTestGroups(resolve(import.meta.dir, '../../..'));
+  for (const group of SURFACE_GROUPS) {
+    const parts = SKELETON_ROUND_PARTS[group] ?? 1;
+    const rounds = Array.from({ length: parts }, (_, part) => {
+      const id = `audit:layout:skeletons:${group}${part ? `-${part + 1}` : ''}`;
+      expect(registered.some((entry) => entry.id === id)).toBe(skeletonGeometryCases(group).length > 0);
+      return skeletonGeometryRoundCases(group, part);
+    });
+    expect(rounds.flat()).toEqual(skeletonGeometryCases(group));
+    for (const round of rounds) expect(round.length).toBeLessThanOrEqual(16);
+  }
 });

@@ -75,6 +75,15 @@ export function renderedSurfaceFiles(
         ...(area && surfaceTargets(area).length
           ? [[`audit:layout:skeletons:${area}`, rendered] satisfies [string, string[]]]
           : []),
+        ...(area === 'settings'
+          ? ([
+              [`audit:layout:skeletons:settings-2`, rendered],
+              [`audit:layout:skeletons:settings-3`, rendered],
+            ] satisfies [string, string[]][])
+          : []),
+        ...(area === 'service'
+          ? ([[`audit:layout:skeletons:service-2`, rendered]] satisfies [string, string[]][])
+          : []),
       ] satisfies [string, string[]][];
     }),
   );
