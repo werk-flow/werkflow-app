@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from '@/components/shared/section-title';
+import { IdsShopAction } from './ids-shop-action';
 
 /** The section heading with the plan and take commands. */
 export function JobMaterialsHeader({
+  shopTarget,
   isUpdating,
   isProjectContext,
   totalCount,
@@ -19,6 +21,8 @@ export function JobMaterialsHeader({
   onPlan,
   onTake,
 }: {
+  /** The job or project a shop basket is for; null where the shop is not offered. */
+  shopTarget: { kind: 'job' | 'project'; id: string } | null;
   /** A saved change is still settling and no single line carries the indicator. */
   isUpdating: boolean;
   isProjectContext: boolean;
@@ -44,6 +48,7 @@ export function JobMaterialsHeader({
         )}
       </div>
       <div className="flex flex-wrap gap-2">
+        {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
         {isAdminOrManager && (
           <Button
             variant="ghost"

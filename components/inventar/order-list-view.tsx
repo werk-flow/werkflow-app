@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import { Plus, ShoppingCart } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -42,6 +44,7 @@ export function PurchaseOrderListView({
   navigation,
   onCreate,
   createPending,
+  shopAction,
 }: {
   orders: PurchaseOrderPage;
   filter: PurchaseOrderFilter;
@@ -51,6 +54,8 @@ export function PurchaseOrderListView({
   onCreate: () => void;
   /** The create dialog's module is still downloading. */
   createPending: boolean;
+  /** „Im Shop bestellen“, beside „Bestellung anlegen“. */
+  shopAction: ReactNode;
 }) {
   // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
   useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
@@ -63,6 +68,7 @@ export function PurchaseOrderListView({
         navigation={navigation}
         onCreate={onCreate}
         createPending={createPending}
+        shopAction={shopAction}
       />
       {orders.status === 'failed' ? (
         <RegionLoadError title="Bestellungen nicht geladen">
@@ -103,6 +109,7 @@ function OrderFilterBar({
   navigation,
   onCreate,
   createPending,
+  shopAction,
 }: {
   filter: PurchaseOrderFilter;
   suppliers: ReadonlyArray<{ id: string; name: string }>;
@@ -110,6 +117,7 @@ function OrderFilterBar({
   onCreate: () => void;
   /** The create dialog's module is still downloading. */
   createPending: boolean;
+  shopAction: ReactNode;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
@@ -144,10 +152,13 @@ function OrderFilterBar({
           emptyMessage="Kein Großhändler gefunden"
         />
       </div>
-      <Button className="col-span-2 ml-auto" onClick={onCreate} pending={createPending}>
-        <Plus className="size-4" />
-        Bestellung anlegen
-      </Button>
+      <div className="col-span-2 ml-auto flex flex-wrap justify-end gap-2">
+        {shopAction}
+        <Button onClick={onCreate} pending={createPending}>
+          <Plus className="size-4" />
+          Bestellung anlegen
+        </Button>
+      </div>
     </div>
   );
 }
