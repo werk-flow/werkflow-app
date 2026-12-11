@@ -30,7 +30,12 @@ export function workstationLabel(host = hostname()): string {
 export const MARK_IDLE = `
 wiped=$?
 [ "$wiped" -eq 0 ] || exit "$wiped"
-sudo touch ${IDLE_MARK} || { printf '[boat] wipe failed: cannot mark the machine idle\\n' >&2; exit 1; }`;
+sudo touch ${IDLE_MARK} || {
+  reason='cannot mark the machine idle'
+  if declare -F fail > /dev/null; then fail "$reason"; fi
+  printf '[boat] wipe failed: %s\\n' "$reason" >&2
+  exit 1
+}`;
 
 /**
  * Exits 0 when this run may use the kept machine: it took the mark, or the machine was wiped before

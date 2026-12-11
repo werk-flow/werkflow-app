@@ -47,7 +47,11 @@ home_exceptions=(.bun/install/cache .ascii .cua-driver .cache/cua-driver werkflo
   .config/systemd .config/google-chrome .dbus .Xauthority .xsession-errors .xsession-errors.old)
 
 fail() {
-  printf '[boat] wipe failed: %s\n' "$1" >&2
+  local diagnostic="[boat] wipe failed: $1"
+  # The wipe may have already unlinked the command's output logs.
+  { sudo mkdir -p "$pristine" &&
+    printf '%s\n' "$diagnostic" | sudo tee "$pristine/wipe-failure" > /dev/null; } 2> /dev/null
+  printf '%s\n' "$diagnostic" >&2
   exit 1
 }
 

@@ -43,6 +43,7 @@ const sandboxInfoSchema = z.object({ sandbox: sandboxSchema });
 const sandboxListSchema = z.object({ sandboxes: z.array(sandboxSchema) });
 const fileUrlSchema = z.object({ url: z.string() });
 const startedSchema = z.object({ processId: z.number().int() });
+const finishedSchema = z.object({ exitCode: z.number().int().nullable(), stdout: z.string() });
 const statusSchema = z.object({
   status: z.enum(['running', 'exited', 'lost']),
   running: z.boolean(),
@@ -156,12 +157,27 @@ function budgetPerStart(budget: BoatBudget): (idempotencyKey: string) => void {
   };
 }
 
+/** Runs a short command and returns its output in one request. */
+function runShortCommand(
+  signed: { key: string; fetchImpl: Fetch },
+  id: string,
+  command: string,
+  signal: AbortSignal,
+): Promise<z.infer<typeof finishedSchema>> {
+  return request(signed, {
+    method: 'POST',
+    path: `/sandboxes/${id}/commands`,
+    schema: finishedSchema,
+    body: { command, detached: false, timeoutSeconds: 5 },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+  });
+}
+
 /**
  * A client that signs every request with `key` and asks `budget` before it starts a machine;
  * `fetchImpl` is a test's stand-in for the network.
  */
 export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = fetch) {
-  const withinBudget = () => lineWithinBudget(budget);
   const startWithinBudget = budgetPerStart(budget);
   const call = <T>(
     method: string,
@@ -173,7 +189,7 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
     request({ key, fetchImpl }, { method, path, schema, body, ...(headers ? { headers } : {}) });
 
   return {
-    withinBudget,
+    withinBudget: () => lineWithinBudget(budget),
     /**
      * Creates a sandbox and answers its id; with failFast Boat answers 503 at once when no machine is
      * ready. Over the budget it throws BoatBudgetRefusal before the key's first request.
@@ -200,6 +216,7 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
       return (await call('POST', `/sandboxes/${id}/commands`, startedSchema, { command, detached: true }))
         .processId;
     },
+    runCommand: runShortCommand.bind(undefined, { key, fetchImpl }),
     async status(
       id: string,
       processId: number,
