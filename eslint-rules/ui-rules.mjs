@@ -1946,8 +1946,9 @@ const noRawHeadingClassesRule = compositionRule(
   'Use PageHeader, SubpageHeader or SectionTitle. Heading size and weight belong to the heading component.',
   (node, context, file) => {
     if (HEADING_HOMES.has(file)) return false;
-    const classes = compositionTokens(node, context.sourceCode).join(' ');
-    const headingLike = classes.includes('font-semibold uppercase tracking-wide text-muted-foreground');
+    const headingLike = classRecipes(node, context.sourceCode).some((recipe) =>
+      recipe.join(' ').includes('font-semibold uppercase tracking-wide text-muted-foreground'),
+    );
     const role = node.openingElement.attributes.some(
       (attribute) =>
         attribute.type === 'JSXAttribute' &&
