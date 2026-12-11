@@ -345,15 +345,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
 // One row per SQL group: id, its assertion files under supabase/tests/, and its scopes.
 const sqlDefinitions: readonly (readonly [string, readonly string[], readonly string[]])[] = [
   ['p1-13', ['p1_13_work_templates.sql'], ['work', 'inventory', 'personnel']],
-  [
-    'work-execution',
-    [
-      'work_execution_boundaries.sql',
-      'work_artifact_customer_decisions.sql',
-      'work_artifact_draft_attach.sql',
-    ],
-    ['work', 'time', 'documents', 'inventory'],
-  ],
+  ['work-execution', sql.WORK_EXECUTION_SQL_FILES, ['work', 'time', 'documents', 'inventory']],
   ['p1-21', ['p1_21_time_segments.sql', 'clock_job_row_lock.sql'], ['time', 'personnel', 'work']],
   [
     'p1-22',
