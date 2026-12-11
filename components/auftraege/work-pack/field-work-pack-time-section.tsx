@@ -180,7 +180,7 @@ function useFieldWorkPackTimeState({
     isLoading,
     isPending,
     statusError,
-    refresh: refreshStatus,
+    retry: retryStatus,
     clockIn,
     clockOut,
     switchJob,
@@ -216,7 +216,7 @@ function useFieldWorkPackTimeState({
   return {
     state,
     statusError,
-    refreshStatus,
+    retryStatus,
     runStatusRetry,
     isRetryingStatus,
     refreshRoute,
@@ -248,7 +248,7 @@ export function FieldWorkPackTimeSection({
   const {
     state,
     statusError,
-    refreshStatus,
+    retryStatus,
     runStatusRetry,
     isRetryingStatus,
     refreshRoute,
@@ -290,7 +290,7 @@ export function FieldWorkPackTimeSection({
       {statusError && (
         <SectionError
           className="mt-3"
-          onRetry={() => void runStatusRetry(refreshStatus)}
+          onRetry={() => void runStatusRetry(retryStatus)}
           retryPending={isRetryingStatus}
         >
           Der aktuelle Zeitstatus konnte nicht sicher geladen werden. Die Zeiterfassung ist erst nach dem

@@ -68,9 +68,7 @@ export function SicknessSection() {
 
       {/* A failed first read is a failure with retry, never an empty card. */}
       {loadFailed ? (
-        <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
-          Die Krankmeldungen konnten nicht geladen werden.
-        </SectionError>
+        <SectionError onRetry={view.replace}>Die Krankmeldungen konnten nicht geladen werden.</SectionError>
       ) : (
         <SicknessReportCard
           isLoading={isLoading}
@@ -80,7 +78,7 @@ export function SicknessSection() {
       )}
 
       {overview && (activeReports.length > 0 || pastReports.length > 0) && (
-        <StaleRegion stale={view.isStale} onRetry={view.refresh}>
+        <StaleRegion stale={view.isStale} onRetry={view.replace}>
           <OwnSicknessReportList
             activeReports={activeReports}
             pastReports={pastReports}

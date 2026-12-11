@@ -238,7 +238,7 @@ function EquipmentDetailRegion({
   const headerBusy = busy.isBusy('state') || busy.isBusy('correction') || busy.isBusy('archive');
   const replaceWaiting = ReplaceDialog.useWaiting(dialogs.replaceOpen);
   return (
-    <StaleRegion stale={live.isStale} onRetry={live.refresh} className="space-y-6">
+    <StaleRegion stale={live.isStale} onRetry={live.replace} className="space-y-6">
       <EquipmentDetailHeader
         item={item}
         headerBusy={headerBusy}

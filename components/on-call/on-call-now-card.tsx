@@ -53,7 +53,7 @@ function OnCallNow({
   if (live.data) {
     // A failed refresh keeps the last names and numbers visible, marked stale with a retry.
     return (
-      <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+      <StaleRegion stale={live.isStale} onRetry={live.replace}>
         <OnCallNowContent overview={live.data} canPlan={canPlan} />
       </StaleRegion>
     );
@@ -61,11 +61,7 @@ function OnCallNow({
   // A first read that failed leaves no data and no stale mark: the card shows the failure, never a lasting skeleton.
   if (live.isLoading) return <OnCallNowSkeleton />;
   return (
-    <SectionError
-      title="Die Bereitschaft konnte nicht geladen werden"
-      onRetry={() => void live.refresh()}
-      retryPending={live.isRefreshing}
-    >
+    <SectionError title="Die Bereitschaft konnte nicht geladen werden" onRetry={live.replace}>
       Wer gerade Bereitschaft hat, ist gerade nicht abrufbar. Versuche es in einem Moment erneut.
     </SectionError>
   );
