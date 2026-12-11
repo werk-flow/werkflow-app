@@ -96,11 +96,17 @@ type WorkOrdersRead = ActionResult<{ orders: WorkOrder[]; extras: WorkExtras | n
 
 /**
  * The orders of a job or project with their prices, and its Nachträge with
- * theirs, for Admin and Büro. Work without an order holds no Nachtrag, so it
- * reads none and its `extras` are null. `withOrders` false reads the
- * Nachträge only: a job of an ordered project holds no order of its own.
+ * theirs, for Admin and Büro. Work without an order reads no Nachtrag here,
+ * so its `extras` are null. `withOrders` false reads the Nachträge only: a
+ * job of an ordered project holds no order of its own, and work with a
+ * Festpreis none at all. `ordered` says whether an order is the Nachträge's
+ * baseline; only one agrees a Nachtrag „nach Aufwand“.
  */
-export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): Promise<WorkOrdersRead> {
+export async function readWorkOrders(
+  rawTarget: WorkTarget,
+  withOrders = true,
+  ordered = withOrders,
+): Promise<WorkOrdersRead> {
   const target = workLeadTargetSchema.safeParse(rawTarget);
   if (!target.success) return { success: false, error: 'invalid_input' };
   const caller = await resolveActionContext();
@@ -157,7 +163,7 @@ export async function readWorkOrders(rawTarget: WorkTarget, withOrders = true): 
       totalsWithChanges,
     });
   }
-  return { success: true, extras: items && { work: target.data, items }, orders: read };
+  return { success: true, extras: items && { work: target.data, items, ordered }, orders: read };
 }
 
 /**
@@ -243,7 +249,8 @@ const offerExtraSchema = z
     extraId: uuidSchema,
     title: z.string(),
     current: z.boolean(),
-    orderOfferNumber: z.string(),
+    /** Null for a Nachtragsangebot on a Festpreis Abrechnungsgrundlage, which changes no order. */
+    orderOfferNumber: z.string().nullable(),
     work: offerWorkSchema.unwrap(),
   })
   .nullable();
@@ -271,7 +278,7 @@ export async function readJobOrders(
   presence: JobOrderPresence | undefined,
 ): Promise<WorkOrdersRead> {
   return presence?.job || presence?.project || presence?.extras
-    ? readWorkOrders({ targetType: 'job', targetId: jobId }, presence.job)
+    ? readWorkOrders({ targetType: 'job', targetId: jobId }, presence.job, presence.job || presence.project)
     : { success: true, orders: [], extras: null };
 }
 

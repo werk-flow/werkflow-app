@@ -83,21 +83,36 @@ async function readLeadsAndOrders(
     isAdminOrManager && project.success
       ? ({ targetType: 'project', targetId: project.details.project.id } as const)
       : null;
+  const chargingPromise = officeTarget ? readWorkChargingBases(officeTarget) : null;
   const [[ordersResult, skontoResult], leadScopeResult, chargingResult] = await Promise.all([
-    officeTarget ? readOrdersAndSkontoTerms(officeTarget) : [null, null],
+    officeTarget && chargingPromise ? readOrdersAndSkontoTerms(officeTarget, chargingPromise) : [null, null],
     ledOverviewResult?.success
       ? readWorkScope({ targetType: 'project', targetId: ledOverviewResult.overview.projectId })
       : null,
-    officeTarget ? readWorkChargingBases(officeTarget) : null,
+    chargingPromise,
   ]);
   return { ...workLeadReads, ordersResult, skontoResult, leadScopeResult, chargingResult, officeTarget };
 }
 
-/** The project's orders and, once it holds one, its agreed Skonto tiers. */
-async function readOrdersAndSkontoTerms(officeTarget: { targetType: 'project'; targetId: string }) {
+/**
+ * The project's orders and, once it holds one, its agreed Skonto tiers.
+ * Without an order, its Nachträge once it holds one or its newest
+ * Abrechnungsgrundlage is a Festpreis, which opens them.
+ */
+async function readOrdersAndSkontoTerms(
+  officeTarget: { targetType: 'project'; targetId: string },
+  chargingPromise: ReturnType<typeof readWorkChargingBases>,
+) {
   const ordersResult = await readWorkOrders(officeTarget);
-  const ordered = ordersResult.success && ordersResult.orders.length > 0;
-  return [ordersResult, ordered ? await readWorkSkontoTerms(officeTarget) : null] as const;
+  if (!ordersResult.success) return [ordersResult, null] as const;
+  if (ordersResult.orders.length > 0) return [ordersResult, await readWorkSkontoTerms(officeTarget)] as const;
+  // A failed read of the Abrechnungsgrundlage shows in its own section; the Nachträge are read anyway.
+  const charging = await chargingPromise;
+  if (charging.success && charging.versions.length === 0) return [ordersResult, null] as const;
+  const extrasResult = await readWorkOrders(officeTarget, false);
+  const festpreis = charging.success && charging.versions[0]?.basis.kind === 'festpreis';
+  const shown = !extrasResult.success || festpreis || Boolean(extrasResult.extras?.items.length);
+  return [shown ? extrasResult : ordersResult, null] as const;
 }
 
 async function loadProjectDetailReads({

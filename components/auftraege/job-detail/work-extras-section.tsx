@@ -34,7 +34,7 @@ import { OrderExtraDialog, type OrderExtraDialogStep } from './order-extra-dialo
 
 /**
  * „Nachträge“ of a job or project for Admin and Büro: each Regie- oder
- * Änderungsnachweis the field reported on the ordered work, what the customer
+ * Änderungsnachweis the field reported on work with an order or a Festpreis, what the customer
  * said on site, the lead's review, the price and the office's decision, with
  * the steps to take, its Nachtragsangebote and the history. Shown beside the Auftragsumfang.
  */
@@ -79,7 +79,8 @@ export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'fail
             <ExtraFacts extra={extra} />
             <div className="flex flex-wrap gap-2">
               {(['price', 'time_and_material', 'released', 'disputed', 'declined'] as const)
-                .filter((step) => stepOffered(extra, step))
+                // Rates „nach Aufwand“ are an order's Auftraggeber's: work on a Festpreis agrees none.
+                .filter((step) => stepOffered(extra, step) && (step !== 'time_and_material' || read.ordered))
                 .map((step) => (
                   <Button
                     key={step}

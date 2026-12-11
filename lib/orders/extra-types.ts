@@ -141,8 +141,11 @@ export type OfficeOrderExtra = Omit<OfficeExtraRow, 'events'> & {
   events: (Omit<OfficeExtraRow['events'][number], 'actor'> & { actorName: string | null })[];
 };
 
-/** The Nachträge of one job or project, for Admin and Büro. */
-export type WorkExtras = { work: WorkLeadTarget; items: OfficeOrderExtra[] };
+/**
+ * The Nachträge of one job or project, for Admin and Büro; `ordered` when an
+ * order is their baseline, false on a Festpreis Abrechnungsgrundlage.
+ */
+export type WorkExtras = { work: WorkLeadTarget; items: OfficeOrderExtra[]; ordered: boolean };
 
 /**
  * get_artifact_extra_state: where a Nachweis's Nachtrag stands, as the field
