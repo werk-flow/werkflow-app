@@ -17,8 +17,8 @@
 -- 3. record_order_extra_from_review, rebuilt from 20271003120000: a Nachtrag
 --    opens on work with an order or with such a Festpreis.
 -- 4. create_extra_offer, rebuilt from 20271020150000: without an order it
---    names the work's Festpreis version; neither refuses with order_not_found
---    as before. Work without a customer refuses with client_required.
+--    names the work's Festpreis version, both read in one statement; neither
+--    refuses with order_not_found as before. Work without a customer refuses with client_required.
 -- 5. billing_order_changes, rebuilt from 20271105100001: also each billable
 --    change whose Nachtragsangebot names a version of the work's own basis;
 --    a job's moves to its project's review once the project holds an order,
@@ -28,7 +28,8 @@
 --    locks and checks of 20271204130000 unchanged.
 -- 6. get_work_scope, rebuilt from 20271020150000: also each released change
 --    of such a Nachtragsangebot, scope only, for the work that recorded the
---    basis. get_offer_extra, rebuilt from 20271020130000: a new key
+--    basis. A change whose Nachweis was withdrawn leaves the field's scope,
+--    on an order too, as it leaves billing. get_offer_extra, rebuilt from 20271020130000: a new key
 --    baseline says 'order' or 'festpreis'; on a Festpreis orderOfferNumber
 --    is an empty string, so the released reader still parses the answer.
 -- 7. touch_order_change_work, rebuilt from 20271204150000: a project's
@@ -232,11 +233,12 @@ begin
     raise exception 'extra_offer_accepted';
   end if;
 
-  v_order_id := (app_private.order_extra_order(p_organization_id, p_extra_id)).id;
-  if v_order_id is null then
-    v_basis_id := app_private.work_extra_basis(p_organization_id, v_extra.job_id, v_extra.project_id);
-    if v_basis_id is null then raise exception 'order_not_found'; end if;
-  end if;
+  -- The order, else the Festpreis, from one snapshot: a move between two lookups refuses nothing.
+  select resolved.order_id, case when resolved.order_id is null
+      then app_private.work_extra_basis(p_organization_id, v_extra.job_id, v_extra.project_id) end
+  into v_order_id, v_basis_id
+  from (select (app_private.order_extra_order(p_organization_id, p_extra_id)).id as order_id) resolved;
+  if v_order_id is null and v_basis_id is null then raise exception 'order_not_found'; end if;
 
   if v_extra.job_id is not null then
     select job.client_id, job.site_id, job.contact_id into v_client_id, v_site_id, v_contact_id
@@ -307,7 +309,8 @@ $$;
 
 -- 6. As in 20271020150000, and each released change of a Nachtragsangebot on
 -- a version of the work's own Abrechnungsgrundlage, after the orders' changes.
--- Never a price or a rate.
+-- A change whose Nachweis was withdrawn is in no branch, as billing_order_changes
+-- bills none. Never a price or a rate.
 create or replace function public.get_work_scope(p_organization_id uuid, p_kind text, p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with bound_orders as (
@@ -338,7 +341,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     join public.offers change_offer
       on change_offer.organization_id = p_organization_id and change_offer.id = link.offer_id
     cross join lateral app_private.order_change_state(p_organization_id, extra.id, link.evidence_revision_id) state
-    where state.decision = 'released'
+    where state.decision = 'released' and extra.lead_state <> 'withdrawn'
       -- On a job, a change of its project's order from another job's Nachweis stays with that job.
       and (p_kind = 'project' or extra.project_id is not null or extra.job_id = p_work_id)
     union all
@@ -346,15 +349,16 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     from public.work_charging_bases basis
     join public.order_extra_offers link
       on link.organization_id = p_organization_id and link.charging_basis_id = basis.id
+    join public.order_extras extra
+      on extra.organization_id = p_organization_id and extra.id = link.order_extra_id
     join public.offer_acceptances change
       on change.organization_id = p_organization_id and change.offer_id = link.offer_id
     join public.offers change_offer
       on change_offer.organization_id = p_organization_id and change_offer.id = link.offer_id
-    cross join lateral app_private.order_change_state(p_organization_id, link.order_extra_id,
-      link.evidence_revision_id) state
+    cross join lateral app_private.order_change_state(p_organization_id, extra.id, link.evidence_revision_id) state
     where basis.organization_id = p_organization_id
       and ((p_kind = 'job' and basis.job_id = p_work_id) or (p_kind = 'project' and basis.project_id = p_work_id))
-      and state.decision = 'released'
+      and state.decision = 'released' and extra.lead_state <> 'withdrawn'
     union all
     select null, null, agreement.id, agreement.created_at, bound_orders.offer_number, bound_orders.work_kind
     from bound_orders
@@ -364,7 +368,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       on extra.organization_id = p_organization_id and extra.id = agreement.order_extra_id
     cross join lateral app_private.order_change_state(p_organization_id, extra.id,
       agreement.evidence_revision_id) state
-    where state.decision = 'released'
+    where state.decision = 'released' and extra.lead_state <> 'withdrawn'
       and not app_private.order_change_has_amount(p_organization_id, extra.id, agreement.evidence_revision_id)
       and (p_kind = 'project' or extra.project_id is not null or extra.job_id = p_work_id)
   )

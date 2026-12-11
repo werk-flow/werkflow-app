@@ -388,6 +388,27 @@ begin
 end;
 $$;
 
+-- Withdrawn after its release, the Nachweis takes its change out of the field's scope, as out of billing.
+do $$
+declare
+  v_scope jsonb := '[{"change": true}]';
+begin
+  if (public.get_work_scope('39950000-0000-4000-8000-000000000010', 'job', '39950000-0000-4000-8000-000000000050')
+      @> v_scope) is not true then
+    raise exception 'the field reads the released change before the withdrawal';
+  end if;
+  perform public.record_work_artifact_action('39950000-0000-4000-8000-000000000010',
+    '39950000-0000-4000-8000-000000000003', pg_temp.id('festpreis nachweis'),
+    (select current_revision_id from public.work_artifacts where id = pg_temp.id('festpreis nachweis')),
+    gen_random_uuid(), (select version from public.work_artifacts where id = pg_temp.id('festpreis nachweis')),
+    'review_withdrawn', null, null, null, null, null);
+  if (public.get_work_scope('39950000-0000-4000-8000-000000000010', 'job', '39950000-0000-4000-8000-000000000050')
+      @> v_scope) is not false then
+    raise exception 'a withdrawn Nachweis leaves its change in the field''s scope';
+  end if;
+end;
+$$;
+
 -- The link names exactly one baseline, a version of its own organization; no signed-in role reads it.
 reset role;
 do $$
