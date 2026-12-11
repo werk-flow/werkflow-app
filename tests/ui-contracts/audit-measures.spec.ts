@@ -178,3 +178,20 @@ test('the lab network read keeps the rows of a read that replaced an aborted one
   const payload = network.read().payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
   expect(payload).toMatchObject({ requests: 2, rows: 90 });
 });
+
+test('the page measure rejects nested Cards regardless of component boundaries and allows siblings', async ({
+  page,
+}) => {
+  await show(
+    page,
+    '<div data-slot="card"><section><div data-slot="card">Unterabschnitt</div></section></div>',
+  );
+  await expect(expectNoSidewaysOverflow(page, 'nested cards')).rejects.toThrow(
+    'a Card contains another Card',
+  );
+  await show(
+    page,
+    '<div data-slot="card"><section>Abschnitt</section></div><div data-slot="card">Objekt</div>',
+  );
+  await expectNoSidewaysOverflow(page, 'sibling cards');
+});

@@ -32,6 +32,7 @@ type PageReport = {
   unapprovedTableScrollRegions: number;
   contentPastBodyEdge: string[];
   controlsOutsideTheirCard: string[];
+  nestedCards: number;
   unnamedSidewaysScrollers: string[];
   regionsNotAllowedHere: string[];
 };
@@ -170,6 +171,7 @@ async function measurePage(page: Page): Promise<PageReport> {
         .slice(0, 3)
         .map(name),
       controlsOutsideTheirCard: outsideCard.slice(0, 3).map(name),
+      nestedCards: document.querySelectorAll('[data-slot="card"] [data-slot="card"]').length,
       unnamedSidewaysScrollers: unnamed.slice(0, 3).map(name),
       regionsNotAllowedHere: notAllowed
         .slice(0, 3)
@@ -196,6 +198,10 @@ async function measurePage(page: Page): Promise<PageReport> {
 export async function expectNoSidewaysOverflow(page: Page, label: string): Promise<void> {
   await nextFrames(page);
   const report = await measurePage(page);
+  expect(
+    report.nestedCards,
+    `${label}: a Card contains another Card, including across component boundaries`,
+  ).toBe(0);
   expect(report.documentOverflowX, `${label}: the document must not scroll sideways`).toBe(0);
   expect(report.pageBodyOverflowX, `${label}: content wider than the page body`).toBe(0);
   expect(report.contentPastBodyEdge, `${label}: content past the right edge of the page body`).toEqual([]);

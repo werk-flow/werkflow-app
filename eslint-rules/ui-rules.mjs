@@ -3,6 +3,8 @@
 // the no (decision 0005).
 
 import { relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
 
@@ -36,9 +38,7 @@ function classNameLiteral(node) {
       return expression.quasis.map((quasi) => quasi.value.raw).join(' ');
     }
     // cn(...) and friends: collect every string literal argument.
-    if (expression.type === 'CallExpression') {
-      return expression.arguments.flatMap((argument) => collectStringLiterals(argument)).join(' ');
-    }
+    return collectStringLiterals(expression).join(' ');
   }
   return null;
 }
@@ -47,6 +47,11 @@ function collectStringLiterals(node) {
   if (!node) return [];
   if (node.type === 'Literal' && typeof node.value === 'string') return [node.value];
   if (node.type === 'TemplateLiteral') return node.quasis.map((quasi) => quasi.value.raw);
+  if (node.type === 'CallExpression') return node.arguments.flatMap(collectStringLiterals);
+  if (node.type === 'ObjectExpression')
+    return node.properties.flatMap((property) =>
+      property.type === 'Property' ? collectStringLiterals(property.key) : [],
+    );
   if (node.type === 'LogicalExpression') {
     return [...collectStringLiterals(node.left), ...collectStringLiterals(node.right)];
   }
@@ -1772,8 +1777,126 @@ const noRawCodeFallbackRule = {
   },
 };
 
+// Keep each legacy occurrence addressable when unrelated lines move. Identical
+// openings have separate ordinals, so copying an allowed box still fails.
+function compositionRule(kind, message, matches) {
+  return {
+    meta: {
+      type: 'problem',
+      schema: [
+        { type: 'object', properties: { baseline: { type: 'boolean' } }, additionalProperties: false },
+      ],
+      messages: { composition: message + ' [{{key}}]' },
+    },
+    create(context) {
+      const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/');
+      const occurrences = new Map();
+      return {
+        JSXElement(node) {
+          if (!matches(node, context, file)) return;
+          const opening = context.sourceCode.getText(node.openingElement).replace(/\s+/g, ' ');
+          const hash = createHash('sha256').update(opening).digest('hex').slice(0, 16);
+          const occurrence = (occurrences.get(hash) ?? 0) + 1;
+          occurrences.set(hash, occurrence);
+          const key = `${file}:${hash}:${occurrence}`;
+          if (context.options[0]?.baseline !== false && compositionBaseline[kind].includes(key)) return;
+          context.report({ node: node.openingElement, messageId: 'composition', data: { key } });
+        },
+      };
+    },
+  };
+}
+
+const noHandBuiltBoxRule = compositionRule(
+  'boxes',
+  'Use Card for a separate object, or space, headings and dividers for sections. Do not hand-build a bordered box.',
+  (node, context, file) => {
+    if (/^components\/(ui|shared)\//.test(file)) return false;
+    if (!['div', 'section', 'article', 'aside'].includes(jsxElementName(node))) return false;
+    const classes = classNameLiteral(node) ?? '';
+    const tokens = classes.split(/\s+/).map((token) => token.split(':').at(-1));
+    return (
+      tokens.some((token) => /^border(?:-[0248])?$/.test(token)) &&
+      tokens.some((token) => /^rounded(?:-|$)/.test(token)) &&
+      tokens.some((token) => /^p[xytrblse]?-(?!0$)/.test(token))
+    );
+  },
+);
+
+const HEADING_HOMES = new Set([
+  'components/shared/page-header.tsx',
+  'components/shared/subpage-header.tsx',
+  'components/shared/section-title.tsx',
+  'components/shared/standalone-screen.tsx',
+]);
+const noRawHeadingClassesRule = compositionRule(
+  'headings',
+  'Use PageHeader, SubpageHeader or SectionTitle. Heading size and weight belong to the heading component.',
+  (node, context, file) => {
+    if (HEADING_HOMES.has(file)) return false;
+    const classes = classNameLiteral(node) ?? '';
+    const headingLike = classes.includes('font-semibold uppercase tracking-wide text-muted-foreground');
+    const role = node.openingElement.attributes.some(
+      (attribute) =>
+        attribute.type === 'JSXAttribute' &&
+        attribute.name.name === 'role' &&
+        attribute.value?.type === 'Literal' &&
+        attribute.value.value === 'heading',
+    );
+    if (
+      !/^h[1-4]$/.test(jsxElementName(node) ?? '') &&
+      !role &&
+      !headingLike &&
+      ![
+        'SectionTitle',
+        'PageHeader',
+        'SubpageHeader',
+        'CardTitle',
+        'DialogTitle',
+        'AlertDialogTitle',
+      ].includes(jsxElementName(node))
+    )
+      return false;
+    return /(?:^|[\s:])(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))(?:\s|$)/.test(
+      classNameLiteral(node) ?? '',
+    );
+  },
+);
+
+function isCardElement(node, sourceCode) {
+  if (jsxElementName(node) === 'Card') return true;
+  if (node?.type !== 'JSXElement' || node.openingElement.name.type !== 'JSXIdentifier') return false;
+  const variable = variableOf(node.openingElement.name, sourceCode);
+  return (
+    variable?.defs.some(
+      (definition) =>
+        definition.type === 'ImportBinding' &&
+        definition.node.type === 'ImportSpecifier' &&
+        definition.node.imported.name === 'Card' &&
+        /(?:^|\/)ui\/card$/.test(definition.parent.source.value),
+    ) ?? false
+  );
+}
+
+const noNestedCardRule = compositionRule(
+  'nestedCards',
+  'Do not put a Card inside another Card. Separate sections with space, headings and dividers.',
+  (node, context) => {
+    if (!isCardElement(node, context.sourceCode)) return false;
+    let parent = node.parent;
+    while (parent) {
+      if (isCardElement(parent, context.sourceCode)) return true;
+      parent = parent.parent;
+    }
+    return false;
+  },
+);
+
 export const uiRules = {
   rules: {
+    'no-hand-built-box': noHandBuiltBoxRule,
+    'no-raw-heading-classes': noRawHeadingClassesRule,
+    'no-nested-card': noNestedCardRule,
     'no-raw-code-fallback': noRawCodeFallbackRule,
     'label-in-spaced-container': labelInSpacedContainerRule,
     'no-lucide-stroke-width': noLucideStrokeWidthRule,
