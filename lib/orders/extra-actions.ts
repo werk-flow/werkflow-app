@@ -86,6 +86,7 @@ const offerRefusal = writeRefusalFor(
     'extra_offer_open',
     'extra_offer_accepted',
     'order_not_found',
+    'client_required',
     'client_archived',
     'extra_rates_agreed',
   ]),

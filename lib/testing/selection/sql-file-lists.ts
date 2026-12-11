@@ -48,6 +48,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'order_changes.sql',
   'order_extra_rates.sql',
   'billing_order_changes.sql',
+  'order_extras_festpreis.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
