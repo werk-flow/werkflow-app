@@ -223,6 +223,17 @@ test('primary actions count each view and each dialog separately and exempt only
     primary + '<div data-clock-fab>' + primary + primary + '</div><div role="dialog">' + primary + '</div>',
   );
   await expectPrimaryActions(page, 'probe', testInfo);
+  await show(
+    page,
+    primary +
+      '<button role="checkbox" aria-checked="true" class="bg-primary"></button>' +
+      '<button role="switch" aria-checked="true" class="bg-primary">Umschalten</button>' +
+      '<button role="tab" aria-selected="true" class="bg-primary">Ansicht</button>' +
+      '<button role="radio" aria-checked="true" class="bg-primary">Auswahl</button>' +
+      '<button role="combobox" aria-expanded="false" class="bg-primary">Eintrag</button>' +
+      '<button aria-pressed="true" class="bg-primary">Markieren</button>',
+  );
+  await expectPrimaryActions(page, 'probe', testInfo);
   await show(page, primary + '<div role="dialog">' + primary + primary + '</div>');
   await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
   await show(

@@ -45,6 +45,10 @@ export async function expectPrimaryActions(
           const style = getComputedStyle(element);
           if (box.width === 0 || box.height === 0 || style.visibility === 'hidden') return false;
           if (element.closest('[data-clock-fab]')) return false;
+          // Selected input, toggle and tab colors do not promote an action.
+          if (element.hasAttribute('aria-pressed')) return false;
+          if (['checkbox', 'radio', 'switch', 'tab', 'combobox'].includes(element.getAttribute('role') ?? ''))
+            return false;
           if (element.closest(layers) !== (root.matches(layers) ? root : null)) return false;
           // Count registry actions and controls painted with the same theme token.
           return (
