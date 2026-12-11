@@ -1523,6 +1523,86 @@ const metadataSchema = saveOfferContentSchema
   .pick({ offerId: true, attemptKey: true, expectedContentVersion: true })
   .strict();
 
+test('a reloaded content form cannot claim an in-flight save before its original commits', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Titel 1' }).fill('Wartung');
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = saveOfferContentSchema.parse(
+    await page.evaluate(() => window.uiContractWrites.calls[0]?.input),
+  );
+
+  // The server still holds the original request; the reload reads its old base version.
+  await openContractFixture(page, 'offers');
+  await save.click();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await expect(
+    editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.'),
+  ).toBeVisible();
+  await expect(save).toBeEnabled();
+
+  // The original request commits its Titel, then the page learns that newer version.
+  expect(first.sections).toEqual([{ title: 'Wartung', positions: [] }]);
+  await page.evaluate((key) => {
+    window.uiContractContentStore = { version: 2, attempts: { [key]: 2 } };
+    window.uiContractOfferContentRender?.(2, [{ title: 'Wartung', positions: [] }]);
+  }, first.attemptKey);
+  await expect(editor.getByRole('textbox', { name: 'Titel 1' })).toHaveValue('Wartung');
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractContentStore)).toEqual({
+    version: 2,
+    attempts: { [first.attemptKey]: 2 },
+  });
+});
+
+test('a replayed content save keeps a pending pick under its original Titel', async ({ page }) => {
+  const attempt = metadataSchema.parse({
+    offerId: '95000000-0000-4000-8000-000000000001',
+    attemptKey: '95000000-0000-4000-8000-000000000002',
+    expectedContentVersion: 2,
+  });
+  await page.addInitScript(({ key, value }) => sessionStorage.setItem(key, JSON.stringify(value)), {
+    key: attemptStorageKey,
+    value: attempt,
+  });
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Heizung', positions: [] },
+      { title: 'Material', positions: [] },
+    ]),
+  );
+  await startPick(page, PICKS[1], 1);
+  // The unanswered original request reordered the Titel, unlike this reconstructed form.
+  await page.evaluate((key) => {
+    window.uiContractContentStore = { version: 3, attempts: { [key]: 3 } };
+    window.uiContractOfferContentRender?.(3, [
+      { title: 'Material', positions: [] },
+      { title: 'Heizung', positions: [] },
+    ]);
+  }, attempt.attemptKey);
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, null);
+  await expect(save).not.toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => window.uiContractPickReads.leistung.release?.());
+  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveValue(
+    'Monteurstunde',
+  );
+  await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Heizung');
+});
+
 for (const refusal of [
   null,
   'not_authenticated',

@@ -70,6 +70,8 @@ type Draft = {
   edited: boolean;
   /** One per change: only a repeat of the same press answers with the first save. */
   attemptKey: string;
+  /** This form was reconstructed without the original request's content. */
+  restoredAttempt: ReturnType<typeof readContentSaveAttempt>;
   /**
    * Untouched text that catalog picks hold while their prices are read: the
    * attempt key it had and how many picks hold it. When the last of them adds
@@ -85,6 +87,7 @@ function catalogPickerKey(section: SectionForm, kind: OfferPickKind): string {
 }
 
 function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()): Draft {
+  const restoredAttempt = readContentSaveAttempt(offer.id);
   return {
     sections: contentFormOf(offer.sections, keyPrefix),
     notInserted: [],
@@ -92,9 +95,20 @@ function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()):
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
-    attemptKey: readContentSaveAttempt(offer.id)?.attemptKey ?? crypto.randomUUID(),
+    attemptKey: restoredAttempt?.attemptKey ?? crypto.randomUUID(),
+    restoredAttempt,
     held: null,
   };
+}
+
+/** Reconstructed text cannot claim the original request's key before that request commits. */
+function restoredSaveRefusal(draft: Draft, contentVersion: number): string | null {
+  const restored = draft.restoredAttempt;
+  return restored &&
+    restored.attemptKey === draft.attemptKey &&
+    contentVersion <= restored.expectedContentVersion
+    ? SAVE_FAILED
+    : null;
 }
 
 /** Append by the original Titel's identity, or name every Position that could not be inserted. */
@@ -205,15 +219,22 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
           ),
         );
     },
-    /** The save under `attemptKey` was stored as `contentVersion`; text changed since stays edited. */
-    saved: (attemptKey: string, contentVersion: number) =>
-      setDraft((current) => ({
-        ...current,
-        savedVersion: contentVersion,
-        ...(current.attemptKey === attemptKey
-          ? { edited: false, attemptKey: crypto.randomUUID(), held: null }
-          : {}),
-      })),
+    /** A replay confirms an earlier request, not the current reconstructed text. */
+    saved: (attempt: ReturnType<typeof keepContentSaveAttempt>, contentVersion: number) =>
+      setDraft((current) => {
+        const restored = current.restoredAttempt;
+        const replayed =
+          restored !== null &&
+          restored.attemptKey === attempt.attemptKey &&
+          restored.expectedContentVersion === attempt.expectedContentVersion;
+        return {
+          ...current,
+          savedVersion: replayed ? current.savedVersion : contentVersion,
+          ...(current.attemptKey === attempt.attemptKey && !(replayed && current.edited)
+            ? { edited: false, attemptKey: crypto.randomUUID(), restoredAttempt: null, held: null }
+            : {}),
+        };
+      }),
     // New keys: an article pick still pending targets a Titel of the discarded text, which no longer exists.
     reload: () => setDraft(contentDraftOf(offer, `reload-${crypto.randomUUID()}`)),
   };
@@ -256,9 +277,9 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
       focusFirstInvalidField(parsed.errors);
       return;
     }
-    const limit = contentLimitSentence(parsed.sections);
-    if (limit) {
-      setError(limit);
+    const refusal = contentLimitSentence(parsed.sections) ?? restoredSaveRefusal(draft, offer.contentVersion);
+    if (refusal) {
+      setError(refusal);
       return;
     }
     void run(async () => {
@@ -274,7 +295,7 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
         setError(failureSentence(result?.error ?? null, draft.edited));
         return;
       }
-      saved(draft.attemptKey, result.contentVersion);
+      saved(result.attempt, result.contentVersion);
       setAttempted(false);
       // A retry after a lost answer can name a version the page already shows or has passed.
       const confirmed = result.contentVersion <= offer.contentVersion || (await settle.confirmChange(since));
@@ -336,7 +357,7 @@ async function saveTrackedContent(input: SaveOfferContentInput) {
     ].includes(result.error)
   )
     clearContentSaveAttempt(input.offerId, input.attemptKey);
-  return result;
+  return { ...result, attempt };
 }
 
 /** The save's failure sentence beside „Speichern“. */
