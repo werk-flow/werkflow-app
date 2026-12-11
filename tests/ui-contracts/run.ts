@@ -52,6 +52,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|lib\/documents\/actions|lib\/data\/background-read-client)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('document-viewer-dialog.tsx'))
+                  return { path: join(import.meta.dir, 'document-viewer-boundaries.tsx') };
+              },
+            );
             // The auth URL contracts drive the real browser client against routed Auth requests.
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (
@@ -329,6 +339,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/site-access-proposals\/actions$/ }, () => ({
               path: join(import.meta.dir, 'site-access-boundaries.tsx'),
             }));
+            builder.onResolve({ filter: /^@\/lib\/documents\/actions$/ }, (args) => {
+              if (args.importer.endsWith('document-link-dialog-state.ts'))
+                return { path: join(import.meta.dir, 'document-links-boundaries.tsx') };
+            });
             // The handover review saves its draft and previews through these held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/(work-handover|documents)\/actions$/ }, (args) => {
               if (args.importer.includes('/components/auftraege/handover/'))
@@ -535,6 +549,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('work-artifact-customer-decision.tsx') ||
                   args.importer.endsWith('realtime-provider.tsx') ||
                   args.importer.endsWith('use-calendar-range-data.ts') ||
+                  args.importer.endsWith('use-document-link-employees.ts') ||
                   args.importer.endsWith('use-job-entity-options.ts') ||
                   args.importer.endsWith('use-planning-options.ts')
                 ) {

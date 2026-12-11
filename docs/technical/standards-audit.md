@@ -7,15 +7,45 @@ Two procedures the virtues refer to. A gate proves only its registered assertion
 Tests do not establish that a screen is clear, well composed, or fit for daily SHK work. That judgment is Tier 3 and required evidence. For a new major screen or a substantial redesign:
 
 1. In the slice record, name the role, the main task, representative data and the viewports. State the action hierarchy and what the user must see without opening another panel. Use realistic names, long labels, crowded schedules and exceptions, not only empty states.
-2. Inspect reference screens and record the pattern you adopt and why. Existing WerkFlow pages are not automatically the target.
+2. Read the reference set and record the pattern you adopt and why. Existing WerkFlow pages are not automatically the target.
 3. Render one representative composition before you extend it. Compare hierarchy, toolbar height, density, typography, alignment, reading order and space for content. A change that follows the design system and the spec needs no approval. A new visual direction with real alternatives is a kind-3 decision ([Decide or ask](../../AGENTS.md#decide-or-ask)): put a concrete rendered proposal into the plan the owner approves.
 4. Review the result in the browser with the named roles, themes, viewports and states. Exercise the main task, the keyboard path and error recovery. A screenshot does not prove an interaction; a passing click test does not prove visual quality.
-5. Have an independent reviewer compare the result with the intended composition and the task. Record revision, route, role, data state, theme, viewport, artifact location and findings. A loading screen, failed capture, login page or connection error is missing evidence, never a pass. Check the affected captures again after a visual repair.
+5. Have the result scored with the [design rubric](#design-rubric). Record revision, route, role, data state, theme, viewport, artifact location, scores and findings. A loading screen, failed capture, login page or connection error is missing evidence, never a pass. Check the affected captures again after a visual repair.
 6. Put accepted shared choices into tokens, primitives and the `werkflow-design` skill. Add a geometry, interaction or screenshot check only where it protects an accepted invariant. Never keep a baseline of an appearance the owner rejected.
 
 The lead accepts the result once steps 4 and 5 hold and the screens and copy follow the design system and the spec. Outside an epic, the PR's own thread is the lead. The lead posts the captures under "For the owner to look at" on the epic issue ([Decide or ask](../../AGENTS.md#decide-or-ask)). Outside an epic, the PR's Screenshots section links them. The owner's look blocks no merge, and a screen the owner rejects later is a new change.
 
 Each visual and interaction finding needs an explicit disposition. Visual polish cannot waive security, keyboard access, data integrity or response time. A browser review that could not run leaves the design unverified.
+
+### Design rubric
+
+The rubric scores what no check can: whether a screen is clear, coherent and fit for its role. A failing Tier 2 check fails the screen before scoring.
+
+**Sheet.** One per capture set: routes, roles, viewports, themes and states, the main task of each screen in one line, the captures before and after, and the reference set. A wave scores its whole capture set each round; per-screen sheets serve the baseline and a wave's final round.
+
+**Scale.** Each criterion gets 1 to 10, half points allowed. The anchors stand on the even points. A 2 means broken for that criterion: unreadable, the wrong task first, or text a German speaker would not write.
+
+| Criterion | 4 | 6 | 8 | 10 |
+| --- | --- | --- | --- | --- |
+| Typography | One size step; labels outweigh headings; several heading looks | A scale exists but is used unevenly | Three or four clear steps; tabular numbers where values compare | Type alone carries the structure |
+| Hierarchy | Two or more elements claim first place | The primary action is findable but not first; secondary actions as loud | One primary action leads; secondary actions recede; status sits where the eye scans | The order of attention matches the task order at both viewports |
+| Spacing & density | Too sparse, or fields of equal weight crowd | Fits the desktop, wastes or crowds the phone | Right for the role at both viewports; long names and real data hold | Shows what the role needs without a click, and nothing else |
+| Color & contrast | Gray and colorless, or color as decoration; status colors disagree between areas | Color mostly on the primary action, with stray decorative uses | Each color means one thing across the app; status from the one map; every pair passes its contrast check | Color carries meaning at a glance; both themes look intended, not inverted |
+| Iconography | Icons decorate or mismatch in size and weight | One set, but icons where words read faster, or missing where they help | One set and stroke; icons only where they speed recognition | An icon means the same everywhere and reads with its label as one system |
+| Consistency & polish | The same job uses different controls; several card or heading looks | One look per element, with stray misalignment or one-off spacing | One radius family, one card look, one heading scale, the same control for the same job | Nothing left to align at full size |
+| Clarity | Boxes wrap most sections, nested two deep; the eye finds no start | One frame, but boxes stand in for structure; regions compete | Space and type separate regions; boxes only for separate objects; a clear start | One obvious path from the title to the main task; no filler sentence |
+| States & surfaces | A state is missing or generic: a blank load, a bare empty line, an error without retry | States exist, but a skeleton draws another shape or an empty state only says nothing is there | Empty, loading and error say why and what next; light and dark look intended; 375 px holds | Every state reads as designed for its moment, with long data and on the phone |
+| Role fit | Another role's layout: the worker gets the office table | The right content in the wrong order for the role | Built for the role's main task; rare controls tucked away | The role finishes its main task faster than in any reference |
+| Task flow | The only way forward is back; a figure leads nowhere; the main action sits where nobody looks | The task finishes with extra clicks or a detour through another page | The journey takes no more clicks than its reference; figures lead to the next step; the phone's primary action is in thumb reach | The next step is always where the eye ends; no click left to cut |
+| Copy and voice | Translated or technical wording, jargon, ids | Correct but stiff; a button names a state, not an outcome | Natural "du"; buttons name outcomes; empty states say why | Reads as if a colleague in an SHK office wrote it |
+
+**Scorers.** Opus 5.5 and GPT 6.1 Sol, each a fresh instance at high effort that works read-only, with the sheet, the captures and the reference set and nothing from the build thread. Sol scores first; Opus scores once Sol passes, and both must pass on the same commit. Where they differ by 4 or more on a criterion, a third scorer scores it and the median counts.
+
+**References in the panel.** Two reference products are scored in the same round on the same criteria; a round without them does not count. They set the bar, never the look. The set lives in `werkflow-planning`, and no image of it enters this repository.
+
+**Color.** Every scorer's brief says it: a gray, colorless result is a failure, and it scores 4 or less on Color & contrast.
+
+**Pass.** Provisional: a mean of 8 or more from each scorer, with no criterion under 6. After the first three council rounds the owner decides between this and every criterion at 8 or more. Scores go into the wave's record in `werkflow-planning`, one row per criterion, with a line of reason for each score under 8.
 
 ### Captures
 

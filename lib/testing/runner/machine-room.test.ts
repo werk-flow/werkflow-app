@@ -407,15 +407,15 @@ test('the fix names the install of the machine it runs on', () => {
   );
 });
 
-test('the process table is every pid with its parent and resident bytes', () => {
+test('the process table is every pid with its parent, resident bytes and state', () => {
   const rows = processTable(() => ({
     status: 0,
-    stdout: '    1     0  12400\n  812     1 353000\n\n  bad line\n',
+    stdout: '    1     0  12400 Ss\n  812     1 353000 Z+\n\n  bad line\n',
     stderr: '',
   }));
   expect(rows).toEqual([
-    { pid: 1, parent: 0, resident: 12400 * 1024 },
-    { pid: 812, parent: 1, resident: 353000 * 1024 },
+    { pid: 1, parent: 0, resident: 12400 * 1024, state: 'Ss' },
+    { pid: 812, parent: 1, resident: 353000 * 1024, state: 'Z+' },
   ]);
 });
 

@@ -130,6 +130,8 @@ export type DocumentLink = {
 };
 
 export type OrganizationDocument = {
+  /** Server projection of whether a new link is allowed; existing links remain removable. */
+  canAddLinks: boolean;
   id: string;
   organizationId: string;
   folderId: string | null;
@@ -397,13 +399,16 @@ export function toOrganizationDocument({
   uploader,
   links,
   archive,
+  canAddLinks,
 }: {
+  canAddLinks: boolean;
   row: DocumentRow;
   uploader: DocumentUploader | null;
   links: DocumentLink[];
   archive: DocumentArchive | null;
 }): OrganizationDocument {
   return {
+    canAddLinks,
     id: row.id,
     organizationId: row.organization_id,
     folderId: row.folder_id,

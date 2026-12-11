@@ -30,6 +30,18 @@ import { readSiteBillingRecipientContract } from './billing-parties-service-boun
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'document-link-employees') return { success: true, employees: [] };
+  if (kind === 'client-relations' && window.uiContractSavedRelations) {
+    if (window.uiContractHoldRelations)
+      await new Promise<void>((resolve) => {
+        window.uiContractReleaseRelations = resolve;
+      });
+    return window.uiContractRelationsFailure
+      ? { success: false, error: 'fetch_failed' }
+      : { success: true, sites: [], contacts: [] };
+  }
+  if (kind === 'job-details' && window.uiContractSavedRelations)
+    return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };

@@ -11,13 +11,8 @@ import { temporaryDirectory } from './temporary-directory';
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const script = join(repositoryRoot, '.github/scripts/pr-asset-branches.sh');
 
-// The roots whose images the repository uses: accepted visual references and the design skill's.
-const IMAGE_ROOTS = [
-  'tests/audit/visual/references.spec.ts-snapshots/',
-  '.claude/skills/werkflow-design/references/',
-  '.agents/skills/werkflow-design/references/',
-  'public/',
-];
+// The roots whose images the repository uses: accepted visual references and public assets.
+const IMAGE_ROOTS = ['tests/audit/visual/references.spec.ts-snapshots/', 'public/'];
 
 test('a committed raster image lives only under a root that uses it, never as a PR-only image', () => {
   const listed = spawnSync('git', ['ls-files', '-z'], { cwd: repositoryRoot, encoding: 'utf8' });

@@ -8,7 +8,8 @@ import type { AttentionTask } from './types';
  * promise to the customer is already broken. A change WerkFlow KI waits to
  * make follows: it expires within a day. Time-bound decisions follow: time
  * approvals (MiLoG timeliness), vacation requests, the visits an approved
- * vacation takes a planned person away from, the jobs whose last visit passed
+ * vacation takes a planned person away from, the visits a field worker
+ * reported as teilweise or nicht möglich, the jobs whose last visit passed
  * unfinished, and the maintenance due or overdue without a visit. Open
  * Anfragen follow. A field worker's access proposal follows the
  * join requests: both wait for one office decision. The Nachträge to price or
@@ -21,6 +22,7 @@ const ATTENTION_TASK_SECTION_ORDER = [
   'time',
   'vacation',
   'visitReplan',
+  'visitReview',
   'overdueJob',
   'dueMaintenance',
   'request',
@@ -47,6 +49,7 @@ const SECTION_OF_TASK_KIND = {
   vacation_request_approval: 'vacation',
   planning_visit_replan: 'visitReplan',
   site_access_proposal: 'siteAccess',
+  job_visit_review: 'visitReview',
   job_past_last_visit: 'overdueJob',
   maintenance_due: 'dueMaintenance',
   ki_approval: 'kiApproval',

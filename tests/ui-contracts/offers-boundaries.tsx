@@ -140,7 +140,15 @@ export function OffersContractFixture(): React.JSX.Element {
   const [skontoTiers] = useState(() => (window.uiContractOfferSkontoTiers === true ? SENT_TIERS : []));
   const [accepted] = useState(() => window.uiContractOfferAccepted === true);
   const [headerOffer] = useState(() =>
-    window.uiContractOfferLegacyRecipient === true ? LEGACY_RECIPIENT_OFFER : OFFER,
+    window.uiContractSavedRelations
+      ? {
+          ...OFFER,
+          site: LEGACY_RECIPIENT_OFFER.site,
+          contact: { id: '94000000-0000-4000-8000-000000000030', name: 'Erika Musterfrau' },
+        }
+      : window.uiContractOfferLegacyRecipient === true
+        ? LEGACY_RECIPIENT_OFFER
+        : OFFER,
   );
   const [converted, setConverted] = useState(false);
   const [movedOn, setMovedOn] = useState(false);

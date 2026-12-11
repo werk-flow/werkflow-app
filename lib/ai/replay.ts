@@ -4,6 +4,14 @@ import { APICallError } from 'ai';
 
 import { AI_EXTRACT_LIMITS } from '@/lib/ai/limits';
 import type { AiDocumentRequest, AiModel } from '@/lib/ai/model';
+import {
+  type StreamOptions,
+  type StreamPart,
+  redactedThinking,
+  refusedThinking,
+  signedThinking,
+  thinking,
+} from '@/lib/ai/replay-thinking';
 import { z } from '@/lib/zod';
 
 /**
@@ -11,13 +19,10 @@ import { z } from '@/lib/zod';
  * network, no cost (check 4 of werk-flow/werkflow-planning#20). A user message
  * that starts with `[replay:<name>]` picks a transcript; any other message gets
  * the plain answer. Each transcript is the provider's answer to each attempt,
- * in order; the last one repeats.
+ * in order; the last one repeats. Thinking follows Anthropic's rules (lib/ai/replay-thinking.ts).
  */
 export const AI_REPLAY_PROVIDER = 'werkflow.replay';
 
-type StreamOptions = Parameters<AiModel['doStream']>[0];
-type StreamResult = Awaited<ReturnType<AiModel['doStream']>>;
-type StreamPart = StreamResult['stream'] extends ReadableStream<infer Part> ? Part : never;
 type FinishPart = Extract<StreamPart, { type: 'finish' }>;
 
 type ReplayAttempt = (userText: string) => StreamPart[] | APICallError;
@@ -50,6 +55,7 @@ const toolRequestSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   /** How often `[replay:stapel]` calls the tool in one step, at most 20. */
   mal: z.number().int().min(0).max(20).default(1),
+  denken: z.number().int().min(0).max(100_000).optional().catch(undefined), // `[replay:denken-werkzeug]` bytes
   /** The Anfrage `[replay:anfrage-falle]` reads before it drafts. */
   anfrage: z.string().optional(),
 });
@@ -250,12 +256,7 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
   // The model thinks for about three seconds before it writes: a stop while it thinks ends the request too.
   gruebeln: [
     () => [
-      { type: 'reasoning-start', id: 'denken' },
-      ...Array.from(
-        { length: 30 },
-        (): StreamPart => ({ type: 'reasoning-delta', id: 'denken', delta: 'Hm. ' }),
-      ),
-      { type: 'reasoning-end', id: 'denken' },
+      ...thinking('denken', ...Array.from({ length: 30 }, () => 'Hm. ')),
       ...textParts('Erst das Ventil öffnen.'),
       finish('stop', 900, 900),
     ],
@@ -315,6 +316,17 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
   'zwei-schritte': [
     () => [toolCall('auftrag_lesen', { auftrag: 'A-1001' }), finish('tool-calls', 1100, 30)],
     () => [...textParts('Der Auftrag ist erledigt.'), finish('stop', 1300, 20)],
+  ],
+  // Thinks (`denken` bytes of text) before the call the message names, then answers (werk-flow/werkflow-planning#927).
+  'denken-werkzeug': [
+    (userText) => {
+      const request = requestOf(userText);
+      const call = request ? [toolCall(request.name, request.input)] : [];
+      const text = 'Erst lesen. '.repeat(Math.ceil((request?.denken ?? 0) / 12));
+      const thought = [...thinking('denken', ...(text ? [text] : [])), ...redactedThinking('verdeckt')];
+      return [...thought, ...call, finish('tool-calls', 1100, 160)];
+    },
+    () => [...thinking('nachdenken'), ...textParts('Erledigt.'), finish('stop', 1300, 60)],
   ],
   // Calls the tool the message names, `{"name": …, "input": …}`, then answers: one tool through the real harness.
   werkzeug: [
@@ -764,6 +776,8 @@ export function createReplayModel(modelId: string): AiModel {
           ),
         });
       }
+      const refused = refusedThinking(options);
+      if (refused) return Promise.reject(providerError(400, refused));
       const userText = latestUserText(options);
       const name = /^\[replay:([a-z-]+)\]\s*/.exec(userText);
       const transcriptName =
@@ -774,7 +788,10 @@ export function createReplayModel(modelId: string): AiModel {
       attempts += 1;
       const outcome = attempt(name ? userText.slice(name[0].length) : userText);
       if (outcome instanceof APICallError) return Promise.reject(outcome);
-      const parts: StreamPart[] = [{ type: 'stream-start', warnings: [] }, ...outcome];
+      const parts: StreamPart[] = [
+        { type: 'stream-start', warnings: [] },
+        ...signedThinking(outcome, options),
+      ];
       return Promise.resolve({
         stream: replayStream(parts, PACED_PART_MS[transcriptName] ?? 0, options.abortSignal),
       });

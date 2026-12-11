@@ -116,6 +116,7 @@ export async function readOrganizationExports(
         fileCount: part.file_count,
         fileBytes: part.file_bytes,
         expiresAt: part.expires_at,
+        // Older builds stored export_dictionary_incomplete; keep it for the page's retry explanation.
         failureReason: part.failure_reason,
       })),
     }),

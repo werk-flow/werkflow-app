@@ -10,7 +10,6 @@ import type { SharedFailureCode } from '@werkflow/contracts/action-result';
 export const PART_FAILURE_REASONS = [
   'load_failed',
   'export_too_large',
-  'export_dictionary_incomplete',
   'storage_object_missing',
   'zip64_required',
 ] as const;
@@ -18,7 +17,6 @@ export const PART_FAILURE_REASONS = [
 /** Failures a new build of the same part cannot fix: the screen offers no retry for them. */
 const FINAL_PART_FAILURES = new Set<string>([
   'export_too_large',
-  'export_dictionary_incomplete',
   'storage_object_missing',
   'zip64_required',
   'export_part_expired',
@@ -60,7 +58,7 @@ export const ORGANIZATION_EXPORT_MESSAGES: Readonly<Partial<Record<string, strin
   // A part's stored failure reason.
   storage_object_missing: 'Eine Originaldatei fehlt im Speicher. Starte einen neuen Export.',
   export_too_large: 'Der Teil ist zu groß. Melde dich beim WerkFlow-Support.',
-  export_dictionary_incomplete: 'Der Export kennt nicht alle Daten. Melde dich beim WerkFlow-Support.',
+  export_dictionary_incomplete: 'Der Export kannte eine neue Datenspalte noch nicht. Versuche es erneut.',
   zip64_required: 'Der Teil ist zu groß. Melde dich beim WerkFlow-Support.',
   build_failed: 'Der Teil konnte nicht erstellt werden.',
 };
