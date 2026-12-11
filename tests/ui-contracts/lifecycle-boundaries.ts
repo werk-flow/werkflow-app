@@ -34,6 +34,7 @@ declare global {
       | 'options'
       | 'list-navigation'
       | 'document-search'
+      | 'document-links'
       | 'document-archive'
       | 'document-upload'
       | 'document-version-upload'

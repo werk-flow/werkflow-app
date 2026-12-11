@@ -87,7 +87,7 @@ export function useContextualDocumentsSectionState({
     displayedDocuments.length + jobDocumentGroups.reduce((total, group) => total + group.documents.length, 0);
 
   useRealtimeRouterRefresh({
-    tables: ['documents', 'document_links', 'document_audit_events', 'document_versions'],
+    tables: ['documents', 'document_links', 'document_audit_events', 'document_versions', 'invoices'],
   });
 
   function showFeedback(variant: 'success' | 'error', message: string) {

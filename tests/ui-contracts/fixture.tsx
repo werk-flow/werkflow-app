@@ -1,3 +1,4 @@
+import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -895,6 +896,8 @@ createRoot(root).render(
     <CalendarMonthContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
+  ) : window.uiContractFixture === 'document-links' ? (
+    <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-search' ? (
     <DocumentSearchFixture />
   ) : window.uiContractFixture === 'document-archive' ? (

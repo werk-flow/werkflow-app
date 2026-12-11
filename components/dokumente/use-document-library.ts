@@ -89,7 +89,7 @@ function useDocumentLibraryIntake({
   });
 
   useRealtimeRouterRefresh({
-    tables: ['documents', 'document_folders', 'document_links'],
+    tables: ['documents', 'document_folders', 'document_links', 'invoices'],
   });
 
   return { dropTargets, upload };
