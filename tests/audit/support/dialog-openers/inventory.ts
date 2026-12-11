@@ -417,6 +417,7 @@ export const INVENTORY_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'Bestellung anlegen', exact: true }),
   },
   'inventory.ids-shop': {
+    mainView: { tab: 'orders' },
     trigger: async ({ page }) => {
       await page.goto('/inventar?tab=orders');
       return page.getByRole('button', { name: 'Im Shop bestellen', exact: true }).first();
