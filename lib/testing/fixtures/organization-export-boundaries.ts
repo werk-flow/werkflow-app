@@ -525,20 +525,35 @@ assert.equal(
 // The data part builds again below, as a part whose archive was never stored.
 storedArchives.splice(storedArchives.indexOf(dataArchive), 1);
 
-// A column the dictionary does not know fails the data part instead of leaving it out.
+// A migration ahead of this build keeps its extra column and value in the export.
 columns.documents = [...(columns.documents ?? []), 'brand_new_column'];
+const migratedDocument = tableRows(world, 'documents').find((row) => row.id === currentDoc);
+assert.ok(migratedDocument);
+migratedDocument.brand_new_column = 'Zusatzwert nach Migration';
 world.rpcCalls.length = 0;
-assert.deepEqual(await buildOrganizationExportPart(dataPart), {
-  success: false,
-  error: 'export_dictionary_incomplete',
-});
-assert.equal(
-  world.rpcCalls.find((call) => call.name === 'fail_organization_export_part')?.args.p_failure_reason,
-  'export_dictionary_incomplete',
+assert.deepEqual(await buildOrganizationExportPart(dataPart), { success: true });
+const migratedArchive = storedArchives.at(-1);
+assert.ok(migratedArchive, 'the data part with an unknown column stored no archive');
+const migratedEntries = zipEntries(migratedArchive.body);
+const migratedCsv = migratedEntries.get('Daten/Dokumente.csv') ?? '';
+assert.ok(
+  migratedCsv.startsWith('\uFEFFID;Organisation-ID;Anzeigename;Alte Nummer;brand_new_column\r\n'),
+  'an unknown column must keep its database name beside the German column labels',
+);
+assert.ok(
+  migratedCsv.includes(`${currentDoc};${ORGANIZATION_A};vertrag.pdf;R-77;Zusatzwert nach Migration\r\n`),
+  'the unknown column must keep its value in the document row',
+);
+assert.ok(
+  migratedEntries
+    .get('Spaltenverzeichnis.csv')
+    ?.includes('Daten/Dokumente.csv;brand_new_column;documents.brand_new_column\r\n'),
+  'the column directory must name the unknown column and its source',
 );
 
 // An export of one part has no further parts, and its README names none.
 columns.documents = columns.documents.filter((column) => column !== 'brand_new_column');
+storedArchives.splice(storedArchives.indexOf(migratedArchive), 1);
 const [onePartExport] = tableRows(world, 'organization_exports');
 assert.ok(onePartExport);
 onePartExport.part_count = 1;
