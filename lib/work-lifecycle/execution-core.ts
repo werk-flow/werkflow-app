@@ -36,18 +36,21 @@ export async function transitionWorkExecutionAs(
   context: ActionContext,
   input: z.infer<typeof transitionInputSchema>,
 ): Promise<WorkTransitionResult> {
-  const { data, error } = await createSupabaseAdminClient().rpc('transition_work_execution', {
-    p_organization_id: context.orgId,
-    p_actor_id: context.userId,
-    p_target_type: input.targetType,
-    p_target_id: input.targetId,
-    p_expected_version: input.expectedVersion,
-    p_to_state: input.toState,
-    ...(input.reason !== undefined ? { p_reason: input.reason } : {}),
-    p_override_gates: input.overrideGates ?? false,
-  });
-  if (error || !data?.[0]) return { success: false, error: mapWorkError(error) };
-  return { success: true, transition: data[0] };
+  // One transition answers one row.
+  const { data, error } = await createSupabaseAdminClient()
+    .rpc('transition_work_execution', {
+      p_organization_id: context.orgId,
+      p_actor_id: context.userId,
+      p_target_type: input.targetType,
+      p_target_id: input.targetId,
+      p_expected_version: input.expectedVersion,
+      p_to_state: input.toState,
+      ...(input.reason !== undefined ? { p_reason: input.reason } : {}),
+      p_override_gates: input.overrideGates ?? false,
+    })
+    .single();
+  if (error || !data) return { success: false, error: mapWorkError(error) };
+  return { success: true, transition: data };
 }
 
 /** Every way a visit report writes nothing. */
