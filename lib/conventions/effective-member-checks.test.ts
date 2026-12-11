@@ -200,6 +200,35 @@ function shadowed(levels: readonly Level[], from: number, to: number, alias: str
 }
 
 /**
+ * Whether the call at `position` stands in a clause that filters rows: the
+ * last clause keyword before it on its query's own level is `where`, `on`,
+ * `having`, or PL/pgSQL's `if`, `elsif` or `while`, not a select list.
+ */
+function inFilterClause(statement: string, levels: readonly Level[], position: number): boolean {
+  let level = levelAt(levels, position);
+  let at = position;
+  while (level > 0 && queryOf(levels, level) !== level) {
+    at = (levels[level]?.start ?? 1) - 1;
+    level = levels[level]?.parent ?? 0;
+  }
+  let depth = 0;
+  const own = [...statement.slice(levels[level]?.start ?? 0, at)]
+    .map((char) => {
+      if (char === ')') depth -= 1;
+      const kept = depth === 0 ? char : ' ';
+      if (char === '(') depth += 1;
+      return kept;
+    })
+    .join('');
+  const clauses = [
+    ...own.matchAll(
+      /\b(select|from|where|on|having|group|order|limit|returning|into|values|set|if|elsif|while|then|else|when)\b/g,
+    ),
+  ];
+  return ['where', 'on', 'having', 'if', 'elsif', 'while'].includes(clauses.at(-1)?.[1] ?? '');
+}
+
+/**
  * Whether a condition at `level` filters the rows of the enclosing `query`:
  * no `or` and no negation from it up to that query, across the subqueries
  * between, so a check inside `not exists (...)` or one branch of an `or`
@@ -235,7 +264,15 @@ function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
       !endsInNot(statement.slice(0, call.index)) &&
       !NEGATIVE_USE.test(statement.slice(end));
     return organization && person && filters
-      ? [{ level: queryOf(levels, inner), inner, organization: tight(organization), person: tight(person) }]
+      ? [
+          {
+            level: queryOf(levels, inner),
+            inner,
+            filtering: inFilterClause(statement, levels, call.index),
+            organization: tight(organization),
+            person: tight(person),
+          },
+        ]
       : [];
   });
   return [...statement.matchAll(MEMBERSHIP_READ)].every((read) => {
@@ -245,17 +282,23 @@ function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
     const organizations = column('organization_id');
     const people = column('user_id');
     // A qualified argument names the row its call's scope sees: no query between them may name its alias again.
-    const reaches = (level: number, inner: number, aliases: readonly string[]): boolean =>
-      level === query ||
-      (within(levels, level, query) &&
+    // A call filters the row's query, or one nested in it, only from a filtering clause; an enclosing query's
+    // select list may combine it with the read, as in `select check(...) and exists (...)`.
+    const reaches = (level: number, inner: number, filtering: boolean, aliases: readonly string[]): boolean =>
+      (filtering && level === query) ||
+      (filtering &&
+        within(levels, level, query) &&
         filtersUpTo(levels, inner, query) &&
         !aliases.some((name) => shadowed(levels, level, query, name))) ||
-      (within(levels, query, level) && !aliases.some((name) => shadowed(levels, query, level, name)));
+      (level !== query &&
+        within(levels, query, level) &&
+        !aliases.some((name) => shadowed(levels, query, level, name)));
     return calls.some(
-      ({ level, inner, organization, person }) =>
+      ({ level, inner, filtering, organization, person }) =>
         reaches(
           level,
           inner,
+          filtering,
           [organization, person].flatMap((name) => /^([a-z_]\w*)\.[a-z_]\w*$/.exec(name)?.slice(1, 2) ?? []),
         ) &&
         organizations.has(organization) &&
@@ -547,6 +590,19 @@ describe('the probe catches the flagged code', () => {
       expect([...uncheckedReads(planted(count(negative))).keys()]).toEqual([
         'app_private.holders(uuid, uuid)',
       ]);
+    // A check in a select list filters nothing.
+    expect([
+      ...uncheckedReads(
+        planted(
+          [
+            'create function app_private.listed(p_organization_id uuid) returns boolean',
+            "language sql stable security definer set search_path = '' as $$",
+            '  select exists (select app_private.p1_24_has_effective_access(member.organization_id, member.user_id)',
+            "    from public.organization_members as member where member.role = 'admin') $$;",
+          ].join('\n'),
+        ),
+      ).keys(),
+    ]).toEqual(['app_private.listed(uuid)']);
     // A nested check covers the outer rows only where the nested query filters them.
     for (const around of ['p_actor_id is null or exists', 'not exists'])
       expect([
