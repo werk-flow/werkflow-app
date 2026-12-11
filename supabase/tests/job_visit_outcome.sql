@@ -769,7 +769,7 @@ insert into public.planning_events (organization_id, occurrence_id, event_type, 
  jsonb_build_object('startAt', now() + interval '4 days', 'endAt', now() + interval '4 days 1 hour'),
  now() + interval '1 minute'),
 ('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000044', 'legacy_synced', 'system',
- null, jsonb_build_object('planned_date', current_date + 4, 'planned_time', '08:00', 'estimated_duration_minutes', 60),
+ null, jsonb_build_object('planned_date', ((now() + interval '4 days') at time zone 'Europe/Berlin')::date, 'planned_time', '08:00', 'estimated_duration_minutes', 60),
  now() + interval '1 minute');
 set local session_replication_role = origin;
 set local role service_role;
@@ -856,7 +856,7 @@ insert into public.planning_events (organization_id, occurrence_id, event_type, 
  jsonb_build_object('start_at', now() + interval '2 days', 'end_at', now() + interval '2 days 1 hour'),
  now() - interval '10 minutes'),
 ('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000046', 'legacy_synced', 'system',
- null, jsonb_build_object('planned_date', current_date + 2, 'planned_time', '08:00', 'estimated_duration_minutes', 60),
+ null, jsonb_build_object('planned_date', ((now() + interval '2 days') at time zone 'Europe/Berlin')::date, 'planned_time', '08:00', 'estimated_duration_minutes', 60),
  now() - interval '10 minutes');
 -- Job 35's newer report of that day arrived before the move.
 insert into public.job_visit_reports (id, organization_id, job_id, visit_id, reported_by, operation_id, outcome,
@@ -867,25 +867,37 @@ insert into public.job_visit_reports (id, organization_id, job_id, visit_id, rep
  (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '30 minutes', 0, false, now() - interval '20 minutes');
 set local session_replication_role = origin;
 set local role service_role;
+-- A report from another Berlin day stands on no visit: neither the moved visit's old day nor job 35's
+-- earlier report of that day may carry it there.
 do $$
 declare
   v_org constant uuid := '72200000-0000-4000-8000-000000000010';
   v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
+  v_visit_end constant timestamptz := (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin');
+  v_moved constant uuid := '72200000-0000-4000-8000-0000000000b1';
+  v_reported constant uuid := '72200000-0000-4000-8000-0000000000b2';
+  v_moved_other_day constant uuid := '72200000-0000-4000-8000-0000000000b3';
+  v_reported_other_day constant uuid := '72200000-0000-4000-8000-0000000000b4';
 begin
-  perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(),
-    '72200000-0000-4000-8000-000000000034', 'not_possible', null, 'customer_absent', null,
-    (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '50 minutes');
-  perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(),
-    '72200000-0000-4000-8000-000000000035', 'partial', 'Nach der Verschiebung', null, null,
-    (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '50 minutes');
-  if (select visit_id from public.job_visit_reports
-      where organization_id = v_org and job_id = '72200000-0000-4000-8000-000000000034')
+  perform public.record_job_visit_outcome(v_org, v_worker, v_moved_other_day,
+    '72200000-0000-4000-8000-000000000034', 'partial', 'Zwei Tage vorher', null, null, v_visit_end - interval '2 days');
+  perform public.record_job_visit_outcome(v_org, v_worker, v_reported_other_day,
+    '72200000-0000-4000-8000-000000000035', 'partial', 'Zwei Tage vorher', null, null, v_visit_end - interval '2 days');
+  perform public.record_job_visit_outcome(v_org, v_worker, v_moved,
+    '72200000-0000-4000-8000-000000000034', 'not_possible', null, 'customer_absent', null, v_visit_end - interval '50 minutes');
+  perform public.record_job_visit_outcome(v_org, v_worker, v_reported,
+    '72200000-0000-4000-8000-000000000035', 'partial', 'Nach der Verschiebung', null, null, v_visit_end - interval '50 minutes');
+  if (select visit_id from public.job_visit_reports where operation_id = v_moved)
       is distinct from '72200000-0000-4000-8000-000000000045'::uuid
-    or (select count(*) from public.job_visit_reports
-      where organization_id = v_org and job_id = '72200000-0000-4000-8000-000000000035'
-        and visit_id is distinct from '72200000-0000-4000-8000-000000000046'::uuid) is distinct from 0::bigint
+    or (select visit_id from public.job_visit_reports where operation_id = v_reported)
+      is distinct from '72200000-0000-4000-8000-000000000046'::uuid
   then
     raise exception 'a report captured on its visit''s day must stand on that visit after the office moved it';
+  end if;
+  if (select count(*) from public.job_visit_reports
+      where operation_id in (v_moved_other_day, v_reported_other_day) and visit_id is null) is distinct from 2::bigint
+  then
+    raise exception 'a report captured on another day must stand on no visit after the office moved it';
   end if;
 end $$;
 reset role;
