@@ -1,6 +1,6 @@
 # Performance
 
-This doc owns how WerkFlow measures speed: journeys, lab counts, payload budgets, layout stability, and the procedure to make a flow faster. [Realtime and caching](realtime-and-caching.md) owns feedback, freshness and latency targets. [Testing](testing.md#deadlines-and-measured-scenarios) owns wall-clock scenarios.
+This doc owns how WerkFlow measures speed: journeys, lab counts, payload budgets, layout stability, and the procedure to make a flow faster. [Realtime and caching](realtime-and-caching.md) owns feedback, freshness and live-update targets. [Testing](testing.md#deadlines-and-measured-scenarios) owns wall-clock scenarios.
 
 Most cost sits in data loading: which reads a route render runs, how many renders one save causes, how many bytes reach the browser. The lab counts those, because a count repeats exactly between runs and a millisecond does not. A count never decides alone. Freshness comes first, and a person judges what the user sees.
 
@@ -21,10 +21,10 @@ A journey is a step one role repeats many times a day, measured from the user's 
 2. **Name the cause from the data path.** Look for a read twice in one render, a route render the action response already carried, an effect read through the Server Action queue, a read that blocks first paint but is not needed to act, a list re-rendered for one row (`componentRenders`), and idle work. Wrong turn: removing a request because the count shows it. Ask first what it keeps current.
 3. **Keep the freshness contract.** Every read that keeps shown data current stays. Reorder so what the user needs to act arrives first. Wrong turn: buying a lower count with staler data.
 4. **Write the guard first.** A convention test, a contract or a lab budget fails on the slow version. Confirm it fails on the current tree.
-5. **Change, rebuild, measure again.** State the result as absolute numbers before and after, for count and time. A percentage appears only beside the numbers (`bun scripts/lab-counts.ts report --runs <run keys>`).
+5. **Change, rebuild, measure again.** State the result as absolute numbers before and after, for count and time (`bun scripts/lab-counts.ts report --runs <run keys>`).
 6. **Refuse complexity for a tiny win.** When the gain is a few milliseconds or bytes and the code grows, drop the change and record the decision.
 7. **Lower the reference.** Run `bun scripts/lab-counts.ts ratchet --run <run key>` and commit the file with the change. An unlowered win is room for the next regression.
-8. **Let the owner feel it.** For a user-visible change, name the journey and where to try it on staging under "For the owner to look at" ([Decide or ask](../../AGENTS.md#decide-or-ask)). The entry blocks no merge.
+8. **Let the owner feel it.** For a user-visible change, name the journey and where to try it on staging under "For the owner to look at" ([Decide or ask](../../AGENTS.md#decide-or-ask)).
 
 ### Read a lab table
 
@@ -40,7 +40,7 @@ Each lab group prints one table per step with reference, value, ceiling, floor a
 ### Change a lab reference
 
 1. A lower count needs no reason: `ratchet` lowers it.
-2. A higher count, a larger payload or a smaller one needs `accept` with a reason a reviewer can check. The lead decides it, or the PR's own thread outside an epic, and lists it under "For the owner to look at" ([Decide or ask](../../AGENTS.md#decide-or-ask)). The reason names the intended behavior change. A `regressed` count is never accepted to pass. Accepting `requests` also accepts, with the same reason, each payload shape other than a prefetch whose request count the run moved: a shape with more requests than its reference prints its bytes ungated.
+2. A higher count, a larger payload or a smaller one needs `accept` with a reason a reviewer can check. The lead decides it, or the PR's own thread outside an epic, and lists it under "For the owner to look at" ([Decide or ask](../../AGENTS.md#decide-or-ask)). The reason names the intended behavior change. A `regressed` count is never accepted to pass.
 3. A changed lab test, recorder module or workload file orphans its references: [move them to the new digest](#move-a-reference-to-a-new-digest).
 4. `gate` and `reject` move a metric in or out of the gate with its evidence. A count that takes two values on one step leaves that step with `ungate`; never widen its tolerance. `calibrate` keeps that ungate; only `gate --step <id>` with new stability evidence from that step reverses it.
 
@@ -71,9 +71,13 @@ The lab world holds six weeks of visits and time and no documents, so a read tha
 
 Wrong turn: an EXPLAIN check that the read uses an index. The Plantafel week seeks one and still walks every earlier visit. Wrong turn: comparing plans across runs or table sizes. The planner's choice on a small seed flips between runs, with or without ANALYZE, so the test compares the two organizations under one plan: it measures them back to back and locks the measured tables, whose statistics and sizes the planner reads.
 
+## Page-change targets
+
+From a sidebar click, every route shows its first change within 200 ms and is usable within 1 s, p90 over five runs per route and role, on one quiet machine with a production build. CI never gates them: shared runners make wall clock noise. Lab counts and the structural checks guard each PR. Tighten the targets once most routes meet them.
+
 ## What each instrument proves
 
-- **Wall-clock scenarios** (`audit:performance:*`) are a manual tool for one machine. They hold every sample to its budget and compare the median with a reference recorded on that machine, and run alone. No schedule judges their timing. CI's nightly run, the release gate and the [date look-ahead](recovery-and-incidents.md#monitoring) run them with `--untimed`: each step must complete and confirm every sample, while deadlines, budgets and reference comparisons are only recorded, because a shared runner's load makes wall clock noise. A UI change that breaks a scenario's step thus reaches `CI alert: nightly` the next morning. A pull request never runs them. `bun run test:verify --group audit:performance:<name> --untimed` runs the same check on Boat. Boat cannot judge timing either: its machines share hosts, and on one build and one CPU model whole groups ran 1.6 to 2.3 times slower on some runs, past any useful tolerance. Lab counts catch a slowdown from more work instead. A moved digest fails on its PR. A change to what the reference records about the machine, such as its memory or CPU, shows only at the next `--fresh` run, as "no reviewed baseline"; recalibrate then. Without `--fresh`, a run can reuse an earlier pass. Anything it does not record shows as slower readings and no warning: a laptop on battery runs far slower and breaks budgets, so measure on mains power.
+- **Wall-clock scenarios** (`audit:performance:*`) are a manual tool for one machine. They hold every sample to its budget and compare the median with a reference recorded on that machine, and run alone. No schedule judges their timing. CI's nightly run, the release gate and the [date look-ahead](recovery-and-incidents.md#monitoring) run them with `--untimed`: each step must complete and confirm every sample, while deadlines, budgets and reference comparisons are only recorded, because a shared runner's load makes wall clock noise. A UI change that breaks a scenario's step thus reaches `CI alert: nightly` the next morning. A pull request never runs them. `bun run test:verify --group audit:performance:<name> --untimed` runs the same check on Boat. Boat cannot judge timing either: its machines share hosts, and whole groups ran up to 2.3 times slower on some runs. Lab counts catch a slowdown from more work instead. A moved digest fails on its PR. A change to what the reference records about the machine, such as its memory or CPU, shows only at the next `--fresh` run, as "no reviewed baseline"; recalibrate then. Without `--fresh`, a run can reuse an earlier pass. Anything it does not record shows as slower readings and no warning: a laptop on battery runs far slower and breaks budgets, so measure on mains power.
 - **Lab counts** (`audit:lab:*`) prove a step does the same work as its reference. A count does not show when a page became usable, and it counts background reads that cost the user nothing. Read it with the wall-clock time. Every change plan that touches product code runs them ([selection](testing.md#how-selection-works)), so a regression fails its own PR.
 - **Payload budgets**: the ceiling catches growth, the floor lost data.
 - **Hot read volume** (`sql:hot-read-volume`) proves a read touches no more rows when its organization gains history. A read that drops its organization filter is a tenant leak, which the SQL security and list-page groups prove. It sees index entries returned, not walked past, so it also requires a whole (not partial) index that leads with `organization_id` on each table a read bounds.
@@ -112,7 +116,6 @@ Tier 3 defaults. Diverge after the owner tried the alternative.
 
 - Reveal finished units: a whole row, list or card.
 - A route shows its `loading.tsx` skeleton in the first frame. A delayed skeleton needs a measured load distribution that shows most loads finish before the delay.
-- A skeleton has the box of its content.
 - An idle animation uses only `transform` and `opacity` and stops under `prefers-reduced-motion`.
 - Main-thread work over 50 ms leaves the interaction path: split it, defer it, or move it to a worker.
 - A list row, board row or day cell re-renders only when something it shows changed: its memo compares every prop (`lib/ui/memo-equality.ts`).
