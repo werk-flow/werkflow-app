@@ -553,6 +553,12 @@ Decided for werk-flow/werkflow-planning#722. The field worker reports how a visi
 - **New code `completion_blocked`.** A `done` whose completion gates fail answers `conflict` with `completion_blocked` and the field `gates`: every failing gate of `running_clock`, `open_required_instructions`, `reopened_predecessors`, `missing_evidence`, `open_blockers`, `open_completion_dependencies` and `open_start_dependencies`. Nothing is written. The device keeps the report until the worker resolves the gates or reports another outcome. The native client's German copy for the code and each gate comes with werk-flow/werkflow-planning#730. The web device never sends this kind.
 - **Not added.** No read and no envelope field.
 
+## Amendment 2026-12-10: opening job documents online
+
+`GET /api/field-sync/v1/jobs/{jobId}/documents` checks current membership and job assignment for every role. It signs the current files from the same bounded list the v1 work pack shows. The response in `@werkflow/contracts/work-pack` carries each document's id, name, and signed download URL, with the work pack's overflow flag.
+
+Each request signs fresh URLs using the [signed file lifetime](../technical/security.md#revocation-boundaries). The response is private and `no-store`. It omits the ETag so a client cannot receive a `304` and reuse expired URLs. The phone opens documents online and keeps their names in the offline work pack.
+
 ## Amendment 2026-12-10: the customer's decision on site
 
 Decided for werk-flow/werkflow-planning#718 (review point A4, agreed with E16 on werk-flow/werkflow-planning#692). It replaces "A review, a customer decision and a signature need the online paths" in the [report drafts amendment](#amendment-2026-11-12-report-drafts): a review still needs the online path, and the customer's decision and signature take this kind.

@@ -162,7 +162,7 @@ List each owner-accepted residual exposure until it closes.
 | Privileged server reads and actions | Identity, membership, role, object and lifecycle rules load again on each request and render. Scheduled restrictions apply at read time. |
 | Direct database clients | RLS consults current membership and effective personnel access. A valid JWT alone grants no organization access. |
 | Realtime | As [Realtime](#realtime) says. Freshness inside one organization is no evidence of tenant denial. |
-| Signed file URLs already issued | A URL is a bearer capability: revocation stops new signing; issued ones live until expiry. |
+| Signed file URLs already issued | Revocation stops signing. Bearer URLs work until expiry. Field-sync job downloads last 60 seconds (`FIELD_JOB_DOCUMENT_URL_EXPIRES_SECONDS`). |
 | Auth sessions | [Supabase sign-out](https://supabase.com/docs/guides/auth/signout) lets an issued access token live until expiry. In an incident, suspend operational access ([runbook](recovery-and-incidents.md)). |
 
 ## Sensitive data and owner decisions
