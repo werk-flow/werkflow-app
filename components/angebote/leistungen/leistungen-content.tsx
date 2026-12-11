@@ -155,6 +155,35 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   return { submitDialog, addPrice, setArchived, isBusy };
 }
 
+/** The URL-owned view and search; the typed text and the chosen view stay ahead of the URL while the read is under way. */
+function useLeistungenFilters(query: LeistungListQuery) {
+  const navigation = useListNavigation();
+  const [search, setSearch] = useState(query.search);
+  const [view, setView] = useState(query.view);
+  const shownSearch = navigation.busy ? search : query.search;
+  const shownView = navigation.busy ? view : query.view;
+  return {
+    navigation,
+    shownSearch,
+    shownView,
+    changeView: (value: LeistungListQuery['view']) => {
+      setSearch(shownSearch);
+      setView(value);
+      navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
+    },
+    changeSearch: (value: string) => {
+      setView(shownView);
+      setSearch(value);
+      navigation.navigate({ q: value, page: 1 }, 250);
+    },
+    reset: () => {
+      setSearch('');
+      setView('aktiv');
+      navigation.navigate({ q: null, ansicht: null, page: null });
+    },
+  };
+}
+
 /**
  * The server selects the page: view, search and count apply in the database
  * before the page boundary, and the URL owns that state.
@@ -177,12 +206,8 @@ export function LeistungenContent({
       'personnel_onboarding_requirements',
     ],
   });
-  const navigation = useListNavigation();
-  // The typed text and the chosen view stay ahead of the URL while the read is under way.
-  const [search, setSearch] = useState(query.search);
-  const [view, setView] = useState(query.view);
-  const shownSearch = navigation.busy ? search : query.search;
-  const shownView = navigation.busy ? view : query.view;
+  const filters = useLeistungenFilters(query);
+  const { navigation } = filters;
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const writes = useLeistungWrites(entries);
   const actions: LeistungRowActions = {
@@ -196,33 +221,17 @@ export function LeistungenContent({
     <>
       <div className="mb-4 flex flex-col gap-3">
         <LeistungenToolbar
-          view={shownView}
-          search={shownSearch}
-          onViewChange={(value) => {
-            setSearch(shownSearch);
-            setView(value);
-            navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
-          }}
-          onSearchChange={(value) => {
-            setView(shownView);
-            setSearch(value);
-            navigation.navigate({ q: value, page: 1 }, 250);
-          }}
+          view={filters.shownView}
+          search={filters.shownSearch}
+          onViewChange={filters.changeView}
+          onSearchChange={filters.changeSearch}
         />
         <p className="text-sm text-muted-foreground">
           {total} {total === 1 ? 'Leistung' : 'Leistungen'}
         </p>
       </div>
       {entries.length === 0 ? (
-        <LeistungenEmpty
-          hasAnyLeistung={hasAnyLeistung}
-          query={query}
-          onReset={() => {
-            setSearch('');
-            setView('aktiv');
-            navigation.navigate({ q: null, ansicht: null, page: null });
-          }}
-        />
+        <LeistungenEmpty hasAnyLeistung={hasAnyLeistung} query={query} onReset={filters.reset} />
       ) : (
         <>
           <LeistungenCards entries={entries} actions={actions} />
