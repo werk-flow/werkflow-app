@@ -1,4 +1,4 @@
-// check:changed scans {app,components}/**/*.tsx
+// check:changed scans {app,components}/**/*.tsx app/globals.css lib/ui/contrast-baseline.json
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import ts from 'typescript';
+import ColorJS from 'colorjs.io';
+import baseline from './contrast-baseline.json';
 
 // Tier 2: actual theme tokens and shared control classes must preserve normal
 // text contrast. Rendered cascade and caller-specific surfaces remain browser work.
@@ -169,6 +171,146 @@ describe.each([
       composite(color(theme.destructive), color(theme.popover), mode === 'dark' ? 0.2 : 0.1),
     );
   });
+});
+
+// Tier 2: measure the colors as painted, including alpha fills. A baseline
+// entry names one theme/kind/pair, never a whole token or a whole theme.
+type PairKind = 'body' | 'label' | 'nontext';
+type Pair = { kind: PairKind; foreground: string; background: string };
+const floors = {
+  body: { wcag: 4.5, apca: 75 },
+  label: { wcag: 4.5, apca: 60 },
+  nontext: { wcag: 3, apca: 45 },
+};
+const surfaces = ['background', 'card', 'muted', 'accent'];
+
+function measuredPairs(mode: string, theme: Theme): Pair[] {
+  const pairs: Pair[] = [];
+  const add = (kind: PairKind, foreground: string, background: string): void => {
+    if (
+      !pairs.some(
+        (pair) => pair.kind === kind && pair.foreground === foreground && pair.background === background,
+      )
+    )
+      pairs.push({ kind, foreground, background });
+  };
+  for (const surface of [...surfaces, 'popover']) add('body', 'foreground', surface);
+  for (const [fg, bg] of [
+    ['card-foreground', 'card'],
+    ['popover-foreground', 'popover'],
+    ['accent-foreground', 'accent'],
+    ['selection-foreground', 'selection'],
+  ]) {
+    if (fg && bg) add('body', fg, bg);
+  }
+  for (const surface of [...surfaces, 'popover', 'calendar-gutter', 'calendar-cell-off', 'calendar-today'])
+    add('label', 'muted-foreground', surface);
+  add('label', 'secondary-foreground', 'secondary');
+  for (const surface of surfaces) {
+    for (const alpha of [1, 0.9, 0.8])
+      add('label', 'primary-foreground', alpha === 1 ? 'primary' : `primary@${alpha}/${surface}`);
+    for (const fg of ['primary-text', 'primary-text-hover', 'primary-text-active'])
+      for (const alpha of [0, 0.1, 0.15])
+        add('label', fg, alpha === 0 ? surface : `primary@${alpha}/${surface}`);
+    for (const alpha of [0, 0.05, 0.1])
+      add('label', 'destructive', alpha === 0 ? surface : `destructive@${alpha}/${surface}`);
+    for (const family of ['success', 'warning', 'info']) add('label', `${family}-text`, surface);
+  }
+  add('label', 'primary', 'primary-foreground');
+  for (const bg of ['destructive', 'destructive-hover', 'destructive-active'])
+    add('label', 'destructive-foreground', bg);
+  add('label', 'destructive', `destructive@${mode === 'dark' ? 0.2 : 0.1}/popover`);
+  for (const family of ['success', 'warning', 'info']) add('label', `${family}-foreground`, family);
+  for (const family of ['success', 'warning', 'info', 'ongoing', 'destructive'])
+    add('label', `${family}-soft-foreground`, `${family}-soft`);
+  add('label', mode === 'dark' ? 'brand-purple-light' : 'brand-purple-dark', 'brand-purple@0.15/card');
+  for (const [fg, bg] of [
+    ['calendar-planning-foreground', 'calendar-planning'],
+    ['calendar-note-foreground', 'calendar-note'],
+    ['calendar-absence-foreground', 'calendar-absence'],
+    ['calendar-absence-foreground', 'calendar-cell-off'],
+    ['calendar-holiday-foreground', 'calendar-holiday'],
+    ['calendar-holiday-foreground', 'calendar-cell-off'],
+    ['foreground', 'calendar-today'],
+    ['calendar-planning-strong-foreground', 'calendar-planning-strong'],
+  ]) {
+    if (fg && bg) add('label', fg, bg);
+  }
+  for (const surface of ['background', 'card']) add('nontext', 'input', surface);
+  // #982 paints this opaque neutral border/outline, with no ring alpha.
+  // The control outline sits outside its fill, across a 2px gap.
+  for (const surface of [...surfaces, 'popover', 'secondary']) add('nontext', 'focus-indicator', surface);
+  for (const surface of ['background', 'card', 'accent']) add('nontext', 'primary', surface);
+  add('nontext', 'calendar-now', 'background');
+  // WeeklyHoursChart bars and legend use status fills. Numbered series join
+  // the contract automatically when the palette introduces them.
+  for (const token of [
+    'success',
+    'warning',
+    'info',
+    ...Object.keys(theme).filter((name) => /^chart-\d+$/.test(name)),
+  ])
+    add('nontext', token, 'card');
+  return pairs;
+}
+
+function painted(theme: Theme, expression: string): Color {
+  const match = /^([\w-]+)@([\d.]+)\/([\w-]+)$/.exec(expression);
+  if (!match) return color(theme[expression]);
+  const [, token, alpha, surface] = match;
+  if (!token || !alpha || !surface) throw new Error(`Invalid painted pair: ${expression}`);
+  return composite(color(theme[token]), color(theme[surface]), Number(alpha));
+}
+
+function apca(foreground: Color, background: Color): number {
+  // APCA is polarity-sensitive: colorjs.io takes background FIRST.
+  return Math.abs(
+    ColorJS.contrast(new ColorJS('srgb', [...background]), new ColorJS('srgb', [...foreground]), 'APCA'),
+  );
+}
+
+function meetsFloors(kind: PairKind, foreground: Color, background: Color): boolean {
+  return (
+    contrast(foreground, background) >= floors[kind].wcag && apca(foreground, background) >= floors[kind].apca
+  );
+}
+
+const failures = Object.entries({ light, dark })
+  .flatMap(([mode, theme]) =>
+    measuredPairs(mode, theme)
+      .filter(
+        ({ kind, foreground, background }) =>
+          !meetsFloors(kind, painted(theme, foreground), painted(theme, background)),
+      )
+      .map(({ kind, foreground, background }) => `${mode}/${kind}/${foreground} on ${background}`),
+  )
+  .sort();
+
+test('WCAG and APCA failures match the shrink-only baseline exactly; remove repaired pairs', () => {
+  expect(failures).toEqual(baseline);
+});
+
+test('focus utilities paint the opaque indicator measured by the contract', () => {
+  const field = stylesheet.match(/@utility focus-field \{([\s\S]*?)\n\}/)?.[1];
+  expect(field).toContain('border-color: var(--focus-indicator);');
+  for (const utility of ['focus-control', 'focus-surface']) {
+    const source = stylesheet.split(`@utility ${utility} {`)[1]?.split('\n}')[0];
+    expect(source).toContain('opacity: 1;');
+    expect(source).toContain('outline: 2px solid var(--focus-indicator);');
+    expect(source).not.toContain('color-mix');
+  }
+});
+
+test('contrast floors reject known WCAG-only passes, invisible marks and alpha focus rings', () => {
+  const white = color('#ffffff');
+  const black = color('#000000');
+  expect(apca(black, white)).toBeCloseTo(106.04, 1);
+  expect(apca(white, black)).toBeCloseTo(107.88, 1);
+  expect(meetsFloors('body', black, white)).toBe(true);
+  expect(contrast(color('#1a1523'), color('#ff7900'))).toBeGreaterThan(4.5);
+  expect(meetsFloors('label', color('#1a1523'), color('#ff7900'))).toBe(false);
+  expect(meetsFloors('nontext', composite(color('#ff7900'), white, 0.5), white)).toBe(false);
+  expect(meetsFloors('nontext', white, white)).toBe(false);
 });
 
 test('shared variants consume the measured semantic states', () => {
