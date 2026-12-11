@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { groupGone, runSessionCommand, withTestSession } from '../local-stack/test-session';
 import { errorCode } from './error-code';
 import {
@@ -210,22 +211,67 @@ export async function tryHeavySlot(
   };
 }
 
-/**
- * Waits until the machine has room and a free heavy slot, and holds the slot
- * for this process. It returns null at once in CI and inside a slot already.
- * Without `flock` it throws: nothing would limit the command. An aborted
- * `signal` ends the wait with its reason.
- */
-export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<HeavySlot | null> {
-  const skip = heavySlotSkip(process.env);
-  if (skip === 'no-flock') throw new Error(FLOCK_MISSING);
-  if (skip) return null;
-  const directory = heavySlotDirectory(process.env);
+function queuePosition(directory: string, ticket: string): number {
+  let ahead = 0;
+  for (const name of readdirSync(directory)) {
+    const pid = /^\d+-(0*[1-9]\d*)-[a-f0-9-]+$/.exec(name)?.[1];
+    if (pid === undefined || name === ticket) continue;
+    try {
+      process.kill(Number(pid), 0);
+    } catch (error) {
+      if (errorCode(error) === 'ESRCH') {
+        rmSync(join(directory, name), { force: true });
+        continue;
+      }
+      if (errorCode(error) !== 'EPERM') throw error;
+    }
+    if (name < ticket) ahead += 1;
+  }
+  return ahead;
+}
+
+function waitForSlotPoll(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  return new Promise((resume) => {
+    const stop = (): void => {
+      clearTimeout(timer);
+      resume();
+    };
+    const timer = setTimeout(
+      () => {
+        signal?.removeEventListener('abort', stop);
+        resume();
+      },
+      WAIT_MILLISECONDS + Math.random() * 2_000,
+    );
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
+
+async function waitForHeavySlot(
+  label: string,
+  directory: string,
+  queueDirectory: string,
+  ticket: string,
+  signal?: AbortSignal,
+): Promise<HeavySlot> {
   const count = heavySlotCount(totalmem());
   let announced = false;
+  let lastAhead = 0;
   let warned = false;
   for (;;) {
     signal?.throwIfAborted();
+    const ahead = queuePosition(queueDirectory, ticket);
+    if (ahead > 0) {
+      if (ahead !== lastAhead) {
+        console.info(`[heavy-slot] ${label} waits: ${ahead} ${ahead === 1 ? 'waiter' : 'waiters'} ahead.`);
+        announced = true;
+      }
+      lastAhead = ahead;
+      await waitForSlotPoll(signal);
+      continue;
+    }
+    lastAhead = 0;
     const reading = readMachineRoom();
     const watched = 'room' in reading;
     const processes = watched ? processTable() : [];
@@ -243,6 +289,11 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
     }
     for (const slot of offer.slots) {
       const held = await tryHeavySlot(directory, slot, process.pid);
+      if (held && signal?.aborted) {
+        held.release();
+        await held.released;
+        signal.throwIfAborted();
+      }
       if (held && !offer.unwatched && startedTogether(heavyStarts(directory, processTable()), slot)) {
         held.release();
         await held.released;
@@ -272,22 +323,35 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
           : offer.reason;
       console.info(`[heavy-slot] ${label} waits: ${why}`);
     }
-    // An abort during the attempts above ends the wait before it starts.
-    signal?.throwIfAborted();
-    await new Promise<void>((resume) => {
-      const stop = (): void => {
-        clearTimeout(timer);
-        resume();
-      };
-      const timer = setTimeout(
-        () => {
-          signal?.removeEventListener('abort', stop);
-          resume();
-        },
-        WAIT_MILLISECONDS + Math.random() * 2_000,
-      );
-      signal?.addEventListener('abort', stop, { once: true });
-    });
+    await waitForSlotPoll(signal);
+  }
+}
+
+/**
+ * Takes a place in the machine-wide queue, then waits for room and a free
+ * heavy slot. CI and commands already inside a slot skip the queue.
+ */
+export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<HeavySlot | null> {
+  const skip = heavySlotSkip(process.env);
+  if (skip === 'no-flock') throw new Error(FLOCK_MISSING);
+  if (skip) return null;
+  signal?.throwIfAborted();
+  const directory = heavySlotDirectory(process.env);
+  const queueDirectory = resolve(directory, 'queue');
+  mkdirSync(queueDirectory, { recursive: true });
+  // The filename publishes the whole ticket in one create. Sort by arrival, then PID.
+  const arrived = String(Date.now()).padStart(16, '0');
+  const pid = String(process.pid).padStart(10, '0');
+  const ticket = `${arrived}-${pid}-${randomUUID()}`;
+  const path = join(queueDirectory, ticket);
+  writeFileSync(path, '', { flag: 'wx' });
+  const leave = (): void => rmSync(path, { force: true });
+  process.once('exit', leave);
+  try {
+    return await waitForHeavySlot(label, directory, queueDirectory, ticket, signal);
+  } finally {
+    process.removeListener('exit', leave);
+    leave();
   }
 }
 
