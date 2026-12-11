@@ -6,7 +6,7 @@ import { scenariosForFiles } from '../measured-scenarios';
 import { changeTrigger, type ChangeTrigger } from './change-triggers';
 import { componentAreaGroups } from './component-areas';
 import * as sql from './sql-file-lists';
-import { SURFACE_GROUPS, surfaceTargets } from './surface-groups';
+import { SKELETON_AUDIT_DEFINITIONS } from './skeleton-groups';
 export interface TestGroup {
   readonly id: string;
   readonly kind: 'golden' | 'audit' | 'ui' | 'unit' | 'sql' | 'canary' | 'static';
@@ -292,9 +292,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['layout:service', 'layout/surfaces-service.spec.ts', ['service']],
   ['layout:field', 'layout/surfaces-field.spec.ts', ['time', 'work', 'personnel', 'planning', 'attention']],
   ['layout:field-time', 'layout/surfaces-field-time.spec.ts', ['time', 'personnel']],
-  ...['settings-2', 'settings-3', 'service-2', 'time-2']
-    .concat(SURFACE_GROUPS.filter((group) => surfaceTargets(group).length))
-    .map((group) => [`layout:skeletons:${group}`, `layout/skeletons-${group}.spec.ts`, ['*']] as const),
+  ...SKELETON_AUDIT_DEFINITIONS,
   // The screens outside the app shell with their own sessions (standalone-route-inventory.ts).
   ['layout:standalone', 'layout/standalone-screens.spec.ts', ['standalone']],
   ['visual', 'visual/references.spec.ts', ['*']],

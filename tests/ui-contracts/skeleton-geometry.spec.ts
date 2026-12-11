@@ -4,7 +4,7 @@ import {
   readSkeletonGeometry,
   startSkeletonGeometry,
   stopSkeletonGeometry,
-} from '../audit/support/skeleton-geometry-recorder';
+} from '../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from '../audit/support/layout-measure';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
@@ -64,7 +64,7 @@ test('loading geometry ignores the number of loaded list rows', async ({ page })
 
 test('held route requests complete before their interceptor is removed', async ({ page }) => {
   const { createServer } = await import('node:http');
-  const { interceptFor } = await import('../audit/support/acceptance-interception');
+  const { Interception } = await import('../audit/support/acceptance-interception');
   const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
   let received = 0;
   const server = createServer((request, response) => {
@@ -87,11 +87,12 @@ test('held route requests complete before their interceptor is removed', async (
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('The controlled HTTP fixture has no port.');
     await page.goto(`http://127.0.0.1:${address.port}`);
-    const interception = await interceptFor(page, stateCapturePlan('loading', 'page'), '/api/rows');
-    release = interception.release;
+    const interception = new Interception(page, stateCapturePlan('loading', 'page'), '/api/rows');
+    await interception.install();
+    release = () => interception.release();
     await interception.arm();
     await page.getByRole('button', { name: 'Laden', exact: true }).click();
-    await expect.poll(interception.heldNavigations).toBe(1);
+    await expect.poll(() => interception.heldNavigations()).toBe(1);
     expect(received).toBe(0);
     await interception.resume();
     await expect(page.getByRole('button', { name: 'Geladen', exact: true })).toBeVisible();

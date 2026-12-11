@@ -1,4 +1,4 @@
-import { ALL_REQUESTS, observed, interceptFor, type Interception } from './acceptance-interception';
+import { ALL_REQUESTS, observed, Interception } from './acceptance-interception';
 import { expect, type Frame, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab, SHARED_COPY } from '../../golden/support/steps/shared';
@@ -19,13 +19,24 @@ import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import type { SurfaceContext } from './surface-fixtures';
 import { settleLiveShell } from './performance-steps';
 import { openSurface } from './surface-routes';
-import { startSkeletonGeometry } from './skeleton-geometry-recorder';
+import { startSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from './layout-measure';
 import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
 
 // The browser half of the state captures (acceptance-state-plan.ts owns the
 // plan): it reaches the planned state through the test's route interception
 // and proves that exactly that state is on screen before an image is written.
+
+async function interceptFor(
+  page: Page,
+  plan: StatePlan,
+  path: string,
+  navigation: 'target' | 'any' = 'target',
+): Promise<Interception> {
+  const interception = new Interception(page, plan, path, navigation);
+  await interception.install();
+  return interception;
+}
 
 /** A capture's view with the opener of its dialog, which the capturing group supplies. */
 export type OpenedView =
@@ -170,7 +181,7 @@ async function reachState(
     const interception = await interceptFor(page, plan, route);
     const { layer } = await openLayerAt(context, view.opener, width, {
       fresh: true,
-      beforeOpen: interception.arm,
+      beforeOpen: () => interception.arm(),
       settleLayer: plan.shows !== 'skeleton',
     });
     return { scope: layer, interception };
@@ -330,7 +341,8 @@ export async function loadingGeometryJourney(
   view: Exclude<OpenedView, { kind: 'dialog' }>,
   width: number,
   capture: (phase: 'loading' | 'ready') => Promise<void>,
-): Promise<'frame' | 'missing-page-frame'> {
+  onMissingFrame: () => void,
+): Promise<void> {
   const plan = stateCapturePlan('loading', view.kind);
   const { scope, interception } = await reachState(context, view, plan, width, () =>
     startSkeletonGeometry(context.page),
@@ -371,10 +383,11 @@ export async function loadingGeometryJourney(
     }
     await capture('ready');
     const readyTitle = await scope.getByRole('heading', { level: 1 }).allTextContents();
-    return absentSkeleton &&
+    if (
+      absentSkeleton &&
       (loadingPath !== context.route || JSON.stringify(loadingTitle) !== JSON.stringify(readyTitle))
-      ? 'missing-page-frame'
-      : 'frame';
+    )
+      onMissingFrame();
   } finally {
     await interception.release();
   }

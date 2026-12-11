@@ -199,6 +199,7 @@ export const EVERY_DECLARATION = 'every declaration';
 export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof EVERY_DECLARATION>> = {
   'lib/testing/selection/test-groups.ts': ['TEST_SCOPE_PREFIXES', 'auditDefinitions', 'sqlDefinitions'],
   'lib/testing/selection/sql-file-lists.ts': EVERY_DECLARATION,
+  'lib/testing/selection/skeleton-groups.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
   'lib/testing/selection/dialog-inventory.ts': ['DIALOG_INVENTORY'],
   'lib/testing/selection/service-dialog-inventory.ts': EVERY_DECLARATION,

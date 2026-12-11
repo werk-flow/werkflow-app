@@ -8,7 +8,7 @@ import {
 import type { CaptureSpec } from './acceptance-rounds';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
-import { readSkeletonGeometry, stopSkeletonGeometry } from './skeleton-geometry-recorder';
+import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { expectReady, writeCapture } from './acceptance-captures';
 
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
@@ -26,27 +26,36 @@ export async function captureSkeletonGeometry(
       loading: new Map<string, LoadingFrame>(),
       ready: new Map<string, LoadingFrame>(),
     };
+    let missingFrame = false;
     try {
-      const journey = await loadingGeometryJourney(context, view, width, async (phase) => {
-        for (const scheme of capture.schemes) {
-          await context.page.emulateMedia({ colorScheme: scheme });
-          if (phase === 'ready') await expectReady(context.page, context.page.getByRole('main'), view.kind);
-          phases[phase].set(scheme, await readSkeletonGeometry(context.page));
-          await writeCapture(
-            context.page,
-            testInfo,
-            set,
-            {
-              id: `${capture.id}${phase === 'loading' ? '-loading' : ''}`,
-              role: capture.role,
-              view: view.kind,
-            },
-            context.route,
-            width,
-            scheme,
-          );
-        }
-      });
+      await loadingGeometryJourney(
+        context,
+        view,
+        width,
+        async (phase) => {
+          for (const scheme of capture.schemes) {
+            await context.page.emulateMedia({ colorScheme: scheme });
+            if (phase === 'ready') await expectReady(context.page, context.page.getByRole('main'), view.kind);
+            phases[phase].set(scheme, await readSkeletonGeometry(context.page));
+            await writeCapture(
+              context.page,
+              testInfo,
+              set,
+              {
+                id: `${capture.id}${phase === 'loading' ? '-loading' : ''}`,
+                role: capture.role,
+                view: view.kind,
+              },
+              context.route,
+              width,
+              scheme,
+            );
+          }
+        },
+        () => {
+          missingFrame = true;
+        },
+      );
       expect(new URL(context.page.url()).pathname).toBe(context.route);
       const frames = await stopSkeletonGeometry(context.page);
       for (const scheme of capture.schemes) {
@@ -54,7 +63,7 @@ export async function captureSkeletonGeometry(
         const ready = phases.ready.get(scheme);
         if (!loading || !ready) throw new Error(`The journey missed a ${scheme} capture phase.`);
         const problems = [
-          ...(journey === 'missing-page-frame'
+          ...(missingFrame
             ? ['loading:missing-page-skeleton']
             : frameBreaches(loading, ready).map((part) => `geometry:${part}`)),
           ...changingSkeletons(frames).map((region) => `replacement:${region}`),
@@ -65,7 +74,7 @@ export async function captureSkeletonGeometry(
         const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? `tab:${view.value}` : 'page'}|${width}|${scheme}|`;
         const breaches = problems.map((problem) => `${prefix}${problem}`);
         await testInfo.attach('skeleton-geometry.json', {
-          body: JSON.stringify({ breaches, journey, loading, ready, frames }),
+          body: JSON.stringify({ breaches, missingFrame, loading, ready, frames }),
           contentType: 'application/json',
         });
         expect

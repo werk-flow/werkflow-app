@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { LoadingFrame } from '../../../lib/testing/skeleton-geometry/geometry';
+import type { LoadingFrame } from './geometry';
 
 declare global {
   interface Window {
