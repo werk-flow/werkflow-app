@@ -7396,6 +7396,79 @@ export type Database = {
           },
         ];
       };
+      job_visit_reports: {
+        Row: {
+          captured_at: string;
+          created_at: string;
+          execution_version: number;
+          id: string;
+          job_id: string;
+          maintenance_visit: boolean;
+          not_possible_reason: string | null;
+          note: string | null;
+          open_point: string | null;
+          operation_id: string;
+          organization_id: string;
+          outcome: string;
+          reported_by: string | null;
+          visit_id: string | null;
+        };
+        Insert: {
+          captured_at: string;
+          created_at?: string;
+          execution_version: number;
+          id?: string;
+          job_id: string;
+          maintenance_visit: boolean;
+          not_possible_reason?: string | null;
+          note?: string | null;
+          open_point?: string | null;
+          operation_id: string;
+          organization_id: string;
+          outcome: string;
+          reported_by?: string | null;
+          visit_id?: string | null;
+        };
+        Update: {
+          captured_at?: string;
+          created_at?: string;
+          execution_version?: number;
+          id?: string;
+          job_id?: string;
+          maintenance_visit?: boolean;
+          not_possible_reason?: string | null;
+          note?: string | null;
+          open_point?: string | null;
+          operation_id?: string;
+          organization_id?: string;
+          outcome?: string;
+          reported_by?: string | null;
+          visit_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "job_visit_reports_job_fk";
+            columns: ["job_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "job_visit_reports_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "job_visit_reports_visit_id_fkey";
+            columns: ["visit_id"];
+            isOneToOne: false;
+            referencedRelation: "planning_occurrences";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       jobs: {
         Row: {
           actual_completion_date: string | null;
@@ -25066,6 +25139,20 @@ export type Database = {
           p_quantity: number;
         };
         Returns: number;
+      };
+      record_job_visit_outcome: {
+        Args: {
+          p_actor_id: string;
+          p_captured_at: string;
+          p_job_id: string;
+          p_not_possible_reason: string;
+          p_note: string;
+          p_open_point: string;
+          p_operation_id: string;
+          p_organization_id: string;
+          p_outcome: string;
+        };
+        Returns: Json;
       };
       record_maintenance_billing_decision: {
         Args: {

@@ -345,16 +345,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
 // One row per SQL group: id, its assertion files under supabase/tests/, and its scopes.
 const sqlDefinitions: readonly (readonly [string, readonly string[], readonly string[]])[] = [
   ['p1-13', ['p1_13_work_templates.sql'], ['work', 'inventory', 'personnel']],
-  [
-    'work-execution',
-    [
-      'work_execution_boundaries.sql',
-      'work_artifact_customer_decisions.sql',
-      'work_artifact_customer_decision_operations.sql',
-      'work_artifact_draft_attach.sql',
-    ],
-    ['work', 'time', 'documents', 'inventory'],
-  ],
+  ['work-execution', sql.WORK_EXECUTION_SQL_FILES, ['work', 'time', 'documents', 'inventory']],
   ['p1-21', ['p1_21_time_segments.sql', 'clock_job_row_lock.sql'], ['time', 'personnel', 'work']],
   [
     'p1-22',
@@ -380,6 +371,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['join-requests', ['organization_join_requests.sql'], ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
+  ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],
   ['people-atomic-writes', ['people_atomic_writes.sql', 'employment_target_signal_races.sql'], ['personnel']],
   ['qualification-history-writes', ['qualification_history_writes.sql'], ['personnel']],
   ['employee-capability-history-writes', ['employee_capability_history_writes.sql'], ['personnel']],

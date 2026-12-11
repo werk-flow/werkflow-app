@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   DOCUMENT_REGISTER_KIND,
+  JOB_VISIT_OUTCOME_KIND,
   MATERIAL_BOOKING_KIND,
   TIME_CORRECTION_REQUEST_KIND,
   TIME_TRANSITION_KIND,
@@ -18,6 +19,7 @@ import { replayDocumentRegister } from './document-register';
 import { replayMaterialBooking } from './material-booking';
 import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
+import { replayVisitOutcome, type VisitOutcomeVerdict } from './visit-outcome';
 import { replayWorkArtifactCustomerDecision } from './work-artifact-customer-decision';
 import { replayWorkArtifactDraft } from './work-artifact-draft';
 import { recordFieldSyncVerdicts, type FieldSyncAnsweredOperation } from './refusals';
@@ -29,7 +31,9 @@ import { recordFieldSyncVerdicts, type FieldSyncAnsweredOperation } from './refu
 // established now, never taken from the device. An envelope's organization is
 // a hint: one that differs from the caller's is refused, never switched to.
 
-export type FieldSyncOperationResult = TimeTransitionVerdict & { operationId: string | null };
+type OperationVerdict = TimeTransitionVerdict | VisitOutcomeVerdict;
+
+export type FieldSyncOperationResult = OperationVerdict & { operationId: string | null };
 
 function operationIdOf(value: unknown): string | null {
   const parsed = z.object({ operationId: uuidSchema }).safeParse(value);
@@ -44,11 +48,12 @@ const NAMED_KINDS: ReadonlySet<string> = new Set([
   WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
   MATERIAL_BOOKING_KIND,
   TIME_CORRECTION_REQUEST_KIND,
+  JOB_VISIT_OUTCOME_KIND,
 ]);
 
 /** The verdict, and the envelope once it named a v1 kind of the caller's organization. */
 type RanOperation = {
-  verdict: TimeTransitionVerdict;
+  verdict: OperationVerdict;
   envelope: FieldSyncAnsweredOperation['envelope'] | null;
 };
 
@@ -73,7 +78,7 @@ function envelopeOfOrganization(
 async function runEnvelope(
   context: ActionContext,
   envelope: FieldSyncAnsweredOperation['envelope'],
-): Promise<TimeTransitionVerdict> {
+): Promise<OperationVerdict> {
   // v1 names these kinds; any other is refused, never guessed.
   if (!NAMED_KINDS.has(envelope.kind)) return INVALID;
   if (envelope.organizationId !== context.orgId)
@@ -89,6 +94,7 @@ async function runEnvelope(
     return replayWorkArtifactCustomerDecision(context, envelope);
   if (envelope.kind === MATERIAL_BOOKING_KIND) return replayMaterialBooking(context, envelope);
   if (envelope.kind === TIME_CORRECTION_REQUEST_KIND) return replayTimeCorrectionRequest(context, envelope);
+  if (envelope.kind === JOB_VISIT_OUTCOME_KIND) return replayVisitOutcome(context, envelope);
   return replayTimeTransition(
     { userId: context.userId, organizationId: context.orgId },
     {
@@ -113,7 +119,7 @@ export async function runFieldSyncOperations(
   const answered: FieldSyncAnsweredOperation[] = [];
   let halted = false;
   for (const raw of operations) {
-    let verdict: TimeTransitionVerdict = UNAVAILABLE;
+    let verdict: OperationVerdict = UNAVAILABLE;
     if (!halted) {
       try {
         const ran = await runOperation(context, raw);

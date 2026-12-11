@@ -26,6 +26,7 @@ function folder(id: string, parentFolderId: string | null): DocumentFolder {
 
 function document(id: string, folderId: string | null): OrganizationDocument {
   return {
+    canAddLinks: true,
     id,
     organizationId: 'org',
     folderId,
