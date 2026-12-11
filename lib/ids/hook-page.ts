@@ -11,6 +11,7 @@ export type HookAnswer =
   | 'gone'
   | 'limited'
   | 'unavailable'
+  | 'unconfirmed'
   | 'too_large'
   | 'unreadable';
 
@@ -38,6 +39,12 @@ const ANSWERS: Record<HookAnswer, { status: number; message: string; close?: tru
     status: 503,
     message:
       'Der Warenkorb konnte gerade nicht gespeichert werden. Versuch es in ein paar Minuten noch einmal.',
+  },
+  // The store may have saved it before its answer was lost, and the link may be used up: never „try again“.
+  unconfirmed: {
+    status: 503,
+    message:
+      'WerkFlow konnte nicht bestätigen, ob dein Warenkorb angekommen ist. Öffne den Shop erneut aus WerkFlow und sende ihn noch einmal.',
   },
   too_large: { status: 413, message: 'Der Warenkorb ist zu groß.' },
   unreadable: {

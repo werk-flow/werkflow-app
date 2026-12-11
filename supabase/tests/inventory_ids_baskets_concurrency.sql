@@ -3,7 +3,8 @@
 -- The first session claims the basket and keeps its transaction open. The
 -- second session's post waits on that claim itself; once the first commits,
 -- the second matches nothing and answers unbekannt, and the stored basket is
--- the first post's.
+-- the first post's. On a second token the first post rolls back instead: the
+-- waiting post then claims the basket itself and stores its own content once.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -45,7 +46,10 @@ begin
     opened_by, token_hash, expires_at) values
   ('c20b0000-0000-4000-8000-000000000010', 'nordrohr', 'c20b0000-0000-4000-8000-000000000030',
    'c20b0000-0000-4000-8000-000000000040', 'c20b0000-0000-4000-8000-000000000001',
-   encode(pg_catalog.sha256(convert_to('race-token', 'UTF8')), 'hex'), now() + interval '45 minutes');
+   encode(pg_catalog.sha256(convert_to('race-token', 'UTF8')), 'hex'), now() + interval '45 minutes'),
+  ('c20b0000-0000-4000-8000-000000000010', 'nordrohr', 'c20b0000-0000-4000-8000-000000000030',
+   'c20b0000-0000-4000-8000-000000000040', 'c20b0000-0000-4000-8000-000000000001',
+   encode(pg_catalog.sha256(convert_to('rollback-token', 'UTF8')), 'hex'), now() + interval '45 minutes');
 end $$
 $setup$);
 
@@ -98,7 +102,9 @@ begin
   end if;
   select * into v_stored from dblink('ids_race_setup', $read$
     select count(*)::integer, min(state), min(header->>'kommission'), min(return_kind)
-    from public.inventory_ids_baskets where organization_id = 'c20b0000-0000-4000-8000-000000000010'
+    from public.inventory_ids_baskets
+    where organization_id = 'c20b0000-0000-4000-8000-000000000010'
+      and token_hash = encode(pg_catalog.sha256(convert_to('race-token', 'UTF8')), 'hex')
   $read$) as basket(baskets integer, state text, kommission text, return_kind text);
   if (v_stored.baskets, v_stored.state, v_stored.kommission, v_stored.return_kind)
     is distinct from (1, 'empfangen'::text, 'Erste Rückgabe'::text, 'warenkorb'::text) then
@@ -113,6 +119,69 @@ exception when others then
   perform dblink_exec('ids_race_setup', statement) from ids_race_cleanup;
   raise;
 end $race$;
+
+-- The rollback: the first post claims the second token's basket and rolls
+-- back. The waiting post must find the basket still offen, check its expiry
+-- again under the row lock, and store its own content.
+do $rollback$
+declare
+  v_first text;
+  v_second text;
+  v_second_pid integer;
+  v_stored record;
+begin
+  perform dblink_exec('ids_race_first', 'begin');
+  perform dblink_exec('ids_race_first', 'set local role service_role');
+  select outcome into v_first from dblink('ids_race_first', $first$
+    select public.receive_ids_basket(
+      encode(pg_catalog.sha256(convert_to('rollback-token', 'UTF8')), 'hex'), 'warenkorb', false,
+      '{"kommission":"Verworfene Rückgabe"}', '[{"articleNumber":"NR-3003","quantity":"2","unitCode":"PCE"}]', null
+    )->>'outcome'
+  $first$) as first(outcome text);
+  if v_first is distinct from 'empfangen' then
+    raise exception 'the first post answered %', v_first;
+  end if;
+
+  select pid into v_second_pid from dblink('ids_race_second', 'select pg_backend_pid()') as second(pid integer);
+  perform dblink_send_query('ids_race_second', $second$
+    select public.receive_ids_basket(
+      encode(pg_catalog.sha256(convert_to('rollback-token', 'UTF8')), 'hex'), 'bestellt', false,
+      '{"kommission":"Gültige Rückgabe"}', '[{"articleNumber":"NR-4004","quantity":"6","unitCode":"MTR"}]', null
+    )->>'outcome'
+  $second$);
+
+  while not exists (select 1 from pg_locks lock where lock.pid = v_second_pid and not lock.granted) loop
+    if dblink_is_busy('ids_race_second') = 0 then
+      raise exception 'the second post never waited for the first one''s claim';
+    end if;
+  end loop;
+
+  perform dblink_exec('ids_race_first', 'rollback');
+
+  select outcome into v_second from dblink_get_result('ids_race_second') as result(outcome text);
+  perform * from dblink_get_result('ids_race_second') as result(outcome text);
+  if v_second is distinct from 'empfangen' then
+    raise exception 'a post that waited on a rolled-back claim answered %', v_second;
+  end if;
+  select * into v_stored from dblink('ids_race_setup', $read$
+    select count(*)::integer, min(state), min(header->>'kommission'), min(return_kind)
+    from public.inventory_ids_baskets
+    where organization_id = 'c20b0000-0000-4000-8000-000000000010'
+      and token_hash = encode(pg_catalog.sha256(convert_to('rollback-token', 'UTF8')), 'hex')
+  $read$) as basket(baskets integer, state text, kommission text, return_kind text);
+  if (v_stored.baskets, v_stored.state, v_stored.kommission, v_stored.return_kind)
+    is distinct from (1, 'empfangen'::text, 'Gültige Rückgabe'::text, 'bestellt'::text) then
+    raise exception 'after a rolled-back claim the waiting post must store its basket once, got %', v_stored;
+  end if;
+exception when others then
+  perform dblink_cancel_query('ids_race_second');
+  begin
+    perform dblink_exec('ids_race_first', 'rollback');
+  exception when others then null;
+  end;
+  perform dblink_exec('ids_race_setup', statement) from ids_race_cleanup;
+  raise;
+end $rollback$;
 
 select dblink_exec('ids_race_setup', statement) from ids_race_cleanup;
 select dblink_disconnect('ids_race_second');

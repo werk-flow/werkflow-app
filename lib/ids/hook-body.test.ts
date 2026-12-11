@@ -75,6 +75,16 @@ describe('A basket post body', () => {
     expect(withBom).toEqual({ ok: true, xml: '<Warenkorb>Größe</Warenkorb>' });
   });
 
+  test('reads the encoding of a long XML declaration', async () => {
+    const xml = `<?xml version="1.0"${' '.repeat(300)}encoding="ISO-8859-1"?><Warenkorb>Größe</Warenkorb>`;
+    const latin1 = Uint8Array.from(xml, (character) => character.charCodeAt(0));
+    const percent = Array.from(latin1, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('');
+    expect(await readHookBody(post(`warenkorb=${percent}`, 'application/x-www-form-urlencoded'))).toEqual({
+      ok: true,
+      xml,
+    });
+  });
+
   test('refuses another encoding, invalid UTF-8 and UTF-16', async () => {
     const form = (value: string) => post(`warenkorb=${value}`, 'application/x-www-form-urlencoded');
     const unreadable: { ok: false; reason: 'unreadable' } = { ok: false, reason: 'unreadable' };

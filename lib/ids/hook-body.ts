@@ -201,12 +201,16 @@ const UTF8_NAMES = new Set(['utf-8', 'utf8']);
 const LATIN_NAMES = new Set(['iso-8859-1', 'iso8859-1', 'iso_8859-1', 'latin1', 'windows-1252', 'cp1252']);
 
 /** The XML as text, decoded by its declaration; null for another encoding or bytes it does not allow. */
+const DECLARATION_END = Uint8Array.of(0x3f, 0x3e);
+
 function decodeXml(value: Uint8Array): string | null {
   const bom = hasUtf8Bom(value);
   const bytes = bom ? value.subarray(3) : value;
   // UTF-16 is no encoding this reader takes.
   if ((bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes[0] === 0xff && bytes[1] === 0xfe)) return null;
-  const head = LATIN1.decode(bytes.subarray(0, 256));
+  // The declaration up to its `?>`, however long; without one the regex finds no encoding.
+  const declarationEnd = indexOf(bytes, DECLARATION_END, 0);
+  const head = LATIN1.decode(bytes.subarray(0, declarationEnd === -1 ? 0 : declarationEnd + 2));
   const declared = /^\s*<\?xml\s[^>]*?\bencoding\s*=\s*["']([A-Za-z0-9._-]{1,40})["']/.exec(head)?.[1];
   const encoding = (declared ?? 'utf-8').toLowerCase();
   try {

@@ -1,4 +1,5 @@
 import { SaxesParser } from 'saxes';
+import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { parseIdsDecimal, scaledIdsDecimal } from './ids-decimal';
 
 // The reader of an IDS Connect basket (werk-flow/werkflow-planning#736, design
@@ -178,13 +179,21 @@ function keepDecimal(raw: string, rule: DecimalRule): string | null {
   return text;
 }
 
+// xs:date: a real calendar day, with an optional time zone of at most ±14:00.
+function isXsDate(text: string): boolean {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:Z|[+-](\d{2}):(\d{2}))?$/.exec(text);
+  if (!match?.[1] || !isValidIsoDate(match[1])) return false;
+  const [, , hours, minutes] = match;
+  if (hours === undefined || minutes === undefined) return true;
+  return Number(minutes) <= 59 && Number(hours) * 60 + Number(minutes) <= 14 * 60;
+}
+
 function keepHeaderValue(raw: string, rule: TextRule | 'week' | 'year' | 'date'): string | null {
   if (typeof rule !== 'string') return keepText(raw, rule);
   const text = normalizeText(raw);
   if (text === null) return null;
   if (rule === 'date') {
-    // xs:date, with an optional time zone
-    if (!/^\d{4}-\d{2}-\d{2}(?:Z|[+-]\d{2}:\d{2})?$/.test(text)) throw new Refused('invalid_line');
+    if (!isXsDate(text)) throw new Refused('invalid_line');
     return text;
   }
   const value = readInteger(text, rule === 'week' ? 2 : 4);
@@ -256,8 +265,17 @@ type ReadState = {
   capture: { depth: number; text: string } | null;
 };
 
+// An own entry only: an element named like an Object.prototype member, such as
+// `constructor`, is no field.
+function ownEntry<T>(map: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
 const isKeptLineField = (field: string): boolean =>
-  field in LINE_TEXT_FIELDS || field in DECIMAL_FIELDS || field in LINE_FLAG_FIELDS || field === 'Fehlercode';
+  ownEntry(LINE_TEXT_FIELDS, field) !== undefined ||
+  ownEntry(DECIMAL_FIELDS, field) !== undefined ||
+  ownEntry(LINE_FLAG_FIELDS, field) !== undefined ||
+  field === 'Fehlercode';
 
 function openBasketElement(state: ReadState, tagName: string): void {
   const { stack } = state;
@@ -283,7 +301,7 @@ function openBasketElement(state: ReadState, tagName: string): void {
     area === 'Order' &&
     section === 'OrderInfo' &&
     field &&
-    field in HEADER_FIELDS
+    ownEntry(HEADER_FIELDS, field) !== undefined
   ) {
     if (state.seenHeader.has(field)) throw new Refused('malformed');
     state.seenHeader.add(field);
@@ -301,9 +319,9 @@ function openBasketElement(state: ReadState, tagName: string): void {
 }
 
 function keepLineField(line: DraftLine, field: string, raw: string): void {
-  const text = LINE_TEXT_FIELDS[field];
-  const decimal = DECIMAL_FIELDS[field];
-  const flag = LINE_FLAG_FIELDS[field];
+  const text = ownEntry(LINE_TEXT_FIELDS, field);
+  const decimal = ownEntry(DECIMAL_FIELDS, field);
+  const flag = ownEntry(LINE_FLAG_FIELDS, field);
   if (text) line[text.key] = keepText(raw, text.rule);
   else if (decimal) line[decimal.key] = keepDecimal(raw, decimal.rule);
   else if (flag) line[flag] = readFlag(raw);
@@ -324,7 +342,7 @@ function closeBasketElement(state: ReadState): void {
     if (area === 'WarenkorbInfo') {
       state.returnFlag = raw;
     } else if (section === 'OrderInfo' && field) {
-      const target = HEADER_FIELDS[field];
+      const target = ownEntry(HEADER_FIELDS, field);
       if (target) state.header[target.key] = keepHeaderValue(raw, target.rule);
     } else if (section === 'OrderItem' && state.line && field) {
       keepLineField(state.line, field, raw);

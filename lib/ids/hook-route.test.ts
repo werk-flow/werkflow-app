@@ -250,19 +250,32 @@ async function runFixture(): Promise<void> {
     const token = freshToken();
     assert.equal((await send(standInBasketRequest(hookUrl(token), 'three-lines'), token)).status, 429);
     limiter = { data: null, error: { code: '08006', message: 'connection failure' } };
-    assert.equal((await send(standInBasketRequest(hookUrl(token), 'three-lines'), token)).status, 503);
+    const undecided = await send(standInBasketRequest(hookUrl(token), 'three-lines'), token);
+    assert.equal(undecided.status, 503);
+    // Nothing was stored yet, so the same post may come again.
+    assert.match(undecided.body, /Versuch es in ein paar Minuten noch einmal/);
     assert.equal(receiveCalls().length, 0);
   }
 
-  // A failed store is a retryable answer.
+  // A store without a confirmed answer may have saved the basket and used the link up:
+  // the page says it is unconfirmed and never asks to send the same post again.
   {
     reset();
-    store = { data: null, error: { code: 'P0001', message: 'invalid_input' } };
     const token = freshToken();
-    assert.equal((await send(standInBasketRequest(hookUrl(token), 'three-lines'), token)).status, 503);
-    // An answer of another shape is no receipt either.
-    store = { data: [{ outcome: 'empfangen', basketId: 'b1' }], error: null };
-    assert.equal((await send(standInBasketRequest(hookUrl(token), 'three-lines'), token)).status, 503);
+    for (const answer of [
+      { data: null, error: { code: 'P0001', message: 'invalid_input' } },
+      // An answer of another shape is no receipt either.
+      { data: [{ outcome: 'empfangen', basketId: 'b1' }], error: null },
+      'throws',
+    ] satisfies StoreAnswer[]) {
+      store = answer;
+      for (const scenario of ['three-lines', 'external-entity'] as const) {
+        const unconfirmed = await send(standInBasketRequest(hookUrl(token), scenario), token);
+        assert.equal(unconfirmed.status, 503, scenario);
+        assert.match(unconfirmed.body, /nicht bestätigen, ob dein Warenkorb angekommen ist/, scenario);
+        assert.doesNotMatch(unconfirmed.body, /Versuch es/, scenario);
+      }
+    }
   }
 
   // GET is not the shop's post.

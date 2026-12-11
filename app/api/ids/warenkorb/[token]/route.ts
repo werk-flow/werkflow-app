@@ -71,7 +71,7 @@ async function receive(
 async function refuse(tokenHash: string, failure: 'unlesbar' | 'zu_gross'): Promise<Response> {
   const stored = await receive(tokenHash, { failure });
   if (stored === 'abgelehnt') return hookPage(failure === 'zu_gross' ? 'too_large' : 'unreadable');
-  return hookPage(stored === 'unbekannt' ? 'gone' : 'unavailable');
+  return hookPage(stored === 'unbekannt' ? 'gone' : 'unconfirmed');
 }
 
 const XML_FAILURE: Record<BasketRefusal, 'unlesbar' | 'zu_gross'> = {
@@ -128,8 +128,8 @@ export async function POST(
     leer: 'empty',
     unbekannt: 'gone',
     // A post with content is never refused by the database; it answers like a failed store.
-    abgelehnt: 'unavailable',
-    store_failed: 'unavailable',
+    abgelehnt: 'unconfirmed',
+    store_failed: 'unconfirmed',
   };
   return hookPage(answers[stored]);
 }

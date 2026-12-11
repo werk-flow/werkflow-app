@@ -151,15 +151,28 @@ describe('A received basket', () => {
   });
 
   test('reads a delivery date with or without the time zone xs:date allows', () => {
-    for (const date of ['2026-12-08', '2026-12-08Z', '2026-12-08+01:00']) {
+    for (const date of ['2026-12-08', '2026-12-08Z', '2026-12-08+01:00', '2028-02-29', '2026-12-08-14:00']) {
       const read = readBasketXml(
         basket(item(LINE), `<OrderInfo><DeliveryDate>${date}</DeliveryDate></OrderInfo>`),
       );
       expect(read.ok && read.basket.header.deliveryDate, date).toBe(date);
     }
-    expect(
-      refusal(basket(item(LINE), '<OrderInfo><DeliveryDate>08.12.2026</DeliveryDate></OrderInfo>')),
-    ).toBe('invalid_line');
+    for (const date of ['08.12.2026', '2026-02-31', '2027-02-29', '2026-12-08+99:99', '2026-12-08+14:30']) {
+      expect(
+        refusal(basket(item(LINE), `<OrderInfo><DeliveryDate>${date}</DeliveryDate></OrderInfo>`)),
+        date,
+      ).toBe('invalid_line');
+    }
+  });
+
+  test('ignores an element named like an object property, in a line and in the order facts', () => {
+    const read = readBasketXml(
+      basket(
+        item(`${LINE}<constructor>x</constructor><toString>y</toString>`),
+        '<OrderInfo><constructor>x</constructor><__proto__>y</__proto__></OrderInfo>',
+      ),
+    );
+    expect(read.ok && read.basket.lines[0]?.articleNumber).toBe('NR-1');
   });
 
   test('keeps the inner spaces of an article number, which the catalog matches exactly', () => {

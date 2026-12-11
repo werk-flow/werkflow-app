@@ -10,8 +10,9 @@
 --    for at most 45 minutes, which the expiry check enforces: its path can
 --    reach the platform's request logs, and IDS Connect has no other way back
 --    (owner, Owner queue 13 on werk-flow/werkflow-planning#15). The shop
---    opening (a later step of #736) writes the row with its expiry, and receive_ids_basket claims it in one statement only
---    while it is offen and unexpired.
+--    opening (a later step of #736) writes the row with its expiry, and
+--    receive_ids_basket claims it under its row lock only while it is offen
+--    and unexpired.
 -- 2. A received basket is stored, not yet an order: header and lines as the
 --    parser kept them (no address, contact, long text or reference number;
 --    lib/ids/basket-xml.ts), at most 500 lines. The office's takeover into an
@@ -93,8 +94,9 @@ grant select on table public.inventory_ids_baskets to service_role;
 -- return kind, the header object and the lines array (at most 500; none
 -- stores the basket as fehlgeschlagen, leer).
 --
--- The claim is the one UPDATE below: it changes the row only while it is offen
--- and unexpired, so a second post, also a concurrent one, matches nothing.
+-- The claim locks the row, then checks that it is still offen and unexpired by
+-- the wall clock, and only then changes it, so a second post, also a
+-- concurrent one, matches nothing.
 -- Before it, the opening user must still be Admin or Büro with effective
 -- access; otherwise the row is used up as kein_zugriff and stores no content.
 -- Answers {outcome, basketId, failure}: outcome unbekannt (unknown, used or
@@ -165,6 +167,20 @@ begin
   end;
   v_state := case when v_failure is null then 'empfangen' else 'fehlgeschlagen' end;
 
+  -- The claim: lock the row first, then read the wall clock. A post that waited
+  -- here on another post sees a committed claim as no longer offen, and after
+  -- a rolled-back one, or after the access lock, it checks the expiry again.
+  select basket.id into v_basket_id
+  from public.inventory_ids_baskets basket
+  where basket.token_hash = p_token_hash and basket.state = 'offen'
+  for update;
+  if not found or (
+    select basket.expires_at <= pg_catalog.clock_timestamp()
+    from public.inventory_ids_baskets basket where basket.id = v_basket_id
+  ) then
+    return jsonb_build_object('outcome', 'unbekannt', 'basketId', null, 'failure', null);
+  end if;
+
   update public.inventory_ids_baskets basket set
     state = v_state,
     received_at = now(),
@@ -174,14 +190,7 @@ begin
     header = case when v_failure is null then p_header end,
     lines = case when v_failure is null then p_lines end,
     line_count = case when v_failure is null then jsonb_array_length(p_lines) end
-  -- The wall clock, not the transaction's start: a post that waited on the
-  -- access lock past the expiry claims nothing.
-  where basket.token_hash = p_token_hash and basket.state = 'offen'
-    and basket.expires_at > pg_catalog.clock_timestamp()
-  returning basket.id into v_basket_id;
-  if not found then
-    return jsonb_build_object('outcome', 'unbekannt', 'basketId', null, 'failure', null);
-  end if;
+  where basket.id = v_basket_id;
 
   if v_state = 'empfangen' then
     insert into public.inventory_page_signals (organization_id)
