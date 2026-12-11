@@ -1,16 +1,15 @@
+import { ALL_REQUESTS, observed, Interception } from './acceptance-interception';
 import { expect, type Frame, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab, SHARED_COPY } from '../../golden/support/steps/shared';
 import {
   FAILED_REGION_SELECTOR,
   SKELETON_SELECTOR,
-  interceptsRequest,
   isForeignPrefetch,
   isRouteLoad,
   isTargetPrefetch,
   navigationStart,
   stateCapturePlan,
-  type ObservedRequest,
   type StandaloneTarget,
   type StatePlan,
 } from './acceptance-state-plan';
@@ -20,10 +19,25 @@ import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import type { SurfaceContext } from './surface-fixtures';
 import { settleLiveShell } from './performance-steps';
 import { openSurface } from './surface-routes';
+import { startSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
+import { nextFrames } from './layout-measure';
+import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
+import { leaveSelectedGeometryTab } from './geometry-tab';
 
 // The browser half of the state captures (acceptance-state-plan.ts owns the
 // plan): it reaches the planned state through the test's route interception
 // and proves that exactly that state is on screen before an image is written.
+
+async function interceptFor(
+  page: Page,
+  plan: StatePlan,
+  path: string,
+  navigation: 'target' | 'any' = 'target',
+): Promise<Interception> {
+  const interception = new Interception(page, plan, path, navigation);
+  await interception.install();
+  return interception;
+}
 
 /** A capture's view with the opener of its dialog, which the capturing group supplies. */
 export type OpenedView =
@@ -31,43 +45,7 @@ export type OpenedView =
   | { kind: 'tab'; value: string }
   | { kind: 'dialog'; opener: DialogOpener };
 
-type Interception = {
-  /** Starts intercepting; until then every request passes. */
-  arm: () => Promise<void>;
-  /** The held navigations of the target: a loading capture's proof that its skeleton is the route's. */
-  heldNavigations: () => number;
-  /** Ends intercepting; a held request stays unanswered until the next document load cancels it. */
-  release: () => Promise<void>;
-};
-
-const ALL_REQUESTS = '**/*';
-
-function observed(request: Request): ObservedRequest {
-  return { method: request.method(), url: request.url(), headers: request.headers() };
-}
-
-async function interceptFor(page: Page, plan: StatePlan, path: string): Promise<Interception> {
-  // The app's origin, read when the capture arms on a loaded page: before a dialog's fresh load the page may be blank.
-  let origin: string | null = null;
-  let heldNavigations = 0;
-  const handler = async (route: Route): Promise<void> => {
-    const kind = origin ? interceptsRequest(plan, observed(route.request()), { origin, path }) : null;
-    if (kind === null) return route.fallback();
-    if (plan.response === 'abort') return route.abort('failed');
-    // Held: no answer while the capture runs.
-    if (kind === 'navigation') heldNavigations += 1;
-  };
-  await page.route(ALL_REQUESTS, handler);
-  return {
-    arm: () => {
-      origin = new URL(page.url()).origin;
-      if (origin === 'null') throw new Error('A state capture arms only on a loaded page of the app.');
-      return Promise.resolve();
-    },
-    heldNavigations: () => heldNavigations,
-    release: () => page.unroute(ALL_REQUESTS, handler),
-  };
-}
+const HELD_SKELETON_MESSAGE = 'the held request shows its skeleton';
 
 /**
  * Refuses every route prefetch of a path other than the target's until the
@@ -196,6 +174,7 @@ async function reachState(
   view: OpenedView,
   plan: StatePlan,
   width: number,
+  beforeGesture?: () => Promise<void>,
 ): Promise<{ scope: Locator; interception: Interception }> {
   const { page, route } = context;
   const main = page.getByRole('main');
@@ -203,7 +182,7 @@ async function reachState(
     const interception = await interceptFor(page, plan, route);
     const { layer } = await openLayerAt(context, view.opener, width, {
       fresh: true,
-      beforeOpen: interception.arm,
+      beforeOpen: () => interception.arm(),
       settleLayer: plan.shows !== 'skeleton',
     });
     return { scope: layer, interception };
@@ -220,7 +199,13 @@ async function reachState(
     // The Realtime join's catch-up refresh lands before the capture arms: held, it would queue the
     // held navigation behind it in the router, and the target's skeleton would never show.
     await settleLiveShell(page);
-    interception = await interceptFor(page, plan, route);
+    if (beforeGesture && view.kind === 'tab') {
+      await leaveSelectedGeometryTab(page, view.value, width);
+      await settleLiveShell(page);
+    }
+    const heldPlan: StatePlan = beforeGesture ? { ...plan, intercepts: ['reads', 'navigation'] } : plan;
+    interception = await interceptFor(page, heldPlan, route, beforeGesture ? 'any' : 'target');
+    await beforeGesture?.();
     if (navigates) await navigateHeld(page, route, interception, inFlight);
     else await interception.arm();
   } finally {
@@ -230,8 +215,15 @@ async function reachState(
   if (plan.reach === 'page-load') await page.goto(route);
   if (view.kind === 'tab') {
     const tab = inPageTab(main, view.value);
-    await tab.click();
-    await expect(tab).toHaveAttribute('data-state', 'active');
+    const hiddenPaneSwitch =
+      beforeGesture &&
+      width >= NARROW_ONLY_HIDDEN_FROM &&
+      (await narrowOnlyTab(main, view.value).count()) > 0;
+    if (!hiddenPaneSwitch) {
+      await tab.click();
+      if (beforeGesture) await nextFrames(page);
+      else await expect(tab).toHaveAttribute('data-state', 'active');
+    }
   }
   return { scope: main, interception };
 }
@@ -253,10 +245,7 @@ async function expectState(
   );
   if (plan.shows === 'skeleton') {
     const failed = scope.locator(FAILED_REGION_SELECTOR);
-    await expect(
-      scope.locator(SKELETON_SELECTOR).first(),
-      'the held request shows its skeleton',
-    ).toBeVisible();
+    await expect(scope.locator(SKELETON_SELECTOR).first(), HELD_SKELETON_MESSAGE).toBeVisible();
     await expect(failed).toHaveCount(0);
     if (plan.reach === 'client-navigation')
       expect(interception.heldNavigations(), 'the skeleton belongs to the held navigation').toBeGreaterThan(
@@ -347,6 +336,64 @@ export async function withStandaloneLoading(
     await capture();
   } finally {
     inFlight.stop();
+    await interception.release();
+  }
+}
+
+/** Holds the loading state, then resumes the same navigation through all client fallbacks to usable. */
+export async function loadingGeometryJourney(
+  context: SurfaceContext,
+  view: Exclude<OpenedView, { kind: 'dialog' }>,
+  width: number,
+  capture: (phase: 'loading' | 'ready') => Promise<void>,
+  onMissingFrame: () => void,
+): Promise<void> {
+  const plan = stateCapturePlan('loading', view.kind);
+  const { scope, interception } = await reachState(context, view, plan, width, () =>
+    startSkeletonGeometry(context.page),
+  );
+  try {
+    let absentSkeleton = false;
+    if (view.kind === 'page') {
+      const skeletons = scope.locator(SKELETON_SELECTOR);
+      const instant =
+        new URL(context.page.url()).pathname === context.route && (await skeletons.count()) === 0;
+      if (!instant) {
+        try {
+          await expectState(context.page, scope, plan, interception);
+        } catch (error) {
+          if (
+            !(error instanceof Error) ||
+            !error.message.includes(HELD_SKELETON_MESSAGE) ||
+            (await skeletons.count()) > 0
+          )
+            throw error;
+          absentSkeleton = true;
+        }
+      } else absentSkeleton = true;
+    }
+    const loadingPath = new URL(context.page.url()).pathname;
+    const loadingTitle = await scope.getByRole('heading', { level: 1 }).allTextContents();
+    // Synchronous tabs have no placeholder. A held tab read has already
+    // committed its busy state when its active trigger is observed.
+    await capture('loading');
+    await interception.resume();
+    await settled(context.page);
+    if (view.kind === 'tab') {
+      const main = context.page.getByRole('main');
+      const hiddenPaneSwitch =
+        width >= NARROW_ONLY_HIDDEN_FROM && (await narrowOnlyTab(main, view.value).count()) > 0;
+      if (!hiddenPaneSwitch)
+        await expect(inPageTab(main, view.value)).toHaveAttribute('data-state', 'active');
+    }
+    await capture('ready');
+    const readyTitle = await scope.getByRole('heading', { level: 1 }).allTextContents();
+    if (
+      absentSkeleton &&
+      (loadingPath !== context.route || JSON.stringify(loadingTitle) !== JSON.stringify(readyTitle))
+    )
+      onMissingFrame();
+  } finally {
     await interception.release();
   }
 }

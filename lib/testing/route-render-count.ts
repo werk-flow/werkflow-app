@@ -10,7 +10,7 @@
  *   `addRevalidationHeader`).
  * A prefetch, a plain action and every other request render no route.
  */
-import { isJsonRecord } from '@/lib/supabase/json';
+import { isJsonRecord } from '../supabase/json';
 
 export type RouteRequestKind = 'route-refresh' | 'action-render' | 'prefetch' | 'action' | 'other';
 

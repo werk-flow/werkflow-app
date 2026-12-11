@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sourceImportGraph } from '../evidence/group-evidence';
 import { renderedSurfaceFiles, SHARED_SURFACE_LIMIT, surfaceRoots } from './surface-closure';
-import { SURFACE_GROUPS, surfaceTests } from './surface-groups';
+import { SURFACE_GROUPS, surfaceTests, surfaceTargets } from './surface-groups';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const ROOTS = surfaceRoots(ROOT);
@@ -48,4 +48,21 @@ test('a shared control selects no sweep, and the data layer and tests select non
     expect(sweepsOf(file), `${file} is rendered by more than ${SHARED_SURFACE_LIMIT} sweeps`).toEqual([]);
   for (const files of RENDERED.values())
     expect(files.filter((file) => !/^(?:app|components|hooks)\//.test(file))).toEqual([]);
+});
+
+test('each area with pages selects its skeleton capture round on the same rendered inputs', () => {
+  for (const group of SURFACE_GROUPS) {
+    if (!surfaceTargets(group).length) continue;
+    expect(RENDERED.get(`audit:layout:skeletons:${group}`)).toEqual(RENDERED.get(`audit:layout:${group}`));
+  }
+});
+
+test('split skeleton rounds keep their area selection', () => {
+  for (const [part, area] of [
+    ['settings-2', 'settings'],
+    ['settings-3', 'settings'],
+    ['service-2', 'service'],
+  ]) {
+    expect(RENDERED.get(`audit:layout:skeletons:${part}`)).toEqual(RENDERED.get(`audit:layout:${area}`));
+  }
 });
