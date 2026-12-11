@@ -169,7 +169,7 @@ function VisitReviewTaskRow({ task }: { task: Extract<AttentionTask, { sourceTyp
       <p className="text-sm wrap-anywhere">
         {outcome}: {task.detail}
       </p>
-      <p className="text-xs text-muted-foreground tabular-nums">
+      <p className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
         {reported}
         {task.maintenanceHref ? ' · Wartungsergebnis eintragen' : ''}
       </p>
