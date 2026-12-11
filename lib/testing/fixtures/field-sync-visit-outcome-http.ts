@@ -272,13 +272,15 @@ for (const [payload, capturedAt, expected] of [
 assert.equal(serverState(), reported, 'a refused report changed the server');
 
 // 4. A payload outside the contract never reaches the database: a teilweise
-//    without what is left or with blanks, another reason without its note, an
-//    unknown outcome or field, a job id that is no id.
+//    without what is left or with blanks, text Postgres cannot hold, another
+//    reason without its note, an unknown outcome or field, a job id that is no id.
 world.rpcCalls.length = 0;
 for (const payload of [
   partial({ openPoint: undefined }),
   partial({ openPoint: '   ' }),
   partial({ openPoint: 'x'.repeat(1001) }),
+  partial({ openPoint: 'Ventil\u0000fehlt' }),
+  notPossible({ reason: 'other', note: 'Notiz\u0000mit Nullzeichen' }),
   notPossible({ reason: 'other', note: null }),
   notPossible({ reason: 'weather' }),
   done({ openPoint: 'Rest' }),

@@ -85,11 +85,14 @@ insert into public.job_instruction_items (id, organization_id, job_id, content, 
 ('72200000-0000-4000-8000-000000000030', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000022', 'Dichtheit prüfen', 0, '72200000-0000-4000-8000-000000000001');
 
--- Today's visit of job 20, running now.
+-- Today's visit of job 20, running now, and one of the other organization.
 insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, status, start_at, end_at) values
 ('72200000-0000-4000-8000-000000000040', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000020', 'job_visit', 'timed', 'scheduled',
- now() - interval '1 hour', now() + interval '1 hour');
+ now() - interval '1 hour', now() + interval '1 hour'),
+('72200000-0000-4000-8000-000000000041', '72200000-0000-4000-8000-000000000011',
+ '72200000-0000-4000-8000-000000000028', 'job_visit', 'timed', 'scheduled',
+ now() + interval '1 day', now() + interval '1 day 1 hour');
 
 -- Job 26 is the visit job of a due maintenance item. Maintenance rows are
 -- written only through their functions; the seed bypasses their guards.
@@ -139,6 +142,7 @@ begin
     or not has_column_privilege('authenticated', 'public.job_visit_reports', 'job_id', 'SELECT')
     or has_table_privilege('service_role', 'public.job_visit_reports', 'UPDATE')
     or has_table_privilege('service_role', 'public.job_visit_reports', 'DELETE')
+    or has_table_privilege('service_role', 'public.job_visit_reports', 'INSERT')
   then
     raise exception 'job_visit_reports must be RLS-protected, history only, and tell a session no more than its job';
   end if;
@@ -396,10 +400,28 @@ begin
   end if;
 end $$;
 
--- The reports were sent an hour ago: a later plan or step settles them.
+-- A report is history: nothing rewrites or erases it, also as the owner.
 reset role;
-update public.job_visit_reports set created_at = created_at - interval '1 hour';
+do $$
+begin
+  perform pg_temp.expect_refusal('rewriting a report',
+    $q$update public.job_visit_reports set open_point = 'Neuer Inhalt' where outcome = 'partial'$q$,
+    'event_ledger_history_immutable');
+  perform pg_temp.expect_refusal('erasing a report',
+    $q$delete from public.job_visit_reports$q$, 'event_ledger_history_immutable');
+  -- A visit of another organization never stands on a report.
+  perform pg_temp.expect_refusal('a report on another organization''s visit',
+    $q$insert into public.job_visit_reports (organization_id, job_id, visit_id, operation_id, outcome,
+      open_point, captured_at, execution_version, maintenance_visit)
+    values ('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000020',
+      '72200000-0000-4000-8000-000000000041', gen_random_uuid(), 'partial', 'Fremder Besuch', now(), 0, false)$q$,
+    'job_visit_report_visit_mismatch');
+end $$;
+
+-- The reports were captured an hour ago and sent just now: a plan or step
+-- after the capture settles them, even one the office made before the send.
 set local session_replication_role = replica;
+update public.job_visit_reports set captured_at = captured_at - interval '1 hour';
 insert into public.work_blockers (id, organization_id, job_id, kind, state, is_legacy, created_at) values
 ('72200000-0000-4000-8000-000000000061', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000021', 'parking', 'open', true, now() - interval '2 hours');
@@ -570,6 +592,16 @@ begin
 exception when insufficient_privilege then
   null;
 end $$;
+reset role;
+
+-- A report leaves only with its job: its resend then finds no job.
+delete from public.jobs where id = '72200000-0000-4000-8000-000000000021';
+set local role service_role;
+select pg_temp.expect_refusal('the resend of a deleted job''s report',
+  $q$select public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+    '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a2',
+    '72200000-0000-4000-8000-000000000021', 'not_possible', null, 'customer_absent', 'Zweimal geklingelt', now())$q$,
+  'job_visit_job_not_found');
 reset role;
 
 rollback;

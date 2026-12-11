@@ -81,7 +81,31 @@ create policy "Managers and the reporter can view visit reports" on public.job_v
   );
 revoke all on table public.job_visit_reports from public, anon, authenticated, service_role;
 grant select (id, organization_id, job_id, created_at) on table public.job_visit_reports to authenticated;
-grant select, insert on table public.job_visit_reports to service_role;
+grant select on table public.job_visit_reports to service_role;
+
+-- A report is history: nothing rewrites or erases it, also for privileged
+-- roles. Only its job's or organization's deletion removes it, and only the
+-- deletion of its visit or reporter clears that reference.
+create trigger guard_event_ledger_history before update or delete on public.job_visit_reports
+  for each row execute function app_private.guard_event_ledger_history();
+
+-- The visit stays inside the report's organization and job. A composite key
+-- cannot clear only `visit_id` past the history guard, so a trigger checks it.
+create function app_private.check_job_visit_report_visit()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.visit_id is not null and not exists (
+    select 1 from public.planning_occurrences visit
+    where visit.id = new.visit_id and visit.organization_id = new.organization_id and visit.job_id = new.job_id
+  ) then
+    raise exception 'job_visit_report_visit_mismatch';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.check_job_visit_report_visit() from public, anon, authenticated, service_role;
+create trigger check_job_visit_report_visit before insert on public.job_visit_reports
+  for each row execute function app_private.check_job_visit_report_visit();
 
 alter table public.job_visit_reports replica identity using index job_visit_reports_id_organization_key;
 alter publication supabase_realtime add table public.job_visit_reports;
@@ -304,7 +328,15 @@ begin
   if not v_first then
     select * into v_report from public.job_visit_reports report
     where report.organization_id = p_organization_id and report.operation_id = p_operation_id;
-    if not found then raise exception 'attempt_changed'; end if;
+    if not found then
+      -- A report leaves only with its job: the resend of a deleted job's report finds no job.
+      if not exists (
+        select 1 from public.jobs job where job.organization_id = p_organization_id and job.id = p_job_id
+      ) then
+        raise exception 'job_visit_job_not_found';
+      end if;
+      raise exception 'attempt_changed';
+    end if;
     return jsonb_build_object('reportId', v_report.id, 'executionVersion', v_report.execution_version, 'replayed', true);
   end if;
 
@@ -479,12 +511,12 @@ as $$
                 select 1 from public.work_blockers parking
                 where parking.organization_id = p_organization_id and parking.job_id = job.id
                   and parking.kind = 'parking' and parking.state = 'open'
-                  and parking.created_at > report.created_at
+                  and parking.created_at > report.captured_at
               )
               and not exists (
                 select 1 from public.planning_occurrences visit
                 where visit.organization_id = p_organization_id and visit.job_id = job.id
-                  and visit.status = 'scheduled' and visit.created_at > report.created_at
+                  and visit.status = 'scheduled' and visit.created_at > report.captured_at
               )
           end
         order by report.created_at, report.id

@@ -16,7 +16,13 @@ export const JOB_VISIT_NOT_POSSIBLE_REASONS = [
 
 /** One id, one job: an id is compared in its canonical lowercase form, as Postgres stores it. */
 const jobIdSchema = uuidSchema.transform((value) => value.toLowerCase());
-const reportTextSchema = z.string().trim().min(3).max(1000);
+// Postgres text holds no NUL character: such a report is invalid, never a retry that holds the batch.
+const reportTextSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(1000)
+  .refine((text) => !text.includes('\u0000'), { message: 'nul_character' });
 
 /**
  * `done` completes execution when the gates pass. `partial` names what is
