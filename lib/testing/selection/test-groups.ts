@@ -469,11 +469,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['company_document_profiles.sql', 'company_document_profiles_concurrency.sql'],
     ['documents'],
   ],
-  [
-    'effective-member-checks',
-    ['effective_member_checks.sql', 'effective_member_checks_concurrency.sql'],
-    ['*'],
-  ],
+  ['member-checks', ['effective_member_checks.sql', 'effective_member_checks_concurrency.sql'], ['*']],
   [
     'problem-reports',
     ['problem_reports.sql', 'problem_report_support.sql', 'problem_report_handout.sql'],
