@@ -419,6 +419,10 @@ export const INVENTORY_OPENERS = {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Stornieren', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
   },
+  'inventory.goods-receipt': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Wareneingang buchen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Wareneingang buchen', exact: true }),
+  },
   'inventory.stock-count-discard': {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Zählung verwerfen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Zählung verwerfen?', exact: true }),

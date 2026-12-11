@@ -9,6 +9,7 @@ import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-s
 import { OfferSendActions } from '@/components/angebote/offer-sending';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { UserProfileProvider, useUserProfile } from '@/components/user/user-profile-context';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
 import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
@@ -33,6 +34,9 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // revision or an Annahme: no action of the earlier state is offered any more.
 declare global {
   interface Window {
+    uiContractOfferUserId?: string;
+    uiContractOfferNoProfile?: boolean;
+    uiContractOfferProfileId: string | null;
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
     uiContractOfferSkontoTiers?: boolean;
@@ -128,7 +132,10 @@ const SENT_TIERS: SkontoTier[] = [
 export function OffersContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(1);
-  const [content, setContent] = useState({ contentVersion: 1, sections: OFFER.sections });
+  const [content, setContent] = useState({
+    contentVersion: window.uiContractContentStore?.version ?? 1,
+    sections: OFFER.sections,
+  });
   const [sent] = useState(() => window.uiContractOfferSent === true);
   const [skontoTiers] = useState(() => (window.uiContractOfferSkontoTiers === true ? SENT_TIERS : []));
   const [accepted] = useState(() => window.uiContractOfferAccepted === true);
@@ -173,8 +180,33 @@ export function OffersContractFixture(): React.JSX.Element {
           />
         )}
         <OfferSendActions offer={{ ...OFFER, version, ...content }} sendable={!sent && !movedOn} />
-        <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
+        <UserProfileProvider
+          initialProfile={
+            window.uiContractOfferNoProfile
+              ? null
+              : {
+                  id: window.uiContractOfferUserId ?? '93000000-0000-4000-8000-000000000001',
+                  firstName: null,
+                  lastName: null,
+                  email: 'office@example.test',
+                  avatarPath: null,
+                  avatarUrl: null,
+                }
+          }
+        >
+          <ProfileReady />
+          <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
+        </UserProfileProvider>
       </main>
     </BannerProvider>
   );
+}
+
+/** Makes the real profile provider's completed hydration observable to the contract. */
+function ProfileReady() {
+  const { profile } = useUserProfile();
+  useEffect(() => {
+    window.uiContractOfferProfileId = profile?.id ?? null;
+  }, [profile]);
+  return null;
 }

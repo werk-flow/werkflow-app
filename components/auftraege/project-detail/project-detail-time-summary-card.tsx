@@ -21,7 +21,6 @@ type ProjectDetailTimeSummaryCardProps = {
   /** A refresh failed: the totals are last-known. */
   timeStale: boolean;
   onRetry: () => Promise<unknown>;
-  retryPending: boolean;
   projectTimeSummary: ProjectTimeSummary;
 };
 
@@ -30,7 +29,6 @@ export function ProjectDetailTimeSummaryCard({
   timeLoadError,
   timeStale,
   onRetry,
-  retryPending,
   projectTimeSummary,
 }: ProjectDetailTimeSummaryCardProps) {
   const [showTimeDetails, setShowTimeDetails] = useState(false);
@@ -47,7 +45,7 @@ export function ProjectDetailTimeSummaryCard({
           <Skeleton className="h-8 w-3/4" />
         </div>
       ) : timeLoadError ? (
-        <SectionError onRetry={() => void onRetry()} retryPending={retryPending}>
+        <SectionError onRetry={onRetry}>
           Die Arbeitszeiten für dieses Projekt konnten nicht geladen werden.
         </SectionError>
       ) : projectTimeSummary.totalMinutes === 0 ? (

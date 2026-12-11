@@ -29,7 +29,7 @@ function render(view: Partial<Parameters<typeof WorkRequestEntriesView>[0]['view
         isStale: false,
         isRefreshing: false,
         error: null,
-        refresh: async () => {},
+        replace: async () => {},
         ...view,
       }}
     />,

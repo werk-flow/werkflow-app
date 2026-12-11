@@ -221,3 +221,22 @@ const reused = {
 await send(reused);
 takeRecorded();
 assert.notEqual(fingerprints.at(-1)?.fingerprint, refusedPrints[0]?.fingerprint);
+
+// An operation timed where PostgreSQL holds no instant is not recorded, and the rest of its batch is.
+transitionAnswer = { data: null, error: { code: 'WFP01', message: 'period_closed' } };
+const yearZero = operation({ capturedAt: '0000-01-01T00:00:00.000Z' });
+const pastYear9999 = operation({ sentAt: '9999-12-31T23:59:59-01:00' });
+const ordinary = operation();
+assert.deepEqual(
+  (await send(yearZero, pastYear9999, ordinary)).map((result) => result.code),
+  ['closed_period', 'closed_period', 'closed_period'],
+  'each operation must reach the writer, so only the record skips the unstorable ones',
+);
+assert.deepEqual(
+  z
+    .array(z.array(z.object({ operationId: z.unknown() }).loose()))
+    .parse(takeRecorded())
+    .flat()
+    .map((entry) => entry.operationId),
+  [ordinary.operationId],
+);

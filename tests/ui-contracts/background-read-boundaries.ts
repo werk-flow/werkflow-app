@@ -17,7 +17,7 @@ import { readRequestWorkTargetsContract } from './request-attach-boundaries';
 import {
   readBreakRuleWeekEntries,
   readBreakRuleWeekPolicy,
-  readBreakRuleWeekTargets,
+  readBreakRuleWeekTargetsLive,
 } from './break-rule-week-boundaries';
 import { readGlobalSearchContract } from './global-search-boundaries';
 import { readOnCallOverviewContract } from './worker-start-service-boundaries';
@@ -55,7 +55,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   if (kind === 'break-policy') return readBreakRuleWeekPolicy();
   // The week views read their targets: without them a week owes no overtime.
-  if (kind === 'weekly-targets') return readBreakRuleWeekTargets();
+  if (kind === 'weekly-targets') return readBreakRuleWeekTargetsLive();
   if (kind === 'work-artifact-detail') return readWorkArtifactDetailContract();
   if (kind === 'work-artifacts') return readDraftJobAccessContract();
   if (kind === 'document-view-url') return readSignatureViewContract();

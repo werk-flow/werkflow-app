@@ -178,7 +178,7 @@ type JobDetailTimeCardProps = {
   isLoadingTime: boolean;
   /** A refresh failed: the recorded times are last-known. */
   isTimeStale: boolean;
-  refreshTime: () => Promise<void>;
+  retryTime: () => Promise<void>;
   progressTargetMinutes: number | null;
   timeSummary: JobDetailTimeSummary;
 };
@@ -186,7 +186,7 @@ type JobDetailTimeCardProps = {
 export function JobDetailTimeCard({
   isLoadingTime,
   isTimeStale,
-  refreshTime,
+  retryTime,
   progressTargetMinutes,
   timeSummary,
 }: JobDetailTimeCardProps) {
@@ -216,7 +216,7 @@ export function JobDetailTimeCard({
           description="Sobald ein Mitarbeiter auf diesen Auftrag arbeitet, erscheinen die Summen und Einträge hier automatisch."
         />
       ) : (
-        <StaleRegion stale={isTimeStale} onRetry={refreshTime} className="space-y-4">
+        <StaleRegion stale={isTimeStale} onRetry={retryTime} className="space-y-4">
           {activeWorkers.length > 0 && <JobDetailActiveWorkers activeWorkers={activeWorkers} />}
 
           {hasProgressTarget ? (

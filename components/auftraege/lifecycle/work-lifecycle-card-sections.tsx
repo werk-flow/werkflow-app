@@ -18,7 +18,7 @@ import { WorkLifecycleGatesAndHistory } from './work-lifecycle-gates-history';
 import { WorkLifecycleReadinessSection } from './work-lifecycle-status';
 import { FieldTransitionActions, WorkLifecycleTransitionActions } from './work-lifecycle-transition-actions';
 
-type WorkLifecycleView = Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'isRefreshing'>;
+type WorkLifecycleView = Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'isRefreshing' | 'replace'>;
 
 /** The hint that the snapshot changed while a dialog was open, with an immediate refresh. */
 export function WorkLifecycleRemoteUpdateHint({
@@ -80,7 +80,7 @@ export function WorkLifecycleCardSections({
   completeExecution,
 }: WorkLifecycleCardSectionsProps): ReactElement {
   return (
-    <StaleRegion stale={view.isStale} onRetry={refresh} className="flex flex-col gap-4">
+    <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
       {readOnly ? null : fieldMode ? (
         <FieldTransitionActions
           snapshot={snapshot}
@@ -104,11 +104,7 @@ export function WorkLifecycleCardSections({
           openDialog={openDialog}
         />
       )}
-      <WorkLifecycleReadinessSection
-        snapshot={snapshot}
-        onRetry={() => void refresh()}
-        retryPending={view.isRefreshing}
-      />
+      <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />
       <div id="offene-punkte" className="grid scroll-mt-28 gap-4 lg:grid-cols-2">
         <WorkLifecycleBlockersSection
           snapshot={snapshot}

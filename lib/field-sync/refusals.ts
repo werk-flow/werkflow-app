@@ -56,6 +56,13 @@ function operationFingerprint(envelope: FieldSyncEnvelope): string {
     .digest('hex');
 }
 
+/**
+ * The instants PostgreSQL holds as written here, years 0001 to 9999. The
+ * envelope also accepts year 0000 and offsets that normalize past 9999; such
+ * an operation is not recorded, so it cannot fail the rest of its batch.
+ */
+const STORABLE_INSTANT = /^(?!0000)\d{4}-/;
+
 const RECORDED_OUTCOMES: ReadonlySet<FieldSyncVerdict['outcome']> = new Set([
   'rejected',
   'conflict',
@@ -74,7 +81,12 @@ export async function recordFieldSyncVerdicts(
 ): Promise<void> {
   try {
     const verdicts = answered
-      .filter(({ verdict }) => RECORDED_OUTCOMES.has(verdict.outcome))
+      .filter(
+        ({ envelope, verdict }) =>
+          RECORDED_OUTCOMES.has(verdict.outcome) &&
+          STORABLE_INSTANT.test(envelope.capturedAt) &&
+          STORABLE_INSTANT.test(envelope.sentAt),
+      )
       .map(({ envelope, verdict }) => {
         const subject = subjectSchema.parse(envelope.payload);
         return {

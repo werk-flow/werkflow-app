@@ -48,6 +48,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'order_changes.sql',
   'order_extra_rates.sql',
   'billing_order_changes.sql',
+  'order_extras_festpreis.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
@@ -105,6 +106,8 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_reservations.sql',
   'inventory_reservations_concurrency.sql',
   'inventory_purchase_orders.sql',
+  'inventory_goods_receipts.sql',
+  'inventory_goods_receipts_concurrency.sql',
   'inventory_atomic_writes.sql',
   'inventory_import_preview.sql',
   'inventory_stock_counts.sql',
@@ -126,6 +129,8 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_supplier_catalog_concurrency.sql',
   'inventory_supplier_connections.sql',
   'inventory_supplier_connections_concurrency.sql',
+  'inventory_ids_baskets.sql',
+  'inventory_ids_baskets_concurrency.sql',
 ];
 
 /** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */

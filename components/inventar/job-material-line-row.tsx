@@ -143,6 +143,8 @@ function MaterialLineSummary({
       {line.order && (
         <p className="mt-1 text-xs text-muted-foreground">
           {`Bestellt bei ${line.order.supplierName} · ${PURCHASE_ORDER_STATE_LABELS[line.order.state]} · `}
+          {line.order.orderedQuantity !== null &&
+            `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(line.order.receivedQuantity)} von ${formatInventoryQuantity(line.order.orderedQuantity, line.unit, 3)} geliefert · `}
           <TextLink href={`/inventar/bestellungen/${line.order.orderId}`}>Bestellung öffnen</TextLink>
         </p>
       )}
