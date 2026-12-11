@@ -1564,11 +1564,11 @@ test('a reloaded content form cannot claim an in-flight save before its original
   });
 });
 
-test('a replayed content save keeps a pending pick under its original Titel', async ({ page }) => {
+async function startRestoredContentPick(page: Page, versions: { base: number; page: number }) {
   const attempt = metadataSchema.parse({
     offerId: '95000000-0000-4000-8000-000000000001',
     attemptKey: '95000000-0000-4000-8000-000000000002',
-    expectedContentVersion: 2,
+    expectedContentVersion: versions.base,
   });
   await page.addInitScript(({ key, value }) => sessionStorage.setItem(key, JSON.stringify(value)), {
     key: attemptStorageKey,
@@ -1577,13 +1577,20 @@ test('a replayed content save keeps a pending pick under its original Titel', as
   await openContractFixture(page, 'offers');
   const editor = page.getByRole('form', { name: 'Titel und Positionen' });
   const save = editor.getByRole('button', { name: 'Speichern', exact: true });
-  await page.evaluate(() =>
-    window.uiContractOfferContentRender?.(2, [
-      { title: 'Heizung', positions: [] },
-      { title: 'Material', positions: [] },
-    ]),
+  await page.evaluate(
+    (version) =>
+      window.uiContractOfferContentRender?.(version, [
+        { title: 'Heizung', positions: [] },
+        { title: 'Material', positions: [] },
+      ]),
+    versions.page,
   );
   await startPick(page, PICKS[1], 1);
+  return { attempt, editor, save };
+}
+
+test('a replayed content save keeps a pending pick under its original Titel', async ({ page }) => {
+  const { attempt, editor, save } = await startRestoredContentPick(page, { base: 2, page: 2 });
   // The unanswered original request reordered the Titel, unlike this reconstructed form.
   await page.evaluate((key) => {
     window.uiContractContentStore = { version: 3, attempts: { [key]: 3 } };
@@ -1602,6 +1609,48 @@ test('a replayed content save keeps a pending pick under its original Titel', as
   );
   await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Heizung');
 });
+
+for (const failedRead of [false, true]) {
+  test(`a replay retires its key while a pending pick ${failedRead ? 'fails' : 'arrives'} after another Save`, async ({
+    page,
+  }) => {
+    const { attempt, editor, save } = await startRestoredContentPick(page, { base: 1, page: 3 });
+    await page.evaluate((key) => {
+      window.uiContractContentStore = { version: 3, attempts: { [key]: 2 } };
+    }, attempt.attemptKey);
+    await save.click();
+    await expectHeldWrite(page, 'save-offer-content');
+    await answerHeldWrite(page, null);
+    await save.click();
+    await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+    // Another save wins version 4 before this request acquires the offer lock.
+    await page.evaluate((fail) => {
+      window.uiContractFailPickReads = fail;
+      if (window.uiContractContentStore) window.uiContractContentStore.version = 4;
+      window.uiContractOfferContentRender?.(4, [
+        { title: 'Material', positions: [] },
+        { title: 'Heizung', positions: [] },
+      ]);
+    }, failedRead);
+    await answerHeldWrite(page, null);
+    await expect(save).not.toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => window.uiContractPickReads.leistung.release?.());
+    if (failedRead) {
+      await expect(editor.getByText(/„Monteurstunde“ unter Titel/)).toBeVisible();
+      await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Material');
+    } else {
+      await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveValue(
+        'Monteurstunde',
+      );
+      await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Heizung');
+    }
+    const second = saveOfferContentSchema.parse(
+      await page.evaluate(() => window.uiContractWrites.calls[1]?.input),
+    );
+    expect(second.expectedContentVersion).toBe(3);
+    expect(second.attemptKey).not.toBe(attempt.attemptKey);
+  });
+}
 
 for (const refusal of [
   null,

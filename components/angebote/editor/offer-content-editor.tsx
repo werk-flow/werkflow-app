@@ -145,7 +145,7 @@ function appendCatalogPositions(
 
 /** Starting a picker clears only its own previous notice, and holds untouched content until its read ends. */
 function holdCatalogPick(current: Draft, pick: CatalogPickHold, holdsUntouched: boolean): Draft {
-  if (current.attemptKey !== pick.attemptKey) return current;
+  if (current.attemptKey !== pick.attemptKey && current.held?.key !== pick.attemptKey) return current;
   const picks = current.held?.key === pick.attemptKey ? current.held.picks : 0;
   return {
     ...current,
@@ -160,7 +160,7 @@ function releaseCatalogPick(current: Draft, pick: CatalogPickHold, failure: stri
     ? { ...current, notInserted: [...current.notInserted, { picker: pick.picker, message: failure }] }
     : current;
   const { held } = next;
-  if (!held || held.key !== pick.attemptKey || next.attemptKey !== pick.attemptKey) return next;
+  if (!held || held.key !== pick.attemptKey) return next;
   return held.picks > 1
     ? { ...next, held: { key: pick.attemptKey, picks: held.picks - 1 } }
     : { ...next, edited: false, held: null };
@@ -207,7 +207,10 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
      * after a read that added nothing, untouched text is untouched again.
      */
     hold: (section: SectionForm, kind: OfferPickKind, name: string) => {
-      const pick = { attemptKey: draft.attemptKey, picker: catalogPickerKey(section, kind) };
+      const pick = {
+        attemptKey: draft.held?.key ?? draft.attemptKey,
+        picker: catalogPickerKey(section, kind),
+      };
       const holdsUntouched = !draft.edited || draft.held?.key === pick.attemptKey;
       setDraft((current) => holdCatalogPick(current, pick, holdsUntouched));
       return (failure?: string) =>
@@ -230,8 +233,12 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
         return {
           ...current,
           savedVersion: replayed ? current.savedVersion : contentVersion,
-          ...(current.attemptKey === attempt.attemptKey && !(replayed && current.edited)
-            ? { edited: false, attemptKey: crypto.randomUUID(), restoredAttempt: null, held: null }
+          ...(current.attemptKey === attempt.attemptKey
+            ? {
+                attemptKey: crypto.randomUUID(),
+                restoredAttempt: null,
+                ...(replayed ? {} : { edited: false, held: null }),
+              }
             : {}),
         };
       }),

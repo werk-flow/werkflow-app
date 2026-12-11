@@ -99,7 +99,10 @@ export async function saveOfferContent(
       ? input.expectedContentVersion
       : 1;
   const store = window.uiContractContentStore;
-  const contentVersion = store?.attempts[key] ?? contentVersions.get(key) ?? expectedVersion + 1;
+  const replay = store?.attempts[key] ?? contentVersions.get(key);
+  if (replay === undefined && store && store.version !== expectedVersion)
+    return { success: false, error: 'offer_changed' };
+  const contentVersion = replay ?? expectedVersion + 1;
   if (store) {
     store.attempts[key] = contentVersion;
     store.version = Math.max(store.version, contentVersion);
