@@ -38,6 +38,21 @@ const ownTimeEntrySchema = z.strictObject({
   isManual: z.boolean(),
   pendingCorrection: z.strictObject({ requestId: z.string(), kind: z.string() }).nullable(),
   inClosedPeriod: z.boolean(),
+  /**
+   * The source a `time.correction_request` of this entry names, as its
+   * payload's `source` takes it. `version` is opaque: sent back with the
+   * source, it files the request only while the source is unchanged, and
+   * answers `conflict` `version_conflict` once the office changed it.
+   * Entries of one source share it. Null when the entry names no source.
+   */
+  correctionSource: z
+    .strictObject({
+      kind: z.string(),
+      id: z.string(),
+      factId: z.string().optional(),
+      version: z.string(),
+    })
+    .nullable(),
 });
 
 /** A month's result for the caller; one the preparation could not calculate names its causes. */

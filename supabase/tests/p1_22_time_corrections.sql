@@ -70,7 +70,6 @@ declare
   v_admin_employee_record_id uuid;
   v_source_version text;
   v_request_id uuid;
-  v_duplicate_request_id uuid;
   v_request_two_id uuid;
   v_request_three_id uuid;
   v_direct_request_id uuid;
@@ -201,39 +200,32 @@ begin
       and timestamp = '2026-09-01T06:00:00Z' and status = 'approved'
   ) then raise exception 'applying a correction rewrote its original source entry'; end if;
 
-  v_result := public.create_time_correction_request(
-    p_organization_id => '22000000-0000-0000-0000-000000000010',
-    p_subject_employee_record_id => v_employee_record_id,
-    p_actor_id => '22000000-0000-0000-0000-000000000003',
-    p_operation_id => '22000000-0000-0000-0000-000000000046',
-    p_kind => 'delete', p_reason => 'Dieselbe Quelle erneut',
-    p_source_scope_key => repeat('a', 63) || '1',
-    p_source_fingerprint => repeat('b', 63) || '1',
-    p_before_snapshot => v_before, p_proposed_snapshot => v_proposed,
-    p_sources => jsonb_build_array(jsonb_build_object(
-      'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
-      'version', v_source_version
-    ))
-  ,
-    p_responsibility_snapshot => pg_temp.timeline_fence()
-  );
-  v_duplicate_request_id := (v_result->>'requestId')::uuid;
+  -- The source's time is the applied correction's now: a new request on the
+  -- raw source is refused at filing, as its approval would be, and nothing is filed.
   begin
-    perform public.decide_time_correction(
-      v_duplicate_request_id, '22000000-0000-0000-0000-000000000001',
-      '22000000-0000-0000-0000-000000000047', 1, 'approve', null, ('{}')::jsonb || pg_temp.timeline_fence()
-  );
-    raise exception 'the same source was applied twice';
+    perform public.create_time_correction_request(
+      p_organization_id => '22000000-0000-0000-0000-000000000010',
+      p_subject_employee_record_id => v_employee_record_id,
+      p_actor_id => '22000000-0000-0000-0000-000000000003',
+      p_operation_id => '22000000-0000-0000-0000-000000000046',
+      p_kind => 'delete', p_reason => 'Dieselbe Quelle erneut',
+      p_source_scope_key => repeat('a', 63) || '1',
+      p_source_fingerprint => repeat('b', 63) || '1',
+      p_before_snapshot => v_before, p_proposed_snapshot => v_proposed,
+      p_sources => jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      )),
+      p_responsibility_snapshot => pg_temp.timeline_fence()
+    );
+    raise exception 'a request on an applied source was filed';
   exception when others then
     if sqlerrm not like '%time_correction_source_already_applied%' then raise; end if;
   end;
-  if not exists (
-    select 1 from public.time_correction_requests
-    where id = v_duplicate_request_id and status = 'submitted'
-  ) or exists (
-    select 1 from public.time_correction_applications
-    where request_id = v_duplicate_request_id
-  ) then raise exception 'failed duplicate application changed request state'; end if;
+  if exists (
+    select 1 from public.time_correction_events
+    where operation_id = '22000000-0000-0000-0000-000000000046'
+  ) then raise exception 'a refused request on an applied source left an event'; end if;
 
   begin
     update public.time_correction_events set comment = 'changed'
