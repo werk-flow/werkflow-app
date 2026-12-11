@@ -112,7 +112,7 @@ test('a tool refuses a role it does not serve and an input with an extra key bef
   expect(await tool.execute({ suche: 'Rohr' }, caller('admin'), run)).toEqual({ status: 'ok', value: null });
 });
 
-test('an employee gets the job, harness and memory tools; customers, articles and Lieferscheine stay with Admin and Büro (B6)', () => {
+test('an employee gets the job, harness and own memory tools; customers, articles, Lieferscheine and the organization memory stay with Admin and Büro (B6)', () => {
   const names = (role: ActionContext['role']) => aiToolsFor(role).map((tool) => tool.name);
   expect(names('employee')).toEqual([
     'auftraege_finden',
@@ -135,11 +135,14 @@ test('an employee gets the job, harness and memory tools; customers, articles an
     'frage_stellen',
     'plan_zeigen',
     'merken',
+    'betrieb_merken',
   ]);
   expect(names('admin')).toEqual(names('buero'));
-  // The memory write is the one tool B10 removes from a tainted turn, and it only proposes.
+  // The memory writes are the tools B10 removes from a tainted turn, and they only propose: a person's
+  // change waits for its card, an organization's for its review by Admin or Büro.
   expect(AI_TOOLS.filter((tool) => tool.writesMemory).map((tool) => [tool.name, tool.control])).toEqual([
     ['merken', 'confirm'],
+    ['betrieb_merken', 'draft'],
   ]);
 });
 
@@ -157,6 +160,7 @@ test('a change asks first or is a draft: a confirm tool runs under its approval,
     'anfrage_anlegen',
     'positionen_entwerfen',
     'merken',
+    'betrieb_merken',
   ]);
 });
 

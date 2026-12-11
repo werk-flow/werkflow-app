@@ -98,6 +98,16 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/conventions/unclaimed-retry-keys.json',
     extract: { kind: 'json', path: [] },
   },
+  {
+    id: 'unchecked member reads',
+    file: 'lib/conventions/unchecked-member-reads.json',
+    extract: { kind: 'json', path: [] },
+  },
+  variable(
+    'reviewed member reads',
+    'lib/conventions/effective-member-checks.test.ts',
+    'MEMBER_READ_EXEMPTIONS',
+  ),
   variable(
     'reviewed unclaimed retry keys',
     'lib/conventions/database-function-races.test.ts',

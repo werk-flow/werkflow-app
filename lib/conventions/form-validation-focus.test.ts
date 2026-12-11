@@ -53,6 +53,8 @@ const REVIEWED_EXCEPTIONS: Readonly<Record<string, string>> = {
     'react-hook-form consumer: a submit marks the fields and its shouldFocusError focuses the first; the mismatch message sits beside the submit',
   'components/dokumente/attach-document-dialog.tsx':
     'the choice is a checkbox list of documents, not a Field; „Bitte wähle mindestens ein Dokument aus.“ sits beside the submit',
+  'components/inventar/goods-receipt-dialog.tsx':
+    'focuses the first marked control by walking the submitted form in rendered order: importing focusFirstInvalidField made the bundler regroup shared chunks and added a script to the office journeys, the third case after the count view and the wholesaler login (werk-flow/werkflow-planning#15, decisions 29 and 42); the root-cause fix is a separate follow-up',
   'components/dokumente/use-document-move-copy.ts':
     'the destination is a folder browser, not a Field; its error renders in the destination dialog beside the submit',
 };

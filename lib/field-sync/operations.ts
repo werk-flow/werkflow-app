@@ -18,6 +18,7 @@ import { replayMaterialBooking } from './material-booking';
 import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
 import { replayWorkArtifactDraft } from './work-artifact-draft';
+import { recordFieldSyncVerdicts, type FieldSyncAnsweredOperation } from './refusals';
 
 // A batch of field sync v1 operations in the envelope of decision record 0010.
 // Operations run in the order the device sent them, each as a fresh request:
@@ -33,19 +34,45 @@ function operationIdOf(value: unknown): string | null {
   return parsed.success ? parsed.data.operationId : null;
 }
 
-async function runOperation(context: ActionContext, raw: unknown): Promise<TimeTransitionVerdict> {
+/** The kinds v1 names. */
+const NAMED_KINDS: ReadonlySet<string> = new Set([
+  TIME_TRANSITION_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+  DOCUMENT_REGISTER_KIND,
+  MATERIAL_BOOKING_KIND,
+  TIME_CORRECTION_REQUEST_KIND,
+]);
+
+/** The verdict, and the envelope once it named a v1 kind of the caller's organization. */
+type RanOperation = {
+  verdict: TimeTransitionVerdict;
+  envelope: FieldSyncAnsweredOperation['envelope'] | null;
+};
+
+async function runOperation(context: ActionContext, raw: unknown): Promise<RanOperation> {
   const parsed = fieldSyncEnvelopeSchema.safeParse(raw);
-  if (!parsed.success) return INVALID;
+  if (!parsed.success) return { verdict: INVALID, envelope: null };
   const envelope = parsed.data;
+  return {
+    verdict: await runEnvelope(context, envelope),
+    envelope: envelopeOfOrganization(context, envelope),
+  };
+}
+
+/** An envelope of a named kind and the caller's organization: a refusal of it is the organization's record. */
+function envelopeOfOrganization(
+  context: ActionContext,
+  envelope: FieldSyncAnsweredOperation['envelope'],
+): FieldSyncAnsweredOperation['envelope'] | null {
+  return NAMED_KINDS.has(envelope.kind) && envelope.organizationId === context.orgId ? envelope : null;
+}
+
+async function runEnvelope(
+  context: ActionContext,
+  envelope: FieldSyncAnsweredOperation['envelope'],
+): Promise<TimeTransitionVerdict> {
   // v1 names these kinds; any other is refused, never guessed.
-  if (
-    envelope.kind !== TIME_TRANSITION_KIND &&
-    envelope.kind !== WORK_ARTIFACT_DRAFT_KIND &&
-    envelope.kind !== DOCUMENT_REGISTER_KIND &&
-    envelope.kind !== MATERIAL_BOOKING_KIND &&
-    envelope.kind !== TIME_CORRECTION_REQUEST_KIND
-  )
-    return INVALID;
+  if (!NAMED_KINDS.has(envelope.kind)) return INVALID;
   if (envelope.organizationId !== context.orgId)
     return { outcome: 'rejected', code: 'organization_mismatch' };
   if (
@@ -78,12 +105,15 @@ export async function runFieldSyncOperations(
   operations: readonly unknown[],
 ): Promise<FieldSyncOperationResult[]> {
   const results: FieldSyncOperationResult[] = [];
+  const answered: FieldSyncAnsweredOperation[] = [];
   let halted = false;
   for (const raw of operations) {
     let verdict: TimeTransitionVerdict = UNAVAILABLE;
     if (!halted) {
       try {
-        verdict = await runOperation(context, raw);
+        const ran = await runOperation(context, raw);
+        verdict = ran.verdict;
+        if (ran.envelope) answered.push({ envelope: ran.envelope, verdict });
       } catch (error) {
         // The device keeps the operation pending and sends it again.
         logError('runFieldSyncOperations: operation failed', error);
@@ -93,5 +123,7 @@ export async function runFieldSyncOperations(
     halted ||= verdict.outcome === 'retry';
     results.push({ operationId: operationIdOf(raw), ...verdict });
   }
+  // An organization-mismatched or unnamed operation is no record of this organization.
+  await recordFieldSyncVerdicts(context, answered);
   return results;
 }

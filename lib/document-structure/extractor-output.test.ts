@@ -43,13 +43,8 @@ describe('structure probe extractor output', () => {
   });
 
   test('Tesseract TSV gives the page size, lines by block, paragraph and line, and word confidences', () => {
-    const page = parseTesseractTsv(TSV, 3, { rotation: 90, rotationConfidence: 12.5 });
-    expect(page).toMatchObject({
-      number: 3,
-      width: 1654,
-      height: 2339,
-      ocr: { rotation: 90, rotationConfidence: 12.5 },
-    });
+    const page = parseTesseractTsv(TSV, 3);
+    expect(page).toMatchObject({ number: 3, width: 1654, height: 2339, ocr: null });
     expect(
       page.blocks.map((block) => block.lines.map((line) => line.words.map((word) => word.text))),
     ).toEqual([[['Regiebericht', 'Nr.'], ['Datum:']], [['Std.']]]);

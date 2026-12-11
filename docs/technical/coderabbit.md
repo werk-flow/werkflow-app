@@ -13,12 +13,11 @@ Choose the level from the diff before you open the PR, and state it in the PR's 
 | Level | The diff | Reviews before ready |
 | --- | --- | --- |
 | 0 | No behavior effect: docs, comments, copy typos, agent instructions, formatting | Your own read of the diff |
-| 1 | Changes behavior: product code, tests, CI logic, scripts. The default | `sol-loop` until Sol approves or its budget of 3 rounds ends. During the trial below, then one CodeRabbit review |
+| 1 | Changes behavior: product code, tests, CI logic, scripts. The default | `sol-loop` until Sol approves or its budget of 3 rounds ends |
 | 2 | Touches security, authentication, permissions and RLS, a migration, personal data, data deletion, the Zeitkonto, time and payroll logic, or money logic such as prices, billing, Stripe and invoices (for example `supabase/`, `lib/auth/`, `lib/org/`, `lib/security/`, `lib/storage/`, `lib/time-tracking/`, `lib/time-accounts/`, `lib/time-corrections/`) | `sol-loop` until Sol approves or its budget of 5 rounds ends, then the external review [the broker](#the-coderabbit-queue) assigns: CodeRabbit, Greptile, or both |
 
 - Every level also needs `Check` green on the latest commit.
-- Level 0 never requests or waits for an external review.
-- **Trial to 2026-12-10 (owner, 2026-12-03):** a level 1 PR also gets one CodeRabbit review. Once Sol is done and `Check` is green, label it `needs-coderabbit` and wait. The broker asks for it only while no level 2 PR waits, and never asks Greptile. At the first rate-limit refusal, or at the end date, the broker removes the label and comments: the PR then merges on Sol's review alone. werk-flow/werkflow-planning#29 holds the result.
+- Only level 2 requests and waits for an external review.
 - When the owner says "sol loop", run the `sol-loop` skill alone. It owns the review loop, its budget and its PR line.
 - A PR's own thread merges it once it meets the merge gate. A "full stop" PR, or one that changes `AGENTS.md`, waits until the owner has read and merged it. The owner may merge any PR.
 

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { startWallClockInterval } from '@/hooks/use-wall-clock-tick';
+import { deadlineTick } from '@/lib/date-time/deadline-tick';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 /**
@@ -15,19 +16,22 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
  * subscribed surface's refetch on tab return.
  */
 /**
- * Fires `refresh` on each shared minute tick once the wall clock passed
- * `deadline` (epoch milliseconds): a deadline that passes writes no row, so no
- * Realtime event reports it. A browser clock ahead of the database's can
- * refresh before the server agrees the deadline passed; the next tick asks
- * again. It ends when the refreshed data names another deadline or none.
+ * Refreshes once the wall clock passes each of `deadlines`: a deadline that
+ * passes writes no row, so no Realtime event reports it. Each deadline asks at
+ * most twice while the view stays mounted (deadlineTick), however often the
+ * list is read again, so a passed one that stays listed blocks no later one.
  */
-export function useDeadlineRefresh(deadline: number | null, refresh: () => void): void {
+export function useDeadlineRefresh(deadlines: readonly number[], refresh: () => void): void {
+  const asked = useRef(new Map<number, number>());
+  // The deadlines as a value: a read that lists the same ones keeps the tick and its counts.
+  const key = [...new Set(deadlines)].toSorted((left, right) => left - right).join(',');
   useEffect(() => {
-    if (deadline === null) return;
-    return startWallClockInterval(() => {
-      if (Date.now() >= deadline) refresh();
-    }, 60_000);
-  }, [deadline, refresh]);
+    if (key === '') return;
+    const listed = key.split(',').map(Number);
+    for (const deadline of asked.current.keys())
+      if (!listed.includes(deadline)) asked.current.delete(deadline);
+    return startWallClockInterval(deadlineTick(listed, refresh, asked.current), 60_000);
+  }, [key, refresh]);
 }
 
 export function useBusinessDayRefresh(refresh: () => void): void {

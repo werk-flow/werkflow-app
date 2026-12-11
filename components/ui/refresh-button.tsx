@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
  * skeleton over existing data). `useTransition` is lint-banned everywhere
  * else because a router-entangled pending flag turned whole tables into
  * skeletons after the user's own refresh click (UI/UX hardening Phase 5,
- * 2026-09-03). Surfaces that own a `useLiveView` pass its `refresh` instead
+ * 2026-09-03). Surfaces that own a `useLiveView` pass its `replace` instead
  * and get the same control bound to that awaited read.
  */
 export function useRouterRefresh(): { refresh: () => void; isPending: boolean } {
@@ -44,7 +44,7 @@ export function RefreshButton({
   label = 'Aktualisieren',
   className,
 }: {
-  /** Awaited read for live-view surfaces (a `useLiveView` refresh, a status refetch). */
+  /** Awaited read for live-view surfaces: a `useLiveView` `replace`, so a stuck read never keeps the button disabled. */
   onRefresh?: () => Promise<unknown>;
   /** Also refresh the route; the default when no `onRefresh` is given. */
   withRouteRefresh?: boolean;

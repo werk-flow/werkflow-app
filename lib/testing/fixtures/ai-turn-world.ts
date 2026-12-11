@@ -133,6 +133,7 @@ export function resetAiTables(world: AiTurnWorld, settings: Row = {}): void {
     'ai_runs',
     'ai_run_attempts',
     'ai_approvals',
+    'ai_memory_proposals',
     'rate_limits',
   ]) {
     world.tables[table] = [];

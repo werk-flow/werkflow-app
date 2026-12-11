@@ -304,6 +304,9 @@ export const DIALOG_INVENTORY = {
   'components/inventar/order-create-dialog.tsx#PurchaseOrderCreateDialog|': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.order-create' }],
   },
+  'components/inventar/goods-receipt-dialog.tsx#GoodsReceiptDialog|': {
+    audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.goods-receipt' }],
+  },
   'components/inventar/order-detail-view.tsx#CancelOrder|{`Bestellung „${orderTitle(order)}“ stornieren?`}': {
     audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.order-cancel' }],
   },

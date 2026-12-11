@@ -403,11 +403,38 @@ function readerAnswer(world: AiTurnWorld, name: string, args: Row): { data: unkn
   return null;
 }
 
+/**
+ * propose_organization_memory as the database answers it (werk-flow/werkflow-planning#539): a
+ * proposal of an Admin or Büro member of the organization waits in its queue; anyone else is refused.
+ */
+function proposeAnswer(world: AiTurnWorld, args: Row): { data: unknown; error: { message: string } | null } {
+  const member = world.memberships.find((membership) => membership.orgId === args.p_organization_id);
+  if (member?.role !== 'admin' && member?.role !== 'buero')
+    return { data: null, error: { message: 'not_authorized' } };
+  const id = `proposal-${tableRows(world, 'ai_memory_proposals').length + 1}`;
+  world.tables.ai_memory_proposals = [
+    ...tableRows(world, 'ai_memory_proposals'),
+    {
+      id,
+      organization_id: args.p_organization_id,
+      document: args.p_document,
+      change: args.p_change,
+      proposed_by: args.p_user_id,
+      thread_id: args.p_thread_id,
+      call_key: args.p_call_key,
+    },
+  ];
+  return { data: id, error: null };
+}
+
 export async function installAiToolWorld(): Promise<AiTurnWorld> {
   const world = await installAiTurnWorld();
   const answerAi = world.rpc;
   world.rpc = (call) =>
-    readerAnswer(world, call.name, call.args) ?? offerAnswer(world, call.name, call.args) ?? answerAi(call);
+    (call.name === 'propose_organization_memory' ? proposeAnswer(world, call.args) : null) ??
+    readerAnswer(world, call.name, call.args) ??
+    offerAnswer(world, call.name, call.args) ??
+    answerAi(call);
   installApprovalFunctions(world);
   seedToolTables(world);
   seedOfferTables(world);

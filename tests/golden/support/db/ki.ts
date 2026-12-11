@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { AiChatFile } from '../../../../lib/ai/thread-types';
 import { offerContentArgument } from '../../../../lib/offers/amounts';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { testAiOrganizationId } from '../../../../lib/testing/ai-test-organization';
@@ -115,37 +114,6 @@ export async function kiOrganizationFor(world: TestWorld): Promise<KiOrganizatio
     })
     .throwOnError();
   return { organizationId, users };
-}
-
-/** A thread of the person with finished messages, written through the harness's own database functions. */
-export async function seedKiThread(
-  ki: KiOrganization,
-  role: KiRole,
-  messages: readonly ({ role: 'user' | 'assistant'; text: string } | { role: 'file'; file: AiChatFile })[],
-): Promise<string> {
-  const admin = createAdminClient();
-  const texts = messages.map((message) => (message.role === 'file' ? message.file.name : message.text));
-  const threadId = seededUuid(`${ki.users[role].id}:${texts.join('|')}`);
-  const author = { p_organization_id: ki.organizationId, p_user_id: ki.users[role].id };
-  await admin
-    .rpc('create_ai_thread', { ...author, p_thread_id: threadId, p_title: texts[0] ?? 'Chat' })
-    .throwOnError();
-  for (const [index, message] of messages.entries()) {
-    await admin
-      .rpc('append_ai_thread_item', {
-        ...author,
-        p_thread_id: threadId,
-        p_kind: ({ file: 'file', user: 'user_message', assistant: 'assistant_message' } as const)[
-          message.role
-        ],
-        p_status: 'complete',
-        // A file item carries only its card's facts: the capture opens no bytes.
-        p_body: message.role === 'file' ? message.file : { text: message.text },
-        p_idempotency_key: `seed:${index}`,
-      })
-      .throwOnError();
-  }
-  return threadId;
 }
 
 /** The KI organization's job of the panel journey, assigned to its employee; a repeat finds it. */
@@ -559,4 +527,63 @@ export async function kiOfferSnapshot(ki: KiOrganization, offerId: string): Prom
       })),
     ),
   };
+}
+
+const RULE_VERSIONS = ['Erst das Rohrnetz spülen, dann befüllen.', 'Vor Ort immer Schuhüberzieher tragen.'];
+const RULE_PROPOSALS = [
+  { aktion: 'hinzufuegen', neu: 'Bei Gasthermen immer zuerst die Abgasmessung machen.' },
+  {
+    aktion: 'ersetzen',
+    alt: RULE_VERSIONS[0],
+    neu: 'Erst das Rohrnetz spülen, dann befüllen und entlüften.',
+  },
+];
+
+/**
+ * „Was WerkFlow KI über den Betrieb weiß“ (werk-flow/werkflow-planning#539): two
+ * changes of the rules WerkFlow KI proposed in a Büro member's turns, waiting
+ * for review, and the rules written twice and taken back to the first. A repeat
+ * proposes nothing new and writes only what an earlier run left out.
+ */
+export async function kiOrganizationMemoryPage(world: TestWorld): Promise<{ route: string }> {
+  const ki = await kiOrganizationFor(world);
+  const admin = createAdminClient();
+  const writer = {
+    p_organization_id: ki.organizationId,
+    p_user_id: ki.users.admin.id,
+    p_document: 'regeln',
+  } as const;
+  const { data } = await admin
+    .from('ai_memories')
+    .select('version')
+    .eq('organization_id', ki.organizationId)
+    .eq('document', 'regeln')
+    .maybeSingle()
+    .throwOnError();
+  const writes = [...RULE_VERSIONS, 1];
+  const done = data?.version ?? 0;
+  for (const [index, write] of writes.slice(done).entries())
+    await admin
+      .rpc(
+        'save_organization_memory',
+        rpcArgs('save_organization_memory', {
+          ...writer,
+          p_expected_version: done + index,
+          p_content: typeof write === 'string' ? write : null,
+          p_restore_version: typeof write === 'number' ? write : null,
+        }),
+      )
+      .throwOnError();
+  for (const [index, change] of RULE_PROPOSALS.entries())
+    await admin
+      .rpc('propose_organization_memory', {
+        p_organization_id: ki.organizationId,
+        p_user_id: ki.users.buero.id,
+        p_thread_id: seededUuid(`${ki.users.buero.id}:organization-memory`),
+        p_call_key: `golden:${index}`,
+        p_document: 'regeln',
+        p_change: change,
+      })
+      .throwOnError();
+  return { route: '/einstellungen/organisation/ki-wissen' };
 }

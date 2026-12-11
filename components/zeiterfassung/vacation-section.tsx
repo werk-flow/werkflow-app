@@ -105,12 +105,10 @@ export function VacationSection() {
         <InlinePending active={busy.isBusy(NEW_REQUEST_ID)} />
       </h2>
 
-      <StaleRegion stale={view.isStale} onRetry={view.refresh} className="space-y-3">
+      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
         {/* A failed first read is a failure with retry, never an empty card. */}
         {loadFailed ? (
-          <SectionError onRetry={() => void view.refresh()} retryPending={view.isRefreshing}>
-            Die Urlaubsdaten konnten nicht geladen werden.
-          </SectionError>
+          <SectionError onRetry={view.replace}>Die Urlaubsdaten konnten nicht geladen werden.</SectionError>
         ) : (
           <OwnVacationBalanceCard
             isLoading={isLoading}

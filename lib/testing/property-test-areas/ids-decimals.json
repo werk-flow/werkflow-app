@@ -1,0 +1,7 @@
+{
+  "area": "IDS Connect decimals",
+  "rule": "a basket's decimal text, exponent notation included, read exactly and rounded once half away from zero, never through a float",
+  "roots": ["lib/ids/ids-decimal.ts"],
+  "covered": ["lib/ids/ids-decimal.ts"],
+  "exempt": {}
+}

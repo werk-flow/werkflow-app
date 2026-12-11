@@ -23,7 +23,8 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { readJobOrders } from '@/lib/orders/reads';
-import type { JobOrderPresence } from '@/lib/orders/types';
+import { extraOfferWork } from '@/lib/orders/extra-types';
+import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
@@ -159,8 +160,8 @@ function nestedJobDetailRegions(
     skontoResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
   memberRows: readonly OrgMemberInfo[],
-  // The job read: its order presence sits beside the job.
-  { job, orders }: { job: { id: string }; orders?: JobOrderPresence | undefined },
+  // The job read: its order presence and billing parties sit beside the job.
+  { job, orders, billingParties }: Pick<JobByNumber, 'orders' | 'billingParties'> & { job: { id: string } },
 ) {
   const members: OrgMemberOption[] = memberRows.map((member) => ({
     userId: member.user_id,
@@ -198,6 +199,11 @@ function nestedJobDetailRegions(
         <WorkOrdersSection
           orders={ordersResult?.success ? ordersResult.orders : 'failed'}
           extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+          offerWork={extraOfferWork({
+            ordered: Boolean(orders?.job || orders?.project),
+            versions: chargingResult?.success ? chargingResult.versions : null,
+            customer: billingParties ? billingParties.hasClient : null,
+          })}
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection

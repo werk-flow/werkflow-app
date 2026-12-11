@@ -70,13 +70,13 @@ function runningLabel(state: LiveClockState | null): string | null {
  * Two lines keep a job's number and customer readable on a phone.
  */
 function statusLine(
-  clock: Pick<ReturnType<typeof useClockState>, 'state' | 'statusError' | 'refresh'>,
+  clock: Pick<ReturnType<typeof useClockState>, 'state' | 'statusError' | 'retry'>,
   currentLabel: string | null,
 ): ReactNode {
-  const { state, statusError, refresh } = clock;
+  const { state, statusError, retry } = clock;
   if (statusError)
     return (
-      <SectionError className="min-w-0 flex-1" onRetry={() => void refresh()}>
+      <SectionError className="min-w-0 flex-1" onRetry={() => void retry()}>
         Der Zeitstatus konnte nicht sicher geladen werden.
       </SectionError>
     );

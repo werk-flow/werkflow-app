@@ -366,6 +366,56 @@ test('a health check step reports its environment even when it fails', () => {
   expect(readFileSync(join(stub, 'output'), 'utf8')).toBe('');
 });
 
+test('a production expiry warning keeps the proof issue open and assigns the owner on a passing run', () => {
+  const health = readWorkflow('health.yml');
+  const summary = health.runStep('repository', 'Collect the failed checks', {
+    env: {
+      GITHUB_OUTPUT: join(stub, 'output'),
+      STEPS: JSON.stringify({
+        'credential-expiry': { outcome: 'success', outputs: { environment: 'prod' } },
+      }),
+    },
+  });
+  expect(summary.passed, summary.output).toBe(true);
+  expect(readFileSync(join(stub, 'output'), 'utf8')).toBe('failed=\nproduction=true\n');
+
+  const warning = '- `PROD_TOKEN` (prod). Expires on 2027-01-30. Rotate: Create its successor.';
+  const env = {
+    PATH: `${stub}:${process.env.PATH}`,
+    STUB: stub,
+    ALERT_RUN: RUN_URL,
+    BREAK_CHECK: 'none',
+    GITHUB_REF: 'refs/heads/proof',
+    GH_REPO: 'owner/repo',
+    REPOSITORY: 'success',
+    REPOSITORY_FAILED: '',
+    REPOSITORY_PROD_ALERT: 'true',
+    PRODUCTION: 'skipped',
+    PRODUCTION_FAILED: '',
+    PRODUCTION_PROD_FAILED: '',
+    CI_QUEUE: 'success',
+    EXPIRY_ALERTS: warning,
+  };
+  const report = health.runStep('report', 'Open, update or close the health issue', {
+    cwd: repositoryRoot,
+    env,
+  });
+  expect(report.passed, report.output).toBe(true);
+  const calls = readFileSync(join(stub, 'gh.log'), 'utf8');
+  const title = 'Weekly health check failed (proof)';
+  expect(calls).toContain(`issue create --title ${title}`);
+  expect(calls).toContain(warning);
+  expect(calls).toContain('--assignee tamaycbn');
+
+  writeOpenIssues([{ number: 12, title }]);
+  const green = health.runStep('report', 'Open, update or close the health issue', {
+    cwd: repositoryRoot,
+    env: { ...env, EXPIRY_ALERTS: '', REPOSITORY_PROD_ALERT: 'false' },
+  });
+  expect(green.passed, green.output).toBe(true);
+  expect(readFileSync(join(stub, 'gh.log'), 'utf8')).toContain('issue close 12');
+});
+
 function commit(cwd: string, message: string) {
   const git = spawnSync(
     'git',

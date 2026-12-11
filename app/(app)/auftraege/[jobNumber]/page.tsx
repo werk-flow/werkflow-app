@@ -23,7 +23,8 @@ import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { workLeadPanelFrom } from '@/lib/projects/work-lead-reads';
 import { readJobOrders } from '@/lib/orders/reads';
-import type { JobOrderPresence } from '@/lib/orders/types';
+import { extraOfferWork } from '@/lib/orders/extra-types';
+import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
@@ -134,7 +135,7 @@ type OriginRequestRead = JobDetailReads[10];
  */
 function jobOrdersSection(
   jobId: string,
-  presence: JobOrderPresence | undefined,
+  { orders: presence, billingParties }: Pick<JobByNumber, 'orders' | 'billingParties'>,
   ordersResult: JobDetailReads[13],
   chargingResult: JobDetailReads[14],
   skontoResult: JobDetailReads[15],
@@ -144,6 +145,11 @@ function jobOrdersSection(
       <WorkOrdersSection
         orders={ordersResult?.success ? ordersResult.orders : 'failed'}
         extras={ordersResult?.success ? ordersResult.extras : 'failed'}
+        offerWork={extraOfferWork({
+          ordered: Boolean(presence?.job || presence?.project),
+          versions: chargingResult?.success ? chargingResult.versions : null,
+          customer: billingParties ? billingParties.hasClient : null,
+        })}
         skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
       />
       <WorkChargingBasisSection
@@ -275,7 +281,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       billingParties={result.billingParties}
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
-      ordersSection={jobOrdersSection(job.id, result.orders, ordersResult, chargingResult, skontoResult)}
+      ordersSection={jobOrdersSection(job.id, result, ordersResult, chargingResult, skontoResult)}
       {...kiPanelProps(activeOrgId, user.id, { kind: 'auftrag', id: job.id })}
       {...(workLeadResult ? { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' } : {})}
     />

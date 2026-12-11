@@ -10,23 +10,24 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
+import { useUserProfile } from '@/components/user/user-profile-context';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { saveOfferContent } from '@/lib/offers/actions';
+import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
 import {
   contentFormOf,
   contentLimitSentence,
   liveContentFigures,
   parseContentForm,
   type SectionForm,
+  type PositionForm,
 } from '@/lib/offers/content-form';
-import type { SaveOfferContentInput } from '@/lib/offers/action-schemas';
 import type { OfferCalculation } from '@/lib/offers/calculation';
 import type { OfferWithCosts } from '@/lib/offers/types';
-import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useReportOfferUnsaved } from '../offer-unsaved';
+import { readContentSaveAttempt, saveTrackedContent } from './content-save-attempt';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 
@@ -48,8 +49,14 @@ function failureSentence(error: string | null, edited: boolean): string {
   return error ? describeFailure(error, CONTENT_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED;
 }
 
+export type OfferPickKind = InvoiceLineSourceKind | 'package';
+export type OfferPickHandler = (kind: OfferPickKind, name: string) => (failure?: string) => void;
+
 type Draft = {
+  userId: string | null;
   sections: SectionForm[];
+  notInserted: Array<{ picker: string; message: string }>;
+  saveError: string | null;
   /** The content version the text was filled from; the save names it. */
   baseVersion: number;
   /** The version this tab's last save stored: its render is no other session's change. */
@@ -58,6 +65,8 @@ type Draft = {
   edited: boolean;
   /** One per change: only a repeat of the same press answers with the first save. */
   attemptKey: string;
+  /** This form was reconstructed without the original request's content. */
+  restoredAttempt: ReturnType<typeof readContentSaveAttempt>;
   /**
    * Untouched text that catalog picks hold while their prices are read: the
    * attempt key it had and how many picks hold it. When the last of them adds
@@ -66,34 +75,145 @@ type Draft = {
   held: { key: string; picks: number } | null;
 };
 
-function contentDraftOf(offer: OfferWithCosts, keyPrefix?: string): Draft {
+type CatalogPickHold = Pick<Draft, 'attemptKey'> & { picker: string };
+type SavedAttempt = Awaited<ReturnType<typeof saveTrackedContent>>['attempt'];
+
+function catalogPickerKey(section: SectionForm, kind: OfferPickKind): string {
+  return `${section.key}/${kind}`;
+}
+
+function contentDraftOf(
+  offer: OfferWithCosts,
+  userId: string | null,
+  keyPrefix = crypto.randomUUID(),
+): Draft {
+  const restoredAttempt = userId ? readContentSaveAttempt({ offerId: offer.id, userId }) : null;
   return {
+    userId,
     sections: contentFormOf(offer.sections, keyPrefix),
+    notInserted: [],
+    saveError: null,
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
+    attemptKey: restoredAttempt?.attemptKey ?? crypto.randomUUID(),
+    restoredAttempt,
+    held: null,
+  };
+}
+
+/** Hydrating identity never replaces text, notices, errors or pending picks. */
+function withDraftOwner(draft: Draft, owner: { offerId: string; userId: string | null }): Draft {
+  const restoredAttempt =
+    !draft.edited && owner.userId
+      ? readContentSaveAttempt({ offerId: owner.offerId, userId: owner.userId })
+      : null;
+  return {
+    ...draft,
+    userId: owner.userId,
+    restoredAttempt,
+    attemptKey: restoredAttempt?.attemptKey ?? draft.attemptKey,
+  };
+}
+
+/** Reconstructed text cannot claim the original request's key before that request commits. */
+function restoredSaveRefusal(draft: Draft, contentVersion: number): string | null {
+  const restored = draft.restoredAttempt;
+  return restored &&
+    restored.attemptKey === draft.attemptKey &&
+    contentVersion <= restored.expectedContentVersion
+    ? SAVE_FAILED
+    : null;
+}
+
+/** Append by the original Titel's identity, or name every Position that could not be inserted. */
+function appendCatalogPositions(
+  current: Draft,
+  section: SectionForm,
+  kind: OfferPickKind,
+  positions: PositionForm[],
+): Draft {
+  if (!current.sections.some((entry) => entry.key === section.key)) {
+    const names = positions.map((position) => `„${position.name}“`).join(', ');
+    return {
+      ...current,
+      notInserted: [
+        ...current.notInserted,
+        {
+          picker: catalogPickerKey(section, kind),
+          message: `${names} nicht eingefügt: Der ursprüngliche Titel „${section.title}“ wurde entfernt oder neu geladen. Füge die Auswahl im gewünschten Titel erneut hinzu.`,
+        },
+      ],
+    };
+  }
+  return {
+    ...current,
+    saveError: null,
+    sections: current.sections.map((entry) =>
+      entry.key === section.key ? { ...entry, positions: [...entry.positions, ...positions] } : entry,
+    ),
+    edited: true,
     attemptKey: crypto.randomUUID(),
     held: null,
   };
 }
 
-/**
- * The text of the editor. Newer content replaces it while nothing is typed;
- * with own changes it waits for „Neu laden“. A save leaves the text unedited
- * at its base version, so the page's render of the saved content replaces it
- * as stored, whether it arrives before or after the answer. While the own
- * save runs, its rendered answer is no other session's.
- */
+/** Starting a picker clears only its own previous notice, and holds untouched content until its read ends. */
+function holdCatalogPick(current: Draft, pick: CatalogPickHold, holdsUntouched: boolean): Draft {
+  if (current.attemptKey !== pick.attemptKey && current.held?.key !== pick.attemptKey) return current;
+  const picks = current.held?.key === pick.attemptKey ? current.held.picks : 0;
+  return {
+    ...current,
+    notInserted: current.notInserted.filter((notice) => notice.picker !== pick.picker),
+    ...(holdsUntouched ? { edited: true, held: { key: pick.attemptKey, picks: picks + 1 } } : {}),
+  };
+}
+
+/** Failed reads remain visible even after their picker was removed or its content refreshed. */
+function releaseCatalogPick(current: Draft, pick: CatalogPickHold, failure: string | undefined): Draft {
+  const next = failure
+    ? { ...current, notInserted: [...current.notInserted, { picker: pick.picker, message: failure }] }
+    : current;
+  const { held } = next;
+  if (!held || held.key !== pick.attemptKey) return next;
+  return held.picks > 1
+    ? { ...next, held: { key: pick.attemptKey, picks: held.picks - 1 } }
+    : { ...next, edited: false, held: null };
+}
+
+/** An own save adopts stored values but keeps Titel identities for reads still pending. */
 function useContentDraft(offer: OfferWithCosts, saving: boolean) {
-  const [draft, setDraft] = useState(() => contentDraftOf(offer));
+  const { profile } = useUserProfile();
+  const userId = profile?.id ?? null;
+  const [draft, setDraft] = useState(() => contentDraftOf(offer, userId));
   const newer = offer.contentVersion > draft.baseVersion;
-  if (newer && !draft.edited) setDraft(contentDraftOf(offer));
-  // Text changed after the own save started, such as an article whose price arrived, stays on its version.
-  else if (newer && offer.contentVersion === draft.savedVersion)
-    setDraft({ ...draft, baseVersion: draft.savedVersion });
+  if (draft.userId !== userId) setDraft(withDraftOwner(draft, { offerId: offer.id, userId }));
+  else if (newer && offer.contentVersion === draft.savedVersion) {
+    const stored = contentFormOf(offer.sections);
+    setDraft({
+      ...draft,
+      baseVersion: draft.savedVersion,
+      sections: draft.edited
+        ? draft.sections
+        : stored.map((section, index) => ({
+            ...section,
+            key: draft.sections[index]?.key ?? section.key,
+          })),
+    });
+  } else if (newer && !draft.edited)
+    setDraft({
+      ...contentDraftOf(offer, userId),
+      notInserted: draft.notInserted,
+      saveError: draft.saveError,
+    });
   return {
     draft,
+    error: draft.saveError,
+    setError: (saveError: string | null) => setDraft((current) => ({ ...current, saveError })),
+    notice: draft.notInserted.map((entry) => entry.message).join(' '),
     newerElsewhere: newer && draft.edited && !saving,
+    addCatalog: (section: SectionForm, kind: OfferPickKind, positions: PositionForm[]) =>
+      setDraft((current) => appendCatalogPositions(current, section, kind, positions)),
     /** An update of the current text: an article's price arrives after other edits may have landed. */
     edit: (next: SetStateAction<SectionForm[]>) =>
       setDraft((current) => ({
@@ -108,39 +228,45 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
      * session's content cannot move its Titel meanwhile. The answer releases it:
      * after a read that added nothing, untouched text is untouched again.
      */
-    hold: () => {
-      const key = draft.attemptKey;
-      // Text typed before the pick stays edited whatever its read answers.
-      if (draft.edited && draft.held?.key !== key) return () => undefined;
-      setDraft((current) =>
-        current.attemptKey === key
-          ? {
-              ...current,
-              edited: true,
-              held: { key, picks: (current.held?.key === key ? current.held.picks : 0) + 1 },
-            }
-          : current,
-      );
-      return () =>
-        setDraft((current) => {
-          const { held } = current;
-          if (!held || held.key !== key || current.attemptKey !== key) return current;
-          return held.picks > 1
-            ? { ...current, held: { key, picks: held.picks - 1 } }
-            : { ...current, edited: false, held: null };
-        });
+    hold: (section: SectionForm, kind: OfferPickKind, name: string) => {
+      const pick = {
+        attemptKey: draft.held?.key ?? draft.attemptKey,
+        picker: catalogPickerKey(section, kind),
+      };
+      const holdsUntouched = !draft.edited || draft.held?.key === pick.attemptKey;
+      setDraft((current) => holdCatalogPick(current, pick, holdsUntouched));
+      return (failure?: string) =>
+        setDraft((current) =>
+          releaseCatalogPick(
+            current,
+            pick,
+            failure ? `„${name}“ unter Titel „${section.title}“ nicht eingefügt: ${failure}` : undefined,
+          ),
+        );
     },
-    /** The save under `attemptKey` was stored as `contentVersion`; text changed since stays edited. */
-    saved: (attemptKey: string, contentVersion: number) =>
-      setDraft((current) => ({
-        ...current,
-        savedVersion: contentVersion,
-        ...(current.attemptKey === attemptKey
-          ? { edited: false, attemptKey: crypto.randomUUID(), held: null }
-          : {}),
-      })),
+    /** A replay confirms an earlier request, not the current reconstructed text. */
+    saved: (attempt: SavedAttempt, contentVersion: number) =>
+      setDraft((current) => {
+        if (attempt.userId && current.userId !== attempt.userId) return current;
+        const restored = current.restoredAttempt;
+        const replayed =
+          restored !== null &&
+          restored.attemptKey === attempt.attemptKey &&
+          restored.expectedContentVersion === attempt.expectedContentVersion;
+        return {
+          ...current,
+          savedVersion: replayed ? current.savedVersion : contentVersion,
+          ...(current.attemptKey === attempt.attemptKey
+            ? {
+                attemptKey: crypto.randomUUID(),
+                restoredAttempt: null,
+                ...(replayed ? {} : { edited: false, held: null }),
+              }
+            : {}),
+        };
+      }),
     // New keys: an article pick still pending targets a Titel of the discarded text, which no longer exists.
-    reload: () => setDraft(contentDraftOf(offer, `reload-${crypto.randomUUID()}`)),
+    reload: () => setDraft(contentDraftOf(offer, userId, `reload-${crypto.randomUUID()}`)),
   };
 }
 
@@ -165,10 +291,10 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   // The saved content is on screen once the page renders the content version the save answered.
   const settle = useSettleOnChange(offer.contentVersion);
   const { run, isPending: pending } = usePendingTask();
-  const { draft, newerElsewhere, edit, hold, saved, reload } = useContentDraft(offer, pending);
+  const { draft, error, setError, notice, newerElsewhere, edit, addCatalog, hold, saved, reload } =
+    useContentDraft(offer, pending);
   useReportOfferUnsaved(draft.edited);
   const [attempted, setAttempted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const parsed = parseContentForm(draft.sections);
   const errors = attempted && !parsed.ok ? parsed.errors : {};
   const figures = liveContentFigures(draft.sections);
@@ -181,9 +307,9 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
       focusFirstInvalidField(parsed.errors);
       return;
     }
-    const limit = contentLimitSentence(parsed.sections);
-    if (limit) {
-      setError(limit);
+    const refusal = contentLimitSentence(parsed.sections) ?? restoredSaveRefusal(draft, offer.contentVersion);
+    if (refusal) {
+      setError(refusal);
       return;
     }
     void run(async () => {
@@ -194,12 +320,13 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
         expectedContentVersion: draft.baseVersion,
         attemptKey: draft.attemptKey,
         sections: parsed.sections,
+        userId: draft.userId,
       }).catch(() => null);
       if (!result?.success) {
         setError(failureSentence(result?.error ?? null, draft.edited));
         return;
       }
-      saved(draft.attemptKey, result.contentVersion);
+      saved(result.attempt, result.contentVersion);
       setAttempted(false);
       // A retry after a lost answer can name a version the page already shows or has passed.
       const confirmed = result.contentVersion <= offer.contentVersion || (await settle.confirmChange(since));
@@ -231,21 +358,18 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
           // A sentence about the earlier content no longer applies to the changed one.
           setError(null);
         }}
+        onAddCatalog={addCatalog}
         onHold={hold}
         newKey={newKey}
         errors={errors}
         disabled={pending}
       />
+      <ErrorText className="break-words">{notice}</ErrorText>
       <InvoiceTotals amounts={figures?.amounts ?? null} />
       <OfferCalculationPanel sections={draft.sections} calculation={figures?.calculation ?? null} />
       <SaveRow error={error} pending={pending} />
     </form>
   );
-}
-
-/** One content save, recorded so this tab skips the Realtime echo of it (lib/realtime/own-writes.ts). */
-function saveTrackedContent(input: SaveOfferContentInput) {
-  return ownWrites.track(saveOfferContent(input));
 }
 
 /** The save's failure sentence beside „Speichern“. */
@@ -279,6 +403,7 @@ function OfferSectionList({
   sections,
   calculation,
   onChange,
+  onAddCatalog,
   onHold,
   newKey,
   errors,
@@ -288,8 +413,9 @@ function OfferSectionList({
   sections: SectionForm[];
   calculation: OfferCalculation | null;
   onChange: (sections: SetStateAction<SectionForm[]>) => void;
+  onAddCatalog: (section: SectionForm, kind: OfferPickKind, positions: PositionForm[]) => void;
   /** Holds the text while a catalog pick reads its price; the answer calls the release. */
-  onHold: () => () => void;
+  onHold: (section: SectionForm, kind: OfferPickKind, name: string) => (failure?: string) => void;
   newKey: () => string;
   errors: Record<string, string | undefined>;
   disabled: boolean;
@@ -315,16 +441,8 @@ function OfferSectionList({
               onChange={(next) => onChange(sections.map((current, at) => (at === index ? next : current)))}
               onMove={(direction) => onChange(move(sections, index, direction))}
               onRemove={() => onChange(sections.filter((_section, at) => at !== index))}
-              onPickCatalog={onHold}
-              onAddCatalog={(positions) =>
-                onChange((current) =>
-                  current.map((entry) =>
-                    entry.key === section.key
-                      ? { ...entry, positions: [...entry.positions, ...positions] }
-                      : entry,
-                  ),
-                )
-              }
+              onPickCatalog={(kind, name) => onHold(section, kind, name)}
+              onAddCatalog={(kind, positions) => onAddCatalog(section, kind, positions)}
               newKey={newKey}
               errors={errors}
               disabled={disabled}

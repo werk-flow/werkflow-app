@@ -52,6 +52,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|lib\/documents\/actions|lib\/data\/background-read-client)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('document-viewer-dialog.tsx'))
+                  return { path: join(import.meta.dir, 'document-viewer-boundaries.tsx') };
+              },
+            );
             // The auth URL contracts drive the real browser client against routed Auth requests.
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (
@@ -179,6 +189,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             }));
             builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
               path: join(import.meta.dir, 'stock-count-boundaries.ts'),
+            }));
+            // The goods receipt contract books nothing: it pins the client's validation focus.
+            builder.onResolve({ filter: /^@\/lib\/inventory\/goods-receipt-actions$/ }, () => ({
+              path: join(import.meta.dir, 'inventory-goods-receipt-boundaries.ts'),
             }));
             builder.onResolve({ filter: /^@\/lib\/inventory\/supplier-catalog-actions$/ }, () => ({
               path: join(import.meta.dir, 'supplier-catalog-boundaries.tsx'),

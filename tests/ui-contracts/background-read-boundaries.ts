@@ -17,7 +17,7 @@ import { readRequestWorkTargetsContract } from './request-attach-boundaries';
 import {
   readBreakRuleWeekEntries,
   readBreakRuleWeekPolicy,
-  readBreakRuleWeekTargets,
+  readBreakRuleWeekTargetsLive,
 } from './break-rule-week-boundaries';
 import { readGlobalSearchContract } from './global-search-boundaries';
 import { readOnCallOverviewContract } from './worker-start-service-boundaries';
@@ -30,6 +30,17 @@ import { readSiteBillingRecipientContract } from './billing-parties-service-boun
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'client-relations' && window.uiContractSavedRelations) {
+    if (window.uiContractHoldRelations)
+      await new Promise<void>((resolve) => {
+        window.uiContractReleaseRelations = resolve;
+      });
+    return window.uiContractRelationsFailure
+      ? { success: false, error: 'fetch_failed' }
+      : { success: true, sites: [], contacts: [] };
+  }
+  if (kind === 'job-details' && window.uiContractSavedRelations)
+    return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
@@ -55,7 +66,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   if (kind === 'break-policy') return readBreakRuleWeekPolicy();
   // The week views read their targets: without them a week owes no overtime.
-  if (kind === 'weekly-targets') return readBreakRuleWeekTargets();
+  if (kind === 'weekly-targets') return readBreakRuleWeekTargetsLive();
   if (kind === 'work-artifact-detail') return readWorkArtifactDetailContract();
   if (kind === 'work-artifacts') return readDraftJobAccessContract();
   if (kind === 'document-view-url') return readSignatureViewContract();

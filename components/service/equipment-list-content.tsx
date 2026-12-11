@@ -348,7 +348,6 @@ function EquipmentListResults({
   const live = useLiveView({
     tables: ['installed_equipment'],
     initialData: initialPage,
-    coalesceWhileReading: true,
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
@@ -388,7 +387,7 @@ function EquipmentListResults({
   return (
     <UsableContent name="anlagen" count={page.equipment.length}>
       {live.isStale && (
-        <SectionError onRetry={() => void live.refresh()} retryPending={live.isRefreshing}>
+        <SectionError onRetry={live.replace}>
           Die angezeigten Anlagendaten konnten nicht aktualisiert werden.
         </SectionError>
       )}

@@ -92,11 +92,10 @@ export function WorkLifecycleStatusHeader({
 export function WorkLifecycleReadinessSection({
   snapshot,
   onRetry,
-  retryPending,
 }: {
   snapshot: WorkLifecycleSnapshot;
-  onRetry: () => void;
-  retryPending: boolean;
+  /** The awaited retry, such as a live view's `replace`: the button stays pending until it settles. */
+  onRetry: () => Promise<unknown>;
 }) {
   const titleId = useId();
   return (
@@ -105,7 +104,7 @@ export function WorkLifecycleReadinessSection({
         Einsatzbereitschaft
       </h3>
       {snapshot.readinessLoadFailed ? (
-        <SectionError onRetry={onRetry} retryPending={retryPending}>
+        <SectionError onRetry={onRetry}>
           Die Einsatzbereitschaft konnte nicht geladen werden. Es wird nichts als erfüllt angenommen.
         </SectionError>
       ) : snapshot.readiness ? (

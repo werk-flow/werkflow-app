@@ -360,6 +360,7 @@ language sql as $$
     ('prune_realtime_deletions()', 'Maintenance across every organization by age, from no request'),
     ('delete_expired_ai_thread_items()', 'Maintenance across every organization by age, from the daily cron, from no request'),
     ('delete_expired_ai_memory_versions()', 'Maintenance across every organization by age, from the daily cron, from no request'),
+    ('delete_settled_field_sync_refusals()', 'Maintenance across every organization by settlement age, from the daily cron, from no request'),
     ('delete_unattached_ai_thread_files()', 'Maintenance across every organization by age, from the daily cron, from no request'),
     ('settle_stale_ai_runs()', 'Maintenance across every organization by age, from the cron every five minutes, from no request'),
     ('sync_begun_inventory_item_prices()', 'Maintenance across every organization from the hourly cron, from no request; it syncs each organization''s prices with that organization''s own rows only'),
