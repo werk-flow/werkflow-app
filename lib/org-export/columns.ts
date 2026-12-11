@@ -40,6 +40,8 @@ type ExcludedTable =
   | 'realtime_deletions'
   // Storage keys of files already deleted from WerkFlow.
   | 'storage_purge_queue'
+  // Refused phone operations until they are settled: sync state, deleted 90 days after settlement.
+  | 'field_sync_refusals'
   // A person's problem reports to WerkFlow support: no admin reads another
   // person's report (werk-flow/werkflow-planning#331).
   | 'problem_reports'
