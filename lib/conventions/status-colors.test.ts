@@ -52,6 +52,34 @@ function stateColorMappings(file: string, text?: string, program?: ts.Program): 
         if (seen.has(child)) return;
         seen.add(child);
         if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) || ts.isTypeNode(child)) return;
+        if (ts.isConditionalExpression(child)) {
+          literals(child.whenTrue);
+          literals(child.whenFalse);
+          return;
+        }
+        if (ts.isSwitchStatement(child)) {
+          for (const clause of child.caseBlock.clauses)
+            for (const statement of clause.statements) literals(statement);
+          return;
+        }
+        if (ts.isIfStatement(child)) {
+          literals(child.thenStatement);
+          if (child.elseStatement) literals(child.elseStatement);
+          return;
+        }
+        if (ts.isFunctionLike(child)) {
+          const returns = (part: ts.Node): void => {
+            if (ts.isReturnStatement(part)) {
+              if (part.expression) literals(part.expression);
+              return;
+            }
+            if (part !== child && ts.isFunctionLike(part)) return;
+            ts.forEachChild(part, returns);
+          };
+          if (ts.isArrowFunction(child) && !ts.isBlock(child.body)) literals(child.body);
+          else returns(child);
+          return;
+        }
         if (ts.isPropertyAssignment(child)) {
           literals(child.initializer);
           return;
@@ -72,7 +100,8 @@ function stateColorMappings(file: string, text?: string, program?: ts.Program): 
           const value = ts.isPropertyAssignment(declaration)
             ? declaration.initializer
             : liveBindingValue(checker, declaration);
-          if (value) literals(value);
+          if (ts.isFunctionLike(declaration)) literals(declaration);
+          else if (value) literals(value);
           return;
         }
         if (
@@ -109,6 +138,7 @@ test('every state color mapping uses the status owner or is a recorded legacy br
 
 test('new domains cannot define local state colors or badge variants', () => {
   for (const text of [
+    'function getTone(status: string) { if (status === "done") return "bg-success-soft"; return "bg-warning-soft"; } const P = () => <Badge className={getTone(status)}>Fertig</Badge>;',
     'const WAITING = "bg-warning-soft"; const STATUS_CLASSES = { pending: WAITING };',
     'const FAMILY = { pending: "warning" }; const { pending } = FAMILY; const STATUS_VARIANTS = { waiting: pending };',
     'const P = () => <Badge variant="success">Fertig</Badge>;',
@@ -119,6 +149,7 @@ test('new domains cannot define local state colors or badge variants', () => {
   ])
     expect(stateColorMappings('components/probe.tsx', text)).toHaveLength(1);
   for (const text of [
+    'const P = () => <button disabled={status === "success" ? true : false} />;',
     'const STATUS_LABELS = { done: "Fertig", "success": "Erledigt" };',
     'const COLOR = "bg-warning-soft"; function local(COLOR: string) { const STATUS_LABELS = { done: COLOR }; }',
   ])

@@ -27,14 +27,16 @@ export async function expectPrimaryActions(
 ): Promise<void> {
   await nextFrames(page);
   const regions = await page.evaluate(() => {
-    const sample = document.createElement('span');
-    sample.hidden = true;
-    sample.style.backgroundColor = 'var(--primary)';
-    document.body.append(sample);
-    const primaryStyle = getComputedStyle(sample);
-    const hasPrimaryToken = primaryStyle.getPropertyValue('--primary').trim().length > 0;
-    const primaryColor = primaryStyle.backgroundColor;
-    sample.remove();
+    const primaryColors = ['--primary', '--primary-hover', '--primary-active'].flatMap((token) => {
+      const sample = document.createElement('span');
+      sample.hidden = true;
+      sample.style.backgroundColor = `var(${token})`;
+      document.body.append(sample);
+      const style = getComputedStyle(sample);
+      const colors = style.getPropertyValue(token).trim() ? [style.backgroundColor] : [];
+      sample.remove();
+      return colors;
+    });
     const layers = '[role="dialog"], [role="alertdialog"]';
     const main = document.querySelector('main') ?? document.body;
     const roots = [main, ...Array.from(document.querySelectorAll(layers))];
@@ -44,17 +46,16 @@ export async function expectPrimaryActions(
           const box = element.getBoundingClientRect();
           const style = getComputedStyle(element);
           if (box.width === 0 || box.height === 0 || style.visibility === 'hidden') return false;
+          for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+            if (getComputedStyle(ancestor).opacity === '0') return false;
+          }
           if (element.closest('[data-clock-fab]')) return false;
           // Selected input, toggle and tab colors do not promote an action.
           if (element.hasAttribute('aria-pressed')) return false;
           if (['checkbox', 'radio', 'switch', 'tab', 'combobox'].includes(element.getAttribute('role') ?? ''))
             return false;
           if (element.closest(layers) !== (root.matches(layers) ? root : null)) return false;
-          // Count registry actions and controls painted with the same theme token.
-          return (
-            Array.from(element.classList).some((token) => /^!?bg-primary!?$/.test(token)) ||
-            (hasPrimaryToken && style.backgroundColor === primaryColor)
-          );
+          return primaryColors.includes(style.backgroundColor);
         })
         .map((element) =>
           (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().replace(/\s+/g, ' '),
@@ -67,7 +68,8 @@ export async function expectPrimaryActions(
     contentType: 'application/json',
   });
   for (const { region, actions } of regions) {
-    const key = `${identity}:${region}`;
+    const regionIdentity = region === 'main' ? identity.replace(/:dialog:[^:]+:/, ':page::') : identity;
+    const key = `${regionIdentity}:${region}`;
     const accepted = baseline[key];
     const check = options.soft ? expect.soft : expect;
     check(actions.length, `${key}: ${actions.join(', ')}; keep one filled primary`).toBeLessThanOrEqual(

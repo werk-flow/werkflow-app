@@ -2017,7 +2017,16 @@ const noHandBuiltStatusPillRule = compositionRule(
   'Render a status with Badge and its color from the status map; do not hand-build a pill.',
   (node, context, file) => {
     if (file.startsWith('components/ui/')) return false;
-    if (!['span', 'div', 'p', 'small', 'strong', 'label', 'a', 'li'].includes(jsxElementName(node)))
+    const tag = node.openingElement.name;
+    const nextLink =
+      tag.type === 'JSXIdentifier' &&
+      variableOf(tag, context.sourceCode)?.defs.some(
+        (definition) => definition.type === 'ImportBinding' && definition.parent.source.value === 'next/link',
+      );
+    if (
+      !nextLink &&
+      !['span', 'div', 'p', 'small', 'strong', 'label', 'a', 'li', 'Link'].includes(jsxElementName(node))
+    )
       return false;
     return classRecipes(node, context.sourceCode).some((recipe) => {
       const utilities = recipe.map(utilityOf);
@@ -2070,7 +2079,7 @@ export function isColorUtility(token) {
   )
     return true;
   const match =
-    /^(bg|text-shadow|text|border|divide|ring-offset|ring|outline|decoration|fill|stroke|caret|accent|from|via|to|inset-shadow|drop-shadow|shadow)-(.+)$/.exec(
+    /^(bg|text-shadow|text|border|divide|ring-offset|inset-ring|ring|outline|decoration|fill|stroke|caret|accent|from|via|to|inset-shadow|drop-shadow|shadow)-(.+)$/.exec(
       utility,
     );
   if (!match) return false;
