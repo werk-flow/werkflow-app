@@ -6,7 +6,7 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { decideOutputFolder, type OutputDecision } from '../../lib/export-profile/output-safety';
 import { indexPathFor, runProbe } from '../../lib/document-structure/probe';
 import { withheldKinds } from '../../lib/document-structure/render';
-import { runSelfTest } from './structure-probe-self-test';
+import { runSelfTest, selfTestToolchain } from './structure-probe-self-test';
 
 // Reads the layout of a folder of customer documents (PDFs, phone photos)
 // into a redacted structure the owner reviews before sharing (epic
@@ -37,6 +37,7 @@ const REFUSALS: Record<Exclude<OutputDecision, { ok: true }>['reason'], string> 
 
 function selfTest(): number {
   console.log('Self-test: synthetic documents only. Nothing leaves this machine.');
+  for (const line of selfTestToolchain()) console.log(`  ${line}`);
   let report: ReturnType<typeof runSelfTest>;
   try {
     report = runSelfTest();
@@ -46,7 +47,10 @@ function selfTest(): number {
     return 1;
   }
   for (const missing of report.missing) console.log(`  missing: ${missing}`);
-  for (const check of report.checks) console.log(`  ${check.ok ? 'pass' : 'FAIL'}  ${check.name}`);
+  for (const check of report.checks) {
+    console.log(`  ${check.ok ? 'pass' : 'FAIL'}  ${check.name}`);
+    if (check.measured !== undefined) console.log(`        measured: ${check.measured}`);
+  }
   const failed = report.checks.filter((check) => !check.ok).length;
   console.log(
     `Self-test: ${report.checks.length - failed} passed, ${failed} failed, ${report.missing.length} missing.`,

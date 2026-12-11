@@ -283,16 +283,7 @@ const shellSelectors = [
       'Hand-rolled full-screen frame. Render StandaloneScreen from components/shared/standalone-screen (design canon, Density and layout).',
   },
   {
-    // The time area's subpages had copied the page title's size onto their
-    // h2, so subpage and section titles shared one size (rendered review of 2026-10-02).
-    selector:
-      'JSXOpeningElement[name.name="h2"] > JSXAttribute[name.name="className"] Literal[value=/\\btext-(xl|2xl|3xl)\\b.*\\btracking-tight\\b|\\btracking-tight\\b.*\\btext-(xl|2xl|3xl)\\b/]',
-    message:
-      'An h2 copies the page title style. A subpage title is SubpageHeader (components/shared/subpage-header), one step below the PageHeader title; sections inside it use h3 (design canon, Density and layout).',
-  },
-  {
-    // Fifteen detail cards spelled their title by hand; two on the person page
-    // had drifted to other styles (rendered review of 2026-10-02).
+    // Also rejects the legacy title recipe in class constants outside JSX.
     selector: 'Literal[value=/font-semibold uppercase tracking-wide text-muted-foreground/]',
     message:
       'Hand-written detail card title. Render SectionTitle from components/shared/section-title (design canon, Density and layout).',
@@ -1522,6 +1513,15 @@ const eslintConfig = defineConfig([
       'ui/alert-dialog-footer-actions': 'error',
       'ui/confirm-action-stays-open': 'error',
       'no-restricted-syntax': productRestrictions({ jsx: true }),
+    },
+  },
+  {
+    files: ['app/**/*.tsx', 'components/**/*.tsx'],
+    plugins: { ui: uiRules },
+    rules: {
+      'ui/no-hand-built-box': 'error',
+      'ui/no-raw-heading-classes': 'error',
+      'ui/no-nested-card': 'error',
     },
   },
   // Accessibility of the rendered markup, registry included (the primitives

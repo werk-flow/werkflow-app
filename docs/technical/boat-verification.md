@@ -120,7 +120,7 @@ Run `bun run boat:snapshot` after a change to the Bun version, the Playwright ve
 
 ## Renew the key
 
-The key lasts 90 days and cannot be extended. From 14 days before its expiry, every run prints a reminder, and the ci-alert pass in werkflow-planning `ops/` opens `Owner action: Boat key` for the owner, weekly until the new date is written. Create the new key, install it with step 2, write its expiry date, then revoke the old key in the dashboard.
+The key lasts 90 days and cannot be extended. From 14 days before its expiry, every run prints a reminder, and the machine's daily worktree-cleanup pass in werkflow-planning `ops/` opens `Owner action: Boat key`, also for a missing date, weekly until the new date is written. Create the new key, install it with step 2, write its expiry date, then revoke the old key in the dashboard.
 
 ## Residual exposure
 

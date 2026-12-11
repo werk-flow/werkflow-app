@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import ts from 'typescript';
-import { resolveSpecifier } from './module-specifier';
+import { resolveSpecifier, resolveWorkspaceSpecifier } from './module-specifier';
 import { repositoryRoot } from './product-sources';
 
 // How the convention scans that follow calls across files resolve an import:
@@ -22,16 +21,8 @@ const MODULE_EXTENSIONS = ['.ts', '.tsx', '/index.ts', '/index.tsx'];
 /** The repository module a relative, app or workspace import names, or null for an external module. */
 export function resolveModuleFile(importer: string, specifier: string, host: SourceHost): string | null {
   if (specifier.startsWith('@werkflow/')) {
-    try {
-      const target = relative(
-        repositoryRoot,
-        createRequire(resolve(repositoryRoot, importer)).resolve(specifier),
-      );
-      return target.startsWith('packages/') && host(target) !== null ? target : null;
-    } catch {
-      // An unresolved package stays external, so callers can refuse it rather than skip its source.
-      return null;
-    }
+    const target = resolveWorkspaceSpecifier(repositoryRoot, importer, specifier);
+    return target !== null && host(target) !== null ? target : null;
   }
   const base = resolveSpecifier(importer, specifier);
   if (base === null) return null;

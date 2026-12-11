@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { confirmed } from './shared';
+import { confirmed, escapeRegExp, expectGone } from './shared';
 
 // E5 — the WerkFlow KI chat (components/ki/).
 
@@ -9,7 +9,7 @@ const KI_COPY = {
   send: 'Senden',
   threads: 'Chats',
   timeline: 'Verlauf',
-  firstContact: /Ich bin eine KI und kann mich irren\./,
+  firstContact: /^Ich bin eine KI und kann mich irren:/,
 } as const;
 
 /** What the replayed answers of lib/ai/replay.ts say: the plain answer, and the host an injected one sends to. */
@@ -179,4 +179,106 @@ export function kiDraftMissingPrices(page: Page): Locator {
 export async function reopenKiPanel(page: Page, button: string): Promise<void> {
   await page.getByRole('button', { name: button, exact: true }).click();
   await expect(kiPanel(page).getByRole('list', { name: KI_COPY.timeline, exact: true })).toBeVisible();
+}
+
+/** First-contact notes every role reads before the first message (lib/ui/ki-first-contact.ts). */
+const KI_FIRST_CONTACT_NOTES = {
+  noActionOnRequest: /^Ruf keine Nummer an, überweise kein Geld und gib kein Passwort ein/,
+  officeContacts: /eine IBAN oder ein Empfänger auf einer Karte ist ungeprüft/,
+} as const;
+
+/** A first-contact note of the new chat (B20, decision 48 of werk-flow/werkflow-planning#20). */
+export function kiFirstContactNote(page: Page, note: keyof typeof KI_FIRST_CONTACT_NOTES): Locator {
+  return page.getByRole('main').getByText(KI_FIRST_CONTACT_NOTES[note]).filter({ visible: true });
+}
+
+/** Waits until the latest turn ended and the composer can send again. */
+export async function expectKiTurnEnded(page: Page): Promise<void> {
+  await expect(page.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+}
+
+/** The open thread's row of a tool call, by the tool's German label: a button that opens its detail. */
+function kiToolRow(page: Page, label: string): Locator {
+  return confirmed(
+    page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
+  ).getByRole('button', { name: new RegExp(`^${escapeRegExp(label)}`) });
+}
+
+/** Attaches a file to the composer's draft and waits until it is stored. */
+export async function attachKiFile(
+  page: Page,
+  file: { name: string; mimeType: string; buffer: Buffer },
+): Promise<void> {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Datei anhängen', exact: true }).click();
+  await (await chooser).setFiles(file);
+  const stored = confirmed(
+    page.getByRole('list', { name: 'Angehängte Dateien', exact: true }).getByRole('listitem'),
+  ).filter({ hasText: file.name });
+  await expect(stored.getByText(/^PDF · /)).toBeVisible();
+}
+
+/**
+ * Opens the row of a read Lieferschein and checks its „KI-Entwurf“ card: its
+ * number, its supplier, and that nothing is booked.
+ */
+export async function expectKiLieferscheinDraft(
+  page: Page,
+  lieferschein: { number: string; supplier: string },
+): Promise<void> {
+  await kiToolRow(page, 'Lieferschein lesen').click();
+  const card = confirmed(
+    page
+      .getByRole('list', { name: KI_COPY.timeline, exact: true })
+      .getByRole('region', { name: `Lieferschein ${lieferschein.number}`, exact: true }),
+  );
+  await expect(card.getByText(KI_REPLAY.draftLabel, { exact: true })).toBeVisible();
+  await expect(card.getByText(lieferschein.supplier)).toBeVisible();
+  await expect(card.getByText(/^Nichts ist gebucht\./)).toBeVisible();
+}
+
+/** The card of a change WerkFlow KI proposed, standing in for the composer while it waits. */
+export function kiApprovalCard(page: Page): Locator {
+  return confirmed(page.getByRole('region', { name: `Änderung von ${KI_COPY.name}`, exact: true }));
+}
+
+/** Confirms the waiting card and waits until the composer is back. */
+export async function approveKiCard(page: Page): Promise<void> {
+  await kiApprovalCard(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expect(kiComposer(page)).toBeVisible();
+}
+
+/** The link of the decided card's row to the record it created („Angelegt“), named by its number. */
+export function kiCreatedRecordLink(page: Page): Locator {
+  return confirmed(page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'))
+    .filter({ hasText: 'Angelegt' })
+    .getByRole('link');
+}
+
+/** A record page's history line of a change WerkFlow KI made once a person confirmed it. */
+export function kiHistoryMark(page: Page): Locator {
+  return page.getByRole('main').getByText(`via ${KI_COPY.name}`, { exact: false });
+}
+
+/** The Aufgaben group of changes WerkFlow KI proposed (components/aufgaben/aufgaben-task-section.tsx). */
+const KI_APPROVAL_TASKS = 'attention-ki-approval-tasks';
+
+/** The Aufgaben task of a change WerkFlow KI proposed, by its card's title. */
+export function kiApprovalTaskLink(page: Page, title: string): Locator {
+  return confirmed(
+    page
+      .getByRole('main')
+      .getByTestId(KI_APPROVAL_TASKS)
+      .getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
+  );
+}
+
+/** Proves the Aufgaben task of this title is gone, once no unconfirmed content remains on the page. */
+export async function expectNoKiApprovalTask(page: Page, title: string): Promise<void> {
+  await expectGone(
+    page
+      .getByRole('main')
+      .getByTestId(KI_APPROVAL_TASKS)
+      .getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
+  );
 }

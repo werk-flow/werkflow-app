@@ -69,6 +69,7 @@ async function KiData({ searchParams }: { searchParams: SearchParams }) {
     <KiChat
       organizationId={orgId}
       userId={userId}
+      role={role}
       initialThreadId={threadId && !missing ? threadId.data : null}
       initialThreads={{ threads: threads.threads, hasMore: threads.hasMore }}
       initialWindow={window?.success ? window.window : null}
