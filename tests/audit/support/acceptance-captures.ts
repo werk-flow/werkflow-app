@@ -1,3 +1,4 @@
+import { expectInteractionFeedback } from './interaction-audit';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -185,6 +186,7 @@ export async function writeCapture(
     },
   ]);
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
+  await expectInteractionFeedback(page, { role: capture.role, id: capture.id, width: renderedWidth, scheme });
 }
 
 /**

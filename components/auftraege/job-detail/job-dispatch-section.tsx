@@ -6,7 +6,7 @@
 // attendance, time, or a customer promise.
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Send } from 'lucide-react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -20,6 +20,7 @@ import type { FieldDispatchState } from '@/lib/dispatch/field-state';
 import { JobDispatchCard } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import { SectionTitle } from '@/components/shared/section-title';
 
 type JobDispatchSectionProps = {
@@ -124,18 +125,19 @@ async function acknowledgeDispatchCard({
   await refresh();
 }
 
-/** The section with only its load failure and a retry. */
-function JobDispatchLoadError({ loadError, retry }: { loadError: string; retry: () => Promise<void> }) {
+/** The same region frame for its ready, failed and loading states. */
+function JobDispatchFrame({ children, loading = false }: { children: ReactNode; loading?: boolean }) {
   return (
     <section
       className="rounded-lg border bg-card p-4 sm:p-5"
       aria-labelledby="job-dispatch-heading"
+      aria-busy={loading || undefined}
       data-testid="job-dispatch-section"
     >
-      <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-2">
+      <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-4">
         Mein Einsatz
       </SectionTitle>
-      <SectionError onRetry={retry}>{loadError}</SectionError>
+      {children}
     </section>
   );
 }
@@ -175,20 +177,18 @@ export function JobDispatchSection({
   // An initial load failure must stay visible instead of silently reading as
   // "kein Einsatz".
   if (loadError) {
-    return <JobDispatchLoadError loadError={loadError} retry={retry} />;
+    return (
+      <JobDispatchFrame>
+        <SectionError onRetry={retry}>{loadError}</SectionError>
+      </JobDispatchFrame>
+    );
   }
-  if (!cards || cards.length === 0) return null;
+  if (!cards) return <JobDispatchLoading />;
+  if (cards.length === 0) return null;
   const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;
 
   return (
-    <section
-      className="rounded-lg border bg-card p-4 sm:p-5"
-      aria-labelledby="job-dispatch-heading"
-      data-testid="job-dispatch-section"
-    >
-      <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-4">
-        Mein Einsatz
-      </SectionTitle>
+    <JobDispatchFrame>
       <StaleRegion stale={isStale} onRetry={retry} className="space-y-3">
         {cards.map((card) => (
           <JobDispatchCard
@@ -213,6 +213,22 @@ export function JobDispatchSection({
         handleChallenge={challenge.handleChallenge}
         cancelChallenge={challenge.cancelChallenge}
       />
-    </section>
+    </JobDispatchFrame>
+  );
+}
+
+/** The dispatch region keeps the same heading, card padding and action row while reading. */
+function JobDispatchLoading() {
+  return (
+    <JobDispatchFrame loading>
+      <div className="px-4 py-3">
+        <Skeleton className="h-5 w-1/2" />
+        <Skeleton className="mt-0.5 h-5 w-3/4" />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Skeleton className="h-11 flex-1" />
+          <Skeleton className="h-11 flex-1" />
+        </div>
+      </div>
+    </JobDispatchFrame>
   );
 }

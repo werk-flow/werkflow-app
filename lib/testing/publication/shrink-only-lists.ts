@@ -53,6 +53,11 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
+  {
+    id: 'interaction audit breaches',
+    file: 'lib/testing/interaction-audit/baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
   ...['boxes', 'headings', 'nestedCards'].map(
     (kind): ShrinkOnlyList => ({
       id: `UI composition ${kind}`,

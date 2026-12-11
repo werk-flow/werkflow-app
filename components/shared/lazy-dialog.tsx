@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { DialogLoadingShell } from '@/components/shared/dialog-loading-shell';
 import { useBanner } from '@/components/ui/banner';
 
 type DialogOpenProps = { open: boolean; onOpenChange: (open: boolean) => void };
@@ -15,7 +16,7 @@ const LOAD_FAILED_MESSAGE =
 export type LazyDialog<P extends DialogOpenProps> = {
   /** Starts the download on the opener's intent (hover, focus, press, an opened menu). */
   preload: () => void;
-  /** Renders nothing until the module arrived, then the dialog itself, and keeps it mounted. */
+  /** Shows a shell while open until the module arrives, then keeps the dialog mounted. */
   Dialog: (props: P) => ReactNode;
   /** True while an open dialog waits for its download. */
   useWaiting: (open: boolean) => boolean;
@@ -115,7 +116,7 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
       };
     }, [open, onOpenChange, showBanner]);
 
-    if (current.status !== 'loaded') return null;
+    if (current.status !== 'loaded') return <DialogLoadingShell open={open} onOpenChange={onOpenChange} />;
     const Loaded = current.component;
     return <Loaded {...props} />;
   }
