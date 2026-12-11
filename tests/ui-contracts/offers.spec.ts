@@ -1350,3 +1350,119 @@ async function captureNotice(page: Page, testInfo: TestInfo, phase: string) {
     }
   }
 }
+
+for (const pick of PICKS) {
+  for (const replacement of ['removed Titel', 'reused picker']) {
+    test(`a failed pending ${pick.kind} is named after its ${replacement} saves`, async ({ page }) => {
+      await openContractFixture(page, 'offers');
+      const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+      const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+      await page.evaluate(() => {
+        window.uiContractFailPickReads = true;
+        window.uiContractOfferContentRender?.(2, [
+          { title: 'Heizung', positions: [] },
+          { title: 'Material', positions: [] },
+        ]);
+      });
+      await startPick(page, pick);
+      await editor
+        .getByRole('button', {
+          name: replacement === 'removed Titel' ? 'Titel 2 entfernen' : 'Titel 2 nach oben',
+          exact: true,
+        })
+        .click();
+      await save.click();
+      await expectHeldWrite(page, 'save-offer-content');
+      await answerHeldWrite(page, null);
+      const sections =
+        replacement === 'removed Titel'
+          ? [{ title: 'Heizung', positions: [] }]
+          : [
+              { title: 'Material', positions: [] },
+              { title: 'Heizung', positions: [] },
+            ];
+      await page.evaluate((content) => window.uiContractOfferContentRender?.(3, content), sections);
+      await expect(save).not.toHaveAttribute('aria-busy', 'true');
+      if (replacement === 'reused picker')
+        await page.evaluate((content) => window.uiContractOfferContentRender?.(4, content), sections);
+      await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+      const failure = editor.getByRole('alert');
+      await expect(failure).toContainText(pick.option);
+      await expect(failure).toContainText('Material');
+      await expect(failure).toContainText('nicht eingefügt');
+      const heizung = editor.getByRole('listitem').filter({
+        has: page.getByRole('textbox', {
+          name: replacement === 'removed Titel' ? 'Titel 1' : 'Titel 2',
+          exact: true,
+        }),
+      });
+      await expect(heizung.getByRole('alert')).toHaveCount(0);
+      await expect(heizung.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0);
+      await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+    });
+  }
+}
+
+test('a successful pending pick clears the earlier save error', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Heizung', positions: [] },
+      { title: 'Material', positions: [] },
+    ]),
+  );
+  await startPick(page, PICKS[0]);
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, 'invalid_input');
+  const stale = editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
+    exact: true,
+  });
+  await expect(stale).toBeVisible();
+  await page.evaluate(() => window.uiContractPickReads.article.release?.());
+  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveValue(
+    'Kupferbogen 15 mm',
+  );
+  await expect(stale).toHaveCount(0);
+  await expect(editor.getByText('Wähle eine Einheit.', { exact: true })).toBeVisible();
+});
+
+for (const pick of PICKS) {
+  test(`a failed ${pick.kind} read can still retry under its current Titel`, async ({ page }) => {
+    await openContractFixture(page, 'offers');
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    await page.evaluate(() => {
+      window.uiContractFailPickReads = true;
+      window.uiContractOfferContentRender?.(2, [
+        { title: 'Heizung', positions: [] },
+        { title: 'Material', positions: [] },
+      ]);
+    });
+    await startPick(page, pick);
+    await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+    await expect(editor.getByRole('alert')).toContainText(pick.option);
+    await page.evaluate((kind) => {
+      window.uiContractFailPickReads = false;
+      window.uiContractPickReads[kind].release = null;
+    }, pick.kind);
+    await editor.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await expect
+      .poll(() => page.evaluate((kind) => window.uiContractPickReads[kind].release !== null, pick.kind))
+      .toBe(true);
+    await expect(editor.getByRole('alert')).toHaveCount(0);
+    await page.evaluate((kind) => window.uiContractPickReads[kind].release?.(), pick.kind);
+    const material = editor
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('textbox', { name: 'Titel 2', exact: true }) });
+    await expect
+      .poll(() =>
+        material
+          .getByRole('textbox', { name: 'Bezeichnung', exact: true })
+          .evaluateAll((inputs) =>
+            inputs.map((input) => (input instanceof HTMLInputElement ? input.value : null)),
+          ),
+      )
+      .toEqual(pick.names);
+  });
+}

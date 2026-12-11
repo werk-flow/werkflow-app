@@ -8,6 +8,7 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 declare global {
   interface Window {
     uiContractOfferCreates: number;
+    uiContractFailPickReads: boolean;
     uiContractPickReads: Record<
       'article' | 'leistung' | 'package',
       {
@@ -26,6 +27,7 @@ declare global {
 }
 
 window.uiContractOfferCreates = 0;
+window.uiContractFailPickReads = false;
 window.uiContractPickReads = {
   article: { hold: false, release: null },
   leistung: { hold: false, release: null },
@@ -111,7 +113,7 @@ export async function saveOfferContent(
  * unit is outside the list, so a contract can show the unit question.
  */
 export async function readOfferArticleLine(): Promise<
-  { success: true; line: OfferCatalogLine } | { success: false; error: 'source_unpriced' }
+  { success: true; line: OfferCatalogLine } | { success: false; error: 'source_unpriced' | 'read_failed' }
 > {
   await waitForPick('article');
   if (window.uiContractHoldArticleRead) {
@@ -119,6 +121,7 @@ export async function readOfferArticleLine(): Promise<
       window.uiContractArticleRead = resolve;
     });
   }
+  if (window.uiContractFailPickReads) return { success: false, error: 'read_failed' };
   if (window.uiContractArticleUnpriced) return { success: false, error: 'source_unpriced' };
   return {
     success: true,
@@ -232,8 +235,11 @@ export async function sendOffer(
 }
 
 /** The Leistung picker's price read: one hour at the customer's own price, with its cost rate. */
-export async function readOfferLeistungLine(): Promise<{ success: true; line: OfferCatalogLine }> {
+export async function readOfferLeistungLine(): Promise<
+  { success: true; line: OfferCatalogLine } | { success: false; error: 'read_failed' }
+> {
   await waitForPick('leistung');
+  if (window.uiContractFailPickReads) return { success: false, error: 'read_failed' };
   return {
     success: true,
     line: {
@@ -267,11 +273,13 @@ export function useRouter(): { push: () => void } {
 
 /** Two priced lines arrive together, after the contract releases the Paket read. */
 export async function readOfferPackage(): Promise<
-  {
-    success: true;
-  } & import('@/lib/price-catalog/packages').PackageInsert
+  | ({
+      success: true;
+    } & import('@/lib/price-catalog/packages').PackageInsert)
+  | { success: false; error: 'read_failed' }
 > {
   await waitForPick('package');
+  if (window.uiContractFailPickReads) return { success: false, error: 'read_failed' };
   return {
     success: true,
     source: {

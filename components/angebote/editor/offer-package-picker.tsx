@@ -3,7 +3,6 @@
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -56,12 +55,11 @@ export function OfferPackagePicker({
   /** The accessible name, naming the Titel, because every Titel has one. */
   label: string;
   /** Holds the editor's text while the Paket is priced; answers its release. */
-  onPick: () => () => void;
+  onPick: (name: string) => (failure?: string) => void;
   onAdd: (positions: PositionForm[]) => void;
   disabled: boolean;
 }) {
   const [picked, setPicked] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [retryId, setRetryId] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
@@ -70,24 +68,23 @@ export function OfferPackagePicker({
   const add = (packageId: string) => {
     if (!packageId) return;
     setPicked(packageId);
-    const release = onPick();
+    const release = onPick(
+      search.options.find((option) => option.value === packageId)?.label ?? 'Leistungspaket',
+    );
     void run(async () => {
-      setError(null);
       setNotice(null);
       setRetryId(null);
       const result = await readOfferPackage({ offerId, packageId }).catch(() => null);
       // A pick made while this one was read stays picked.
       setPicked((current) => (current === packageId ? '' : current));
       if (!result?.success) {
-        release();
-        setError(result ? describeFailure(result.error, MESSAGES, FAILED) : FAILED);
+        release(result ? describeFailure(result.error, MESSAGES, FAILED) : FAILED);
         if (!result || !Object.hasOwn(MESSAGES, result.error)) setRetryId(packageId);
         return;
       }
       const skipped = skippedSentence(result);
       if (result.lines.length === 0) {
-        release();
-        setError(`Aus „${result.source.name}“ ließ sich keine Position übernehmen. ${skipped ?? ''}`.trim());
+        release(`Aus „${result.source.name}“ ließ sich keine Position übernehmen. ${skipped ?? ''}`.trim());
         return;
       }
       const batch = crypto.randomUUID();
@@ -116,7 +113,6 @@ export function OfferPackagePicker({
         />
         <InlinePending active={isPending} label="Preise werden übernommen" />
       </div>
-      <ErrorText>{error}</ErrorText>
       {notice && <p className="text-sm text-warning-text">{notice}</p>}
       {retryId && (
         <Button type="button" variant="outline" size="sm" onClick={() => add(retryId)} disabled={disabled}>

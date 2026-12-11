@@ -52,8 +52,6 @@ function failureSentence(error: string | null, edited: boolean): string {
 type Draft = {
   sections: SectionForm[];
   notInserted: string[];
-  /** Identifies a load even when its stored Titel keys are reused. An own save keeps it. */
-  loadKey: string;
   /** The content version the text was filled from; the save names it. */
   baseVersion: number;
   /** The version this tab's last save stored: its render is no other session's change. */
@@ -70,11 +68,10 @@ type Draft = {
   held: { key: string; picks: number } | null;
 };
 
-function contentDraftOf(offer: OfferWithCosts, keyPrefix = 'stored'): Draft {
+function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()): Draft {
   return {
     sections: contentFormOf(offer.sections, keyPrefix),
     notInserted: [],
-    loadKey: crypto.randomUUID(),
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
@@ -84,13 +81,8 @@ function contentDraftOf(offer: OfferWithCosts, keyPrefix = 'stored'): Draft {
 }
 
 /** Append by the original Titel's identity, or name every Position that could not be inserted. */
-function appendCatalogPositions(
-  current: Draft,
-  loadKey: string,
-  section: SectionForm,
-  positions: PositionForm[],
-): Draft {
-  if (current.loadKey !== loadKey || !current.sections.some((entry) => entry.key === section.key)) {
+function appendCatalogPositions(current: Draft, section: SectionForm, positions: PositionForm[]): Draft {
+  if (!current.sections.some((entry) => entry.key === section.key)) {
     const names = positions.map((position) => `„${position.name}“`).join(', ');
     return {
       ...current,
@@ -111,6 +103,16 @@ function appendCatalogPositions(
   };
 }
 
+/** Failed reads remain visible even after their picker was removed or its content refreshed. */
+function releaseCatalogPick(current: Draft, key: string, failure: string | undefined): Draft {
+  const next = failure ? { ...current, notInserted: [...current.notInserted, failure] } : current;
+  const { held } = next;
+  if (!held || held.key !== key || next.attemptKey !== key) return next;
+  return held.picks > 1
+    ? { ...next, held: { key, picks: held.picks - 1 } }
+    : { ...next, edited: false, held: null };
+}
+
 /** An own save adopts stored values but keeps Titel identities for reads still pending. */
 function useContentDraft(offer: OfferWithCosts, saving: boolean) {
   const [draft, setDraft] = useState(() => contentDraftOf(offer));
@@ -127,12 +129,12 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
             key: draft.sections[index]?.key ?? section.key,
           })),
     });
-  } else if (newer && !draft.edited) setDraft(contentDraftOf(offer));
+  } else if (newer && !draft.edited) setDraft({ ...contentDraftOf(offer), notInserted: draft.notInserted });
   return {
     draft,
     newerElsewhere: newer && draft.edited && !saving,
     addCatalog: (section: SectionForm, positions: PositionForm[]) =>
-      setDraft((current) => appendCatalogPositions(current, draft.loadKey, section, positions)),
+      setDraft((current) => appendCatalogPositions(current, section, positions)),
     /** An update of the current text: an article's price arrives after other edits may have landed. */
     edit: (next: SetStateAction<SectionForm[]>) =>
       setDraft((current) => ({
@@ -147,27 +149,31 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
      * session's content cannot move its Titel meanwhile. The answer releases it:
      * after a read that added nothing, untouched text is untouched again.
      */
-    hold: () => {
+    hold: (title: string, name: string) => {
       const key = draft.attemptKey;
-      // Text typed before the pick stays edited whatever its read answers.
-      if (draft.edited && draft.held?.key !== key) return () => undefined;
+      const holdsUntouched = !draft.edited || draft.held?.key === key;
       setDraft((current) =>
         current.attemptKey === key
           ? {
               ...current,
-              edited: true,
-              held: { key, picks: (current.held?.key === key ? current.held.picks : 0) + 1 },
+              notInserted: [],
+              ...(holdsUntouched
+                ? {
+                    edited: true,
+                    held: { key, picks: (current.held?.key === key ? current.held.picks : 0) + 1 },
+                  }
+                : {}),
             }
           : current,
       );
-      return () =>
-        setDraft((current) => {
-          const { held } = current;
-          if (!held || held.key !== key || current.attemptKey !== key) return current;
-          return held.picks > 1
-            ? { ...current, held: { key, picks: held.picks - 1 } }
-            : { ...current, edited: false, held: null };
-        });
+      return (failure?: string) =>
+        setDraft((current) =>
+          releaseCatalogPick(
+            current,
+            key,
+            failure ? `„${name}“ unter Titel „${title}“ nicht eingefügt: ${failure}` : undefined,
+          ),
+        );
     },
     /** The save under `attemptKey` was stored as `contentVersion`; text changed since stays edited. */
     saved: (attemptKey: string, contentVersion: number) =>
@@ -271,6 +277,7 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
           setError(null);
         }}
         onAddCatalog={addCatalog}
+        onCatalogChange={() => setError(null)}
         onHold={hold}
         newKey={newKey}
         errors={errors}
@@ -321,6 +328,7 @@ function OfferSectionList({
   calculation,
   onChange,
   onAddCatalog,
+  onCatalogChange,
   onHold,
   newKey,
   errors,
@@ -331,8 +339,9 @@ function OfferSectionList({
   calculation: OfferCalculation | null;
   onChange: (sections: SetStateAction<SectionForm[]>) => void;
   onAddCatalog: (section: SectionForm, positions: PositionForm[]) => void;
+  onCatalogChange: () => void;
   /** Holds the text while a catalog pick reads its price; the answer calls the release. */
-  onHold: () => () => void;
+  onHold: (title: string, name: string) => (failure?: string) => void;
   newKey: () => string;
   errors: Record<string, string | undefined>;
   disabled: boolean;
@@ -358,8 +367,11 @@ function OfferSectionList({
               onChange={(next) => onChange(sections.map((current, at) => (at === index ? next : current)))}
               onMove={(direction) => onChange(move(sections, index, direction))}
               onRemove={() => onChange(sections.filter((_section, at) => at !== index))}
-              onPickCatalog={onHold}
-              onAddCatalog={(positions) => onAddCatalog(section, positions)}
+              onPickCatalog={(name) => onHold(section.title, name)}
+              onAddCatalog={(positions) => {
+                onAddCatalog(section, positions);
+                onCatalogChange();
+              }}
               newKey={newKey}
               errors={errors}
               disabled={disabled}

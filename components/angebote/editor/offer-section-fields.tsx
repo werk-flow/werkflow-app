@@ -96,7 +96,7 @@ type OfferSectionFieldsProps = {
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
   /** Holds the editor's text while a picked article's or Leistung's price is read; answers its release. */
-  onPickCatalog: () => () => void;
+  onPickCatalog: (name: string) => (failure?: string) => void;
   /** Appends Positionen to this Titel as it is when the article's, Leistung's or Paket's prices arrive. */
   onAddCatalog: (positions: PositionForm[]) => void;
   newKey: () => string;
@@ -235,7 +235,7 @@ function SectionFooter({
   number: string;
   netCents: number | null;
   onAdd: (kind: OfferPosition['kind']) => void;
-  onPickCatalog: () => () => void;
+  onPickCatalog: (name: string) => (failure?: string) => void;
   onAddCatalog: (positions: PositionForm[]) => void;
   disabled: boolean;
 }) {
