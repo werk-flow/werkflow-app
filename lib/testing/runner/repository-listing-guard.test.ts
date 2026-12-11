@@ -1,4 +1,5 @@
 // Rule test: a unit test that lists repository files its `// check:changed scans` globs do not cover fails.
+// check:changed scans lib/validation/uuid.ts packages/contracts/{package.json,src/uuid.ts}
 import { expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
