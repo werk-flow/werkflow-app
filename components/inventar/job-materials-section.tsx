@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactElement } from 'react';
+import { useState, type ComponentProps, type ReactElement } from 'react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -35,6 +35,8 @@ type JobMaterialsSectionProps = {
   inheritedJobGroups?: ProjectMaterialSummary['jobGroups'];
   totals?: ProjectMaterialSummary['totals'];
   readOnly?: boolean;
+  /** Cancelled work takes no order, so the shop shortcut stays away. */
+  workCancelled?: boolean;
 };
 
 const getLineId = (line: JobMaterialLine) => line.id;
@@ -109,6 +111,16 @@ function useJobMaterialLines({
   return { fieldView, lines, busyLines, handleDialogSave, handleDelete, reserve, isSaving, isSettling };
 }
 
+/** The work the section's shop shortcut orders for. */
+function shopTargetOf(
+  jobId: string | undefined,
+  projectId: string | undefined,
+): ComponentProps<typeof JobMaterialsHeader>['shopTarget'] {
+  if (jobId) return { kind: 'job', id: jobId };
+  if (projectId) return { kind: 'project', id: projectId };
+  return null;
+}
+
 export function JobMaterialsSection({
   jobId,
   projectId,
@@ -119,6 +131,7 @@ export function JobMaterialsSection({
   inheritedJobGroups = [],
   totals = [],
   readOnly = false,
+  workCancelled = false,
 }: JobMaterialsSectionProps): ReactElement {
   const materialDialog = useJobMaterialDialog({ jobId, isAdminOrManager, inventoryItems, locations });
   const isProjectContext = Boolean(projectId && !jobId);
@@ -130,9 +143,7 @@ export function JobMaterialsSection({
   return (
     <div className="rounded-lg border bg-card p-4 sm:p-5">
       <JobMaterialsHeader
-        shopTarget={
-          jobId ? { kind: 'job', id: jobId } : projectId ? { kind: 'project', id: projectId } : null
-        }
+        shopTarget={workCancelled ? null : shopTargetOf(jobId, projectId)}
         isUpdating={isSettling && !busyLines.anyBusy}
         isProjectContext={isProjectContext}
         totalCount={totals.length}

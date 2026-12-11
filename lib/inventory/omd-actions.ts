@@ -91,7 +91,7 @@ async function openOmdAccess(
     return { success: false, error: 'load_failed' };
   }
   if (!data) return { success: false, error: 'not_connected' };
-  const opened = await openWholesalerLogin(context, data.wholesaler_key);
+  const opened = await openWholesalerLogin(context, data.wholesaler_key, 'price-service');
   if (!opened.success) {
     // A key or secret that does not open is the operator's problem; the office sees "not set up".
     return opened.error === 'not_authorized' || opened.error === 'load_failed'

@@ -16,8 +16,15 @@ export type WholesalerLogin = {
   customerNumber: string | null;
   /** Null when the connection keeps none, as for a shop that asks on its own login page. */
   password: string | null;
+  /** Null for the shop, which posts no client secret. */
   clientSecret: string | null;
 };
+
+/**
+ * What the login is opened for. The shop posts the password only, so a client
+ * secret it never sends cannot stop it from opening.
+ */
+type WholesalerLoginUse = 'shop' | 'price-service';
 
 /**
  * The decrypted login of one wholesaler, for the server code that calls the
@@ -29,6 +36,7 @@ export type WholesalerLogin = {
 export async function openWholesalerLogin(
   context: ActionContext,
   wholesalerKey: string,
+  use: WholesalerLoginUse,
 ): Promise<
   | { success: true; login: WholesalerLogin }
   | ActionFailure<'not_authorized' | 'not_connected' | 'load_failed' | KeyFailure | 'secret_unreadable'>
@@ -60,7 +68,11 @@ export async function openWholesalerLogin(
     password = opened.value;
   }
   let clientSecret: string | null = null;
-  if (data.client_secret_ciphertext !== null && data.client_secret_key_version !== null) {
+  if (
+    use === 'price-service' &&
+    data.client_secret_ciphertext !== null &&
+    data.client_secret_key_version !== null
+  ) {
     const opened = openSecret(
       { ciphertext: data.client_secret_ciphertext, keyVersion: data.client_secret_key_version },
       { ...binding, field: 'client_secret' },

@@ -96,7 +96,10 @@ function TargetPicker({
   locations: readonly Location[];
   disabled: boolean;
 }) {
-  const work = useJobEntityOptions({ kind: kind === 'project' ? 'projects' : 'jobs' }, value ? [value] : []);
+  const work = useJobEntityOptions(
+    kind === 'project' ? { kind: 'projects' } : { kind: 'jobs', purpose: 'order-work' },
+    value ? [value] : [],
+  );
   if (kind === 'location')
     return (
       <SearchableSelect

@@ -51,6 +51,33 @@ export function hookUrl(siteUrl: string | undefined, token: string): string | nu
   return address.length <= HOOK_URL_LIMIT ? address : null;
 }
 
+/** The values of a login the wholesaler's shop is sent, by IDS field; null for one it is not sent. */
+function idsLoginValues(
+  wholesaler: KnownWholesaler,
+  login: Pick<WholesalerLogin, 'userName' | 'customerNumber' | 'password'>,
+): Array<{ name: KnownWholesaler['ids']['loginFields'][number]; value: string | null }> {
+  const values = {
+    kndnr: login.customerNumber,
+    name_kunde: login.userName,
+    pw_kunde: wholesaler.ids.postPassword ? login.password : null,
+  };
+  return wholesaler.ids.loginFields.map((name) => ({ name, value: values[name] }));
+}
+
+/**
+ * Whether a value the wholesaler's shop is sent is longer than IDS allows, so
+ * saving refuses the login the shop could never take (an absent password is
+ * the stored one, checked when it was saved).
+ */
+export function idsLoginTooLong(
+  wholesaler: KnownWholesaler,
+  login: Pick<WholesalerLogin, 'userName' | 'customerNumber' | 'password'>,
+): boolean {
+  return idsLoginValues(wholesaler, login).some(
+    ({ value }) => value !== null && value.length > LOGIN_FIELD_LIMIT,
+  );
+}
+
 /**
  * The opening form's fields: the basket return action, the version, the
  * return address and only the login fields the wholesaler's shop asks for. The
@@ -61,20 +88,13 @@ export function launchFields(
   login: WholesalerLogin,
   returnAddress: string,
 ): { ok: true; fields: LaunchField[] } | { ok: false; reason: 'login_too_long' | 'password_missing' } {
-  const { loginFields, postPassword } = login.wholesaler.ids;
   const fields: LaunchField[] = [
     { name: 'action', value: 'WKE' },
     { name: 'version', value: '2.5' },
     { name: 'hookurl', value: returnAddress },
   ];
-  const values: Record<(typeof loginFields)[number], string | null> = {
-    kndnr: login.customerNumber,
-    name_kunde: login.userName,
-    pw_kunde: postPassword ? login.password : null,
-  };
-  for (const name of loginFields) {
-    const value = values[name];
-    if (name === 'pw_kunde' && postPassword && value === null)
+  for (const { name, value } of idsLoginValues(login.wholesaler, login)) {
+    if (name === 'pw_kunde' && login.wholesaler.ids.postPassword && value === null)
       return { ok: false, reason: 'password_missing' };
     if (value === null) continue;
     if (value.length > LOGIN_FIELD_LIMIT) return { ok: false, reason: 'login_too_long' };

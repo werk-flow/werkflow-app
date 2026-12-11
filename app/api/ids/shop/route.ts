@@ -97,7 +97,7 @@ async function open(request: Request): Promise<Response> {
     logError('idsShop: no usable site address', 'hook_url');
     return shopRefusalPage('unavailable');
   }
-  const opened = await openWholesalerLogin(context, opening.wholesalerKey);
+  const opened = await openWholesalerLogin(context, opening.wholesalerKey, 'shop');
   if (!opened.success) {
     if (opened.error === 'not_authorized' || opened.error === 'not_connected') {
       return shopRefusalPage(opened.error);

@@ -105,7 +105,7 @@ const REFUSALS: Record<ShopRefusal, { status: number; message: string }> = {
   login_too_long: {
     status: 409,
     message:
-      'Benutzername oder Kundennummer sind länger als die 50 Zeichen, die der Shop annimmt. Ein Admin prüft den Zugang unter Einstellungen → Großhändler.',
+      'Eine Angabe des Großhändler-Zugangs ist länger als die 50 Zeichen, die der Shop annimmt. Ein Admin kürzt sie unter Einstellungen → Großhändler.',
   },
   target_not_found: {
     status: 404,
