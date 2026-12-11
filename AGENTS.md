@@ -40,17 +40,17 @@ When a rule is missing, wrong or too costly, raise it with the owner and change 
 
 Owner: the `werkflow-design` skill ([How to work](.claude/skills/werkflow-design/SKILL.md#how-to-work)).
 
-- Tier 1 and 2: only registry components and tokens; no raw control, heading, native picker or hardcoded value.
+- Tier 1 and 2: registry and tokens only; no raw control, native picker or hardcoded value.
 - Tier 2: skeletons match their page. Empty states say why and what next. Failed regions retry. Contrast passes WCAG and APCA. Only keyboard focus shows. One filled primary per view. Forbidden actions aren't offered.
-- Tier 3: free composition, hierarchy and density, scored by the [design rubric](docs/technical/standards-audit.md#rendered-design-acceptance).
+- Tier 3: free composition, scored by the [design rubric](docs/technical/standards-audit.md#rendered-design-acceptance). Controls serve the role's task and next step: fewest clicks, no dead ends or copied shortcuts.
 
 ### 2. Performance and immediate feedback
 
 Owner: [realtime and caching](docs/technical/realtime-and-caching.md#how-to-work) and [performance](docs/technical/performance.md).
 
-- Tier 1 and 2: every action answers in its first frame, optimistically except money and recorded time. A create lands in place; only a revert or another person's change jumps. Lists read completely or report an overflow (`readAllRows`). No `useTransition`, polling or toast. Daily journeys' lab counts only fall.
+- Tier 1 and 2: every action answers in its first frame, optimistically except money and recorded time. Creates land in place; only reverts or others' changes jump. Lists read completely (`readAllRows`). No `useTransition`, polling or toast. Daily journeys' lab counts only fall.
 - Tier 2 with [backlog](docs/technical/enforcement-ladder-backlog.md) gaps: these checks, and saved results everywhere.
-- Tier 3: a revisit shows the last view, then refreshes. Judge journeys, cached readers and which wins earn their code. Never otherwise buy a lower count with staler data, or raise a budget or timeout to pass.
+- Tier 3: revisits show the last view, then refresh. Judge journeys, caching and worthwhile wins. Never otherwise buy a lower count with staler data, or raise a budget or timeout to pass.
 
 ### 3. Security
 
