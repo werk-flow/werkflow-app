@@ -435,6 +435,24 @@ test('reads what selects it', async () => {
   expect(run.code, run.output).toBe(0);
 });
 
+test('a read of the source of a workspace package import passes', async () => {
+  const folder = temporaryDirectory('read-guard-workspace-');
+  const imported = relative(folder, join(repositoryRoot, 'lib/validation/uuid'));
+  const reading = probe(
+    folder,
+    'reading-workspace.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { isUuid } from ${JSON.stringify(`./${imported}`)};
+test('reads the workspace source re-exported by the app', () => {
+  void isUuid;
+  readFileSync(root + '/packages/contracts/src/uuid.ts');
+});`,
+  );
+  const run = await runProbes(reading);
+  expect(run.code, run.output).toBe(0);
+});
+
 test('an undeclared readFileSync, Bun.file read and promise read fail, naming the file, the path and a glob', async () => {
   const folder = temporaryDirectory('read-guard-fail-');
   const reading = probe(
@@ -576,4 +594,21 @@ test('reads', () => { readFileSync(root + '/package.json', 'utf8'); });`,
   const run = await runProbesWith({ GIT_DIR: join(folder, 'no-repository') }, reading);
   expect(run.code, run.output).toBe(1);
   expect(run.output).toContain('[unit-listings] git ls-files failed');
+});
+
+test('a failed file list leaves the same read unchecked so it still throws', async () => {
+  const folder = temporaryDirectory('read-guard-git-repeat-');
+  const reading = probe(
+    folder,
+    'reading-after-git-failure.test.ts',
+    `import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+test('both reads fail when neither can list the repository files', () => {
+  const read = () => readFileSync(root + '/package.json', 'utf8');
+  expect(read).toThrow('[unit-listings] git ls-files failed');
+  expect(read).toThrow('[unit-listings] git ls-files failed');
+});`,
+  );
+  const run = await runProbesWith({ GIT_DIR: join(folder, 'no-repository') }, reading);
+  expect(run.code, run.output).toBe(0);
 });
