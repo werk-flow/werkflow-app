@@ -5,7 +5,7 @@ import { MapPin } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { SectionError } from '@/components/ui/section-error';
 import { useClientRead } from '@/hooks/use-client-read';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -37,8 +37,9 @@ function FirstSiteCreation({
   const [open, setOpen] = useState(false);
   return (
     <div className="space-y-1.5">
-      <p className="text-sm font-medium">Einsatzort</p>
-      <p className="text-xs text-muted-foreground">Dieser Kunde hat noch keinen Einsatzort.</p>
+      <p className="text-xs text-muted-foreground">
+        Für diesen Kunden ist kein aktiver Einsatzort hinterlegt.
+      </p>
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)} disabled={disabled}>
         <MapPin className="size-4" />
         Einsatzort anlegen
@@ -52,7 +53,7 @@ function FirstSiteCreation({
  * The sites and contacts of one customer. A site created here is offered
  * before the relations are read again.
  */
-function useCustomerRelations(clientId: string) {
+function useCustomerRelations(clientId: string, siteId: string, contactId: string) {
   const [created, setCreated] = useState<{ clientId: string; site: ClientSite } | null>(null);
   // Relations belong to the customer they were read for; a change reads fresh.
   const relations = useClientRead({
@@ -72,11 +73,35 @@ function useCustomerRelations(clientId: string) {
 
   return {
     sites,
-    contacts,
+    siteOptions: savedRelationOptions(
+      sites.map((site) => ({
+        value: site.id,
+        label: site.name,
+        description: formatSiteAddress(site) || undefined,
+      })),
+      siteId,
+      isLoading ? 'Wird geladen…' : 'Gespeicherter Einsatzort (deaktiviert)',
+    ),
+    contactOptions: savedRelationOptions(
+      contacts.map((contact) => ({
+        value: contact.id,
+        label: contact.name,
+        description: contact.role || undefined,
+      })),
+      contactId,
+      isLoading ? 'Wird geladen…' : 'Gespeicherter Ansprechpartner (deaktiviert)',
+    ),
     isLoading,
     failure: relations.failure,
     addCreatedSite: (site: ClientSite) => setCreated({ clientId, site }),
   };
+}
+
+/** Keep a saved reference visible without offering deactivated entries as new choices. */
+function savedRelationOptions(options: SearchableSelectOption[], value: string, missingLabel: string) {
+  return value && !options.some((option) => option.value === value)
+    ? [...options, { value, label: missingLabel }]
+    : options;
 }
 
 // Einsatzort/Ansprechpartner pickers scoped to the selected customer.
@@ -91,67 +116,58 @@ export function SiteContactFields({
   idPrefix = 'job',
   offerSiteCreation = false,
 }: SiteContactFieldsProps) {
-  const { sites, contacts, isLoading, failure, addCreatedSite } = useCustomerRelations(clientId);
+  const { sites, siteOptions, contactOptions, isLoading, failure, addCreatedSite } = useCustomerRelations(
+    clientId,
+    siteId,
+    contactId,
+  );
 
   if (!clientId) return null;
   if (failure) return <SectionError failure={failure} />;
   const offersFirstSite = offerSiteCreation && !isLoading && sites.length === 0;
-  if (!isLoading && sites.length === 0 && contacts.length === 0 && !offersFirstSite) return null;
 
   return (
     <>
-      {offersFirstSite && (
-        <FirstSiteCreation
-          clientId={clientId}
-          disabled={disabled}
-          onCreated={(site) => {
-            addCreatedSite(site);
-            onSiteChange(site.id, site);
+      <Field label="Einsatzort" htmlFor={`${idPrefix}-site`}>
+        <SearchableSelect
+          options={siteOptions}
+          value={siteId}
+          onChange={(nextSiteId) => {
+            const site = sites.find((entry) => entry.id === nextSiteId) ?? null;
+            onSiteChange(nextSiteId, site);
           }}
+          placeholder={isLoading ? 'Wird geladen…' : 'Kein Einsatzort'}
+          searchPlaceholder="Einsatzort suchen…"
+          emptyMessage="Kein Einsatzort gefunden"
+          allowNone
+          noneLabel="Kein Einsatzort"
+          disabled={disabled || isLoading}
         />
-      )}
-      {(isLoading || sites.length > 0) && (
-        <Field label="Einsatzort" htmlFor={`${idPrefix}-site`}>
-          <SearchableSelect
-            options={sites.map((site) => ({
-              value: site.id,
-              label: site.name,
-              description: formatSiteAddress(site) || undefined,
-            }))}
-            value={siteId}
-            onChange={(nextSiteId) => {
-              const site = sites.find((entry) => entry.id === nextSiteId) ?? null;
-              onSiteChange(nextSiteId, site);
+        {offersFirstSite && (
+          <FirstSiteCreation
+            clientId={clientId}
+            disabled={disabled}
+            onCreated={(site) => {
+              addCreatedSite(site);
+              onSiteChange(site.id, site);
             }}
-            placeholder={isLoading ? 'Wird geladen…' : 'Kein Einsatzort'}
-            searchPlaceholder="Einsatzort suchen…"
-            emptyMessage="Kein Einsatzort gefunden"
-            allowNone
-            noneLabel="Kein Einsatzort"
-            disabled={disabled || isLoading}
           />
-        </Field>
-      )}
+        )}
+      </Field>
 
-      {(isLoading || contacts.length > 0) && (
-        <Field label="Ansprechpartner" htmlFor={`${idPrefix}-contact`}>
-          <SearchableSelect
-            options={contacts.map((contact) => ({
-              value: contact.id,
-              label: contact.name,
-              description: contact.role || undefined,
-            }))}
-            value={contactId}
-            onChange={onContactChange}
-            placeholder={isLoading ? 'Wird geladen…' : 'Kein Ansprechpartner'}
-            searchPlaceholder="Ansprechpartner suchen…"
-            emptyMessage="Kein Ansprechpartner gefunden"
-            allowNone
-            noneLabel="Kein Ansprechpartner"
-            disabled={disabled || isLoading}
-          />
-        </Field>
-      )}
+      <Field label="Ansprechpartner" htmlFor={`${idPrefix}-contact`}>
+        <SearchableSelect
+          options={contactOptions}
+          value={contactId}
+          onChange={onContactChange}
+          placeholder={isLoading ? 'Wird geladen…' : 'Kein Ansprechpartner'}
+          searchPlaceholder="Ansprechpartner suchen…"
+          emptyMessage="Kein Ansprechpartner gefunden"
+          allowNone
+          noneLabel="Kein Ansprechpartner"
+          disabled={disabled || isLoading}
+        />
+      </Field>
     </>
   );
 }
