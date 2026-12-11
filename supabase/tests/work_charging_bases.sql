@@ -268,14 +268,14 @@ select pg_temp.pricing_of(public.get_work_charging_inputs('38930000-0000-4000-80
   '38930000-0000-4000-8000-000000000050', '2026-07-15')) as pricing;
 grant select on stale_pricing to service_role;
 reset role;
-update public.leistungen set unit = 'day' where id = '38930000-0000-4000-8000-000000000081';
+update public.leistungen set name = 'Helferstunde Nacht' where id = '38930000-0000-4000-8000-000000000081';
 set local role service_role;
 select pg_temp.expect_refusal('a snapshot of a Leistung edited since',
   format('select pg_temp.record(%L, ''job'', %L, 0, ''nach_aufwand'', %L)',
   '38930000-0000-4000-8000-000000000002', '38930000-0000-4000-8000-000000000050',
   (select pricing from stale_pricing)), 'prices_changed');
 reset role;
-update public.leistungen set unit = 'hour' where id = '38930000-0000-4000-8000-000000000081';
+update public.leistungen set name = 'Helferstunde' where id = '38930000-0000-4000-8000-000000000081';
 set local role service_role;
 select pg_temp.expect_refusal('a snapshot without the material discount',
   format('select pg_temp.record(%L, ''job'', %L, 0, ''nach_aufwand'', %L)',

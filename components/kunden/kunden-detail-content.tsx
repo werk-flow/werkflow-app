@@ -32,7 +32,7 @@ import { ClientRemovalDialog, type ClientRemoval } from '@/components/kunden/cli
 import { useClientRemoval } from '@/components/kunden/use-client-deletion';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
 import type { OfferPage } from '@/lib/offers/list-page';
-import type { CustomerConditions } from '@/lib/price-catalog/customer-conditions';
+import { namesConditionLeistung, type CustomerConditions } from '@/lib/price-catalog/customer-conditions';
 import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 
@@ -95,7 +95,7 @@ export function KundenDetailContent({
   const removal = useClientRemoval(client);
   const contactGuard = useCommunicationContactGuard({ clientId: client.id });
 
-  useKundenDetailRealtime(client.id, siteRoles, removal.isLeaving, removal.isLeavingRef);
+  useKundenDetailRealtime(client.id, siteRoles, activity.conditions, removal.isLeaving, removal.isLeavingRef);
 
   const metadataFields = buildClientMetadataFields(client, sourceNumber);
 
@@ -268,10 +268,11 @@ function KundenDetailOverviewColumn({
   );
 }
 
-/** Colleagues' contact/site/master-data changes appear without a reload. */
+/** Colleagues' contact/site/master-data changes, and a Leistung the conditions name, appear without a reload. */
 function useKundenDetailRealtime(
   clientId: string,
   siteRoles: ClientSiteRole[] | null,
+  conditions: CustomerConditions | null,
   isLeaving: boolean,
   isLeavingRef: React.RefObject<boolean>,
 ): void {
@@ -292,8 +293,13 @@ function useKundenDetailRealtime(
       'document_links',
       'installed_equipment',
       'offers',
+      'leistung_signals',
     ],
-    eventFilter: (event) => !isLeavingRef.current && isCustomerDetailEvent(event, clientId, related),
+    eventFilter: (event) =>
+      !isLeavingRef.current &&
+      (event.table === 'leistung_signals'
+        ? namesConditionLeistung(conditions, event)
+        : isCustomerDetailEvent(event, clientId, related)),
   });
 }
 

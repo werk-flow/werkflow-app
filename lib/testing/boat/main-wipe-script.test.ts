@@ -2,15 +2,30 @@
 // of a branch behind main, and a script that cannot be read is refused with git's reason. Prevents a
 // stale branch from failing every wipe and so starting a machine on every run
 // (werk-flow/werkflow-planning#414).
+// check:changed scans scripts/boat/wipe-machine.sh
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { mainWipeScript } from './main-wipe-script';
 import { temporaryDirectory } from '../temporary-directory';
 
 const SCRIPT = 'scripts/boat/wipe-machine.sh';
+
+test('the wipe saves its failure reason outside the command logs and still exits 1', () => {
+  const pristine = join(temporaryDirectory('boat-pristine-'), 'pristine');
+  const script = readFileSync(join(import.meta.dir, '../../..', SCRIPT), 'utf8')
+    .replace('/var/lib/werkflow-pristine', pristine)
+    .replaceAll('sudo ', '');
+  const result = spawnSync('bash', ['-c', script, 'bash', 'wipe', '/unused-checkout', 'linked'], {
+    encoding: 'utf8',
+  });
+  const diagnostic = '[boat] wipe failed: the machine has no record of its fresh state\n';
+  expect(result.status).toBe(1);
+  expect(result.stderr).toBe(diagnostic);
+  expect(readFileSync(join(pristine, 'wipe-failure'), 'utf8')).toBe(diagnostic);
+});
 
 function git(cwd: string, ...args: string[]): void {
   const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {

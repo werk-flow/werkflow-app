@@ -12,6 +12,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
@@ -28,9 +29,11 @@ import {
   type LeistungPage,
 } from '@/lib/price-catalog/list-page';
 import type { LeistungListEntry } from '@/lib/price-catalog/types';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import { LeistungDialog, type LeistungDialogSubmit } from './leistung-dialog';
 import {
   LEISTUNG_FAILURE_MESSAGES,
+  leistungEditInput,
   leistungFieldsInput,
   leistungPriceInput,
   type LeistungPriceForm,
@@ -87,6 +90,8 @@ function LeistungenToolbar({
 /**
  * The writes of the list. Each action revalidates the route, so its response
  * carries the new page; a changed row stays marked until those props land.
+ * A change and an archive run through `ownWrites`, so their own Realtime echo
+ * refreshes nothing; a new Leistung's or price's echo refreshes once more.
  */
 function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   const { showBanner } = useBanner();
@@ -101,15 +106,14 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   };
 
   const submitDialog = async (submit: LeistungDialogSubmit): Promise<ActionResult> => {
-    const fields = leistungFieldsInput(submit.fields);
     if (submit.mode === 'edit') {
-      const result = await settled(submit.leistungId, () =>
-        updateLeistung({ ...fields, leistungId: submit.leistungId }),
-      );
+      const input = leistungEditInput(submit.fields, submit.leistungId);
+      const result = await settled(submit.leistungId, () => ownWrites.track(updateLeistung(input)));
       if (result.success)
-        showBanner({ variant: 'success', message: `Leistung „${fields.name.trim()}“ gespeichert.` });
+        showBanner({ variant: 'success', message: `Leistung „${input.name.trim()}“ gespeichert.` });
       return result;
     }
+    const fields = leistungFieldsInput(submit.fields);
     const result = await createLeistung({ ...fields, ...leistungPriceInput(submit.price) });
     if (result.success)
       showBanner({ variant: 'success', message: `Leistung „${fields.name.trim()}“ angelegt.` });
@@ -127,7 +131,9 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   const setArchived = (entry: LeistungListEntry, archived: boolean): void => {
     void runBusy(entry.id, async () => {
       const since = settle.markChange();
-      const result = await setLeistungArchived({ leistungId: entry.id, archived }).catch(() => null);
+      const result = await ownWrites
+        .track(setLeistungArchived({ leistungId: entry.id, archived }))
+        .catch(() => null);
       if (!result?.success) {
         const reason = result
           ? describeFailure(result.error, LEISTUNG_FAILURE_MESSAGES, 'Bitte versuche es erneut.')
@@ -160,6 +166,17 @@ export function LeistungenContent({
   priceDate,
   query,
 }: LeistungPage & { query: LeistungListQuery }) {
+  // Another session's new, changed, archived or newly priced Leistung reaches the page.
+  useRealtimeRouterRefresh({
+    tables: [
+      'leistung_signals',
+      // The page's access: a member who lost the office role or left reads it again.
+      'organization_members',
+      'employee_records',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    ],
+  });
   const navigation = useListNavigation();
   // The typed text and the chosen view stay ahead of the URL while the read is under way.
   const [search, setSearch] = useState(query.search);
