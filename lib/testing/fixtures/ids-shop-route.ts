@@ -292,6 +292,11 @@ assert.ok(shopPage.includes(`action="${returnAddress}"`), 'the shop returns else
 assert.ok(!shopPage.includes(PASSWORD) && !JSON.stringify(standIn.visits).includes(PASSWORD));
 
 // Westrohr's shop asks for the password itself: no password, and only the user name it asks for.
+// A password left from before, sealed so it does not open there, is never opened and stops nothing.
+Object.assign(
+  tableRows(world, 'inventory_supplier_connections').find((row) => row.wholesaler_key === 'westrohr') ?? {},
+  { password_ciphertext: nordPassword.ciphertext, password_key_version: nordPassword.keyVersion },
+);
 const westrohr = await post({ form: { wholesalerKey: 'westrohr' } });
 assert.equal(westrohr.status, 200, westrohr.body);
 assert.deepEqual([...hiddenFields(westrohr.body).keys()], ['action', 'version', 'hookurl', 'name_kunde']);

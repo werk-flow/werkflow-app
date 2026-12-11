@@ -14,15 +14,16 @@ export type WholesalerLogin = {
   supplierId: string;
   userName: string;
   customerNumber: string | null;
-  /** Null when the connection keeps none, as for a shop that asks on its own login page. */
+  /** Null when the connection keeps none, or for a shop that asks on its own login page. */
   password: string | null;
   /** Null for the shop, which posts no client secret. */
   clientSecret: string | null;
 };
 
 /**
- * What the login is opened for. The shop posts the password only, so a client
- * secret it never sends cannot stop it from opening.
+ * What the login is opened for. The shop posts no client secret, and the
+ * password only where its entry fills it in, so a secret it never sends cannot
+ * stop it from opening.
  */
 type WholesalerLoginUse = 'shop' | 'price-service';
 
@@ -59,7 +60,9 @@ export async function openWholesalerLogin(
   if (!data) return { success: false, error: 'not_connected' };
   const binding = { organizationId: context.orgId, supplierId: data.supplier_id };
   let password: string | null = null;
-  if (data.password_ciphertext !== null && data.password_key_version !== null) {
+  // The shop is sent the password only where its entry fills it in; a password it never sends cannot stop it.
+  const sendsPassword = use === 'price-service' || wholesaler.ids.postPassword;
+  if (sendsPassword && data.password_ciphertext !== null && data.password_key_version !== null) {
     const opened = openSecret(
       { ciphertext: data.password_ciphertext, keyVersion: data.password_key_version },
       { ...binding, field: 'password' },
