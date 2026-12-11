@@ -23,6 +23,7 @@ import {
 import { positionNumbers } from '@/lib/offers/numbering';
 import type { OfferPosition } from '@/lib/offers/types';
 import { AdjustmentFields, PositionTaxField, PositionUnitField } from './offer-position-fields';
+import type { OfferPickHandler, OfferPickKind } from './offer-content-editor';
 import { OfferCatalogPicker } from './offer-article-picker';
 import { OfferPackagePicker } from './offer-package-picker';
 import { PositionCostFields } from './offer-position-cost-fields';
@@ -96,9 +97,9 @@ type OfferSectionFieldsProps = {
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
   /** Holds the editor's text while a picked article's or Leistung's price is read; answers its release. */
-  onPickCatalog: (name: string) => (failure?: string) => void;
+  onPickCatalog: OfferPickHandler;
   /** Appends Positionen to this Titel as it is when the article's, Leistung's or Paket's prices arrive. */
-  onAddCatalog: (positions: PositionForm[]) => void;
+  onAddCatalog: (kind: OfferPickKind, positions: PositionForm[]) => void;
   newKey: () => string;
   errors: Errors;
   disabled: boolean;
@@ -235,8 +236,8 @@ function SectionFooter({
   number: string;
   netCents: number | null;
   onAdd: (kind: OfferPosition['kind']) => void;
-  onPickCatalog: (name: string) => (failure?: string) => void;
-  onAddCatalog: (positions: PositionForm[]) => void;
+  onPickCatalog: OfferPickHandler;
+  onAddCatalog: (kind: OfferPickKind, positions: PositionForm[]) => void;
   disabled: boolean;
 }) {
   const picker = (kind: InvoiceLineSourceKind, label: string) => (
@@ -247,7 +248,7 @@ function SectionFooter({
       label={`${label} zu Titel ${number} hinzufügen`}
       onPick={onPickCatalog}
       // The answer arrives after other edits may have changed the Titel: the editor appends it to the current one.
-      onAdd={(line) => onAddCatalog([catalogPositionForm(`${kind}-${crypto.randomUUID()}`, line)])}
+      onAdd={(line) => onAddCatalog(kind, [catalogPositionForm(`${kind}-${crypto.randomUUID()}`, line)])}
       disabled={disabled}
     />
   );
@@ -279,7 +280,7 @@ function SectionFooter({
           id={`offer-section-${sectionIndex}-package`}
           label={`Leistungspaket in Titel ${number} einfügen`}
           onPick={onPickCatalog}
-          onAdd={onAddCatalog}
+          onAdd={(positions) => onAddCatalog('package', positions)}
           disabled={disabled}
         />
       </div>

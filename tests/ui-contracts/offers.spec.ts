@@ -1190,17 +1190,20 @@ const PICKS = [
   },
 ] as const;
 
-async function startPick(page: Page, pick: (typeof PICKS)[number]) {
+async function startPick(page: Page, pick: (typeof PICKS)[number], title = 2) {
   await page.evaluate((kind) => {
     window.uiContractPickReads[kind].hold = true;
   }, pick.kind);
   const label =
-    pick.kind === 'package' ? 'Leistungspaket in Titel 2 einfügen' : `${pick.label} zu Titel 2 hinzufügen`;
+    pick.kind === 'package'
+      ? `Leistungspaket in Titel ${title} einfügen`
+      : `${pick.label} zu Titel ${title} hinzufügen`;
+  const request = await page.evaluate(() => window.optionContract.requests.length);
   await page.getByRole('combobox', { name: label }).click();
-  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(request + 1);
   await page.evaluate(
-    (option) => window.optionContract.resolve(0, [{ value: 'contract-pick', label: option }]),
-    pick.option,
+    ({ index, option }) => window.optionContract.resolve(index, [{ value: 'contract-pick', label: option }]),
+    { index: request, option: pick.option },
   );
   await page.getByRole('option', { name: pick.option, exact: true }).click();
   await expect
@@ -1466,3 +1469,50 @@ for (const pick of PICKS) {
       .toEqual(pick.names);
   });
 }
+
+for (const title of [1, 2]) {
+  test(`starting another picker in Titel ${title} preserves the earlier failed-pick notice`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'offers');
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    await page.evaluate(() => {
+      window.uiContractFailPickReads = true;
+      window.uiContractOfferContentRender?.(2, [
+        { title: 'Heizung', positions: [] },
+        { title: 'Material', positions: [] },
+      ]);
+    });
+    await startPick(page, PICKS[0]);
+    await page.evaluate(() => window.uiContractPickReads.article.release?.());
+    await expect(editor.getByRole('alert')).toContainText('Kupferbogen');
+    await startPick(page, PICKS[1], title);
+    await expect(editor.getByRole('alert')).toContainText('Kupferbogen');
+    await expect(editor.getByRole('alert')).toContainText('Material');
+    await expect(editor.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  });
+}
+
+test('a discarded result preserves the failed save error when it inserts nothing', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Heizung', positions: [] },
+      { title: 'Material', positions: [] },
+    ]),
+  );
+  await startPick(page, PICKS[0]);
+  await editor.getByRole('button', { name: 'Titel 2 entfernen', exact: true }).click();
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, 'save_failed');
+  const failure = editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.', {
+    exact: true,
+  });
+  await expect(failure).toBeVisible();
+  await page.evaluate(() => window.uiContractPickReads.article.release?.());
+  await expect(editor.getByText(/nicht eingefügt/)).toContainText('Kupferbogen');
+  await expect(failure).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+});

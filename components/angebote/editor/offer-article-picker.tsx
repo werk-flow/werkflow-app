@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 
+import type { OfferPickHandler } from './offer-content-editor';
+
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -79,7 +81,7 @@ export function OfferCatalogPicker({
    * The pick is an own change at once, so another session's content cannot move
    * its Titel meanwhile. It answers the release a read that adds nothing calls.
    */
-  onPick: (name: string) => (failure?: string) => void;
+  onPick: OfferPickHandler;
   onAdd: (line: OfferCatalogLine) => void;
   disabled: boolean;
 }) {
@@ -93,6 +95,7 @@ export function OfferCatalogPicker({
     if (!entryId) return;
     setPicked(entryId);
     const release = onPick(
+      kind,
       search.options.find((option) => option.value === entryId)?.label ??
         (kind === 'leistung' ? 'Leistung' : 'Artikel'),
     );

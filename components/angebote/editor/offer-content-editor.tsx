@@ -13,6 +13,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
+import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
 import { saveOfferContent } from '@/lib/offers/actions';
 import {
   contentFormOf,
@@ -49,9 +50,13 @@ function failureSentence(error: string | null, edited: boolean): string {
   return error ? describeFailure(error, CONTENT_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED;
 }
 
+export type OfferPickKind = InvoiceLineSourceKind | 'package';
+export type OfferPickHandler = (kind: OfferPickKind, name: string) => (failure?: string) => void;
+
 type Draft = {
   sections: SectionForm[];
-  notInserted: string[];
+  notInserted: Array<{ picker: string; message: string }>;
+  saveError: string | null;
   /** The content version the text was filled from; the save names it. */
   baseVersion: number;
   /** The version this tab's last save stored: its render is no other session's change. */
@@ -68,10 +73,17 @@ type Draft = {
   held: { key: string; picks: number } | null;
 };
 
+type CatalogPickHold = Pick<Draft, 'attemptKey'> & { picker: string };
+
+function catalogPickerKey(section: SectionForm, kind: OfferPickKind): string {
+  return `${section.key}/${kind}`;
+}
+
 function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()): Draft {
   return {
     sections: contentFormOf(offer.sections, keyPrefix),
     notInserted: [],
+    saveError: null,
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
@@ -81,19 +93,28 @@ function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()):
 }
 
 /** Append by the original Titel's identity, or name every Position that could not be inserted. */
-function appendCatalogPositions(current: Draft, section: SectionForm, positions: PositionForm[]): Draft {
+function appendCatalogPositions(
+  current: Draft,
+  section: SectionForm,
+  kind: OfferPickKind,
+  positions: PositionForm[],
+): Draft {
   if (!current.sections.some((entry) => entry.key === section.key)) {
     const names = positions.map((position) => `„${position.name}“`).join(', ');
     return {
       ...current,
       notInserted: [
         ...current.notInserted,
-        `${names} nicht eingefügt: Der ursprüngliche Titel „${section.title}“ wurde entfernt oder neu geladen. Füge die Auswahl im gewünschten Titel erneut hinzu.`,
+        {
+          picker: catalogPickerKey(section, kind),
+          message: `${names} nicht eingefügt: Der ursprüngliche Titel „${section.title}“ wurde entfernt oder neu geladen. Füge die Auswahl im gewünschten Titel erneut hinzu.`,
+        },
       ],
     };
   }
   return {
     ...current,
+    saveError: null,
     sections: current.sections.map((entry) =>
       entry.key === section.key ? { ...entry, positions: [...entry.positions, ...positions] } : entry,
     ),
@@ -103,13 +124,26 @@ function appendCatalogPositions(current: Draft, section: SectionForm, positions:
   };
 }
 
+/** Starting a picker clears only its own previous notice, and holds untouched content until its read ends. */
+function holdCatalogPick(current: Draft, pick: CatalogPickHold, holdsUntouched: boolean): Draft {
+  if (current.attemptKey !== pick.attemptKey) return current;
+  const picks = current.held?.key === pick.attemptKey ? current.held.picks : 0;
+  return {
+    ...current,
+    notInserted: current.notInserted.filter((notice) => notice.picker !== pick.picker),
+    ...(holdsUntouched ? { edited: true, held: { key: pick.attemptKey, picks: picks + 1 } } : {}),
+  };
+}
+
 /** Failed reads remain visible even after their picker was removed or its content refreshed. */
-function releaseCatalogPick(current: Draft, key: string, failure: string | undefined): Draft {
-  const next = failure ? { ...current, notInserted: [...current.notInserted, failure] } : current;
+function releaseCatalogPick(current: Draft, pick: CatalogPickHold, failure: string | undefined): Draft {
+  const next = failure
+    ? { ...current, notInserted: [...current.notInserted, { picker: pick.picker, message: failure }] }
+    : current;
   const { held } = next;
-  if (!held || held.key !== key || next.attemptKey !== key) return next;
+  if (!held || held.key !== pick.attemptKey || next.attemptKey !== pick.attemptKey) return next;
   return held.picks > 1
-    ? { ...next, held: { key, picks: held.picks - 1 } }
+    ? { ...next, held: { key: pick.attemptKey, picks: held.picks - 1 } }
     : { ...next, edited: false, held: null };
 }
 
@@ -129,12 +163,16 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
             key: draft.sections[index]?.key ?? section.key,
           })),
     });
-  } else if (newer && !draft.edited) setDraft({ ...contentDraftOf(offer), notInserted: draft.notInserted });
+  } else if (newer && !draft.edited)
+    setDraft({ ...contentDraftOf(offer), notInserted: draft.notInserted, saveError: draft.saveError });
   return {
     draft,
+    error: draft.saveError,
+    setError: (saveError: string | null) => setDraft((current) => ({ ...current, saveError })),
+    notice: draft.notInserted.map((entry) => entry.message).join(' '),
     newerElsewhere: newer && draft.edited && !saving,
-    addCatalog: (section: SectionForm, positions: PositionForm[]) =>
-      setDraft((current) => appendCatalogPositions(current, section, positions)),
+    addCatalog: (section: SectionForm, kind: OfferPickKind, positions: PositionForm[]) =>
+      setDraft((current) => appendCatalogPositions(current, section, kind, positions)),
     /** An update of the current text: an article's price arrives after other edits may have landed. */
     edit: (next: SetStateAction<SectionForm[]>) =>
       setDraft((current) => ({
@@ -149,29 +187,16 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
      * session's content cannot move its Titel meanwhile. The answer releases it:
      * after a read that added nothing, untouched text is untouched again.
      */
-    hold: (title: string, name: string) => {
-      const key = draft.attemptKey;
-      const holdsUntouched = !draft.edited || draft.held?.key === key;
-      setDraft((current) =>
-        current.attemptKey === key
-          ? {
-              ...current,
-              notInserted: [],
-              ...(holdsUntouched
-                ? {
-                    edited: true,
-                    held: { key, picks: (current.held?.key === key ? current.held.picks : 0) + 1 },
-                  }
-                : {}),
-            }
-          : current,
-      );
+    hold: (section: SectionForm, kind: OfferPickKind, name: string) => {
+      const pick = { attemptKey: draft.attemptKey, picker: catalogPickerKey(section, kind) };
+      const holdsUntouched = !draft.edited || draft.held?.key === pick.attemptKey;
+      setDraft((current) => holdCatalogPick(current, pick, holdsUntouched));
       return (failure?: string) =>
         setDraft((current) =>
           releaseCatalogPick(
             current,
-            key,
-            failure ? `„${name}“ unter Titel „${title}“ nicht eingefügt: ${failure}` : undefined,
+            pick,
+            failure ? `„${name}“ unter Titel „${section.title}“ nicht eingefügt: ${failure}` : undefined,
           ),
         );
     },
@@ -210,10 +235,10 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   // The saved content is on screen once the page renders the content version the save answered.
   const settle = useSettleOnChange(offer.contentVersion);
   const { run, isPending: pending } = usePendingTask();
-  const { draft, newerElsewhere, edit, addCatalog, hold, saved, reload } = useContentDraft(offer, pending);
+  const { draft, error, setError, notice, newerElsewhere, edit, addCatalog, hold, saved, reload } =
+    useContentDraft(offer, pending);
   useReportOfferUnsaved(draft.edited);
   const [attempted, setAttempted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const parsed = parseContentForm(draft.sections);
   const errors = attempted && !parsed.ok ? parsed.errors : {};
   const figures = liveContentFigures(draft.sections);
@@ -277,13 +302,12 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
           setError(null);
         }}
         onAddCatalog={addCatalog}
-        onCatalogChange={() => setError(null)}
         onHold={hold}
         newKey={newKey}
         errors={errors}
         disabled={pending}
       />
-      <ErrorText className="break-words">{draft.notInserted.join(' ')}</ErrorText>
+      <ErrorText className="break-words">{notice}</ErrorText>
       <InvoiceTotals amounts={figures?.amounts ?? null} />
       <OfferCalculationPanel sections={draft.sections} calculation={figures?.calculation ?? null} />
       <SaveRow error={error} pending={pending} />
@@ -328,7 +352,6 @@ function OfferSectionList({
   calculation,
   onChange,
   onAddCatalog,
-  onCatalogChange,
   onHold,
   newKey,
   errors,
@@ -338,10 +361,9 @@ function OfferSectionList({
   sections: SectionForm[];
   calculation: OfferCalculation | null;
   onChange: (sections: SetStateAction<SectionForm[]>) => void;
-  onAddCatalog: (section: SectionForm, positions: PositionForm[]) => void;
-  onCatalogChange: () => void;
+  onAddCatalog: (section: SectionForm, kind: OfferPickKind, positions: PositionForm[]) => void;
   /** Holds the text while a catalog pick reads its price; the answer calls the release. */
-  onHold: (title: string, name: string) => (failure?: string) => void;
+  onHold: (section: SectionForm, kind: OfferPickKind, name: string) => (failure?: string) => void;
   newKey: () => string;
   errors: Record<string, string | undefined>;
   disabled: boolean;
@@ -367,11 +389,8 @@ function OfferSectionList({
               onChange={(next) => onChange(sections.map((current, at) => (at === index ? next : current)))}
               onMove={(direction) => onChange(move(sections, index, direction))}
               onRemove={() => onChange(sections.filter((_section, at) => at !== index))}
-              onPickCatalog={(name) => onHold(section.title, name)}
-              onAddCatalog={(positions) => {
-                onAddCatalog(section, positions);
-                onCatalogChange();
-              }}
+              onPickCatalog={(kind, name) => onHold(section, kind, name)}
+              onAddCatalog={(kind, positions) => onAddCatalog(section, kind, positions)}
               newKey={newKey}
               errors={errors}
               disabled={disabled}

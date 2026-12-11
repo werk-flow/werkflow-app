@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 
+import type { OfferPickHandler } from './offer-content-editor';
+
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -55,7 +57,7 @@ export function OfferPackagePicker({
   /** The accessible name, naming the Titel, because every Titel has one. */
   label: string;
   /** Holds the editor's text while the Paket is priced; answers its release. */
-  onPick: (name: string) => (failure?: string) => void;
+  onPick: OfferPickHandler;
   onAdd: (positions: PositionForm[]) => void;
   disabled: boolean;
 }) {
@@ -69,6 +71,7 @@ export function OfferPackagePicker({
     if (!packageId) return;
     setPicked(packageId);
     const release = onPick(
+      'package',
       search.options.find((option) => option.value === packageId)?.label ?? 'Leistungspaket',
     );
     void run(async () => {
