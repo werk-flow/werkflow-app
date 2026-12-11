@@ -24,6 +24,7 @@ import { withState, type OpenedView } from './acceptance-states';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
+import { expectPrimaryActions } from './primary-actions';
 import { shellSettlePlan } from './acceptance-settle-plan';
 import { settleShell } from './settle-shell';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
@@ -165,6 +166,9 @@ export async function writeCapture(
   const file = `${set}/${capture.id}-${renderedWidth}-${scheme}.png`;
   const path = resolve(acceptanceDirectory(), file);
   mkdirSync(resolve(path, '..'), { recursive: true });
+  await expectPrimaryActions(page, `${capture.role}:${capture.id}:${renderedWidth}:${scheme}`, testInfo, {
+    soft: true,
+  });
   const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),

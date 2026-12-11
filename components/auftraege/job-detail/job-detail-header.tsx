@@ -1,8 +1,6 @@
 'use client';
-
 import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,8 +13,7 @@ import {
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
 import { type JobWithDetails, JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
-import { getJobStatusClass, getJobStatusLabel } from '../status-classes';
-import { PRIORITY_CLASSES } from './job-detail-format';
+import { getJobStatusClass, getJobStatusLabel, PRIORITY_CLASSES } from '@/components/auftraege/status-classes';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 
 type JobDetailHeaderProps = {

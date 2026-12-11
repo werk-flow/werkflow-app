@@ -1,9 +1,11 @@
+import type { RequestStatus, RequestUrgency } from '@/lib/requests/types';
 import {
   JOB_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
   getEffectiveProjectStatusFromCounts,
   type Job,
   type JobStatus,
+  type JobPriority,
   type ProjectStatus,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
@@ -42,6 +44,29 @@ export const WORK_EXECUTION_CLASSES: Record<WorkExecutionState, string> = {
   execution_complete: DONE,
   handed_over: DONE,
   cancelled: CANCELLED,
+};
+
+export const REQUEST_STATUS_CLASSES: Record<RequestStatus, string> = {
+  offen: 'bg-accent text-accent-foreground',
+  in_klaerung: 'bg-warning-soft text-warning-soft-foreground',
+  umgewandelt: 'bg-success-soft text-success-soft-foreground',
+  geschlossen: 'bg-muted text-muted-foreground',
+  hinzugefuegt: 'bg-success-soft text-success-soft-foreground',
+};
+
+export const REQUEST_ALERT_CLASSES = 'bg-destructive/10 text-destructive dark:bg-destructive/20';
+
+export const REQUEST_URGENCY_CLASSES: Record<RequestUrgency, string> = {
+  niedrig: 'bg-muted text-muted-foreground',
+  normal: 'bg-accent text-accent-foreground',
+  hoch: 'bg-warning-soft text-warning-soft-foreground',
+  notfall: REQUEST_ALERT_CLASSES,
+};
+
+export const PRIORITY_CLASSES: Record<JobPriority, string> = {
+  niedrig: 'bg-secondary text-secondary-foreground',
+  mittel: 'bg-info-soft text-info-soft-foreground',
+  hoch: 'bg-destructive-soft text-destructive-soft-foreground',
 };
 
 type JobState = Pick<Job, 'status' | 'executionState'>;

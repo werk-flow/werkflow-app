@@ -1,5 +1,4 @@
 'use client';
-
 import { PlainButton } from '@/components/ui/plain-button';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -26,8 +25,11 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { cn, toLocalDateString } from '@/lib/utils';
 import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
-import { PRIORITY_CLASSES } from '@/components/auftraege/job-detail/job-detail-format';
-import { getJobStatusClass, getJobStatusLabel } from '@/components/auftraege/status-classes';
+import {
+  PRIORITY_CLASSES,
+  getJobStatusClass,
+  getJobStatusLabel,
+} from '@/components/auftraege/status-classes';
 import { isStartedOccurrence, type CalendarBoardRow } from '@/lib/calendar/board';
 import { reassignmentChanges, type BoardPeople } from '@/lib/calendar/board-model';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';

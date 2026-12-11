@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { trackLabNetwork } from '../audit/support/lab-network';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
@@ -209,4 +210,27 @@ test('the dialog measure rejects nested Cards and allows sibling Cards', async (
     '<div role="dialog" aria-label="Probe" style="height:100px"><div data-slot="card">Objekt</div><div data-slot="card">Objekt</div></div>',
   );
   await expectDialogFits(page.getByRole('dialog'), 'sibling dialog cards');
+});
+
+test('primary actions count each view and each dialog separately and exempt only the clock dock', async ({
+  page,
+}, testInfo) => {
+  const primary = '<button class="bg-primary">Speichern</button>';
+  await show(page, primary + primary);
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(
+    page,
+    primary + '<div data-clock-fab>' + primary + primary + '</div><div role="dialog">' + primary + '</div>',
+  );
+  await expectPrimaryActions(page, 'probe', testInfo);
+  await show(page, primary + '<div role="dialog">' + primary + primary + '</div>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(
+    page,
+    primary +
+      '<button class="!bg-primary" hidden>Versteckt</button><button class="bg-secondary">Abbrechen</button>',
+  );
+  await expectPrimaryActions(page, 'probe', testInfo);
+  await show(page, primary + '<a href="#" class="bg-primary!">Anlegen</a>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
 });
