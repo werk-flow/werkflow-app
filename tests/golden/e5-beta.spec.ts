@@ -1,7 +1,7 @@
 import { lieferscheinPdf } from '../../lib/testing/fixtures/lieferschein-files';
 import { expect, test } from './support/fixtures';
 import { kiOrganizationFor } from './support/db/ki';
-import { expectAttentionTaskGroupWithout, kiApprovalTaskLink, openAufgaben } from './support/steps/attention';
+import { openAufgaben } from './support/steps/attention';
 import {
   KI_REPLAY,
   approveKiCard,
@@ -9,7 +9,9 @@ import {
   attachKiFile,
   expectKiLieferscheinDraft,
   expectKiTurnEnded,
+  expectNoKiApprovalTask,
   kiApprovalCard,
+  kiApprovalTaskLink,
   kiComposer,
   kiCreatedRecordLink,
   kiFirstContact,
@@ -91,7 +93,7 @@ test.describe('E5 WerkFlow KI für die Beta @E5', () => {
 
       await test.step('Die bestätigte Änderung steht nicht mehr in Aufgaben', async () => {
         await openAufgaben(page);
-        await expectAttentionTaskGroupWithout(page, 'kiApprovals', TASK_TITLE);
+        await expectNoKiApprovalTask(page, TASK_TITLE);
       });
     } finally {
       await context.close();

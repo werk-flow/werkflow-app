@@ -259,3 +259,23 @@ export function kiCreatedRecordLink(page: Page): Locator {
 export function kiHistoryMark(page: Page): Locator {
   return page.getByRole('main').getByText(`via ${KI_COPY.name}`, { exact: false });
 }
+
+/** The Aufgaben group of changes WerkFlow KI proposed (components/aufgaben/aufgaben-task-section.tsx). */
+const KI_APPROVAL_TASKS = 'attention-ki-approval-tasks';
+
+/** The Aufgaben task of a change WerkFlow KI proposed, by its card's title. */
+export function kiApprovalTaskLink(page: Page, title: string): Locator {
+  return confirmed(
+    page
+      .getByRole('main')
+      .getByTestId(KI_APPROVAL_TASKS)
+      .getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
+  );
+}
+
+/** Proves no copy of the Aufgaben group of WerkFlow KI's changes holds a task of this title. */
+export async function expectNoKiApprovalTask(page: Page, title: string): Promise<void> {
+  await expect(
+    page.getByTestId(KI_APPROVAL_TASKS).getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
+  ).toHaveCount(0);
+}

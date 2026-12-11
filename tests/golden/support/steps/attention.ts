@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { confirmed, escapeRegExp, expectGone } from './shared';
+import { confirmed, expectGone } from './shared';
 import { TASK_OVERVIEW_READ_TIMEOUT_MS } from '../timeouts';
 
 // ============================================
@@ -104,7 +104,6 @@ const ATTENTION_TASK_GROUPS = {
   workHandovers: 'attention-work-handover-tasks',
   time: 'attention-time-tasks',
   vacation: 'attention-vacation-tasks',
-  kiApprovals: 'attention-ki-approval-tasks',
 } as const;
 
 type AttentionTaskGroup = keyof typeof ATTENTION_TASK_GROUPS;
@@ -131,13 +130,6 @@ export async function expectAttentionTaskGroupWithout(
 /** The /aufgaben group of dispatch confirmations (P1-12). */
 export function dispatchTaskGroup(page: Page): Locator {
   return attentionTaskGroup(page, 'dispatch');
-}
-
-/** The Aufgaben task of a change WerkFlow KI proposed, by its card's title (E5). */
-export function kiApprovalTaskLink(page: Page, title: string): Locator {
-  return attentionTaskGroup(page, 'kiApprovals').getByRole('link', {
-    name: new RegExp(`^${escapeRegExp(title)}`),
-  });
 }
 
 /** The task link that confirms the dispatch of this job (P1-12). */
