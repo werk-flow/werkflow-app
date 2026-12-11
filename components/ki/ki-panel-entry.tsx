@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import type { AiSubject } from '@/lib/ai/subject';
+import type { OrgRole } from '@/lib/roles';
 import { KiPanelButton } from './ki-panel-button';
 
 /**
@@ -12,9 +13,14 @@ import { KiPanelButton } from './ki-panel-button';
 export function kiPanelProps(
   organizationId: string,
   userId: string,
+  role: OrgRole,
   subject: AiSubject,
 ): { kiPanel?: React.JSX.Element } {
   return isAiReleasedFor(organizationId)
-    ? { kiPanel: <KiPanelButton organizationId={organizationId} userId={userId} subject={subject} /> }
+    ? {
+        kiPanel: (
+          <KiPanelButton organizationId={organizationId} userId={userId} role={role} subject={subject} />
+        ),
+      }
     : {};
 }

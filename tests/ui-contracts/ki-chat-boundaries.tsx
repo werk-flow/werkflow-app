@@ -177,6 +177,7 @@ export function KiChatContractFixture(): React.JSX.Element {
           <KiChat
             organizationId="00000000-0000-4000-8000-0000000000a1"
             userId="00000000-0000-4000-8000-0000000000b1"
+            role="buero"
             initialThreadId={null}
             initialThreads={{ threads: listedThreads(), hasMore: false }}
             initialWindow={null}
@@ -204,6 +205,7 @@ export function KiPanelContractFixture(): React.JSX.Element {
           onOpenChange={setOpen}
           organizationId="00000000-0000-4000-8000-0000000000a1"
           userId="00000000-0000-4000-8000-0000000000b1"
+          role="employee"
           subject={{ kind: 'auftrag', id: '00000000-0000-4000-8000-0000000000f1' }}
           kept={kept}
           onKeep={setKept}

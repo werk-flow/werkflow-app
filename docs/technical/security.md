@@ -12,7 +12,7 @@ Every rule here is hard, even where only review enforces it; virtue 3 in `AGENTS
 4. A table that feeds the period calculation gets the closed-period trigger. A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
 5. A table the UI shows live follows [add Realtime data](realtime-and-caching.md#add-realtime-data).
 6. Filter every service-role query on the table by `organization_id`, or add a reviewed `tenant-scope:` comment.
-7. Run `bun run test:verify --group sql:security`, `bun run migrations:check`, `bun run types:check -- --local` and `bun run test:unit lib/conventions/tenant-scope.test.ts`.
+7. Run step 2 of [Verify your work](#verify-your-work) and `bun run test:unit lib/conventions/tenant-scope.test.ts`.
 
 Wrong turn: a policy checking membership but not role lets every member read managers' rows.
 
@@ -36,7 +36,7 @@ Wrong turn: trusting an id because the UI offers only own records. Every export 
 2. A public function is executable by `service_role` only. An RLS helper that policies call goes into `app_private`, is granted to `authenticated` only, and joins the definer-execution inventory with the policy that needs it.
 3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
-5. Run `bun run test:verify --group sql:security`, the function's SQL group and `effective-member-checks.test.ts`.
+5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
 
 Wrong turn: granting `authenticated`, so the browser runs the function past every policy as its owner.
 
@@ -150,6 +150,7 @@ List each owner-accepted residual exposure until it closes.
 - A coworker's Arbeitsnachweis detail hides the customer signer's name; an exported report, a job or project document, shows it to all its readers (owner decision, werk-flow/werkflow-planning#241).
 - Unverified without a stronger read token: the R2 buckets' CORS rules (`GetBucketCors` refuses runtime tokens) and the Vercel environment scopes.
 - In the owner's production session, only the read hook guards `.env.live-backup`'s PROD keys in a checkout. An agent's [bypass secret](machine-setup.md#agent-keys) also opens PROD's protected deployment links, past some of Vercel's firewall and bot protection (werk-flow/werkflow-planning#564).
+- WerkFlow KI injection ([owner-accepted](../features/ai-automations.md#current-product-baseline)): wrong drafts, cards or attacker contacts; never a leak or an unconfirmed change past a draft.
 - Admin and Büro order under stored [wholesaler logins](../features/inventory.md#current-product-baseline) (werk-flow/werkflow-planning#15).
 - Stored days outlive access ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-owner-accepted-residual-exposure)). Owner accepted 2026-12-04: [the exception](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-04-reading-a-jobs-field-work-pack) retains their active job pack past midnight until session start plus 24 hours. Online refusal wipes it.
 - Unsent work survives sign-out in the unlocked browser profile, displayed only to its person (werk-flow/werkflow-planning#22, OQ-4). [Report drafts](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-report-drafts) retain text and photos 7 days after lost access, then until next use. Unsent [drafts and time events](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-the-time-outbox) remain until sent or deleted; [unreadable drafts](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-stored-records-stay-readable) until deleted.
@@ -160,7 +161,7 @@ List each owner-accepted residual exposure until it closes.
 | --- | --- |
 | Privileged server reads and actions | Identity, membership, role, object and lifecycle rules load again on each request and render. Scheduled restrictions apply at read time. |
 | Direct database clients | RLS consults current membership and effective personnel access. A valid JWT alone grants no organization access. |
-| Realtime | INSERT and UPDATE use the table's current RLS. Deletion notices use the protected transport. Freshness inside one organization is no evidence of tenant denial. |
+| Realtime | As [Realtime](#realtime) says. Freshness inside one organization is no evidence of tenant denial. |
 | Signed file URLs already issued | A URL is a bearer capability: revocation stops new signing; issued ones live until expiry. |
 | Auth sessions | [Supabase sign-out](https://supabase.com/docs/guides/auth/signout) lets an issued access token live until expiry. In an incident, suspend operational access ([runbook](recovery-and-incidents.md)). |
 

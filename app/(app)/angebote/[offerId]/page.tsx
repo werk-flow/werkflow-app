@@ -61,12 +61,18 @@ async function readOfferAiDraft(
 }
 
 /** „Mit KI erstellen“ drafts into a draft's content, in an organization WerkFlow released it to. */
-function offerKiButton(organizationId: string, userId: string, offer: OfferWithCosts): React.ReactNode {
+function offerKiButton(
+  organizationId: string,
+  userId: string,
+  role: 'admin' | 'buero',
+  offer: OfferWithCosts,
+): React.ReactNode {
   if (offer.status !== 'entwurf' || !isAiReleasedFor(organizationId)) return null;
   return (
     <OfferKiButton
       organizationId={organizationId}
       userId={userId}
+      role={role}
       offerId={offer.id}
       contentVersion={offer.contentVersion}
     />
@@ -141,7 +147,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           sent={awaited === 'failed' ? null : awaited}
           work={work}
           extra={extra}
-          kiButton={offerKiButton(membership.orgId, user.id, offer)}
+          kiButton={offerKiButton(membership.orgId, user.id, membership.role, offer)}
         />
         <OfferReadFailures
           revision={awaited === 'failed'}
