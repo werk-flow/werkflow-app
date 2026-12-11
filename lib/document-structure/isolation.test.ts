@@ -186,11 +186,13 @@ if (hasTmpfsDevShm) {
   });
 
   // One ignores its temporary folder altogether, as with a policy.xml
-  // temporary-path; the other fails only when it starts in /proc, as one
-  // whose configuration path is relative to where it starts.
+  // temporary-path; one fails only when it starts in /proc, as one whose
+  // configuration path is relative to where it starts; one is killed before
+  // it can refuse /proc, as when the folder for that run cannot be made.
   for (const [writesElsewhere, failing] of [
     ['always', ''],
     ['unless it starts in /proc', '[ "$(pwd -P)" = /proc ] && exit 1\n'],
+    ['and dies instead of refusing /proc', '[ "$MAGICK_TEMPORARY_PATH" = /proc ] && kill -9 $$\n'],
   ])
     test(`an ImageMagick that writes its temporary copy elsewhere ${writesElsewhere} never gets a page`, () => {
       withStubImageMagick(

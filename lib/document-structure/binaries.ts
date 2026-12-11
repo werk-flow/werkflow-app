@@ -92,10 +92,11 @@ function provenImageMagick(name: ImageMagickBinary): string | null {
   let proven = keepsCopiesInFolder.get(executable);
   if (proven === undefined) {
     const blank = inRamFolder(executable, ['-size', '8x8', 'xc:white', 'png:-']);
-    proven =
-      blank.ok &&
-      inRamFolder(executable, ['png:-', 'png:-'], blank.stdout).ok &&
-      !inRamFolder(executable, ['png:-', 'png:-'], blank.stdout, '/proc').ok;
+    const kept = blank.ok && inRamFolder(executable, ['png:-', 'png:-'], blank.stdout).ok;
+    // Only ImageMagick's own refusal counts: a folder that could not be made,
+    // or a child that never ran or was killed, has no exit code.
+    const refused = kept ? inRamFolder(executable, ['png:-', 'png:-'], blank.stdout, '/proc') : null;
+    proven = refused !== null && !refused.ok && refused.exitCode !== null;
     keepsCopiesInFolder.set(executable, proven);
   }
   return proven ? executable : null;
