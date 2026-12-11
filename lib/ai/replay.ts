@@ -53,6 +53,8 @@ const toolRequestSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   /** How often `[replay:stapel]` calls the tool in one step, at most 20. */
   mal: z.number().int().min(0).max(20).default(1),
+  /** How many bytes of thinking text `[replay:denken-werkzeug]` writes before its call; none by default. */
+  denken: z.number().int().min(0).max(100_000).optional(),
   /** The Anfrage `[replay:anfrage-falle]` reads before it drafts. */
   anfrage: z.string().optional(),
 });
@@ -314,15 +316,14 @@ const TRANSCRIPTS: Readonly<Record<string, readonly ReplayAttempt[]>> = {
     () => [toolCall('auftrag_lesen', { auftrag: 'A-1001' }), finish('tool-calls', 1100, 30)],
     () => [...textParts('Der Auftrag ist erledigt.'), finish('stop', 1300, 20)],
   ],
-  // Thinks before it calls the tool the message names, then thinks again and answers
-  // (werk-flow/werkflow-planning#927): the follow-up must send the first step's thinking back unchanged,
-  // or none of it.
+  // Thinks (`denken` bytes of text) before the call the message names, then answers (werk-flow/werkflow-planning#927).
   'denken-werkzeug': [
     (userText) => {
-      const call = requestedToolCall(userText);
-      return call
-        ? [...thinking('denken'), ...redactedThinking('verdeckt'), call, finish('tool-calls', 1100, 160)]
-        : [...textParts('Diese Aufzeichnung braucht ein Werkzeug.'), finish('stop', 900, 10)];
+      const request = requestOf(userText);
+      const call = request ? [toolCall(request.name, request.input)] : [];
+      const text = 'Erst lesen. '.repeat(Math.ceil((request?.denken ?? 0) / 12));
+      const thought = [...thinking('denken', ...(text ? [text] : [])), ...redactedThinking('verdeckt')];
+      return [...thought, ...call, finish('tool-calls', 1100, 160)];
     },
     () => [...thinking('nachdenken'), ...textParts('Erledigt.'), finish('stop', 1300, 60)],
   ],

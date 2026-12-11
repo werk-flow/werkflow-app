@@ -80,10 +80,11 @@ const refusalBody = (message: string) =>
   JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message } });
 
 /**
- * Anthropic's check of the thinking a request sends back: each block keeps its
- * signature, or its redacted data, and still matches the tools, the messages
- * before it and its own text. A block left out entirely passes. Returns the
- * body of the provider's 400 for a request it refuses, or null.
+ * Anthropic's check of the thinking a request sends back: each block still
+ * matches the tools, the messages before it and its own text. A block left
+ * out passes; so does one without its signature or redacted data, which the
+ * Anthropic adapter leaves out of the request. Returns the body of the
+ * provider's 400 for a request it refuses, or null.
  */
 export function refusedThinking(options: StreamOptions): string | null {
   for (const [index, message] of options.prompt.entries()) {
@@ -92,7 +93,7 @@ export function refusedThinking(options: StreamOptions): string | null {
       if (part.type !== 'reasoning') continue;
       const anthropic = part.providerOptions?.anthropic;
       const sent = anthropic?.signature ?? anthropic?.redactedData;
-      if (typeof sent !== 'string') return refusalBody('thinking.signature: Field required');
+      if (typeof sent !== 'string') continue;
       if (sent !== thinkingBinding(options.tools, options.prompt.slice(0, index), part.text))
         return refusalBody('Invalid `signature` in `thinking` block');
     }

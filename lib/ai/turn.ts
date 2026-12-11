@@ -545,6 +545,12 @@ async function runSteps(context: RunContext, answer: Answer): Promise<AiTurnEnd>
     const gate = await readStepGate(context, answer, context.turnSignal);
     if (gate !== 'open') return failedEnd('cancelled', gate);
     if (!isAllowedModel(context.model)) return failedEnd('failed', 'provider_refused');
+    // The cap measures what the step sends: thinking a tainted step leaves out does not count.
+    messages = sendableMessages(
+      context.modelContext.tools,
+      offeredTools(context.modelContext.tools, context.toolCalls),
+      messages,
+    );
     const prompt = serializedInput(context.modelContext, messages);
     if (inputTokenCeiling(prompt) > limits.maxInputTokens) return failedEnd('failed', 'input_too_large');
 
