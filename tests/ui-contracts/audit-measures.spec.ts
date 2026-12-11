@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
-import { expectPrimaryActions } from '../audit/support/primary-actions';
+import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
 import { trackLabNetwork } from '../audit/support/lab-network';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
@@ -218,6 +218,20 @@ test('primary actions count each view and each dialog separately and exempt only
   page,
 }, testInfo) => {
   const primary = '<button class="bg-primary">Speichern</button>';
+  expect(
+    primaryView(
+      {
+        id: 'probe',
+        role: 'admin',
+        route: '/anfragen/[requestId]',
+        view: { kind: 'dialog', opener: 'requests.edit' },
+        state: 'loading',
+        widths: [1280],
+        schemes: ['light'],
+      },
+      'main',
+    ),
+  ).toBe('/anfragen/[requestId]:page::ready');
   await show(
     page,
     primary +

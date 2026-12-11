@@ -148,7 +148,11 @@ async function expectReady(page: Page, scope: Locator, view: CaptureSpec['view']
   });
 }
 
-type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & { id: string; primaryView: string };
+type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & {
+  id: string;
+  primaryView: string;
+  mainPrimaryView?: string;
+};
 
 /** Writes the image of the screen as it is and its index entry; the caller proved the screen ready. */
 export async function writeCapture(
@@ -172,6 +176,9 @@ export async function writeCapture(
     testInfo,
     {
       soft: true,
+      mainIdentity: capture.mainPrimaryView
+        ? `${capture.role}:${capture.mainPrimaryView}:${renderedWidth}:${scheme}`
+        : undefined,
     },
   );
   const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
@@ -247,6 +254,7 @@ async function captureState(
     role: capture.role,
     view: capture.view.kind,
     primaryView: primaryView(capture),
+    mainPrimaryView: primaryView(capture, 'main'),
   };
   try {
     for (const width of capture.widths)
@@ -350,6 +358,7 @@ export async function captureAcceptance(
         role: capture.role,
         view: view.kind,
         primaryView: primaryView(capture),
+        mainPrimaryView: primaryView(capture, 'main'),
       };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });

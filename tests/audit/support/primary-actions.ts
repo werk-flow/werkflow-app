@@ -8,7 +8,9 @@ import type { CaptureSpec } from './acceptance-rounds';
 const baseline = z.record(z.string(), z.number().int().min(2)).parse(rawBaseline);
 
 /** The same view keeps its ceiling when a later acceptance set captures it. */
-export function primaryView(capture: CaptureSpec): string {
+export function primaryView(capture: CaptureSpec, region: 'view' | 'main' = 'view'): string {
+  if (region === 'main' && capture.view.kind === 'dialog')
+    return `${capture.route}:page::${capture.view.overFailedPage ? 'error' : 'ready'}`;
   const detail =
     capture.view.kind === 'tab'
       ? capture.view.value
@@ -23,7 +25,7 @@ export async function expectPrimaryActions(
   page: Page,
   identity: string,
   testInfo: TestInfo,
-  options: { soft?: boolean } = {},
+  options: { soft?: boolean; mainIdentity?: string } = {},
 ): Promise<void> {
   await nextFrames(page);
   const regions = await page.evaluate(() => {
@@ -68,7 +70,10 @@ export async function expectPrimaryActions(
     contentType: 'application/json',
   });
   for (const { region, actions } of regions) {
-    const regionIdentity = region === 'main' ? identity.replace(/:dialog:[^:]+:/, ':page::') : identity;
+    const regionIdentity =
+      region === 'main'
+        ? (options.mainIdentity ?? identity.replace(/:dialog:[^:]+:[^:]+:/, ':page::ready:'))
+        : identity;
     const key = `${regionIdentity}:${region}`;
     const accepted = baseline[key];
     const check = options.soft ? expect.soft : expect;
