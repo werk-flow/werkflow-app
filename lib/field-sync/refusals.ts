@@ -1,10 +1,12 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
 import type { fieldSyncEnvelopeSchema } from '@werkflow/contracts/operations';
 import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { canonicalize } from '@/lib/format/canonical-json';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 
@@ -46,6 +48,14 @@ function subjectJobId(subject: Subject): string | null {
   return subject.jobId ?? subject.selection?.jobId ?? onlyFactJob ?? null;
 }
 
+/** Binds a settlement to the operation that was refused: another kind or content under its id settles nothing. */
+function operationFingerprint(envelope: FieldSyncEnvelope): string {
+  const operation = { kind: envelope.kind, capturedAt: envelope.capturedAt, payload: envelope.payload };
+  return createHash('sha256')
+    .update(JSON.stringify(canonicalize(operation)))
+    .digest('hex');
+}
+
 const RECORDED_OUTCOMES: ReadonlySet<FieldSyncVerdict['outcome']> = new Set([
   'rejected',
   'conflict',
@@ -71,6 +81,7 @@ export async function recordFieldSyncVerdicts(
         kind: envelope.kind,
         outcome: verdict.outcome,
         code: verdict.code,
+        fingerprint: operationFingerprint(envelope),
         capturedAt: envelope.capturedAt,
         sentAt: envelope.sentAt,
         jobId: subjectJobId(subject),

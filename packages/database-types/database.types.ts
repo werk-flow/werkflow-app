@@ -3260,6 +3260,7 @@ export type Database = {
         Row: {
           captured_at: string;
           code: string;
+          fingerprint: string;
           id: string;
           job_id: string | null;
           kind: string;
@@ -3277,6 +3278,7 @@ export type Database = {
         Insert: {
           captured_at: string;
           code: string;
+          fingerprint: string;
           id?: string;
           job_id?: string | null;
           kind: string;
@@ -3294,6 +3296,7 @@ export type Database = {
         Update: {
           captured_at?: string;
           code?: string;
+          fingerprint?: string;
           id?: string;
           job_id?: string | null;
           kind?: string;

@@ -82,14 +82,25 @@ async function send(
   return resultsSchema.parse(await response.json()).results;
 }
 
-/** The entries of each refusal record call since the last check, then clears them. */
+const fingerprintedSchema = z.array(
+  z.array(z.object({ fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }).loose()),
+);
+/** Each recorded entry's fingerprint, in the order recorded, by operation id. */
+const fingerprints: Array<{ operationId: unknown; fingerprint: string }> = [];
+
+/** The entries of each refusal record call since the last check, without their fingerprints, then clears them. */
 function takeRecorded(): unknown[] {
   const calls = world.fieldSyncVerdictCalls.splice(0);
   for (const call of calls) {
     assert.equal(call.args.p_organization_id, ORGANIZATION_A);
     assert.equal(call.args.p_actor_id, CALLER_ID, 'the record must name the caller the server identified');
   }
-  return calls.map((call) => call.args.p_verdicts);
+  return fingerprintedSchema.parse(calls.map((call) => call.args.p_verdicts)).map((entries) =>
+    entries.map(({ fingerprint, ...entry }) => {
+      fingerprints.push({ operationId: entry.operationId, fingerprint });
+      return entry;
+    }),
+  );
 }
 
 signInAs(world, 'employee');
@@ -190,3 +201,23 @@ const correctionJobs = z
   .flat()
   .map((entry) => entry.jobId);
 assert.deepEqual(correctionJobs, [jobId, null]);
+
+// A settlement binds to the refused operation: its resend carries the same fingerprint, and the
+// same id with other content another one, so the database settles only the operation it refused.
+const refusedPrints = fingerprints.filter((entry) => entry.operationId === refused.operationId);
+assert.equal(refusedPrints.length, 2);
+assert.equal(refusedPrints[0]?.fingerprint, refusedPrints[1]?.fingerprint);
+transitionAnswer = { data: started, error: null };
+const reused = {
+  ...refused,
+  payload: {
+    action: 'end',
+    expectedSessionId: null,
+    expectedVersion: null,
+    selection: null,
+    acknowledgeLong: false,
+  },
+};
+await send(reused);
+takeRecorded();
+assert.notEqual(fingerprints.at(-1)?.fingerprint, refusedPrints[0]?.fingerprint);

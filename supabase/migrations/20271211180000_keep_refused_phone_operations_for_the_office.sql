@@ -6,14 +6,15 @@
 --    field sync v1 verdict was `rejected` or `conflict`. It holds the person
 --    the server identified (never the envelope's actorUserId hint), the kind,
 --    the outcome and its code, the captured, sent and received times, and the
---    job or material line the payload named, when the organization holds it.
---    No free text. Only Admin and Büro of the organization read it; no client
+--    job or material line the payload named, when the organization holds it,
+--    and a fingerprint of the kind, captured time and payload. No free text. Only Admin and Büro of the organization read it; no client
 --    writes it.
 -- 2. public.record_field_sync_verdicts: the server's only writer. The
 --    operations path calls it once per batch with each verdict it answered.
 --    A refusal inserts its record once: a resend changes nothing. A later
---    `accepted` or `replayed` send of the same operation by the same person
---    settles the record as the system's settlement.
+--    `accepted` or `replayed` send of the same operation by the same person,
+--    of the same kind and fingerprint, settles the record as the system's
+--    settlement: another kind or content under the id leaves it open.
 -- 3. app_private.settle_field_sync_refusal: the office's settlement. Admin
 --    and Büro of the organization only. No role executes it yet: the office's
 --    screen (werk-flow/werkflow-planning#721) adds the public entry point with
@@ -34,6 +35,8 @@ create table public.field_sync_refusals (
   kind text not null check (kind ~ '^[a-z_]{1,40}\.[a-z_]{1,40}$'),
   outcome text not null check (outcome in ('rejected', 'conflict')),
   code text not null check (code ~ '^[a-z_]{1,40}$'),
+  -- sha256 of the canonical kind, captured time and payload: binds the settlement to the same operation.
+  fingerprint text not null check (fingerprint ~ '^[0-9a-f]{64}$'),
   captured_at timestamptz not null,
   sent_at timestamptz not null,
   received_at timestamptz not null default now(),
@@ -65,7 +68,7 @@ revoke all on table public.field_sync_refusals from public, anon, authenticated,
 grant select on table public.field_sync_refusals to authenticated, service_role;
 
 -- Each verdict of one batch, in the sent order: `{ operationId, kind, outcome,
--- code, capturedAt, sentAt, jobId, lineId }`. The server built the entries
+-- code, fingerprint, capturedAt, sentAt, jobId, lineId }`. The server built the entries
 -- from envelopes it parsed and from its own verdicts. A job or line id the
 -- organization does not hold is not kept: a refused payload may name another
 -- organization's row or one that never existed.
@@ -101,6 +104,7 @@ begin
       element.value ->> 'kind' as kind,
       element.value ->> 'outcome' as outcome,
       element.value ->> 'code' as code,
+      element.value ->> 'fingerprint' as fingerprint,
       (element.value ->> 'capturedAt')::timestamptz as captured_at,
       (element.value ->> 'sentAt')::timestamptz as sent_at,
       (element.value ->> 'jobId')::uuid as job_id,
@@ -114,12 +118,16 @@ begin
       where refusal.organization_id = p_organization_id
         and refusal.operation_id = v_entry.operation_id
         and refusal.user_id = p_actor_id
+        and refusal.kind = v_entry.kind
+        and refusal.fingerprint = v_entry.fingerprint
         and refusal.settled_at is null;
     elsif v_entry.outcome in ('rejected', 'conflict') then
       insert into public.field_sync_refusals (
-        organization_id, operation_id, user_id, kind, outcome, code, captured_at, sent_at, job_id, material_line_id
+        organization_id, operation_id, user_id, kind, outcome, code, fingerprint, captured_at, sent_at, job_id,
+        material_line_id
       ) values (
         p_organization_id, v_entry.operation_id, p_actor_id, v_entry.kind, v_entry.outcome, v_entry.code,
+        v_entry.fingerprint,
         v_entry.captured_at, v_entry.sent_at,
         (select job.id from public.jobs job
           where job.id = v_entry.job_id and job.organization_id = p_organization_id),

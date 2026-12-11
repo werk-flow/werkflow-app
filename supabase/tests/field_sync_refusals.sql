@@ -119,15 +119,15 @@ declare
 begin
   perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
     jsonb_build_object('operationId', v_time_op, 'kind', 'time.transition', 'outcome', 'rejected',
-      'code', 'closed_period', 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-09T10:00:00Z',
+      'code', 'closed_period', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-09T10:00:00Z',
       'jobId', '72000000-0000-4000-8000-000000000050', 'lineId', null),
     -- A booking naming another organization's job keeps no job id, and keeps its own line.
     jsonb_build_object('operationId', v_material_op, 'kind', 'material.booking', 'outcome', 'conflict',
-      'code', 'office_changed', 'capturedAt', '2037-11-09T08:00:00Z', 'sentAt', '2037-11-09T10:00:00Z',
+      'code', 'office_changed', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T08:00:00Z', 'sentAt', '2037-11-09T10:00:00Z',
       'jobId', '72000000-0000-4000-8000-000000000052', 'lineId', '72000000-0000-4000-8000-000000000060'),
     -- An accepted operation without a record settles nothing and records nothing.
     jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000103', 'kind', 'time.transition',
-      'outcome', 'accepted', 'code', 'accepted', 'capturedAt', '2037-11-09T09:00:00Z',
+      'outcome', 'accepted', 'code', 'accepted', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T09:00:00Z',
       'sentAt', '2037-11-09T10:00:00Z', 'jobId', null, 'lineId', null)
   ));
   if (select count(*) from public.field_sync_refusals where organization_id = v_org) <> 2 then
@@ -155,7 +155,7 @@ begin
   -- A resend, refused with another code and other times, changes nothing.
   perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
     jsonb_build_object('operationId', v_time_op, 'kind', 'time.transition', 'outcome', 'conflict',
-      'code', 'version_conflict', 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-10T06:00:00Z',
+      'code', 'version_conflict', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-10T06:00:00Z',
       'jobId', null, 'lineId', null)
   ));
   select * into v_record from public.field_sync_refusals where operation_id = v_time_op;
@@ -170,7 +170,7 @@ begin
   begin
     perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
       jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000104', 'kind', 'time.transition',
-        'outcome', 'retry', 'code', 'unavailable', 'capturedAt', '2037-11-09T09:00:00Z',
+        'outcome', 'retry', 'code', 'unavailable', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T09:00:00Z',
         'sentAt', '2037-11-09T10:00:00Z', 'jobId', null, 'lineId', null)
     ));
     raise exception 'a retry must not be recorded';
@@ -181,17 +181,30 @@ begin
   -- Another person's accepted send of the same operation id settles nothing.
   perform public.record_field_sync_verdicts(v_org, v_colleague, jsonb_build_array(
     jsonb_build_object('operationId', v_time_op, 'kind', 'time.transition', 'outcome', 'accepted',
-      'code', 'accepted', 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-10T07:00:00Z',
+      'code', 'accepted', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-10T07:00:00Z',
       'jobId', null, 'lineId', null)
   ));
   if (select settled_at from public.field_sync_refusals where operation_id = v_time_op) is not null then
     raise exception 'another person''s accepted send must not settle the record';
   end if;
 
+  -- The same person's accepted send of another kind or other content under the id settles nothing.
+  perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
+    jsonb_build_object('operationId', v_time_op, 'kind', 'document.register', 'outcome', 'replayed',
+      'code', 'replayed', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T07:00:00Z',
+      'sentAt', '2037-11-10T07:00:00Z', 'jobId', null, 'lineId', null),
+    jsonb_build_object('operationId', v_time_op, 'kind', 'time.transition', 'outcome', 'accepted',
+      'code', 'accepted', 'fingerprint', repeat('b', 64), 'capturedAt', '2037-11-09T07:00:00Z',
+      'sentAt', '2037-11-10T07:00:00Z', 'jobId', null, 'lineId', null)
+  ));
+  if (select settled_at from public.field_sync_refusals where operation_id = v_time_op) is not null then
+    raise exception 'another kind or other content under the operation id must not settle the record';
+  end if;
+
   -- The same person's later accepted send settles it as the system.
   perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
     jsonb_build_object('operationId', v_time_op, 'kind', 'time.transition', 'outcome', 'accepted',
-      'code', 'accepted', 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-10T07:00:00Z',
+      'code', 'accepted', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T07:00:00Z', 'sentAt', '2037-11-10T07:00:00Z',
       'jobId', null, 'lineId', null)
   ));
   select * into v_record from public.field_sync_refusals where operation_id = v_time_op;
@@ -205,7 +218,7 @@ begin
   begin
     perform public.record_field_sync_verdicts(v_org, '72000000-0000-4000-8000-000000000004', jsonb_build_array(
       jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000105', 'kind', 'time.transition',
-        'outcome', 'rejected', 'code', 'forbidden', 'capturedAt', '2037-11-09T09:00:00Z',
+        'outcome', 'rejected', 'code', 'forbidden', 'fingerprint', repeat('a', 64), 'capturedAt', '2037-11-09T09:00:00Z',
         'sentAt', '2037-11-09T10:00:00Z', 'jobId', null, 'lineId', null)
     ));
     raise exception 'a foreign person must not record a refusal';
@@ -227,9 +240,9 @@ begin
   end if;
   begin
     insert into public.field_sync_refusals (organization_id, operation_id, user_id, kind, outcome, code,
-      captured_at, sent_at)
+      fingerprint, captured_at, sent_at)
     values ('72000000-0000-4000-8000-000000000010', gen_random_uuid(),
-      '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden', now(), now());
+      '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden', repeat('a', 64), now(), now());
     raise exception 'a client must not write a refusal record';
   exception when insufficient_privilege then null;
   end;
@@ -324,18 +337,18 @@ reset role;
 
 -- The retention deletes only records settled more than 90 days ago.
 insert into public.field_sync_refusals (organization_id, operation_id, user_id, kind, outcome, code,
-  captured_at, sent_at, received_at, settled_at, settled_by_kind)
+  fingerprint, captured_at, sent_at, received_at, settled_at, settled_by_kind)
 values
 ('72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000201',
- '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden',
+ '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden', repeat('a', 64),
  now() - interval '200 days', now() - interval '200 days', now() - interval '200 days',
  now() - interval '91 days', 'system'),
 ('72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000202',
- '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden',
+ '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden', repeat('a', 64),
  now() - interval '200 days', now() - interval '200 days', now() - interval '200 days',
  now() - interval '89 days', 'system'),
 ('72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000203',
- '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden',
+ '72000000-0000-4000-8000-000000000003', 'time.transition', 'rejected', 'forbidden', repeat('a', 64),
  now() - interval '200 days', now() - interval '200 days', now() - interval '200 days', null, null);
 
 select app_private.delete_settled_field_sync_refusals();
