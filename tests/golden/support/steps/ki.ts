@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { confirmed, escapeRegExp } from './shared';
+import { confirmed, escapeRegExp, expectGone } from './shared';
 
 // E5 — the WerkFlow KI chat (components/ki/).
 
@@ -273,9 +273,9 @@ export function kiApprovalTaskLink(page: Page, title: string): Locator {
   );
 }
 
-/** Proves no copy of the Aufgaben group of WerkFlow KI's changes holds a task of this title. */
+/** Proves the Aufgaben task of this title is gone, once no unconfirmed content remains on the page. */
 export async function expectNoKiApprovalTask(page: Page, title: string): Promise<void> {
-  await expect(
+  await expectGone(
     page.getByTestId(KI_APPROVAL_TASKS).getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
-  ).toHaveCount(0);
+  );
 }

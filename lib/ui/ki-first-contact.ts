@@ -12,7 +12,7 @@ const NO_ACTION_ON_REQUEST =
 
 const OFFICE: readonly string[] = [
   'Ich bin eine KI und kann mich irren: Prüf Mengen, Namen und Preise am Lieferschein oder im Datensatz, bevor du sie übernimmst.',
-  'Ich ändere nur, was du auf einer Karte bestätigst, also bestätige keine Karte, die du nicht ganz gelesen hast.',
+  'Ein Angebot entwerfe ich als KI-Entwurf, alles andere ändere ich erst, wenn du es auf einer Karte bestätigst, also bestätige keine Karte, die du nicht ganz gelesen hast.',
   'Eine Telefonnummer, eine IBAN oder ein Empfänger auf einer Karte ist ungeprüft, bis du sie mit der Quelle verglichen hast.',
   NO_ACTION_ON_REQUEST,
 ];
@@ -20,7 +20,7 @@ const OFFICE: readonly string[] = [
 const FIELD: readonly string[] = [
   'Ich bin eine KI und kann mich irren: Prüf Adresse, Termin und Arbeiten auf der Seite des Auftrags, bevor du dich darauf verlässt.',
   'Ich merke mir nur, was du auf einer Karte bestätigst, also bestätige keine Karte, die du nicht ganz gelesen hast.',
-  'Eine Telefonnummer in meiner Antwort ist ungeprüft, bis du sie auf der Seite des Auftrags gefunden hast.',
+  'Eine Telefonnummer in meiner Antwort oder auf einer Karte ist ungeprüft, bis du sie auf der Seite des Auftrags gefunden hast.',
   NO_ACTION_ON_REQUEST,
 ];
 

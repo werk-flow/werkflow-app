@@ -88,6 +88,9 @@ test.describe('E5 WerkFlow KI für die Beta @E5', () => {
         await kiCreatedRecordLink(page).click();
         await expect(page).toHaveURL(/\/anfragen\/[0-9a-f-]{36}$/);
         await expect(page.getByRole('main')).toContainText(ANFRAGE.kurzbeschreibung);
+        await expect(page.getByRole('main'), 'the approved phone number is saved').toContainText(
+          ANFRAGE.telefon,
+        );
         await expect(kiHistoryMark(page)).toBeVisible();
       });
 
