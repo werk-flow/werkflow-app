@@ -5,6 +5,7 @@ import { formatFileSize } from '@/lib/documents/format';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Download, ExternalLink, FileText, Info, Maximize2, Minimize2 } from 'lucide-react';
 
+import { PdfFrame } from '@/components/shared/pdf-frame';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
@@ -28,10 +29,6 @@ function canPreviewImage(document: OrganizationDocument): boolean {
 
 function canPreviewPdf(document: OrganizationDocument): boolean {
   return document.mimeType === 'application/pdf' || document.displayName.toLowerCase().endsWith('.pdf');
-}
-
-function getPdfPreviewUrl(signedUrl: string): string {
-  return `${signedUrl}#toolbar=0&navpanes=0&view=FitH`;
 }
 
 /** The failed preview read, with the retry that requests a new preview URL. */
@@ -218,11 +215,15 @@ function DocumentPreviewPane({ document, error, signedUrl, onRetry }: DocumentPr
   }
   if (canPreviewPdf(document)) {
     return (
-      <iframe
-        src={getPdfPreviewUrl(signedUrl)}
-        title={document.displayName}
-        className="h-full w-full bg-black/70"
-      />
+      <div
+        role="region"
+        aria-label={`Vorschau ${document.displayName}`}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the named preview region takes focus so keyboard users can scroll while the embedded PDF stays out of the tab order
+        tabIndex={0}
+        className="h-full overflow-y-auto"
+      >
+        <PdfFrame url={signedUrl} title={document.displayName} loadingLabel="Vorschau wird geladen." />
+      </div>
     );
   }
   return (

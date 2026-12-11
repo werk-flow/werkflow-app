@@ -1,3 +1,4 @@
+import { DocumentViewerContractFixture } from './document-viewer-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -897,6 +898,8 @@ createRoot(root).render(
     <ListNavigationFixture />
   ) : window.uiContractFixture === 'document-search' ? (
     <DocumentSearchFixture />
+  ) : window.uiContractFixture === 'document-viewer' ? (
+    <DocumentViewerContractFixture />
   ) : window.uiContractFixture === 'document-archive' ? (
     <DocumentArchiveContractFixture />
   ) : window.uiContractFixture === 'document-upload' ? (
