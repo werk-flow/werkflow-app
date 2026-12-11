@@ -208,6 +208,7 @@ const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
       <div
         ref={containerRef}
         role="group"
+        data-active={activeSegment !== null || undefined}
         {...timeInputGroupAria(field, { ariaLabel, ariaLabelledBy, ariaDescribedBy, ariaInvalid })}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}

@@ -154,6 +154,7 @@ export function DatePicker({
       }
       aria-disabled={disabled || undefined}
       data-invalid={field?.invalid || undefined}
+      data-active={isFocused || undefined}
       tabIndex={disabled ? -1 : 0}
       onFocus={handleFocus}
       onBlur={handleBlur}

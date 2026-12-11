@@ -109,7 +109,7 @@ export function Banner({
                 onDismiss();
                 banner.onAction?.();
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/25 bg-white/40 px-2.5 py-1 text-sm font-semibold transition-colors hover:bg-white/70 dark:bg-white/10 dark:hover:bg-white/20"
+              className="focus-control inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/25 bg-white/40 px-2.5 py-1 text-sm font-semibold transition-colors hover:bg-white/70 dark:bg-white/10 dark:hover:bg-white/20"
             >
               {banner.actionIcon}
               {banner.actionLabel}

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { SidebarProfileCard } from '@/components/sidebar/sidebar-profile-card';
-import { BannerProvider } from '@/components/ui/banner';
+import { Banner, BannerProvider, type BannerVariant } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
+import { TimeInput } from '@/components/ui/time-input';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
@@ -13,6 +15,9 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export function FocusFixture(): React.JSX.Element {
   const [invalid, setInvalid] = useState(false);
+  const [date, setDate] = useState<Date | undefined>(new Date('2026-12-10T12:00:00Z'));
+  const [time, setTime] = useState('09:00');
+  const [banner, setBanner] = useState<BannerVariant | null>(null);
   return (
     <BannerProvider>
       <main>
@@ -59,6 +64,36 @@ export function FocusFixture(): React.JSX.Element {
             Fehler zeigen
           </Button>
           <Button variant="outline">Fokusziel</Button>
+          <Field htmlFor="focus-date" label="Fehlerdatum" error="Prüfe das Datum.">
+            <DatePicker value={date} onChange={setDate} />
+          </Field>
+          <Button
+            variant="outline"
+            onClick={() => focusFirstInvalidField({ 'focus-date': 'Prüfe das Datum.' })}
+          >
+            Datum prüfen
+          </Button>
+          <Field htmlFor="focus-time" label="Fehlerzeit" error="Prüfe die Uhrzeit.">
+            <TimeInput value={time} onChange={setTime} />
+          </Field>
+          <Button
+            variant="outline"
+            onClick={() => focusFirstInvalidField({ 'focus-time': 'Prüfe die Uhrzeit.' })}
+          >
+            Uhrzeit prüfen
+          </Button>
+          <Button variant="outline" onClick={() => setBanner('error')}>
+            Fehlerhinweis zeigen
+          </Button>
+          <Button variant="outline" onClick={() => setBanner('info')}>
+            Infohinweis zeigen
+          </Button>
+          {banner && (
+            <Banner
+              banner={{ id: 1, variant: banner, message: 'Prüfe deine Angaben.' }}
+              onDismiss={() => setBanner(null)}
+            />
+          )}
         </section>
       </main>
     </BannerProvider>

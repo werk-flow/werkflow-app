@@ -1785,10 +1785,15 @@ const noPointerFocusRingRule = {
   },
   create(context) {
     function check(node, value) {
+      const pointerFocus = /(?:^|:)(?:(?:has|group|peer)-)?focus(?:-within)?(?:\/[^:]+)?(?:$|:)/;
+      const pointerSelector = /:focus(?!-visible)(?:-within)?(?:[^a-z-]|$)/;
+      const paintsIndicator =
+        /^(.*):!?(?:(?:ring|outline)(?:-|$)|border-(?:primary|ring|brand-orange)(?:-|\/|$))/;
       if (
-        /(?:^|[\s:])(?:focus:!?(?:ring|outline)|focus-within:!?ring|focus:!?border-(?:primary|ring|brand-orange))/.test(
-          value,
-        )
+        value.split(/\s+/).some((token) => {
+          const variants = paintsIndicator.exec(token)?.[1];
+          return variants !== undefined && (pointerFocus.test(variants) || pointerSelector.test(variants));
+        })
       )
         context.report({ node, messageId: 'pointerFocus' });
     }

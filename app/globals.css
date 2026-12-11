@@ -412,11 +412,15 @@ body.is-dragging * {
 }
 
 /* Focus appearance is owned by the registry. Text fields also match
-   :focus-visible after a pointer click, so their indicator stays a border. */
+   :focus-visible after a pointer click, so their indicator stays a border.
+   Segmented fields use their active state for the same quiet border after
+   pointer-submit validation, when a focused group need not match that selector. */
 @utility focus-field {
   outline: none;
   &:focus-visible,
-  &[aria-invalid='true']:focus-visible {
+  &[aria-invalid='true']:focus-visible,
+  &[data-active='true'],
+  &[data-active='true'][aria-invalid='true'] {
     border-color: var(--focus-indicator);
   }
 }
@@ -424,6 +428,7 @@ body.is-dragging * {
 @utility focus-control {
   outline: none;
   &:focus-visible {
+    opacity: 1;
     outline: 2px solid var(--focus-indicator);
     outline-offset: 2px;
   }
@@ -432,6 +437,7 @@ body.is-dragging * {
 @utility focus-surface {
   outline: none;
   &:focus-visible {
+    opacity: 1;
     outline: 2px solid var(--focus-indicator);
     outline-offset: -2px;
   }
