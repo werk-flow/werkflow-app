@@ -57,6 +57,12 @@ function stateColorMappings(file: string, text?: string, program?: ts.Program): 
           : styleOwner && ts.isArrowFunction(styleOwner)
             ? `${ts.isVariableDeclaration(styleOwner.parent) ? styleOwner.parent.name.getText(source) : ''} ${styleOwner.type?.getText(source) ?? ''}`
             : '';
+    const styleWords = styleName
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .split(/[^a-z]+/);
+    const stylingEvidence =
+      styleWords.includes('badge') && (styleWords.includes('variant') || styleWords.includes('variants'));
     const badgeTag =
       ts.isJsxAttribute(node) &&
       (ts.isJsxOpeningElement(node.parent.parent) || ts.isJsxSelfClosingElement(node.parent.parent))
@@ -136,7 +142,7 @@ function stateColorMappings(file: string, text?: string, program?: ts.Program): 
                 ? ts.isJsxAttribute(node) &&
                   node.name.getText(source) === 'variant' &&
                   ['success', 'warning', 'destructive'].includes(child.text)
-                : /class|color|variant/i.test(styleName))))
+                : stylingEvidence)))
         )
           colors = true;
         ts.forEachChild(child, literals);
@@ -169,15 +175,17 @@ test('new domains cannot define local state colors or badge variants', () => {
     'function getTone(status: string) { if (status === "done") return "bg-success-soft"; return "bg-warning-soft"; } const P = () => <Badge className={getTone(status)}>Fertig</Badge>;',
     'function getBadgeVariant(status: string): BadgeProps["variant"] { return status === "done" ? "success" : "warning"; }',
     'const WAITING = "bg-warning-soft"; const STATUS_CLASSES = { pending: WAITING };',
-    'const FAMILY = { pending: "warning" }; const { pending } = FAMILY; const STATUS_VARIANTS = { waiting: pending };',
+    'const FAMILY = { pending: "warning" }; const { pending } = FAMILY; const STATUS_VARIANTS: Record<State, BadgeProps["variant"]> = { waiting: pending };',
     'const P = () => <Badge variant="success">Fertig</Badge>;',
     'const COLORS: Record<OrderStatus, string> = { pending: "bg-warning-soft" };',
     'const STATUS = { pending: "bg-warning-soft text-warning-soft-foreground" };',
-    'const statusVariant = state === "done" ? "success" : "secondary";',
+    'const statusVariant: BadgeProps["variant"] = state === "done" ? "success" : "secondary";',
     'function color(status: string) { switch (status) { case "done": return "bg-success-soft"; default: return "bg-secondary"; } }',
   ])
     expect(stateColorMappings('components/probe.tsx', text)).toHaveLength(1);
   for (const text of [
+    'function classifyDelivery(status: string) { return status === "delivered" ? "success" : "error"; }',
+    'function deliveryClass(status: string) { return status === "delivered" ? "success" : "error"; }',
     'function attemptResult(status: string) { return status === "delivered" ? "success" : "error"; }',
     'const P = () => <button disabled={status === "success" ? true : false} />;',
     'const STATUS_LABELS = { done: "Fertig", "success": "Erledigt" };',

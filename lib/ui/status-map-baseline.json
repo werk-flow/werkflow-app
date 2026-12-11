@@ -1,5 +1,4 @@
 [
-  "components/angebote/leistungen/leistung-price-dialog.tsx:7256efedd227f462:1",
   "components/angebote/offer-ai-draft-label.tsx:93df354a12ec2538:1",
   "components/angebote/offer-decision.tsx:93df354a12ec2538:1",
   "components/angebote/offers-list.tsx:93df354a12ec2538:1",
@@ -27,7 +26,6 @@
   "components/clock-fab.tsx:eaefdb9c99cbb15b:1",
   "components/clock-unsent-list.tsx:97b1311f14627337:1",
   "components/delivery/delivery-entry-list.tsx:8e832a0fe92349fb:1",
-  "components/delivery/mail-fields.tsx:c6417e30e70ad920:1",
   "components/dokumente/document-upload-rows.tsx:662f056b02cc68ea:1",
   "components/inventar/article-suppliers-panel.tsx:f20952954cff5288:1",
   "components/inventar/inventory-item-row-parts.tsx:297d56a714a8a8de:1",
@@ -40,7 +38,6 @@
   "components/inventar/job-material-line-row.tsx:1c5b79a82461a44f:1",
   "components/inventar/job-material-line-row.tsx:597436250013dcee:1",
   "components/inventar/job-material-line-row.tsx:d91ba3b55199baa5:1",
-  "components/inventar/order-state-badge.tsx:578b968001291a12:1",
   "components/inventar/order-state-badge.tsx:77c69e1343555e44:1",
   "components/inventar/stock-count-view.tsx:507bd81b63f471c1:1",
   "components/kalender/board/board-cell.tsx:b660a5d23723a177:1",
@@ -49,7 +46,6 @@
   "components/ki/ki-approval-card.tsx:dc4288c611c504d7:1",
   "components/ki/ki-file-card.tsx:93df354a12ec2538:1",
   "components/ki/ki-lieferschein-card.tsx:93df354a12ec2538:1",
-  "components/kunden/client-conditions-section.tsx:81a5f079735f8a18:1",
   "components/kunden/communication-preferences-section.tsx:88aec6bdb17b6858:1",
   "components/kunden/follow-ups-section.tsx:832d107d626db334:1",
   "components/mitarbeiter/invitations-table.tsx:5061893e8c54e8b0:1",
@@ -87,6 +83,5 @@
   "components/zeiterfassung/time-correction-requests-card.tsx:e07a3998fe338f63:1",
   "components/zeiterfassung/time-period-list.tsx:3e760542e2f55fda:1",
   "components/zeiterfassung/vacation-section-request-list.tsx:c270ca3f595e259a:1",
-  "lib/inventory/article-terms-format.ts:fc30ffe024539459:1",
   "lib/time-accounts/presentation.ts:9635026b245dd923:1"
 ]
