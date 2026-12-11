@@ -105,6 +105,16 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; readFieldWorkPack checks the caller's assignment and projects only field data, with own time and material bookings; known assignment refusals remain forbidden during the read; bounded lists report overflow; private no-store responses and ETag checks after authorization",
     mustCall: ['resolveFieldSyncContext', 'readFieldWorkPack', 'fieldWorkPackSchema', 'withReadRequest'],
   },
+  'app/api/field-sync/v1/jobs/[jobId]/documents/route.ts': {
+    authorization:
+      "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; the job document reader requires the caller's assignment for every role and signs only the bounded field work pack list; private no-store responses without an ETag",
+    mustCall: [
+      'resolveFieldSyncContext',
+      'readFieldJobDocumentDownloads',
+      'fieldJobDocumentsSchema',
+      'withReadRequest',
+    ],
+  },
   'app/api/field-sync/v1/material/recent/route.ts': {
     authorization:
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; a foreign organization hint is refused; recent articles come from only the caller's takes and uses in that organization; the picker projection excludes prices and costs and limits office details by role; private no-store and ETag checks after authorization",
