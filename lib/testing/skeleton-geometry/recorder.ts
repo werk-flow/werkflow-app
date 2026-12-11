@@ -1,28 +1,65 @@
 import type { Page } from '@playwright/test';
 import type { LoadingFrame } from './geometry';
 
+type Recorder = {
+  frames: LoadingFrame[];
+  headers: Element[];
+  visible: (element: Element) => boolean;
+  boxOf: (element: Element) => LoadingFrame['parts'][string];
+  stop: () => void;
+  read: () => LoadingFrame;
+};
 declare global {
   interface Window {
-    __skeletonGeometry?: { frames: LoadingFrame[]; stop: () => void; read: () => LoadingFrame };
+    __skeletonGeometry?: Recorder;
   }
 }
 
-/** Starts before the gesture and samples every painted frame, including intermediate Suspense fallbacks. */
-export async function startSkeletonGeometry(page: Page): Promise<void> {
+async function initializeRecorder(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.__skeletonGeometry?.stop();
     const visible = (element: Element): boolean => {
       const box = element.getBoundingClientRect();
-      return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      );
     };
     const boxOf = (element: Element) => {
       const box = element.getBoundingClientRect();
       return { x: box.x, y: box.y, width: box.width, height: box.height };
     };
-    const headers = Array.from(document.querySelectorAll('main [data-page-header]'));
-    const read = (): LoadingFrame => {
+    window.__skeletonGeometry = {
+      frames: [],
+      headers: Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible),
+      visible,
+      boxOf,
+      stop: () => undefined,
+      read: () => {
+        throw new Error('The geometry reader is not installed yet.');
+      },
+    };
+  });
+}
+
+async function installFrameReader(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const recorder = window.__skeletonGeometry;
+    if (!recorder) throw new Error('Initialize the geometry recorder before installing its reader.');
+    const { visible, boxOf, headers } = recorder;
+    recorder.read = (): LoadingFrame => {
       const parts: LoadingFrame['parts'] = {};
       const skeletons: LoadingFrame['skeletons'] = {};
+      const rowCountDependentParts: string[] = [];
+      const contentPart = (key: string, element: Element): void => {
+        parts[key] = boxOf(element);
+        if (
+          element.matches('table, [data-slot="list-row"]') ||
+          element.querySelector('table, [data-slot="list-row"]')
+        )
+          rowCountDependentParts.push(key);
+      };
       const main = document.querySelector('main');
       for (const selector of ['[data-page-header]', '[data-page-body]', '[data-scroll-region="area-nav"]']) {
         main?.querySelectorAll(selector).forEach((element, index) => {
@@ -35,6 +72,7 @@ export async function startSkeletonGeometry(page: Page): Promise<void> {
       while (
         body?.children.length === 1 &&
         body.firstElementChild &&
+        body.firstElementChild.children.length > 0 &&
         !body.firstElementChild.matches('[data-slot="skeleton"], table, [data-slot="card"]') &&
         !body.firstElementChild.querySelector(':scope > [data-slot="list-row"]')
       ) {
@@ -43,52 +81,65 @@ export async function startSkeletonGeometry(page: Page): Promise<void> {
       Array.from(body?.children ?? [])
         .filter(visible)
         .forEach((element, index) => {
-          const box = boxOf(element);
-          // Loaded row counts vary. The position and width of each region must not.
-          parts[`content:${index}`] = { ...box, height: 0 };
+          contentPart(`content:${index}`, element);
         });
       // DetailColumns owns these tracks, including grids nested inside cards.
+      const detailColumns = new Map<Element, string>();
       main?.querySelectorAll('[class~="@container/detail"] > *').forEach((grid, index) => {
-        Array.from(grid.children)
-          .filter(visible)
-          .forEach((column, at) => {
-            parts[`detail:${index}:${at}`] = { ...boxOf(column), height: 0 };
-          });
+        Array.from(grid.children).forEach((column, at) => {
+          if (!visible(column)) return;
+          const key = `detail:${index}:${at}`;
+          contentPart(key, column);
+          detailColumns.set(column, key);
+        });
       });
       main?.querySelectorAll('[data-slot="skeleton"]').forEach((element) => {
         if (!visible(element)) return;
         let region = element;
         while (
           region.parentElement &&
+          !detailColumns.has(region) &&
           region.parentElement !== body &&
           !region.parentElement.matches('[data-page-header], [data-page-body]')
         )
           region = region.parentElement;
-        const key = region.closest('[data-page-header]')
-          ? 'header'
-          : `content:${Array.from(body?.children ?? []).indexOf(region)}`;
+        const key =
+          detailColumns.get(region) ??
+          (region.closest('[data-page-header]')
+            ? 'header'
+            : `content:${Array.from(body?.children ?? []).indexOf(region)}`);
         (skeletons[key] ??= []).push(boxOf(element));
       });
-      const currentHeaders = Array.from(document.querySelectorAll('main [data-page-header]'));
+      const currentHeaders = Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible);
       return {
         parts,
         skeletons,
+        rowCountDependentParts,
         headerRetained:
           headers.length === currentHeaders.length &&
           headers.every((header, index) => header === currentHeaders[index]),
       };
     };
-    const frames: LoadingFrame[] = [];
+  });
+}
+
+/** Starts before the gesture and samples every painted frame, including intermediate Suspense fallbacks. */
+export async function startSkeletonGeometry(page: Page): Promise<void> {
+  await initializeRecorder(page);
+  await installFrameReader(page);
+  await page.evaluate(() => {
+    const recorder = window.__skeletonGeometry;
+    if (!recorder) throw new Error('Install the geometry reader before sampling frames.');
     let handle = 0;
     let previous = '';
     const record = (): void => {
-      const frame = read();
+      const frame = recorder.read();
       const signature = JSON.stringify(frame);
-      if (signature !== previous) frames.push(frame);
+      if (signature !== previous) recorder.frames.push(frame);
       previous = signature;
       handle = requestAnimationFrame(record);
     };
-    window.__skeletonGeometry = { frames, read, stop: () => cancelAnimationFrame(handle) };
+    recorder.stop = () => cancelAnimationFrame(handle);
     record();
   });
 }

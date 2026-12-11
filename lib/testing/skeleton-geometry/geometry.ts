@@ -4,12 +4,15 @@ export type LoadingFrame = {
   headerRetained: boolean;
   parts: Record<string, FrameBox>;
   skeletons: Record<string, FrameBox[]>;
+  rowCountDependentParts?: string[];
 };
 
 const EDGES = ['x', 'y', 'width', 'height'] as const;
 
-function differs(left: FrameBox, right: FrameBox): boolean {
-  return EDGES.some((edge) => Math.abs(left[edge] - right[edge]) > 8);
+function differs(left: FrameBox, right: FrameBox, rowCountDependent = false): boolean {
+  return EDGES.some(
+    (edge) => !(rowCountDependent && edge === 'height') && Math.abs(left[edge] - right[edge]) > 8,
+  );
 }
 
 /** Missing frame parts fail too. Only content height may depend on the number of loaded rows. */
@@ -17,7 +20,9 @@ export function frameBreaches(loading: LoadingFrame, ready: LoadingFrame): strin
   return [...new Set([...Object.keys(loading.parts), ...Object.keys(ready.parts)])].filter((part) => {
     const before = loading.parts[part];
     const after = ready.parts[part];
-    return !before || !after || differs(before, after);
+    const rowCountDependent =
+      loading.rowCountDependentParts?.includes(part) || ready.rowCountDependentParts?.includes(part);
+    return !before || !after || differs(before, after, rowCountDependent);
   });
 }
 

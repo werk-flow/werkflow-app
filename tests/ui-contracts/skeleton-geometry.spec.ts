@@ -36,7 +36,7 @@ test('loading geometry catches moved columns, intermediate fallbacks and a repla
     });
   await nextFrames(page);
   expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual([]);
-  expect(changingSkeletons(await stopSkeletonGeometry(page))).toContain('content:0');
+  expect(changingSkeletons(await stopSkeletonGeometry(page))).toContain('detail:0:1');
   await page
     .getByRole('main')
     .locator('[data-page-header]')
@@ -104,4 +104,105 @@ test('held route requests complete before their interceptor is removed', async (
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
+});
+
+test('a lone leaf region measures width and height', async ({ page }) => {
+  await page.setContent(`<main><div data-page-body style="width:800px;height:300px">
+    <section style="width:300px;height:100px">Inhalt</section>
+  </div></main>`);
+  await startSkeletonGeometry(page);
+  const before = await readSkeletonGeometry(page);
+  await page
+    .getByRole('main')
+    .locator('section')
+    .evaluate((element) => {
+      element.style.width = '600px';
+    });
+  expect(frameBreaches(before, await readSkeletonGeometry(page))).toContain('content:0');
+  await page
+    .getByRole('main')
+    .locator('section')
+    .evaluate((element) => {
+      element.style.width = '300px';
+      element.style.height = '200px';
+    });
+  expect(frameBreaches(before, await readSkeletonGeometry(page))).toContain('content:0');
+  await stopSkeletonGeometry(page);
+});
+
+test('detail columns can finish independently without replacing another column skeleton', async ({
+  page,
+}) => {
+  await page.setContent(`<main><div data-page-body><div class="@container/detail">
+    <section style="display:grid;grid-template-columns:1fr 1fr">
+      <article aria-label="Links"><div data-slot="skeleton" style="width:100px;height:20px"></div></article>
+      <article aria-label="Rechts"><div data-slot="skeleton" style="width:100px;height:20px"></div></article>
+    </section>
+  </div></div></main>`);
+  await startSkeletonGeometry(page);
+  await nextFrames(page);
+  const before = await readSkeletonGeometry(page);
+  await page.getByRole('article', { name: 'Links', exact: true }).evaluate((element) => {
+    element.textContent = 'Bereit';
+  });
+  await nextFrames(page);
+  const ready = await readSkeletonGeometry(page);
+  expect(ready.skeletons['detail:0:1']).toEqual(before.skeletons['detail:0:1']);
+  expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual([]);
+});
+
+test('a tab retains its visible header throughout the transition', async ({ page }) => {
+  await page.setContent(
+    '<main><header data-page-header style="height:48px">Aufträge</header><div data-page-body>Inhalt</div></main>',
+  );
+  await startSkeletonGeometry(page);
+  await nextFrames(page);
+  await page
+    .getByRole('main')
+    .locator('header')
+    .evaluate((element) => {
+      element.hidden = true;
+    });
+  await nextFrames(page);
+  await page
+    .getByRole('main')
+    .locator('header')
+    .evaluate((element) => {
+      element.hidden = false;
+    });
+  await nextFrames(page);
+  await page
+    .getByRole('main')
+    .locator('header')
+    .evaluate((element) => {
+      element.style.opacity = '0';
+    });
+  await nextFrames(page);
+  expect((await readSkeletonGeometry(page)).headerRetained).toBe(false);
+  await page
+    .getByRole('main')
+    .locator('header')
+    .evaluate((element) => {
+      element.style.opacity = '';
+    });
+  await nextFrames(page);
+  const frames = await stopSkeletonGeometry(page);
+  expect(frames.some((frame) => !frame.headerRetained)).toBe(true);
+  expect((await readSkeletonGeometry(page)).headerRetained).toBe(true);
+});
+
+test('separate theme recordings do not compare one theme skeleton with the other', async ({ page }) => {
+  await page.setContent(`<style>[data-slot="skeleton"]{width:100px;height:20px}
+    @media(prefers-color-scheme:dark){[data-slot="skeleton"]{width:150px}}</style>
+    <main><div data-page-body><div data-slot="skeleton"></div></div></main>`);
+  const widths: number[] = [];
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await startSkeletonGeometry(page);
+    await nextFrames(page);
+    const frame = await readSkeletonGeometry(page);
+    widths.push(...Object.values(frame.skeletons).flatMap((boxes) => boxes.map((box) => box.width)));
+    expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual([]);
+  }
+  expect(widths).toEqual([100, 150]);
 });

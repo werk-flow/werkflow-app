@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { SKELETON_ROUND_PARTS } from '../skeleton-geometry/rounds';
 import { SURFACE_GROUPS, surfaceTests, surfaceTargets } from './surface-groups';
 
 /**
@@ -73,19 +74,10 @@ export function renderedSurfaceFiles(
       return [
         [group, rendered],
         ...(area && surfaceTargets(area).length
-          ? [[`audit:layout:skeletons:${area}`, rendered] satisfies [string, string[]]]
-          : []),
-        ...(area === 'settings'
-          ? ([
-              [`audit:layout:skeletons:settings-2`, rendered],
-              [`audit:layout:skeletons:settings-3`, rendered],
-            ] satisfies [string, string[]][])
-          : []),
-        ...(area === 'time'
-          ? ([[`audit:layout:skeletons:time-2`, rendered]] satisfies [string, string[]][])
-          : []),
-        ...(area === 'service'
-          ? ([[`audit:layout:skeletons:service-2`, rendered]] satisfies [string, string[]][])
+          ? Array.from({ length: SKELETON_ROUND_PARTS[area] ?? 1 }, (_, part): [string, string[]] => [
+              `audit:layout:skeletons:${area}${part ? `-${part + 1}` : ''}`,
+              rendered,
+            ])
           : []),
       ] satisfies [string, string[]][];
     }),

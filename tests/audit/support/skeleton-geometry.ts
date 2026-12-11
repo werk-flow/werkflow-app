@@ -22,21 +22,18 @@ export async function captureSkeletonGeometry(
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
   for (const width of capture.widths) {
-    const phases = {
-      loading: new Map<string, LoadingFrame>(),
-      ready: new Map<string, LoadingFrame>(),
-    };
-    let missingFrame = false;
-    try {
-      await loadingGeometryJourney(
-        context,
-        view,
-        width,
-        async (phase) => {
-          for (const scheme of capture.schemes) {
-            await context.page.emulateMedia({ colorScheme: scheme });
+    for (const scheme of capture.schemes) {
+      await context.page.emulateMedia({ colorScheme: scheme });
+      const phases = new Map<'loading' | 'ready', LoadingFrame>();
+      let missingFrame = false;
+      try {
+        await loadingGeometryJourney(
+          context,
+          view,
+          width,
+          async (phase) => {
             if (phase === 'ready') await expectReady(context.page, context.page.getByRole('main'), view.kind);
-            phases[phase].set(scheme, await readSkeletonGeometry(context.page));
+            phases.set(phase, await readSkeletonGeometry(context.page));
             await writeCapture(
               context.page,
               testInfo,
@@ -50,17 +47,15 @@ export async function captureSkeletonGeometry(
               width,
               scheme,
             );
-          }
-        },
-        () => {
-          missingFrame = true;
-        },
-      );
-      expect(new URL(context.page.url()).pathname).toBe(context.route);
-      const frames = await stopSkeletonGeometry(context.page);
-      for (const scheme of capture.schemes) {
-        const loading = phases.loading.get(scheme);
-        const ready = phases.ready.get(scheme);
+          },
+          () => {
+            missingFrame = true;
+          },
+        );
+        expect(new URL(context.page.url()).pathname).toBe(context.route);
+        const frames = await stopSkeletonGeometry(context.page);
+        const loading = phases.get('loading');
+        const ready = phases.get('ready');
         if (!loading || !ready) throw new Error(`The journey missed a ${scheme} capture phase.`);
         const problems = [
           ...(missingFrame
@@ -83,9 +78,9 @@ export async function captureSkeletonGeometry(
             'Frame parts move at most 8 CSS px; each region shows one skeleton layout; tabs keep their header',
           )
           .toEqual([]);
+      } finally {
+        await context.page.evaluate(() => window.__skeletonGeometry?.stop());
       }
-    } finally {
-      await context.page.evaluate(() => window.__skeletonGeometry?.stop());
     }
   }
 }

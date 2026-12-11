@@ -1,3 +1,4 @@
+import { SKELETON_ROUND_PARTS } from '../skeleton-geometry/rounds';
 // check:changed scans tests/**/*.spec.ts
 // check:changed scans {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 // Rule test: every inventoried page and tab has a skeleton geometry case for its allowed role.
@@ -8,7 +9,6 @@ import { SURFACE_GROUPS, surfaceTargets } from '../selection/surface-groups';
 import {
   skeletonGeometryCases,
   skeletonGeometryRoundCases,
-  SKELETON_ROUND_PARTS,
 } from '../../../tests/audit/support/skeleton-geometry-cases';
 import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from '../publication/shrink-only-lists';
 
@@ -71,6 +71,6 @@ test('bounded area rounds cover every geometry case exactly once', () => {
       return skeletonGeometryRoundCases(group, part);
     });
     expect(rounds.flat()).toEqual(skeletonGeometryCases(group));
-    for (const round of rounds) expect(round.length).toBeLessThanOrEqual(16);
+    for (const round of rounds) expect(round.length).toBeLessThanOrEqual(group === 'time' ? 4 : 8);
   }
 });

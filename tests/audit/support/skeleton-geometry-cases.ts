@@ -28,14 +28,7 @@ export function skeletonGeometryCases(group: SurfaceGroup): CaptureSpec[] {
   });
 }
 
-/** Keep the larger areas within the same runtime target as the layout sweeps. */
-export const SKELETON_ROUND_PARTS: Readonly<Partial<Record<SurfaceGroup, number>>> = {
-  settings: 3,
-  time: 2,
-  service: 2,
-};
-
 export function skeletonGeometryRoundCases(group: SurfaceGroup, part = 0): CaptureSpec[] {
-  const size = group === 'time' ? 8 : 16;
+  const size = group === 'time' ? 4 : 8;
   return skeletonGeometryCases(group).slice(part * size, (part + 1) * size);
 }
