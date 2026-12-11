@@ -12,11 +12,13 @@ import { useOfferUnsaved } from './offer-unsaved';
 export function OfferKiButton({
   organizationId,
   userId,
+  role,
   offerId,
   contentVersion,
 }: {
   organizationId: string;
   userId: string;
+  role: 'admin' | 'buero';
   offerId: string;
   contentVersion: number;
 }): React.JSX.Element {
@@ -25,6 +27,7 @@ export function OfferKiButton({
     <KiPanelButton
       organizationId={organizationId}
       userId={userId}
+      role={role}
       subject={{ kind: 'angebot', id: offerId, ...(unsaved ? {} : { version: contentVersion }) }}
     />
   );

@@ -58,6 +58,13 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/testing/skeleton-geometry/baseline.json',
     extract: { kind: 'json', path: [] },
   },
+  ...['boxes', 'headings', 'nestedCards'].map(
+    (kind): ShrinkOnlyList => ({
+      id: `UI composition ${kind}`,
+      file: 'eslint-rules/ui-composition-ratchet.json',
+      extract: { kind: 'json', path: [kind] },
+    }),
+  ),
   variable(
     'reviewed-set action gaps',
     'lib/conventions/reviewed-set-actions.test.ts',
