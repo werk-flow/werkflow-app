@@ -18,6 +18,10 @@ type Color = readonly [number, number, number];
 type Theme = Record<string, string>;
 
 function parseTheme(source: string): Theme {
+  for (const [, name, value] of source.matchAll(/--(chart-\d+):\s*([^;]+);/gi)) {
+    if (!value || !/^#[\da-f]{6}$/i.test(value.trim()))
+      throw new Error(`Unsupported chart color ${name}: ${value}`);
+  }
   return Object.fromEntries(
     [...source.matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)].map(([, name, value]) => [name, value]),
   );
@@ -236,21 +240,27 @@ function measuredPairs(mode: string, theme: Theme): Pair[] {
   ]) {
     if (fg && bg) add('label', fg, bg);
   }
-  for (const surface of ['background', 'card']) add('nontext', 'input', surface);
+  return [...pairs, ...nontextPairs(theme)];
+}
+
+function nontextPairs(theme: Theme): Pair[] {
+  const pairs: Pair[] = [];
+  const add = (foreground: string, background: string): void => {
+    pairs.push({ kind: 'nontext', foreground, background });
+  };
+  for (const surface of ['background', 'card']) add('input', surface);
   // #982 paints this opaque neutral border/outline, with no ring alpha.
   // The control outline sits outside its fill, across a 2px gap.
-  for (const surface of [...surfaces, 'popover', 'secondary']) add('nontext', 'focus-indicator', surface);
-  for (const surface of ['background', 'card', 'accent']) add('nontext', 'primary', surface);
-  add('nontext', 'calendar-now', 'background');
-  // WeeklyHoursChart bars and legend use status fills. Numbered series join
-  // the contract automatically when the palette introduces them.
-  for (const token of [
-    'success',
-    'warning',
-    'info',
-    ...Object.keys(theme).filter((name) => /^chart-\d+$/.test(name)),
-  ])
-    add('nontext', token, 'card');
+  for (const surface of [...surfaces, 'popover', 'secondary']) add('focus-indicator', surface);
+  for (const surface of ['background', 'card', 'accent']) add('primary', surface);
+  for (const surface of ['background', 'calendar-cell-off']) add('calendar-now', surface);
+  // WeeklyHoursChart stacks these fills without gaps. Any segment may be
+  // absent, so every pair can touch. APCA also depends on the direction.
+  const chartFills = ['success', 'warning', 'info'];
+  for (const fill of chartFills)
+    for (const adjacent of chartFills) if (fill !== adjacent) add(fill, adjacent);
+  for (const token of [...chartFills, ...Object.keys(theme).filter((name) => /^chart-\d+$/.test(name))])
+    add(token, 'card');
   return pairs;
 }
 
@@ -269,25 +279,34 @@ function apca(foreground: Color, background: Color): number {
   );
 }
 
+type Metric = 'wcag' | 'apca';
+
+function failedMetrics(kind: PairKind, foreground: Color, background: Color): Metric[] {
+  const failed: Metric[] = [];
+  if (contrast(foreground, background) < floors[kind].wcag) failed.push('wcag');
+  if (apca(foreground, background) < floors[kind].apca) failed.push('apca');
+  return failed;
+}
+
 function meetsFloors(kind: PairKind, foreground: Color, background: Color): boolean {
-  return (
-    contrast(foreground, background) >= floors[kind].wcag && apca(foreground, background) >= floors[kind].apca
+  return failedMetrics(kind, foreground, background).length === 0;
+}
+
+function contrastFailures(source: string): Record<string, Metric[]> {
+  return Object.fromEntries(
+    Object.entries(readThemePalettes(source))
+      .flatMap(([mode, theme]) =>
+        measuredPairs(mode, theme).flatMap(({ kind, foreground, background }) => {
+          const metrics = failedMetrics(kind, painted(theme, foreground), painted(theme, background));
+          return metrics.length ? [[`${mode}/${kind}/${foreground} on ${background}`, metrics]] : [];
+        }),
+      )
+      .sort(([left], [right]) => String(left).localeCompare(String(right))),
   );
 }
 
-const failures = Object.entries({ light, dark })
-  .flatMap(([mode, theme]) =>
-    measuredPairs(mode, theme)
-      .filter(
-        ({ kind, foreground, background }) =>
-          !meetsFloors(kind, painted(theme, foreground), painted(theme, background)),
-      )
-      .map(({ kind, foreground, background }) => `${mode}/${kind}/${foreground} on ${background}`),
-  )
-  .sort();
-
-test('WCAG and APCA failures match the shrink-only baseline exactly; remove repaired pairs', () => {
-  expect(failures).toEqual(baseline);
+test('WCAG and APCA failures match the shrink-only baseline exactly; remove repaired metrics and pairs', () => {
+  expect<Record<string, readonly string[]>>(contrastFailures(stylesheet)).toEqual(baseline);
 });
 
 test('focus utilities paint the opaque indicator measured by the contract', () => {
@@ -298,6 +317,7 @@ test('focus utilities paint the opaque indicator measured by the contract', () =
     expect(source).toContain('opacity: 1;');
     expect(source).toContain('outline: 2px solid var(--focus-indicator);');
     expect(source).not.toContain('color-mix');
+    expect(source).toContain(`outline-offset: ${utility === 'focus-control' ? 2 : -2}px;`);
   }
 });
 
@@ -311,6 +331,31 @@ test('contrast floors reject known WCAG-only passes, invisible marks and alpha f
   expect(meetsFloors('label', color('#1a1523'), color('#ff7900'))).toBe(false);
   expect(meetsFloors('nontext', composite(color('#ff7900'), white, 0.5), white)).toBe(false);
   expect(meetsFloors('nontext', white, white)).toBe(false);
+});
+
+test('a baselined APCA gap cannot hide a new WCAG failure', () => {
+  const failures = contrastFailures(
+    stylesheet.replace('--brand-purple-light: #948ab3;', '--brand-purple-light: #5f5967;'),
+  );
+  expect(failures['dark/label/brand-purple-light on brand-purple@0.15/card']).toEqual(['wcag', 'apca']);
+  expect(failures).not.toEqual(baseline);
+});
+
+test('the calendar now marker is measured against off-day rows', () => {
+  const failures = contrastFailures(
+    stylesheet.replace('--calendar-now: #dc2626;', '--calendar-now: #fe4848;'),
+  );
+  expect(failures['light/nontext/calendar-now on calendar-cell-off']).toContain('wcag');
+  expect(failures['light/nontext/calendar-now on background']).toBeUndefined();
+});
+
+test('numbered series declarations cannot bypass measurement with unsupported CSS colors', () => {
+  for (const value of ['rgb(255 255 255)', 'oklch(1 0 0)', 'var(--card)'])
+    expect(() => parseTheme(`--chart-1: ${value};`)).toThrow('Unsupported chart color chart-1');
+  const failures = contrastFailures(
+    stylesheet.replace('--card: #ffffff;', '--card: #ffffff; --chart-1: #ffffff;'),
+  );
+  expect(failures['light/nontext/chart-1 on card']).toEqual(['wcag', 'apca']);
 });
 
 test('shared variants consume the measured semantic states', () => {
