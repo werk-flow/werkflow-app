@@ -160,6 +160,7 @@ exception when raise_exception then
   end if;
 end;
 $$;
+grant execute on function pg_temp.expect_refusal(text, text, text) to service_role;
 
 set local role service_role;
 
