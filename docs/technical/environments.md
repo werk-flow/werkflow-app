@@ -13,44 +13,46 @@ WerkFlow runs on two cloud backends ([decision 0003](../decisions/0003-dev-prod-
 | Serves | The deployed app and real customers | Local development, the cloud canary, the partner preview, scoped provider checks |
 | Auth site URL | `https://app.werk-flow.app` | `http://localhost:3000` |
 
-Both run Micro compute, whose latency rises steeply with concurrency, accepted while one beta business is the traffic. Cloud canary timings are no capacity proof.
+Both run Micro compute for one beta business. Latency rises steeply with concurrency. Canary timings do not prove capacity.
 
 ### Vercel
 
-- Every variable exists twice: one row for Production (PROD project, bucket and domain), one for pre-production (DEV project, dev bucket, staging URL as `NEXT_PUBLIC_SITE_URL`).
-- The staging URL is the branch alias of `main`, `https://werkflow-app-git-main-werkflows-projects.vercel.app`, behind Vercel Authentication. DEV's auth redirect list must allow it, or invite and password links break on staging.
-- The project builds production and staging only: the Git integration builds the `production` push of [release](#release-and-rollback); `.github/workflows/staging.yml` deploys `main` through the REST API after DEV's migrations.
-- The project's Ignored Build Step skips every other build, even on a branch without `vercel.json`, the second layer (`git.deploymentEnabled`). A skipped push ends Canceled, without failure mail. Change the setting and `.github/vercel/ignored-build-step.sh` together; the weekly `health` run fails while they differ.
+- Set variables for Production (PROD project, bucket and domain) and Preview (DEV project, bucket and staging as `NEXT_PUBLIC_SITE_URL`).
+- Staging aliases `main` at `https://werkflow-app-git-main-werkflows-projects.vercel.app` behind Vercel Authentication. Allow it in DEV's Auth redirects for invite and password links.
+- The Git integration builds `production` on [release](#release-and-rollback). `staging.yml` deploys `main` through the REST API after DEV migrations.
+- The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`. Update both together.
 - `SUPABASE_ACCESS_TOKEN` is never on Vercel.
 
 ### Provider configuration
 
-No migration carries auth settings, mail templates, SMTP or rate limits. Both projects carry the same posture.
+Match Auth settings, mail templates, SMTP and rate limits across projects in their dashboards.
 
-- After an auth change on PROD's dashboard, run the [PROD inspection](#which-tool-reaches-what) with `-f auth=compare`; `apply` copies the mail fields to DEV.
-- `bun run auth:check` compares DEV's Auth configuration with the reviewed posture in `lib/security/supabase-project-checks.ts`. Change a setting and its posture entry together.
-- Not adopted, each an owner decision: point-in-time recovery, database network restrictions, Supabase branching, GitHub's deploy integration. Signup CAPTCHA turns on when public sign-up opens.
+- After changing PROD Auth, run [PROD inspection](#which-tool-reaches-what) with `-f auth=compare`. `apply` copies mail fields to DEV.
+- `bun run auth:check` compares DEV Auth with `lib/security/supabase-project-checks.ts`. Update both together.
+- Owner decisions: skip point-in-time recovery, database network restrictions, Supabase branching and GitHub's deploy integration. Enable signup CAPTCHA at public launch.
 - Owner duties no API covers: Supabase account MFA and a second organization owner.
 
 ## Credentials
 
-This table is the one home of every deployment and workflow credential. No check copies a secret.
+Update tracked dates after rotation.
 
-- `.github/workflows/health.yml` checks every row in GitHub's reach each Monday with a read-only call. A failure opens or updates the issue "Weekly health check failed". Only a failed `prod` check assigns the owner ([monitoring](recovery-and-incidents.md#monitoring)); a run off `main` or with `break_check` reports on "… (proof)".
-- The app checks its runtime credentials at `GET /api/health`, each Supabase project at its `health` function. Both answer only `x-health-check-token` and name each check `ok` or `failed`, never a value.
-- Set function secrets in the dashboard: a checkout's `supabase secrets set` also uploads `config.toml`'s mail capture, stopping hosted mail (`local_mail_capture`, `refuse-account-sign-in.ts`).
+- Each Monday, `health.yml` tests credentials with read-only calls and checks tracked dates. It warns within 30 days and fails after expiry. Either opens or updates "Weekly health check failed". [Production alerts](recovery-and-incidents.md#monitoring) assign the owner. Runs off `main` or with `break_check` use the "(proof)" issue.
+- `GET /api/health` and the Supabase `health` function require `x-health-check-token` and return only runtime check names and states.
+- Set function secrets in the dashboard. `supabase secrets set` uploads the checkout's mail capture settings and stops hosted mail (`local_mail_capture`, `refuse-account-sign-in.ts`).
 
 | Credential | Lives in | Used by | Expires | Rotate |
 | --- | --- | --- | --- | --- |
-| `SUPABASE_ACCESS_TOKEN` | GitHub repository secret | Staging, release, rollback: deploy edge functions; never database read | 2027-10-26 | Supabase account settings, Access Tokens; `gh secret set`; revoke the old one. |
-| `SUPABASE_DEV_READ_TOKEN` | GitHub repository secret | Release: read-only SQL on DEV | 2027-11-16; at most a year | Supabase Account preferences, Access Tokens: `werkflow-dev-ledger-read`, organization WerkFlow, project DEV, Database read only. `gh secret set SUPABASE_DEV_READ_TOKEN` (stdin), run `health.yml`, revoke its predecessor. |
-| `PROD_INSPECT_SUPABASE_TOKEN`, `DEV_INSPECT_SUPABASE_TOKEN`, `DEV_AUTH_SYNC_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) | One year | Scoped, read only: PROD Database, Advisors, Auth config; DEV Database, Auth config. The third: DEV Auth config and Project settings write. `gh secret set --env production`. |
+| `SUPABASE_ACCESS_TOKEN` | GitHub repository secret | Staging, release, rollback: deploy edge functions; never database read | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase account settings, Access Tokens; `gh secret set`; revoke the old one. |
+| `SUPABASE_DEV_READ_TOKEN` | GitHub repository secret | Release: read-only SQL on DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Access Tokens: `werkflow-dev-ledger-read`, WerkFlow DEV, Database read only. Pipe to `gh secret set SUPABASE_DEV_READ_TOKEN`, run `health.yml`, revoke the old token. |
+| `PROD_INSPECT_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Account preferences, Access Tokens. Scope to PROD, read only for Database, Advisors and Auth config. Run `gh secret set --env production`. |
+| `DEV_INSPECT_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) reads DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Account preferences, Access Tokens. Scope to DEV, read only for Database and Auth config. Run `gh secret set --env production`. |
+| `DEV_AUTH_SYNC_SUPABASE_TOKEN` | Unset in environment `production` | [PROD inspection](#which-tool-reaches-what), `auth: apply` | Unset | Supabase token scoped to DEV with Auth config and Project settings write. `gh secret set --env production`. |
 | [Agent keys](machine-setup.md#agent-keys) | Agent machines | Agents | Per key | [There](machine-setup.md#agent-keys) |
-| `VERCEL_TOKEN` | GitHub repository secret | Staging deploys, release and rollback promote | 2027-10-26 | Vercel account settings, Tokens, team-scoped; `gh secret set`. |
-| `PROD_WATCH_VERCEL_TOKEN` | Environment `production` | The [production watcher](recovery-and-incidents.md#monitoring), which checks it | 2027-11-26 | Vercel Tokens: `werkflow-PROD-watch-github`, team-scoped; `gh secret set --env production`, run `prod-watch.yml`, revoke the old one. |
-| Boat API key | `~/.config/werkflow/boat-api-key`, [mode 600](boat-verification.md#the-key-contract) | [Boat](boat-verification.md) | `boat-api-key.expires` | [Renew](boat-verification.md#renew-the-key) |
-| `WERKFLOW_DATANORM_TOKEN` | Vercel, Production and Preview, Sensitive | `bun install` on Vercel fetches the private wholesaler-file reader pinned in `lib/inventory/wholesaler-reader-pin.json`; a production or preview build without it fails. Other machines install a stand-in without `--github-login` | 2027-02-12 | The owner's fine-grained GitHub token, resource owner `werk-flow`, only `werkflow-datanorm`, Contents read-only, longest expiry; set it Sensitive for Production and Preview, redeploy, delete the old token. Delete it once this repository turns private and holds the reader. |
-| `SIBLING_REPOSITORIES_TOKEN` | GitHub repository secret | CI clones werkflow-business for `docs:check` | 2027-11-13 | Fine-grained GitHub token of an organization owner, resource owner the `werk-flow` organization, read access to werkflow-business contents; `gh secret set`. |
+| `VERCEL_TOKEN` | GitHub repository secret | Staging deploys, release and rollback promote | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Vercel account settings, Tokens, team-scoped; `gh secret set`. |
+| `PROD_WATCH_VERCEL_TOKEN` | Environment `production` | The [production watcher](recovery-and-incidents.md#monitoring), which checks it | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Vercel Tokens: `werkflow-PROD-watch-github`, team-scoped; `gh secret set --env production`, run `prod-watch.yml`, revoke the old one. |
+| Boat API key | `~/.config/werkflow/boat-api-key`, [mode 600](boat-verification.md#the-key-contract) | [Boat](boat-verification.md) | `boat-api-key.expires` (the Boat runner warns) | [Renew](boat-verification.md#renew-the-key) |
+| `WERKFLOW_DATANORM_TOKEN` | Vercel, Production and Preview, Sensitive | Vercel builds fail without it when `bun install` fetches the private reader in `lib/inventory/wholesaler-reader-pin.json`. Other machines use a stand-in without `--github-login` | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Owner's fine-grained GitHub token: `werk-flow`, `werkflow-datanorm` only, Contents read-only, longest expiry. Set both Vercel rows, redeploy, revoke old. Delete when this repository turns private and holds the reader. |
+| `SIBLING_REPOSITORIES_TOKEN` | GitHub repository secret | CI clones werkflow-business for `docs:check` | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Organization owner's fine-grained GitHub token: `werk-flow`, werkflow-business Contents read-only. `gh secret set`. |
 | `DEV_DATABASE_URL` | GitHub repository secret | Staging: `supabase db push` | With its password | DEV Database settings: reset the password; `gh secret set` the new connection string. |
 | `PROD_DATABASE_URL` | GitHub environment `production` | Release: `supabase db push` | With its password | As for DEV, with `gh secret set --env production`. |
 | `PRODUCTION_DEPLOY_KEY` | GitHub environment `production`; its public half is a write deploy key of this repository | Release: advances `production` | Never | `ssh-keygen -t ed25519`, add the public key as a deploy key with write access, `gh secret set PRODUCTION_DEPLOY_KEY --env production`, delete the old one. |
@@ -58,7 +60,7 @@ This table is the one home of every deployment and workflow credential. No check
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | GitHub repository secret; Vercel project, Deployment Protection | The weekly run past staging's protection | Never | Vercel project settings, Deployment Protection, Protection Bypass for Automation: regenerate, then `gh secret set`. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel | Supabase clients | Never | Supabase API keys: create one, set it in Vercel, redeploy, delete the old one. |
 | `SUPABASE_SECRET_KEY` | Vercel | Admin client, edge-function calls | Never | As above. The functions accept every secret key of their project. |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel | Document storage | As set on the token | Cloudflare R2, Manage API tokens: one token scoped to the bucket; set both, redeploy, delete the old. |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel Preview: Cloudflare R2 Account Token dev. Production: Cloudflare R2 Account Token prod | Document storage | Never | Cloudflare R2, Manage API tokens. Scope to the bucket, set both variables, redeploy, delete the old token. |
 | `CRON_SECRET` | Vercel, Production | Vercel Cron: [storage purge](document-storage-and-access.md#storage-cleanup), [report deletion](../features/problem-reports.md#current-product-baseline) and [reconciliation](../features/commercial-and-finance.md#current-product-baseline) | Never | `openssl rand -hex 32`, redeploy. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MONTHLY_PRICE_ID` | Vercel Preview (sandbox); Production empty until go-live | `lib/werkflow-billing/`, `lib/subscription/` | Never | Roll in Stripe, set, redeploy. |
 | `WERKFLOW_SELLER_*` | Vercel | `lib/werkflow-billing/seller.ts`; `_VAT_ID` optional | Never | Set, redeploy. |
@@ -69,9 +71,10 @@ This table is the one home of every deployment and workflow credential. No check
 | `EMAIL_OTP_HASH_SECRET` | Vercel | Email-change code hashes and rate-limit subjects | Never | Only after a leak: a new value voids pending email-change codes and restarts every rate-limit window. |
 | `RESEND_API_KEY`, `FROM_EMAIL` | Supabase secrets, one key per project; Vercel | Mail functions; `lib/delivery/send-email.ts` | Never | Resend: new sending key per project, set in Supabase secrets and Vercel, redeploy, delete the old. |
 | `WERKFLOW_ALARM_EMAIL`, `WERKFLOW_BILLING_REPLY_TO`, `RESEND_WEBHOOK_SECRET` | Vercel | Alarm, reply-to, webhook | Never | Set, redeploy. |
-| `WERKFLOW_KI_ANTHROPIC_KEY` | Vercel, Sensitive | [KI model calls](../features/ai-automations.md#current-product-baseline) | Never | Anthropic Console: new key, redeploy, revoke old. |
+| `WERKFLOW_KI_ANTHROPIC_KEY` (Production) | Vercel Production, Sensitive | [KI model calls](../features/ai-automations.md#current-product-baseline) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Create a key in the Anthropic Console, set it for Vercel Production, redeploy, revoke the old key. |
+| `WERKFLOW_KI_ANTHROPIC_KEY` (Preview) | Vercel Preview, Sensitive | [KI model calls](../features/ai-automations.md#current-product-baseline) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Create a key in the Anthropic Console, set it for Vercel Preview, redeploy, revoke the old key. |
 
-The platform injects `SUPABASE_SECRET_KEYS` into every function; `supabase_secret_keys` checks that the mail functions read it. Not checked: workstation tokens, `WERKFLOW_DATANORM_TOKEN`, whose failure fails the next Vercel build by name, `WERKFLOW_KI_ANTHROPIC_KEY` and `WHOLESALER_ACCESS_KEY`.
+Supabase injects `SUPABASE_SECRET_KEYS` into every function. `supabase_secret_keys` checks that mail functions read it. Health checks only dates for workstation tokens, `WERKFLOW_DATANORM_TOKEN` and `WERKFLOW_KI_ANTHROPIC_KEY`, and skips `WHOLESALER_ACCESS_KEY`.
 
 ## The local test stack
 
