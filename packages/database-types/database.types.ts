@@ -198,6 +198,57 @@ export type Database = {
           },
         ];
       };
+      ai_memory_proposals: {
+        Row: {
+          call_key: string;
+          change: Json;
+          created_at: string;
+          document: Database["public"]["Enums"]["ai_memory_document"];
+          expires_at: string;
+          id: string;
+          organization_id: string;
+          proposed_by: string;
+          thread_id: string;
+        };
+        Insert: {
+          call_key: string;
+          change: Json;
+          created_at?: string;
+          document: Database["public"]["Enums"]["ai_memory_document"];
+          expires_at?: string;
+          id?: string;
+          organization_id: string;
+          proposed_by: string;
+          thread_id: string;
+        };
+        Update: {
+          call_key?: string;
+          change?: Json;
+          created_at?: string;
+          document?: Database["public"]["Enums"]["ai_memory_document"];
+          expires_at?: string;
+          id?: string;
+          organization_id?: string;
+          proposed_by?: string;
+          thread_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_memory_proposals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_memory_proposals_proposed_by_organization_id_fkey";
+            columns: ["proposed_by", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
       ai_memory_versions: {
         Row: {
           content: string;
@@ -22432,6 +22483,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      decide_organization_memory_proposal: {
+        Args: {
+          p_approve: boolean;
+          p_organization_id: string;
+          p_proposal_id: string;
+          p_user_id: string;
+        };
+        Returns: number;
+      };
       decide_time_account_adjustment: {
         Args: {
           p_actor_id: string;
@@ -24529,6 +24589,17 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      propose_organization_memory: {
+        Args: {
+          p_call_key: string;
+          p_change: Json;
+          p_document: Database["public"]["Enums"]["ai_memory_document"];
+          p_organization_id: string;
+          p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
       propose_site_access: {
         Args: {
           p_access_notes: string;
@@ -26188,6 +26259,17 @@ export type Database = {
           p_text_block_id: string;
         };
         Returns: Json;
+      };
+      save_organization_memory: {
+        Args: {
+          p_content: string;
+          p_document: Database["public"]["Enums"]["ai_memory_document"];
+          p_expected_version: number;
+          p_organization_id: string;
+          p_restore_version: number;
+          p_user_id: string;
+        };
+        Returns: number;
       };
       save_person_memory: {
         Args: {

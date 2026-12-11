@@ -162,6 +162,18 @@ function KiApprovalTaskRow({ task }: { task: Extract<AttentionTask, { sourceType
       sourceId={task.sourceId}
     >
       <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
+      {task.diff && task.diff.alt !== null && (
+        <p className="text-xs line-clamp-2 wrap-anywhere">
+          <span className="font-medium">Entfällt: </span>
+          {task.diff.alt}
+        </p>
+      )}
+      {task.diff && task.diff.neu !== null && (
+        <p className="text-xs line-clamp-2 wrap-anywhere">
+          <span className="font-medium">Neu: </span>
+          {task.diff.neu}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground tabular-nums">{until}</p>
     </TaskLink>
   );

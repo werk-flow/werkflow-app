@@ -202,7 +202,7 @@ export function MitarbeiterDetailContent({
 
   const nextHolderAccessChangeAt = responsibilitySettings?.nextHolderAccessChangeAt ?? null;
   const deadlineMs = nextHolderAccessChangeAt === null ? null : Date.parse(nextHolderAccessChangeAt);
-  useDeadlineRefresh(deadlineMs, scheduleRefresh);
+  useDeadlineRefresh(deadlineMs === null ? [] : [deadlineMs], scheduleRefresh);
 
   const {
     removalBlockedMessage,
