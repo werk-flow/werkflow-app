@@ -170,6 +170,17 @@ export async function writeCapture(
   const file = `${set}/${capture.id}-${renderedWidth}-${scheme}.png`;
   const path = resolve(acceptanceDirectory(), file);
   mkdirSync(resolve(path, '..'), { recursive: true });
+  const mainTab = capture.mainPrimaryView?.match(/:tab:([^:]+):/)?.[1];
+  if (capture.view === 'dialog' && mainTab) {
+    const active = await page
+      .locator('main [data-slot="tabs-trigger"][data-state="active"]')
+      .evaluateAll((tabs) =>
+        tabs
+          .filter((tab) => !tab.closest('[role="dialog"], [role="alertdialog"]'))
+          .map((tab) => tab.getAttribute('data-value')),
+      );
+    expect(active, 'the declared underlying tab remains active behind the dialog').toContain(mainTab);
+  }
   await expectPrimaryActions(
     page,
     `${capture.role}:${capture.primaryView}:${renderedWidth}:${scheme}`,
@@ -254,7 +265,7 @@ async function captureState(
     role: capture.role,
     view: capture.view.kind,
     primaryView: primaryView(capture),
-    mainPrimaryView: primaryView(capture, 'main'),
+    mainPrimaryView: primaryView(capture, 'main', view.kind === 'dialog' ? view.opener.mainView : undefined),
   };
   try {
     for (const width of capture.widths)
@@ -358,7 +369,11 @@ export async function captureAcceptance(
         role: capture.role,
         view: view.kind,
         primaryView: primaryView(capture),
-        mainPrimaryView: primaryView(capture, 'main'),
+        mainPrimaryView: primaryView(
+          capture,
+          'main',
+          view.kind === 'dialog' ? view.opener.mainView : undefined,
+        ),
       };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });

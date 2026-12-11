@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { SurfaceContext } from './surface-fixtures';
 
 /**
@@ -10,6 +11,8 @@ import type { SurfaceContext } from './surface-fixtures';
  * tests/golden/support/steps/.
  */
 export type DialogOpener = {
+  /** The main view left behind when this opener navigates or switches tabs. */
+  mainView?: { route?: InventoriedRoute; tab?: string };
   /**
    * Brings the trigger on screen from the loaded page and returns it: a header
    * button, a row menu item after opening its menu, a button inside a parent

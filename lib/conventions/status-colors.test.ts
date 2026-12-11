@@ -40,11 +40,35 @@ function stateColorMappings(file: string, text?: string, program?: ts.Program): 
                 )
               ? (node.name?.text ?? '')
               : '';
+    let styleOwner: ts.Node | undefined = owner;
+    while (
+      styleOwner &&
+      !ts.isVariableDeclaration(styleOwner) &&
+      !ts.isFunctionDeclaration(styleOwner) &&
+      !ts.isFunctionExpression(styleOwner) &&
+      !ts.isArrowFunction(styleOwner)
+    )
+      styleOwner = styleOwner.parent;
+    const styleName =
+      styleOwner && ts.isVariableDeclaration(styleOwner)
+        ? `${styleOwner.name.getText(source)} ${styleOwner.type?.getText(source) ?? ''}`
+        : styleOwner && (ts.isFunctionDeclaration(styleOwner) || ts.isFunctionExpression(styleOwner))
+          ? `${styleOwner.name?.text ?? ''} ${styleOwner.type?.getText(source) ?? ''}`
+          : styleOwner && ts.isArrowFunction(styleOwner)
+            ? `${ts.isVariableDeclaration(styleOwner.parent) ? styleOwner.parent.name.getText(source) : ''} ${styleOwner.type?.getText(source) ?? ''}`
+            : '';
+    const badgeTag =
+      ts.isJsxAttribute(node) &&
+      (ts.isJsxOpeningElement(node.parent.parent) || ts.isJsxSelfClosingElement(node.parent.parent))
+        ? node.parent.parent.tagName
+        : undefined;
+    const badgeDeclaration = badgeTag ? liveValueDeclaration(checker, badgeTag) : undefined;
+    const registryBadge = badgeDeclaration?.getSourceFile().fileName === 'components/ui/badge.tsx';
     const badgeStyle =
       ts.isJsxAttribute(node) &&
       ['className', 'variant'].includes(node.name.getText(source)) &&
       (ts.isJsxOpeningElement(node.parent.parent) || ts.isJsxSelfClosingElement(node.parent.parent)) &&
-      node.parent.parent.tagName.getText(source) === 'Badge';
+      (registryBadge || (!badgeDeclaration && node.parent.parent.tagName.getText(source) === 'Badge'));
     if (/status|state|priority|urgency/i.test(decision) || badgeStyle) {
       let colors = false;
       const seen = new Set<ts.Node>();
@@ -108,7 +132,11 @@ function stateColorMappings(file: string, text?: string, program?: ts.Program): 
           ts.isStringLiteralLike(child) &&
           (child.text.split(/\s+/).some((token) => isColorUtility(token)) ||
             (VARIANTS.has(child.text) &&
-              (!badgeStyle || ['success', 'warning', 'destructive'].includes(child.text))))
+              (badgeStyle
+                ? ts.isJsxAttribute(node) &&
+                  node.name.getText(source) === 'variant' &&
+                  ['success', 'warning', 'destructive'].includes(child.text)
+                : /class|color|variant/i.test(styleName))))
         )
           colors = true;
         ts.forEachChild(child, literals);
@@ -139,6 +167,7 @@ test('every state color mapping uses the status owner or is a recorded legacy br
 test('new domains cannot define local state colors or badge variants', () => {
   for (const text of [
     'function getTone(status: string) { if (status === "done") return "bg-success-soft"; return "bg-warning-soft"; } const P = () => <Badge className={getTone(status)}>Fertig</Badge>;',
+    'function getBadgeVariant(status: string): BadgeProps["variant"] { return status === "done" ? "success" : "warning"; }',
     'const WAITING = "bg-warning-soft"; const STATUS_CLASSES = { pending: WAITING };',
     'const FAMILY = { pending: "warning" }; const { pending } = FAMILY; const STATUS_VARIANTS = { waiting: pending };',
     'const P = () => <Badge variant="success">Fertig</Badge>;',
@@ -149,11 +178,31 @@ test('new domains cannot define local state colors or badge variants', () => {
   ])
     expect(stateColorMappings('components/probe.tsx', text)).toHaveLength(1);
   for (const text of [
+    'function attemptResult(status: string) { return status === "delivered" ? "success" : "error"; }',
     'const P = () => <button disabled={status === "success" ? true : false} />;',
     'const STATUS_LABELS = { done: "Fertig", "success": "Erledigt" };',
     'const COLOR = "bg-warning-soft"; function local(COLOR: string) { const STATUS_LABELS = { done: COLOR }; }',
   ])
     expect(stateColorMappings('components/probe.tsx', text)).toEqual([]);
+});
+
+test('renamed registry Badge bindings still enforce the status owner', () => {
+  for (const name of ['Badge', 'DeliveryBadge']) {
+    const text = `import { Badge as ${name} } from "@/components/ui/badge";
+      function getTone(status: string) { if (status === "done") return "bg-success-soft"; return "bg-warning-soft"; }
+      const P = () => <${name} className={getTone(status)}>Fertig</${name}>;`;
+    const sources = new Map([
+      ['components/probe.tsx', text],
+      ['components/ui/badge.tsx', 'export function Badge() { return null; }'],
+    ]);
+    expect(
+      stateColorMappings(
+        'components/probe.tsx',
+        undefined,
+        liveViewProgram([...sources.keys()], (file) => sources.get(file) ?? null),
+      ),
+    ).toHaveLength(1);
+  }
 });
 
 // Job, project and work states take their colors from one owner, so a state

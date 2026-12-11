@@ -409,6 +409,7 @@ export const INVENTORY_OPENERS = {
     returnFocus: seededItemActionsButton,
   },
   'inventory.order-create': {
+    mainView: { tab: 'orders' },
     trigger: async ({ page }) => {
       await page.goto('/inventar?tab=orders');
       return page.getByRole('button', { name: 'Bestellung anlegen', exact: true }).first();

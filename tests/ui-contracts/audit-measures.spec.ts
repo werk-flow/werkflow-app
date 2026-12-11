@@ -232,6 +232,30 @@ test('primary actions count each view and each dialog separately and exempt only
       'main',
     ),
   ).toBe('/anfragen/[requestId]:page::ready');
+  const ordersMain = primaryView(
+    {
+      id: 'orders',
+      role: 'admin',
+      route: '/inventar',
+      view: { kind: 'dialog', opener: 'inventory.order-create' },
+      widths: [1280],
+      schemes: ['light'],
+    },
+    'main',
+    { tab: 'orders' },
+  );
+  expect(ordersMain).toBe('/inventar:tab:orders:ready');
+  await show(page, primary + primary);
+  await expect(
+    expectPrimaryActions(page, 'admin:/inventar:page::ready:1280:light', testInfo),
+  ).rejects.toThrow('keep one filled primary');
+  await show(page, primary + primary + primary + '<div role="dialog">' + primary + '</div>');
+  await expectPrimaryActions(
+    page,
+    'admin:/inventar:dialog:inventory.order-create:ready:1280:light',
+    testInfo,
+    { mainIdentity: `admin:${ordersMain}:1280:light` },
+  );
   await show(
     page,
     primary +

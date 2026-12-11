@@ -3,14 +3,19 @@ import rawBaseline from '../../../lib/ui/primary-actions-baseline.json';
 
 import { z } from '../../../lib/zod';
 import { nextFrames } from './layout-measure';
+import type { DialogOpener } from './dialog-opener';
 import type { CaptureSpec } from './acceptance-rounds';
 
 const baseline = z.record(z.string(), z.number().int().min(2)).parse(rawBaseline);
 
 /** The same view keeps its ceiling when a later acceptance set captures it. */
-export function primaryView(capture: CaptureSpec, region: 'view' | 'main' = 'view'): string {
+export function primaryView(
+  capture: CaptureSpec,
+  region: 'view' | 'main' = 'view',
+  mainView?: DialogOpener['mainView'],
+): string {
   if (region === 'main' && capture.view.kind === 'dialog')
-    return `${capture.route}:page::${capture.view.overFailedPage ? 'error' : 'ready'}`;
+    return `${mainView?.route ?? capture.route}:${mainView?.tab ? 'tab' : 'page'}:${mainView?.tab ?? ''}:${capture.view.overFailedPage ? 'error' : 'ready'}`;
   const detail =
     capture.view.kind === 'tab'
       ? capture.view.value
