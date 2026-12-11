@@ -216,6 +216,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   job_material_lines: 'Aufträge_Material',
   job_material_use_events: 'Aufträge_Material_Verbrauch',
   job_qualification_assessments: 'Aufträge_Qualifikationsprüfungen',
+  job_visit_reports: 'Aufträge_Besuchsmeldungen',
   jobs: 'Aufträge',
   leistung_price_versions: 'Leistungen_Preise',
   leistungen: 'Leistungen',

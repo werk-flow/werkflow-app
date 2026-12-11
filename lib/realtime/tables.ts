@@ -60,6 +60,7 @@ export const REALTIME_TABLES = [
   'invoices',
   'document_deliveries',
   'site_access_proposals',
+  'job_visit_reports',
   'client_requests',
   'client_follow_ups',
   'client_communication_settings',

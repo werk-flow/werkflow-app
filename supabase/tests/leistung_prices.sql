@@ -1,7 +1,7 @@
 -- Leistungen keep dated prices without rewriting old ones, no client role
 -- reads them (migration 20261201180000_keep_dated_leistung_prices.sql), an
 -- office session hears of a change through its signal, and a Leistung keeps its unit
--- (20271211180001_signal_leistung_changes_and_keep_their_unit.sql).
+-- (20271211190001_signal_leistung_changes_and_keep_their_unit.sql).
 begin;
 
 insert into auth.users (

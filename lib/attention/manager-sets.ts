@@ -4,9 +4,10 @@ import 'server-only';
 // call (read_office_attention_sets, migration
 // 20271211170000_review_organization_memory_for_werkflow_ki.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
-// the configured open due maintenance candidates, and the caller's own
-// WerkFlow KI changes that wait for their confirmation, and the organization's
-// waiting WerkFlow KI memory proposals. `./actions` starts the
+// the configured open due maintenance candidates, the open Nachträge, the
+// visits field workers reported as teilweise or nicht möglich, the caller's
+// own WerkFlow KI changes that wait for their confirmation, and the
+// organization's waiting WerkFlow KI memory proposals. `./actions` starts the
 // read once per derivation and hands the promise to every derivation that
 // needs it, so the access proposal, overdue job and due maintenance tasks add
 // no backend request (lab.office.cold-start).
@@ -27,6 +28,7 @@ import {
   type PendingApprovalRow,
 } from './ki-approval-tasks';
 import { dueMaintenanceSetSchema, type DueMaintenanceRow } from './maintenance-due-tasks';
+import { visitReportSetSchema, type VisitReportRow } from './visit-report-tasks';
 
 // Every column is non-null but the number, the owner and the callback.
 const openRequestRowSchema = z.object({
@@ -55,6 +57,7 @@ const setsSchema = overdueJobSetSchema.extend({
   ...dueMaintenanceSetSchema.shape,
   ...openExtraSetSchema.shape,
   ...pendingApprovalSetSchema.shape,
+  ...visitReportSetSchema.shape,
   requests: z.array(openRequestRowSchema).max(LIST_ROW_CAP),
   access_proposals: z.array(openProposalRowSchema).max(LIST_ROW_CAP),
 });
@@ -73,6 +76,7 @@ export type ManagerAttentionSetsRead = Promise<
       orderExtras: OpenExtraRow[];
       maintenanceLookaheadDays: number;
       kiApprovals: PendingApprovalRow[];
+      visitReports: VisitReportRow[];
       kiMemoryProposals: MemoryProposalRow[];
     }
   | { failed: true }
@@ -89,6 +93,7 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
       orderExtras: [],
       maintenanceLookaheadDays: 14,
       kiApprovals: [],
+      visitReports: [],
       kiMemoryProposals: [],
     };
   }
@@ -116,6 +121,7 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     orderExtras: parsed.data.order_extras,
     maintenanceLookaheadDays: parsed.data.maintenance_lookahead_days,
     kiApprovals: parsed.data.ai_approvals,
+    visitReports: parsed.data.visit_reports,
     kiMemoryProposals: parsed.data.ai_memory_proposals,
   };
 }

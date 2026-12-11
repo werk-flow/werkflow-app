@@ -19,6 +19,8 @@ export const DOCUMENT_REGISTER_KIND = 'document.register';
 export const MATERIAL_BOOKING_KIND = 'material.booking';
 /** A `Zeitkorrektur` of the person's own recorded time, filed for the office to decide. */
 export const TIME_CORRECTION_REQUEST_KIND = 'time.correction_request';
+/** A visit of an assigned job reported as erledigt, teilweise or nicht möglich. */
+export const JOB_VISIT_OUTCOME_KIND = 'job.visit_outcome';
 
 /** The most operations one request carries; a device sends a longer queue in several requests. */
 const FIELD_SYNC_BATCH_LIMIT = 50;

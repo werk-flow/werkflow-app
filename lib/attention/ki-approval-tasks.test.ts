@@ -34,6 +34,7 @@ const sets = (change: unknown): ManagerAttentionSetsRead => {
     overdueJobs: [],
     dueMaintenance: [],
     orderExtras: [],
+    visitReports: [],
     maintenanceLookaheadDays: 0,
     kiApprovals: parsed.ai_approvals,
     kiMemoryProposals: parsed.ai_memory_proposals,
