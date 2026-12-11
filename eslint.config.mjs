@@ -282,6 +282,12 @@ const shellSelectors = [
     message:
       'Hand-rolled full-screen frame. Render StandaloneScreen from components/shared/standalone-screen (design canon, Density and layout).',
   },
+  {
+    // Also rejects the legacy title recipe in class constants outside JSX.
+    selector: 'Literal[value=/font-semibold uppercase tracking-wide text-muted-foreground/]',
+    message:
+      'Hand-written detail card title. Render SectionTitle from components/shared/section-title (design canon, Density and layout).',
+  },
 ];
 
 // Hover fidelity (design canon, Loading states): a row hovers only through the
