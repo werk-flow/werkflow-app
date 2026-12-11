@@ -72,6 +72,7 @@ const ROLE_TOOLS = {
     'artikel_finden',
     'auftraege_finden',
     'auftrag_lesen',
+    'betrieb_merken',
     'frage_stellen',
     'kunden_finden',
     'lieferschein_lesen',

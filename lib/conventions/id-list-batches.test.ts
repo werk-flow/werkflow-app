@@ -39,6 +39,10 @@ const BOUNDED_LISTS: Readonly<Record<string, Readonly<Record<string, string>>>> 
     'organization_id <- organizationIds':
       "the caller's own memberships; the requested user ids beside it are batched",
   },
+  'lib/org-export/data-part.ts': {
+    'document <- documents': 'the two organization memory documents, betrieb and regeln',
+    'ai_memories.document <- documents': 'the two organization memory documents, betrieb and regeln',
+  },
   'lib/time-tracking/change-request-reader.ts': {
     'organization_id <- [...organizationIds]':
       "the caller's permitted organizations (own memberships); the entry and request ids beside it are batched",

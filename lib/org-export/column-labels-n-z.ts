@@ -481,6 +481,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   version: 'Version',
   version_id: 'Versions-ID',
   version_number: 'Versionsnummer',
+  via: 'Herkunft',
   visibility: 'Sichtbarkeit',
   visit_ended_at: 'Besuch beendet am',
   visit_started_at: 'Besuch begonnen am',
