@@ -9,6 +9,14 @@ test('a column added after the build keeps its database name beside labeled colu
   ]);
 });
 
+test('unknown columns never inherit a table-specific label', () => {
+  expect(exportedColumns('inventory_goods_receipts', ['constructor', '__proto__', 'order_id'])).toEqual([
+    { column: 'constructor', label: 'constructor' },
+    { column: '__proto__', label: '__proto__' },
+    { column: 'order_id', label: 'Bestellung (ID)' },
+  ]);
+});
+
 test('unknown columns do not change the secret and retired column exclusions', () => {
   expect(exportedColumns('organizations', ['unique_code', 'brand_new_column'])).toEqual([
     { column: 'brand_new_column', label: 'brand_new_column' },

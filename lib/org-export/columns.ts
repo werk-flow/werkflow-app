@@ -419,7 +419,8 @@ export type ExportedColumn = { column: string; label: string };
 export function exportedColumns(table: ExportTable, columns: readonly string[]): ExportedColumn[] {
   return columns.flatMap((column) => {
     if (listed(SECRET_COLUMNS, table, column) || listed(RETIRED_COLUMNS, table, column)) return [];
-    const tableLabel = TABLE_COLUMN_LABELS[table]?.[column];
+    const tableLabels = TABLE_COLUMN_LABELS[table];
+    const tableLabel = tableLabels && Object.hasOwn(tableLabels, column) ? tableLabels[column] : undefined;
     if (tableLabel) return [{ column, label: tableLabel }];
     return [{ column, label: isLabeledColumn(column) ? COLUMN_LABELS[column] : column }];
   });

@@ -58,6 +58,7 @@ export const ORGANIZATION_EXPORT_MESSAGES: Readonly<Partial<Record<string, strin
   // A part's stored failure reason.
   storage_object_missing: 'Eine Originaldatei fehlt im Speicher. Starte einen neuen Export.',
   export_too_large: 'Der Teil ist zu groß. Melde dich beim WerkFlow-Support.',
+  export_dictionary_incomplete: 'Der Export kannte eine neue Datenspalte noch nicht. Versuche es erneut.',
   zip64_required: 'Der Teil ist zu groß. Melde dich beim WerkFlow-Support.',
   build_failed: 'Der Teil konnte nicht erstellt werden.',
 };

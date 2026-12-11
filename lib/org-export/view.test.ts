@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { ORGANIZATION_EXPORT_MESSAGES } from './messages';
 import { isBuildable, type OrganizationExportPartView } from './view';
 
 const failedPart = (failureReason: string): OrganizationExportPartView => ({
@@ -15,6 +17,17 @@ const failedPart = (failureReason: string): OrganizationExportPartView => ({
 test('a part failed by an older build for an unknown column can build again', () => {
   expect(isBuildable(failedPart('export_dictionary_incomplete'), undefined)).toBe(true);
   expect(isBuildable(failedPart('load_failed'), 'export_dictionary_incomplete')).toBe(true);
+});
+
+test('an older dictionary failure explains the new column and invites a retry', () => {
+  const part = failedPart('export_dictionary_incomplete');
+  expect(
+    describeFailure(
+      part.failureReason ?? 'build_failed',
+      ORGANIZATION_EXPORT_MESSAGES,
+      'Der Teil konnte nicht erstellt werden.',
+    ),
+  ).toBe('Der Export kannte eine neue Datenspalte noch nicht. Versuche es erneut.');
 });
 
 test('a part whose page or stored failure a new build cannot fix is not offered again', () => {
