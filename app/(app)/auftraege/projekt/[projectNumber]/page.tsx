@@ -25,6 +25,7 @@ import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-rea
 import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
 import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
+import { extraOfferWork } from '@/lib/orders/extra-types';
 import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
@@ -101,6 +102,11 @@ async function readLeadsAndOrders(
     leadScopeResult,
     chargingResult,
     officeTarget,
+    offerWork: extraOfferWork({
+      ordered: Boolean(ordersResult?.success && ordersResult.orders.length > 0),
+      versions: chargingResult?.success ? chargingResult.versions : null,
+      customer: project.success ? project.details.project.clientId !== null : null,
+    }),
   };
 }
 
@@ -229,9 +235,16 @@ function projectScopeSection({
   leadScopeResult,
   chargingResult,
   officeTarget,
+  offerWork,
 }: Pick<
   ProjectDetailReads,
-  'ordersResult' | 'skontoResult' | 'extrasFailed' | 'leadScopeResult' | 'chargingResult' | 'officeTarget'
+  | 'ordersResult'
+  | 'skontoResult'
+  | 'extrasFailed'
+  | 'leadScopeResult'
+  | 'chargingResult'
+  | 'officeTarget'
+  | 'offerWork'
 >): ReactNode {
   if (ordersResult && officeTarget)
     return (
@@ -239,6 +252,7 @@ function projectScopeSection({
         <WorkOrdersSection
           orders={ordersResult.success ? ordersResult.orders : 'failed'}
           extras={!ordersResult.success || extrasFailed ? 'failed' : ordersResult.extras}
+          offerWork={offerWork}
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
@@ -276,6 +290,7 @@ function projectDetailRegions(
     leadScopeResult,
     chargingResult,
     officeTarget,
+    offerWork,
   }: ProjectDetailReads,
   isAdminOrManager: boolean,
 ) {
@@ -333,6 +348,7 @@ function projectDetailRegions(
       leadScopeResult,
       chargingResult,
       officeTarget,
+      offerWork,
     }),
   } satisfies Partial<ProjectDetailContentProps>;
 }

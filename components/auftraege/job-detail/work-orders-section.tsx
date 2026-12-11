@@ -10,6 +10,7 @@ import {
   EXTRA_DECISION_LABELS,
   EXTRA_PRICE_BADGE,
   EXTRA_PRICE_STATUS_LABELS,
+  type ExtraOfferWork,
   type WorkExtras,
 } from '@/lib/orders/extra-types';
 import type { OrderChange, OrderRateChange, WorkOrder } from '@/lib/orders/types';
@@ -31,6 +32,7 @@ import { WorkSkontoTerms, type WorkSkontoTermsState } from './work-skonto-terms'
 export function WorkOrdersSection({
   orders,
   extras,
+  offerWork,
   skontoTerms,
 }: {
   orders: WorkOrder[] | 'failed';
@@ -38,6 +40,8 @@ export function WorkOrdersSection({
   skontoTerms: WorkSkontoTermsState | null;
   /** The work's Nachträge, null for work that can hold none; a job of an ordered project holds them without an order of its own. */
   extras: WorkExtras | null | 'failed';
+  /** What a new Nachtragsangebot needs of the work, from the page's reads. */
+  offerWork: ExtraOfferWork;
 }) {
   if (orders === 'failed') {
     return (
@@ -48,7 +52,7 @@ export function WorkOrdersSection({
   }
   const [first] = orders;
   if (!first) {
-    return extras ? <WorkExtrasSection extras={extras} /> : null;
+    return extras ? <WorkExtrasSection extras={extras} offerWork={offerWork} /> : null;
   }
   return (
     <>
@@ -87,7 +91,7 @@ export function WorkOrdersSection({
           </div>
         ))}
       </section>
-      {extras && <WorkExtrasSection extras={extras} />}
+      {extras && <WorkExtrasSection extras={extras} offerWork={offerWork} />}
     </>
   );
 }

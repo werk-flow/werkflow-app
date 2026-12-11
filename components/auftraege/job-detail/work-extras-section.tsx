@@ -15,7 +15,8 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
 import {
   agreedTimeAndMaterial,
-  ratesFrozen,
+  newExtraOffer,
+  offeredNow,
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
   EXTRA_DECISION_BADGE,
   EXTRA_DECISION_LABELS,
@@ -24,6 +25,7 @@ import {
   EXTRA_PRICE_BADGE,
   EXTRA_PRICE_BASIS_LABELS,
   EXTRA_PRICE_STATUS_LABELS,
+  type ExtraOfferWork,
   type OfficeOrderExtra,
   type WorkExtras,
 } from '@/lib/orders/extra-types';
@@ -37,8 +39,15 @@ import { OrderExtraDialog, type OrderExtraDialogStep } from './order-extra-dialo
  * Änderungsnachweis the field reported on work with an order or a Festpreis, what the customer
  * said on site, the lead's review, the price and the office's decision, with
  * the steps to take, its Nachtragsangebote and the history. Shown beside the Auftragsumfang.
+ * A Nachtragsangebot is offered once the work has a baseline and a customer (`offerWork`).
  */
-export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'failed' }) {
+export function WorkExtrasSection({
+  extras: read,
+  offerWork,
+}: {
+  extras: WorkExtras | 'failed';
+  offerWork: ExtraOfferWork;
+}) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState<{ extra: OfficeOrderExtra; step: OrderExtraDialogStep } | null>(null);
   if (read === 'failed') {
@@ -93,7 +102,7 @@ export function WorkExtrasSection({ extras: read }: { extras: WorkExtras | 'fail
                     {STEP_LABELS[step]}
                   </Button>
                 ))}
-              {offerable(extra) && <ExtraOfferButton extra={extra} disabled={!hydrated} />}
+              <NewExtraOffer extra={extra} offerWork={offerWork} disabled={!hydrated} />
             </div>
             <ExtraOffers extra={extra} />
             <ExtraHistory extra={extra} />
@@ -139,24 +148,29 @@ function stepOffered(extra: OfficeOrderExtra, step: OrderExtraDialogStep): boole
   return true;
 }
 
-/** Whether the revision the Nachtrag reports has a Nachtragsangebot open or accepted. */
-function offeredNow(extra: OfficeOrderExtra): boolean {
-  return extra.offers.some(
-    (offer) =>
-      offer.current &&
-      (offer.status === 'entwurf' || offer.status === 'gesendet' || offer.status === 'angenommen'),
-  );
-}
-
 /**
- * Whether the Nachtrag takes a Nachtragsangebot: it is neither withdrawn nor
- * declined, and the revision it reports now has none open or accepted and froze
- * no rates „nach Aufwand“. One of an earlier revision can no longer be
- * accepted and blocks nothing.
+ * „Nachtragsangebot erstellen“ once its pre-check passes, else why not.
+ * UI to redo in the overhaul.
  */
-function offerable(extra: OfficeOrderExtra): boolean {
-  if (extra.leadState === 'withdrawn' || extra.decision === 'declined') return false;
-  return !offeredNow(extra) && !ratesFrozen(extra);
+function NewExtraOffer({
+  extra,
+  offerWork,
+  disabled,
+}: {
+  extra: OfficeOrderExtra;
+  offerWork: ExtraOfferWork;
+  disabled: boolean;
+}) {
+  const state = newExtraOffer(extra, offerWork);
+  if (state === 'ready') return <ExtraOfferButton extra={extra} disabled={disabled} />;
+  if (state === 'none') return null;
+  return (
+    <p className="basis-full text-muted-foreground">
+      {state === 'no_customer'
+        ? 'Die Arbeit hat noch keinen Kunden. Für ein Nachtragsangebot lege zuerst einen Kunden fest.'
+        : 'Ohne Auftrag oder Festpreis gibt es kein Nachtragsangebot.'}
+    </p>
+  );
 }
 
 /** The Nachtrag's Nachtragsangebote, each linked to its page with its state. */
