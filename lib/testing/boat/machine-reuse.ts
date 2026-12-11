@@ -160,7 +160,7 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
   const output = chunks.map(({ text }) => text).join('');
   const failureLine = /\[boat\] wipe failed: ([^\n]*)/;
   const reason = failureLine.exec(output)?.[1];
-  if (reason !== undefined) throw new Error(reason);
+  if (reason?.trim()) throw new Error(reason);
   const saved = await machine.client
     .runCommand(machine.id, 'cat /var/lib/werkflow-pristine/wipe-failure', signal)
     .catch(() => {
@@ -168,7 +168,7 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
       return undefined;
     });
   const savedReason = saved?.exitCode === 0 ? failureLine.exec(saved.stdout)?.[1] : undefined;
-  if (savedReason !== undefined) throw new Error(savedReason);
+  if (savedReason?.trim()) throw new Error(savedReason);
   // Boat can return the rest of a line in a later page, after output from the other stream.
   const pending = new Map<Stream, { text: string; lines: string[] }>();
   const pages = chunks.map(({ stream, text }) => {

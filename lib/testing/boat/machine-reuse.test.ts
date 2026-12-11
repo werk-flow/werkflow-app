@@ -27,6 +27,8 @@ const NOW = new Date('2026-11-09T12:00:00Z');
 beforeAll(() => setSystemTime(NOW));
 afterAll(() => setSystemTime());
 
+type WipeOutput = { output: readonly Pick<CommandStatus, 'stdout' | 'stderr'>[]; read?: Response };
+
 function fakeBoat(
   /** Each machine's life left, or `archiveAfter` as Boat sends it when a test needs it verbatim. */
   machines: Record<
@@ -41,10 +43,7 @@ function fakeBoat(
     }
   >,
   /** Every command's exit code, a command result with output pages, or an exit code by script. */
-  wipeExit:
-    | number
-    | { exitCode: number; output: readonly Pick<CommandStatus, 'stdout' | 'stderr'>[]; read?: Response }
-    | ((script: string) => number) = 0,
+  wipeExit: number | (WipeOutput & { exitCode: number }) | ((script: string) => number) = 0,
   /** Called as Boat reports a command finished; a test's interruption at that moment. */
   onExit: () => void = () => undefined,
   /** Calls Boat refuses with a 500, as `GET /sandboxes?…` or `GET /sandboxes/bx_…`. */
@@ -327,13 +326,13 @@ test('a failed wipe deletes the machine, and the run keeps its result', async ()
   );
 });
 
-test.each([
-  {
-    name: 'the saved reason when Boat returns no output',
-    output: [],
+test.each<WipeOutput & { name: string; reason: string }>([
+  ...['', '[boat] wipe failed: '].map((stderr) => ({
+    name: stderr ? 'the saved reason after a bare marker' : 'the saved reason with empty output',
+    output: [{ stdout: '', stderr }],
     reason: 'files changed in /tmp',
     read: Response.json({ exitCode: 0, stdout: '[boat] wipe failed: files changed in /tmp\n' }),
-  },
+  })),
   {
     name: 'the last three non-empty lines from both streams when the saved reason is missing',
     output: [
