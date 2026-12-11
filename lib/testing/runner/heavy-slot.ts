@@ -220,7 +220,6 @@ async function registerWaiter(directory: string, suffix: string, signal?: AbortS
   const code = await runSessionCommand(
     [
       'flock',
-      '--no-fork',
       join(directory, '..', 'queue-register'),
       'sh',
       '-ec',

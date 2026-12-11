@@ -11,6 +11,7 @@ import {
   heavySlotSkip,
   offeredHeavySlots,
   startedTogether,
+  tryFlock,
   tryHeavySlot,
   type HeavySlot,
 } from './heavy-slot';
@@ -477,33 +478,31 @@ if (hasFlock()) {
 
   test('a waiter can abort while ticket registration is locked', async () => {
     const directory = slotDirectory();
-    const lock = spawn(
-      'flock',
-      ['--no-fork', join(directory, 'queue-register'), 'sh', '-ec', 'echo locked; exec cat'],
-      { stdio: ['pipe', 'pipe', 'inherit'] },
-    );
-    processes.push(lock);
-    const locked = await printed(lock, 'locked');
-
-    const waiting = slotScript(
-      directory,
-      `const stop = new AbortController();
-      process.on('SIGTERM', () => stop.abort(new Error('stopped during registration')));
-      console.log('registering');
-      try { await acquireHeavySlot('registration test', stop.signal); }
-      catch (error) { console.log(error.message); process.exit(3); }`,
-    );
-    const ended = exited(waiting);
-    await printed(waiting, 'registering');
-    const aborted = printed(waiting, 'stopped during registration');
-    waiting.kill('SIGTERM');
-    expect(await ended).toBe(3);
-    expect(await aborted).toContain('stopped during registration');
-    expect(readdirSync(join(directory, 'queue'))).toEqual([]);
-    expect(lock.exitCode, locked).toBeNull();
-    const lockEnded = exited(lock);
-    lock.stdin.end();
-    expect(await lockEnded).toBe(0);
+    const registration = join(directory, 'queue-register');
+    const lock = await tryFlock(registration, process.pid);
+    if (!lock) throw new Error('Registration lock was already held.');
+    try {
+      const waiting = slotScript(
+        directory,
+        `const stop = new AbortController();
+        process.on('SIGTERM', () => stop.abort(new Error('stopped during registration')));
+        console.log('registering');
+        try { await acquireHeavySlot('registration test', stop.signal); }
+        catch (error) { console.log(error.message); process.exit(3); }`,
+      );
+      const ended = exited(waiting);
+      await printed(waiting, 'registering');
+      const aborted = printed(waiting, 'stopped during registration');
+      waiting.kill('SIGTERM');
+      expect(await ended, await aborted).toBe(3);
+      expect(readdirSync(join(directory, 'queue'))).toEqual([]);
+      const second = await tryFlock(registration, process.pid);
+      second?.release();
+      expect(second).toBeNull();
+    } finally {
+      lock.release();
+      await lock.released;
+    }
   });
 
   test('an aborted waiter removes its ticket while every slot is busy', async () => {
