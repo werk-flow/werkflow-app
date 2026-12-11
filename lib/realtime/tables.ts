@@ -115,6 +115,8 @@ export const REALTIME_TABLES = [
   'inventory_supplier_connection_signals',
   // The billing review's signal: every saved billing step reaches Admin's and Büro's open „Abrechnung prüfen“.
   'billing_review_signals',
+  // A Leistung's signal: its change or new price reaches Admin's and Büro's open Leistungen page and customer page.
+  'leistung_signals',
 ] as const;
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];
@@ -189,6 +191,7 @@ export const TRANSACTION_STAMPED_TABLES: readonly RealtimeTable[] = [
   'job_instruction_items',
   'job_material_lines',
   'jobs',
+  'leistung_signals',
   'offer_text_blocks',
   'offers',
   'on_call_shifts',

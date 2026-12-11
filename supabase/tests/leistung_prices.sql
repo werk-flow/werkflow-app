@@ -1,5 +1,7 @@
--- Leistungen keep dated prices without rewriting old ones, and no client role
--- reads them (migration 20261201180000_keep_dated_leistung_prices.sql).
+-- Leistungen keep dated prices without rewriting old ones, no client role
+-- reads them (migration 20261201180000_keep_dated_leistung_prices.sql), an
+-- office session hears of a change through its signal, and a Leistung keeps its unit
+-- (20271211180001_signal_leistung_changes_and_keep_their_unit.sql).
 begin;
 
 insert into auth.users (
@@ -287,6 +289,59 @@ begin
 end;
 $$;
 
+-- Every Leistung has its signal from its creation on, and a new price or a changed or archived Leistung touches it
+-- again. One transaction gives every write one start time, so a new row version shows the touch.
+do $$
+declare
+  v_before tid;
+begin
+  if (select count(*) from public.leistung_signals where organization_id = '47000000-0000-0000-0000-000000000010')
+      is distinct from 3
+    or exists (select 1 from public.leistungen l
+      where l.organization_id in ('47000000-0000-0000-0000-000000000010', '47000000-0000-0000-0000-000000000011')
+        and not exists (
+      select 1 from public.leistung_signals s where s.id = l.id and s.organization_id = l.organization_id)) then
+    raise exception 'a created Leistung has no signal';
+  end if;
+  v_before := (select ctid from public.leistung_signals where id = (select anfahrt from ids));
+  perform public.add_leistung_price('47000000-0000-0000-0000-000000000010', '47000000-0000-0000-0000-000000000001',
+    (select anfahrt from ids), '2040-02-01', 4200, null);
+  if (select ctid from public.leistung_signals where id = (select anfahrt from ids)) is not distinct from v_before then
+    raise exception 'a new price left its Leistung''s signal untouched';
+  end if;
+  v_before := (select ctid from public.leistung_signals where id = (select anfahrt from ids));
+  update public.leistungen set name = 'Anfahrt Stadtgebiet Nord' where id = (select anfahrt from ids);
+  if (select ctid from public.leistung_signals where id = (select anfahrt from ids)) is not distinct from v_before then
+    raise exception 'a renamed Leistung left its signal untouched';
+  end if;
+  if (select updated_at from public.leistung_signals where id = (select anfahrt from ids))
+    is distinct from (select updated_at from public.leistungen where id = (select anfahrt from ids)) then
+    raise exception 'a Leistung and its signal carry different stamps of one write';
+  end if;
+end;
+$$;
+
+-- A Leistung's unit never changes, archived or not: its dated prices, customers' own prices and Pakete count in it.
+select pg_temp.expect_refusal(
+  'changing a Leistung''s unit',
+  $sql$update public.leistungen set unit = 'piece' where id = (select montage from ids)$sql$,
+  'leistung_unit_is_fixed'
+);
+select pg_temp.expect_refusal(
+  'changing an archived Leistung''s unit',
+  $sql$update public.leistungen set unit = 'hour' where id = (select archived from ids)$sql$,
+  'leistung_unit_is_fixed'
+);
+do $$
+begin
+  update public.leistungen set name = 'Montage Heizung und Sanitär', unit = 'hour' where id = (select montage from ids);
+  if (select name || ':' || unit from public.leistungen where id = (select montage from ids))
+    is distinct from 'Montage Heizung und Sanitär:hour' then
+    raise exception 'a Leistung refused a change that kept its unit';
+  end if;
+end;
+$$;
+
 -- The list page: the price on the day, the next coming first day, view, search and the organization boundary.
 do $$
 declare
@@ -367,6 +422,41 @@ cross join unnest(array[
   $sql$select public.list_leistung_page('47000000-0000-0000-0000-000000000010', '2038-11-12')$sql$
 ]) as statement;
 
+-- Realtime: a session of the office hears of its organization's Leistung changes through their signals; the field
+-- worker and another organization's admin hear of none. No signed-in role writes a signal.
+do $$
+begin
+  if has_table_privilege('anon', 'public.leistung_signals', 'SELECT')
+    or has_table_privilege('authenticated', 'public.leistung_signals', 'INSERT')
+    or has_table_privilege('authenticated', 'public.leistung_signals', 'UPDATE')
+    or has_table_privilege('authenticated', 'public.leistung_signals', 'DELETE')
+    or not (select relrowsecurity from pg_class where oid = 'public.leistung_signals'::regclass) then
+    raise exception 'a client role can write a Leistung signal, or it runs without RLS';
+  end if;
+end;
+$$;
+create function pg_temp.heard_leistungen(p_user uuid) returns bigint language plpgsql as $$
+declare
+  v_count bigint;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into v_count from public.leistung_signals where organization_id = '47000000-0000-0000-0000-000000000010';
+  execute 'reset role';
+  return v_count;
+end;
+$$;
+do $$
+begin
+  if pg_temp.heard_leistungen('47000000-0000-0000-0000-000000000001') is distinct from 3
+    or pg_temp.heard_leistungen('47000000-0000-0000-0000-000000000002') is distinct from 3
+    or pg_temp.heard_leistungen('47000000-0000-0000-0000-000000000003') is distinct from 0
+    or pg_temp.heard_leistungen('47000000-0000-0000-0000-000000000004') is distinct from 0 then
+    raise exception 'the Leistung signals a session hears are wrong';
+  end if;
+end;
+$$;
+
 -- A deleted account leaves its prices with an empty author; every price field stays.
 reset role;
 delete from public.organization_members where user_id = '47000000-0000-0000-0000-000000000002';
@@ -394,7 +484,8 @@ delete from public.organizations where id = '47000000-0000-0000-0000-00000000001
 do $$
 begin
   if exists (select 1 from public.leistungen where organization_id = '47000000-0000-0000-0000-000000000011')
-    or exists (select 1 from public.leistung_price_versions where organization_id = '47000000-0000-0000-0000-000000000011') then
+    or exists (select 1 from public.leistung_price_versions where organization_id = '47000000-0000-0000-0000-000000000011')
+    or exists (select 1 from public.leistung_signals where organization_id = '47000000-0000-0000-0000-000000000011') then
     raise exception 'organization cascade left Leistung rows';
   end if;
 end;

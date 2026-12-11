@@ -57,6 +57,8 @@ type ExcludedTable =
   | 'inventory_page_signals'
   // Billing review invalidation: organization id and timestamp, no business record.
   | 'billing_review_signals'
+  // Leistung invalidation: the Leistung's id and a timestamp, no business record.
+  | 'leistung_signals'
   // The read index of each approved correction: the span of each person's
   // facts, derived from the snapshots `time_correction_applications` exports.
   | 'time_correction_application_spans'
