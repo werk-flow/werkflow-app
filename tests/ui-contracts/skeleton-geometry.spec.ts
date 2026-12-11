@@ -236,8 +236,8 @@ test('a default-tab recording starts from another settled tab', async ({ page })
 
 test('the first skeleton painted after resume must match the settled region', async ({ page }) => {
   await page.setContent(`<main><header data-page-header style="height:48px">Aufträge</header>
-    <div data-page-body style="width:800px;height:300px"><section>Einleitung</section>
-    <article style="width:300px;height:20px">Bereit</article></div></main>`);
+    <div data-page-body style="width:800px;height:300px"><aside hidden>Ausgeblendet</aside>
+    <article style="width:300px;height:20px">Bereit</article><section>Einleitung</section></div></main>`);
   await startSkeletonGeometry(page);
   const loading = await readSkeletonGeometry(page);
   await page
@@ -260,5 +260,5 @@ test('the first skeleton painted after resume must match the settled region', as
   const frames = await stopSkeletonGeometry(page);
   expect(frameBreaches(loading, ready)).toEqual([]);
   expect(changingSkeletons(frames)).toEqual([]);
-  expect(skeletonFrameBreaches(frames, ready)).toContain('content:1');
+  expect(skeletonFrameBreaches(frames, ready)).toContain('content:0');
 });

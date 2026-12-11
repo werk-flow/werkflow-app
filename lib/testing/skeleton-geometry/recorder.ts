@@ -78,10 +78,12 @@ async function installFrameReader(page: Page): Promise<void> {
       ) {
         body = body.firstElementChild;
       }
+      const contentRegions = new Map<Element, string>();
       Array.from(body?.children ?? [])
         .filter(visible)
         .forEach((element, index) => {
           contentPart(`content:${index}`, element);
+          contentRegions.set(element, `content:${index}`);
         });
       // DetailColumns owns these tracks, including grids nested inside cards.
       const detailColumns = new Map<Element, string>();
@@ -105,9 +107,7 @@ async function installFrameReader(page: Page): Promise<void> {
           region = region.parentElement;
         const key =
           detailColumns.get(region) ??
-          (region.closest('[data-page-header]')
-            ? 'header'
-            : `content:${Array.from(body?.children ?? []).indexOf(region)}`);
+          (region.closest('[data-page-header]') ? 'header' : (contentRegions.get(region) ?? 'content:-1'));
         (skeletons[key] ??= []).push(boxOf(element));
       });
       const currentHeaders = Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible);
