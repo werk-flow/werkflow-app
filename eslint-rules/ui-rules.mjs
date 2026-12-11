@@ -38,7 +38,9 @@ function classNameLiteral(node) {
       return expression.quasis.map((quasi) => quasi.value.raw).join(' ');
     }
     // cn(...) and friends: collect every string literal argument.
-    return collectStringLiterals(expression).join(' ');
+    if (expression.type === 'CallExpression') {
+      return expression.arguments.flatMap((argument) => collectStringLiterals(argument)).join(' ');
+    }
   }
   return null;
 }
@@ -47,11 +49,6 @@ function collectStringLiterals(node) {
   if (!node) return [];
   if (node.type === 'Literal' && typeof node.value === 'string') return [node.value];
   if (node.type === 'TemplateLiteral') return node.quasis.map((quasi) => quasi.value.raw);
-  if (node.type === 'CallExpression') return node.arguments.flatMap(collectStringLiterals);
-  if (node.type === 'ObjectExpression')
-    return node.properties.flatMap((property) =>
-      property.type === 'Property' ? collectStringLiterals(property.key) : [],
-    );
   if (node.type === 'LogicalExpression') {
     return [...collectStringLiterals(node.left), ...collectStringLiterals(node.right)];
   }
@@ -1777,8 +1774,51 @@ const noRawCodeFallbackRule = {
   },
 };
 
+// Composition examines possible class recipes. Other rules need their existing,
+// narrower extraction, particularly when deciding whether an icon has a name.
+function compositionStrings(node) {
+  if (!node) return [];
+  if (node.type === 'CallExpression') return node.arguments.flatMap(compositionStrings);
+  if (node.type === 'ObjectExpression')
+    return node.properties.flatMap((property) =>
+      property.type === 'Property' ? compositionStrings(property.key) : [],
+    );
+  if (node.type === 'LogicalExpression' || node.type === 'BinaryExpression')
+    return [...compositionStrings(node.left), ...compositionStrings(node.right)];
+  if (node.type === 'ConditionalExpression')
+    return [...compositionStrings(node.consequent), ...compositionStrings(node.alternate)];
+  return collectStringLiterals(node);
+}
+
+function compositionTokens(node) {
+  const value = jsxAttribute(node.openingElement, 'className')?.value;
+  const expression = value?.type === 'JSXExpressionContainer' ? value.expression : value;
+  return compositionStrings(expression).join(' ').split(/\s+/).filter(Boolean);
+}
+
+const BORDER_WIDTH = /^border(?:-[1-9]\d*)?$/;
+const PADDING = /^p[xytrblse]?-(?!0$)/;
+const HEADING_STYLE =
+  /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
+function utilityOf(token) {
+  return token.split(':').at(-1).replace(/^!|!$/g, '');
+}
+function hasRadius(token) {
+  return /^rounded(?:-|$)/.test(token) && !/(?:^|-)(?:none|0)$/.test(token);
+}
+function compositionFingerprint(kind, node) {
+  if (kind === 'nestedCards') return 'Card';
+  const relevant = compositionTokens(node).filter((token) => {
+    const utility = utilityOf(token);
+    return kind === 'headings'
+      ? HEADING_STYLE.test(utility)
+      : BORDER_WIDTH.test(utility) || hasRadius(utility) || PADDING.test(utility);
+  });
+  return [...new Set(relevant)].sort().join(' ');
+}
+
 // Keep each legacy occurrence addressable when unrelated lines move. Identical
-// openings have separate ordinals, so copying an allowed box still fails.
+// recipes have separate ordinals, so copying an allowed box still fails.
 function compositionRule(kind, message, matches) {
   return {
     meta: {
@@ -1794,8 +1834,8 @@ function compositionRule(kind, message, matches) {
       return {
         JSXElement(node) {
           if (!matches(node, context, file)) return;
-          const opening = context.sourceCode.getText(node.openingElement).replace(/\s+/g, ' ');
-          const hash = createHash('sha256').update(opening).digest('hex').slice(0, 16);
+          const fingerprint = compositionFingerprint(kind, node);
+          const hash = createHash('sha256').update(fingerprint).digest('hex').slice(0, 16);
           const occurrence = (occurrences.get(hash) ?? 0) + 1;
           occurrences.set(hash, occurrence);
           const key = `${file}:${hash}:${occurrence}`;
@@ -1812,13 +1852,32 @@ const noHandBuiltBoxRule = compositionRule(
   'Use Card for a separate object, or space, headings and dividers for sections. Do not hand-build a bordered box.',
   (node, context, file) => {
     if (/^components\/(ui|shared)\//.test(file)) return false;
-    if (!['div', 'section', 'article', 'aside'].includes(jsxElementName(node))) return false;
-    const classes = classNameLiteral(node) ?? '';
-    const tokens = classes.split(/\s+/).map((token) => token.split(':').at(-1));
+    if (
+      ![
+        'div',
+        'section',
+        'article',
+        'aside',
+        'form',
+        'fieldset',
+        'li',
+        'ul',
+        'ol',
+        'header',
+        'footer',
+        'main',
+        'nav',
+        'dl',
+        'dd',
+        'dt',
+      ].includes(jsxElementName(node))
+    )
+      return false;
+    const tokens = compositionTokens(node).map(utilityOf);
     return (
-      tokens.some((token) => /^border(?:-[0248])?$/.test(token)) &&
-      tokens.some((token) => /^rounded(?:-|$)/.test(token)) &&
-      tokens.some((token) => /^p[xytrblse]?-(?!0$)/.test(token))
+      tokens.some((token) => BORDER_WIDTH.test(token)) &&
+      tokens.some(hasRadius) &&
+      tokens.some((token) => PADDING.test(token))
     );
   },
 );
@@ -1834,7 +1893,7 @@ const noRawHeadingClassesRule = compositionRule(
   'Use PageHeader, SubpageHeader or SectionTitle. Heading size and weight belong to the heading component.',
   (node, context, file) => {
     if (HEADING_HOMES.has(file)) return false;
-    const classes = classNameLiteral(node) ?? '';
+    const classes = compositionTokens(node).join(' ');
     const headingLike = classes.includes('font-semibold uppercase tracking-wide text-muted-foreground');
     const role = node.openingElement.attributes.some(
       (attribute) =>
@@ -1857,9 +1916,7 @@ const noRawHeadingClassesRule = compositionRule(
       ].includes(jsxElementName(node))
     )
       return false;
-    return /(?:^|[\s:])(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))(?:\s|$)/.test(
-      classNameLiteral(node) ?? '',
-    );
+    return compositionTokens(node).some((token) => HEADING_STYLE.test(utilityOf(token)));
   },
 );
 

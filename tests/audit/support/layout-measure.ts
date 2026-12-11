@@ -235,6 +235,7 @@ type DialogReport = {
   clippedWithoutScroll: string[];
   footerActionsOutOfReach: string[];
   nativeControls: number;
+  nestedCards: number;
 };
 
 /**
@@ -331,6 +332,7 @@ async function measureDialog(dialog: Locator): Promise<DialogReport> {
     return {
       box: { top: box.top, right: box.right, bottom: box.bottom, left: box.left },
       viewport: { width: window.innerWidth, height: window.innerHeight },
+      nestedCards: layer.querySelectorAll('[data-slot="card"] [data-slot="card"]').length,
       sidewaysScrollers: sideways.slice(0, 3).map(name),
       controlsOutsideBox: outside.slice(0, 3).map(name),
       clippedWithoutScroll: clipped
@@ -349,6 +351,10 @@ async function measureDialog(dialog: Locator): Promise<DialogReport> {
 export async function expectDialogFits(dialog: Locator, label: string): Promise<void> {
   await nextFrames(dialog.page());
   const report = await measureDialog(dialog);
+  expect(
+    report.nestedCards,
+    `${label}: a Card contains another Card, including across component boundaries`,
+  ).toBe(0);
   const { box, viewport } = report;
   expect(
     box.left >= -1 && box.top >= -1 && box.right <= viewport.width + 1 && box.bottom <= viewport.height + 1,
