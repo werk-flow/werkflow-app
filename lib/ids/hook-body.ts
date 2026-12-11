@@ -27,7 +27,7 @@ export function declaresOversizedBody(headers: Headers): boolean {
 
 /** Reads the body and returns the basket XML as text, never reading past the limit. */
 export async function readHookBody(request: Request): Promise<HookBody> {
-  const bytes = await readCapped(request.body);
+  const bytes = await readCappedBody(request.body, HOOK_BODY_LIMIT);
   if (bytes === 'too_large') return { ok: false, reason: 'too_large' };
   if (bytes === 'unreadable') return { ok: false, reason: 'unreadable' };
   const fields = readFormFields(bytes, request.headers.get('content-type'));
@@ -36,10 +36,14 @@ export async function readHookBody(request: Request): Promise<HookBody> {
   return xml === null ? { ok: false, reason: 'unreadable' } : { ok: true, xml };
 }
 
-// A counting reader: it stops at the limit whether or not the request declared a length.
-async function readCapped(
+/**
+ * A counting reader of a request body: it stops past `limit` bytes whether or
+ * not the request declared a length, also for the shop opening's form post.
+ */
+export async function readCappedBody(
   body: ReadableStream<Uint8Array> | null,
-): Promise<Uint8Array | 'too_large' | 'unreadable'> {
+  limit: number,
+): Promise<Uint8Array<ArrayBuffer> | 'too_large' | 'unreadable'> {
   if (body === null) return 'unreadable';
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -49,7 +53,7 @@ async function readCapped(
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > HOOK_BODY_LIMIT) {
+      if (total > limit) {
         // eslint-disable-next-line no-restricted-syntax -- releasing an over-limit body is best effort; the answer is too_large either way.
         await reader.cancel().catch(() => undefined);
         return 'too_large';

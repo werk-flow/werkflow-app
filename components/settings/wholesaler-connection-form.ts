@@ -42,15 +42,16 @@ function focusFirstInvalidControl(form: HTMLFormElement, errors: FieldErrors): b
 /** The fields a submit refuses before it reaches the server, by control id. */
 function validate(
   ids: FieldIds,
-  stored: boolean,
+  password: { needed: boolean; stored: boolean },
   values: { userName: string; password: SecretDraft; clientSecret: SecretDraft },
 ): FieldErrors {
   const errors: FieldErrors = {};
   if (values.userName.trim() === '') errors[ids.userName] = 'Gib den Benutzernamen ein.';
-  const { password, clientSecret } = values;
-  const needsPassword = !stored || password.kind === 'set';
-  if (needsPassword && (password.kind !== 'set' || password.value === ''))
-    errors[ids.password] = stored ? 'Gib das neue Passwort ein.' : 'Gib das Passwort ein.';
+  const { clientSecret } = values;
+  const draft = values.password;
+  const asksPassword = password.needed && (!password.stored || draft.kind === 'set');
+  if (asksPassword && (draft.kind !== 'set' || draft.value === ''))
+    errors[ids.password] = password.stored ? 'Gib das neue Passwort ein.' : 'Gib das Passwort ein.';
   if (clientSecret.kind === 'set' && clientSecret.value === '')
     errors[ids.clientSecret] = 'Gib das neue Client-Secret ein.';
   return errors;
@@ -85,7 +86,11 @@ export function useWholesalerConnectionForm(
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const nextErrors = validate(ids, connection !== null, { userName, password, clientSecret });
+    const nextErrors = validate(
+      ids,
+      { needed: wholesaler.passwordNeeded, stored: Boolean(connection?.password) },
+      { userName, password, clientSecret },
+    );
     setErrors(nextErrors);
     if (focusFirstInvalidControl(form, nextErrors)) return;
     setSaveError(undefined);
@@ -98,7 +103,7 @@ export function useWholesalerConnectionForm(
         expectedRevision: connection?.revision ?? null,
         userName,
         customerNumber,
-        password: password.kind === 'set' ? password.value : null,
+        password: wholesaler.passwordNeeded && password.kind === 'set' ? password.value : null,
         clientSecret,
       });
       if (!result.success) {

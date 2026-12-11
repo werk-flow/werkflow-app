@@ -14,9 +14,18 @@ export type WholesalerLogin = {
   supplierId: string;
   userName: string;
   customerNumber: string | null;
-  password: string;
+  /** Null when the connection keeps none, or for a shop that asks on its own login page. */
+  password: string | null;
+  /** Null for the shop, which posts no client secret. */
   clientSecret: string | null;
 };
+
+/**
+ * What the login is opened for. The shop posts no client secret, and the
+ * password only where its entry fills it in, so a secret it never sends cannot
+ * stop it from opening.
+ */
+type WholesalerLoginUse = 'shop' | 'price-service';
 
 /**
  * The decrypted login of one wholesaler, for the server code that calls the
@@ -28,6 +37,7 @@ export type WholesalerLogin = {
 export async function openWholesalerLogin(
   context: ActionContext,
   wholesalerKey: string,
+  use: WholesalerLoginUse,
 ): Promise<
   | { success: true; login: WholesalerLogin }
   | ActionFailure<'not_authorized' | 'not_connected' | 'load_failed' | KeyFailure | 'secret_unreadable'>
@@ -49,13 +59,23 @@ export async function openWholesalerLogin(
   }
   if (!data) return { success: false, error: 'not_connected' };
   const binding = { organizationId: context.orgId, supplierId: data.supplier_id };
-  const password = openSecret(
-    { ciphertext: data.password_ciphertext, keyVersion: data.password_key_version },
-    { ...binding, field: 'password' },
-  );
-  if (!password.ok) return { success: false, error: password.error };
+  let password: string | null = null;
+  // The shop is sent the password only where its entry fills it in; a password it never sends cannot stop it.
+  const sendsPassword = use === 'price-service' || wholesaler.ids.postPassword;
+  if (sendsPassword && data.password_ciphertext !== null && data.password_key_version !== null) {
+    const opened = openSecret(
+      { ciphertext: data.password_ciphertext, keyVersion: data.password_key_version },
+      { ...binding, field: 'password' },
+    );
+    if (!opened.ok) return { success: false, error: opened.error };
+    password = opened.value;
+  }
   let clientSecret: string | null = null;
-  if (data.client_secret_ciphertext !== null && data.client_secret_key_version !== null) {
+  if (
+    use === 'price-service' &&
+    data.client_secret_ciphertext !== null &&
+    data.client_secret_key_version !== null
+  ) {
     const opened = openSecret(
       { ciphertext: data.client_secret_ciphertext, keyVersion: data.client_secret_key_version },
       { ...binding, field: 'client_secret' },
@@ -70,7 +90,7 @@ export async function openWholesalerLogin(
       supplierId: data.supplier_id,
       userName: data.user_name,
       customerNumber: data.customer_number,
-      password: password.value,
+      password,
       clientSecret,
     },
   };

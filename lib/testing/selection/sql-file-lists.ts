@@ -5,6 +5,7 @@
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
   'work_artifact_customer_decisions.sql',
+  'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
 ];
 
@@ -139,6 +140,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_supplier_connections_concurrency.sql',
   'inventory_ids_baskets.sql',
   'inventory_ids_baskets_concurrency.sql',
+  'inventory_ids_shop_openings.sql',
 ];
 
 /** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */

@@ -19,7 +19,6 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
@@ -30,6 +29,7 @@ import { getInventoryUnitLabel } from '@/lib/inventory/types';
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { OrderTargetFields, TARGET_REQUIRED } from './order-target-fields';
 
 const UNIT_UNKNOWN =
   'Dieser Artikel hat eine Einheit außerhalb der Liste („Einheit prüfen“). Wähle im Inventar beim Artikel eine Einheit aus der Liste, dann bestelle ihn.';
@@ -48,17 +48,6 @@ const MESSAGES = {
     'Diese Bestellung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestellungen.',
 };
 const FAILED = 'Die Bestellung konnte nicht gespeichert werden. Versuche es mit denselben Angaben erneut.';
-
-const TARGET_KINDS: Record<PurchaseOrderTarget['kind'], string> = {
-  job: 'Auftrag',
-  project: 'Projekt',
-  location: 'Lager',
-};
-const TARGET_REQUIRED: Record<PurchaseOrderTarget['kind'], string> = {
-  job: 'Wähle den Auftrag.',
-  project: 'Wähle das Projekt.',
-  location: 'Wähle das Lager.',
-};
 
 type DraftLine = { itemId: string; name: string; unit: string; quantity: string };
 
@@ -260,40 +249,17 @@ function OrderHeadFields({
           emptyMessage="Kein Großhändler gefunden. Lege ihn beim Artikel unter „Lieferanten“ an."
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
-        <Field label="Bestellt für" htmlFor="order-target-kind">
-          <Select
-            disabled={isPending}
-            value={form.targetKind}
-            onValueChange={(kind) => {
-              if (kind === 'job' || kind === 'project' || kind === 'location') form.setTargetKind(kind);
-            }}
-          >
-            <SelectTrigger id="order-target-kind">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="job">{TARGET_KINDS.job}</SelectItem>
-              <SelectItem value="project">{TARGET_KINDS.project}</SelectItem>
-              <SelectItem value="location">{TARGET_KINDS.location}</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field
-          label={TARGET_KINDS[form.targetKind]}
-          htmlFor="order-target"
-          required
-          error={attempted ? errors['order-target'] : undefined}
-        >
-          <TargetPicker
-            kind={form.targetKind}
-            value={form.targetId}
-            onChange={form.setTargetId}
-            locations={locations}
-            disabled={isPending}
-          />
-        </Field>
-      </div>
+      <OrderTargetFields
+        idPrefix="order"
+        label="Bestellt für"
+        kind={form.targetKind}
+        onKindChange={form.setTargetKind}
+        targetId={form.targetId}
+        onTargetChange={form.setTargetId}
+        locations={locations}
+        disabled={isPending}
+        error={attempted ? errors['order-target'] : undefined}
+      />
       <OrderReferenceFields form={form} />
     </>
   );
@@ -326,53 +292,6 @@ function OrderReferenceFields({ form }: { form: OrderForm }) {
         />
       </Field>
     </div>
-  );
-}
-
-function TargetPicker({
-  kind,
-  value,
-  onChange,
-  locations,
-  disabled,
-}: {
-  kind: PurchaseOrderTarget['kind'];
-  value: string;
-  onChange: (id: string) => void;
-  locations: ReadonlyArray<{ id: string; name: string; isActive: boolean }>;
-  disabled: boolean;
-}) {
-  const work = useJobEntityOptions({ kind: kind === 'project' ? 'projects' : 'jobs' }, value ? [value] : []);
-  if (kind === 'location')
-    return (
-      <SearchableSelect
-        id="order-target"
-        disabled={disabled}
-        value={value}
-        onChange={onChange}
-        options={locations
-          .filter((location) => location.isActive)
-          .map((location) => ({ value: location.id, label: location.name }))}
-        placeholder="Lager wählen"
-        searchPlaceholder="Lager suchen …"
-        emptyMessage="Kein Lager gefunden"
-      />
-    );
-  return (
-    <SearchableSelect
-      id="order-target"
-      disabled={disabled}
-      value={value}
-      onChange={onChange}
-      options={work.options}
-      onSearchChange={work.onSearchChange}
-      loading={work.loading}
-      loadFailure={work.loadFailure}
-      onLoadMore={work.onLoadMore}
-      placeholder={kind === 'project' ? 'Projekt wählen' : 'Auftrag wählen'}
-      searchPlaceholder="Nummer oder Titel …"
-      emptyMessage={kind === 'project' ? 'Kein Projekt gefunden' : 'Kein Auftrag gefunden'}
-    />
   );
 }
 

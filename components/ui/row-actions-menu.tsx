@@ -178,9 +178,9 @@ function RowActionsMenuList({
             type="button"
             role="menuitem"
             className={cn(
-              'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none focus:bg-accent focus:text-accent-foreground',
+              'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-surface focus-visible:bg-accent focus-visible:text-accent-foreground',
               action.variant === 'destructive' &&
-                'text-destructive focus:bg-destructive/10 focus:text-destructive dark:focus:bg-destructive/20',
+                'text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive dark:focus-visible:bg-destructive/20',
             )}
             onClick={() => onSelectAction(action)}
           >

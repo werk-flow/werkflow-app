@@ -136,6 +136,30 @@ export function buildReportOnlyContentSecurityPolicy(env: CspEnvironment): strin
   ].join('; ');
 }
 
+/**
+ * The policy of the IDS Connect launch page (lib/ids/launch-page.ts), which
+ * next.config.ts leaves out of the app-wide policy: a browser enforces every
+ * policy it receives, so the app's `form-action 'self'` would block the post to
+ * the shop, and a second header cannot widen it. Proof per directive: the page
+ * loads nothing (default-src 'none'), runs only its one constant script, whose
+ * SHA-256 the caller passes, posts its one form only to the shop's origin, sets
+ * no <base> and is never framed. A shop address that is not an http(s) origin
+ * allows no form target at all.
+ */
+export function buildIdsLaunchContentSecurityPolicy(shopOrigin: string, scriptHash: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'sha256-${scriptHash}'`,
+    `form-action ${webOrigin(shopOrigin) ?? "'none'"}`,
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+/** The policy of the launch path's refusal pages: text only. */
+export const IDS_REFUSAL_CONTENT_SECURITY_POLICY =
+  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 /** Bodies above this are dropped unread; a report is a few hundred bytes. */
 export const CSP_REPORT_BODY_LIMIT = 16 * 1024;
 

@@ -17,6 +17,7 @@ declare global {
     uiContractFixture:
       | 'planning-options'
       | 'presentation'
+      | 'focus'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'
@@ -87,6 +88,7 @@ declare global {
       | 'inventory-import'
       | 'wholesaler-import'
       | 'omd-refresh'
+      | 'ids-shop'
       | 'supplier-catalog'
       | 'inventory-movements'
       | 'leistungen'

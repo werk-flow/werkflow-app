@@ -5,6 +5,7 @@ import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { PresentationFixture } from './presentation-fixture';
+import { FocusFixture } from './focus-fixture';
 import {
   CreateClientContractFixture,
   CustomerContractFixture,
@@ -86,6 +87,8 @@ import { InventoryStockCountContractFixture } from './inventory-stock-count-fixt
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
 import { initializeOmdBoundary } from './omd-boundaries';
+import { initializeIdsShopBoundary } from './ids-shop-boundaries';
+import { IdsShopContractFixture } from './ids-shop-fixture';
 import { OmdRefreshContractFixture } from './omd-refresh-fixture';
 import {
   initializeInventoryMovementsBoundary,
@@ -176,6 +179,7 @@ initializeArticleTermsBoundary();
 initializeInventoryImportBoundary();
 initializeWholesalerImportBoundary();
 initializeOmdBoundary();
+initializeIdsShopBoundary();
 initializeSupplierCatalogBoundary();
 initializeInventoryMovementsBoundary();
 initializeLeistungenBoundary();
@@ -733,6 +737,8 @@ createRoot(root).render(
     <BannerProvider>
       <OmdRefreshContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'ids-shop' ? (
+    <IdsShopContractFixture />
   ) : window.uiContractFixture === 'inventory-import' ? (
     <BannerProvider>
       <InventoryImportContractFixture />
@@ -773,6 +779,8 @@ createRoot(root).render(
     <BannerProvider>
       <ChargingBasisContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'focus' ? (
+    <FocusFixture />
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
