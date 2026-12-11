@@ -1523,41 +1523,58 @@ const metadataSchema = saveOfferContentSchema
   .pick({ offerId: true, attemptKey: true, expectedContentVersion: true })
   .strict();
 
-test('a content save with a lost answer keeps one version across a page reload', async ({ page }) => {
-  await openContractFixture(page, 'offers');
-  await page.evaluate(() => {
-    window.uiContractContentStore = { version: 1, attempts: {} };
-  });
-  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
-  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
-  await save.click();
-  await expectHeldWrite(page, 'save-offer-content');
-  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
-  const metadata = await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey);
-  expect(metadata).not.toBeNull();
-  const attempt = metadataSchema.parse(JSON.parse(metadata ?? 'null'));
-  expect(first).toMatchObject(attempt);
-  await answerHeldWrite(page, 'answer_lost');
-  await expect(
-    editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.'),
-  ).toBeVisible();
-  const stored = await page.evaluate(() => window.uiContractContentStore);
-  expect(stored?.version).toBe(2);
-  if (!stored) throw new Error('The saved content ledger is missing.');
+for (const refusal of [
+  null,
+  'not_authenticated',
+  'no_active_org',
+  'not_authorized',
+  'offer_not_found',
+  'invalid_input',
+]) {
+  test(`a content save with a lost answer keeps one version across a page reload${refusal ? ` after ${refusal}` : ''}`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'offers');
+    await page.evaluate(() => {
+      window.uiContractContentStore = { version: 1, attempts: {} };
+    });
+    const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+    const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+    await save.click();
+    await expectHeldWrite(page, 'save-offer-content');
+    const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+    const metadata = await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey);
+    expect(metadata).not.toBeNull();
+    const attempt = metadataSchema.parse(JSON.parse(metadata ?? 'null'));
+    expect(first).toMatchObject(attempt);
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(
+      editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.'),
+    ).toBeVisible();
+    if (refusal) {
+      await save.click();
+      await expectHeldWrite(page, 'save-offer-content', 'save-offer-content');
+      await answerHeldWrite(page, refusal);
+      await expect(save).toBeEnabled();
+    }
+    const stored = await page.evaluate(() => window.uiContractContentStore);
+    expect(stored?.version).toBe(2);
+    if (!stored) throw new Error('The saved content ledger is missing.');
 
-  // Keep the fake server's ledger outside the document being reloaded.
-  await page.addInitScript((store) => {
-    window.uiContractContentStore = store;
-  }, stored);
-  await openContractFixture(page, 'offers');
-  await save.click();
-  await expectHeldWrite(page, 'save-offer-content');
-  await answerHeldWrite(page, null);
-  await expect.poll(() => page.evaluate(() => window.uiContractContentStore)).toEqual(stored);
-  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(first);
-  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
-  expect(await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey)).toBeNull();
-});
+    // Keep the fake server's ledger outside the document being reloaded.
+    await page.addInitScript((store) => {
+      window.uiContractContentStore = store;
+    }, stored);
+    await openContractFixture(page, 'offers');
+    await save.click();
+    await expectHeldWrite(page, 'save-offer-content');
+    await answerHeldWrite(page, null);
+    await expect.poll(() => page.evaluate(() => window.uiContractContentStore)).toEqual(stored);
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(first);
+    await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey)).toBeNull();
+  });
+}
 
 test('a known content refusal clears its metadata, and editing after a reload starts a new attempt', async ({
   page,

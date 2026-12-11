@@ -324,8 +324,17 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
 async function saveTrackedContent(input: SaveOfferContentInput) {
   const attempt = keepContentSaveAttempt(input);
   const result = await ownWrites.track(saveOfferContent({ ...input, ...attempt }));
-  // These failures can also mean the server lost the database's answer after committing.
-  if (result.success || !['save_failed', 'unexpected_error'].includes(result.error))
+  // Only these refusals follow the server's replay lookup. Earlier failures cannot resolve a lost answer.
+  if (
+    result.success ||
+    [
+      'offer_changed',
+      'offer_not_editable',
+      'article_not_found',
+      'leistung_not_found',
+      'price_condition_not_found',
+    ].includes(result.error)
+  )
     clearContentSaveAttempt(input.offerId, input.attemptKey);
   return result;
 }
