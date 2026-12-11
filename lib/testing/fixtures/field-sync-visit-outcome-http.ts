@@ -85,6 +85,11 @@ function recordVisitOutcome(raw: Record<string, unknown>) {
   const claimKey = `${organization}:${operationId}`;
   const claimed = claims.get(claimKey);
   if (claimed !== undefined) {
+    // A replay is a fresh request: the person must still be on the job.
+    const stillAssigned = tableRows(world, 'job_assignments').some(
+      (row) => row.job_id === args.p_job_id && row.user_id === actor,
+    );
+    if (!stillAssigned) return refuse('job_visit_not_authorized');
     if (claimed !== JSON.stringify(request)) return refuse('attempt_changed');
     return { data: { reportId: operationId, executionVersion: 2, replayed: true }, error: null };
   }
@@ -357,3 +362,67 @@ assert.deepEqual(await sendAll(cookieRequest({ operations: [unwritten, waiting] 
 ]);
 rpcFailure = null;
 assert.equal(serverState(), settled);
+
+// 8. A resend after the office took the person off the job is refused, and
+//    the refusal reaches the office's record of refused phone work with its job.
+tableRows(world, 'jobs').forEach((row) => {
+  if (row.id === gatedJob) row.execution_state = 'in_progress';
+});
+const offTheJob = operation(partial({ jobId: gatedJob }));
+assert.deepEqual(await sendAll(cookieRequest({ operations: [offTheJob] })), [
+  { operationId: offTheJob.operationId, outcome: 'accepted', code: 'accepted' },
+]);
+const assignments = tableRows(world, 'job_assignments');
+assignments.splice(
+  assignments.findIndex((row) => row.job_id === gatedJob),
+  1,
+);
+world.fieldSyncVerdictCalls.length = 0;
+world.callerId = null;
+assert.deepEqual(await sendAll(bearerRequest({ operations: [offTheJob] })), [
+  { operationId: offTheJob.operationId, ...forbidden },
+]);
+world.callerId = CALLER_ID;
+const recordedSchema = z.array(
+  z.object({
+    args: z.object({
+      p_actor_id: z.string(),
+      p_verdicts: z.array(
+        z.object({
+          operationId: z.string(),
+          kind: z.string(),
+          outcome: z.string(),
+          code: z.string(),
+          jobId: z.string(),
+        }),
+      ),
+    }),
+  }),
+);
+assert.deepEqual(
+  recordedSchema.parse(world.fieldSyncVerdictCalls).map(({ args }) => ({
+    actor: args.p_actor_id,
+    verdicts: args.p_verdicts.map(({ operationId, kind, outcome, code, jobId }) => ({
+      operationId,
+      kind,
+      outcome,
+      code,
+      jobId,
+    })),
+  })),
+  [
+    {
+      actor: CALLER_ID,
+      verdicts: [
+        {
+          operationId: offTheJob.operationId,
+          kind: 'job.visit_outcome',
+          outcome: 'rejected',
+          code: 'forbidden',
+          jobId: gatedJob,
+        },
+      ],
+    },
+  ],
+  'a refused visit report must reach the refusal record with its job',
+);
