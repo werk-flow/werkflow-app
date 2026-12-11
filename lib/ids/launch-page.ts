@@ -63,6 +63,7 @@ export function launchPage({
 }
 
 export type ShopRefusal =
+  | 'method_not_allowed'
   | 'cross_site'
   | 'not_authenticated'
   | 'not_authorized'
@@ -78,6 +79,7 @@ export type ShopRefusal =
 const SETTINGS = 'Ein Admin richtet ihn unter Einstellungen → Großhändler ein.';
 
 const REFUSALS: Record<ShopRefusal, { status: number; message: string }> = {
+  method_not_allowed: { status: 405, message: 'Diese Adresse öffnet den Shop nur aus WerkFlow heraus.' },
   cross_site: { status: 403, message: 'Diese Adresse öffnet den Shop nur aus WerkFlow heraus.' },
   not_authenticated: {
     status: 401,

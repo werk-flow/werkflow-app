@@ -118,6 +118,17 @@ async function open(request: Request): Promise<Response> {
   });
 }
 
+// Every other method gets the fixed refusal under the page's own headers, not
+// Next's bare automatic answer, which would carry none (next.config.ts excludes
+// this path from the app headers).
+export async function GET(): Promise<Response> {
+  return shopRefusalPage('method_not_allowed');
+}
+
+export async function OPTIONS(): Promise<Response> {
+  return shopRefusalPage('method_not_allowed');
+}
+
 export async function POST(request: Request): Promise<Response> {
   try {
     return await open(request);

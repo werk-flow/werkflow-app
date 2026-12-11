@@ -110,7 +110,7 @@ world.rpc = ({ name, args }) => {
   return { data: id, error: null };
 };
 
-const { POST } = await import('@/app/api/ids/shop/route');
+const { GET, OPTIONS, POST } = await import('@/app/api/ids/shop/route');
 const { hashHookToken } = await import('@/lib/ids/hook-token');
 
 type Post = { form?: Record<string, string>; headers?: Record<string, string> };
@@ -156,6 +156,17 @@ function assertRefusedPage(
     answer.headers.get('content-security-policy'),
     "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   );
+}
+
+// Another method gets the fixed refusal under the page's own headers.
+for (const handler of [GET, OPTIONS]) {
+  const answer = await handler();
+  assertRefusedPage(
+    { status: answer.status, body: await answer.text(), headers: answer.headers },
+    405,
+    /nur aus WerkFlow heraus/,
+  );
+  assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
 }
 
 // A cross-site, missing-origin, foreign-origin or JSON post opens nothing, before any session or database step.
