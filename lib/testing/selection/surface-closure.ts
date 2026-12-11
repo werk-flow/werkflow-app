@@ -81,6 +81,9 @@ export function renderedSurfaceFiles(
               [`audit:layout:skeletons:settings-3`, rendered],
             ] satisfies [string, string[]][])
           : []),
+        ...(area === 'time'
+          ? ([[`audit:layout:skeletons:time-2`, rendered]] satisfies [string, string[]][])
+          : []),
         ...(area === 'service'
           ? ([[`audit:layout:skeletons:service-2`, rendered]] satisfies [string, string[]][])
           : []),

@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// No app server, accounts, network, or mutable test world.
+// No app server, accounts, or mutable test world.
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',

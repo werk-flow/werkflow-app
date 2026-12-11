@@ -55,9 +55,52 @@ test('loading geometry ignores the number of loaded list rows', async ({ page })
   await page
     .getByRole('main')
     .locator('[data-slot="list-row"]')
-    .last()
+    .filter({ hasText: 'Zweiter Auftrag' })
     .evaluate((element) => element.remove());
   await nextFrames(page);
   expect(frameBreaches(before, await readSkeletonGeometry(page))).toEqual([]);
   await stopSkeletonGeometry(page);
+});
+
+test('held route requests complete before their interceptor is removed', async ({ page }) => {
+  const { createServer } = await import('node:http');
+  const { interceptFor } = await import('../audit/support/acceptance-interception');
+  const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
+  let received = 0;
+  const server = createServer((request, response) => {
+    if (request.url === '/api/rows') {
+      received += 1;
+      response.end('Geladen');
+    } else {
+      response.setHeader('content-type', 'text/html');
+      response.end(
+        `<button onclick="fetch('/api/rows', {headers:{rsc:'1','next-router-state-tree':'[]'}}).then(r=>r.text()).then(text=>this.textContent=text).catch(()=>this.textContent='Fehler')">Laden</button>`,
+      );
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  let release: (() => Promise<void>) | undefined;
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('The controlled HTTP fixture has no port.');
+    await page.goto(`http://127.0.0.1:${address.port}`);
+    const interception = await interceptFor(page, stateCapturePlan('loading', 'page'), '/api/rows');
+    release = interception.release;
+    await interception.arm();
+    await page.getByRole('button', { name: 'Laden', exact: true }).click();
+    await expect.poll(interception.heldNavigations).toBe(1);
+    expect(received).toBe(0);
+    await interception.resume();
+    await expect(page.getByRole('button', { name: 'Geladen', exact: true })).toBeVisible();
+    expect(received).toBe(1);
+  } finally {
+    await release?.();
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
 });

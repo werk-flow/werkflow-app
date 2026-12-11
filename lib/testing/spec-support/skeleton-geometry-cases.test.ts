@@ -28,11 +28,21 @@ test('route and tab inventory changes automatically reach geometry capture round
       }
       if (
         target.role === 'admin' &&
-        !['/kennzahlen', '/einstellungen/grosshaendler'].includes(target.route)
+        ![
+          '/kennzahlen',
+          '/rechnungen/freigabe',
+          '/einstellungen/grosshaendler',
+          '/einstellungen/datenexport',
+          '/einstellungen/abonnement-abrechnung',
+        ].includes(target.route)
       ) {
         expect(
           cases.filter((capture) => capture.route === target.route && capture.role === 'buero'),
         ).toHaveLength(own.length);
+      } else if (target.role === 'admin') {
+        expect(
+          cases.filter((capture) => capture.route === target.route && capture.role === 'buero'),
+        ).toHaveLength(0);
       }
     }
   }

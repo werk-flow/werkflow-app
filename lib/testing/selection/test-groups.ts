@@ -6,6 +6,7 @@ import { scenariosForFiles } from '../measured-scenarios';
 import { changeTrigger, type ChangeTrigger } from './change-triggers';
 import { componentAreaGroups } from './component-areas';
 import * as sql from './sql-file-lists';
+import { SURFACE_GROUPS, surfaceTargets } from './surface-groups';
 export interface TestGroup {
   readonly id: string;
   readonly kind: 'golden' | 'audit' | 'ui' | 'unit' | 'sql' | 'canary' | 'static';
@@ -291,26 +292,10 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['layout:service', 'layout/surfaces-service.spec.ts', ['service']],
   ['layout:field', 'layout/surfaces-field.spec.ts', ['time', 'work', 'personnel', 'planning', 'attention']],
   ['layout:field-time', 'layout/surfaces-field-time.spec.ts', ['time', 'personnel']],
+  ...['settings-2', 'settings-3', 'service-2', 'time-2']
+    .concat(SURFACE_GROUPS.filter((group) => surfaceTargets(group).length))
+    .map((group) => [`layout:skeletons:${group}`, `layout/skeletons-${group}.spec.ts`, ['*']] as const),
   // The screens outside the app shell with their own sessions (standalone-route-inventory.ts).
-  ['layout:skeletons:work', 'layout/skeletons-work.spec.ts', ['*']],
-  ['layout:skeletons:job', 'layout/skeletons-job.spec.ts', ['*']],
-  ['layout:skeletons:requests', 'layout/skeletons-requests.spec.ts', ['*']],
-  ['layout:skeletons:templates', 'layout/skeletons-templates.spec.ts', ['*']],
-  ['layout:skeletons:customers', 'layout/skeletons-customers.spec.ts', ['*']],
-  ['layout:skeletons:planning', 'layout/skeletons-planning.spec.ts', ['*']],
-  ['layout:skeletons:time', 'layout/skeletons-time.spec.ts', ['*']],
-  ['layout:skeletons:people', 'layout/skeletons-people.spec.ts', ['*']],
-  ['layout:skeletons:personnel', 'layout/skeletons-personnel.spec.ts', ['*']],
-  ['layout:skeletons:settings-2', 'layout/skeletons-settings-2.spec.ts', ['*']],
-  ['layout:skeletons:settings-3', 'layout/skeletons-settings-3.spec.ts', ['*']],
-  ['layout:skeletons:service-2', 'layout/skeletons-service-2.spec.ts', ['*']],
-  ['layout:skeletons:settings', 'layout/skeletons-settings.spec.ts', ['*']],
-  ['layout:skeletons:documents', 'layout/skeletons-documents.spec.ts', ['*']],
-  ['layout:skeletons:inventory', 'layout/skeletons-inventory.spec.ts', ['*']],
-  ['layout:skeletons:commercial', 'layout/skeletons-commercial.spec.ts', ['*']],
-  ['layout:skeletons:service', 'layout/skeletons-service.spec.ts', ['*']],
-  ['layout:skeletons:field', 'layout/skeletons-field.spec.ts', ['*']],
-  ['layout:skeletons:field-time', 'layout/skeletons-field-time.spec.ts', ['*']],
   ['layout:standalone', 'layout/standalone-screens.spec.ts', ['standalone']],
   ['visual', 'visual/references.spec.ts', ['*']],
   // Acceptance captures by what they drive (tests/audit/support/acceptance-rounds.ts), then the open sets.

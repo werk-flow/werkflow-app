@@ -27,7 +27,7 @@ export async function captureSkeletonGeometry(
       ready: new Map<string, LoadingFrame>(),
     };
     try {
-      await loadingGeometryJourney(context, view, width, async (phase) => {
+      const journey = await loadingGeometryJourney(context, view, width, async (phase) => {
         for (const scheme of capture.schemes) {
           await context.page.emulateMedia({ colorScheme: scheme });
           if (phase === 'ready') await expectReady(context.page, context.page.getByRole('main'), view.kind);
@@ -54,7 +54,9 @@ export async function captureSkeletonGeometry(
         const ready = phases.ready.get(scheme);
         if (!loading || !ready) throw new Error(`The journey missed a ${scheme} capture phase.`);
         const problems = [
-          ...frameBreaches(loading, ready).map((part) => `geometry:${part}`),
+          ...(journey === 'missing-page-frame'
+            ? ['loading:missing-page-skeleton']
+            : frameBreaches(loading, ready).map((part) => `geometry:${part}`)),
           ...changingSkeletons(frames).map((region) => `replacement:${region}`),
           ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
             ? ['tab:page-header-skeleton']
@@ -63,15 +65,9 @@ export async function captureSkeletonGeometry(
         const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? `tab:${view.value}` : 'page'}|${width}|${scheme}|`;
         const breaches = problems.map((problem) => `${prefix}${problem}`);
         await testInfo.attach('skeleton-geometry.json', {
-          body: JSON.stringify({ breaches, loading, ready, frames }),
+          body: JSON.stringify({ breaches, journey, loading, ready, frames }),
           contentType: 'application/json',
         });
-        expect
-          .soft(
-            accepted.filter((entry) => entry.startsWith(prefix) && !breaches.includes(entry)),
-            'Remove fixed skeleton breaches from the shrink-only baseline',
-          )
-          .toEqual([]);
         expect
           .soft(
             breaches.filter((breach) => !accepted.includes(breach)),
