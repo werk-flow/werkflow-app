@@ -7,7 +7,9 @@
 // Server Action file the same request for the same input through one core,
 // and a resend under the same operation id, from either, files nothing twice;
 // other content under that id answers idempotency_conflict. A failed read is a
-// retry, and the database function's refusals keep their outcome class.
+// retry, and the database function's refusals keep their outcome class. A
+// source version the phone read that the office has since changed is a
+// version_conflict, and nothing is filed.
 //
 // The database function's attempt claim (supabase/tests/
 // time_correction_request_claim.sql) is modeled here: one actor and one
@@ -16,6 +18,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { z } from '@/lib/zod';
 import { canonicalize } from '@/lib/format/canonical-json';
+import { ownTimeSchema } from '@werkflow/contracts/own-time';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -32,6 +35,7 @@ const coworkerRecordId = '71500000-0000-4000-8000-000000000003';
 const foreignUserId = '71500000-0000-4000-8000-000000000004';
 const foreignRecordId = '71500000-0000-4000-8000-000000000005';
 const ownEntryId = '71500000-0000-4000-8000-000000000006';
+const versionedEntryId = '71500000-0000-4000-8000-00000000000b';
 const coworkerEntryId = '71500000-0000-4000-8000-000000000007';
 const accessToken = 'fixture-access-token';
 
@@ -61,7 +65,11 @@ const world = installActionWorld({
     { organization_id: ORGANIZATION_A, user_id: coworkerId, role: 'employee' },
     { organization_id: ORGANIZATION_B, user_id: foreignUserId, role: 'employee' },
   ],
-  time_entries: [recordedEntry(ownEntryId, CALLER_ID), recordedEntry(coworkerEntryId, coworkerId)],
+  time_entries: [
+    recordedEntry(ownEntryId, CALLER_ID),
+    recordedEntry(coworkerEntryId, coworkerId),
+    recordedEntry(versionedEntryId, CALLER_ID),
+  ],
   time_periods: [
     {
       id: '71500000-0000-4000-8000-000000000008',
@@ -114,8 +122,10 @@ world.rpc = ({ name, args }) => {
 };
 
 const { POST } = await import('@/app/api/field-sync/v1/operations/route');
+const { GET: readTime } = await import('@/app/api/field-sync/v1/time/route');
 const { submitTimeCorrection } = await import('@/lib/time-corrections/actions');
 const { submitTimeCorrectionSchema } = await import('@/lib/time-corrections/validation');
+const { TIME_CORRECTION_FAILURE_MESSAGES } = await import('@/lib/time-corrections/messages');
 
 const capturedAt = '2026-10-21T07:00:00.000Z';
 const sentAt = '2026-10-21T08:00:00.000Z';
@@ -515,6 +525,8 @@ assert.equal(world.rpcCalls.length, 0);
 for (const [message, expected] of [
   ['period_closed', { outcome: 'rejected', code: 'closed_period' }],
   ['time_correction_source_stale_or_wrong_subject', { outcome: 'conflict', code: 'version_conflict' }],
+  // A source an approved correction already applied, refused at filing.
+  ['time_correction_source_already_applied', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_timeline_changed', { outcome: 'conflict', code: 'version_conflict' }],
   ['time_correction_idempotency_conflict', { outcome: 'rejected', code: 'idempotency_conflict' }],
   ['attempt_changed', { outcome: 'rejected', code: 'idempotency_conflict' }],
@@ -540,4 +552,126 @@ for (const [message, expected] of [
   const refused = operation();
   assert.deepEqual(await refusedBoth(refused), { operationId: refused.operationId, ...expected }, message);
 }
+// The web files the same refusal as the stale source its dialogs explain.
+rpcFailure = 'time_correction_source_already_applied';
+assert.deepEqual(
+  await submitTimeCorrection(
+    submitTimeCorrectionSchema.parse({ ...missedDay(), organizationId: ORGANIZATION_A, operationId: id() }),
+  ),
+  { success: false, error: 'time_correction_stale_source' },
+);
+assert.equal(
+  TIME_CORRECTION_FAILURE_MESSAGES.time_correction_stale_source,
+  'Der ursprüngliche Eintrag hat sich geändert. Bitte lade neu.',
+);
 rpcFailure = null;
+
+// The phone files an edit with the version its own time read gave the entry.
+// While the entry is unchanged it is filed; once the office changed the entry,
+// a request built on the earlier read answers version_conflict and files
+// nothing, through either authentication. A resend of the request filed before
+// the change still answers replayed, and a payload without a version files as
+// before. A change between this check and the database function's lock is the
+// function's `time_correction_source_stale_or_wrong_subject`, and a source an
+// approved correction applied meanwhile its `time_correction_source_already_applied`,
+// both mapped above.
+signInAs(world, 'employee');
+world.rpcCalls.length = 0;
+const sourceSchema = z.object({ kind: z.string(), id: z.string(), version: z.string().optional() });
+const sourcesSchema = z.array(z.object({ kind: z.string(), id: z.string(), version: z.string() }));
+async function readSourceOf(entryId: string): Promise<z.infer<typeof sourceSchema>> {
+  const response = await readTime(
+    new Request('http://localhost/api/field-sync/v1/time?from=2026-10-20&to=2026-10-20', {
+      headers: { authorization: `Bearer ${accessToken}` },
+    }),
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  const source = ownTimeSchema
+    .parse(await response.json())
+    .entries.find((item) => item.id === entryId)?.correctionSource;
+  assert.ok(source, 'the read names the entry source');
+  return sourceSchema.parse(source);
+}
+function editOf(source: z.infer<typeof sourceSchema>, reason = 'Früher angefangen'): Record<string, unknown> {
+  return missedDay({
+    kind: 'edit',
+    reason,
+    source,
+    proposedFacts: [
+      {
+        factId: 'start',
+        employeeRecordId: ownRecordId,
+        entryType: 'clock_in',
+        timestamp: '2026-10-20T06:30:00+02:00',
+      },
+    ],
+  });
+}
+const readVersion = await readSourceOf(versionedEntryId);
+assert.deepEqual(
+  { kind: readVersion.kind, id: readVersion.id },
+  { kind: 'legacy_entry', id: versionedEntryId },
+);
+const current = operation({ payload: editOf(readVersion) });
+assert.deepEqual(await send(bearerRequest({ operations: [current] })), {
+  operationId: current.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+const currentCall = world.rpcCalls.at(-1);
+assert.ok(currentCall);
+assert.deepEqual(
+  sourcesSchema.parse(currentCall.args.p_sources).map((source) => source.id),
+  [versionedEntryId],
+  'the request rests on the entry the phone read',
+);
+assert.deepEqual(
+  sourceSchema.parse(z.object({ source: z.unknown() }).parse(currentCall.args.p_request).source),
+  readVersion,
+  'the claim compares the version the phone read',
+);
+
+const officeEdited = tableRows(world, 'time_entries').find((row) => row.id === versionedEntryId);
+assert.ok(officeEdited);
+officeEdited.timestamp = '2026-10-20T05:15:00.000Z';
+officeEdited.updated_at = '2026-10-21T06:00:00.000Z';
+const filedBeforeChange = filed;
+const callsBeforeChange = world.rpcCalls.length;
+const stale = operation({ payload: editOf(readVersion, 'Früher angefangen, nachgetragen') });
+assert.deepEqual(await refusedBoth(stale), {
+  operationId: stale.operationId,
+  outcome: 'conflict',
+  code: 'version_conflict',
+});
+assert.equal(world.rpcCalls.length, callsBeforeChange, 'a stale proposal reached the database function');
+assert.equal(filed, filedBeforeChange, 'a stale proposal was filed');
+
+// The request filed before the change is a resend, never compared with the source again.
+assert.deepEqual(await send(bearerRequest({ operations: [current] })), {
+  operationId: current.operationId,
+  outcome: 'replayed',
+  code: 'replayed',
+});
+const reread = await readSourceOf(versionedEntryId);
+assert.notEqual(reread.version, readVersion.version, 'the office edit changed the version');
+const rebuilt = operation({ payload: editOf(reread, 'Früher angefangen, neu gelesen') });
+assert.deepEqual(await send(bearerRequest({ operations: [rebuilt] })), {
+  operationId: rebuilt.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+
+// An older client sends no version: the request is filed and claimed exactly as before.
+const unversioned = operation({
+  payload: editOf({ kind: 'legacy_entry', id: versionedEntryId }, 'Früher angefangen, ohne Version'),
+});
+assert.deepEqual(await send(bearerRequest({ operations: [unversioned] })), {
+  operationId: unversioned.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
+assert.deepEqual(
+  z.object({ source: z.unknown() }).parse(world.rpcCalls.at(-1)?.args.p_request).source,
+  { kind: 'legacy_entry', id: versionedEntryId },
+  'a payload without a version claims the same request as before',
+);
