@@ -144,17 +144,31 @@ function wipeCommand(script: string, args: readonly string[]): string {
  * Runs the wipe script. A non-zero exit throws with its explicit reason or a short output tail.
  */
 async function runWipe(machine: Machine, command: string, signal: AbortSignal): Promise<void> {
-  let output = '';
-  const collect = (text: string) => {
-    output += text;
-  };
-  const { exitCode } = await runScript(machine, command, { stdout: collect, stderr: collect }, signal);
+  const chunks: { stream: 'stdout' | 'stderr'; text: string }[] = [];
+  const { exitCode } = await runScript(
+    machine,
+    command,
+    {
+      stdout: (text) => chunks.push({ stream: 'stdout', text }),
+      stderr: (text) => chunks.push({ stream: 'stderr', text }),
+    },
+    signal,
+  );
   if (exitCode === 0) return;
   // Unanchored: stdout and stderr interleave, so the line may follow output without a newline.
+  const output = chunks.map(({ text }) => text).join('');
   const reason = /\[boat\] wipe failed: ([^\n]*)/.exec(output)?.[1];
   if (reason !== undefined) throw new Error(reason);
-  const tail = output
-    .split('\n')
+  // Boat can return the rest of a line in a later page, after output from the other stream.
+  const partial = { stdout: '', stderr: '' };
+  const lines = chunks.flatMap(({ stream, text }) => {
+    const complete = (partial[stream] + text).split('\n');
+    partial[stream] = complete.pop() ?? '';
+    return complete;
+  });
+  if (chunks.at(-1)?.stream === 'stdout') lines.push(partial.stderr, partial.stdout);
+  else lines.push(partial.stdout, partial.stderr);
+  const tail = lines
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(-3)
