@@ -25,9 +25,10 @@ export const BoardTeamHeader = memo(function BoardTeamHeader({
       {/* The cell carries the grid role so the toggle keeps its button semantics. */}
       <div role="rowheader" className={cn('sticky left-0', CALENDAR_LAYER_CLASS.sticky)}>
         <PlainButton
+          focusAppearance="surface"
           type="button"
           aria-expanded={!collapsed}
-          className="flex h-7 w-full items-center gap-1 border-b border-r border-calendar-grid-strong bg-calendar-gutter px-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex h-7 w-full items-center gap-1 border-b border-r border-calendar-grid-strong bg-calendar-gutter px-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
           onClick={() =>
             setCollapsedTeams((previous) => {
               const next = new Set(previous);

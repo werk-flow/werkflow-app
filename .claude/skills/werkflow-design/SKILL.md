@@ -82,7 +82,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - Radius, elevation and the type scale come from tokens. Size steps carry hierarchy; the smallest size is `text-xs`.
 - Headings come from `PageHeader` (`h1`), `SubpageHeader` (`h2`) and `SectionTitle`.
 - Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button has a German `aria-label` and a tooltip on the desktop.
-- Focus shows only under keyboard navigation (`:focus-visible`). An input shows it as a quiet border change; cards, rows and other large surfaces get a subtle neutral focus, never the accent ring. Every keyboard focus stays visible at 3:1.
+- Focus indicators live in the registry: fields use `focus-field`, controls `focus-control`, large surfaces `focus-surface` or `PlainButton focusAppearance="surface"`. Rings and outlines show only on `:focus-visible`. Fields show a quiet neutral border, including active segmented fields. Every keyboard focus stays visible at 3:1.
 
 ## Density and layout
 

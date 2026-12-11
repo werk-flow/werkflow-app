@@ -2,7 +2,8 @@ import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './field-rules';
-import { CUSTOMER_DECISION_TYPES, customerDecisionNeedsReason } from './customer-decision';
+import { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
+import { customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision-types';
 import {
   WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
   WORK_ARTIFACT_KINDS,
@@ -223,20 +224,10 @@ export const workArtifactActionSchema = z
  * The customer's decision on the current revision with the signer and, when
  * the customer signed, the reserved signature upload: one save records both.
  */
-export const workArtifactCustomerDecisionSchema = z
-  .object({
-    artifactId: uuidSchema,
-    revisionId: uuidSchema,
+export const workArtifactCustomerDecisionSchema = customerDecisionFieldsSchema
+  .extend({
     expectedVersion: z.number().int().positive(),
     decisionActionId: uuidSchema,
-    decision: z.enum(CUSTOMER_DECISION_TYPES),
-    reason: z.string().trim().min(3).max(2000).optional(),
-    signer: z.object({
-      name: z.string().trim().min(2).max(200),
-      role: z.string().trim().max(200).optional(),
-      relationship: z.string().trim().min(1).max(200),
-    }),
-    signature: z.object({ actionId: uuidSchema, documentId: uuidSchema }).optional(),
   })
   .superRefine((value, context) => {
     if (customerDecisionNeedsReason(value.decision) && !value.reason) {
