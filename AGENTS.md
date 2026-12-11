@@ -40,17 +40,17 @@ When a rule is missing, wrong or too costly, raise it with the owner and change 
 
 Owner: the `werkflow-design` skill ([How to work](.claude/skills/werkflow-design/SKILL.md#how-to-work)).
 
-- Tier 1 and 2: build from the registry in `components/ui/` and `components/shared/`. No raw `<button>`, text `<input>`, `<h1>` or native select or date control. No hardcoded hex value, radius or palette class.
-- Tier 2: every route has a `loading.tsx` skeleton; a failed region shows a retry. A submit stays enabled, except while pending. Missing input marks the fields and focuses the first (`focusFirstInvalidField`).
-- Tier 3: hierarchy, density, natural German and fit for the role ([rendered design acceptance](docs/technical/standards-audit.md#rendered-design-acceptance)).
+- Tier 1 and 2: build from the registry and the tokens. No raw control, heading, native picker or hardcoded value.
+- Tier 2: skeletons match their page. Empty states say why and what next. Failed regions retry. Contrast passes WCAG and APCA. Only keyboard focus shows. One filled primary per view. Forbidden actions are not offered.
+- Tier 3: composition, hierarchy and density are free; the [design rubric](docs/technical/standards-audit.md#rendered-design-acceptance) scores them.
 
 ### 2. Performance and immediate feedback
 
 Owner: [realtime and caching](docs/technical/realtime-and-caching.md#how-to-work) and [performance](docs/technical/performance.md).
 
-- Tier 1 and 2: every action shows feedback in its first frame (`useServerAction`, `useOptimisticList`). A list reads completely in pages and reports an overflow (`readAllRows`). No silent truncation, `useTransition`, polling or toast. Daily journeys keep lab counts that only fall.
-- Tier 2 with [backlog](docs/technical/enforcement-ladder-backlog.md) gaps: a saved result reaches every view and session.
-- Tier 3: which flows are journeys, which readers are cached, which wins earn their code. Never buy a lower count with staler data, or raise a budget or timeout to pass.
+- Tier 1 and 2: every action answers in its first frame, optimistically except money and recorded time (`useServerAction`, `useOptimisticList`). A create lands in place. Lists read completely or report an overflow (`readAllRows`). No `useTransition`, polling or toast. Daily journeys keep lab counts that only fall.
+- Tier 2 with [backlog](docs/technical/enforcement-ladder-backlog.md) gaps: these checks, and saved results in every view and session.
+- Tier 3: nothing jumps. Which flows are journeys, which readers cached, which wins earn their code. Never buy a lower count with staler data, or raise a budget or timeout to pass.
 
 ### 3. Security
 
