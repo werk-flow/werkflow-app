@@ -8,10 +8,9 @@ name: Health
 # surfaces (docs/technical/testing.md#ci). The `vercel-build-step` check compares the
 # Vercel project's Ignored Build Step with .github/vercel/ignored-build-step.sh
 # (docs/technical/environments.md#vercel); `pr-asset-branches` fails while a branch holds
-# PR images (the file-pr skill). A failed run opens or updates one issue
-# that lists the failed check ids; the next green run closes it. Each credential
-# check names its environment, dev or prod, and only a failed prod check assigns
-# the owner (.github/scripts/health-check.sh).
+# PR images (the file-pr skill). A failure or expiry warning opens or updates one
+# issue. The next run without either closes it. A prod failure or expiry warning
+# assigns the owner.
 on:
   schedule:
     # Monday 05:00 UTC: 06:00 in Berlin in winter, 07:00 in summer.
@@ -59,6 +58,7 @@ jobs:
     outputs:
       failed: ${{ steps.summary.outputs.failed }}
       production: ${{ steps.summary.outputs.production }}
+      expiry_alerts: ${{ steps.credential-expiry.outputs.expiry_alerts }}
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       DEV_DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
@@ -68,7 +68,7 @@ jobs:
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       VERCEL_PROJECT: https://api.vercel.com/v9/projects/prj_h5ZIXgvJqyy4A7Qqy8Z0j9Ovo86R?teamId=team_B8v4QHjpjZWyFXo6wkhiXkgN
     steps:
-      # Only the check script is read; no step needs the job token in .git/config.
+      # The checks read scripts and the credential tables from this checkout.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -127,6 +127,10 @@ jobs:
         id: supabase-function-prod
         if: ${{ !cancelled() }}
         run: $CHECK prod supabase-function-prod endpoint HEALTH_CHECK_TOKEN https://jbgaqpdjauzoocplgdsn.supabase.co/functions/v1/health
+      - name: Recorded credential expiry dates
+        id: credential-expiry
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/credential-expiry.py
       - name: Collect the failed checks
         id: summary
         if: always()
@@ -134,7 +138,7 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
         run: |
           echo "failed=$(jq -r '[to_entries[] | select(.value.outcome == "failure") | .key] | join(" ")' <<< "$STEPS")" >> "$GITHUB_OUTPUT"
-          echo "production=$(jq -r 'any(.[]; .outcome == "failure" and .outputs.environment == "prod")' <<< "$STEPS")" >> "$GITHUB_OUTPUT"
+          echo "production=$(jq -r 'any(.[]; .outcome == "failure" and .outputs.environment == "prod") or .["credential-expiry"].outputs.environment == "prod"' <<< "$STEPS")" >> "$GITHUB_OUTPUT"
 
   # The week's queue p50 and p90 land in the job summary. The ceiling sits just above the week
   # before werk-flow/werkflow-planning#291 (pull requests 11.9 min, main 9.5 min), so it fires on a
@@ -214,7 +218,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REPOSITORY: ${{ needs.repository.result }}
           REPOSITORY_FAILED: ${{ needs.repository.outputs.failed }}
-          REPOSITORY_PROD_FAILED: ${{ needs.repository.outputs.production }}
+          REPOSITORY_PROD_ALERT: ${{ needs.repository.outputs.production }}
+          EXPIRY_ALERTS: ${{ needs.repository.outputs.expiry_alerts }}
           PRODUCTION: ${{ needs.production.result }}
           PRODUCTION_FAILED: ${{ needs.production.outputs.failed }}
           PRODUCTION_PROD_FAILED: ${{ needs.production.outputs.production }}
@@ -234,19 +239,26 @@ jobs:
           esac
           test "$CI_QUEUE" = success || failed="$(printf '%s\nci-queue' "$failed")"
           failed="$(sed '/^$/d' <<< "$failed")"
-          if test -z "$failed"; then
+          if test -z "$failed" && test -z "$EXPIRY_ALERTS"; then
             bash .github/scripts/alert-issue.sh close "$title"
             exit 0
           fi
-          # The owner hears of a failed prod check only, not of a job that failed before its checks.
+          # A failed job with no check result has no environment to assign.
           export AFFECTS_PRODUCTION=false
-          if test "$REPOSITORY_PROD_FAILED" = true || test "$PRODUCTION_PROD_FAILED" = true; then
+          if test "$REPOSITORY_PROD_ALERT" = true || test "$PRODUCTION_PROD_FAILED" = true; then
             AFFECTS_PRODUCTION=true
           fi
-          mapfile -t names <<< "$failed"
-          list="$(printf -- '- %s\n' "${names[@]}")"
-          body="$(printf 'The weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. `ci-queue` means CI jobs waited longer for a runner this week; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
-            "$list" "$GH_REPO" "$GH_REPO" "$GH_REPO")"
+          body=
+          if test -n "$EXPIRY_ALERTS"; then
+            body="$(printf '## Credential expiry\n\n%s\n\n' "$EXPIRY_ALERTS")"
+          fi
+          if test -n "$failed"; then
+            mapfile -t names <<< "$failed"
+            list="$(printf -- '- %s\n' "${names[@]}")"
+            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. `ci-queue` means CI jobs waited longer for a runner this week; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
+              "$list" "$GH_REPO" "$GH_REPO" "$GH_REPO")"
+          fi
           bash .github/scripts/alert-issue.sh open "$title" "$body"
+          test -n "$failed" || exit 0
           echo "::error::Failed checks: $(paste -sd ' ' <<< "$failed")"
           exit 1
