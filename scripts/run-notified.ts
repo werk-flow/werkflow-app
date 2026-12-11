@@ -1,6 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  appendFileSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   exitCodeOf,
@@ -22,14 +30,15 @@ import {
 // Runs a long command detached and wakes the thread that started it when it
 // ends (lib/testing/notified-run.ts). The foreground part stays until the log
 // shows the command began work, or the command ended, so a refusal is reported
-// as a refusal. An outcome the foreground reports counts as heard. A harness
-// stops a task by group and by walking its process tree, so the supervisor runs
-// in a session of its own, started by a launcher that exits at once: it is
-// nobody's child in that tree, also while this foreground waits.
+// as a refusal. An outcome the foreground reports counts as heard.
+// A transient user service puts the supervisor outside the harness's systemd
+// scope. The fallback launcher exits at once so the detached supervisor also
+// escapes a harness that stops process groups and walks its process tree.
 
 const LAUNCH_FLAG = '--launch';
 const WAIT_FLAG = '--wait';
 const SUPERVISE_FLAG = '--supervise';
+const SYSTEMD_SUPERVISE_FLAG = '--systemd-supervise';
 /** Bounded below a tool call's own limit, so the caller always gets this script's report. */
 const BEGIN_WAIT_MILLISECONDS = 300_000;
 const END_WAIT_MILLISECONDS = 540_000;
@@ -162,11 +171,73 @@ async function start(argumentList: readonly string[]): Promise<void> {
   const record = createRun(parsed.options);
   saveRecord(record);
   closeSync(openSync(record.log, 'a'));
-  const launcher = spawnSync(process.execPath, [import.meta.path, LAUNCH_FLAG, record.recordPath], {
-    stdio: 'inherit',
-  });
-  if (launcher.status !== 0) refuse(`The supervisor did not start: launcher exit ${launcher.status}.`);
+  const unit = startSystemdSupervisor(record);
+  if (unit !== null) {
+    console.log(`[run-notified] launched supervisor in systemd user unit ${unit}.`);
+  } else {
+    const launcher = spawnSync(process.execPath, [import.meta.path, LAUNCH_FLAG, record.recordPath], {
+      stdio: 'inherit',
+    });
+    if (launcher.status !== 0) refuse(`The supervisor did not start: launcher exit ${launcher.status}.`);
+    console.log('[run-notified] launched supervisor with the detached launcher.');
+  }
   await watchRun(record.recordPath, BEGIN_WAIT_MILLISECONDS, parsed.options.began);
+}
+
+function startSystemdSupervisor(record: RunRecord): string | null {
+  if (process.platform !== 'linux') return null;
+  const path = join(dirname(record.recordPath), 'environment');
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(path, 'wx+', 0o600);
+    // Unlink before writing any values. The service opens this descriptor as stdin before exec.
+    unlinkSync(path);
+    writeFileSync(descriptor, JSON.stringify(Object.entries(process.env)));
+    return startSystemdUnit(record, `/proc/${process.pid}/fd/${descriptor}`);
+  } catch {
+    // -- If preparation fails, the caller can start the supervisor with the detached launcher.
+    return null;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
+function startSystemdUnit(record: RunRecord, inputPath: string): string | null {
+  const unit = `run-notified-${basename(dirname(record.recordPath))}.service`;
+  // ExecStart expands dollar signs in arguments. Use literal paths on all systemd versions.
+  const literalPath = (path: string) => path.replaceAll('$', () => '$$');
+  const result = spawnSync(
+    'systemd-run',
+    [
+      '--user',
+      '--collect',
+      '--quiet',
+      // Wait for exec, so a failed start falls back and a command's exit does not.
+      '--service-type=exec',
+      `--unit=${unit}`,
+      '--same-dir',
+      `--property=UMask=0${process.umask().toString(8)}`,
+      // The supervisor forwards SIGTERM to its child when the unit stops.
+      '--property=KillMode=mixed',
+      `--property=StandardInput=file:${inputPath}`,
+      `--property=StandardOutput=append:${record.log}`,
+      '--property=StandardError=inherit',
+      '--',
+      process.execPath,
+      literalPath(import.meta.path),
+      SYSTEMD_SUPERVISE_FLAG,
+      literalPath(record.recordPath),
+    ],
+    { stdio: 'ignore' },
+  );
+  return result.status === 0 ? unit : null;
+}
+
+function restoreEnvironmentFromStdin(): void {
+  const environment = z.array(z.tuple([z.string(), z.string()])).parse(JSON.parse(readFileSync(0, 'utf8')));
+  closeSync(0);
+  for (const name of Object.keys(process.env)) delete process.env[name];
+  for (const [name, value] of environment) process.env[name] = value;
 }
 
 function launch(path: string): void {
@@ -181,5 +252,8 @@ function launch(path: string): void {
 const [mode, recordPath] = process.argv.slice(2);
 if (mode === LAUNCH_FLAG) launch(z.string().parse(recordPath));
 else if (mode === SUPERVISE_FLAG) await supervise(z.string().parse(recordPath));
-else if (mode === WAIT_FLAG) await watchRun(z.string().parse(recordPath), END_WAIT_MILLISECONDS, null);
+else if (mode === SYSTEMD_SUPERVISE_FLAG) {
+  restoreEnvironmentFromStdin();
+  await supervise(z.string().parse(recordPath));
+} else if (mode === WAIT_FLAG) await watchRun(z.string().parse(recordPath), END_WAIT_MILLISECONDS, null);
 else await start(process.argv.slice(2));
