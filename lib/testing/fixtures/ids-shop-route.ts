@@ -198,7 +198,8 @@ signInAs(world, 'employee');
 assertRefusedPage(await post(), 403, /nur Admin und Büro/);
 assert.equal(world.adminClientRequests, 0, 'an employee reached the database');
 
-// Fields that are not „Im Shop bestellen“'s: refused before the limiter.
+// Fields that are not „Im Shop bestellen“'s: refused before the limiter. So
+// is a body past the limit that declares no length: the read stops there.
 signInAs(world, 'buero');
 world.rpcCalls.length = 0;
 for (const form of [
@@ -206,6 +207,7 @@ for (const form of [
   { targetKind: 'customer' },
   { wholesalerKey: 'Nordrohr!' },
   { wholesalerKey: '' },
+  { padding: 'x'.repeat(5000) },
 ]) {
   assertRefusedPage(await post({ form }), 400, /unvollständig/);
 }

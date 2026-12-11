@@ -36,7 +36,16 @@ insert into public.organization_members (organization_id, user_id, role) values
 insert into public.inventory_suppliers (id, organization_id, name) values
 ('c20b0000-0000-4000-8000-000000000030', 'c20b0000-0000-4000-8000-000000000010', 'Großhandel Nordrohr'),
 ('c20b0000-0000-4000-8000-000000000031', 'c20b0000-0000-4000-8000-000000000010', 'Großhandel Westrohr'),
-('c20b0000-0000-4000-8000-000000000032', 'c20b0000-0000-4000-8000-000000000011', 'Großhandel Nordrohr');
+('c20b0000-0000-4000-8000-000000000032', 'c20b0000-0000-4000-8000-000000000011', 'Großhandel Nordrohr'),
+('c20b0000-0000-4000-8000-000000000033', 'c20b0000-0000-4000-8000-000000000011', 'Großhandel Westrohr');
+-- The foreign organization's Westrohr login, with a password: no read or write here may reach it.
+insert into public.inventory_supplier_connections (
+  organization_id, wholesaler_key, supplier_id, user_name,
+  password_ciphertext, password_key_version, password_set_at, password_set_by
+) values (
+  'c20b0000-0000-4000-8000-000000000011', 'westrohr', 'c20b0000-0000-4000-8000-000000000033', 'fremd',
+  'ZnJlbWQ=', 1, now(), 'c20b0000-0000-4000-8000-000000000004'
+);
 insert into public.inventory_locations (id, organization_id, name, location_type, is_active) values
 ('c20b0000-0000-4000-8000-000000000040', 'c20b0000-0000-4000-8000-000000000010', 'Hauptlager', 'storage', true),
 ('c20b0000-0000-4000-8000-000000000041', 'c20b0000-0000-4000-8000-000000000010', 'Altes Lager', 'storage', false);
@@ -141,7 +150,8 @@ begin
   end if;
   v_message := pg_temp.save('westrohr', v_west, false, null, null, null);
   if v_message is not null then raise exception 'a login without a password must save: %', v_message; end if;
-  select * into v_row from public.inventory_supplier_connections where wholesaler_key = 'westrohr';
+  select * into strict v_row from public.inventory_supplier_connections
+  where organization_id = 'c20b0000-0000-4000-8000-000000000010' and wholesaler_key = 'westrohr';
   if v_row.password_ciphertext is not null or v_row.password_key_version is not null
     or v_row.password_set_at is not null or v_row.password_set_by is not null then
     raise exception 'a login of a wholesaler that needs no password kept one';
@@ -153,7 +163,8 @@ begin
   end if;
   v_message := pg_temp.save('westrohr', v_west, true, 'bmV1', v_row.id, v_row.updated_at);
   if v_message is not null then raise exception 'the needed password must save: %', v_message; end if;
-  select * into v_row from public.inventory_supplier_connections where wholesaler_key = 'westrohr';
+  select * into strict v_row from public.inventory_supplier_connections
+  where organization_id = 'c20b0000-0000-4000-8000-000000000010' and wholesaler_key = 'westrohr';
   if v_row.password_ciphertext is distinct from 'bmV1' or v_row.password_set_at is null
     or v_row.password_set_by is distinct from 'c20b0000-0000-4000-8000-000000000001' then
     raise exception 'the needed password was not stored with its time and author';
@@ -161,7 +172,8 @@ begin
   -- And once it needs none again, the stored password is cleared.
   v_message := pg_temp.save('westrohr', v_west, false, null, v_row.id, v_row.updated_at);
   if v_message is not null then raise exception 'a save without need must succeed: %', v_message; end if;
-  select * into v_row from public.inventory_supplier_connections where wholesaler_key = 'westrohr';
+  select * into strict v_row from public.inventory_supplier_connections
+  where organization_id = 'c20b0000-0000-4000-8000-000000000010' and wholesaler_key = 'westrohr';
   if v_row.password_ciphertext is not null or v_row.password_set_at is not null then
     raise exception 'a password the wholesaler no longer needs stayed stored';
   end if;
@@ -182,16 +194,31 @@ end;
 $$;
 reset role;
 
+-- The foreign organization's login kept its password through every save above.
+do $$
+begin
+  if not exists (
+    select 1 from public.inventory_supplier_connections
+    where organization_id = 'c20b0000-0000-4000-8000-000000000011' and wholesaler_key = 'westrohr'
+      and password_ciphertext = 'ZnJlbWQ=' and password_set_at is not null
+  ) then
+    raise exception 'a save reached another organization''s login';
+  end if;
+end;
+$$;
+
 -- The password's ciphertext, key version and time are set or empty together, for every writer.
 do $$
 begin
   begin
-    update public.inventory_supplier_connections set password_key_version = null where wholesaler_key = 'nordrohr';
+    update public.inventory_supplier_connections set password_key_version = null
+    where organization_id = 'c20b0000-0000-4000-8000-000000000010' and wholesaler_key = 'nordrohr';
     raise exception 'a password without its key version was stored';
   exception when check_violation then null;
   end;
   begin
-    update public.inventory_supplier_connections set password_set_at = null where wholesaler_key = 'nordrohr';
+    update public.inventory_supplier_connections set password_set_at = null
+    where organization_id = 'c20b0000-0000-4000-8000-000000000010' and wholesaler_key = 'nordrohr';
     raise exception 'a password without its time was stored';
   exception when check_violation then null;
   end;

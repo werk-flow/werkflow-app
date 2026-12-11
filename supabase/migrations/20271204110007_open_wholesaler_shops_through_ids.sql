@@ -7,6 +7,11 @@
 --    shop asks on its own login page and WerkFlow keeps no password (owner,
 --    Owner queue 7 and 10 on werk-flow/werkflow-planning#15). The password
 --    columns turn nullable, paired by a check.
+--    The release before this one reads every stored password as present and
+--    throws on a row without one. Production offers only wholesalers that need
+--    a password until that release can no longer run or be rolled back to
+--    (lib/wholesaler-access/known-wholesalers.test.ts), so neither build meets
+--    such a row there; only DEV's made-up wholesalers store one.
 -- 2. save_wholesaler_connection is the save the server calls from now on. It
 --    takes whether the wholesaler needs a password, which only the server's list
 --    knows: without need it stores none and clears one stored before; with need,

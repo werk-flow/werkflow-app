@@ -1,3 +1,4 @@
+import { readCappedBody } from '@/lib/ids/hook-body';
 import { hashHookToken, newHookToken } from '@/lib/ids/hook-token';
 import { launchPage, shopRefusalPage, type ShopRefusal } from '@/lib/ids/launch-page';
 import { hookUrl, launchFields, shopAddress, shopOpeningSchema, type ShopOpening } from '@/lib/ids/open-shop';
@@ -37,8 +38,13 @@ const OPEN_REFUSALS: Readonly<Record<string, ShopRefusal>> = {
 async function readOpening(request: Request): Promise<ShopOpening | null> {
   const declared = request.headers.get('content-length');
   if (declared !== null && !(Number(declared) <= BODY_LIMIT)) return null;
+  // The declared length may be absent: the read itself stops past the limit.
+  const bytes = await readCappedBody(request.body, BODY_LIMIT);
+  if (typeof bytes === 'string') return null;
   try {
-    const form = await request.formData();
+    const form = await new Response(bytes, {
+      headers: { 'content-type': request.headers.get('content-type') ?? '' },
+    }).formData();
     const parsed = shopOpeningSchema.safeParse({
       wholesalerKey: form.get('wholesalerKey'),
       targetKind: form.get('targetKind'),
