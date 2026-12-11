@@ -714,7 +714,7 @@ begin
   select count(*) into v_open from jsonb_array_elements(
     public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports') entry
   where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000030';
-  if v_open <> 1 then raise exception 'a nicht möglich must ask the office to check the visit'; end if;
+  if v_open is distinct from 1 then raise exception 'a nicht möglich must ask the office to check the visit'; end if;
   perform public.transition_work_execution(
     p_organization_id => '72200000-0000-4000-8000-000000000010', p_actor_id => '72200000-0000-4000-8000-000000000002',
     p_target_type => 'job', p_target_id => '72200000-0000-4000-8000-000000000030',
