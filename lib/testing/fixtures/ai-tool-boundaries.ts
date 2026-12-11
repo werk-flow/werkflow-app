@@ -26,7 +26,8 @@ import {
   offeredTools,
   toolResults,
 } from './ai-tool-world';
-import { attachFile, chatRequests, extractionRequests, lieferscheinPdf } from './lieferscheine';
+import { lieferscheinPdf } from './lieferschein-files';
+import { attachFile, chatRequests, extractionRequests } from './lieferscheine';
 import {
   LEISTUNG_PRICE_CENTS,
   OFFER_IDS,

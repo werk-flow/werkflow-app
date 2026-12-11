@@ -13,6 +13,8 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
+import type { OrgRole } from '@/lib/roles';
+import { KI_FIRST_CONTACT } from '@/lib/ui/ki-first-contact';
 import { waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiComposer } from './ki-composer';
@@ -28,17 +30,18 @@ import {
   type useThreadList,
 } from './use-ki-chat';
 
-/** First contact says that this is AI (B20). */
-export function KiIntro(): React.JSX.Element {
+/** First contact says that this is AI, with the role's notes (B20, lib/ui/ki-first-contact.ts). */
+export function KiIntro({ role }: { role: OrgRole }): React.JSX.Element {
   'use memo';
   return (
     <div className="space-y-2">
       <Sparkles className="size-6 text-muted-foreground" />
       <p className="font-medium">Hallo, ich bin {AI_PRODUCT_NAME}.</p>
-      <p className="text-sm text-muted-foreground">
-        Ich bin eine KI und kann mich irren. Ich finde für dich Aufträge, Kunden und Artikel in WerkFlow,
-        soweit du sie selbst sehen darfst. Ändern kann ich nur, was du vorher auf einer Karte bestätigst.
-      </p>
+      <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        {KI_FIRST_CONTACT[role].map((sentence) => (
+          <li key={sentence}>{sentence}</li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -246,6 +249,7 @@ export function KiInput({
 export function KiChat(props: {
   organizationId: string;
   userId: string;
+  role: OrgRole;
   initialThreadId: string | null;
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
@@ -272,7 +276,7 @@ export function KiChat(props: {
           <div className="space-y-6">
             {threadId === null ? (
               <>
-                <KiIntro />
+                <KiIntro role={props.role} />
                 <div className="space-y-2 md:hidden">{threads}</div>
               </>
             ) : (

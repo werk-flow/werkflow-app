@@ -7,7 +7,8 @@ import { installInMemoryBucket } from './in-memory-bucket';
 import { signInAs } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
 import { installAiToolWorld, offeredTools } from './ai-tool-world';
-import { attachFile, chatRequests, lieferscheinPdf } from './lieferscheine';
+import { attachFile, chatRequests } from './lieferscheine';
+import { lieferscheinPdf } from './lieferschein-files';
 
 const bucket = installInMemoryBucket();
 const world = await installAiToolWorld();
