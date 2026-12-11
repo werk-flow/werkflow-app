@@ -5,7 +5,8 @@
 -- an id another correction call used, raises
 -- time_correction_idempotency_conflict. An operation filed before the claim
 -- existed still answers replayed. A new request with a recorded or proposed
--- fact in a closed month is refused with period_closed.
+-- fact in a closed month is refused with period_closed, and one on a source an
+-- approved correction already applied with time_correction_source_already_applied.
 begin;
 
 insert into auth.users (
@@ -306,6 +307,136 @@ begin
   raise exception 'the filing step filed for a caller outside the organization';
 exception when others then
   if sqlerrm <> 'time_correction_not_a_member' then raise; end if;
+end;
+$$;
+reset role;
+
+-- A source an approved correction already applied keeps its version, so a
+-- new request on it is refused at filing with
+-- time_correction_source_already_applied, as its approval would be: a raw
+-- entry, and an earlier application a later one applied. A request filed
+-- before that approval still answers its resend, and its approval is still
+-- refused by the applied-source guard.
+insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status)
+values (
+  '71500000-0000-4000-8000-000000000040', '71500000-0000-4000-8000-000000000002',
+  '71500000-0000-4000-8000-000000000010', 'clock_in', '2026-10-05T06:00:00Z', true, 'approved'
+);
+
+create function pg_temp.timeline_fence() returns jsonb language sql as $$
+  select jsonb_build_object('timelineRevision', coalesce((select revision from public.time_timeline_revisions
+    where organization_id = '71500000-0000-4000-8000-000000000010'), 0));
+$$;
+
+-- Files a deletion of one source by the employee; null when it raises.
+create function pg_temp.file_on_source(
+  p_operation_id uuid,
+  p_source_kind text,
+  p_source_id uuid,
+  p_scope_key text
+) returns jsonb language plpgsql as $$
+declare
+  v_version text;
+begin
+  perform set_config('TimeZone', 'UTC', true);
+  if p_source_kind = 'legacy_entry' then
+    select updated_at::text into v_version from public.time_entries where id = p_source_id;
+  else
+    select source_fingerprint into v_version from public.time_correction_applications where id = p_source_id;
+  end if;
+  return public.create_time_correction_request(
+    p_organization_id => '71500000-0000-4000-8000-000000000010',
+    p_subject_employee_record_id => (
+      select id from public.employee_records
+      where organization_id = '71500000-0000-4000-8000-000000000010'
+        and user_id = '71500000-0000-4000-8000-000000000002'
+    ),
+    p_actor_id => '71500000-0000-4000-8000-000000000002',
+    p_operation_id => p_operation_id,
+    p_kind => 'delete',
+    p_reason => 'Doppelt gestempelt',
+    p_source_scope_key => p_scope_key,
+    p_source_fingerprint => repeat('b', 64),
+    p_before_snapshot => '{"schemaVersion":1,"facts":[]}'::jsonb,
+    p_proposed_snapshot => '{"schemaVersion":1,"facts":[]}'::jsonb,
+    p_sources => jsonb_build_array(jsonb_build_object('kind', p_source_kind, 'id', p_source_id, 'version', v_version)),
+    p_responsibility_snapshot => pg_temp.timeline_fence(),
+    p_request => jsonb_build_object('source', p_source_id, 'operation', p_operation_id)
+  );
+end;
+$$;
+
+-- The error a filing raises, or null when it files or replays.
+create function pg_temp.source_refusal(
+  p_operation_id uuid,
+  p_source_kind text,
+  p_source_id uuid,
+  p_scope_key text
+) returns text language plpgsql as $$
+begin
+  perform pg_temp.file_on_source(p_operation_id, p_source_kind, p_source_id, p_scope_key);
+  return null;
+exception when others then
+  return sqlerrm;
+end;
+$$;
+
+create function pg_temp.approve(p_request_id uuid, p_operation_id uuid) returns jsonb language sql as $$
+  select public.decide_time_correction(
+    p_request_id, '71500000-0000-4000-8000-000000000001', p_operation_id, 1, 'approve', null,
+    '{"mode":"role_default","role":"admin"}'::jsonb || pg_temp.timeline_fence()
+  );
+$$;
+grant execute on all functions in schema pg_temp to service_role;
+
+set local role service_role;
+do $$
+declare
+  v_entry constant uuid := '71500000-0000-4000-8000-000000000040';
+  v_first uuid;
+  v_earlier uuid;
+  v_application uuid;
+  v_chained uuid;
+  v_chained_earlier uuid;
+  v_result jsonb;
+begin
+  -- Two requests on the raw entry, both filed before either is approved.
+  v_first := (pg_temp.file_on_source('71500000-0000-4000-8000-000000000041', 'legacy_entry', v_entry, repeat('1', 64)) ->> 'requestId')::uuid;
+  v_earlier := (pg_temp.file_on_source('71500000-0000-4000-8000-000000000042', 'legacy_entry', v_entry, repeat('2', 64)) ->> 'requestId')::uuid;
+  perform pg_temp.approve(v_first, '71500000-0000-4000-8000-000000000043');
+  select id into v_application from public.time_correction_applications where request_id = v_first;
+  if v_application is null then raise exception 'the first request on the raw entry was not applied'; end if;
+
+  -- The raw entry is superseded: a new request on it is refused and files nothing.
+  if pg_temp.source_refusal('71500000-0000-4000-8000-000000000044', 'legacy_entry', v_entry, repeat('3', 64))
+    is distinct from 'time_correction_source_already_applied'
+  then raise exception 'a new request on an applied raw entry was not refused'; end if;
+  if exists (select 1 from public.time_correction_events where operation_id = '71500000-0000-4000-8000-000000000044')
+  then raise exception 'a refused request on an applied raw entry left an event'; end if;
+
+  -- The request filed before the approval answers its resend, and its approval is refused.
+  v_result := pg_temp.file_on_source('71500000-0000-4000-8000-000000000042', 'legacy_entry', v_entry, repeat('2', 64));
+  if (v_result ->> 'replayed')::boolean is not true or (v_result ->> 'requestId')::uuid is distinct from v_earlier
+  then raise exception 'a request filed before the approval no longer answers its resend'; end if;
+  begin
+    perform pg_temp.approve(v_earlier, '71500000-0000-4000-8000-000000000045');
+    raise exception 'the same raw entry was applied twice';
+  exception when others then
+    if sqlerrm not like '%time_correction_source_already_applied%' then raise; end if;
+  end;
+
+  -- An application a later correction applied is superseded the same way.
+  v_chained := (pg_temp.file_on_source('71500000-0000-4000-8000-000000000046', 'correction_application', v_application, repeat('4', 64)) ->> 'requestId')::uuid;
+  v_chained_earlier := (pg_temp.file_on_source('71500000-0000-4000-8000-000000000047', 'correction_application', v_application, repeat('5', 64)) ->> 'requestId')::uuid;
+  perform pg_temp.approve(v_chained, '71500000-0000-4000-8000-000000000048');
+  if pg_temp.source_refusal('71500000-0000-4000-8000-000000000049', 'correction_application', v_application, repeat('6', 64))
+    is distinct from 'time_correction_source_already_applied'
+  then raise exception 'a new request on a superseded application was not refused'; end if;
+  if exists (select 1 from public.time_correction_events where operation_id = '71500000-0000-4000-8000-000000000049')
+  then raise exception 'a refused request on a superseded application left an event'; end if;
+  v_result := pg_temp.file_on_source('71500000-0000-4000-8000-000000000047', 'correction_application', v_application, repeat('5', 64));
+  if (v_result ->> 'replayed')::boolean is not true or (v_result ->> 'requestId')::uuid is distinct from v_chained_earlier
+  then raise exception 'a request on the application filed before its successor no longer answers its resend'; end if;
 end;
 $$;
 reset role;

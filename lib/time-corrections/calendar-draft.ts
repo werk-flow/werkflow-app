@@ -1,5 +1,5 @@
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { correctionSource } from './entry-source';
+import { correctionSource, entrySourceVersion } from './entry-source';
 import type { CalendarCorrectionBoundary } from './validation';
 
 export type CalendarTimeCorrectionDraft = {
@@ -18,7 +18,7 @@ export function calendarCorrectionBoundaries(
     const update = draft.updates.find((candidate) => candidate.entryId === entry.id);
     const person = people.find((candidate) => candidate.userId === (update?.newUserId ?? entry.userId));
     const source = correctionSource(entry);
-    const version = entry.correctionSourceFingerprint ?? entry.sourceVersion;
+    const version = entrySourceVersion(entry);
     if (!person || !source || !version) return null;
     boundaries.push({
       source: { ...source, version },

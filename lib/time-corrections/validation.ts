@@ -49,9 +49,17 @@ export const submitTimeCorrectionSchema = z.object({
   subjectEmployeeRecordId: uuidSchema,
   kind: z.enum(['add', 'edit', 'delete', 'split', 'reclassify', 'reallocate', 'reassign', 'missed_clock']),
   reason: z.string().trim().min(3).max(2000),
-  /** For an approved correction, `factId` names the applied fact whose interval changes. */
+  /**
+   * For an approved correction, `factId` names the applied fact whose interval
+   * changes. `version` is the source's version the proposal was built on, as
+   * the phone's own time read gives it; when present, another version is a
+   * stale source and files nothing.
+   */
   source: timeCorrectionSourceInputSchema
-    .extend({ factId: z.string().min(1).max(200).optional() })
+    .extend({
+      factId: z.string().min(1).max(200).optional(),
+      version: z.string().min(1).max(200).optional(),
+    })
     .nullable(),
   proposedFacts: z.array(timeCorrectionFactInputSchema).max(20),
   operationId: uuidSchema,

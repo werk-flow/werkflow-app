@@ -19,7 +19,12 @@ import {
   type SourceContext,
   type SourceRefusal,
 } from './source-context';
-import type { TimeCorrectionFact, TimeCorrectionSnapshot, TimeCorrectionSource } from './types';
+import {
+  isSameSourceVersion,
+  type TimeCorrectionFact,
+  type TimeCorrectionSnapshot,
+  type TimeCorrectionSource,
+} from './types';
 import { validateCorrectionShape, type SubmitTimeCorrectionInput } from './validation';
 
 // The rules `submitTimeCorrection` applies between its authorization and the
@@ -286,6 +291,15 @@ export async function proposeSubmission(input: {
   | ActionFailure
 > {
   const { submission, contexts } = input;
+  // A proposal built on another version of its source than the one loaded now
+  // is stale. The database rechecks the loaded version under the source's lock.
+  const readVersion = submission.source?.version;
+  if (
+    readVersion !== undefined &&
+    contexts.some((context) => context.source && !isSameSourceVersion(readVersion, context.source.version))
+  ) {
+    return { success: false, error: 'time_correction_stale_source' };
+  }
   let before: TimeCorrectionSnapshot = {
     schemaVersion: 1,
     facts: contexts.flatMap((context) => context.snapshot.facts),
