@@ -58,7 +58,10 @@ test('runtime Markdown remains qualified while agent guidance uses current stati
   expect(isDocumentationInput('.agents/skills/testing/SKILL.md')).toBe(true);
   // Tooling no test executes (2026-09-14: an .mcp.json edit invalidated every browser proof).
   // The files that wire verification and review are inputs (audit finding B10, 2026-10-16).
+  // The MCP configurations are inputs: a rule test pins them to the DEV wrapper.
   for (const file of [
+    '.mcp.json',
+    '.codex/config.toml',
     '.claude/settings.json',
     '.claude/hooks/any-hook.ts',
     '.codex/hooks.json',
@@ -67,7 +70,6 @@ test('runtime Markdown remains qualified while agent guidance uses current stati
     expect(isDocumentationInput(file)).toBe(false);
   expect(isDocumentationInput('.claude/skills/werkflow-design/SKILL.md')).toBe(true);
   for (const file of [
-    '.mcp.json',
     't3.json',
     '.gitignore',
     'supabase/.gitignore',
