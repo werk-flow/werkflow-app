@@ -3307,6 +3307,71 @@ export type Database = {
           },
         ];
       };
+      field_sync_refusals: {
+        Row: {
+          captured_at: string;
+          code: string;
+          fingerprint: string;
+          id: string;
+          job_id: string | null;
+          kind: string;
+          material_line_id: string | null;
+          operation_id: string;
+          organization_id: string;
+          outcome: string;
+          received_at: string;
+          sent_at: string;
+          settled_at: string | null;
+          settled_by: string | null;
+          settled_by_kind: string | null;
+          user_id: string;
+        };
+        Insert: {
+          captured_at: string;
+          code: string;
+          fingerprint: string;
+          id?: string;
+          job_id?: string | null;
+          kind: string;
+          material_line_id?: string | null;
+          operation_id: string;
+          organization_id: string;
+          outcome: string;
+          received_at?: string;
+          sent_at: string;
+          settled_at?: string | null;
+          settled_by?: string | null;
+          settled_by_kind?: string | null;
+          user_id: string;
+        };
+        Update: {
+          captured_at?: string;
+          code?: string;
+          fingerprint?: string;
+          id?: string;
+          job_id?: string | null;
+          kind?: string;
+          material_line_id?: string | null;
+          operation_id?: string;
+          organization_id?: string;
+          outcome?: string;
+          received_at?: string;
+          sent_at?: string;
+          settled_at?: string | null;
+          settled_by?: string | null;
+          settled_by_kind?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "field_sync_refusals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       installed_equipment: {
         Row: {
           archive_reason: string | null;
@@ -25023,6 +25088,14 @@ export type Database = {
           p_window_start_time?: string;
         };
         Returns: string;
+      };
+      record_field_sync_verdicts: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_verdicts: Json;
+        };
+        Returns: undefined;
       };
       record_inventory_movement: {
         Args: {

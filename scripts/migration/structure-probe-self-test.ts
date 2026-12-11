@@ -13,8 +13,9 @@ import { filesUnder, runProbe } from '../../lib/document-structure/probe';
 import { isAllowedWord } from '../../lib/document-structure/redact';
 
 // The probe on real binaries: the synthetic documents as PDFs, as a scanned
-// PDF and as two phone photos (one turned by its EXIF tag, one turned in its
-// pixels), probed into a fresh temporary folder that is removed afterwards.
+// PDF and as photos (one turned by its EXIF tag, six turned 90°, 180° or
+// 270° in their pixels with and without a tag, one word on its side, one dim),
+// probed into a fresh temporary folder that is removed afterwards.
 
 type SelfTestCheck = { name: string; ok: boolean };
 
@@ -87,17 +88,34 @@ function fixtureNamed(name: string): FixtureDocument {
   return fixture;
 }
 
-/** Writes the PDFs, the scan and the photos; returns the expected type per file name. */
-function writeInputs(input: string): Map<string, string> {
+// A phone shot of a page: the ink greyed and the paper dimmed, light falling
+// off across the page, blur, sensor noise and a dark desk around it. A fixed
+// seed keeps the noise the same on every run.
+const phoneShot = (page: Buffer, dim: boolean) => {
+  const [ink, paper, blur, noise] = dim
+    ? ['45%,70%', 'gray(90%)-gray(45%)', '0x2', '0.8']
+    : ['35%,80%', 'gray(100%)-gray(70%)', '0x1.5', '0.6'];
+  const size = `${page.readUInt32BE(20)}x${page.readUInt32BE(16)}`;
+  return convertImage(
+    page,
+    `-seed 7 +level ${ink} ( -size ${size} gradient:${paper} -rotate 90 ) -compose Multiply -composite -compose Over -modulate 100,0 -blur ${blur} -attenuate ${noise} +noise Gaussian -bordercolor gray(20%) -border 200 png:-`.split(
+      ' ',
+    ),
+  );
+};
+
+/** Writes the PDFs, the scan and the photos; returns the expected type per file name and the rotation that turns each photo upright. */
+function writeInputs(input: string): { expected: Map<string, string>; rotations: Map<string, number> } {
   const expected = new Map<string, string>();
+  const rotations = new Map<string, number>();
   for (const fixture of FIXTURE_DOCUMENTS) {
     writeFileSync(join(input, `${fixture.name}.pdf`), writePdf([fixturePdfPage(fixture)]));
     expected.set(`${fixture.name}.pdf`, fixture.type);
   }
-  const raster = (name: string) => {
+  const raster = (name: string, dpi: number) => {
     const result = runBinary('pdftoppm', [
       '-r',
-      '200',
+      String(dpi),
       '-png',
       '-f',
       '1',
@@ -109,15 +127,56 @@ function writeInputs(input: string): Map<string, string> {
     return result.stdout;
   };
   const noise = ['-attenuate', '0.4', '+noise', 'Gaussian'];
-  const turned = convertImage(raster('angebot'), ['-rotate', '-90', ...noise, '-quality', '85', 'jpeg:-']);
+  const turned = convertImage(raster('angebot', 200), [
+    '-rotate',
+    '-90',
+    ...noise,
+    '-quality',
+    '85',
+    'jpeg:-',
+  ]);
   writeFileSync(join(input, 'foto-exif.jpg'), withExifOrientation(turned, 6));
   expected.set('foto-exif.jpg', 'angebot');
+  rotations.set('foto-exif.jpg', 0);
+  // Turned in its pixels, as a phone held sideways over a page on the desk
+  // takes it: once without EXIF, once with a tag that says „upright“.
+  const shot = phoneShot(raster('ausschreibung', 300), false);
+  for (const turn of [90, 180, 270]) {
+    const jpeg = convertImage(shot, ['-rotate', String(turn), '-quality', '80', 'jpeg:-']);
+    for (const [name, bytes] of [
+      [`foto-${turn}.jpg`, jpeg],
+      [`foto-${turn}-exif-1.jpg`, withExifOrientation(jpeg, 1)],
+    ] as const) {
+      writeFileSync(join(input, name), bytes);
+      expected.set(name, 'ausschreibung');
+      rotations.set(name, 360 - turn);
+    }
+  }
+  // One word on its side: too little for OSD, and the plain reading lies
+  // sideways, so only the trial turns it upright.
   writeFileSync(
-    join(input, 'foto-gedreht.png'),
-    convertImage(raster('regiebericht'), ['-rotate', '90', ...noise, 'png:-']),
+    join(input, 'foto-ein-wort.png'),
+    convertImage(
+      raster('angebot', 200),
+      '-crop 500x120+100+400 +repage -bordercolor gray(100%) -border 80 -rotate 90 png:-'.split(' '),
+    ),
   );
-  expected.set('foto-gedreht.png', 'regiebericht');
-  const page = raster('wartungsvertrag');
+  expected.set('foto-ein-wort.png', 'angebot');
+  rotations.set('foto-ein-wort.png', 270);
+  // Dim and low in contrast: OSD and a plain reading find nothing.
+  writeFileSync(
+    join(input, 'foto-dunkel.jpg'),
+    convertImage(phoneShot(raster('ausschreibung', 300), true), [
+      '-rotate',
+      '90',
+      '-quality',
+      '75',
+      'jpeg:-',
+    ]),
+  );
+  expected.set('foto-dunkel.jpg', 'ausschreibung');
+  rotations.set('foto-dunkel.jpg', 270);
+  const page = raster('wartungsvertrag', 200);
   const scan = {
     jpeg: convertImage(page, ['-colorspace', 'Gray', '-quality', '85', 'jpeg:-']),
     pixelWidth: page.readUInt32BE(16),
@@ -141,7 +200,7 @@ function writeInputs(input: string): Map<string, string> {
   );
   expected.set('scan-mit-stempel.pdf', 'wartungsvertrag');
   writeFileSync(join(input, 'notiz.heic'), '');
-  return expected;
+  return { expected, rotations };
 }
 
 /** Words of a redacted text that are neither a placeholder nor on the allow-list: always none. */
@@ -159,7 +218,7 @@ export function runSelfTest(): SelfTestReport {
     const input = join(base, 'dokumente');
     const output = join(base, 'struktur');
     mkdirSync(input);
-    const expected = writeInputs(input);
+    const { expected, rotations } = writeInputs(input);
     const result = runProbe(input, output);
     const ids = new Map(
       readFileSync(result.indexPath, 'utf8')
@@ -197,16 +256,16 @@ export function runSelfTest(): SelfTestReport {
         name: 'every word in redacted.txt outside a placeholder is on the allow-list',
         ok: redactedFiles.every((file) => unlistedWords(readFileSync(file, 'utf8')).length === 0),
       },
-      {
-        name: 'foto-exif.jpg: OCR confidence recorded',
-        ok: (structure('foto-exif.jpg')?.ocr?.meanConfidence ?? null) !== null,
-      },
-      {
-        name: 'foto-gedreht.png: rotation detected and its confidence recorded',
+      ...[...rotations].map(([name, rotation]) => ({
+        name: `${name}: turned ${rotation}° upright, its confidence recorded`,
         ok:
-          structure('foto-gedreht.png')?.ocr?.pages.every(
-            (page) => page.rotation !== 0 && page.rotationConfidence !== null,
+          structure(name)?.ocr?.pages.every(
+            (page) => page.rotation === rotation && page.meanConfidence !== null,
           ) === true,
+      })),
+      {
+        name: 'foto-dunkel.jpg: read with the contrast raised',
+        ok: structure('foto-dunkel.jpg')?.ocr?.pages.every((page) => page.contrast === 'raised') === true,
       },
       ...['scan.pdf', 'scan-mit-stempel.pdf'].map((name) => ({
         name: `${name}: page read by OCR`,

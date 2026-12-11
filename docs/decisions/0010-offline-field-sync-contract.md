@@ -530,6 +530,17 @@ Decided for werk-flow/werkflow-planning#883. It adds to [reading the caller's ow
 - **A resend.** The version is part of the submitted content the claim compares. A resend of a filed operation goes to the claim and is not compared with the source again, so an office change after the first send never refuses it.
 - **Not added.** No outcome code and no envelope field. The web dialog sends no version for a single source; its calendar boundaries already carry one.
 
+## Amendment 2026-12-11: the refusal record
+
+Decided for werk-flow/werkflow-planning#720, under the owner's decision of 2026-12-03 on werk-flow/werkflow-planning#22. The server keeps each refused or conflicted operation until it is settled, so the office can see phone work that did not go through. The device's handling and the answers it gets are unchanged.
+
+- **What is recorded.** After a batch, the operations path records each operation of a named kind and the caller's organization whose verdict was `rejected` or `conflict`: the organization, the operation id, the person the server identified (never the envelope's `actorUserId`), the kind, the outcome and its code, the captured and sent times, the time the server received it, and the job or material line the payload names when the organization holds that row (a correction's job when its proposed facts share one). No payload text. A `retry`, an operation the batch did not attempt after a `retry`, an `organization_mismatch`, an unnamed kind and an operation timed outside the years 0001 to 9999 are not recorded: the device still holds the first two, and the last two belong to no record of this organization.
+- **Once per operation.** One record per organization and operation id. A resend, refused again with any code, changes nothing.
+- **Settlement.** A later `accepted` or `replayed` send of the same operation by the same person settles the record as the system. The record keeps a fingerprint of the kind, captured time and payload, never the payload; another kind or other content under the same operation id settles nothing. Admin and Büro settle a record as the office, without a note; a second settlement changes nothing. The server cannot know whether the person deleted the operation on the device. A refusal whose batch records after a later, overlapping accepted send of the same operation stays unsettled until the office settles it.
+- **Access.** Admin and Büro of the organization read the records. An employee reads none, not even their own; the device shows them their refusals. Only the server writes, through one database function per write.
+- **A failure to record** is logged without personal data and changes no answer.
+- **Retention.** A daily database job deletes a record 90 days after it was settled. An unsettled record stays until it is settled. A person's records, unsettled ones included, are erased with their account. A person deletes their account only after the office removed their last membership, which it can do only before any time was recorded; recorded time keeps its own guard, and keeping a deleted person's records would be retention the owner's decision does not cover.
+
 ## Amendment 2026-12-11: the phone reports a visit's outcome
 
 Decided for werk-flow/werkflow-planning#722. The field worker reports how a visit of an assigned job ended, also without signal. The kind runs the job's lifecycle transitions through the core of the web's lifecycle Server Action (`lib/work-lifecycle/execution-core.ts`), which takes an established caller.

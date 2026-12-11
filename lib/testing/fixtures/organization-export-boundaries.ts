@@ -525,28 +525,99 @@ assert.equal(
 // The data part builds again below, as a part whose archive was never stored.
 storedArchives.splice(storedArchives.indexOf(dataArchive), 1);
 
-// A column the dictionary does not know fails the data part instead of leaving it out.
+// A migration ahead of this build keeps its extra column and value in the export.
 columns.documents = [...(columns.documents ?? []), 'brand_new_column'];
-world.rpcCalls.length = 0;
-assert.deepEqual(await buildOrganizationExportPart(dataPart), {
-  success: false,
-  error: 'export_dictionary_incomplete',
-});
-assert.equal(
-  world.rpcCalls.find((call) => call.name === 'fail_organization_export_part')?.args.p_failure_reason,
-  'export_dictionary_incomplete',
+const migratedDocument = tableRows(world, 'documents').find((row) => row.id === currentDoc);
+assert.ok(migratedDocument);
+migratedDocument.brand_new_column = 'Zusatzwert nach Migration';
+assert.deepEqual(await buildOrganizationExportPart(dataPart), { success: true });
+const migratedArchive = storedArchives.at(-1);
+assert.ok(migratedArchive, 'the data part with an unknown column stored no archive');
+const migratedEntries = zipEntries(migratedArchive.body);
+const migratedCsv = migratedEntries.get('Daten/Dokumente.csv') ?? '';
+assert.ok(
+  migratedCsv.startsWith('\uFEFFID;Organisation-ID;Anzeigename;Alte Nummer;brand_new_column\r\n'),
+  'an unknown column must keep its database name beside the German column labels',
+);
+assert.ok(
+  migratedCsv.includes(`${currentDoc};${ORGANIZATION_A};vertrag.pdf;R-77;Zusatzwert nach Migration\r\n`),
+  'the unknown column must keep its value in the document row',
+);
+assert.ok(
+  migratedEntries
+    .get('Spaltenverzeichnis.csv')
+    ?.includes('Daten/Dokumente.csv;brand_new_column;documents.brand_new_column\r\n'),
+  'the column directory must name the unknown column and its source',
 );
 
 // An export of one part has no further parts, and its README names none.
 columns.documents = columns.documents.filter((column) => column !== 'brand_new_column');
+storedArchives.splice(storedArchives.indexOf(migratedArchive), 1);
 const [onePartExport] = tableRows(world, 'organization_exports');
 assert.ok(onePartExport);
 onePartExport.part_count = 1;
 assert.deepEqual(await buildOrganizationExportPart(dataPart), { success: true });
-const onePartReadme = readmeOf(zipEntries(storedArchives.at(-1)?.body ?? new Uint8Array()));
+const onePartArchive = storedArchives.at(-1);
+assert.ok(onePartArchive);
+const onePartReadme = readmeOf(zipEntries(onePartArchive.body));
 assert.ok(onePartReadme.includes('diesem einen Archiv mit allen Daten'), 'the README of one part miscounts');
 assert.ok(!onePartReadme.includes('weiteren Teile'), 'the README of one part names further parts');
 onePartExport.part_count = 3;
+
+// Columns added between pages leave earlier cells empty, never filled from Object.prototype.
+storedArchives.splice(storedArchives.indexOf(onePartArchive), 1);
+const beforePagedMigration = world.rpc;
+let rowsBeforeMigration: { id: string }[] = [];
+let migrationPageReads = 0;
+world.rpc = (call) => {
+  if (call.name !== 'read_organization_export_page' || call.args.p_table !== 'inventory_goods_receipts')
+    return beforePagedMigration(call);
+  assert.equal(call.args.p_organization_id, ORGANIZATION_A);
+  migrationPageReads += 1;
+  if (call.args.p_after === null) {
+    const pageLimit = call.args.p_limit;
+    assert.ok(typeof pageLimit === 'number');
+    rowsBeforeMigration = Array.from({ length: pageLimit }, (_, index) => ({
+      id: id((index + 1).toString(16)),
+    }));
+    return { data: { columns: ['id'], rows: rowsBeforeMigration }, error: null };
+  }
+  assert.deepEqual(call.args.p_after, rowsBeforeMigration.at(-1));
+  return {
+    data: {
+      columns: ['id', '__proto__', 'constructor'],
+      rows: [
+        Object.fromEntries([
+          ['id', id((rowsBeforeMigration.length + 1).toString(16))],
+          ['__proto__', 'Wert nach Migration'],
+          ['constructor', 'Anderer Wert nach Migration'],
+        ]),
+      ],
+    },
+    error: null,
+  };
+};
+assert.deepEqual(await buildOrganizationExportPart(dataPart), { success: true });
+const pagedMigrationArchive = storedArchives.at(-1);
+assert.ok(pagedMigrationArchive);
+const pagedCsv = zipEntries(pagedMigrationArchive.body).get('Daten/Lager_Wareneingänge.csv');
+assert.ok(pagedCsv !== undefined);
+const pagedLines = pagedCsv.split('\r\n');
+assert.equal(migrationPageReads, 2, 'the migration must happen between two pages');
+assert.equal(pagedLines[0], '\uFEFFID;__proto__;constructor');
+assert.equal(pagedLines.length, rowsBeforeMigration.length + 3, 'every row must survive the migration');
+for (const [index, row] of rowsBeforeMigration.entries())
+  assert.equal(
+    pagedLines[index + 1],
+    `${row.id};;`,
+    'columns added between pages must stay empty in rows read before the migration',
+  );
+assert.equal(
+  pagedLines.at(-2),
+  `${id((rowsBeforeMigration.length + 1).toString(16))};Wert nach Migration;Anderer Wert nach Migration`,
+  'columns added between pages must keep their stored values in later rows',
+);
+world.rpc = beforePagedMigration;
 
 // A ready part refuses another build, and an export past its seven days builds no part.
 const parts = tableRows(world, 'organization_export_parts');

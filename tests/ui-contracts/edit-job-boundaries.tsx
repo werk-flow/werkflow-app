@@ -5,6 +5,15 @@ import { JobDetailHeader } from '@/components/auftraege/job-detail/job-detail-he
 import { BannerProvider } from '@/components/ui/banner';
 import type { JobWithDetails } from '@/lib/jobs/types';
 
+declare global {
+  interface Window {
+    uiContractSavedRelations?: boolean;
+    uiContractRelationsFailure?: boolean;
+    uiContractHoldRelations?: boolean;
+    uiContractReleaseRelations?: () => void;
+  }
+}
+
 const job: JobWithDetails = {
   id: '9a000000-0000-4000-8000-000000000155',
   organizationId: '9a000000-0000-4000-8000-0000000000a1',
@@ -36,12 +45,21 @@ const job: JobWithDetails = {
 /** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
 export function EditJobContractFixture(): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
+  const shownJob = window.uiContractSavedRelations
+    ? {
+        ...job,
+        clientId: '94000000-0000-4000-8000-000000000001',
+        siteId: '94000000-0000-4000-8000-000000000020',
+        contactId: '94000000-0000-4000-8000-000000000030',
+        location: 'Lindenstraße 5, 10115 Berlin',
+      }
+    : job;
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
         <JobDetailHeader
-          liveJob={job}
+          liveJob={shownJob}
           projectInfo={null}
           displayTitle={job.title}
           isJobActive={false}
@@ -51,10 +69,10 @@ export function EditJobContractFixture(): React.JSX.Element {
           setShowDeleteDialog={() => undefined}
         />
         <EditJobDialog
-          job={job}
+          job={shownJob}
           open={editOpen}
           onOpenChange={setEditOpen}
-          selectedClient={null}
+          selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
           members={[]}
           knownProject={undefined}
         />
