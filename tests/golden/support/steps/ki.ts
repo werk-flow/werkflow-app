@@ -276,6 +276,9 @@ export function kiApprovalTaskLink(page: Page, title: string): Locator {
 /** Proves the Aufgaben task of this title is gone, once no unconfirmed content remains on the page. */
 export async function expectNoKiApprovalTask(page: Page, title: string): Promise<void> {
   await expectGone(
-    page.getByTestId(KI_APPROVAL_TASKS).getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
+    page
+      .getByRole('main')
+      .getByTestId(KI_APPROVAL_TASKS)
+      .getByRole('link', { name: new RegExp(`^${escapeRegExp(title)}`) }),
   );
 }

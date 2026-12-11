@@ -13,13 +13,9 @@ const asMember = (role: KiRole) => async (world: TestWorld) => {
   const ki = await kiOrganizationFor(world);
   return { user: ki.users[role], organizationId: ki.organizationId };
 };
-const showsNotes = async (scope: Locator) => {
-  await expect(
-    scope
-      .page()
-      .getByText(/^Ruf keine Nummer an/)
-      .filter({ visible: true }),
-  ).toBeVisible();
+// The greeting stands on the base too, so the same capture takes the image before the change.
+const showsGreeting = async (scope: Locator) => {
+  await expect(scope.page().getByText('Hallo, ich bin WerkFlow KI.').filter({ visible: true })).toBeVisible();
 };
 const newChat = (role: KiRole) =>
   ({
@@ -28,7 +24,7 @@ const newChat = (role: KiRole) =>
     route: '/ki',
     view: { kind: 'page' },
     account: asMember(role),
-    act: showsNotes,
+    act: showsGreeting,
     widths: [1280, 375],
     schemes: ['light', 'dark'],
   }) as const;
