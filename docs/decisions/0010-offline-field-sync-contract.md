@@ -529,3 +529,14 @@ Decided for werk-flow/werkflow-planning#883. It adds to [reading the caller's ow
 - **An applied source.** Applying a correction leaves its source's version as it was: the raw entry's or segment's last change, or an earlier correction's fingerprint. So the database refuses a new request on a source an approved correction already applied, after it locked the sources, with `time_correction_source_already_applied`. The phone gets `conflict` with `version_conflict`. The refusal holds with or without `version`, on the web too, because the approval of such a request would always be refused with the same code.
 - **A resend.** The version is part of the submitted content the claim compares. A resend of a filed operation goes to the claim and is not compared with the source again, so an office change after the first send never refuses it.
 - **Not added.** No outcome code and no envelope field. The web dialog sends no version for a single source; its calendar boundaries already carry one.
+
+## Amendment 2026-12-11: the refusal record
+
+Decided for werk-flow/werkflow-planning#720, under the owner's decision of 2026-12-03 on werk-flow/werkflow-planning#22. The server keeps each refused or conflicted operation until it is settled, so the office can see phone work that did not go through. The device's handling and the answers it gets are unchanged.
+
+- **What is recorded.** After a batch, the operations path records each operation of a named kind and the caller's organization whose verdict was `rejected` or `conflict`: the organization, the operation id, the person the server identified (never the envelope's `actorUserId`), the kind, the outcome and its code, the captured and sent times, the time the server received it, and the job or material line the payload names when the organization holds that row. No payload text. A `retry`, an operation the batch did not attempt after a `retry`, an `organization_mismatch` and an unnamed kind are not recorded: the device still holds the first two, and the last two belong to no record of this organization.
+- **Once per operation.** One record per organization and operation id. A resend, refused again with any code, changes nothing.
+- **Settlement.** A later `accepted` or `replayed` send of the same operation by the same person settles the record as the system. Admin and Büro settle a record as the office, without a note; a second settlement changes nothing. The server cannot know whether the person deleted the operation on the device.
+- **Access.** Admin and Büro of the organization read the records. An employee reads none, not even their own; the device shows them their refusals. Only the server writes, through one database function per write.
+- **A failure to record** is logged without personal data and changes no answer.
+- **Retention.** A daily database job deletes a record 90 days after it was settled. An unsettled record stays until it is settled.

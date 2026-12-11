@@ -1,0 +1,77 @@
+import 'server-only';
+
+import type { fieldSyncEnvelopeSchema } from '@werkflow/contracts/operations';
+import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { z } from '@/lib/zod';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { logError } from '@/lib/logging';
+import type { ActionContext } from '@/lib/org/action-context';
+
+// The refusal record of field sync v1 (decision record 0010, the refusal record
+// amendment): the server keeps each `rejected` or `conflict` operation until a
+// later send of it is accepted or the office settles it. The record holds the
+// caller the server identified, the kind, the outcome, the code, the device's
+// times and the job or material line the payload names; never the payload's
+// text. The database function owns once-per-operation and the settlement.
+
+type FieldSyncEnvelope = z.output<typeof fieldSyncEnvelopeSchema>;
+
+/** An operation of a named kind and the caller's organization, with the verdict it was answered. */
+export type FieldSyncAnsweredOperation = { envelope: FieldSyncEnvelope; verdict: FieldSyncVerdict };
+
+const optionalId = uuidSchema.nullish().catch(null);
+
+/** The job or line a payload names, read the same way for every kind; anything else is no subject. */
+const subjectSchema = z
+  .object({
+    jobId: optionalId,
+    lineId: optionalId,
+    selection: z.object({ jobId: optionalId }).nullish().catch(null),
+  })
+  .catch({ jobId: null, lineId: null, selection: null });
+
+const RECORDED_OUTCOMES: ReadonlySet<FieldSyncVerdict['outcome']> = new Set([
+  'rejected',
+  'conflict',
+  'accepted',
+  'replayed',
+]);
+
+/**
+ * Records each refusal of the batch and settles a refusal that a later send
+ * of its operation got through. A `retry` is neither. A failure is logged and
+ * changes no answer: the device keeps showing the refusal until it is settled.
+ */
+export async function recordFieldSyncVerdicts(
+  context: ActionContext,
+  answered: readonly FieldSyncAnsweredOperation[],
+): Promise<void> {
+  const verdicts = answered
+    .filter(({ verdict }) => RECORDED_OUTCOMES.has(verdict.outcome))
+    .map(({ envelope, verdict }) => {
+      const subject = subjectSchema.parse(envelope.payload);
+      return {
+        operationId: envelope.operationId,
+        kind: envelope.kind,
+        outcome: verdict.outcome,
+        code: verdict.code,
+        capturedAt: envelope.capturedAt,
+        sentAt: envelope.sentAt,
+        jobId: subject.jobId ?? subject.selection?.jobId ?? null,
+        lineId: subject.lineId ?? null,
+      };
+    });
+  if (verdicts.length === 0) return;
+  try {
+    const { error } = await createSupabaseAdminClient().rpc('record_field_sync_verdicts', {
+      p_organization_id: context.orgId,
+      p_actor_id: context.userId,
+      p_verdicts: verdicts,
+    });
+    if (error) logError('recordFieldSyncVerdicts: record failed', error);
+  } catch (error) {
+    // best-effort: the verdict the phone gets stands without its record, and the phone keeps showing the refusal.
+    logError('recordFieldSyncVerdicts: record failed', error);
+  }
+}
