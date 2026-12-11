@@ -594,13 +594,25 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
--- A report leaves only with its job: its resend then finds no job.
-delete from public.jobs where id = '72200000-0000-4000-8000-000000000021';
+-- A report leaves only with its job: a job without history that the office
+-- deletes after a nicht möglich leaves a resend that finds no job.
+insert into public.jobs (id, organization_id, title, job_number, created_by) values
+('72200000-0000-4000-8000-000000000029', '72200000-0000-4000-8000-000000000010',
+ 'Gelöscht', 'AUF-VO-9', '72200000-0000-4000-8000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000029',
+ '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-000000000001');
+set local role service_role;
+select public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+  '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a8',
+  '72200000-0000-4000-8000-000000000029', 'not_possible', null, 'no_access', null, now());
+reset role;
+delete from public.jobs where id = '72200000-0000-4000-8000-000000000029';
 set local role service_role;
 select pg_temp.expect_refusal('the resend of a deleted job''s report',
   $q$select public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
-    '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a2',
-    '72200000-0000-4000-8000-000000000021', 'not_possible', null, 'customer_absent', 'Zweimal geklingelt', now())$q$,
+    '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-0000000000a8',
+    '72200000-0000-4000-8000-000000000029', 'not_possible', null, 'no_access', null, now())$q$,
   'job_visit_job_not_found');
 reset role;
 
