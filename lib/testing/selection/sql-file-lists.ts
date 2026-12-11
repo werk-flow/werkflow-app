@@ -132,6 +132,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_supplier_connections_concurrency.sql',
   'inventory_ids_baskets.sql',
   'inventory_ids_baskets_concurrency.sql',
+  'inventory_ids_shop_openings.sql',
 ];
 
 /** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */

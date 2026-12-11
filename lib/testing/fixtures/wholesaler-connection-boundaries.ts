@@ -262,7 +262,7 @@ const shown = JSON.stringify(settings);
 for (const secret of [PASSWORD, passwordCiphertext, 'ciphertext', 'c2VjcmV0', 'former-admin@example.test'])
   assert.ok(!shown.includes(secret), `the settings read showed ${secret}`);
 assert.equal(
-  settings.wholesalers.find((entry) => entry.key === 'nordrohr')?.connection?.password.setByName,
+  settings.wholesalers.find((entry) => entry.key === 'nordrohr')?.connection?.password?.setByName,
   'Anna Admin',
 );
 assert.equal(

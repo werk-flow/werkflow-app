@@ -202,6 +202,18 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "no session: the wholesaler shop's cross-site basket post is authorized only by the one-time token in its path, checked for shape, then claimed by its SHA-256 in one database call that takes organization, user, wholesaler, supplier and target from the token's row and rechecks the opening user's role and access; a per-address limit before any read, a 2 MiB counted body, a parser that refuses any DTD; reads and sets no cookie (proxy.ts skips the path); unknown, used and expired tokens get one fixed page; logs carry fixed labels only",
     mustCall: ['isHookTokenShape', 'consumeRateLimit', 'readHookBody', 'readBasketXml', 'hashHookToken'],
   },
+  'app/api/ids/shop/route.ts': {
+    authorization:
+      "a same-origin form post only (Sec-Fetch-Site and Origin both attest this origin), then verified cookie identity in the active organization, Admin or Büro only, and parsed fields; a per-person limit before the login is decrypted; the opening's row in one database call that rechecks role, access, the wholesaler's connection and supplier and that the target is the organization's and not cancelled; the return address from NEXT_PUBLIC_SITE_URL; the answer is a fixed page under its own policy that posts only the login fields the wholesaler's entry names to that wholesaler's listed shop address; no-store, logs carry fixed labels only",
+    mustCall: [
+      'verifySameOriginFormPost',
+      'resolveActionContext',
+      'consumeRateLimit',
+      'openWholesalerLogin',
+      'launchFields',
+      'launchPage',
+    ],
+  },
   'app/api/csp-report/route.ts': {
     authorization:
       'unauthenticated by design: receives the browser reports of the enforced script policy, reads and writes nothing, bounds the body, and logs a redacted summary without script samples or query strings',

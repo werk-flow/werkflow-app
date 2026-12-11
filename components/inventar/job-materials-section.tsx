@@ -130,6 +130,9 @@ export function JobMaterialsSection({
   return (
     <div className="rounded-lg border bg-card p-4 sm:p-5">
       <JobMaterialsHeader
+        shopTarget={
+          jobId ? { kind: 'job', id: jobId } : projectId ? { kind: 'project', id: projectId } : null
+        }
         isUpdating={isSettling && !busyLines.anyBusy}
         isProjectContext={isProjectContext}
         totalCount={totals.length}

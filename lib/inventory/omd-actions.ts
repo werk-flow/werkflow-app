@@ -103,6 +103,8 @@ async function openOmdAccess(
   if (login.supplierId !== supplierId) return { success: false, error: 'not_connected' };
   const clientId = omdClientId(login.wholesaler.key);
   if (!login.wholesaler.omd || !clientId) return { success: false, error: 'connection_unavailable' };
+  // A wholesaler with OMD always needs a password (wholesalerNeedsPassword); a row without one is not set up.
+  if (login.password === null) return { success: false, error: 'not_connected' };
   return {
     success: true,
     access: {

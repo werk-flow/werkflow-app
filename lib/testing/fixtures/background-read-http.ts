@@ -189,6 +189,7 @@ mock.module('@/lib/members/actions', () => ({
     return { success: true, profiles: {} };
   },
 }));
+mock.module('@/lib/wholesaler-access/connection-read', () => ({ readShopChoices: seam('shop-choices') }));
 mock.module('@/lib/jobs/actions', () => ({
   getParkedJobs: seam('parked-jobs'),
   getNextJobNumber: seam('next-job-number'),
@@ -482,6 +483,7 @@ const inputs: Record<string, unknown> = {
   'job-dispatch-cards': { jobId },
   'job-qualification-detail': { jobId },
   'job-material-lines': { jobId },
+  'shop-choices': { organizationId },
   'work-artifacts': { targetType: 'job', targetId: jobId },
   'work-lifecycle-snapshot': { targetType: 'project', targetId: jobId },
   'equipment-page': { organizationId, search: 'kessel', category: 'all', includeArchived: true, page: 2 },
@@ -577,6 +579,7 @@ const readerArguments: Record<string, unknown> = {
   'job-qualification-detail': jobId,
   'job-material-lines': jobId,
   'own-vacation-overview': undefined,
+  'shop-choices': undefined,
   'own-sickness-reports': undefined,
   'pending-vacation-for-approver': undefined,
   'decidable-approved-vacation': undefined,

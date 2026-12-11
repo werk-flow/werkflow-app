@@ -7,7 +7,7 @@ export const WHOLESALER_ACCESS_KEY_MISSING_MESSAGE =
 export const WHOLESALER_CONNECTION_MESSAGES: Readonly<Record<string, string>> = {
   access_key_missing: WHOLESALER_ACCESS_KEY_MISSING_MESSAGE,
   unknown_wholesaler: 'Diesen Großhändler bietet WerkFlow hier nicht an.',
-  password_required: 'Gib das Passwort für den neuen Zugang ein.',
+  password_required: 'Gib das Passwort für diesen Zugang ein.',
   supplier_exists: 'Einen Lieferanten mit diesem Namen gibt es schon. Wähle ihn in der Liste aus.',
   supplier_connected: 'Dieser Lieferant hat schon einen anderen Großhändler-Zugang.',
   supplier_not_found: 'Der Lieferant wurde nicht gefunden. Lade die Seite neu.',

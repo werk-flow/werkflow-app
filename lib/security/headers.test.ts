@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildSecurityHeaders } from '../../next.config';
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
+import { APP_HEADER_SOURCE, buildLaunchPathHeaders, buildSecurityHeaders } from '../../next.config';
 
 // Tier 2 pin for SI-020: the header set next.config.ts sends on every path.
 
@@ -15,8 +16,20 @@ function headerMap(env: Record<string, string | undefined>): Map<string, string>
   return new Map(buildSecurityHeaders(env).map(({ key, value }) => [key, value]));
 }
 
-test('next.config.ts sends the browser hardening headers on every path', () => {
-  expect(source).toContain("{ source: '/:path*', headers: buildSecurityHeaders(process.env) }");
+test('next.config.ts sends the browser hardening headers on every path but the shop launch', () => {
+  expect(source).toContain('{ source: APP_HEADER_SOURCE, headers: buildSecurityHeaders(process.env) }');
+  const matchesApp = getPathMatch(APP_HEADER_SOURCE);
+  for (const path of [
+    '/',
+    '/login',
+    '/api/ids/warenkorb/token',
+    '/api/ids/shop/',
+    '/api/ids/shops',
+    '/x/api/ids/shop',
+  ]) {
+    expect({ path, matched: matchesApp(path) !== false }).toEqual({ path, matched: true });
+  }
+  expect(matchesApp('/api/ids/shop')).toBe(false);
   const headers = headerMap(environment);
   expect(headers.get('X-Frame-Options')).toBe('DENY');
   expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
@@ -40,4 +53,14 @@ test('HSTS with subdomains is sent by the production deployment only', () => {
 
 test('the build-identity header still rides only the login route', () => {
   expect(source).toContain("source: '/login', headers: [{ key: 'x-werkflow-build'");
+});
+
+test('the shop launch path keeps only the headers its launch page does not set itself', () => {
+  expect(source).toContain("{ source: '/api/ids/shop', headers: buildLaunchPathHeaders(process.env) }");
+  const production = { ...environment, VERCEL_ENV: 'production' };
+  expect(buildLaunchPathHeaders(production).map(({ key }) => key)).toEqual([
+    'Permissions-Policy',
+    'Strict-Transport-Security',
+  ]);
+  expect(buildLaunchPathHeaders(environment).map(({ key }) => key)).toEqual(['Permissions-Policy']);
 });

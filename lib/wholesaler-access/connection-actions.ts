@@ -13,7 +13,7 @@ import {
   type SaveWholesalerConnectionInput,
 } from './connection-input';
 import { readStoredConnection, readSupplierNamed } from './connection-read';
-import { findKnownWholesaler } from './known-wholesalers';
+import { findKnownWholesaler, wholesalerNeedsPassword } from './known-wholesalers';
 import { hasWholesalerAccessKey, sealSecret, type SealedSecret, type SecretField } from './secret-box';
 
 const SETTINGS_PATH = '/einstellungen/grosshaendler';
@@ -27,6 +27,7 @@ const SAVE_REFUSALS = [
   'supplier_not_found',
   'supplier_fixed',
   'connection_changed',
+  'password_required',
 ] as const;
 type SaveRefusal = (typeof SAVE_REFUSALS)[number];
 
@@ -72,7 +73,9 @@ function sealSecrets(
 
 /**
  * An Admin stores or changes the organization's login for one wholesaler.
- * The password and the client secret are sealed here and never come back.
+ * The password and the client secret are sealed here and never come back. A
+ * wholesaler that needs no password keeps none: a sent one is dropped, a
+ * stored one cleared (owner, werk-flow/werkflow-planning#15, Owner queue 7).
  */
 export async function saveWholesalerConnection(
   input: SaveWholesalerConnectionInput,
@@ -85,7 +88,6 @@ export async function saveWholesalerConnection(
     | 'invalid_input'
     | 'load_failed'
     | 'unknown_wholesaler'
-    | 'password_required'
     | 'access_key_missing'
     | SaveRefusal
     | 'save_failed'
@@ -118,7 +120,9 @@ export async function saveWholesalerConnection(
   // A form that saw another state than the stored one never overwrites it.
   if (stored?.id !== expectedConnectionId?.toLowerCase())
     return { success: false, error: 'connection_changed' };
-  if (!stored && password === null) return { success: false, error: 'password_required' };
+  const passwordRequired = wholesalerNeedsPassword(wholesaler);
+  const sentPassword = passwordRequired ? password : null;
+  if (passwordRequired && !stored && password === null) return { success: false, error: 'password_required' };
   if (!stored && clientSecret.kind === 'remove') return { success: false, error: 'invalid_input' };
   // A stored connection keeps its supplier: its secrets are sealed against it.
   const newSupplier = !stored && supplier.kind === 'new' && namedSupplierId === null;
@@ -126,13 +130,13 @@ export async function saveWholesalerConnection(
     stored?.supplierId ??
     (supplier.kind === 'existing' ? supplier.supplierId : (namedSupplierId ?? randomUUID()));
 
-  const sealed = sealSecrets({ organizationId: context.orgId, supplierId }, password, clientSecret);
+  const sealed = sealSecrets({ organizationId: context.orgId, supplierId }, sentPassword, clientSecret);
   if (!sealed) return { success: false, error: 'access_key_missing' };
   const { password: sealedPassword, clientSecret: sealedClientSecret } = sealed;
 
   const { error } = await createSupabaseAdminClient().rpc(
-    'save_inventory_supplier_connection',
-    rpcArgs('save_inventory_supplier_connection', {
+    'save_wholesaler_connection',
+    rpcArgs('save_wholesaler_connection', {
       p_organization_id: context.orgId,
       p_actor_id: context.userId,
       p_wholesaler_key: wholesaler.key,
@@ -140,6 +144,7 @@ export async function saveWholesalerConnection(
       p_supplier_name: newSupplier ? wholesaler.name : null,
       p_user_name: userName,
       p_customer_number: customerNumber,
+      p_password_required: passwordRequired,
       p_password_ciphertext: sealedPassword?.ciphertext ?? null,
       p_password_key_version: sealedPassword?.keyVersion ?? null,
       p_client_secret: clientSecret.kind,
