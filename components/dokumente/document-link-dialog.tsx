@@ -28,17 +28,19 @@ function formatChangeCount(count: number): string {
 }
 
 function DocumentLinkTargetTabs({
+  targets,
   targetType,
   selected,
   onTargetTypeChange,
 }: {
+  targets: typeof TARGETS;
   targetType: LinkTargetType;
   selected: Record<LinkTargetType, Set<string>>;
   onTargetTypeChange: (nextTargetType: LinkTargetType) => void;
 }): ReactElement {
   return (
     <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-      {TARGETS.map(({ type, tab, icon: Icon }) => (
+      {targets.map(({ type, tab, icon: Icon }) => (
         <Button
           key={type}
           type="button"
@@ -86,8 +88,7 @@ export function DocumentLinkDialog({
 }: DocumentLinkDialogProps): ReactElement {
   const dialog = useDocumentLinkDialogState({ document, open, onOpenChange, onComplete });
 
-  const activeTarget = TARGETS.find((target) => target.type === dialog.targetType) ?? TARGETS[0];
-  const ActiveIcon = activeTarget?.icon ?? Wrench;
+  const activeTarget = dialog.targets.find((target) => target.type === dialog.targetType);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={dialog.isSaving}>
@@ -95,39 +96,46 @@ export function DocumentLinkDialog({
         <DialogHeader>
           <DialogTitle>Verknüpfungen verwalten</DialogTitle>
           <DialogDescription>
-            Wähle Aufträge, Projekte, Kunden, Mitarbeiter und Anlagen für „{document?.displayName}“.
+            {document?.canAddLinks && (
+              <>Wähle Aufträge, Projekte, Kunden, Mitarbeiter und Anlagen für „{document.displayName}“. </>
+            )}
             Abgewählte bestehende Verknüpfungen werden entfernt.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-3">
           <DocumentLinkTargetTabs
+            targets={dialog.targets}
             targetType={dialog.targetType}
             selected={dialog.selected}
             onTargetTypeChange={dialog.handleTargetTypeChange}
           />
 
-          <DocumentLinkSearchField
-            value={dialog.searchQuery}
-            placeholder={activeTarget?.searchPlaceholder}
-            isSearching={Boolean(dialog.activeSearch?.loading) && dialog.visibleTargets.length > 0}
-            onChange={(value) => {
-              dialog.setSearchQuery(value);
-              dialog.activeSearch?.onSearchChange(value);
-            }}
-          />
+          {document?.canAddLinks && (
+            <DocumentLinkSearchField
+              value={dialog.searchQuery}
+              placeholder={activeTarget?.searchPlaceholder}
+              isSearching={Boolean(dialog.activeSearch?.loading) && dialog.visibleTargets.length > 0}
+              onChange={(value) => {
+                dialog.setSearchQuery(value);
+                dialog.activeSearch?.onSearchChange(value);
+              }}
+            />
+          )}
 
-          <DocumentLinkTargetList
-            listFailure={dialog.listFailure}
-            isLoadingList={dialog.isLoadingList}
-            visibleTargets={dialog.visibleTargets}
-            selectedIds={dialog.selected[dialog.targetType]}
-            linkedIds={dialog.linked[dialog.targetType]}
-            onToggle={dialog.toggle}
-            ActiveIcon={ActiveIcon}
-            noun={activeTarget?.noun}
-            activeSearch={dialog.activeSearch}
-          />
+          {dialog.targets.length > 0 && (
+            <DocumentLinkTargetList
+              listFailure={dialog.listFailure}
+              isLoadingList={dialog.isLoadingList}
+              visibleTargets={dialog.visibleTargets}
+              selectedIds={dialog.selected[dialog.targetType]}
+              linkedIds={dialog.linked[dialog.targetType]}
+              onToggle={dialog.toggle}
+              ActiveIcon={activeTarget?.icon ?? Wrench}
+              noun={activeTarget?.noun}
+              activeSearch={dialog.activeSearch}
+            />
+          )}
 
           <ErrorText>{dialog.saveError}</ErrorText>
         </div>

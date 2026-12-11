@@ -49,6 +49,7 @@ function link(
 
 function document(id: string, links: DocumentLink[], updatedAt = timestamp): OrganizationDocument {
   return {
+    canAddLinks: true,
     id,
     organizationId: 'org',
     folderId: null,

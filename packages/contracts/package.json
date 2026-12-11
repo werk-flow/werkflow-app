@@ -17,7 +17,8 @@
     "./zod-members": "./src/zod-members.ts",
     "./action-result": "./src/action-result.ts",
     "./uploads": "./src/uploads.ts",
-    "./work-pack": "./src/work-pack.ts"
+    "./work-pack": "./src/work-pack.ts",
+    "./visit-outcome": "./src/visit-outcome.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
