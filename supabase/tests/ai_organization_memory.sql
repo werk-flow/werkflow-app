@@ -80,6 +80,13 @@ create function pg_temp.propose(p_user text, p_key text, p_line text) returns te
     'ae710000-0000-4000-8000-000000000010', p_user, 'ae710000-0000-4000-8000-000000000020', p_key, 'regeln',
     json_build_object('aktion', 'hinzufuegen', 'neu', p_line)));
 $$;
+-- A's proposal from the fixture thread under call key `p_key`, as (organization, thread, call) is
+-- unique: another organization's or thread's proposal with the same key never stands in for it.
+create function pg_temp.proposal(p_key text) returns uuid language sql as $$
+  select id from public.ai_memory_proposals
+  where organization_id = 'ae710000-0000-4000-8000-000000000010'
+    and thread_id = 'ae710000-0000-4000-8000-000000000020' and call_key = p_key;
+$$;
 -- A review of `p_user` in `p_org`.
 create function pg_temp.decide(p_org text, p_user text, p_proposal uuid, p_approve boolean) returns text
 language sql as $$
@@ -117,7 +124,7 @@ exception when insufficient_privilege then
 end;
 $$;
 grant execute on function pg_temp.refusal(text), pg_temp.propose(text, text, text),
-  pg_temp.decide(text, text, uuid, boolean), pg_temp.visible(uuid) to service_role;
+  pg_temp.proposal(text), pg_temp.decide(text, text, uuid, boolean), pg_temp.visible(uuid) to service_role;
 
 -- Only Admin and Büro of the organization propose; a repeat of the call proposes nothing new; ten wait at most.
 set local role service_role;
@@ -162,7 +169,7 @@ begin
     raise exception 'A proposal was taken while WerkFlow KI is switched off';
   end if;
   if pg_temp.decide('ae710000-0000-4000-8000-000000000010', 'ae710000-0000-4000-8000-000000000001',
-      (select id from public.ai_memory_proposals where call_key = 'call-1'), true) is distinct from 'ai_disabled' then
+      pg_temp.proposal('call-1'), true) is distinct from 'ai_disabled' then
     raise exception 'A proposal was taken over while WerkFlow KI is switched off';
   end if;
 end;
@@ -192,13 +199,14 @@ $$;
 -- A take-over writes its line once as a version naming the proposal; a rejection changes nothing;
 -- both end the proposal. An employee, a foreign Admin and a foreign id decide nothing; an expired
 -- proposal cannot be taken over.
-update public.ai_memory_proposals set expires_at = now() - interval '1 minute' where call_key = 'call-3';
+update public.ai_memory_proposals set expires_at = now() - interval '1 minute'
+where id = pg_temp.proposal('call-3');
 set local role service_role;
 do $$
 declare
   v_org constant text := 'ae710000-0000-4000-8000-000000000010';
-  v_first uuid := (select id from public.ai_memory_proposals where call_key = 'call-1');
-  v_second uuid := (select id from public.ai_memory_proposals where call_key = 'call-2');
+  v_first uuid := pg_temp.proposal('call-1');
+  v_second uuid := pg_temp.proposal('call-2');
   v_stale uuid;
   v_refusal text;
 begin
@@ -245,7 +253,7 @@ begin
     raise exception 'A repeat of a rejected proposal''s call queued it again';
   end if;
   if pg_temp.decide(v_org, 'ae710000-0000-4000-8000-000000000002',
-      (select id from public.ai_memory_proposals where call_key = 'call-3'), true)
+      pg_temp.proposal('call-3'), true)
       is distinct from 'ai_memory_proposal_not_found' then
     raise exception 'An expired proposal was taken over';
   end if;
@@ -339,7 +347,7 @@ begin
   if pg_temp.propose('ae710000-0000-4000-8000-000000000005', 'call-suspended', 'Gesperrt')
       is distinct from 'ai_actor_without_access'
     or pg_temp.decide('ae710000-0000-4000-8000-000000000010', 'ae710000-0000-4000-8000-000000000005',
-      (select id from public.ai_memory_proposals where call_key = 'call-4'), true)
+      pg_temp.proposal('call-4'), true)
       is distinct from 'ai_actor_without_access'
     or pg_temp.refusal(format('select public.save_organization_memory(%L, %L, %L, 3, %L, null)',
       'ae710000-0000-4000-8000-000000000010', 'ae710000-0000-4000-8000-000000000005', 'regeln', 'Gesperrt'))
@@ -370,7 +378,7 @@ set local role service_role;
 do $$
 declare
   v_refusal text := pg_temp.decide('ae710000-0000-4000-8000-000000000010', 'ae710000-0000-4000-8000-000000000002',
-    (select id from public.ai_memory_proposals where call_key = 'call-4'), true);
+    pg_temp.proposal('call-4'), true);
 begin
   if v_refusal is distinct from 'ai_actor_without_access' then
     raise exception 'A scheduled suspension due after the transaction started let a Büro member take over: %',

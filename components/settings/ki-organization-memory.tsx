@@ -185,9 +185,11 @@ export function KiOrganizationMemory({
   if (memory && memory !== shown) setShown(memory);
   const { refresh } = useRouterRefresh();
   // A proposal, a review and a save each change the document's row, which the page follows. An
-  // expiry writes no row: the page reads again when the soonest proposal expires.
-  const expiries = (shown?.proposals ?? []).map((proposal) => Date.parse(proposal.expiresAt));
-  useDeadlineRefresh(expiries.length > 0 ? Math.min(...expiries) : null, refresh);
+  // expiry writes no row: the page reads again when each proposal expires.
+  useDeadlineRefresh(
+    (shown?.proposals ?? []).map((proposal) => Date.parse(proposal.expiresAt)),
+    refresh,
+  );
   return (
     <div className="space-y-8">
       <LiveRouteRefresh tables={MEMORY_LIVE_TABLES} />

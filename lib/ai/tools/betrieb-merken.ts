@@ -48,6 +48,10 @@ export const betriebMerken = defineTool({
       ...(written.alt === undefined ? {} : { alt: written.alt.normalize('NFC') }),
       ...(written.neu === undefined ? {} : { neu: written.neu.normalize('NFC') }),
     };
+    // Composing can lengthen a line (U+0958 becomes two code units). The settings page and Aufgaben
+    // read a stored change with this schema and fail the whole queue on one they cannot read.
+    if (!organizationMemoryChange.safeParse({ dokument, ...change }).success)
+      return { status: 'refused', message: 'Die Zeile ist zu lang. Schreib sie kürzer.' };
     // A reviewer reads each line as the model wrote it: nothing hidden may reorder it (B8).
     if ([change.alt, change.neu].some((line) => line !== undefined && !isVisibleText(line)))
       return { status: 'refused', message: 'Die Zeile enthält unsichtbare Zeichen.' };

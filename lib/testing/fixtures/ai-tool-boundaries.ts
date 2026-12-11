@@ -724,6 +724,7 @@ for (const cases of Object.values(CASES)) {
 // refused, would wait unseen in the queue.
 {
   const { betriebMerken } = await import('@/lib/ai/tools/betrieb-merken');
+  const { personMemoryChange } = await import('@/lib/ai/memory/note');
   const ctx = { userId: CALLER_ID, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true } as const;
   const run = (gate: { admit: boolean; roomBytes: number }) =>
     ({
@@ -765,5 +766,23 @@ for (const cases of Object.values(CASES)) {
     tableRows(world, 'ai_memory_proposals').at(-1)?.change,
     { aktion: 'hinzufuegen', neu: 'Caf\u00e9 nur bis 17 Uhr' },
     'a proposed line must be stored composed (NFC)',
+  );
+  // A line within the input's 300 code units that composing lengthens past them (U+0958 composes
+  // to two code units) is refused: stored, it would fail the settings page's and Aufgaben's read of
+  // every waiting proposal until it expired.
+  const lengthened = await betriebMerken.execute(
+    { dokument: 'betrieb', aktion: 'hinzufuegen', neu: '\u0958'.repeat(300) },
+    ctx,
+    { ...run({ admit: true, roomBytes: 32_000 }), callKey: 'turn-1:tool:3' },
+  );
+  assert.equal(
+    lengthened.status,
+    'refused',
+    `a lengthened line must be refused: ${JSON.stringify(lengthened)}`,
+  );
+  assert.deepEqual(
+    tableRows(world, 'ai_memory_proposals').map((row) => personMemoryChange.safeParse(row.change).success),
+    [true, true],
+    'every stored proposal must stay readable by the schema its readers use',
   );
 }

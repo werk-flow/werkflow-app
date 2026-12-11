@@ -7,7 +7,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { AttentionNotification, AttentionOverview } from '@/lib/attention/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useBusinessDayRefresh, useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
-import { nextTaskDeadline } from '@/lib/attention/task-sections';
+import { taskDeadlines } from '@/lib/attention/task-sections';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 
@@ -111,7 +111,7 @@ export function useLiveAttentionOverview() {
   useBusinessDayRefresh(view.refresh);
   // A promised callback that passes moves its request into „Rückruf überfällig“; an expired
   // WerkFlow KI approval leaves.
-  useDeadlineRefresh(nextTaskDeadline(view.data?.tasks ?? []), view.refresh);
+  useDeadlineRefresh(taskDeadlines(view.data?.tasks ?? []), view.refresh);
   return view;
 }
 
