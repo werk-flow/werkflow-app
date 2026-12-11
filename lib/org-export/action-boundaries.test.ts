@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('only an Admin exports the organization, every original lands in one part, and a failed part builds again alone', async () => {
+test('only an Admin exports scoped records and originals once, retries failed parts, and keeps missing column values empty', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/organization-export-boundaries.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

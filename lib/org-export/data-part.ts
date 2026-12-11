@@ -273,7 +273,11 @@ export async function buildDataPartFiles(
     const fileName = `Daten/${TABLE_FILES[table]}.csv`;
     files[fileName] = buildCsv(
       columns.map((column) => column.label),
-      rows.map((row) => columns.map((column) => exportCell(row[column.column]))),
+      rows.map((row) =>
+        columns.map((column) =>
+          exportCell(Object.hasOwn(row, column.column) ? row[column.column] : undefined),
+        ),
+      ),
     );
     for (const column of columns) dictionary.push([fileName, column.label, `${table}.${column.column}`]);
   }
