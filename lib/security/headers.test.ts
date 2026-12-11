@@ -2,7 +2,12 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
-import { APP_HEADER_SOURCE, buildLaunchPathHeaders, buildSecurityHeaders } from '../../next.config';
+import {
+  APP_HEADER_SOURCE,
+  buildLaunchPathHeaders,
+  buildSecurityHeaders,
+  LAUNCH_PATH_REWRITE,
+} from '../../next.config';
 
 // Tier 2 pin for SI-020: the header set next.config.ts sends on every path.
 
@@ -63,4 +68,22 @@ test('the shop launch path keeps only the headers its launch page does not set i
     'Strict-Transport-Security',
   ]);
   expect(buildLaunchPathHeaders(environment).map(({ key }) => key)).toEqual(['Permissions-Policy']);
+});
+
+test('every casing of the launch path reaches the launch route, never a not-found page without headers', () => {
+  // Next matches custom routes, headers and rewrites alike, ignoring letter case.
+  const nextMatch = (source: string) => getPathMatch(source, { strict: true, sensitive: false });
+  for (const path of ['/api/ids/shop', '/api/ids/SHOP', '/API/Ids/Shop']) {
+    expect({ path, appHeaders: nextMatch(APP_HEADER_SOURCE)(path) !== false }).toEqual({
+      path,
+      appHeaders: false,
+    });
+    expect({ path, rewritten: nextMatch(LAUNCH_PATH_REWRITE.source)(path) !== false }).toEqual({
+      path,
+      rewritten: true,
+    });
+  }
+  // The route lives at the lowercase path only.
+  expect(LAUNCH_PATH_REWRITE.destination).toBe('/api/ids/shop');
+  expect(source).toContain('beforeFiles: [LAUNCH_PATH_REWRITE]');
 });

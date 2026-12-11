@@ -47,6 +47,14 @@ export function buildSecurityHeaders(env: HeaderEnvironment): Array<{ key: strin
  */
 export const APP_HEADER_SOURCE = '/:path((?!api/ids/shop$).*)';
 
+/**
+ * Header sources match a path in any letter case, routes only in their own, so
+ * `/api/ids/SHOP` skips the app headers above yet finds no route, and its
+ * not-found page would go out without them. Every casing goes to the launch
+ * route, which sets its own headers. @internal
+ */
+export const LAUNCH_PATH_REWRITE = { source: '/api/ids/shop', destination: '/api/ids/shop' };
+
 /** The headers of the launch path the page does not set itself. @internal */
 export function buildLaunchPathHeaders(env: HeaderEnvironment): Array<{ key: string; value: string }> {
   return buildSecurityHeaders(env).filter(
@@ -89,6 +97,7 @@ const nextConfig = (phase: string): NextConfig => ({
   // `next dev` would otherwise append its own block to the repository's
   // AGENTS.md on every start and dirty the tree (found 2026-09-18, P1-24a).
   agentRules: false,
+  rewrites: async () => ({ beforeFiles: [LAUNCH_PATH_REWRITE], afterFiles: [], fallback: [] }),
   headers: async () => [
     { source: APP_HEADER_SOURCE, headers: buildSecurityHeaders(process.env) },
     { source: '/api/ids/shop', headers: buildLaunchPathHeaders(process.env) },
