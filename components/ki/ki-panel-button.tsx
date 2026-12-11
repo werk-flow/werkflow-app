@@ -7,6 +7,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
+import type { OrgRole } from '@/lib/roles';
 import type { KiPanelKept } from './ki-panel';
 
 // A page's „Mit KI …“ button (werk-flow/werkflow-planning#540). The panel and the whole chat
@@ -16,10 +17,12 @@ const lazyKiPanel = lazyDialog(() => import('./ki-panel').then((mod) => mod.KiPa
 export function KiPanelButton({
   organizationId,
   userId,
+  role,
   subject,
 }: {
   organizationId: string;
   userId: string;
+  role: OrgRole;
   subject: AiSubject;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -46,6 +49,7 @@ export function KiPanelButton({
         onOpenChange={setOpen}
         organizationId={organizationId}
         userId={userId}
+        role={role}
         subject={subject}
         kept={kept}
         onKeep={setKept}

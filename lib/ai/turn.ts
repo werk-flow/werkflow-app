@@ -27,14 +27,16 @@ import { readAiOrganizationSwitch } from '@/lib/ai/settings';
 import { rowFromItem } from '@/lib/ai/thread-rows';
 import type { AiSubject } from '@/lib/ai/subject';
 import type { AiThreadRow } from '@/lib/ai/thread-types';
-import { toToolSet } from '@/lib/ai/tools/define-tool';
+import { type AiTool, toToolSet } from '@/lib/ai/tools/define-tool';
 import { aiToolsFor } from '@/lib/ai/tools/registry';
 import {
   type ToolCalls,
   newToolCalls,
+  offeredTools,
   recordPendingCalls,
   recordUnrunCalls,
   runTool,
+  sendableMessages,
   toolRunFor,
   withinResultCapForSdkErrors,
 } from '@/lib/ai/tools/tool-calls';
@@ -543,6 +545,12 @@ async function runSteps(context: RunContext, answer: Answer): Promise<AiTurnEnd>
     const gate = await readStepGate(context, answer, context.turnSignal);
     if (gate !== 'open') return failedEnd('cancelled', gate);
     if (!isAllowedModel(context.model)) return failedEnd('failed', 'provider_refused');
+    // The cap measures what the step sends: thinking a tainted step leaves out does not count.
+    messages = sendableMessages(
+      context.modelContext.tools,
+      offeredTools(context.modelContext.tools, context.toolCalls),
+      messages,
+    );
     const prompt = serializedInput(context.modelContext, messages);
     if (inputTokenCeiling(prompt) > limits.maxInputTokens) return failedEnd('failed', 'input_too_large');
 
@@ -635,13 +643,14 @@ async function runAttempt(
   const limits = AI_TURN_LIMITS[context.command.entryPoint];
   // Stopping early also stops the provider's request, so it generates nothing more.
   const attemptAbort = new AbortController();
+  const offered = offeredTools(context.modelContext.tools, context.toolCalls);
   const result = streamText({
     model: context.model,
     instructions: context.modelContext.instructions,
-    tools: prepareStep(context, answer),
+    tools: prepareStep(context, answer, offered),
     // One call at a time, so none starts after another's ledger row failed.
     toolCallConcurrency: 1,
-    messages: step.messages,
+    messages: sendableMessages(context.modelContext.tools, offered, step.messages),
     maxOutputTokens: limits.maxOutputTokens,
     // The harness retries, so it can ledger each attempt and never retry a spend limit.
     maxRetries: 0,
@@ -773,13 +782,8 @@ async function recordAttempt(
   );
 }
 
-/**
- * The tools of the next model step: the caller's role's tools (B6), without
- * any memory write once the turn read untrusted text (B10).
- */
-function prepareStep(context: RunContext, answer: Answer): ToolSet {
-  const { tools } = context.modelContext;
-  const offered = context.toolCalls.tainted ? tools.filter((tool) => !tool.writesMemory) : tools;
+/** The step's tool set: the offered tools, each run as the current caller. */
+function prepareStep(context: RunContext, answer: Answer, offered: readonly AiTool[]): ToolSet {
   return toToolSet(offered, (tool, input, toolCallId, signal) => {
     const run = toolRunFor(context, tool, {
       signal: AbortSignal.any([context.turnSignal, answer.halt.signal, ...(signal ? [signal] : [])]),

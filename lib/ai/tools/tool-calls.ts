@@ -357,6 +357,34 @@ function modelOutput(context: ToolCallRun, result: AiToolResult): ToolResultPart
 }
 
 /**
+ * The tools of the next model step: the caller's role's tools (B6), without
+ * any memory write once the turn read untrusted text (B10).
+ */
+export function offeredTools(tools: readonly AiTool[], toolCalls: ToolCalls): readonly AiTool[] {
+  return toolCalls.tainted ? tools.filter((tool) => !tool.writesMemory) : tools;
+}
+
+/**
+ * The turn's messages as the next request sends them. Anthropic binds each
+ * thinking block to the tools and the messages sent before it, and refuses a
+ * request that sends one back after either changed. Once the turn offers
+ * fewer tools than its first step (B10), it sends no thinking back: the model
+ * keeps its text, its tool calls and their results.
+ */
+export function sendableMessages(
+  tools: readonly AiTool[],
+  offered: readonly AiTool[],
+  messages: ModelMessage[],
+): ModelMessage[] {
+  if (offered.length === tools.length) return messages;
+  return messages.map((message) =>
+    message.role === 'assistant' && typeof message.content !== 'string'
+      ? { ...message, content: message.content.filter((part) => part.type !== 'reasoning') }
+      : message,
+  );
+}
+
+/**
  * A step's messages with the results the AI SDK wrote itself, such as the
  * error for an input its schema refused, counted against the turn's result
  * cap like every result a tool returned: one that does not fit reads as the
