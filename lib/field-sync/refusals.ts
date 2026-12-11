@@ -72,24 +72,24 @@ export async function recordFieldSyncVerdicts(
   context: ActionContext,
   answered: readonly FieldSyncAnsweredOperation[],
 ): Promise<void> {
-  const verdicts = answered
-    .filter(({ verdict }) => RECORDED_OUTCOMES.has(verdict.outcome))
-    .map(({ envelope, verdict }) => {
-      const subject = subjectSchema.parse(envelope.payload);
-      return {
-        operationId: envelope.operationId,
-        kind: envelope.kind,
-        outcome: verdict.outcome,
-        code: verdict.code,
-        fingerprint: operationFingerprint(envelope),
-        capturedAt: envelope.capturedAt,
-        sentAt: envelope.sentAt,
-        jobId: subjectJobId(subject),
-        lineId: subject.lineId ?? null,
-      };
-    });
-  if (verdicts.length === 0) return;
   try {
+    const verdicts = answered
+      .filter(({ verdict }) => RECORDED_OUTCOMES.has(verdict.outcome))
+      .map(({ envelope, verdict }) => {
+        const subject = subjectSchema.parse(envelope.payload);
+        return {
+          operationId: envelope.operationId,
+          kind: envelope.kind,
+          outcome: verdict.outcome,
+          code: verdict.code,
+          fingerprint: operationFingerprint(envelope),
+          capturedAt: envelope.capturedAt,
+          sentAt: envelope.sentAt,
+          jobId: subjectJobId(subject),
+          lineId: subject.lineId ?? null,
+        };
+      });
+    if (verdicts.length === 0) return;
     const { error } = await createSupabaseAdminClient().rpc('record_field_sync_verdicts', {
       p_organization_id: context.orgId,
       p_actor_id: context.userId,
