@@ -13,7 +13,7 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 - The plan prints `[verify] refused:` (an unclassified failed run): the run ends there, exit 1, nothing run.
 - The plan runs no group, or only cheap groups, at most one of them not a SQL group. A Boat run's upload and setup cost more than these groups do here (`CHEAP_HERE`, `verify-on-boat.ts`). `static:lint` goes to Boat even alone, as do `ui:contracts` and the browser groups. A SQL group goes to Boat while the shared stack [drifts](testing.md#recurring-traps).
 
-The whole plan runs there, static gates included. A Boat run takes no heavy slot, and holds the workspace lock while the machine runs, so the edit guard works as during a local run.
+Boat runs the whole plan, including static gates, under the workspace lock. It skips the local heavy slot queue, where the oldest live waiter across worktrees tries first.
 
 The machine starts from the saved snapshot `werkflow-verify` and runs `scripts/boat/remote-verify.sh`. It rebuilds the checkout at the same absolute path and in the same form (main checkout or linked worktree) from `HEAD`, the local commits and the working tree, untracked files included, with the evidence history of `.agent-logs/`. The machine checks out `HEAD` itself, so only the files that differ from it travel: a machine's file host may accept as little as 0.07 MB/s. Before the stack starts, `scripts/boat/check-tree.ts` checks that git reads the rebuilt checkout as changed since `HEAD` in exactly the paths it reads on the workstation, because a plan without a baseline report selects from those paths. A difference fails the setup and names the paths. It starts a fresh stack at this tree's migrations, serves the build when the plan runs a browser group, runs `bun run test:verify` with the same arguments, and returns every report, log, manifest and archive the run wrote, plus a browser run's traces and screenshots when its group did not pass (`lib/testing/boat/result-files.ts`). So selection, proofs, reports and [failure classification](testing.md#failures) work as for a local run.
 
@@ -120,7 +120,7 @@ Run `bun run boat:snapshot` after a change to the Bun version, the Playwright ve
 
 ## Renew the key
 
-The key lasts 90 days and cannot be extended. From 14 days before its expiry, every run prints a reminder, and the ci-alert pass in werkflow-planning `ops/` opens `Owner action: Boat key` for the owner, weekly until the new date is written. Create the new key, install it with step 2, write its expiry date, then revoke the old key in the dashboard.
+The key lasts 90 days and cannot be extended. From 14 days before its expiry, every run prints a reminder, and the machine's daily worktree-cleanup pass in werkflow-planning `ops/` opens `Owner action: Boat key`, also for a missing date, weekly until the new date is written. Create the new key, install it with step 2, write its expiry date, then revoke the old key in the dashboard.
 
 ## Residual exposure
 

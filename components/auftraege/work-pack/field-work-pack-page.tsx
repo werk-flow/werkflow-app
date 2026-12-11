@@ -61,7 +61,10 @@ export async function FieldWorkPackPage({
     readJobScope(job.id, jobResult.orders),
   ]);
   const { fieldJob, lifecycleResult, dispatchResult, dispatchCards, readOnly } = data;
-  const kiPanel = kiPanelProps(job.organizationId, currentUserId, { kind: 'auftrag', id: job.id });
+  const kiPanel = kiPanelProps(job.organizationId, currentUserId, 'employee', {
+    kind: 'auftrag',
+    id: job.id,
+  });
 
   return (
     <PageShell className="bg-muted/20">

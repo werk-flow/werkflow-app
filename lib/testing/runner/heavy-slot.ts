@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { groupGone, runSessionCommand, withTestSession } from '../local-stack/test-session';
 import { errorCode } from './error-code';
 import {
@@ -210,22 +211,119 @@ export async function tryHeavySlot(
   };
 }
 
-/**
- * Waits until the machine has room and a free heavy slot, and holds the slot
- * for this process. It returns null at once in CI and inside a slot already.
- * Without `flock` it throws: nothing would limit the command. An aborted
- * `signal` ends the wait with its reason.
- */
-export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<HeavySlot | null> {
-  const skip = heavySlotSkip(process.env);
-  if (skip === 'no-flock') throw new Error(FLOCK_MISSING);
-  if (skip) return null;
-  const directory = heavySlotDirectory(process.env);
+const TICKET_NAME = /^([1-9]\d*)-([1-9]\d*)-[a-f0-9-]+$/;
+
+async function registerWaiter(directory: string, suffix: string, signal?: AbortSignal): Promise<string> {
+  // The registration command releases its lock when it exits, even if its parent is killed.
+  let output = '';
+  let errors = '';
+  const code = await runSessionCommand(
+    [
+      'flock',
+      join(directory, '..', 'queue-register'),
+      'sh',
+      '-ec',
+      `sequence=0
+      for path in "$1"/*; do
+        name=\${path##*/}
+        order=\${name%%-*}
+        case "$order" in ''|0*|*[!0-9]*) continue ;; esac
+        if [ "$order" -gt "$sequence" ]; then sequence=$order; fi
+      done
+      ticket=$((sequence + 1))$2
+      set -C
+      : > "$1/$ticket"
+      printf '%s\\n' "$ticket"`,
+      'queue-register',
+      directory,
+      suffix,
+    ],
+    {
+      signal: signal ?? new AbortController().signal,
+      onStdout: (chunk) => {
+        output += chunk.toString();
+      },
+      onStderr: (chunk) => {
+        errors += chunk.toString();
+      },
+    },
+  ).finally(() => signal?.throwIfAborted());
+  const ticket = output.trim();
+  if (code !== 0 || !TICKET_NAME.test(ticket) || !ticket.endsWith(suffix))
+    throw new Error(`Could not register heavy slot waiter (exit ${code}). ${errors.trim()}`);
+  return ticket;
+}
+
+function liveWaiter(pid: number, state: string | undefined): boolean {
+  if (state !== undefined) return !state.startsWith('Z');
+  // If ps missed the process or could not run, only a confirmed absence makes it stale.
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === 'ESRCH') return false;
+    // -- EPERM confirms the PID exists even if this user cannot signal it.
+    if (errorCode(error) === 'EPERM') return true;
+    throw error;
+  }
+}
+
+function queuePosition(directory: string, ticket: string): number {
+  const names = readdirSync(directory).filter((name) => name !== ticket);
+  if (!names.length) return 0;
+  const position = Number(ticket.split('-', 1)[0]);
+  const states = new Map(processTable().map(({ pid, state }) => [pid, state]));
+  let ahead = 0;
+  for (const name of names) {
+    const [, sequence, pidText] = TICKET_NAME.exec(name) ?? [];
+    if (sequence === undefined || pidText === undefined) continue;
+    const pid = Number(pidText);
+    if (!liveWaiter(pid, states.get(pid))) rmSync(join(directory, name), { force: true });
+    else if (Number(sequence) < position) ahead += 1;
+  }
+  return ahead;
+}
+
+function waitForSlotPoll(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  return new Promise((resume) => {
+    const stop = (): void => {
+      clearTimeout(timer);
+      resume();
+    };
+    const timer = setTimeout(
+      () => {
+        signal?.removeEventListener('abort', stop);
+        resume();
+      },
+      WAIT_MILLISECONDS + Math.random() * 2_000,
+    );
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
+
+async function waitForHeavySlot(
+  label: string,
+  directory: string,
+  queueDirectory: string,
+  ticket: string,
+  signal?: AbortSignal,
+): Promise<HeavySlot> {
   const count = heavySlotCount(totalmem());
-  let announced = false;
+  let explainedWait = false;
+  let lastAhead = 0;
   let warned = false;
   for (;;) {
     signal?.throwIfAborted();
+    const ahead = queuePosition(queueDirectory, ticket);
+    if (ahead > 0) {
+      if (ahead !== lastAhead) {
+        console.info(`[heavy-slot] ${label} waits: ${ahead} ${ahead === 1 ? 'waiter' : 'waiters'} ahead.`);
+      }
+      lastAhead = ahead;
+      await waitForSlotPoll(signal);
+      continue;
+    }
     const reading = readMachineRoom();
     const watched = 'room' in reading;
     const processes = watched ? processTable() : [];
@@ -243,6 +341,11 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
     }
     for (const slot of offer.slots) {
       const held = await tryHeavySlot(directory, slot, process.pid);
+      if (held && signal?.aborted) {
+        held.release();
+        await held.released;
+        signal.throwIfAborted();
+      }
       if (held && !offer.unwatched && startedTogether(heavyStarts(directory, processTable()), slot)) {
         held.release();
         await held.released;
@@ -253,7 +356,7 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
       }
       if (held) {
         process.env[HEAVY_SLOT_VARIABLE] = String(slot);
-        if (announced) console.info(`[heavy-slot] ${label} took heavy slot ${slot}.`);
+        if (explainedWait || lastAhead > 0) console.info(`[heavy-slot] ${label} took heavy slot ${slot}.`);
         if (!offer.unwatched && !offer.measured) console.info(`[heavy-slot] ${label}: ${offer.reason}`);
         return {
           ...held,
@@ -264,30 +367,43 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
         };
       }
     }
-    if (!announced) {
-      announced = true;
+    if (!explainedWait) {
+      explainedWait = true;
       const why =
         offer.slots.length > 0
           ? `every heavy slot it may take is busy (${directory}). ${offer.reason}`
           : offer.reason;
       console.info(`[heavy-slot] ${label} waits: ${why}`);
     }
-    // An abort during the attempts above ends the wait before it starts.
-    signal?.throwIfAborted();
-    await new Promise<void>((resume) => {
-      const stop = (): void => {
-        clearTimeout(timer);
-        resume();
-      };
-      const timer = setTimeout(
-        () => {
-          signal?.removeEventListener('abort', stop);
-          resume();
-        },
-        WAIT_MILLISECONDS + Math.random() * 2_000,
-      );
-      signal?.addEventListener('abort', stop, { once: true });
-    });
+    await waitForSlotPoll(signal);
+  }
+}
+
+/**
+ * Takes a place in the machine-wide queue, then waits for room and a free
+ * heavy slot. CI and commands already inside a slot skip the queue.
+ */
+export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<HeavySlot | null> {
+  const skip = heavySlotSkip(process.env);
+  if (skip === 'no-flock') throw new Error(FLOCK_MISSING);
+  if (skip) return null;
+  signal?.throwIfAborted();
+  const directory = heavySlotDirectory(process.env);
+  const queueDirectory = resolve(directory, 'queue');
+  mkdirSync(queueDirectory, { recursive: true });
+  const suffix = `-${process.pid}-${randomUUID()}`;
+  const leave = (): void => {
+    // Cancellation can stop registration after it creates the ticket but before it prints the name.
+    const ticket = readdirSync(queueDirectory).find((name) => name.endsWith(suffix));
+    if (ticket) rmSync(join(queueDirectory, ticket), { force: true });
+  };
+  process.once('exit', leave);
+  try {
+    const ticket = await registerWaiter(queueDirectory, suffix, signal);
+    return await waitForHeavySlot(label, directory, queueDirectory, ticket, signal);
+  } finally {
+    process.removeListener('exit', leave);
+    leave();
   }
 }
 

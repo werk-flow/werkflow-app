@@ -60,6 +60,11 @@ export const SECTION_PRESENTATION: Record<
     title: 'Einsätze umplanen',
     testId: 'attention-visit-replan-tasks',
   },
+  visitReview: {
+    icon: <TriangleAlert className="size-4" />,
+    title: 'Besuch prüfen',
+    testId: 'attention-visit-review-tasks',
+  },
   overdueJob: {
     icon: <AlarmClock className="size-4" />,
     title: 'Überfällige Aufträge',
