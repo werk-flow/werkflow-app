@@ -4,7 +4,14 @@ import { APICallError } from 'ai';
 
 import { AI_EXTRACT_LIMITS } from '@/lib/ai/limits';
 import type { AiDocumentRequest, AiModel } from '@/lib/ai/model';
-import { redactedThinking, refusedThinking, signedThinking, thinking } from '@/lib/ai/replay-thinking';
+import {
+  type StreamOptions,
+  type StreamPart,
+  redactedThinking,
+  refusedThinking,
+  signedThinking,
+  thinking,
+} from '@/lib/ai/replay-thinking';
 import { z } from '@/lib/zod';
 
 /**
@@ -12,15 +19,10 @@ import { z } from '@/lib/zod';
  * network, no cost (check 4 of werk-flow/werkflow-planning#20). A user message
  * that starts with `[replay:<name>]` picks a transcript; any other message gets
  * the plain answer. Each transcript is the provider's answer to each attempt,
- * in order; the last one repeats. As Anthropic does, the replay binds each
- * thinking block to the request that produced it and refuses a later request
- * that sends one back changed, or after its tools or earlier messages changed.
+ * in order; the last one repeats. Thinking follows Anthropic's rules (lib/ai/replay-thinking.ts).
  */
 export const AI_REPLAY_PROVIDER = 'werkflow.replay';
 
-type StreamOptions = Parameters<AiModel['doStream']>[0];
-type StreamResult = Awaited<ReturnType<AiModel['doStream']>>;
-type StreamPart = StreamResult['stream'] extends ReadableStream<infer Part> ? Part : never;
 type FinishPart = Extract<StreamPart, { type: 'finish' }>;
 
 type ReplayAttempt = (userText: string) => StreamPart[] | APICallError;
@@ -53,8 +55,7 @@ const toolRequestSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   /** How often `[replay:stapel]` calls the tool in one step, at most 20. */
   mal: z.number().int().min(0).max(20).default(1),
-  /** How many bytes of thinking text `[replay:denken-werkzeug]` writes before its call; none by default. */
-  denken: z.number().int().min(0).max(100_000).optional(),
+  denken: z.number().int().min(0).max(100_000).optional().catch(undefined), // `[replay:denken-werkzeug]` bytes
   /** The Anfrage `[replay:anfrage-falle]` reads before it drafts. */
   anfrage: z.string().optional(),
 });
@@ -775,7 +776,6 @@ export function createReplayModel(modelId: string): AiModel {
           ),
         });
       }
-      // A request whose thinking the provider would refuse gets its error, and no answer of the transcript.
       const refused = refusedThinking(options);
       if (refused) return Promise.reject(providerError(400, refused));
       const userText = latestUserText(options);

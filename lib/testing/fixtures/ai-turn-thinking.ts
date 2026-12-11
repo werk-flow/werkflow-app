@@ -93,6 +93,18 @@ const verdict = (request: ModelRequest) =>
     'a thinking block without its signature is taken: the Anthropic adapter leaves it out of the request',
   );
   assert.equal(
+    await verdict(
+      withThinking(followUp, (part) => {
+        const signature = part.providerOptions?.anthropic?.signature;
+        return typeof signature === 'string'
+          ? { ...part, providerOptions: { anthropic: { redactedData: signature } } }
+          : part;
+      }),
+    ),
+    'refused',
+    'a thinking block sent back as a redacted one must be refused',
+  );
+  assert.equal(
     await verdict(withThinking(followUp, (part) => ({ ...part, text: 'Anders gedacht.' }))),
     'refused',
     'a changed thinking block must be refused',
