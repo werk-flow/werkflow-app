@@ -165,6 +165,7 @@ const EVENT = new RegExp(
 );
 const RENAME = /^\s*rename\s+to\s+([a-z_][a-z_0-9]*)/;
 const SET_SCHEMA = /^\s*set\s+schema\s+([a-z_][a-z_0-9]*)/;
+const VOLATILITY = /(?<![.\w])(volatile|stable|immutable)\b/;
 
 /**
  * Where a definition's dollar-quoted body opens: the literal after `as`, past the
@@ -211,8 +212,15 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         const rest = sql.slice(start + list.length + 1);
         const renamed = RENAME.exec(rest)?.[1];
         const schema = SET_SCHEMA.exec(rest)?.[1];
-        const existing = functions.get(signature);
-        if (!existing || (!renamed && !schema)) continue;
+        const found = functions.get(signature);
+        if (!found) continue;
+        // ALTER FUNCTION ... VOLATILE undoes a STABLE in its CREATE, and the reverse.
+        const volatility = VOLATILITY.exec(outsideQuotes(rest.split(';')[0] ?? ''))?.[1];
+        const existing = volatility ? { ...found, isReadOnly: volatility !== 'volatile' } : found;
+        if (!renamed && !schema) {
+          functions.set(signature, existing);
+          continue;
+        }
         const [currentSchema = '', currentName = ''] = name.split('.');
         const target = `${schema ?? currentSchema}.${renamed ?? currentName}`;
         functions.delete(signature);

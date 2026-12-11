@@ -60,11 +60,17 @@ const READ_ONLY_PREDICATE =
 /** The text with whitespace removed around `.`, `=`, commas and parentheses. */
 const tight = (text: string): string => text.replace(/\s*([.=,()])\s*/g, '$1').trim();
 
-type Level = { start: number; end: number; parent: number; text: string };
+type Level = { start: number; end: number; parent: number; text: string; negated: boolean };
 
-/** The parenthesis levels of the statement: where each spans, which encloses it, and its text with nested groups blanked. */
+/** Whether the text ends in a `not` that negates what follows it. */
+const endsInNot = (text: string): boolean => /\bnot\s*$/.test(text);
+
+/**
+ * The parenthesis levels of the statement: where each spans, which encloses
+ * it, its text with nested groups blanked, and whether a `not` negates it.
+ */
 function parenLevels(statement: string): Level[] {
-  const levels: Level[] = [{ start: 0, end: statement.length, parent: -1, text: '' }];
+  const levels: Level[] = [{ start: 0, end: statement.length, parent: -1, text: '', negated: false }];
   const own: string[][] = [[]];
   const open = [0];
   let from = 0;
@@ -74,7 +80,13 @@ function parenLevels(statement: string): Level[] {
     const current = open.at(-1) ?? 0;
     own[current]?.push(statement.slice(from, index));
     if (char === '(') {
-      levels.push({ start: index + 1, end: statement.length, parent: current, text: '' });
+      levels.push({
+        start: index + 1,
+        end: statement.length,
+        parent: current,
+        text: '',
+        negated: endsInNot(statement.slice(from, index)),
+      });
       open.push(own.push([]) - 1);
     } else if (open.length > 1) {
       const closed = levels[current];
@@ -103,24 +115,30 @@ function queryOf(levels: readonly Level[], level: number): number {
   return current;
 }
 
-/** The query a position belongs to. */
-function queryAt(levels: readonly Level[], position: number): number {
+/** The innermost level a position stands in. */
+function levelAt(levels: readonly Level[], position: number): number {
   let level = 0;
   levels.forEach((candidate, index) => {
     if (candidate.start <= position && position < candidate.end && within(levels, index, level))
       level = index;
   });
-  return queryOf(levels, level);
+  return level;
 }
 
+/** The query a position belongs to. */
+const queryAt = (levels: readonly Level[], position: number): number =>
+  queryOf(levels, levelAt(levels, position));
+
 /**
- * Whether an equality on this level holds for every row of its query: neither
- * it nor an enclosing level up to its subquery holds an `or`.
+ * Whether a condition on this level holds for every row of its query: neither
+ * it nor an enclosing level up to its subquery holds an `or` or stands under
+ * a `not`.
  */
 function conjunctive(levels: readonly Level[], level: number): boolean {
   for (let current = level; current >= 0; current = levels[current]?.parent ?? -1) {
     if (/\bor\b/.test(levels[current]?.text ?? '')) return false;
     if (isSubquery(levels[current])) return true;
+    if (levels[current]?.negated) return false;
   }
   return true;
 }
@@ -133,7 +151,12 @@ function conjunctive(levels: readonly Level[], level: number): boolean {
 function equalTo(levels: readonly Level[], query: number, name: string): Set<string> {
   const pairs = levels
     .filter((_, level) => queryOf(levels, level) === query && conjunctive(levels, level))
-    .flatMap((level) => [...tight(level.text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)]);
+    .flatMap((level) =>
+      [...tight(level.text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)].filter(
+        // `not a = b` reads as `not (a = b)`.
+        (pair) => !endsInNot(pair.input.slice(0, pair.index)),
+      ),
+    );
   const equal = new Set([name]);
   for (let grown = true; grown; ) {
     grown = false;
@@ -152,19 +175,39 @@ function equalTo(levels: readonly Level[], query: number, name: string): Set<str
   return equal;
 }
 
+/** Whether a query's own text names `alias` for the rows of a table it reads. */
+function declares(levels: readonly Level[], query: number, alias: string): boolean {
+  const named = new RegExp(
+    String.raw`\b(?:from|join)\s+(?:[a-z_][\w]*\s*\.\s*)?(?:[a-z_]\w*\s+(?:as\s+)?)?${alias}\b`,
+  );
+  return levels.some((level, index) => queryOf(levels, index) === query && named.test(level.text));
+}
+
+/** Whether a query between `from` and its enclosing `to`, `to` excluded, names `alias` again. */
+function shadowed(levels: readonly Level[], from: number, to: number, alias: string): boolean {
+  for (let query = from; query >= 0 && query !== to; query = queryOf(levels, levels[query]?.parent ?? -1))
+    if (declares(levels, query, alias)) return true;
+  return false;
+}
+
 /**
  * Whether each membership row the statement reads is asked about by a
  * predicate call in that row's query, nested in it or enclosing it: the
- * call's organization and person equal the row's organization_id and user_id.
- * A query keeps its own aliases, so a check in one subquery covers no row
- * read in a sibling.
+ * call's organization and person equal the row's organization_id and user_id,
+ * and the call filters the query's rows, under no `or` or `not`. A query
+ * keeps its own aliases, so a check in one subquery covers no row read in a
+ * sibling, a nested query that names the alias again asks about its own rows,
+ * and an enclosing query cannot see the row's alias.
  */
 function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
   const levels = parenLevels(statement);
   const calls = [...statement.matchAll(predicate)].flatMap((call) => {
     const [organization, person] = splitTopLevel(insideParentheses(statement, call.index + call[0].length));
-    return organization && person
-      ? [{ level: queryAt(levels, call.index), organization: tight(organization), person: tight(person) }]
+    const level = queryAt(levels, call.index);
+    const filters =
+      conjunctive(levels, levelAt(levels, call.index)) && !endsInNot(statement.slice(0, call.index));
+    return organization && person && filters
+      ? [{ level, organization: tight(organization), person: tight(person) }]
       : [];
   });
   return [...statement.matchAll(MEMBERSHIP_READ)].every((read) => {
@@ -173,9 +216,17 @@ function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
     const column = (name: string): Set<string> => equalTo(levels, query, alias ? `${alias}.${name}` : name);
     const organizations = column('organization_id');
     const people = column('user_id');
+    const reaches = (level: number, usesAlias: boolean): boolean =>
+      queryOf(levels, level) === query ||
+      (within(levels, level, query) &&
+        !(usesAlias && alias !== null && shadowed(levels, queryOf(levels, level), query, alias))) ||
+      (within(levels, query, level) && !usesAlias);
     return calls.some(
       ({ level, organization, person }) =>
-        (within(levels, level, query) || within(levels, query, level)) &&
+        reaches(
+          level,
+          alias !== null && [organization, person].some((name) => name.startsWith(`${alias}.`)),
+        ) &&
         organizations.has(organization) &&
         people.has(person),
     );
@@ -419,12 +470,67 @@ describe('the probe catches the flagged code', () => {
         ),
       ).keys(),
     ]).toEqual(['app_private.managers(uuid, uuid)']);
+    // A negated equality binds nothing: the actor's check covers the other members' rows.
+    for (const negated of ['not (member.user_id = p_actor_id)', 'not member.user_id = p_actor_id'])
+      expect([
+        ...uncheckedReads(
+          planted(
+            count(`${negated} and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)`),
+          ),
+        ).keys(),
+      ]).toEqual(['app_private.holders(uuid, uuid)']);
+    // The predicate filters the rows only beside `and`, not as one branch of an `or` or under `not`.
+    for (const loose of [
+      "(member.role = 'admin' or app_private.p1_24_has_effective_access(member.organization_id, member.user_id))",
+      'not app_private.p1_24_has_effective_access(member.organization_id, member.user_id)',
+    ])
+      expect([...uncheckedReads(planted(count(loose))).keys()]).toEqual(['app_private.holders(uuid, uuid)']);
+    expect([
+      ...uncheckedReads(
+        planted(
+          count(
+            "member.role = 'admin' and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)",
+          ),
+        ),
+      ).keys(),
+    ]).toEqual([]);
+    // A nested query that names the alias again asks about its own rows, not the outer ones.
+    const nested = (inner: string): string =>
+      [
+        'create function app_private.shadowed(p_organization_id uuid) returns bigint',
+        "language sql stable security definer set search_path = '' as $$",
+        '  select count(*) from public.organization_members member',
+        `  where member.organization_id = p_organization_id and exists (select 1 from ${inner}`,
+        '    where app_private.p1_24_has_effective_access(member.organization_id, member.user_id)) $$;',
+      ].join('\n');
+    expect([...uncheckedReads(planted(nested('public.organization_members member'))).keys()]).toEqual([
+      'app_private.shadowed(uuid)',
+    ]);
+    expect([...uncheckedReads(planted(nested('public.employee_records record'))).keys()]).toEqual([]);
     // The access of the row's person in another organization says nothing of this one.
     expect([
       ...uncheckedReads(
         planted(count('app_private.p1_24_has_effective_access(p_actor_id, member.user_id)')),
       ).keys(),
     ]).toEqual(['app_private.holders(uuid, uuid)']);
+  });
+
+  test('an ALTER FUNCTION that changes the volatility decides which predicate the body needs', () => {
+    const reader = (volatility: string): string =>
+      [
+        `create function app_private.reader(p_organization_id uuid, p_user_id uuid) returns boolean language sql ${volatility}`,
+        "security definer set search_path = '' as $$",
+        '  select exists (select 1 from public.organization_members member',
+        '    where member.organization_id = p_organization_id and member.user_id = p_user_id',
+        '      and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)) $$;',
+      ].join('\n');
+    const alter = (volatility: string): string =>
+      `\nalter function app_private.reader(uuid, uuid) ${volatility} security definer;`;
+    const flagged = (sql: string): string[] => [...uncheckedReads(planted(sql)).keys()];
+    expect(flagged(reader('volatile'))).toEqual(['app_private.reader(uuid, uuid)']);
+    expect(flagged(reader('stable') + alter('volatile'))).toEqual(['app_private.reader(uuid, uuid)']);
+    expect(flagged(reader('stable'))).toEqual([]);
+    expect(flagged(reader('volatile') + alter('stable'))).toEqual([]);
   });
 
   test('a spaced schema name counts, and a body that is not dollar-quoted is refused', () => {
