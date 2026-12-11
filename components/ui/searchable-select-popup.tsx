@@ -234,7 +234,7 @@ export function SearchableSelectTrigger({
         className={cn(
           'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
           'dark:bg-input/30',
-          'focus-visible:ring-ring/50 focus-visible:ring-2',
+          'focus-field',
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
           disabled && 'pointer-events-none cursor-not-allowed opacity-50',
           muted && 'text-muted-foreground',
@@ -281,7 +281,7 @@ function SearchableSelectSearchField({
             setSearch(e.target.value);
             onSearchChange?.(e.target.value);
           }}
-          className="h-8 w-full rounded-md border bg-muted/50 pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors"
+          className="h-8 w-full rounded-md border bg-muted/50 pl-8 pr-3 text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors"
         />
         {search && (
           <button
@@ -349,7 +349,7 @@ function SearchableSelectStatusRows({
             type="button"
             disabled={loading}
             onClick={loadFailure.retry}
-            className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+            className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
           >
             Erneut laden
           </button>
@@ -360,7 +360,7 @@ function SearchableSelectStatusRows({
           type="button"
           disabled={loading}
           onClick={onLoadMore}
-          className="w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:opacity-50"
+          className="w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
         >
           Weitere Ergebnisse laden
         </button>

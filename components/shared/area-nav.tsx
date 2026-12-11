@@ -52,7 +52,7 @@ export function AreaNav({
                 aria-current={active ? 'page' : undefined}
                 ref={active ? showInStrip : undefined}
                 className={cn(
-                  'flex shrink-0 items-center border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                  'flex shrink-0 items-center border-b-2 px-3 text-sm font-medium transition-colors focus-control',
                   active
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',

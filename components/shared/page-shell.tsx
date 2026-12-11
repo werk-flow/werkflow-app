@@ -44,7 +44,7 @@ export function PageBody({
       className={cn(
         'min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6',
         // Shown only while the body is its own focusable region (usePageBodyKeyboardScroll).
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
+        'focus-surface',
         className,
       )}
     >

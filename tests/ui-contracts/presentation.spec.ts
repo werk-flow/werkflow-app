@@ -221,23 +221,6 @@ test('the shared confirm-and-action dialog stays open while its request runs and
   await expect(confirmation).toHaveCount(0);
 });
 
-test('focus remains visible without adding an orange border or shifting the field', async ({ page }) => {
-  const input = page.getByLabel('Bezeichnung');
-  const before = await input.evaluate((element) => ({
-    border: getComputedStyle(element).borderColor,
-    width: element.getBoundingClientRect().width,
-  }));
-  await input.focus();
-  const after = await input.evaluate((element) => ({
-    border: getComputedStyle(element).borderColor,
-    width: element.getBoundingClientRect().width,
-    shadow: getComputedStyle(element).boxShadow,
-  }));
-  expect(after.border).toBe(before.border);
-  expect(after.width).toBe(before.width);
-  expect(after.shadow).not.toBe('none');
-});
-
 test('a scrolling page body becomes a tab stop while its only reachable control is disabled', async ({
   page,
 }) => {

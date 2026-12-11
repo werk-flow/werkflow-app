@@ -235,7 +235,7 @@ function AnfragenTable({
                 <Link
                   href={`/anfragen/${entry.request.id}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="block truncate font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-sm"
+                  className="block truncate font-medium focus-control rounded-sm"
                 >
                   {entry.request.summary}
                 </Link>

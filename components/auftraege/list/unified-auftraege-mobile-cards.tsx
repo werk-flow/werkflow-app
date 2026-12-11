@@ -35,8 +35,7 @@ import { JOB_ROW_CONTENT_CHECKS, PROJECT_ROW_CONTENT_CHECKS } from './unified-au
 import { useUnifiedAuftraegeProjectEntry } from './use-unified-auftraege-project-entry';
 
 /** A card title's link; its click opens the record and never reaches the card. */
-const CARD_TITLE_LINK_CLASS =
-  'rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const CARD_TITLE_LINK_CLASS = 'rounded-sm hover:underline focus-control ';
 
 /**
  * A card's title: up to two lines, then an ellipsis; the full text stays in
