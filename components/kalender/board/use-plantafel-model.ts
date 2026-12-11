@@ -189,7 +189,7 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     nowTick,
   });
 
-  const { groups, rowModels, jobsByRow } = useBoardRowCards({
+  const { visibleJobs, groups, rowModels, jobsByRow } = useBoardRowCards({
     preferences,
     board,
     jobs,
@@ -213,6 +213,8 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     groups,
     rowModels,
     jobsByRow,
+    /** A search is set and no visit matches it: the board shows the search's reset, not free days. */
+    searchHidesVisits: preferences.search.trim() !== '' && visibleJobs.length === 0,
   };
 }
 

@@ -307,25 +307,40 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
         query={query}
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ page })}
-        onResetFilters={() => changeFilters({ search: '', category: 'all', includeArchived: false })}
+        onChangeFilters={changeFilters}
       />
     </div>
   );
 }
 
+/** Why the page is empty: no equipment at all, a search or category, or only archived equipment while it is hidden. */
 function EquipmentEmptyState({
   hasAnyEquipment,
-  onResetFilters,
+  query,
+  onChangeFilters,
 }: {
   hasAnyEquipment: boolean;
-  onResetFilters: () => void;
+  query: EquipmentListFilters;
+  onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
 }): ReactElement {
+  if (hasAnyEquipment && !query.includeArchived && query.search === '' && query.category === 'all') {
+    return (
+      <EmptyState
+        icon={Wrench}
+        title="Keine aktiven Anlagen"
+        reason="Alle Anlagen sind archiviert."
+        onReset={() => onChangeFilters({ includeArchived: true })}
+        resetLabel="Archivierte anzeigen"
+      />
+    );
+  }
   return hasAnyEquipment ? (
     <EmptyState
       icon={Wrench}
       title="Keine Anlagen gefunden"
-      reason="Zu Suche und Filtern passt keine Anlage. Archivierte Anlagen sind ausgeblendet."
-      onReset={onResetFilters}
+      reason={`Zu Suche und Filtern passt keine Anlage.${query.includeArchived ? '' : ' Archivierte Anlagen sind ausgeblendet.'}`}
+      // The archive scope stays: it is a view the user chose, and clearing it could empty the list again.
+      onReset={() => onChangeFilters({ search: '', category: 'all' })}
     />
   ) : (
     <EmptyState
@@ -342,7 +357,7 @@ type EquipmentListResultsProps = {
   query: EquipmentListQuery;
   busy: boolean;
   onPageChange: (page: number) => void;
-  onResetFilters: () => void;
+  onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
 };
 
 /** One committed page: its live read, the pending creations and the page controls. */
@@ -351,7 +366,7 @@ function EquipmentListResults({
   query,
   busy,
   onPageChange,
-  onResetFilters,
+  onChangeFilters,
 }: EquipmentListResultsProps): ReactElement {
   const { activeOrgId } = useOrganization();
   // Reads over GET, outside the Server Action queue, through the reader of the
@@ -403,7 +418,11 @@ function EquipmentListResults({
         </SectionError>
       )}
       {page.equipment.length === 0 && visiblePending.length === 0 ? (
-        <EquipmentEmptyState hasAnyEquipment={page.hasAnyEquipment} onResetFilters={onResetFilters} />
+        <EquipmentEmptyState
+          hasAnyEquipment={page.hasAnyEquipment}
+          query={query}
+          onChangeFilters={onChangeFilters}
+        />
       ) : (
         <>
           <EquipmentCards filtered={page.equipment} visiblePending={visiblePending} />

@@ -222,6 +222,17 @@ function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
   );
 }
 
+/** The search leaves no visit, while people rows may remain: free cells would hide that the search found nothing. */
+function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element {
+  return (
+    <EmptyState
+      title="Keine Termine gefunden"
+      reason="Zur Suche passt kein Termin in diesem Zeitraum."
+      onReset={onReset}
+    />
+  );
+}
+
 /**
  * The Plantafel (P1-24a, criteria 1 to 22): people rows against day
  * columns over one to six weeks, one CSS grid per row, capacity per cell,
@@ -239,6 +250,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   if (phone) {
     // Without rows the phone list would call every day free; it shows what the filters hid instead.
     if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
+    if (model.searchHidesVisits) return <NoBoardVisits onReset={props.onResetFilters} />;
     return (
       <PhoneBoard
         columns={columns}
@@ -278,6 +290,9 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           <div role="rowgroup">
             {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
             {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
+            {rowModels.length > 0 && model.searchHidesVisits && (
+              <NoBoardVisits onReset={props.onResetFilters} />
+            )}
           </div>
           <div
             ref={highlightRef}
