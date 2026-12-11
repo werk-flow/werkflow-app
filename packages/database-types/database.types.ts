@@ -7644,6 +7644,32 @@ export type Database = {
           },
         ];
       };
+      leistung_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "leistung_signals_leistung_fk";
+            columns: ["id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "leistungen";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       leistungen: {
         Row: {
           archived_at: string | null;

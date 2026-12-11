@@ -110,8 +110,10 @@ export async function createLeistung(
   }
 }
 
-/** Changes number, name, description, kind, unit and tax rate of an active Leistung; its prices stay. */
-export async function updateLeistung(rawInput: UpdateLeistungInput): Promise<ActionResult> {
+/** Changes number, name, description, kind and tax rate of an active Leistung; its unit and prices stay. */
+export async function updateLeistung(
+  rawInput: UpdateLeistungInput,
+): Promise<ActionResult<{ leistungId: string; updatedAt: string }>> {
   const parsed = updateLeistungSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -127,22 +129,24 @@ export async function updateLeistung(rawInput: UpdateLeistungInput): Promise<Act
         name: input.name,
         description: input.description,
         kind: input.kind,
-        unit: input.unit,
         tax_rate_basis_points: input.taxRateBasisPoints,
         updated_by: userId,
       })
       .eq('organization_id', orgId)
       .eq('id', input.leistungId)
       .is('archived_at', null)
-      .select('id');
+      .select('id, updated_at');
     if (error?.code === '23505') return { success: false, error: 'leistung_number_taken' };
     if (error) {
       logError('updateLeistung: update failed', error);
       return { success: false, error: 'save_failed' };
     }
-    if (data.length === 0) return { success: false, error: 'leistung_not_found' };
+    // The Leistung's stamp is its transaction's start time, which its signal carries too: the saving
+    // tab skips that echo (lib/realtime/own-writes.ts).
+    const [updated] = data;
+    if (!updated) return { success: false, error: 'leistung_not_found' };
     revalidatePath(LEISTUNGEN_PATH);
-    return { success: true };
+    return { success: true, leistungId: updated.id, updatedAt: updated.updated_at };
   } catch (error) {
     logError('updateLeistung: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
@@ -186,7 +190,9 @@ export async function addLeistungPrice(rawInput: AddLeistungPriceInput): Promise
 }
 
 /** Archives or restores a Leistung. A repeat of the recorded state succeeds. */
-export async function setLeistungArchived(rawInput: SetLeistungArchivedInput): Promise<ActionResult> {
+export async function setLeistungArchived(
+  rawInput: SetLeistungArchivedInput,
+): Promise<ActionResult<{ leistungId: string; updatedAt: string | null }>> {
   const parsed = setLeistungArchivedSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -203,7 +209,7 @@ export async function setLeistungArchived(rawInput: SetLeistungArchivedInput): P
     // Only a Leistung in the other state changes, so a repeat keeps the first archive time.
     const { data, error } = await (
       input.archived ? changed.is('archived_at', null) : changed.not('archived_at', 'is', null)
-    ).select('id');
+    ).select('id, updated_at');
     if (error) {
       logError('setLeistungArchived: update failed', error);
       return { success: false, error: 'save_failed' };
@@ -222,10 +228,10 @@ export async function setLeistungArchived(rawInput: SetLeistungArchivedInput): P
       if (!existing.data) return { success: false, error: 'leistung_not_found' };
       // Another session already made the change: this caller's view still needs the new state.
       revalidatePath(LEISTUNGEN_PATH);
-      return { success: true };
+      return { success: true, leistungId: input.leistungId, updatedAt: null };
     }
     revalidatePath(LEISTUNGEN_PATH);
-    return { success: true };
+    return { success: true, leistungId: input.leistungId, updatedAt: data[0]?.updated_at ?? null };
   } catch (error) {
     logError('setLeistungArchived: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
