@@ -1,21 +1,28 @@
-import { saveOfferContentSchema, type SaveOfferContentInput } from '@/lib/offers/action-schemas';
+import type { z } from '@/lib/zod';
+import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
+import { uuidSchema } from '@/lib/validation/uuid';
 
-type ContentSaveAttempt = Pick<SaveOfferContentInput, 'offerId' | 'attemptKey' | 'expectedContentVersion'>;
+const attemptSchema = saveOfferContentSchema
+  .pick({
+    offerId: true,
+    attemptKey: true,
+    expectedContentVersion: true,
+  })
+  .extend({ userId: uuidSchema });
+type ContentSaveAttempt = z.infer<typeof attemptSchema>;
 
-const attemptSchema = saveOfferContentSchema.pick({
-  offerId: true,
-  attemptKey: true,
-  expectedContentVersion: true,
-});
+type AttemptOwner = Pick<ContentSaveAttempt, 'offerId' | 'userId'>;
+const storageKey = ({ offerId, userId }: AttemptOwner) =>
+  `werkflow:offer-content-attempt:${offerId}:${userId}`;
 
-const storageKey = (offerId: string) => `werkflow:offer-content-attempt:${offerId}`;
-
-/** Tab-local retry metadata only. No offer content, prices or personal data. */
-export function readContentSaveAttempt(offerId: string) {
+/** Tab-local retry metadata with its opaque auth owner; no content, prices, names or email. */
+export function readContentSaveAttempt(owner: AttemptOwner) {
   try {
-    const stored = sessionStorage.getItem(storageKey(offerId));
+    const stored = sessionStorage.getItem(storageKey(owner));
     const parsed = attemptSchema.safeParse(stored ? JSON.parse(stored) : null);
-    return parsed.success && parsed.data.offerId === offerId ? parsed.data : null;
+    return parsed.success && parsed.data.offerId === owner.offerId && parsed.data.userId === owner.userId
+      ? parsed.data
+      : null;
   } catch {
     // No readable metadata. A save must still persist its key before it can send a write.
     return null;
@@ -25,14 +32,14 @@ export function readContentSaveAttempt(offerId: string) {
 /** Persist before dispatch, so leaving the page during the request keeps its retry key. */
 export function keepContentSaveAttempt(input: ContentSaveAttempt) {
   const attempt = attemptSchema.parse(input);
-  const previous = readContentSaveAttempt(attempt.offerId);
+  const previous = readContentSaveAttempt(attempt);
   const kept = previous?.attemptKey === attempt.attemptKey ? previous : attempt;
-  sessionStorage.setItem(storageKey(kept.offerId), JSON.stringify(kept));
+  sessionStorage.setItem(storageKey(kept), JSON.stringify(kept));
   return kept;
 }
 
 /** A late answer may clear only its own attempt. */
-export function clearContentSaveAttempt(offerId: string, attemptKey: string) {
-  if (readContentSaveAttempt(offerId)?.attemptKey === attemptKey)
-    sessionStorage.removeItem(storageKey(offerId));
+export function clearContentSaveAttempt(attempt: ContentSaveAttempt) {
+  if (readContentSaveAttempt(attempt)?.attemptKey === attempt.attemptKey)
+    sessionStorage.removeItem(storageKey(attempt));
 }

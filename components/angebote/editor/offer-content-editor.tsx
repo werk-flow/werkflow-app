@@ -10,6 +10,7 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
+import { useUserProfile } from '@/components/user/user-profile-context';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -59,6 +60,7 @@ export type OfferPickKind = InvoiceLineSourceKind | 'package';
 export type OfferPickHandler = (kind: OfferPickKind, name: string) => (failure?: string) => void;
 
 type Draft = {
+  userId: string | null;
   sections: SectionForm[];
   notInserted: Array<{ picker: string; message: string }>;
   saveError: string | null;
@@ -86,9 +88,14 @@ function catalogPickerKey(section: SectionForm, kind: OfferPickKind): string {
   return `${section.key}/${kind}`;
 }
 
-function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()): Draft {
-  const restoredAttempt = readContentSaveAttempt(offer.id);
+function contentDraftOf(
+  offer: OfferWithCosts,
+  userId: string | null,
+  keyPrefix = crypto.randomUUID(),
+): Draft {
+  const restoredAttempt = userId ? readContentSaveAttempt({ offerId: offer.id, userId }) : null;
   return {
+    userId,
     sections: contentFormOf(offer.sections, keyPrefix),
     notInserted: [],
     saveError: null,
@@ -168,9 +175,12 @@ function releaseCatalogPick(current: Draft, pick: CatalogPickHold, failure: stri
 
 /** An own save adopts stored values but keeps Titel identities for reads still pending. */
 function useContentDraft(offer: OfferWithCosts, saving: boolean) {
-  const [draft, setDraft] = useState(() => contentDraftOf(offer));
+  const { profile } = useUserProfile();
+  const userId = profile?.id ?? null;
+  const [draft, setDraft] = useState(() => contentDraftOf(offer, userId));
   const newer = offer.contentVersion > draft.baseVersion;
-  if (newer && offer.contentVersion === draft.savedVersion) {
+  if (draft.userId !== userId) setDraft(contentDraftOf(offer, userId));
+  else if (newer && offer.contentVersion === draft.savedVersion) {
     const stored = contentFormOf(offer.sections);
     setDraft({
       ...draft,
@@ -183,7 +193,11 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
           })),
     });
   } else if (newer && !draft.edited)
-    setDraft({ ...contentDraftOf(offer), notInserted: draft.notInserted, saveError: draft.saveError });
+    setDraft({
+      ...contentDraftOf(offer, userId),
+      notInserted: draft.notInserted,
+      saveError: draft.saveError,
+    });
   return {
     draft,
     error: draft.saveError,
@@ -225,6 +239,7 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
     /** A replay confirms an earlier request, not the current reconstructed text. */
     saved: (attempt: ReturnType<typeof keepContentSaveAttempt>, contentVersion: number) =>
       setDraft((current) => {
+        if (current.userId !== attempt.userId) return current;
         const restored = current.restoredAttempt;
         const replayed =
           restored !== null &&
@@ -243,7 +258,7 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
         };
       }),
     // New keys: an article pick still pending targets a Titel of the discarded text, which no longer exists.
-    reload: () => setDraft(contentDraftOf(offer, `reload-${crypto.randomUUID()}`)),
+    reload: () => setDraft(contentDraftOf(offer, userId, `reload-${crypto.randomUUID()}`)),
   };
 }
 
@@ -297,6 +312,7 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
         expectedContentVersion: draft.baseVersion,
         attemptKey: draft.attemptKey,
         sections: parsed.sections,
+        userId: draft.userId,
       }).catch(() => null);
       if (!result?.success) {
         setError(failureSentence(result?.error ?? null, draft.edited));
@@ -349,9 +365,12 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
 }
 
 /** One content save, recorded so this tab skips the Realtime echo of it (lib/realtime/own-writes.ts). */
-async function saveTrackedContent(input: SaveOfferContentInput) {
-  const attempt = keepContentSaveAttempt(input);
-  const result = await ownWrites.track(saveOfferContent({ ...input, ...attempt }));
+async function saveTrackedContent({ userId, ...input }: SaveOfferContentInput & { userId: string | null }) {
+  if (!userId) throw new Error('The content save needs its signed-in owner.');
+  const attempt = keepContentSaveAttempt({ ...input, userId });
+  const result = await ownWrites.track(
+    saveOfferContent({ ...input, expectedContentVersion: attempt.expectedContentVersion }),
+  );
   // Only these refusals follow the server's replay lookup. Earlier failures cannot resolve a lost answer.
   if (
     result.success ||
@@ -363,7 +382,7 @@ async function saveTrackedContent(input: SaveOfferContentInput) {
       'price_condition_not_found',
     ].includes(result.error)
   )
-    clearContentSaveAttempt(input.offerId, input.attemptKey);
+    clearContentSaveAttempt(attempt);
   return { ...result, attempt };
 }
 

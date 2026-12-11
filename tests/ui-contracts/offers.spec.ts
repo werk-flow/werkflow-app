@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -1518,10 +1519,60 @@ test('a discarded result preserves the failed save error when it inserts nothing
   await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
 });
 
-const attemptStorageKey = 'werkflow:offer-content-attempt:95000000-0000-4000-8000-000000000001';
+const attemptStorageKey =
+  'werkflow:offer-content-attempt:95000000-0000-4000-8000-000000000001:93000000-0000-4000-8000-000000000001';
 const metadataSchema = saveOfferContentSchema
   .pick({ offerId: true, attemptKey: true, expectedContentVersion: true })
+  .extend({ userId: uuidSchema })
   .strict();
+
+test('another office user cannot consume an unanswered content save in the same tab', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferUserId =
+      sessionStorage.getItem('contract-content-user') ?? '93000000-0000-4000-8000-000000000001';
+  });
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await page.evaluate(() => {
+    window.uiContractContentStore = { version: 1, attempts: {} };
+  });
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(save).toBeEnabled();
+  const store = await page.evaluate(() => window.uiContractContentStore ?? { version: 0, attempts: {} });
+  expect(store.version).toBe(2);
+
+  // B opens the same offer. Its save is refused after the replay lookup.
+  await page.evaluate(() =>
+    sessionStorage.setItem('contract-content-user', '93000000-0000-4000-8000-000000000002'),
+  );
+  await openContractFixture(page, 'offers');
+  await page.evaluate((ledger) => {
+    window.uiContractContentStore = ledger;
+    window.uiContractOfferContentRender?.(ledger.version, []);
+  }, store);
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, 'offer_changed');
+  await expect(save).toBeEnabled();
+
+  // A returns in the same tab and confirms the first write instead of storing another version.
+  await page.evaluate(() => sessionStorage.removeItem('contract-content-user'));
+  await openContractFixture(page, 'offers');
+  await page.evaluate((ledger) => {
+    window.uiContractContentStore = ledger;
+    window.uiContractOfferContentRender?.(ledger.version, []);
+  }, store);
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, null);
+  expect(await page.evaluate(() => window.uiContractContentStore)).toEqual(store);
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(first);
+});
 
 test('a reloaded content form cannot claim an in-flight save before its original commits', async ({
   page,
@@ -1566,6 +1617,7 @@ test('a reloaded content form cannot claim an in-flight save before its original
 
 async function startRestoredContentPick(page: Page, versions: { base: number; page: number }) {
   const attempt = metadataSchema.parse({
+    userId: '93000000-0000-4000-8000-000000000001',
     offerId: '95000000-0000-4000-8000-000000000001',
     attemptKey: '95000000-0000-4000-8000-000000000002',
     expectedContentVersion: versions.base,
@@ -1675,7 +1727,10 @@ for (const refusal of [
     const metadata = await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey);
     expect(metadata).not.toBeNull();
     const attempt = metadataSchema.parse(JSON.parse(metadata ?? 'null'));
-    expect(first).toMatchObject(attempt);
+    const { userId, ...savedInput } = attempt;
+    expect(userId).toBe('93000000-0000-4000-8000-000000000001');
+    expect(first).toMatchObject(savedInput);
+    expect(first).not.toHaveProperty('userId');
     await answerHeldWrite(page, 'answer_lost');
     await expect(
       editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.'),

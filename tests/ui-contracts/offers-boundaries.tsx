@@ -9,6 +9,7 @@ import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-s
 import { OfferSendActions } from '@/components/angebote/offer-sending';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
 import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
@@ -33,6 +34,7 @@ import type { OfferCostedSection, OfferWithCosts } from '@/lib/offers/types';
 // revision or an Annahme: no action of the earlier state is offered any more.
 declare global {
   interface Window {
+    uiContractOfferUserId?: string;
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
     uiContractOfferSkontoTiers?: boolean;
@@ -176,7 +178,18 @@ export function OffersContractFixture(): React.JSX.Element {
           />
         )}
         <OfferSendActions offer={{ ...OFFER, version, ...content }} sendable={!sent && !movedOn} />
-        <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
+        <UserProfileProvider
+          initialProfile={{
+            id: window.uiContractOfferUserId ?? '93000000-0000-4000-8000-000000000001',
+            firstName: null,
+            lastName: null,
+            email: 'office@example.test',
+            avatarPath: null,
+            avatarUrl: null,
+          }}
+        >
+          <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
+        </UserProfileProvider>
       </main>
     </BannerProvider>
   );
