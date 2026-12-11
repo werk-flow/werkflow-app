@@ -2,10 +2,8 @@ import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './field-rules';
-import {
-  customerDecisionFieldsSchema,
-  customerDecisionNeedsReason,
-} from '@werkflow/contracts/customer-decision';
+import { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
+import { customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision-types';
 import {
   WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
   WORK_ARTIFACT_KINDS,

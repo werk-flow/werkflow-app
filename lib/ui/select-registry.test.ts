@@ -174,7 +174,7 @@ test('options from the contracts package resolve to their size, and an unbounded
   const probe = ts.createSourceFile(
     join(root, 'components/select-registry-probe.tsx'),
     [
-      "import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision';",
+      "import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';",
       "import { uuidSchema } from '@werkflow/contracts/uuid';",
       "import { NOTHING } from '@werkflow/contracts/no-such-module';",
       'CUSTOMER_DECISION_TYPES; uuidSchema; NOTHING;',

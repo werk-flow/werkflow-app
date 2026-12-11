@@ -17,6 +17,7 @@
     "./zod-members": "./src/zod-members.ts",
     "./action-result": "./src/action-result.ts",
     "./customer-decision": "./src/customer-decision.ts",
+    "./customer-decision-types": "./src/customer-decision-types.ts",
     "./uploads": "./src/uploads.ts",
     "./work-pack": "./src/work-pack.ts"
   },

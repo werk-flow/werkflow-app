@@ -1,3 +1,4 @@
+import { CUSTOMER_DECISION_TYPES, customerDecisionNeedsReason } from './customer-decision-types';
 import { uuidSchema } from './uuid';
 import { z } from './zod';
 
@@ -6,20 +7,6 @@ import { z } from './zod';
 // records it with the „Speichern“ of its dialog, the phone with a
 // `work_artifact.customer_decision` operation (decision record 0010). A
 // revision holds at most one decision.
-
-/** The customer's answer to a customer-facing revision. */
-export const CUSTOMER_DECISION_TYPES = [
-  'customer_acknowledged',
-  'customer_reserved',
-  'customer_refused',
-] as const;
-
-type CustomerDecisionType = (typeof CUSTOMER_DECISION_TYPES)[number];
-
-/** A refusal or a reservation states the customer's reason. */
-export function customerDecisionNeedsReason(decision: CustomerDecisionType): boolean {
-  return decision !== 'customer_acknowledged';
-}
 
 /** The fields both paths send. The revision is the one the customer saw; its id binds the content. */
 export const customerDecisionFieldsSchema = z.object({
