@@ -63,7 +63,7 @@ Notizen
 Beschäftigung
 Kondition hinzufügen
 Noch keine Angaben zur Beschäftigung.
-Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen.
+Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen. Trag die erste über „Kondition hinzufügen“ ein.
 Arbeitszeitmodell
 Wochenplan hinzufügen
 56 Std.
@@ -76,9 +76,11 @@ Mo 8 Std. · Di 8 Std. · Mi 8 Std. · Do 8 Std. · Fr 8 Std. · Sa 8 Std. · So
 Krankmeldungen
 Krankmeldung erfassen
 Keine Krankmeldungen erfasst.
+Für diese Person ist keine Krankheit eingetragen. Eine Meldung trägst du über „Krankmeldung erfassen“ ein.
 Teams & Qualifikationen
 Operative Angaben für die Planung.
 Verwalten
 Teams
 Keine aktuelle Teamzuordnung.
+Diese Person gehört gerade zu keinem Team. Teams pflegst du unter Mitarbeiter im Reiter „Teams“.
 Nicht eingestempelt

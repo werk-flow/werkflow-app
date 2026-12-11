@@ -42,9 +42,11 @@ Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
 Blocker & Parkplatz
 Blocker hinzufügen
 Keine offenen Blocker.
+Nichts hält diese Arbeit gerade auf.
 Voraussetzungen
 Voraussetzung hinzufügen
 Keine zusätzlichen Voraussetzungen.
+Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.
 Abschlussprüfungen und Verlauf
 Übergabe an das Büro
 Noch kein Übergabepaket
@@ -80,6 +82,4 @@ Nicht begonnen
 Mittel
 A-2026-0201
 Heizungsverteilung Haus B erneuern
-Nicht begonnen
-Mittel
 Nicht eingestempelt

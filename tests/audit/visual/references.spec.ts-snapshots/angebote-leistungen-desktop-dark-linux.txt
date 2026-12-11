@@ -33,5 +33,5 @@ Aktive Leistungen
 0
 Leistungen
 Noch keine Leistungen
-Lege Arbeitszeit, Anfahrt oder Pauschalen mit ihrem Preis über „Leistung anlegen“ an.
+Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten. Lege die erste über „Leistung anlegen“ an.
 Nicht eingestempelt
