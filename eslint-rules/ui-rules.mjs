@@ -1853,7 +1853,7 @@ const PADDING = /^p[xytrblse]?-(?!0$)/;
 const HEADING_STYLE =
   /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
 function utilityOf(token) {
-  return (token.match(/(?:[^:[\]]|\[[^\]]*\])+$/)?.[0] ?? token).replace(/^!|!$/g, '');
+  return (token.match(/(?:[^:[\]()]|\[[^\]]*\]|\([^)]*\))+$/)?.[0] ?? token).replace(/^!|!$/g, '');
 }
 function hasRadius(token) {
   return /^rounded(?:-|$)/.test(token) && !/(?:^|-)(?:none|0)$/.test(token);
@@ -2077,6 +2077,7 @@ export function isColorUtility(token) {
   const [, family, value] = match;
   if (/^\d+(?:\.\d+)?(?:%|px)?$/.test(value) || NON_COLOR_VALUES[family]?.test(value)) return false;
   if (family === 'text' && /^(?:shadow|decoration|opacity)-/.test(value)) return false;
+  if (value.startsWith('(')) return !/^\((?:length|position|size|image):/.test(value);
   if (value.startsWith('['))
     return !/^\[(?:(?:length|position|size|image):|url\(|(?:linear|radial|conic)-gradient\(|[0-9.-]+(?:px|rem|em|%|_)|(?:calc|min|max|clamp)\()/.test(
       value,
