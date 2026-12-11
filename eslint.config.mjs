@@ -505,7 +505,7 @@ const scrollSelectors = [
 //   `from-[#…]`) or arbitrary property (`[color:#…]`).
 // - type scale: an arbitrary font size (`text-[10px]`, 88 sites below 12 px)
 //   leaves the scale, whose smallest step is text-xs.
-// - focus: the field border stays neutral while the ring shows focus, so no
+// - focus: field indicators use neutral tokens in the registry, so no
 //   `focus…:border-ring` or `border-primary` on focus.
 const viewportHeightMessage =
   'Viewport-height layouts use dynamic viewport units (h-dvh, min-h-dvh, max-h-[80dvh]) so mobile browser chrome cannot crop or extend the page (werkflow-design skill: Density and layout).';
@@ -1500,6 +1500,13 @@ const eslintConfig = defineConfig([
       'no-restricted-syntax': productRestrictions({ allow: [...doubleCastSelectors, ...timeOfDaySelectors] }),
     },
   },
+  // Focus class constants and JSX share the guard; only the registry owns indicators.
+  {
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}', 'lib/**/*.{ts,tsx}'],
+    ignores: ['components/ui/**', '**/*.test.{ts,tsx}', 'lib/testing/**'],
+    plugins: { ui: uiRules },
+    rules: { 'ui/no-pointer-focus-ring': 'error' },
+  },
   // Product JSX outside the registry itself additionally carries the registry
   // bans (the ui/ primitives legitimately implement what others must not).
   // The class-string modules beside the components (`status-classes.ts`, the
@@ -1510,7 +1517,6 @@ const eslintConfig = defineConfig([
     ignores: ['components/ui/**', 'components/shared/page-shell.tsx'],
     plugins: { ui: uiRules },
     rules: {
-      'ui/no-pointer-focus-ring': 'error',
       'ui/no-raw-code-fallback': 'error',
       'ui/label-in-spaced-container': 'error',
       'ui/no-lucide-stroke-width': 'error',

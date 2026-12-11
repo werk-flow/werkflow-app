@@ -1,9 +1,3 @@
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { SidebarProfileCard } from '@/components/sidebar/sidebar-profile-card';
-import { Card } from '@/components/ui/card';
-import { ListRow } from '@/components/ui/list-row';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { useRef, useState } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
@@ -299,36 +293,6 @@ function PresentationControls(): React.JSX.Element {
 export function PresentationFixture(): React.JSX.Element {
   return (
     <BannerProvider>
-      <section aria-label="Fokusprüfung" className="space-y-4 p-4">
-        <Button variant="outline">Fokus starten</Button>
-        <Input aria-label="Fokusfeld" />
-        <Textarea aria-label="Fokusnotiz" />
-        <Select>
-          <SelectTrigger aria-label="Fokusauswahl">
-            <SelectValue placeholder="Auswählen" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="one">Eins</SelectItem>
-          </SelectContent>
-        </Select>
-        <Card tabIndex={0} role="button" aria-label="Auftragskarte">
-          Auftrag prüfen
-        </Card>
-        <ListRow interactive tabIndex={0} role="button" aria-label="Auftragszeile">
-          Auftrag öffnen
-        </ListRow>
-        <SidebarProfileCard />
-        <Field htmlFor="focus-invalid" label="Fehlerfeld">
-          <Input aria-invalid="true" />
-        </Field>
-        <Button
-          variant="outline"
-          onClick={() => focusFirstInvalidField({ 'focus-invalid': 'Gib eine Bezeichnung ein.' })}
-        >
-          Fehler zeigen
-        </Button>
-        <Button variant="outline">Fokusziel</Button>
-      </section>
       <PresentationControls />
     </BannerProvider>
   );

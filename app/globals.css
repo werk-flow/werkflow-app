@@ -415,7 +415,8 @@ body.is-dragging * {
    :focus-visible after a pointer click, so their indicator stays a border. */
 @utility focus-field {
   outline: none;
-  &:focus-visible {
+  &:focus-visible,
+  &[aria-invalid='true']:focus-visible {
     border-color: var(--focus-indicator);
   }
 }

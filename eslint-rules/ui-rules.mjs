@@ -1784,31 +1784,20 @@ const noPointerFocusRingRule = {
     },
   },
   create(context) {
+    function check(node, value) {
+      if (
+        /(?:^|[\s:])(?:focus:!?(?:ring|outline)|focus-within:!?ring|focus:!?border-(?:primary|ring|brand-orange))/.test(
+          value,
+        )
+      )
+        context.report({ node, messageId: 'pointerFocus' });
+    }
     return {
-      JSXAttribute(node) {
-        if (node.name.type !== 'JSXIdentifier' || node.name.name !== 'className') return;
-        const visit = (part) => {
-          if (!part || typeof part.type !== 'string') return;
-          const value =
-            part.type === 'Literal' && typeof part.value === 'string'
-              ? part.value
-              : part.type === 'TemplateElement'
-                ? part.value.raw
-                : '';
-          if (
-            /(?:^|[\s:])(?:focus:(?:ring|outline)|focus-within:ring|focus:border-(?:primary|ring|brand-orange))/.test(
-              value,
-            )
-          ) {
-            context.report({ node: part, messageId: 'pointerFocus' });
-          }
-          for (const key of context.sourceCode.visitorKeys[part.type] ?? []) {
-            const child = part[key];
-            if (Array.isArray(child)) child.forEach(visit);
-            else visit(child);
-          }
-        };
-        visit(node.value);
+      Literal(node) {
+        if (typeof node.value === 'string') check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked ?? node.value.raw);
       },
     };
   },
