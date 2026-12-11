@@ -840,7 +840,9 @@ select '72200000-0000-4000-8000-000000000010', job_id::uuid, '72200000-0000-4000
   '72200000-0000-4000-8000-000000000001'
 from (values ('72200000-0000-4000-8000-000000000034'), ('72200000-0000-4000-8000-000000000035')) as assigned(job_id);
 set local session_replication_role = replica;
--- Both visits ran an hour ago and now lie in two days.
+-- Both visits ran yesterday from 12:00 to 13:00 Berlin and now lie in two days. Their times hang on
+-- yesterday's Berlin midday, not on now(): near midnight an hour back from now() lies on the day before,
+-- and the visit's day decides where a report stands.
 insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, status, start_at, end_at, created_at) values
 ('72200000-0000-4000-8000-000000000045', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000034', 'job_visit', 'timed', 'scheduled',
@@ -850,7 +852,7 @@ insert into public.planning_occurrences (id, organization_id, job_id, entry_kind
  now() + interval '2 days', now() + interval '2 days 1 hour', now() - interval '3 hours');
 insert into public.planning_events (organization_id, occurrence_id, event_type, mutation_scope, before_state, after_state, created_at) values
 ('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000045', 'edited', 'one',
- jsonb_build_object('start_at', now() - interval '1 hour', 'end_at', now()),
+ jsonb_build_object('start_at', (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '1 hour', 'end_at', (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin')),
  jsonb_build_object('start_at', now() + interval '2 days', 'end_at', now() + interval '2 days 1 hour'),
  now() - interval '10 minutes'),
 ('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000046', 'legacy_synced', 'system',
@@ -862,7 +864,7 @@ insert into public.job_visit_reports (id, organization_id, job_id, visit_id, rep
 ('72200000-0000-4000-8000-000000000065', '72200000-0000-4000-8000-000000000010',
  '72200000-0000-4000-8000-000000000035', '72200000-0000-4000-8000-000000000046',
  '72200000-0000-4000-8000-000000000002', gen_random_uuid(), 'partial', 'Vor der Verschiebung',
- now() - interval '30 minutes', 0, false, now() - interval '20 minutes');
+ (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '30 minutes', 0, false, now() - interval '20 minutes');
 set local session_replication_role = origin;
 set local role service_role;
 do $$
@@ -871,9 +873,11 @@ declare
   v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
 begin
   perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(),
-    '72200000-0000-4000-8000-000000000034', 'not_possible', null, 'customer_absent', null, now() - interval '50 minutes');
+    '72200000-0000-4000-8000-000000000034', 'not_possible', null, 'customer_absent', null,
+    (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '50 minutes');
   perform public.record_job_visit_outcome(v_org, v_worker, gen_random_uuid(),
-    '72200000-0000-4000-8000-000000000035', 'partial', 'Nach der Verschiebung', null, null, now() - interval '50 minutes');
+    '72200000-0000-4000-8000-000000000035', 'partial', 'Nach der Verschiebung', null, null,
+    (((now() at time zone 'Europe/Berlin')::date - 1 + time '13:00') at time zone 'Europe/Berlin') - interval '50 minutes');
   if (select visit_id from public.job_visit_reports
       where organization_id = v_org and job_id = '72200000-0000-4000-8000-000000000034')
       is distinct from '72200000-0000-4000-8000-000000000045'::uuid
