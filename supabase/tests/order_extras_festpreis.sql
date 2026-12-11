@@ -238,7 +238,7 @@ end;
 $$;
 
 -- Its Nachtragsangebot names the Festpreis version it changes, not an order; the offer page names the
--- work and no order. The Annahme agrees the Nachtrag and writes the change; the Festpreis stays.
+-- work and its Festpreis baseline, and keeps a string order number for the released build. The Annahme agrees the Nachtrag and writes the change; the Festpreis stays.
 do $$
 declare
   v_offer uuid := public.create_extra_offer('39950000-0000-4000-8000-000000000002',
@@ -253,7 +253,9 @@ begin
     raise exception 'the Nachtragsangebot names the Festpreis version as its baseline';
   end if;
   v_page := public.get_offer_extra('39950000-0000-4000-8000-000000000010', v_offer);
-  if v_page ->> 'extraId' is distinct from pg_temp.id('extra')::text or v_page -> 'orderOfferNumber' is distinct from 'null'::jsonb
+  if v_page ->> 'extraId' is distinct from pg_temp.id('extra')::text or v_page ->> 'baseline' is distinct from 'festpreis'
+    -- The released build's reader takes a string here (rollback).
+    or v_page -> 'orderOfferNumber' is distinct from '""'::jsonb
     or v_page #>> '{work,workId}' is distinct from '39950000-0000-4000-8000-000000000050'
     or public.get_offer_extra('39950000-0000-4000-8000-000000000011', v_offer) is not null then
     raise exception 'the offer page names the Nachtrag and its work, without an order: %', v_page;

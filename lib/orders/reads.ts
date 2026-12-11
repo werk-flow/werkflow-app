@@ -249,8 +249,9 @@ const offerExtraSchema = z
     extraId: uuidSchema,
     title: z.string(),
     current: z.boolean(),
-    /** Null for a Nachtragsangebot on a Festpreis Abrechnungsgrundlage, which changes no order. */
-    orderOfferNumber: z.string().nullable(),
+    /** Empty for a Nachtragsangebot on a Festpreis Abrechnungsgrundlage, which changes no order. */
+    orderOfferNumber: z.string(),
+    baseline: z.enum(['order', 'festpreis']),
     work: offerWorkSchema.unwrap(),
   })
   .nullable();
@@ -264,8 +265,13 @@ export async function readOfferExtra(organizationId: string, offerId: string): P
   const extra = offerExtraSchema.safeParse(data);
   if (error || !extra.success) throw new Error('offer_extra_read_failed');
   if (!extra.data) return null;
-  const { workId, ...work } = extra.data.work;
-  return { ...extra.data, work: { ...work, id: workId } };
+  const { baseline, orderOfferNumber, work: offerWork, ...rest } = extra.data;
+  const { workId, ...work } = offerWork;
+  return {
+    ...rest,
+    orderOfferNumber: baseline === 'festpreis' ? null : orderOfferNumber,
+    work: { ...work, id: workId },
+  };
 }
 
 /**

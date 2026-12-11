@@ -28,8 +28,9 @@
 --    locks and checks of 20271204130000 unchanged.
 -- 6. get_work_scope, rebuilt from 20271020150000: also each released change
 --    of such a Nachtragsangebot, scope only, for the work that recorded the
---    basis. get_offer_extra, rebuilt from 20271020130000: orderOfferNumber
---    is null for a Nachtragsangebot on a Festpreis.
+--    basis. get_offer_extra, rebuilt from 20271020130000: a new key
+--    baseline says 'order' or 'festpreis'; on a Festpreis orderOfferNumber
+--    is an empty string, so the released reader still parses the answer.
 -- 7. touch_order_change_work, rebuilt from 20271204150000: a project's
 --    Festpreis Nachtragsangebot refreshes its lead view as an order's does.
 --    It still touches no job's or project's updated_at.
@@ -39,10 +40,11 @@
 --
 -- Expand-only: a nullable column with its key and a check that every
 -- existing row and the released build's writes pass, a dropped NOT NULL,
--- one new function, six rebuilt functions with their signatures. After a
--- rollback, the released build reads a Festpreis Nachtragsangebot's page as
--- failed (its reader expects an order's number) and shows no Nachträge
--- section on a project without an order; nothing is stored or billed wrong.
+-- one new function, six rebuilt functions with their signatures, whose answers
+-- keep their keys and types and only gain one. After a rollback, the released
+-- build shows a Festpreis Nachtragsangebot's page with an empty order number
+-- and no Nachträge section on a project without an order; nothing is stored
+-- or billed wrong.
 --
 -- Prevention: Tier 1 (the check and key, no client grant), Tier 2
 -- supabase/tests/order_extras_festpreis.sql.
@@ -417,14 +419,16 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
   from bound;
 $$;
 
--- As in 20271020130000; orderOfferNumber is null for a Nachtragsangebot on a Festpreis.
+-- As in 20271020130000, with baseline ('order' or 'festpreis'); on a Festpreis orderOfferNumber is
+-- an empty string, which the released reader's string accepts.
 create or replace function public.get_offer_extra(p_organization_id uuid, p_offer_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object(
     'extraId', link.order_extra_id,
     'title', revision.title,
     'current', link.evidence_revision_id = extra.evidence_revision_id,
-    'orderOfferNumber', order_offer.offer_number,
+    'orderOfferNumber', coalesce(order_offer.offer_number, ''),
+    'baseline', case when link.charging_basis_id is not null then 'festpreis' else 'order' end,
     'work', jsonb_build_object(
       'kind', case when extra.job_id is not null then 'job' else 'project' end,
       'workId', coalesce(extra.job_id, extra.project_id),
