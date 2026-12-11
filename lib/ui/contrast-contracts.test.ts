@@ -8,6 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import ts from 'typescript';
 import ColorJS from 'colorjs.io';
+import { parse as parseCss } from 'postcss';
 import baseline from './contrast-baseline.json';
 
 // Tier 2: actual theme tokens and shared control classes must preserve normal
@@ -18,13 +19,16 @@ type Color = readonly [number, number, number];
 type Theme = Record<string, string>;
 
 function parseTheme(source: string): Theme {
-  for (const [, name, value] of source.matchAll(/--(chart-\d+):\s*([^;]+);/gi)) {
-    if (!value || !/^#[\da-f]{6}$/i.test(value.trim()))
-      throw new Error(`Unsupported chart color ${name}: ${value}`);
-  }
-  return Object.fromEntries(
-    [...source.matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)].map(([, name, value]) => [name, value]),
-  );
+  const theme: Theme = {};
+  parseCss(source).walkDecls((declaration) => {
+    if (!declaration.prop.startsWith('--')) return;
+    const name = declaration.prop.slice(2);
+    const value = declaration.value.trim();
+    const supported = /^#[\da-f]{6}$/i.test(value);
+    if (/^chart-\d+$/.test(name) && !supported) throw new Error(`Unsupported chart color ${name}: ${value}`);
+    if (supported) theme[name] = value;
+  });
+  return theme;
 }
 
 function readThemePalettes(source: string): { light: Theme; dark: Theme } {
@@ -351,7 +355,9 @@ test('the calendar now marker is measured against off-day rows', () => {
 
 test('numbered series declarations cannot bypass measurement with unsupported CSS colors', () => {
   for (const value of ['rgb(255 255 255)', 'oklch(1 0 0)', 'var(--card)'])
-    expect(() => parseTheme(`--chart-1: ${value};`)).toThrow('Unsupported chart color chart-1');
+    for (const declaration of [`--chart-1: ${value};`, `--chart-1/* first series */: ${value};`])
+      expect(() => parseTheme(declaration)).toThrow('Unsupported chart color chart-1');
+  expect(parseTheme('--chart-1/* first series */: #ffffff;')['chart-1']).toBe('#ffffff');
   const failures = contrastFailures(
     stylesheet.replace('--card: #ffffff;', '--card: #ffffff; --chart-1: #ffffff;'),
   );

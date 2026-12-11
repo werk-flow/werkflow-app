@@ -74,6 +74,7 @@
         "fake-indexeddb": "6.2.6",
         "fast-check": "4.10.2",
         "knip": "^6.35.1",
+        "postcss": "8.5.28",
         "prettier": "3.6.2",
         "supabase": "2.116.0",
         "tailwindcss": "^4",
