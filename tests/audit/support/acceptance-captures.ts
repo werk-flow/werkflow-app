@@ -176,9 +176,9 @@ export async function writeCapture(
     testInfo,
     {
       soft: true,
-      mainIdentity: capture.mainPrimaryView
-        ? `${capture.role}:${capture.mainPrimaryView}:${renderedWidth}:${scheme}`
-        : undefined,
+      ...(capture.mainPrimaryView
+        ? { mainIdentity: `${capture.role}:${capture.mainPrimaryView}:${renderedWidth}:${scheme}` }
+        : {}),
     },
   );
   const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
