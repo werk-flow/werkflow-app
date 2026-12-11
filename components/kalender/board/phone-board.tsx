@@ -86,13 +86,7 @@ export function PhoneBoard({
 }
 
 const NO_VISITS = (
-  <EmptyState
-    size="compact"
-    className="text-xs"
-    title="Keine Termine"
-    reason="An diesem Tag ist nichts geplant."
-    nextStep="Neue Termine erscheinen hier sofort."
-  />
+  <EmptyState size="compact" className="text-xs" title="Keine Termine." reason="Der Tag ist frei." done />
 );
 
 /** One day of the phone list: its absences, then every row's visits in time order. */

@@ -51,6 +51,11 @@ export type EmptyStateProps = EmptyStateCopy &
 
 const DEFAULT_RESET_LABEL = 'Filter zurücksetzen';
 
+/** The compact line runs title and reason as one paragraph, so a title without its own stop gets one. */
+function asSentence(title: string): string {
+  return /[.!?…]$/u.test(title) ? title : `${title}.`;
+}
+
 /**
  * The one empty state of a list or page region (design canon, component
  * registry). It always says what is empty (`title`) and why (`reason`), and
@@ -68,7 +73,7 @@ export function EmptyState(props: EmptyStateProps): ReactElement {
   if (props.size === 'compact')
     return (
       <p data-slot="empty-state" className={cn('text-sm text-muted-foreground', props.className)}>
-        {props.title} {words}
+        {asSentence(props.title)} {words}
         {props.action ? <> {props.action}</> : null}
         {props.onReset ? (
           <>

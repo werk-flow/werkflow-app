@@ -108,6 +108,17 @@ test('a compact line offers its reset as a button inside the line', () => {
   expect(html).toContain('>Suche leeren</button>');
 });
 
+test('a compact title without its own stop still ends as a sentence before the reason', () => {
+  const plain = renderToStaticMarkup(
+    <EmptyState size="compact" title="Keine Termine" reason="Der Tag ist frei." done />,
+  );
+  expect(plain).toContain('>Keine Termine. Der Tag ist frei.<');
+  const asked = renderToStaticMarkup(
+    <EmptyState size="compact" title="Noch nichts da?" reason="Leer." nextStep="Lege etwas an." />,
+  );
+  expect(asked).toContain('>Noch nichts da? Leer. Lege etwas an.<');
+});
+
 test('a done region shows its check and no step', () => {
   const html = renderToStaticMarkup(
     <EmptyState title="Alles erledigt." reason="Keine Aufgabe wartet auf dich." done />,

@@ -55,12 +55,7 @@ function dayListBlock(
 }
 
 const NO_ENTRIES = (
-  <EmptyState
-    size="compact"
-    title="Keine Einträge für diesen Tag."
-    reason="Für diese Person ist an diesem Tag nichts geplant oder erfasst."
-    nextStep="Neue Termine erscheinen hier sofort."
-  />
+  <EmptyState size="compact" title="Keine Einträge für diesen Tag." reason="Der Tag ist frei." done />
 );
 
 function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
