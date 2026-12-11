@@ -96,9 +96,11 @@ export type UseLiveViewOptions<T> = {
   suspend?: boolean;
   /**
    * The read's inputs that change within one scope without a reset, such as a
-   * search the reader takes from a ref. A read for another `readKey` aborts
-   * the read in flight; a read for the same inputs waits for it and follows
-   * once. Omit it when the scope (`resetKey`, the component key) fixes every input.
+   * search. A read for another `readKey` aborts the read in flight; a read
+   * for the same inputs waits for it and follows once. The view publishes the
+   * key with `read` in the same commit, so `read` takes the inputs from its
+   * own render, never from a ref a later effect updates. Omit it when the
+   * scope (`resetKey`, the component key) fixes every input.
    */
   readKey?: string;
   /**
@@ -301,13 +303,13 @@ function useLatestOptions<T>(
 ): void {
   const { readRef, readKeyRef, eventFilterRef, enabledRef } = refs;
   const { read, readKey, eventFilter, enabled } = options;
-  // In the commit itself: a read for the previous inputs that settles before passive effects run
-  // must already see the new key, or it commits rows the screen no longer asks for.
+  // In the commit itself, and together: a read for the previous inputs that settles before passive
+  // effects run must already see the new key, and a read started then must run the reader for it.
   useLayoutEffect(() => {
+    readRef.current = read;
     readKeyRef.current = readKey;
   });
   useEffect(() => {
-    readRef.current = read;
     eventFilterRef.current = eventFilter;
     enabledRef.current = enabled;
   });

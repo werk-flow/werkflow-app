@@ -262,6 +262,28 @@ test(
 );
 
 test(
+  'a retry in the commit of a new search, before its passive effects, reads the new search',
+  {
+    annotation: { type: 'fixture', description: 'live-view' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('region', { name: 'Leseaktivierung' });
+    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
+    await expect(section.getByLabel('Lesesuche 1', { exact: true })).toHaveText('a');
+    // The retry runs in a layout effect of the commit that changes the search to „b“.
+    await section.getByRole('button', { name: 'Suche ändern und sofort erneut laden', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
+    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Abgebrochen');
+    await expect(section.getByLabel('Lesesuche 2', { exact: true })).toHaveText('b');
+    // The search's own refresh follows the retry's read instead of aborting it.
+    await expect(section.getByLabel('Lesesignal 2', { exact: true })).toHaveText('Aktiv');
+    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
+    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
+    await expect(section.getByLabel('Lesesuche 3', { exact: true })).toHaveText('b');
+  },
+);
+
+test(
   'an echo that lands before the save answers still costs its one read after the refresh',
   {
     annotation: { type: 'fixture', description: 'live-view' },
