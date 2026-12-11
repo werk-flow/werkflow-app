@@ -44,7 +44,7 @@ Money, time and date rules get property tests of their spec's invariants.
 3. `bun run test:plan` shows why each group runs.
 4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
 
-Unit tests declare files they list: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
+Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
 ### Wait for a long run
 
@@ -79,10 +79,10 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 - **Lab groups** use the same triggers except shared test support.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
 - **Other groups** run nightly and in release mode.
-- A spec or support file selects the groups that import it.
+- A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
 - Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
 - CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
-- **Selection coverage (Tier 2).** Fast's `test:coverage` requires a concrete source trigger and a selecting path per group. Fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions name a verified group route or a source reason in `lib/testing/selection/selection-coverage.ts`.
+- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and a selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
 - Groups whose own spec or support changed run first.
 - `test:verify` refuses to start while a group it would run has an unclassified latest failure.
 

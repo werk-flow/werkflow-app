@@ -1,3 +1,4 @@
+// check:changed scans supabase/config.toml
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { operands, type StartedProgram, startedProgramRefusal } from './heavy-command';

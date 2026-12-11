@@ -55,15 +55,13 @@ const TASKS: AttentionTask[] = [
   ),
 ];
 
-const refresh = () => Promise.resolve();
+const replace = () => Promise.resolve();
 
 /** A read in the state the live view reports: current, stale with its last data, still loading, or failed without data. */
 function read<T>(state: 'current' | 'stale' | 'loading' | 'failed', data: T): OfficeStartRead<T> {
-  if (state === 'loading')
-    return { data: undefined, isLoading: true, isRefreshing: true, isStale: false, refresh };
-  if (state === 'failed')
-    return { data: undefined, isLoading: false, isRefreshing: false, isStale: true, refresh };
-  return { data, isLoading: false, isRefreshing: false, isStale: state === 'stale', refresh };
+  if (state === 'loading') return { data: undefined, isLoading: true, isStale: false, replace };
+  if (state === 'failed') return { data: undefined, isLoading: false, isStale: true, replace };
+  return { data, isLoading: false, isStale: state === 'stale', replace };
 }
 
 const CASES = [

@@ -25,6 +25,7 @@ Bestellungen
 Bestellung
 Bestellt
 Stornieren
+Wareneingang buchen
 Großhändler
 Rohrhandel Weserland
 Bestellnummer
@@ -41,6 +42,7 @@ Positionen
 Artikel
 Menge
 In Basiseinheit
+Geliefert
 Netto-Preis
 1
 .
@@ -49,5 +51,6 @@ Art.-Nr.
 NR-CU15
 25 Stück
 25 Stück
+0 von 25 Stück
 12,90 € je 10 Stück
 Nicht eingestempelt

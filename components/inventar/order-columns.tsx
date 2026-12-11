@@ -34,6 +34,12 @@ export const PURCHASE_ORDER_LINE_COLUMNS: readonly SkeletonColumn[] = [
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },
   {
+    id: 'received',
+    header: 'Geliefert',
+    className: 'text-right',
+    skeleton: <Skeleton className="ml-auto h-4 w-16" />,
+  },
+  {
     id: 'price',
     header: 'Netto-Preis',
     className: 'text-right',

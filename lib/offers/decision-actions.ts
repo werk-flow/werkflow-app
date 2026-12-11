@@ -61,7 +61,7 @@ async function officeCaller() {
 /**
  * „Annahme erfassen“: the newest sent revision is accepted by the person the
  * office names, on a day, through a channel, with the chosen options, the
- * „Skonto für Anzahlung“ tier the customer ticked when it offers tiers, and
+ * „Skonto für Anzahlung“ tier the customer ticked (or that they ticked none) when it offers tiers, and
  * optionally the signed copy or the customer's email the browser uploaded. The
  * server computes the Auftragsumfang's totals from the frozen revision; the
  * database builds and freezes its lines and registers and files the document,
@@ -100,8 +100,9 @@ export async function acceptOffer(rawInput: AcceptOfferInput): Promise<DecisionR
         p_chosen_options: input.chosenOptions,
         p_totals: toJson(totals),
         p_document: copied ? toJson(copied.document) : null,
-        // The database refuses a revision with tiers without one of them, and one without tiers with any.
-        p_skonto_choice: toJson({ tier: input.skontoTier }),
+        // The database refuses a revision with tiers without one of them or „none ticked“, one without
+        // tiers with either, and a tier together with „none ticked“.
+        p_skonto_choice: toJson({ tier: input.skontoTier, noneTicked: input.skontoNoneTicked }),
       },
     );
     const answer = acceptedSchema.safeParse(data);

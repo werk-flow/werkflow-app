@@ -5,6 +5,7 @@
 // so the chat's rows took part in packing the layout's chunks for people who never see WerkFlow
 // KI (werk-flow/werkflow-planning#533). The chat's code loads with the chat route alone; its
 // skeletons live in components/loading-states/.
+// check:changed scans {components,hooks,lib,packages}/**/*.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import {

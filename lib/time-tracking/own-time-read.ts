@@ -6,6 +6,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { ActionContext } from '@/lib/org/action-context';
 import { readOwnTimeAccountOverview, type TimeAccountOverview } from '@/lib/time-accounts/overview-queries';
+import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { type ClosedTimePeriod, isEntryInClosedPeriod } from './closed-period-dates';
 import { readClosedTimePeriods } from './closed-period-reads';
 import { readTimeEntriesWindow } from './entry-window-read';
@@ -48,6 +49,7 @@ function toOwnEntry(
         ? { requestId: entry.pendingCorrectionRequestId, kind: entry.pendingCorrectionKind }
         : null,
     inClosedPeriod: isEntryInClosedPeriod(entry, closedPeriods),
+    correctionSource: entryCorrectionSource(entry),
   };
 }
 

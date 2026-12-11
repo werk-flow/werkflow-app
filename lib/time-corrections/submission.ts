@@ -19,7 +19,12 @@ import {
   type SourceContext,
   type SourceRefusal,
 } from './source-context';
-import type { TimeCorrectionFact, TimeCorrectionSnapshot, TimeCorrectionSource } from './types';
+import {
+  isSameSourceVersion,
+  type TimeCorrectionFact,
+  type TimeCorrectionSnapshot,
+  type TimeCorrectionSource,
+} from './types';
 import { validateCorrectionShape, type SubmitTimeCorrectionInput } from './validation';
 
 // The rules `submitTimeCorrection` applies between its authorization and the
@@ -32,12 +37,13 @@ type SourceInputs = Array<SubmitTimeCorrectionInput['source']>;
 async function buildProposedSnapshot(input: {
   organizationId: string;
   proposedFacts: ProposedFactInput[];
-}): Promise<TimeCorrectionSnapshot | null> {
+}): Promise<TimeCorrectionSnapshot | 'source_not_found' | 'load_failed'> {
   const identities = await loadEmployeeIdentities(
     input.organizationId,
     input.proposedFacts.map((fact) => fact.employeeRecordId),
   );
-  if (!identities) return null;
+  if (identities === 'load_failed') return identities;
+  if (identities === 'missing') return 'source_not_found';
   const jobIds = [...new Set(input.proposedFacts.flatMap((fact) => (fact.jobId ? [fact.jobId] : [])))];
   const { data: jobs, error: jobError } = await readInBatches(jobIds, (batch) =>
     createSupabaseAdminClient()
@@ -46,10 +52,13 @@ async function buildProposedSnapshot(input: {
       .eq('organization_id', input.organizationId)
       .in('id', [...batch]),
   );
-  if (jobError) logReadFailure('buildProposedSnapshot: jobs failed', jobError);
-  if (jobError || jobs.length !== jobIds.length) return null;
+  if (jobError) {
+    logReadFailure('buildProposedSnapshot: jobs failed', jobError);
+    return 'load_failed';
+  }
+  if (jobs.length !== jobIds.length) return 'source_not_found';
   const facts = input.proposedFacts.map((fact): TimeCorrectionFact => {
-    const identity = identities.get(fact.employeeRecordId);
+    const identity = identities.get(fact.employeeRecordId.toLowerCase());
     if (!identity) throw new Error('time_correction_employee_missing');
     return {
       factId: fact.factId,
@@ -82,7 +91,9 @@ export function submissionShapeError(input: SubmitTimeCorrectionInput): string |
   // about that person's recorded time.
   if (
     input.kind !== 'reassign' &&
-    input.proposedFacts.some((fact) => fact.employeeRecordId !== input.subjectEmployeeRecordId)
+    input.proposedFacts.some(
+      (fact) => fact.employeeRecordId.toLowerCase() !== input.subjectEmployeeRecordId.toLowerCase(),
+    )
   ) {
     return 'invalid_shape';
   }
@@ -280,6 +291,15 @@ export async function proposeSubmission(input: {
   | ActionFailure
 > {
   const { submission, contexts } = input;
+  // A proposal built on another version of its source than the one loaded now
+  // is stale. The database rechecks the loaded version under the source's lock.
+  const readVersion = submission.source?.version;
+  if (
+    readVersion !== undefined &&
+    contexts.some((context) => context.source && !isSameSourceVersion(readVersion, context.source.version))
+  ) {
+    return { success: false, error: 'time_correction_stale_source' };
+  }
   let before: TimeCorrectionSnapshot = {
     schemaVersion: 1,
     facts: contexts.flatMap((context) => context.snapshot.facts),
@@ -302,7 +322,8 @@ export async function proposeSubmission(input: {
     organizationId: submission.organizationId,
     proposedFacts,
   });
-  if (!proposedSnapshot) return { success: false, error: 'source_not_found' };
+  // A read that did not complete is a retry; only an absent or foreign record or job is `source_not_found`.
+  if (typeof proposedSnapshot === 'string') return { success: false, error: proposedSnapshot };
   const sources = contexts.flatMap((context) => (context.source ? [context.source] : []));
   const merged = mergeProposal(submission, before, proposedSnapshot);
   if (!merged.success) return merged;

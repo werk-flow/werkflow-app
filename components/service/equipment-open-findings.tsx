@@ -49,18 +49,14 @@ export function EquipmentOpenFindingsSection({
   // A failed first read, or a failed refresh of an empty list, has nothing to keep on screen.
   if (!findings || (findings.length === 0 && live.isStale)) {
     return (
-      <SectionError
-        title="Offene Mängel konnten nicht geladen werden"
-        onRetry={() => void live.refresh()}
-        retryPending={live.isRefreshing}
-      >
+      <SectionError title="Offene Mängel konnten nicht geladen werden" onRetry={live.replace}>
         Versuche es in einem Moment erneut.
       </SectionError>
     );
   }
   if (findings.length === 0) return null;
   return (
-    <StaleRegion stale={live.isStale} onRetry={live.refresh}>
+    <StaleRegion stale={live.isStale} onRetry={live.replace}>
       <section className="rounded-lg border p-4 shadow-xs" aria-labelledby="equipment-open-findings">
         <div className="flex items-center gap-2">
           <AlertTriangle aria-hidden="true" className="size-4 text-warning-text" />

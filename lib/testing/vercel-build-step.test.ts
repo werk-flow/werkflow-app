@@ -1,6 +1,7 @@
 // The Vercel project builds only production and staging: its Ignored Build Step is the committed
 // command (.github/vercel/ignored-build-step.sh), and the weekly check (.github/scripts/vercel-build-step.sh)
 // fails when the project's setting drifts from it.
+// check:changed scans .github/vercel/ignored-build-step.sh
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';

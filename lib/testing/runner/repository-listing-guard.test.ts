@@ -1,7 +1,7 @@
 // Rule test: a unit test that lists repository files its `// check:changed scans` globs do not cover fails.
 import { expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 import {
   commandListings,
@@ -132,9 +132,16 @@ const probeEnvironment = Object.fromEntries(
 
 /** Runs probe test files through the unit runner, which loads the preload and its guard. */
 async function runProbes(...probes: string[]): Promise<{ code: number; output: string }> {
+  return runProbesWith({}, ...probes);
+}
+
+async function runProbesWith(
+  environment: Record<string, string>,
+  ...probes: string[]
+): Promise<{ code: number; output: string }> {
   const child = Bun.spawn([process.execPath, 'scripts/run-unit-tests.ts', ...probes], {
     cwd: repositoryRoot,
-    env: probeEnvironment,
+    env: { ...probeEnvironment, ...environment },
     stdout: 'pipe',
     stderr: 'pipe',
   });
@@ -379,4 +386,194 @@ test('scans', () => { [...new Bun.Glob('tests/**/*.json').scanSync({ cwd: root }
   expect(run.output).toContain(
     `[unit-listings] ${listing} lists supabase/tests and the folders below it (git: git ls-files -z tests)`,
   );
+});
+
+test('a read its globs, imports, walked roots or spelled path select passes, as does one of a temporary or ignored file', async () => {
+  const folder = temporaryDirectory('read-guard-pass-');
+  writeFileSync(
+    join(folder, 'helper.ts'),
+    `// check:changed scans CLAUDE.md
+import { readFileSync } from 'node:fs';
+export const instructions = (root: string) => readFileSync(root + '/CLAUDE.md', 'utf8');`,
+  );
+  const imported = relative(folder, join(repositoryRoot, 'lib/testing/runner/tracked-files'));
+  const temporary = join(folder, 'notes.txt');
+  writeFileSync(temporary, 'notes');
+  const declared = probe(
+    folder,
+    'declared.test.ts',
+    `// check:changed scans docs/README.md supabase/*.toml package.json app/api/ki/threads/\\[threadId\\]/turns/route.ts
+import { test } from 'bun:test';
+import { readFileSync, readFile, promises } from 'node:fs';
+import { readFile as readLater } from 'node:fs/promises';
+import { join } from 'node:path';
+import { listProductSources } from ${JSON.stringify(join(repositoryRoot, 'lib/conventions/product-sources'))};
+import { trackedFiles } from ${JSON.stringify(`./${imported}`)};
+import { instructions } from './helper';
+test('reads what selects it', async () => {
+  readFileSync(root + '/docs/README.md', 'utf8');
+  await readLater(root + '/supabase/config.toml', 'utf8');
+  await promises.readFile(root + '/package.json');
+  await new Promise((done) => readFile(root + '/docs/README.md', done));
+  await Bun.file(root + '/package.json').json();
+  await Bun.file(root + '/app/api/ki/threads/[threadId]/turns/route.ts').text();
+  void trackedFiles;
+  readFileSync(${JSON.stringify(join(repositoryRoot, 'lib/testing/runner/tracked-files.ts'))});
+  instructions(root);
+  listProductSources(['hooks']);
+  readFileSync(root + '/hooks/use-active-jobs.ts');
+  readFileSync(join(root, 'docs/technical/testing.md'));
+  readFileSync(${JSON.stringify(temporary)});
+  await Bun.file(root + '/node_modules/typescript/package.json').text();
+  await promises.readFile(new URL('https://example.test/x')).catch(() => undefined);
+  await promises.readFile(new URL('file:///tmp/a%2Fa')).catch(() => undefined);
+  await new File(['not a path'], ['AGENTS', 'md'].join('.')).text();
+});`,
+  );
+  const run = await runProbes(declared);
+  expect(run.output).not.toContain('[unit-reads]');
+  expect(run.code, run.output).toBe(0);
+});
+
+test('an undeclared readFileSync, Bun.file read and promise read fail, naming the file, the path and a glob', async () => {
+  const folder = temporaryDirectory('read-guard-fail-');
+  const reading = probe(
+    folder,
+    'reading.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+test('reads', () => {
+  readFileSync(root + '/docs/README.md', 'utf8');
+  readFileSync(root + '/package.json', 'utf8');
+});`,
+  );
+  const bunFile = probe(
+    folder,
+    'bun-file.test.ts',
+    `import { test } from 'bun:test';
+test('reads', async () => { await Bun.file(root + '/app/api/ki/threads/[threadId]/turns/route.ts').text(); });`,
+  );
+  const awaiting = probe(
+    folder,
+    'awaiting.test.ts',
+    `// check:changed scans supabase/migrations/*
+import { test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+test('reads', async () => { await readFile(root + '/supabase/config.toml', 'utf8'); });`,
+  );
+  const promised = probe(
+    folder,
+    'promised.test.ts',
+    `import { test } from 'bun:test';
+import { promises } from 'node:fs';
+test('reads', async () => { await promises.readFile(root + '/package.json'); });`,
+  );
+  const walked = probe(
+    folder,
+    'walked.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { listProductSources } from ${JSON.stringify(join(repositoryRoot, 'lib/conventions/product-sources'))};
+test('reads outside the walked root', () => { listProductSources(['hooks']); readFileSync(root + '/components/ui/button.tsx'); });`,
+  );
+  const rereading = probe(
+    folder,
+    'rereading.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+test('reads what an earlier file read', () => { readFileSync(root + '/docs/README.md', 'utf8'); });`,
+  );
+  const listed = probe(
+    folder,
+    'listed.test.ts',
+    `// check:changed scans hooks/*.tsx
+import { test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+test('reads a file of a root it listed without the walker', () => {
+  readdirSync(root + '/hooks');
+  readFileSync(root + '/hooks/use-active-jobs.ts');
+});`,
+  );
+  const namedInLib = probe(
+    folder,
+    'named-in-lib.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+test('reads a lib file it spells', () => { readFileSync(join(root, 'lib/testing/runner/error-code.ts')); });`,
+  );
+  const streaming = probe(
+    folder,
+    'streaming.test.ts',
+    `import { test } from 'bun:test';
+import { createReadStream } from 'node:fs';
+test('streams', () => { createReadStream(root + '/package.json').destroy(); });`,
+  );
+  const calling = probe(
+    folder,
+    'calling.test.ts',
+    `import { test } from 'bun:test';
+import { readFile } from 'node:fs';
+test('reads with a callback', async () => { await new Promise((done) => readFile(root + '/package.json', done)); });`,
+  );
+  const errorCode = relative(folder, join(repositoryRoot, 'lib/testing/runner/error-code'));
+  const spelledImport = probe(
+    folder,
+    'spelled-import.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+const fixture = "import { errorCode } from './${errorCode}';";
+test('reads a module only a fixture string imports', () => {
+  void fixture;
+  readFileSync(root + '/lib/testing/runner/error-code.ts');
+});`,
+  );
+  const run = await runProbes(
+    reading,
+    rereading,
+    bunFile,
+    awaiting,
+    promised,
+    walked,
+    listed,
+    namedInLib,
+    streaming,
+    calling,
+    spelledImport,
+  );
+  expect(run.code, run.output).toBe(1);
+  expect(run.output).not.toContain(`${reading} reads package.json`);
+  expect(run.output).toContain(`[unit-reads] ${rereading} reads docs/README.md (readFileSync)`);
+  expect(run.output).toContain(`[unit-reads] ${listed} reads hooks/use-active-jobs.ts (readFileSync)`);
+  expect(run.output).toContain(
+    `[unit-reads] ${namedInLib} reads lib/testing/runner/error-code.ts (readFileSync)`,
+  );
+  expect(run.output).toContain(
+    `[unit-reads] ${spelledImport} reads lib/testing/runner/error-code.ts (readFileSync)`,
+  );
+  expect(run.output).toContain(`[unit-reads] ${streaming} reads package.json (createReadStream)`);
+  expect(run.output).toContain(`[unit-reads] ${calling} reads package.json (readFile)`);
+  expect(run.output).toContain(
+    `[unit-reads] ${reading} reads docs/README.md (readFileSync), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans docs/README.md`,
+  );
+  expect(run.output).toContain(
+    `[unit-reads] ${bunFile} reads app/api/ki/threads/[threadId]/turns/route.ts (Bun.file().text), which no // check:changed scans glob matches. Declare it, narrowed to what the test reads: // check:changed scans app/api/ki/threads/\\[threadId\\]/turns/route.ts`,
+  );
+  expect(run.output).toContain(`[unit-reads] ${awaiting} reads supabase/config.toml (readFile)`);
+  expect(run.output).toContain(`[unit-reads] ${promised} reads package.json (readFile)`);
+  expect(run.output).toContain(`[unit-reads] ${walked} reads components/ui/button.tsx (readFileSync)`);
+});
+
+test('a read fails its file when git cannot list the repository files, instead of passing unchecked', async () => {
+  const folder = temporaryDirectory('read-guard-git-');
+  const reading = probe(
+    folder,
+    'reading.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+test('reads', () => { readFileSync(root + '/package.json', 'utf8'); });`,
+  );
+  const run = await runProbesWith({ GIT_DIR: join(folder, 'no-repository') }, reading);
+  expect(run.code, run.output).toBe(1);
+  expect(run.output).toContain('[unit-listings] git ls-files failed');
 });

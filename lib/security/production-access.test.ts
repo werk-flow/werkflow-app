@@ -1,5 +1,6 @@
 // Rule test: an agent's MCP tool never reaches the production Supabase project, and no MCP tool
 // returns production log text.
+// check:changed scans .github/workflows/release.yml
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

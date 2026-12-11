@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   DOCUMENT_REGISTER_KIND,
+  MATERIAL_BOOKING_KIND,
+  TIME_CORRECTION_REQUEST_KIND,
   TIME_TRANSITION_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
   fieldSyncEnvelopeSchema,
@@ -12,6 +14,8 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { replayDocumentRegister } from './document-register';
+import { replayMaterialBooking } from './material-booking';
+import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
 import { replayWorkArtifactDraft } from './work-artifact-draft';
 
@@ -37,7 +41,9 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
   if (
     envelope.kind !== TIME_TRANSITION_KIND &&
     envelope.kind !== WORK_ARTIFACT_DRAFT_KIND &&
-    envelope.kind !== DOCUMENT_REGISTER_KIND
+    envelope.kind !== DOCUMENT_REGISTER_KIND &&
+    envelope.kind !== MATERIAL_BOOKING_KIND &&
+    envelope.kind !== TIME_CORRECTION_REQUEST_KIND
   )
     return INVALID;
   if (envelope.organizationId !== context.orgId)
@@ -49,6 +55,8 @@ async function runOperation(context: ActionContext, raw: unknown): Promise<TimeT
     return { outcome: 'retry', code: 'unauthenticated' };
   if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) return replayWorkArtifactDraft(context, envelope);
   if (envelope.kind === DOCUMENT_REGISTER_KIND) return replayDocumentRegister(context, envelope);
+  if (envelope.kind === MATERIAL_BOOKING_KIND) return replayMaterialBooking(context, envelope);
+  if (envelope.kind === TIME_CORRECTION_REQUEST_KIND) return replayTimeCorrectionRequest(context, envelope);
   return replayTimeTransition(
     { userId: context.userId, organizationId: context.orgId },
     {

@@ -260,15 +260,20 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
       if (!activeOrgId) return { ok: true, data: null };
       const startedAt = new Date().toISOString();
       const from = performance.now();
+      // When the newest read started, also one whose answer is dropped: a later read then follows it.
       readStartRef.current = from;
       const result = await fetchCurrentClockState(activeOrgId, signal);
       if (result.success) {
-        readAtRef.current = startedAt;
-        return { ok: true, data: { state: result.state, from } };
+        // Only an answer that shows moves the outbox's expected session version.
+        const onCommit = () => {
+          readAtRef.current = startedAt;
+        };
+        return { ok: true, data: { state: result.state, from }, onCommit };
       }
       // A read that fails without network is no answer: the shown clock keeps waiting (shown-clock-rule.ts).
-      if (!signal.aborted && navigator.onLine) setFailedFrom(from);
-      return { ok: false, error: result.error };
+      // A read a newer one replaced reports nothing: the newer read answers.
+      if (!navigator.onLine) return { ok: false, error: result.error };
+      return { ok: false, error: result.error, onCommit: () => setFailedFrom(from) };
     },
     resetKey: activeOrgId,
   });
@@ -287,7 +292,7 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     [],
   );
   // The clock owns its failure contract (lib/conventions/live-view-stale.test.ts): a failed read shows statusError.
-  const { isLoading, error, refresh, invalidate, setData } = view;
+  const { isLoading, error, refresh, replace, invalidate, setData } = view;
   return {
     serverState,
     serverFrom: view.data?.from ?? -1,
@@ -295,6 +300,7 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     isLoading,
     error,
     refresh,
+    replace,
     invalidate,
     setData,
     readTimes,
@@ -384,6 +390,22 @@ function clockReadiness(input: {
   };
 }
 
+/**
+ * The dock's retry also loads the outbox's code again when that is what failed. It replaces a read
+ * still in flight: a stuck read never holds up the person's retry. A save refreshes instead: a read in
+ * flight for it finishes, so settling a save never aborts one.
+ */
+function useClockRetry(
+  outbox: { loadFailed: boolean; retry: () => void },
+  replace: () => Promise<void>,
+): () => Promise<void> {
+  const { loadFailed, retry: retryOutbox } = outbox;
+  return useCallback(async () => {
+    if (loadFailed) retryOutbox();
+    await replace();
+  }, [loadFailed, replace, retryOutbox]);
+}
+
 export function ClockStateProvider({ children }: { children: ReactNode }) {
   const { activeOrgId } = useOrganization();
   const userId = useUserProfile().profile?.id ?? null;
@@ -418,12 +440,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
     standsOnDevice: Boolean(unsent?.state) || outbox.kept || (Boolean(view.error) && !online),
     outboxFailed: outbox.loadFailed,
   });
-  // The dock's retry also loads the outbox's code again when that is what failed.
-  const { loadFailed: outboxFailed, retry: retryOutbox } = outbox;
-  const retry = useCallback(async () => {
-    if (outboxFailed) retryOutbox();
-    await refresh();
-  }, [outboxFailed, refresh, retryOutbox]);
+  const retry = useClockRetry(outbox, view.replace);
   const execute = useClockTransitionExecute({
     holder: { activeOrgId, userId },
     isReady,
@@ -452,7 +469,8 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
       isReady,
       isPending,
       statusError,
-      refresh: retry,
+      refresh,
+      retry,
       ...commands,
     }),
     [
@@ -464,6 +482,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
       statusError,
       view.isLoading,
       isReady,
+      refresh,
       retry,
     ],
   );

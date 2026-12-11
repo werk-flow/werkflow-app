@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-evidence';
 import { UNIT_TEST, scannerTestsFor } from './convention-test-inputs';
+import { namesFileOutsideLib } from './repository-listing-guard';
 import { errorCode } from './error-code';
 
 /** Git pathspecs of the sources selection reads: the unit tests and the modules they may import. */
@@ -16,6 +17,7 @@ export const SELECTION_SOURCES = [
   'apps/mobile/src/*.tsx',
   'tests/*.ts',
   'scripts/*.ts',
+  'eslint-rules/*.mjs',
 ];
 
 /** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
@@ -149,17 +151,6 @@ export function testSelectionSourcesOf(
   return new Map(listed.filter(exists).map((file) => [file, read(file)]));
 }
 
-/** Whether a test's source names `file`, or a folder of it two levels deep or more, as a string literal. */
-function namesPath(source: string, file: string): boolean {
-  const segments = file.split('/');
-  const paths = [file, ...segments.slice(2).map((_, index) => segments.slice(0, index + 2).join('/'))];
-  return paths.some((path) =>
-    ["'", '"', '`'].some(
-      (quote) => source.includes(`${quote}${path}${quote}`) || source.includes(`${quote}${path}/`),
-    ),
-  );
-}
-
 /** What `check:changed` runs for a set of changed files, each relative to the repository root. */
 export function changedCheckPlan(
   changed: readonly string[],
@@ -181,9 +172,9 @@ export function changedCheckPlan(
     }
   }
   // A test can read a file outside lib/ by its path; one that scans folders declares them.
-  const outsideLib = changed.filter((file) => !file.startsWith('lib/'));
   for (const [test, source] of selectionSources)
-    if (UNIT_TEST.test(test) && outsideLib.some((file) => namesPath(source, file))) unitTests.add(test);
+    if (UNIT_TEST.test(test) && changed.some((file) => namesFileOutsideLib(source, file)))
+      unitTests.add(test);
   for (const test of scannerTestsFor(changed, selectionSources)) unitTests.add(test);
   const present = changed.filter(exists);
   return {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, type RefObject } from 'react';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import type { WeeklyTimeDataPoint, WeeklyTimeLabel } from '@/lib/time-tracking/types';
@@ -42,6 +42,17 @@ function weekSnapshotOf(
   };
 }
 
+/** A read's week: its targets become the fallback of later reads only once it commits, never when dropped. */
+function committedWeek(
+  snapshot: WeekSnapshot,
+  fallbackTargets: RefObject<DailyTarget[] | undefined>,
+): LiveViewResult<WeekSnapshot> {
+  const onCommit = () => {
+    fallbackTargets.current = snapshot.weekTargets;
+  };
+  return { ok: true, data: snapshot, onCommit };
+}
+
 interface UseWeeklyTimeDataOptions {
   organizationId: string;
   userId: string;
@@ -70,7 +81,7 @@ function useLiveBreakPolicy(organizationId: string, breakPolicy: BreakPolicy, en
     enabled: enabled && Boolean(organizationId),
     resetKey: `${organizationId}:${breakPolicyKey(breakPolicy)}`,
   });
-  return { livePolicy: view.data ?? breakPolicy, policyStale: view.isStale, refreshPolicy: view.refresh };
+  return { livePolicy: view.data ?? breakPolicy, policyStale: view.isStale, retryPolicy: view.replace };
 }
 
 export function useWeeklyTimeData({
@@ -88,7 +99,7 @@ export function useWeeklyTimeData({
   // fallback while the entries fetch succeeded.
   const lastKnownTargetsRef = useRef<DailyTarget[] | undefined>(initialWeekTargets);
 
-  const { livePolicy, policyStale, refreshPolicy } = useLiveBreakPolicy(organizationId, breakPolicy, enabled);
+  const { livePolicy, policyStale, retryPolicy } = useLiveBreakPolicy(organizationId, breakPolicy, enabled);
 
   const view = useLiveView<WeekSnapshot>({
     tables: [
@@ -135,10 +146,9 @@ export function useWeeklyTimeData({
       const nextTargets = targetsResult.success
         ? targetsResult.targets
         : targetsOfWeek(lastKnownTargetsRef.current, monday);
-      lastKnownTargetsRef.current = nextTargets;
-
       const weekData = buildWeeklyTimeData(result.entries || [], monday, livePolicy, nextTargets);
-      return { ok: true, data: weekSnapshotOf(weekData, nextTargets, monday, !targetsResult.success) };
+      const snapshot = weekSnapshotOf(weekData, nextTargets, monday, !targetsResult.success);
+      return committedWeek(snapshot, lastKnownTargetsRef);
     },
     initialData: initialWeekData
       ? {
@@ -153,11 +163,12 @@ export function useWeeklyTimeData({
     resetKey: `${organizationId}:${userId}:${breakPolicyKey(livePolicy)}`,
   });
 
-  const { refresh: refreshWeek } = view;
-  // A retry reads the rule too: a failed rule read leaves the week stale as well.
+  const { replace: retryWeek } = view;
+  // A person's retry replaces a read in flight, and reads the rule too: a failed rule read leaves
+  // the week stale as well.
   const refetch = useCallback(async () => {
-    await Promise.all([refreshWeek(), refreshPolicy()]);
-  }, [refreshWeek, refreshPolicy]);
+    await Promise.all([retryWeek(), retryPolicy()]);
+  }, [retryWeek, retryPolicy]);
 
   return {
     weekData: view.data?.weekData ?? [],

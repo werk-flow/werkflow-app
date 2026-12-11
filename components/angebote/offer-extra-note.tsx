@@ -3,7 +3,7 @@ import type { OfferExtra } from '@/lib/orders/types';
 
 /**
  * On a Nachtragsangebot's page: the Nachtrag it prices, the work and the
- * order it changes, and what its Annahme records.
+ * order it changes, or its Festpreis, and what its Annahme records.
  */
 export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
   return (
@@ -12,7 +12,9 @@ export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
       <p className="text-muted-foreground">
         {'Auf '}
         <OfferWorkLink work={extra.work} />
-        {`, Auftrag aus Angebot ${extra.orderOfferNumber}. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“ und fügt seinen Umfang dem Auftrag als Änderung hinzu.`}
+        {extra.orderOfferNumber === null
+          ? ', mit Festpreis. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“. Der Festpreis bleibt, wie er ist; freigegeben wird der Umfang neben ihm abgerechnet.'
+          : `, Auftrag aus Angebot ${extra.orderOfferNumber}. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“ und fügt seinen Umfang dem Auftrag als Änderung hinzu.`}
       </p>
       {!extra.current && (
         <p className="font-medium text-warning-text">

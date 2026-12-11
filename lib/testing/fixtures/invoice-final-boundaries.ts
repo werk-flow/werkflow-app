@@ -7,12 +7,18 @@
 // supabase/tests/invoice_final.sql and invoice_final_skonto.sql prove the functions and their guards.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
+import fc from 'fast-check';
 import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
 import { companyProfileRow } from './company-profile-rows';
 import { assertRefused } from './operations-boundary-refusals';
 
 const invoiceId = '98200000-0000-4000-8000-000000000001';
 const foreignInvoiceId = '98200000-0000-4000-8000-000000000009';
+// The fixture also runs against the previous build in the fails-first check.
+const finalIssueRpcs = new Set([
+  'issue_final_invoice_with_allowances',
+  'issue_final_invoice_with_work_skonto',
+]);
 const instalmentId = '98200000-0000-4000-8000-000000000002';
 const clientId = '97200000-0000-4000-8000-000000000001';
 const issueInput = { invoiceId, expectedVersion: 2, attemptKey: '99200000-0000-4000-8000-000000000001' };
@@ -33,6 +39,7 @@ const world = installActionWorld({
   ],
 });
 const { issueInvoice } = await import('@/lib/invoices/issue-actions');
+const { readIssuedInvoice } = await import('@/lib/invoices/reads');
 const { setPrepaymentSkonto } = await import('@/lib/invoices/actions');
 
 /** A Schlussrechnung draft of 108,00 € at 19 % whose job has one instalment of `netCents` at 19 %. */
@@ -110,7 +117,10 @@ const SKONTO_TIERS = [
 
 let draft = finalDraft(10000);
 let issuedRead: object | null = null;
-let skontoFromChargingBasis = false;
+let workSkontoTerms: {
+  orders: { tiers: typeof SKONTO_TIERS }[];
+  chargingBasis: { tiers: typeof SKONTO_TIERS } | null;
+} = { orders: [], chargingBasis: { tiers: SKONTO_TIERS } };
 world.rpc = ({ name, args }) => {
   if (name === 'get_invoice_with_billing_positions') {
     return {
@@ -132,11 +142,8 @@ world.rpc = ({ name, args }) => {
     };
   }
   if (name === 'get_work_skonto_terms') {
-    const terms = skontoFromChargingBasis
-      ? { orders: [], chargingBasis: { tiers: SKONTO_TIERS } }
-      : { orders: [{ tiers: SKONTO_TIERS }], chargingBasis: null };
     return {
-      data: args.p_organization_id === ORGANIZATION_A ? terms : null,
+      data: args.p_organization_id === ORGANIZATION_A ? workSkontoTerms : null,
       error: null,
     };
   }
@@ -145,7 +152,7 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : { data: null, error: { code: 'P0001', message: 'invoice_not_found' } };
   }
-  if (name === 'issue_final_invoice_with_allowances') {
+  if (finalIssueRpcs.has(name)) {
     if (issuedRead !== null) {
       return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
     }
@@ -193,6 +200,8 @@ await assertRefused(
   'one-call',
 );
 
+workSkontoTerms = { orders: [{ tiers: SKONTO_TIERS }], chargingBasis: null };
+
 // The office confirms the instalments it saw deducted: none named, one twice or another set asks for a reload
 // before anything is checked or stored.
 for (const input of [
@@ -215,7 +224,7 @@ assert.deepEqual(await issueInvoice({ ...issueInput, deductedInvoiceIds: [instal
   invoiceNumber: 'SR-2037-041',
   originalFiled: true,
 });
-const issued = world.rpcCalls.filter((call) => call.name === 'issue_final_invoice_with_allowances');
+const issued = world.rpcCalls.filter((call) => finalIssueRpcs.has(call.name));
 assert.equal(issued.length, 1);
 assert.ok(
   !world.rpcCalls.some((call) => call.name === 'issue_invoice'),
@@ -269,7 +278,7 @@ assert.deepEqual(
   await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 }),
   { success: true, invoiceNumber: 'SR-2037-041', originalFiled: true },
 );
-const skontoCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
+const skontoCall = world.rpcCalls.find((entry) => finalIssueRpcs.has(entry.name));
 // Numbered from the Schlussrechnung's own series, read for this draft.
 assert.deepEqual(
   world.rpcCalls
@@ -313,7 +322,7 @@ assert.ok(
   'findings' in credit && credit.findings.some((finding) => finding.label.startsWith('Skonto für Anzahlung')),
   JSON.stringify(credit),
 );
-assert.ok(!world.rpcCalls.some((entry) => entry.name === 'issue_final_invoice_with_allowances'));
+assert.ok(!world.rpcCalls.some((entry) => finalIssueRpcs.has(entry.name)));
 
 // Removed by the office: nothing comes off, and the issue confirms none.
 draft = finalDraft(10000, 'anzahlungsrechnung', true);
@@ -328,24 +337,45 @@ assert.equal(
     .success,
   true,
 );
-const removedCall = world.rpcCalls.find((entry) => entry.name === 'issue_final_invoice_with_allowances');
+const removedCall = world.rpcCalls.find((entry) => finalIssueRpcs.has(entry.name));
 assert.deepEqual([removedCall?.args.p_allowances, removedCall?.args.p_prepayment_skonto_removed], [[], true]);
 
-// Charging-basis tiers are recorded on work without an offer, but W1c issues with offer tiers only.
-// Its SQL guard expects [] here, so the draft and issue must not compute an allowance from that basis.
-skontoFromChargingBasis = true;
+// Admin and Büro both issue using the charging basis's reached tier when the work has no order.
+workSkontoTerms = { orders: [], chargingBasis: { tiers: SKONTO_TIERS } };
 draft = finalDraft(10000, 'anzahlungsrechnung');
-world.rpcCalls.length = 0;
-assert.deepEqual(
-  await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: null }),
-  { success: true, invoiceNumber: 'SR-2037-041', originalFiled: true },
+for (const role of ['admin', 'buero'] satisfies ('admin' | 'buero')[]) {
+  signInAs(world, role);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(
+    await issueInvoice({ ...issueInput, deductedInvoiceIds: [instalmentId], expectedSkontoBasisPoints: 200 }),
+    { success: true, invoiceNumber: 'SR-2037-041', originalFiled: true },
+    role + ' issues with the reached charging-basis tier',
+  );
+  const chargingBasisCall = world.rpcCalls.find(
+    (entry) => entry.name === 'issue_final_invoice_with_work_skonto',
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(chargingBasisCall?.args.p_skonto_tiers)), SKONTO_TIERS);
+  assert.deepEqual(chargingBasisCall?.args.p_allowances, skontoCall?.args.p_allowances);
+}
+
+// The draft uses the selected source's tiers, including an order whose accepted revision agreed none.
+const tierList = fc.array(fc.integer({ min: 1, max: 10000 }), { maxLength: 5 }).map((rates) =>
+  rates.map((skontoBasisPoints, index) => ({
+    prepaymentShareBasisPoints: 1000 * (index + 1),
+    skontoBasisPoints,
+  })),
 );
-const chargingBasisCall = world.rpcCalls.find(
-  (entry) => entry.name === 'issue_final_invoice_with_allowances',
+await fc.assert(
+  fc.asyncProperty(fc.option(tierList), fc.option(tierList), async (orderTiers, basisTiers) => {
+    workSkontoTerms = {
+      orders: orderTiers === null ? [] : [{ tiers: orderTiers }],
+      chargingBasis: basisTiers === null ? null : { tiers: basisTiers },
+    };
+    const invoice = await readIssuedInvoice(ORGANIZATION_A, invoiceId);
+    assert.deepEqual(invoice?.prepaymentSkonto?.tiers, orderTiers ?? basisTiers ?? []);
+  }),
 );
-assert.deepEqual(chargingBasisCall?.args.p_skonto_tiers, []);
-assert.deepEqual(chargingBasisCall?.args.p_allowances, []);
-skontoFromChargingBasis = false;
+workSkontoTerms = { orders: [{ tiers: SKONTO_TIERS }], chargingBasis: null };
 
 // Removing the Skonto names only the caller's organization; another organization's draft is refused by it.
 world.rpcCalls.length = 0;
@@ -434,7 +464,7 @@ issuedRead = null;
 draft = finalDraft(10000, 'anzahlungsrechnung');
 const rpc = world.rpc;
 world.rpc = (call) => {
-  if (call.name === 'issue_final_invoice_with_allowances') issuedRead = issuedFinal;
+  if (finalIssueRpcs.has(call.name)) issuedRead = issuedFinal;
   return rpc(call);
 };
 assert.deepEqual(await issueInvoice(retry), {

@@ -2,6 +2,7 @@
 // pushes (mirror-message.ts) and the mirror's workflow (ci/mirror/workflow.yml): a result counts only
 // as this run's own, Fast's two parts form one result only when together they hold the plan, old
 // branches go, and the workflow runs exactly the DAG's jobs on a push to `ci/**` with no secret.
+// check:changed scans ci/mirror/workflow.yml
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

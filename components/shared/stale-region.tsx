@@ -27,7 +27,7 @@ export function StaleRegion({
   children,
 }: {
   stale: boolean;
-  /** The view's awaited read, usually `view.refresh`. */
+  /** The view's awaited read, usually `view.replace`: a person's retry never waits behind a stuck read. */
   onRetry: () => Promise<unknown>;
   notice?: string;
   /** Layout of the content block, such as `space-y-3` when it holds several siblings. */

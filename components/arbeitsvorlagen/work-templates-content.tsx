@@ -117,7 +117,7 @@ export function WorkTemplatesContent({
         onStatusFilterChange={setStatusFilter}
       />
 
-      <StaleRegion stale={view.isStale} onRetry={reload}>
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
         <WorkTemplateList
           hasTemplates={list.items.length > 0}
           filtered={filtered}

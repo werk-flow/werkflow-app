@@ -1,6 +1,7 @@
 // Rule test: `types:generate -- --local` reads the stack on this machine only when that stack has
 // this tree's schema (CI, a Boat machine, or a shared stack whose ledger matches the tree), and
 // never falls back to the shared stack when Boat is unavailable.
+// check:changed scans .github/workflows/ci.yml
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

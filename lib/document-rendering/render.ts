@@ -1,3 +1,4 @@
+// check:changed scans lib/document-rendering/fonts/*.ttf
 import 'server-only';
 
 import { readFile } from 'node:fs/promises';

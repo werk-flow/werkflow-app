@@ -1,4 +1,9 @@
 // check:changed scans components/kalender/**/*.tsx
+// check:changed scans lib/calendar/{actions,board-actions,preferences-actions,client,action-result}.ts
+// check:changed scans lib/{jobs/actions,jobs/auth,parking/actions,work-lifecycle/actions}.ts
+// check:changed scans lib/planning/{actions,edit-assignments,edit-drafts,series-sources}.ts
+// check:changed scans lib/time-tracking/{entry-read-actions,entry-write-actions,entry-edit-checks}.ts
+// check:changed scans lib/time-tracking/{manual-entry-staging,validation,review-actions,review-entry-reads}.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

@@ -1,3 +1,4 @@
+// check:changed scans tests/audit/lab/*.spec.ts tests/audit/support/lab-{probe,network,recorder}.ts
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

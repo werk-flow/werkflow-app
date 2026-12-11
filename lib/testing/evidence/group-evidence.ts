@@ -1,3 +1,4 @@
+// check:changed scans packages/*/package.json
 import { createHash } from 'node:crypto';
 import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
 import { execFileSync } from 'node:child_process';

@@ -139,6 +139,11 @@ export function normalizeTimestampSourceVersion(value: string): string {
     .replace(/\+00:00$/, '+00');
 }
 
+/** Whether a version a client read names the source version the server loaded, in either timestamp spelling. */
+export function isSameSourceVersion(read: string, loaded: string): boolean {
+  return normalizeTimestampSourceVersion(read) === normalizeTimestampSourceVersion(loaded);
+}
+
 /** The source a request source row links, whichever of its id columns is set. */
 export function correctionSourceId(
   source: Pick<

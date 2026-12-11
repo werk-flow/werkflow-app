@@ -105,6 +105,27 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; readFieldWorkPack checks the caller's assignment and projects only field data, with own time and material bookings; known assignment refusals remain forbidden during the read; bounded lists report overflow; private no-store responses and ETag checks after authorization",
     mustCall: ['resolveFieldSyncContext', 'readFieldWorkPack', 'fieldWorkPackSchema', 'withReadRequest'],
   },
+  'app/api/field-sync/v1/material/recent/route.ts': {
+    authorization:
+      "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; a foreign organization hint is refused; recent articles come from only the caller's takes and uses in that organization; the picker projection excludes prices and costs and limits office details by role; private no-store and ETag checks after authorization",
+    mustCall: [
+      'resolveFieldSyncContext',
+      'readFieldMaterialRecent',
+      'materialRecentSchema',
+      'withReadRequest',
+    ],
+  },
+  'app/api/field-sync/v1/material/search/route.ts': {
+    authorization:
+      'verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; a foreign organization hint is refused; validated query and cursor page through active catalog articles scoped to the organization; the picker projection excludes prices and costs and limits office details by role; private no-store and ETag checks after authorization',
+    mustCall: [
+      'resolveFieldSyncContext',
+      'materialSearchQuerySchema',
+      'readFieldMaterialSearch',
+      'materialSearchSchema',
+      'withReadRequest',
+    ],
+  },
   'app/api/field-sync/v1/time/route.ts': {
     authorization:
       "verified bearer identity or same-origin JSON cookie session; an identity check that cannot complete answers retry; current operational membership selects organization and role, by the X-WerkFlow-Organization hint only among them; readOwnTime reads only the caller's own entries and Zeitkonto, also for Admin and Büro; a Berlin date range over its bound is invalid; a source that cannot be read answers retry; private no-store responses and ETag checks after authorization",

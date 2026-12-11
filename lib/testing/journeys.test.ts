@@ -1,4 +1,5 @@
 // Rule test: every journey a role repeats is covered by an instrument that exists.
+// check:changed scans tests/audit/lab/*.spec.ts
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';

@@ -143,7 +143,7 @@ export function JobMaterialsSection({
 
       <StaleRegion
         stale={fieldView.isStale}
-        onRetry={fieldView.refresh}
+        onRetry={fieldView.replace}
         notice="Der aktuelle Materialstand konnte nicht geladen werden. Die letzten bekannten Angaben bleiben sichtbar."
       >
         <JobMaterialLineList
