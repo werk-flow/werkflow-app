@@ -19,9 +19,6 @@ export const DOCUMENT_REGISTER_KIND = 'document.register';
 export const MATERIAL_BOOKING_KIND = 'material.booking';
 /** A `Zeitkorrektur` of the person's own recorded time, filed for the office to decide. */
 export const TIME_CORRECTION_REQUEST_KIND = 'time.correction_request';
-/** The customer's decision and signature on the exact Arbeitsnachweis revision they saw. */
-export const WORK_ARTIFACT_CUSTOMER_DECISION_KIND = 'work_artifact.customer_decision';
-
 /** A visit of an assigned job reported as erledigt, teilweise or nicht möglich. */
 export const JOB_VISIT_OUTCOME_KIND = 'job.visit_outcome';
 

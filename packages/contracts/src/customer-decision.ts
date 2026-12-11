@@ -8,6 +8,13 @@ import { z } from './zod';
 // `work_artifact.customer_decision` operation (decision record 0010). A
 // revision holds at most one decision.
 
+/**
+ * The phone's operation kind. It lives here, not with the other kinds in
+ * `operations.ts`: the browser bundles that module into its lazy chunks, and
+ * the web never sends this kind.
+ */
+export const WORK_ARTIFACT_CUSTOMER_DECISION_KIND = 'work_artifact.customer_decision';
+
 /** The fields both paths send. The revision is the one the customer saw; its id binds the content. */
 export const customerDecisionFieldsSchema = z.object({
   artifactId: uuidSchema,

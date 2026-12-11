@@ -6,10 +6,10 @@ import {
   MATERIAL_BOOKING_KIND,
   TIME_CORRECTION_REQUEST_KIND,
   TIME_TRANSITION_KIND,
-  WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
   fieldSyncEnvelopeSchema,
 } from '@werkflow/contracts/operations';
+import { WORK_ARTIFACT_CUSTOMER_DECISION_KIND } from '@werkflow/contracts/customer-decision';
 import { INVALID, UNAVAILABLE } from '@werkflow/contracts/outcomes';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
