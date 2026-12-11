@@ -165,7 +165,8 @@ const EVENT = new RegExp(
 );
 const RENAME = /^\s*rename\s+to\s+([a-z_][a-z_0-9]*)/;
 const SET_SCHEMA = /^\s*set\s+schema\s+([a-z_][a-z_0-9]*)/;
-const VOLATILITY = /(?<![.\w])(volatile|stable|immutable)\b/;
+// An action word, not a name after RENAME TO, SET SCHEMA, OWNER TO or a setting's value.
+const VOLATILITY = /(?<![.\w])(?<!\bto\s+)(?<!\bschema\s+)(?<![=]\s*)(volatile|stable|immutable)\b/;
 
 /**
  * Where a definition's dollar-quoted body opens: the literal after `as`, past the
@@ -209,26 +210,27 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         : null;
       const signature = `${name}(${(declarations ?? []).map((item) => item.type).join(', ')})`;
       if (verb.startsWith('alter')) {
-        const rest = sql.slice(start + list.length + 1);
-        const renamed = RENAME.exec(rest)?.[1];
-        const schema = SET_SCHEMA.exec(rest)?.[1];
-        const found = functions.get(signature);
+        // Past the closing parenthesis when a list stands there; the statement ends at its first unquoted `;`.
+        const rest = sql.slice(start + (open ? list.length + 1 : 0));
+        const statement = rest.slice(0, `${outsideQuotes(rest)};`.indexOf(';'));
+        const renamed = RENAME.exec(statement)?.[1];
+        const schema = SET_SCHEMA.exec(statement)?.[1];
+        // Without a list, the name alone picks the function when it is unique.
+        const named = [...functions.values()].filter((fn) => fn.name === name);
+        const found = open ? functions.get(signature) : named.length === 1 ? named[0] : undefined;
         if (!found) continue;
         // ALTER FUNCTION ... VOLATILE undoes a STABLE in its CREATE, and the reverse.
-        const volatility = VOLATILITY.exec(outsideQuotes(rest.split(';')[0] ?? ''))?.[1];
+        const volatility = VOLATILITY.exec(outsideQuotes(statement))?.[1];
         const existing = volatility ? { ...found, isReadOnly: volatility !== 'volatile' } : found;
         if (!renamed && !schema) {
-          functions.set(signature, existing);
+          functions.set(found.signature, existing);
           continue;
         }
         const [currentSchema = '', currentName = ''] = name.split('.');
         const target = `${schema ?? currentSchema}.${renamed ?? currentName}`;
-        functions.delete(signature);
-        functions.set(`${target}${signature.slice(name.length)}`, {
-          ...existing,
-          signature: `${target}${signature.slice(name.length)}`,
-          name: target,
-        });
+        const moved = `${target}${found.signature.slice(name.length)}`;
+        functions.delete(found.signature);
+        functions.set(moved, { ...existing, signature: moved, name: target });
         continue;
       }
       if (verb.startsWith('drop')) {

@@ -62,8 +62,12 @@ const tight = (text: string): string => text.replace(/\s*([.=,()])\s*/g, '$1').t
 
 type Level = { start: number; end: number; parent: number; text: string; negated: boolean };
 
-/** Whether the text ends in a `not` that negates what follows it. */
-const endsInNot = (text: string): boolean => /\bnot\s*$/.test(text);
+/** Whether the text ends in a `not` (or `not exists`) that negates what follows it. */
+const endsInNot = (text: string): boolean => /\bnot(?:\s+exists)?\s*$/.test(text);
+
+/** A truth test after a condition that keeps the rows where it does not hold. */
+const NEGATIVE_USE =
+  /^\s*(?:is\s+(?:not\s+true|false|null|unknown|distinct\b)|is\s+not\s+distinct\s+from\s+false\b|=\s*false\b|<>|!=|not\s+in\b)/;
 
 /**
  * The parenthesis levels of the statement: where each spans, which encloses
@@ -90,7 +94,10 @@ function parenLevels(statement: string): Level[] {
       open.push(own.push([]) - 1);
     } else if (open.length > 1) {
       const closed = levels[current];
-      if (closed) closed.end = index;
+      if (closed) {
+        closed.end = index;
+        if (NEGATIVE_USE.test(statement.slice(index + 1))) closed.negated = true;
+      }
       open.pop();
     }
     from = index + 1;
@@ -154,7 +161,10 @@ function equalTo(levels: readonly Level[], query: number, name: string): Set<str
     .flatMap((level) =>
       [...tight(level.text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)].filter(
         // `not a = b` reads as `not (a = b)`.
-        (pair) => !endsInNot(pair.input.slice(0, pair.index)),
+        // `a = b is not true` reads as `(a = b) is not true`.
+        (pair) =>
+          !endsInNot(pair.input.slice(0, pair.index)) &&
+          !NEGATIVE_USE.test(pair.input.slice(pair.index + pair[0].length)),
       ),
     );
   const equal = new Set([name]);
@@ -175,11 +185,10 @@ function equalTo(levels: readonly Level[], query: number, name: string): Set<str
   return equal;
 }
 
-/** Whether a query's own text names `alias` for the rows of a table it reads. */
+/** Whether a query's own text names `alias` for the rows of a table it reads, after `from`, `join` or a comma. */
 function declares(levels: readonly Level[], query: number, alias: string): boolean {
-  const named = new RegExp(
-    String.raw`\b(?:from|join)\s+(?:[a-z_][\w]*\s*\.\s*)?(?:[a-z_]\w*\s+(?:as\s+)?)?${alias}\b`,
-  );
+  const table = String.raw`(?:[a-z_]\w*\s*\.\s*)?[a-z_]\w*\s+(?:as\s+)?`;
+  const named = new RegExp(String.raw`(?:\b(?:from|join)\s+(?:${table})?|,\s*${table})${alias}\b`);
   return levels.some((level, index) => queryOf(levels, index) === query && named.test(level.text));
 }
 
@@ -188,6 +197,21 @@ function shadowed(levels: readonly Level[], from: number, to: number, alias: str
   for (let query = from; query >= 0 && query !== to; query = queryOf(levels, levels[query]?.parent ?? -1))
     if (declares(levels, query, alias)) return true;
   return false;
+}
+
+/**
+ * Whether a condition at `level` filters the rows of the enclosing `query`:
+ * no `or` and no negation from it up to that query, across the subqueries
+ * between, so a check inside `not exists (...)` or one branch of an `or`
+ * filters nothing.
+ */
+function filtersUpTo(levels: readonly Level[], level: number, query: number): boolean {
+  for (let current = level; current >= 0; current = levels[current]?.parent ?? -1) {
+    if (/\bor\b/.test(levels[current]?.text ?? '')) return false;
+    if (current === query) return true;
+    if (levels[current]?.negated) return false;
+  }
+  return true;
 }
 
 /**
@@ -203,11 +227,15 @@ function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
   const levels = parenLevels(statement);
   const calls = [...statement.matchAll(predicate)].flatMap((call) => {
     const [organization, person] = splitTopLevel(insideParentheses(statement, call.index + call[0].length));
-    const level = queryAt(levels, call.index);
+    const inner = levelAt(levels, call.index);
+    const end =
+      call.index + call[0].length + insideParentheses(statement, call.index + call[0].length).length + 1;
     const filters =
-      conjunctive(levels, levelAt(levels, call.index)) && !endsInNot(statement.slice(0, call.index));
+      conjunctive(levels, inner) &&
+      !endsInNot(statement.slice(0, call.index)) &&
+      !NEGATIVE_USE.test(statement.slice(end));
     return organization && person && filters
-      ? [{ level, organization: tight(organization), person: tight(person) }]
+      ? [{ level: queryOf(levels, inner), inner, organization: tight(organization), person: tight(person) }]
       : [];
   });
   return [...statement.matchAll(MEMBERSHIP_READ)].every((read) => {
@@ -216,16 +244,19 @@ function asksAboutEveryRow(statement: string, predicate: RegExp): boolean {
     const column = (name: string): Set<string> => equalTo(levels, query, alias ? `${alias}.${name}` : name);
     const organizations = column('organization_id');
     const people = column('user_id');
-    const reaches = (level: number, usesAlias: boolean): boolean =>
-      queryOf(levels, level) === query ||
+    // A qualified argument names the row its call's scope sees: no query between them may name its alias again.
+    const reaches = (level: number, inner: number, aliases: readonly string[]): boolean =>
+      level === query ||
       (within(levels, level, query) &&
-        !(usesAlias && alias !== null && shadowed(levels, queryOf(levels, level), query, alias))) ||
-      (within(levels, query, level) && !usesAlias);
+        filtersUpTo(levels, inner, query) &&
+        !aliases.some((name) => shadowed(levels, level, query, name))) ||
+      (within(levels, query, level) && !aliases.some((name) => shadowed(levels, query, level, name)));
     return calls.some(
-      ({ level, organization, person }) =>
+      ({ level, inner, organization, person }) =>
         reaches(
           level,
-          alias !== null && [organization, person].some((name) => name.startsWith(`${alias}.`)),
+          inner,
+          [organization, person].flatMap((name) => /^([a-z_]\w*)\.[a-z_]\w*$/.exec(name)?.slice(1, 2) ?? []),
         ) &&
         organizations.has(organization) &&
         people.has(person),
@@ -507,6 +538,57 @@ describe('the probe catches the flagged code', () => {
       'app_private.shadowed(uuid)',
     ]);
     expect([...uncheckedReads(planted(nested('public.employee_records record'))).keys()]).toEqual([]);
+    // A truth test that keeps the rows where the check fails filters nothing.
+    for (const negative of [
+      'app_private.p1_24_has_effective_access(member.organization_id, member.user_id) is false',
+      'app_private.p1_24_has_effective_access(member.organization_id, member.user_id) is not true',
+      '(member.user_id = p_actor_id) is not true and app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)',
+    ])
+      expect([...uncheckedReads(planted(count(negative))).keys()]).toEqual([
+        'app_private.holders(uuid, uuid)',
+      ]);
+    // A nested check covers the outer rows only where the nested query filters them.
+    for (const around of ['p_actor_id is null or exists', 'not exists'])
+      expect([
+        ...uncheckedReads(
+          planted(
+            count(
+              `${around} (select 1 where app_private.p1_24_has_effective_access(member.organization_id, member.user_id))`,
+            ),
+          ),
+        ).keys(),
+      ]).toEqual(['app_private.holders(uuid, uuid)']);
+    expect([
+      ...uncheckedReads(
+        planted(
+          count(
+            'exists (select 1 where app_private.p1_24_has_effective_access(member.organization_id, member.user_id))',
+          ),
+        ),
+      ).keys(),
+    ]).toEqual([]);
+    // A comma-separated source names the alias again too.
+    expect([
+      ...uncheckedReads(
+        planted(nested('public.employee_records record, public.employee_records member')),
+      ).keys(),
+    ]).toEqual(['app_private.shadowed(uuid)']);
+    // An enclosing check's alias is not the one the nested read's equalities name.
+    expect([
+      ...uncheckedReads(
+        planted(
+          [
+            'create function app_private.subjects(p_organization_id uuid) returns bigint',
+            "language sql stable security definer set search_path = '' as $$",
+            '  select count(*) from public.employee_records subject',
+            '  where app_private.p1_24_has_effective_access(subject.organization_id, subject.user_id)',
+            '    and exists (select 1 from public.organization_members member',
+            '      join public.employee_records subject',
+            '        on member.organization_id = subject.organization_id and member.user_id = subject.user_id) $$;',
+          ].join('\n'),
+        ),
+      ).keys(),
+    ]).toEqual(['app_private.subjects(uuid)']);
     // The access of the row's person in another organization says nothing of this one.
     expect([
       ...uncheckedReads(
@@ -531,6 +613,16 @@ describe('the probe catches the flagged code', () => {
     expect(flagged(reader('stable') + alter('volatile'))).toEqual(['app_private.reader(uuid, uuid)']);
     expect(flagged(reader('stable'))).toEqual([]);
     expect(flagged(reader('volatile') + alter('stable'))).toEqual([]);
+    // Without a list the unique name picks the function; a quoted `;` or a new name is no volatility.
+    expect(flagged(`${reader('volatile')}\nalter function app_private.reader stable;`)).toEqual([]);
+    expect(
+      flagged(
+        `${reader('volatile')}\nalter function app_private.reader(uuid, uuid) set application_name to 'stable;x' volatile;`,
+      ),
+    ).toEqual(['app_private.reader(uuid, uuid)']);
+    expect(
+      flagged(`${reader('volatile')}\nalter function app_private.reader(uuid, uuid) rename to stable;`),
+    ).toEqual(['app_private.stable(uuid, uuid)']);
   });
 
   test('a spaced schema name counts, and a body that is not dollar-quoted is refused', () => {
