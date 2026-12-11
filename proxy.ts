@@ -36,6 +36,12 @@ export const PROTECTED_PREFIXES = [
   '/ki',
 ];
 
+// Paths authorized by a capability in the path alone, never by a session: the
+// IDS Connect return address (security.md, "Requests"). The matcher leaves them
+// out; should a wider matcher ever reach one, the proxy still builds no session
+// client for it, so no token refresh and no Set-Cookie answers a shop's post.
+const CAPABILITY_ONLY_PREFIXES = ['/api/ids/warenkorb/'];
+
 // No route lives here, so a rewrite to it renders the app's own not-found answer.
 const UNKNOWN_ROUTE_PATH = '/api/health/unknown';
 
@@ -46,7 +52,7 @@ function isStaticAsset(pathname: string) {
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  if (isStaticAsset(pathname)) {
+  if (isStaticAsset(pathname) || CAPABILITY_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
   }
 

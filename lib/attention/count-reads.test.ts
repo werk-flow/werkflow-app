@@ -114,6 +114,7 @@ function countingQuery(table: string) {
             due_maintenance: dueMaintenance,
             order_extras: orderExtras,
             ai_approvals: [],
+            ai_memory_proposals: [],
             visit_reports: visitReports,
           },
           error: null,

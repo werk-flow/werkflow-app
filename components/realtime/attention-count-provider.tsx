@@ -104,6 +104,8 @@ export function AttentionCountProvider({
       'organization_responsibility_configurations',
       'organization_responsibility_assignments',
       'organization_responsibility_delegations',
+      // A proposal for the organization's memory is queued or decided through its document.
+      'ai_memories',
     ],
     read: async ({ signal }): Promise<LiveViewResult<AttentionCounts>> => {
       if (!activeOrgId) return { ok: true, data: ZERO_COUNTS };

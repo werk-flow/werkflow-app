@@ -28,7 +28,9 @@ type RateLimit = { maxAttempts: number; windowSeconds: number };
  * - document mail: a busy office sends tens of invoices an hour, a property
  *   manager receives a few a day from one company;
  * - a WerkFlow KI turn costs money: 60 an hour and 400 a day per person, the
- *   owner's beta limits (O3 on werk-flow/werkflow-planning#20).
+ *   owner's beta limits (O3 on werk-flow/werkflow-planning#20);
+ * - a wholesaler shop returns one basket per shop opening; one office network
+ *   sends a few an hour (werk-flow/werkflow-planning#736).
  */
 const RATE_LIMITS = {
   invite_send_per_organization: { maxAttempts: 100, windowSeconds: HOUR_SECONDS },
@@ -44,6 +46,7 @@ const RATE_LIMITS = {
   document_send_per_recipient: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
   ai_turn_per_user_hour: { maxAttempts: 60, windowSeconds: HOUR_SECONDS },
   ai_turn_per_user_day: { maxAttempts: 400, windowSeconds: DAY_SECONDS },
+  ids_basket_receive: { maxAttempts: 60, windowSeconds: 10 * 60 },
 } as const satisfies Record<string, RateLimit>;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;
@@ -124,4 +127,12 @@ export function inviteRedemptionChecks(userId: string, headers: Headers): RateLi
   const clientIp = readClientIp(headers);
   if (clientIp !== null) checks.push({ action: 'invite_redeem_per_ip', subject: clientIp });
   return checks;
+}
+
+/**
+ * The limit of the public IDS Connect return address, per client address. A
+ * request without one shares a single budget, so it is limited too.
+ */
+export function idsBasketReceiveCheck(headers: Headers): RateLimitCheck {
+  return { action: 'ids_basket_receive', subject: readClientIp(headers) ?? 'no-client-address' };
 }

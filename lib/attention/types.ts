@@ -283,6 +283,8 @@ export type AttentionTask =
     }
   // A change WerkFlow KI proposed that waits for its author's confirmation
   // until it expires (werk-flow/werkflow-planning#536): only the author sees it.
+  // A proposed change of the organization's memory (#539) waits for any Admin
+  // or Büro member, who reads its diff here and decides on the settings page.
   | {
       sourceType: 'ki_approval';
       sourceId: string;
@@ -295,6 +297,11 @@ export type AttentionTask =
       agentName: string;
       href: string;
       expiresAt: string;
+      /**
+       * A memory proposal's lines as WerkFlow KI wrote them, shown as data: the line it removes or
+       * replaces and the line it adds, each null when absent. A chat approval has none.
+       */
+      diff?: { alt: string | null; neu: string | null };
     }
   // A Nachtrag not declined that is unpriced or disputed. Admin and Büro get
   // it; the Nachtrag is the identity. A price or a decline resolves it.

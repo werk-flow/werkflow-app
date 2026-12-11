@@ -496,7 +496,7 @@ begin
   if not (v_sets ?& array['maintenance_lookahead_days', 'requests', 'access_proposals', 'overdue_jobs',
       'due_maintenance', 'configured_due_maintenance', 'order_extras', 'visit_reports'])
     or not (public.read_office_attention_sets(v_org, '72200000-0000-4000-8000-000000000001', 50)
-      ?& array['ai_approvals', 'order_extras', 'visit_reports'])
+      ?& array['ai_approvals', 'ai_memory_proposals', 'order_extras', 'visit_reports'])
   then
     raise exception 'the office''s attention sets must keep every set, got keys %', (select array_agg(key) from jsonb_object_keys(v_sets) key);
   end if;
@@ -927,6 +927,31 @@ begin
       is distinct from array['72200000-0000-4000-8000-000000000067']
   then
     raise exception 'settling one report on no visit must leave the other open, got %', v_entries;
+  end if;
+end $$;
+reset role;
+
+-- One office read holds the waiting WerkFlow KI memory proposals beside the
+-- open visit reviews: neither migration's set replaces the other's.
+reset role;
+set local session_replication_role = replica;
+insert into public.ai_memory_proposals (id, organization_id, document, change, proposed_by, thread_id, call_key) values
+('72200000-0000-4000-8000-000000000068', '72200000-0000-4000-8000-000000000010', 'regeln',
+ jsonb_build_object('aktion', 'hinzufuegen', 'neu', 'Besuche vor 8 Uhr ankündigen'),
+ '72200000-0000-4000-8000-000000000001', gen_random_uuid(), 'visit-outcome-test');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+declare
+  v_sets jsonb := public.read_office_attention_sets(
+    '72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000001', 50);
+begin
+  if not exists (select 1 from jsonb_array_elements(v_sets -> 'ai_memory_proposals') entry
+      where entry ->> 'id' = '72200000-0000-4000-8000-000000000068')
+    or not exists (select 1 from jsonb_array_elements(v_sets -> 'visit_reports') entry
+      where entry ->> 'id' = '72200000-0000-4000-8000-000000000067')
+  then
+    raise exception 'the office read must hold the memory proposals and the visit reviews, got %', v_sets;
   end if;
 end $$;
 reset role;

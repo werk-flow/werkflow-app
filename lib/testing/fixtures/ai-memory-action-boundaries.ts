@@ -66,3 +66,66 @@ assert.deepEqual(
   await savePersonMemory({ organizationId: ORGANIZATION_A, expectedVersion: 3, restoreVersion: 1 }),
   { success: false, error: 'memory_version_gone' },
 );
+
+// The organization's memory (werk-flow/werkflow-planning#539): only Admin and Büro of the
+// organization the page showed review a proposal or write a document, as themselves; an employee,
+// a foreign organization's id and a suspended Büro member reach no database function.
+const { decideOrganizationMemoryProposal, saveOrganizationMemory } = await import('@/lib/ai/memory/actions');
+const PROPOSAL_ID = 'ae710000-0000-4000-8000-0000000000a1';
+world.rpc = ({ name }) => ({ data: name === 'decide_organization_memory_proposal' ? 4 : 5, error: null });
+const review = (organizationId: string) =>
+  decideOrganizationMemoryProposal({ organizationId, proposalId: PROPOSAL_ID, approve: true });
+const write = (organizationId: string) =>
+  saveOrganizationMemory({ organizationId, document: 'regeln', expectedVersion: 3, content: 'Erst spülen.' });
+
+async function assertOrganizationRefused(
+  error: string,
+  organizationId: string = ORGANIZATION_A,
+): Promise<void> {
+  const calls = world.rpcCalls.length;
+  assert.deepEqual(await review(organizationId), { success: false, error });
+  assert.deepEqual(await write(organizationId), { success: false, error });
+  assert.equal(world.rpcCalls.length, calls, `${error} still reached the organization memory`);
+}
+
+signInAs(world, 'employee');
+await assertOrganizationRefused('not_authorized');
+
+signInAs(world, 'buero');
+world.activeOrganizationCookie = ORGANIZATION_B;
+await assertOrganizationRefused('not_a_member', ORGANIZATION_B);
+
+signInAs(world, 'buero');
+world.memberships = [{ orgId: ORGANIZATION_A, role: 'buero', accessState: 'suspended' }];
+await assertOrganizationRefused('not_a_member');
+
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await review(ORGANIZATION_A), { success: true, version: 4 });
+  assert.deepEqual(await write(ORGANIZATION_A), { success: true, version: 5 });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_user_id]),
+    [
+      ['decide_organization_memory_proposal', ORGANIZATION_A, CALLER_ID],
+      ['save_organization_memory', ORGANIZATION_A, CALLER_ID],
+    ],
+    `${role} must review and write as themselves in their organization`,
+  );
+}
+
+// A document over the 2,000 bytes a turn loads never reaches the database; a decided proposal is gone.
+signInAs(world, 'admin');
+const before = world.rpcCalls.length;
+assert.deepEqual(
+  await saveOrganizationMemory({
+    organizationId: ORGANIZATION_A,
+    document: 'betrieb',
+    expectedVersion: 1,
+    content: 'ä'.repeat(1001),
+  }),
+  { success: false, error: 'invalid_input' },
+);
+assert.equal(world.rpcCalls.length, before, 'a document over the cap must not be written');
+world.rpc = () => ({ data: null, error: { message: 'ai_memory_proposal_not_found' } });
+assert.deepEqual(await review(ORGANIZATION_A), { success: false, error: 'proposal_gone' });

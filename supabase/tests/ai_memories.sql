@@ -123,19 +123,22 @@ begin
 end;
 $$;
 reset role;
--- The organization layer, which no client reads (its writers come with werk-flow/werkflow-planning#539).
+-- The organization layer, which Admin and Büro of the organization read (werk-flow/werkflow-planning#539,
+-- supabase/tests/ai_organization_memory.sql), and no one a person's note.
 insert into public.ai_memories (organization_id, document, content)
 values ('ae700000-0000-4000-8000-000000000010', 'betrieb', 'Betriebsregel');
 
 do $$
 begin
   if pg_temp.visible_notes('ae700000-0000-4000-8000-000000000002')
-      is distinct from 'Andere Firma,Kurze Antworten | Andere Firma,Kurze Antworten,' || repeat('ä', 1000) then
+      is distinct from 'Andere Firma,Betriebsregel,Kurze Antworten | Andere Firma,Kurze Antworten,'
+        || repeat('ä', 1000) then
     raise exception 'The author does not read exactly their own notes: %',
       pg_temp.visible_notes('ae700000-0000-4000-8000-000000000002');
   end if;
-  if pg_temp.visible_notes('ae700000-0000-4000-8000-000000000001') is distinct from 'Admin-Notiz | Admin-Notiz' then
-    raise exception 'The admin reads another person''s note or the organization layer';
+  if pg_temp.visible_notes('ae700000-0000-4000-8000-000000000001')
+      is distinct from 'Admin-Notiz,Betriebsregel | Admin-Notiz' then
+    raise exception 'The admin reads another person''s note, or not the organization layer';
   end if;
   if pg_temp.visible_notes('ae700000-0000-4000-8000-000000000003') is distinct from 'Fremd-Notiz | Fremd-Notiz' then
     raise exception 'A foreign organization''s member reads a note of the organization';
@@ -333,7 +336,7 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('ae700000-0000-4000-8000-000000000010', 'ae700000-0000-4000-8000-000000000002', 'buero');
 do $$
 begin
-  if pg_temp.visible_notes('ae700000-0000-4000-8000-000000000002') is distinct from ' | ' then
+  if pg_temp.visible_notes('ae700000-0000-4000-8000-000000000002') is distinct from 'Betriebsregel | ' then
     raise exception 'A removed and re-added member reads their old note: %',
       pg_temp.visible_notes('ae700000-0000-4000-8000-000000000002');
   end if;

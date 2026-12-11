@@ -5,7 +5,7 @@ import {
   formatOpenSince,
   groupAttentionTasks,
   groupOfficeStartTasks,
-  nextCallbackDeadline,
+  taskDeadlines,
 } from './task-sections';
 import type { AttentionTask } from './types';
 
@@ -262,7 +262,7 @@ describe('groupOfficeStartTasks', () => {
   });
 });
 
-describe('nextCallbackDeadline', () => {
+describe('taskDeadlines', () => {
   const openRequest = (sourceId: string, callbackDueAt: string | null): AttentionTask => ({
     sourceType: 'client_request_open',
     sourceId,
@@ -277,19 +277,34 @@ describe('nextCallbackDeadline', () => {
     callbackDueAt,
   });
 
-  test("the earliest callback that would make an open Anfrage the viewer's overdue task", () => {
+  test("each callback that would make an open Anfrage the viewer's overdue task", () => {
     expect(
-      nextCallbackDeadline([
+      taskDeadlines([
         openRequest('later', '2026-11-07T12:00:00.000Z'),
         openRequest('sooner', '2026-11-07T10:00:00.000Z'),
         openRequest('none', null),
       ]),
-    ).toBe(Date.parse('2026-11-07T10:00:00.000Z'));
+    ).toEqual([Date.parse('2026-11-07T12:00:00.000Z'), Date.parse('2026-11-07T10:00:00.000Z')]);
   });
 
-  test('no open Anfrage with a callback of the viewer sets no deadline; an overdue one is already shown', () => {
-    expect(nextCallbackDeadline([openRequest('none', null)])).toBeNull();
-    expect(nextCallbackDeadline(TASK_OF_EVERY_KIND)).toBeNull();
+  test('no open Anfrage with a callback of the viewer sets no deadline', () => {
+    expect(taskDeadlines([openRequest('none', null)])).toEqual([]);
+    expect(taskDeadlines(TASK_OF_EVERY_KIND)).toEqual([]);
+  });
+
+  test('a waiting WerkFlow KI approval leaves Aufgaben when it expires, beside a later callback', () => {
+    const approval: AttentionTask = {
+      sourceType: 'ki_approval',
+      sourceId: 'proposal-1',
+      title: 'Vorschlag für das Wissen des Betriebs: Regeln',
+      agentName: 'WerkFlow KI',
+      href: '/einstellungen/organisation/ki-wissen',
+      expiresAt: '2026-11-07T09:00:00.000Z',
+    };
+    expect(taskDeadlines([openRequest('later', '2026-11-07T12:00:00.000Z'), approval])).toEqual([
+      Date.parse('2026-11-07T12:00:00.000Z'),
+      Date.parse('2026-11-07T09:00:00.000Z'),
+    ]);
   });
 });
 
