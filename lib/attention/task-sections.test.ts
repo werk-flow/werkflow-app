@@ -41,6 +41,17 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
     lastVisitDate: '2026-11-10',
   },
   {
+    sourceType: 'job_visit_review',
+    sourceId: 'visit-1',
+    jobLabel: 'A-4 · Heizkörper',
+    jobHref: '/auftraege/A-4',
+    outcome: 'partial',
+    detail: 'Zweiter Heizkörper fehlt noch',
+    reporterName: 'Mara Monteurin',
+    reportedAt: '2026-11-10T09:00:00.000Z',
+    maintenanceHref: null,
+  },
+  {
     sourceType: 'site_access_proposal',
     sourceId: 'access-1',
     clientId: 'client-1',
@@ -197,12 +208,13 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
 ];
 
 describe('groupAttentionTasks', () => {
-  test('overdue callbacks lead; time approvals, vacation requests, visits to replan, jobs past their last visit, due maintenance and open Anfragen follow; Nachträge after the Arbeitsnachweise; handovers last', () => {
+  test('overdue callbacks lead; time approvals, vacation requests, visits to replan, visits to check, jobs past their last visit, due maintenance and open Anfragen follow; Nachträge after the Arbeitsnachweise; handovers last', () => {
     expect(groupAttentionTasks(TASK_OF_EVERY_KIND).map((section) => section.key)).toEqual([
       'callback',
       'time',
       'vacation',
       'visitReplan',
+      'visitReview',
       'overdueJob',
       'dueMaintenance',
       'request',

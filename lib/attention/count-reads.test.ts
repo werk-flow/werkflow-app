@@ -25,6 +25,8 @@ let dueMaintenance: Record<string, unknown>[] = [];
 let openRequests: Record<string, unknown>[] = [];
 // The open Nachträge the same read returns.
 let orderExtras: Record<string, unknown>[] = [];
+// The open visit reports the same read returns.
+let visitReports: Record<string, unknown>[] = [];
 // What read_work_lead_scope answers: the work the viewer leads.
 let leadScope: { projectIds: string[]; jobIds: string[] } = { projectIds: [], jobIds: [] };
 let managerSetOrganizations: unknown[] = [];
@@ -100,8 +102,8 @@ function countingQuery(table: string) {
       return Promise.resolve(resolve({ data: { vacations: [], leaverWindows: [] }, error: null, count: 0 }));
     if (table === 'rpc read_work_lead_scope')
       return Promise.resolve(resolve({ data: leadScope, error: null, count: 0 }));
-    // The other one: the open requests, access proposals, overdue jobs, due maintenance and open
-    // Nachträge of the office, and the caller's own KI approvals.
+    // The other one: the open requests, access proposals, overdue jobs, due maintenance, open
+    // Nachträge and reported visits of the office, and the caller's own KI approvals.
     if (table === 'rpc read_office_attention_sets')
       return Promise.resolve(
         resolve({
@@ -112,6 +114,7 @@ function countingQuery(table: string) {
             due_maintenance: dueMaintenance,
             order_extras: orderExtras,
             ai_approvals: [],
+            visit_reports: visitReports,
           },
           error: null,
           count: 0,
@@ -155,7 +158,7 @@ test.skipIf(ISOLATED)('the attention count read cases pass in an isolated proces
     `${stdout}
 ${stderr}`,
   ).toBe(0);
-  expect(stderr).toContain('11 pass');
+  expect(stderr).toContain('12 pass');
 });
 
 if (ISOLATED) {
@@ -330,6 +333,71 @@ if (ISOLATED) {
         expect(employee.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
       } finally {
         orderExtras = [];
+        withOwnRecord = true;
+      }
+    });
+
+    test("a visit a field worker reported as teilweise or nicht möglich is one „Besuch prüfen“ task of the session organization's Admin and Büro, linked to its job or, on a maintenance visit, to the Wartung workspace, and adds no query, never an employee's", async () => {
+      const report = {
+        job_id: '9b5c6d7e-8f90-4a1b-b2c3-d4e5f6a7b8c9',
+        visit_id: 'ac6d7e8f-90a1-4b2c-83d4-e5f6a7b8c9d0',
+        created_at: '2025-01-02T08:00:00Z',
+        job_number: 'A-1002',
+        job_title: 'Heizkörper tauschen',
+        project_id: null,
+        project_number: null,
+        reporter_first_name: 'Mara',
+        reporter_last_name: 'Monteurin',
+        plan_number: null,
+      };
+      visitReports = [
+        { ...report, outcome: 'partial', open_point: 'Zweiter Heizkörper fehlt noch' },
+        {
+          ...report,
+          job_id: 'bd7e8f90-a1b2-4c3d-94e5-f6a7b8c9d0e1',
+          visit_id: null,
+          job_number: 'A-1003',
+          job_title: 'Wartung Therme',
+          plan_number: 'WPL-7',
+          outcome: 'not_possible',
+          not_possible_reason: 'customer_absent',
+          note: 'Zweimal geklingelt',
+        },
+      ];
+      try {
+        withOwnRecord = false;
+        const buero = await readAs('buero', getAttentionOverview);
+        withOwnRecord = true;
+        if (!buero.result.success) throw new Error('overview failed');
+        expect(buero.result.overview.tasks.filter((task) => task.sourceType === 'job_visit_review')).toEqual([
+          {
+            sourceType: 'job_visit_review',
+            sourceId: 'ac6d7e8f-90a1-4b2c-83d4-e5f6a7b8c9d0',
+            jobLabel: 'A-1002 · Heizkörper tauschen',
+            jobHref: '/auftraege/A-1002',
+            outcome: 'partial',
+            detail: 'Zweiter Heizkörper fehlt noch',
+            reporterName: 'Mara Monteurin',
+            reportedAt: '2025-01-02T08:00:00Z',
+            maintenanceHref: null,
+          },
+          {
+            sourceType: 'job_visit_review',
+            sourceId: 'bd7e8f90-a1b2-4c3d-94e5-f6a7b8c9d0e1',
+            jobLabel: 'A-1003 · Wartung Therme',
+            jobHref: '/auftraege/A-1003',
+            outcome: 'not_possible',
+            detail: 'Kunde nicht angetroffen: Zweimal geklingelt',
+            reporterName: 'Mara Monteurin',
+            reportedAt: '2025-01-02T08:00:00Z',
+            maintenanceHref: expect.stringContaining('WPL-7'),
+          },
+        ]);
+        expect((await readAs('buero', getAttentionCounts)).queries).toEqual(MANAGER_COUNT_QUERIES);
+        const employee = await readAs('employee', getAttentionCounts);
+        expect(employee.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
+      } finally {
+        visitReports = [];
         withOwnRecord = true;
       }
     });

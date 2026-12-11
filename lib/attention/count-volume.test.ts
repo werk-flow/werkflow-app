@@ -566,6 +566,7 @@ function rpc(name: string, args: unknown) {
         due_maintenance: [],
         order_extras: [],
         ai_approvals: [],
+        visit_reports: [],
       },
       error: null,
     });

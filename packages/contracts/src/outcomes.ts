@@ -21,7 +21,8 @@ type FieldSyncCode =
   | 'correction_required'
   | 'unavailable'
   | 'unauthenticated'
-  | 'upload_missing';
+  | 'upload_missing'
+  | 'completion_blocked';
 
 export type FieldSyncVerdict = { outcome: FieldSyncOutcome; code: FieldSyncCode };
 

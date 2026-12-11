@@ -12,8 +12,9 @@ import type { CalendarDispatchState } from '@/lib/calendar/board';
 // Every kind that storage may key on stays in the CHECK constraints of
 // attention_read_states and attention_events (latest in migration
 // 20261201100004); a later slice extends this union plus the CHECK and never
-// adds parallel storage. The overdue job, due maintenance and KI approval
-// kinds take no marker or event, so the CHECK leaves them out until one does.
+// adds parallel storage. The overdue job, due maintenance, KI approval and
+// visit review kinds take no marker or event, so the CHECK leaves them out
+// until one does.
 type AttentionSourceType =
   | 'time_session_approval'
   | 'time_change_request_approval'
@@ -41,7 +42,8 @@ type AttentionSourceType =
   | 'job_past_last_visit'
   | 'maintenance_due'
   | 'ki_approval'
-  | 'order_extra_open';
+  | 'order_extra_open'
+  | 'job_visit_review';
 
 export type AttentionItemIdentity = {
   sourceType: AttentionSourceType;
@@ -304,6 +306,24 @@ export type AttentionTask =
       priceStatus: 'unpriced' | 'disputed';
       targetLabel: string;
       targetHref: string;
+    }
+  // „Besuch prüfen“: a field worker reported a visit as teilweise or nicht
+  // möglich. Admin and Büro get it; the visit is the identity, else its
+  // unscheduled job, and its latest report speaks. A later lifecycle step, a
+  // parking or a newly planned visit settles it; on a maintenance visit E11's
+  // outcome or a missed visit on its due item.
+  | {
+      sourceType: 'job_visit_review';
+      sourceId: string;
+      jobLabel: string;
+      jobHref: string;
+      outcome: 'partial' | 'not_possible';
+      /** What is left, or why the visit was not possible. */
+      detail: string;
+      reporterName: string;
+      reportedAt: string;
+      /** The Wartung workspace searched for the visit's plan, where the office records E11's outcome; null for other work. */
+      maintenanceHref: string | null;
     };
 
 // Informational notices, deduplicated per source record: a domain state

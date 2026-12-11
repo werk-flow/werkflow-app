@@ -108,6 +108,9 @@ export function TaskRow({ task }: { task: AttentionTask }) {
     // The job page plans the next visit or completes the work.
     case 'job_past_last_visit':
       return <JobPastLastVisitTaskRow task={task} />;
+    // The job page shows the work's state; a maintenance visit opens the Wartung workspace for E11's outcome.
+    case 'job_visit_review':
+      return <VisitReviewTaskRow task={task} />;
     // The Wartung workspace, searched for the item's plan, creates the visit or records an exception.
     case 'maintenance_due':
       return <MaintenanceDueTaskRow task={task} />;
@@ -148,6 +151,27 @@ function JobPastLastVisitTaskRow({
       <p className="truncate text-sm font-medium">{task.jobLabel}</p>
       <p className="text-xs text-muted-foreground tabular-nums">
         Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
+      </p>
+    </TaskLink>
+  );
+}
+
+function VisitReviewTaskRow({ task }: { task: Extract<AttentionTask, { sourceType: 'job_visit_review' }> }) {
+  const outcome = task.outcome === 'partial' ? 'Teilweise erledigt' : 'Nicht möglich';
+  const reported = `gemeldet von ${task.reporterName} am ${formatBerlinDateTime(task.reportedAt)}`;
+  return (
+    <TaskLink
+      href={task.maintenanceHref ?? task.jobHref}
+      ariaLabel={`${task.maintenanceHref ? 'Wartung zu Auftrag' : 'Auftrag'} ${task.jobLabel} öffnen, ${outcome}, ${reported}`}
+      sourceId={task.sourceId}
+    >
+      <p className="truncate text-sm font-medium">{task.jobLabel}</p>
+      <p className="text-sm wrap-anywhere">
+        {outcome}: {task.detail}
+      </p>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {reported}
+        {task.maintenanceHref ? ' · Wartungsergebnis eintragen' : ''}
       </p>
     </TaskLink>
   );

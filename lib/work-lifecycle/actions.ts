@@ -24,7 +24,6 @@ import {
   WORK_BLOCKER_REASONS,
   WORK_DECLARED_DEPENDENCY_KINDS,
   WORK_DEPENDENCY_EFFECTS,
-  WORK_EXECUTION_STATES,
   type WorkBlockerReason,
   type WorkDeclaredDependencyKind,
   type WorkDependencyEffect,
@@ -35,6 +34,7 @@ import {
 } from './types';
 import { mapWorkError } from './read-errors';
 import { readWorkLifecycleSnapshot } from './snapshot-read';
+import { transitionInputSchema, transitionWorkExecutionAs, type WorkTransitionResult } from './execution-core';
 
 const targetSchema = z.object({
   targetType: z.enum(['job', 'project']),
@@ -43,16 +43,9 @@ const targetSchema = z.object({
 const versionSchema = z.number().int().nonnegative();
 const reasonSchema = z.string().trim().min(3).max(1000);
 const detailsSchema = z.string().trim().min(3).max(2000);
-const workExecutionStateSchema = z.enum(WORK_EXECUTION_STATES);
 const workBlockerReasonSchema = z.enum(WORK_BLOCKER_REASONS);
 const workDependencyEffectSchema = z.enum(WORK_DEPENDENCY_EFFECTS);
 const workDeclaredDependencyKindSchema = z.enum(WORK_DECLARED_DEPENDENCY_KINDS);
-const transitionInputSchema = targetSchema.extend({
-  expectedVersion: versionSchema,
-  toState: workExecutionStateSchema,
-  reason: reasonSchema.optional(),
-  overrideGates: z.boolean().optional(),
-});
 const clearProjectOverrideInputSchema = z.object({
   projectId: uuidSchema,
   expectedVersion: versionSchema,
@@ -210,31 +203,14 @@ export async function transitionWorkExecution(input: {
   toState: WorkExecutionState;
   reason?: string;
   overrideGates?: boolean;
-}): Promise<
-  | ActionFailure
-  | {
-      success: true;
-      transition: WorkFunction<'transition_work_execution'>['Returns'][number];
-    }
-> {
+}): Promise<WorkTransitionResult> {
   const parsed = transitionInputSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.rpc('transition_work_execution', {
-    p_organization_id: auth.context.orgId,
-    p_actor_id: auth.context.userId,
-    p_target_type: parsed.data.targetType,
-    p_target_id: parsed.data.targetId,
-    p_expected_version: parsed.data.expectedVersion,
-    p_to_state: parsed.data.toState,
-    ...(parsed.data.reason !== undefined ? { p_reason: parsed.data.reason } : {}),
-    p_override_gates: parsed.data.overrideGates ?? false,
-  });
-  if (error || !data?.[0]) return { success: false as const, error: mapWorkError(error) };
-  revalidateWork();
-  return { success: true as const, transition: data[0] };
+  const result = await transitionWorkExecutionAs(auth.context, parsed.data);
+  if (result.success) revalidateWork();
+  return result;
 }
 
 export async function clearProjectWorkExecutionOverride(input: {

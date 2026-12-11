@@ -62,6 +62,7 @@ world.rpc = ({ name, args }) => {
       configured_due_maintenance: setsByOrganization.get(organizationId) ?? [],
       order_extras: [],
       ai_approvals: [],
+      visit_reports: [],
     },
     error: null,
   };
