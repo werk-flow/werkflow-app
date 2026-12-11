@@ -1,6 +1,6 @@
 -- On work whose charging basis is a Festpreis Abrechnungsgrundlage, a
 -- submitted Regie- oder Änderungsnachweis opens a Nachtrag, as on work with
--- an order (migration 20271211150001_open_a_nachtrag_on_festpreis_work.sql).
+-- an order (migration 20271211160001_open_a_nachtrag_on_festpreis_work.sql).
 -- Its Nachtragsangebot names the Festpreis version as the baseline it
 -- changes; the Festpreis never changes. Released and agreed, its change's
 -- priced lines are billed beside the Festpreis parts, also after a later
