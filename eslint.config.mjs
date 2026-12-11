@@ -516,7 +516,7 @@ const hexClassMessage =
 const typeScaleMessage =
   'An arbitrary font size leaves the type scale: the smallest step is text-xs (12 px); hierarchy comes from weight and muted color (werkflow-design skill: Shape, depth, and focus).';
 const focusBorderMessage =
-  'Focus is one 2px ring with a neutral field border: drop the focus border color (werkflow-design skill: Shape, depth, and focus).';
+  'Focus uses neutral tokens in the registry: drop the accent focus border color (werkflow-design skill: Shape and type).';
 const classBans = [
   [String.raw`h-screen|[0-9]vh\b`, viewportHeightMessage],
   [String.raw`(^|[\s:!])rounded(-[a-z]{1,2})?-([2-4]?xl|\[)`, radiusMessage],
@@ -1510,6 +1510,7 @@ const eslintConfig = defineConfig([
     ignores: ['components/ui/**', 'components/shared/page-shell.tsx'],
     plugins: { ui: uiRules },
     rules: {
+      'ui/no-pointer-focus-ring': 'error',
       'ui/no-raw-code-fallback': 'error',
       'ui/label-in-spaced-container': 'error',
       'ui/no-lucide-stroke-width': 'error',

@@ -62,6 +62,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'document-viewer-boundaries.tsx') };
               },
             );
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/components\/user\/user-profile-context|@\/hooks\/use-sign-out|next\/navigation)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('sidebar-profile-card.tsx'))
+                  return { path: join(import.meta.dir, 'focus-service-boundaries.ts') };
+              },
+            );
             // The auth URL contracts drive the real browser client against routed Auth requests.
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (

@@ -233,7 +233,7 @@ function OfferPageHeader({
     <div className="space-y-2">
       <Link
         href="/angebote"
-        className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-control"
       >
         <ArrowLeft className="size-4" />
         Alle Angebote

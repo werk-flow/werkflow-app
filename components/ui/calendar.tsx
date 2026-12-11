@@ -43,7 +43,7 @@ function calendarClassNames(
       defaultClassNames.dropdowns,
     ),
     dropdown_root: cn(
-      'relative rounded-md border border-input shadow-xs has-focus:ring-2 has-focus:ring-ring/50',
+      'relative rounded-md border border-input shadow-xs has-[:focus-visible]:border-[var(--focus-indicator)]',
       defaultClassNames.dropdown_root,
     ),
     dropdown: cn('absolute inset-0 bg-popover opacity-0', defaultClassNames.dropdown),

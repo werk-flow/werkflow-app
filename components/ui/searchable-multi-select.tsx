@@ -73,7 +73,7 @@ function MultiSelectOption({
       tabIndex={-1}
       onClick={onToggle}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
         isSelected ? 'bg-primary/10' : 'hover:bg-accent',
       )}
     >

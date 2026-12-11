@@ -54,7 +54,7 @@ export function JobInstructionDraftRow({
           }}
           placeholder="Neuen Punkt eingeben…"
           aria-label="Neuen Arbeitsanweisungs-Punkt eingeben"
-          className="field-sizing-fixed min-h-0 min-w-0 w-full max-w-full resize-none overflow-hidden border-0 !bg-transparent px-0 py-1 whitespace-pre-wrap break-words shadow-none focus-visible:ring-0 dark:!bg-transparent"
+          className="field-sizing-fixed min-h-0 min-w-0 w-full max-w-full resize-none overflow-hidden border-transparent !bg-transparent px-0 py-1 whitespace-pre-wrap break-words shadow-none dark:!bg-transparent"
         />
       </div>
     </div>

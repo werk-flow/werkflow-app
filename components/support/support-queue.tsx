@@ -58,7 +58,7 @@ function QueueCard({ entry }: { entry: SupportQueueEntry }) {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={href}
-            className="flex max-w-full min-w-0 rounded-sm text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex max-w-full min-w-0 rounded-sm text-sm font-medium hover:underline focus-control"
             onClick={(event) => event.stopPropagation()}
           >
             {/* A long organization name gives way; the number always shows. */}
@@ -93,7 +93,7 @@ function QueueRow({ entry }: { entry: SupportQueueEntry }) {
       <TableCell className="whitespace-normal break-words">
         <Link
           href={href}
-          className="rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded-sm font-medium hover:underline focus-control"
           onClick={(event) => event.stopPropagation()}
         >
           {entry.organizationName} · {reportTitle(entry)}

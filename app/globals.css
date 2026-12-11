@@ -37,6 +37,7 @@
   --border: #e6e4ea;
   --input: #dedce3;
   --ring: #ff7900;
+  --focus-indicator: #6b6574;
   --radius: 8px;
   --selection: #d8d2e4;
   --selection-foreground: #1a1523;
@@ -258,6 +259,7 @@
     --border: #262330;
     --input: #393543;
     --ring: #ff8c1a;
+    --focus-indicator: #aaa4b5;
     --selection: #3b3648;
     --selection-foreground: #ece9f0;
     --success: #4ade80;
@@ -406,5 +408,30 @@ body.is-dragging * {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Focus appearance is owned by the registry. Text fields also match
+   :focus-visible after a pointer click, so their indicator stays a border. */
+@utility focus-field {
+  outline: none;
+  &:focus-visible {
+    border-color: var(--focus-indicator);
+  }
+}
+
+@utility focus-control {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+}
+
+@utility focus-surface {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: -2px;
   }
 }

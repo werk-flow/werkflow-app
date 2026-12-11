@@ -1772,8 +1772,51 @@ const noRawCodeFallbackRule = {
   },
 };
 
+// Pointer focus on a field can also match :focus-visible. The registry owns
+// its quiet border and the keyboard indicators of controls and surfaces.
+const noPointerFocusRingRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      pointerFocus:
+        'Focus belongs to the UI primitive: use its field, control or surface focus appearance. Pointer focus must not paint an accent ring (werkflow-design: Shape and type).',
+    },
+  },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (node.name.type !== 'JSXIdentifier' || node.name.name !== 'className') return;
+        const visit = (part) => {
+          if (!part || typeof part.type !== 'string') return;
+          const value =
+            part.type === 'Literal' && typeof part.value === 'string'
+              ? part.value
+              : part.type === 'TemplateElement'
+                ? part.value.raw
+                : '';
+          if (
+            /(?:^|[\s:])(?:focus:(?:ring|outline)|focus-within:ring|focus:border-(?:primary|ring|brand-orange))/.test(
+              value,
+            )
+          ) {
+            context.report({ node: part, messageId: 'pointerFocus' });
+          }
+          for (const key of context.sourceCode.visitorKeys[part.type] ?? []) {
+            const child = part[key];
+            if (Array.isArray(child)) child.forEach(visit);
+            else visit(child);
+          }
+        };
+        visit(node.value);
+      },
+    };
+  },
+};
+
 export const uiRules = {
   rules: {
+    'no-pointer-focus-ring': noPointerFocusRingRule,
     'no-raw-code-fallback': noRawCodeFallbackRule,
     'label-in-spaced-container': labelInSpacedContainerRule,
     'no-lucide-stroke-width': noLucideStrokeWidthRule,

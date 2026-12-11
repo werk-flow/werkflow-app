@@ -124,7 +124,7 @@ export function Banner({
           // readers and break strict-mode test locators.
           aria-label="Hinweis schließen"
           className={cn(
-            'inline-flex size-8 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current',
+            'inline-flex size-8 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus-control',
             // Centers the 32 px close on the message's first 20 px line.
             hasAction && '-my-1.5 sm:my-0',
           )}

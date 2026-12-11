@@ -81,7 +81,7 @@ Trap: a reference rewritten because the comparison failed. A reference records a
 - Radius: `rounded-lg` for containers, `rounded-md` for controls, `rounded-full` only for avatars, dots and count badges.
 - Cards are `border` + `shadow-xs`. `shadow-lg` and up belong to floating layers: dialogs, popovers, menus, banners, drag previews, the clock button.
 - Controls and state tabs are flat.
-- Focus is one 2px ring (`focus-visible:ring-2` with `ring-ring/50`), no offset, no border color.
+- Focus: `:focus-visible` only. Fields use neutral borders, controls `focus-control`, surfaces `focus-surface` (`PlainButton focusAppearance="surface"`).
 - Icons: Lucide only. `app/globals.css` sets the 1.75 stroke, so pass no `strokeWidth`.
 - Type is Geist Sans and Geist Mono. Build hierarchy with weight and `text-muted-foreground`, not size jumps. The smallest size is `text-xs`. Time and amount columns use tabular numbers.
 - Transitions take 150 to 250 ms and respect `prefers-reduced-motion`. Operational screens get no heroes, gradients, glass or scroll effects.
