@@ -412,12 +412,15 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
   return (
     <div className="space-y-8">
       {correcting ? (
-        <CorrectionForm
-          steps={review.steps}
-          step={correcting}
-          stepSave={stepSave}
-          onClose={() => setCorrecting(null)}
-        />
+        // The box stays with the step list it belongs to; the form inside only lays out its fields.
+        <div className="rounded-lg border bg-card p-4 shadow-xs">
+          <CorrectionForm
+            steps={review.steps}
+            step={correcting}
+            stepSave={stepSave}
+            onClose={() => setCorrecting(null)}
+          />
+        </div>
       ) : review.orders.length || review.chargingBasis ? (
         <StepForm key={savedSteps} review={review} stepSave={stepSave} />
       ) : (

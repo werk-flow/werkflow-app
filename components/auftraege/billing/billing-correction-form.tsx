@@ -105,7 +105,7 @@ export function CorrectionForm({
     void save({ positions: [], correction: { stepId: step.id, handBack: parsed.value } });
   };
   return (
-    <form onSubmit={submit} noValidate className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
+    <form onSubmit={submit} noValidate className="space-y-3">
       <SectionTitle>{`Korrektur zu Schritt ${step.number}`}</SectionTitle>
       <p className="text-sm text-muted-foreground">
         Die Korrektur ist ein neuer Schritt. Was du zurücknimmst, ist danach wieder offen.
