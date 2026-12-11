@@ -3,7 +3,7 @@
 // call or another process could carry their text away.
 // check:changed scans lib/{document-structure,export-profile}/*.ts lib/testing/fixtures/document-structure.ts
 import { describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { delimiter, join, relative } from 'node:path';
 import ts from 'typescript';
 import { repositorySources, resolveModuleFile } from '../conventions/module-imports';
@@ -131,12 +131,12 @@ describe('structure probe isolation', () => {
   });
 });
 
-// Stand-ins for ImageMagick. The honest one fails in /proc, as the real one
-// does when it cannot write its temporary copy there, leaves a file in the
-// folder it is given and reports where that folder is. The stand-ins sit on
+// Stand-ins for ImageMagick. The honest one fails when its temporary folder
+// is /proc, as the real one does when it cannot write its copy there, leaves
+// a file in the folder it is given and reports where that folder is. The stand-ins sit on
 // PATH through a relative entry, which must still find them from that folder.
 const HONEST_STUB = `#!/bin/sh
-[ "$(pwd -P)" = /proc ] && exit 1
+[ "$MAGICK_TEMPORARY_PATH" = /proc ] && exit 1
 [ -n "$MAGICK_TEMPORARY_PATH" ] && : > "$MAGICK_TEMPORARY_PATH/magick-copy"
 printf '%s\\n' "$MAGICK_TEMPORARY_PATH" "$TMPDIR" "$(pwd -P)" "$(stat -c %a .)"
 `;
@@ -158,7 +158,9 @@ function withStubImageMagick(body: (stub: string) => string, run: (stub: string)
 
 const hasTmpfsDevShm = (() => {
   try {
-    return statfsSync('/dev/shm').type === 0x01021994;
+    if (statfsSync('/dev/shm').type !== 0x01021994) return false;
+    rmSync(mkdtempSync('/dev/shm/werkflow-probe-test-'), { recursive: true });
+    return true;
   } catch {
     return false;
   }
@@ -183,18 +185,25 @@ if (hasTmpfsDevShm) {
     );
   });
 
-  test('an ImageMagick that writes its temporary copy elsewhere, as a policy.xml temporary-path makes it, never gets a page', () => {
-    withStubImageMagick(
-      (stub) => `#!/bin/sh\nprintf '%s\\n' "$*" >> '${join(stub, 'calls.log')}'\n`,
-      (stub) => {
-        expect(runBinary('magick', ['jpeg:-', 'png:-'], Buffer.from('page'))).toEqual({
-          ok: false,
-          exitCode: null,
-        });
-        expect(readFileSync(join(stub, 'calls.log'), 'utf8')).not.toContain('jpeg:-');
-      },
-    );
-  });
+  // One ignores its temporary folder altogether, as with a policy.xml
+  // temporary-path; the other fails only when it starts in /proc, as one
+  // whose configuration path is relative to where it starts.
+  for (const [writesElsewhere, failing] of [
+    ['always', ''],
+    ['unless it starts in /proc', '[ "$(pwd -P)" = /proc ] && exit 1\n'],
+  ])
+    test(`an ImageMagick that writes its temporary copy elsewhere ${writesElsewhere} never gets a page`, () => {
+      withStubImageMagick(
+        (stub) => `#!/bin/sh\n${failing}printf '%s\\n' "$*" >> '${join(stub, 'calls.log')}'\n`,
+        (stub) => {
+          expect(runBinary('magick', ['jpeg:-', 'png:-'], Buffer.from('page'))).toEqual({
+            ok: false,
+            exitCode: null,
+          });
+          expect(readFileSync(join(stub, 'calls.log'), 'utf8')).not.toContain('jpeg:-');
+        },
+      );
+    });
 } else {
   // Without a tmpfs /dev/shm the calls above cannot succeed; this host proves the refusal instead.
   test('without a tmpfs /dev/shm no ImageMagick call starts', () => {

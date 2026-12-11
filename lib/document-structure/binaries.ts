@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, statfsSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, rmSync, statSync, statfsSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
 
 // The only way the structure probe starts a process. It runs a binary from
@@ -26,7 +26,7 @@ function spawn(
   command: string,
   args: readonly string[],
   stdin: Uint8Array | undefined,
-  folder?: string,
+  folder?: { workingDirectory: string; temporary: string },
 ): BinaryResult {
   const result = spawnSync(command, args, {
     input: stdin ?? Buffer.alloc(0),
@@ -35,7 +35,10 @@ function spawn(
     shell: false,
     ...(folder === undefined
       ? {}
-      : { cwd: folder, env: { ...process.env, MAGICK_TEMPORARY_PATH: folder, TMPDIR: folder } }),
+      : {
+          cwd: folder.workingDirectory,
+          env: { ...process.env, MAGICK_TEMPORARY_PATH: folder.temporary, TMPDIR: folder.temporary },
+        }),
   });
   if (result.error !== undefined || result.status !== 0) return { ok: false, exitCode: result.status };
   return { ok: true, stdout: result.stdout };
@@ -59,11 +62,17 @@ function ramTemporaryFolder(): string | null {
   }
 }
 
-function inRamFolder(executable: string, args: readonly string[], stdin?: Uint8Array): BinaryResult {
+/** Runs ImageMagick in a fresh RAM folder, which is also its temporary folder unless `temporary` names another. */
+function inRamFolder(
+  executable: string,
+  args: readonly string[],
+  stdin?: Uint8Array,
+  temporary?: string,
+): BinaryResult {
   const folder = ramTemporaryFolder();
   if (folder === null) return { ok: false, exitCode: null };
   try {
-    return spawn(executable, args, stdin, folder);
+    return spawn(executable, args, stdin, { workingDirectory: folder, temporary: temporary ?? folder });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -71,8 +80,10 @@ function inRamFolder(executable: string, args: readonly string[], stdin?: Uint8A
 
 // A policy.xml `temporary-path` beats MAGICK_TEMPORARY_PATH. So before its
 // first call each ImageMagick executable proves it keeps the copy in the
-// folder it is given: a blank image read from a pipe works in a RAM folder
-// and fails in /proc, which takes no new file, not even from root.
+// folder it is given: a blank image read from a pipe works in a RAM folder,
+// and fails in another RAM folder whose temporary folder is /proc, which
+// takes no new file, not even from root. Both runs start in the same kind of
+// folder, so a configuration path relative to it resolves alike.
 const keepsCopiesInFolder = new Map<string, boolean>();
 
 function provenImageMagick(name: ImageMagickBinary): string | null {
@@ -84,7 +95,7 @@ function provenImageMagick(name: ImageMagickBinary): string | null {
     proven =
       blank.ok &&
       inRamFolder(executable, ['png:-', 'png:-'], blank.stdout).ok &&
-      !spawn(executable, ['png:-', 'png:-'], blank.stdout, '/proc').ok;
+      !inRamFolder(executable, ['png:-', 'png:-'], blank.stdout, '/proc').ok;
     keepsCopiesInFolder.set(executable, proven);
   }
   return proven ? executable : null;
@@ -103,12 +114,21 @@ export function runBinary(name: string, args: readonly string[], stdin?: Uint8Ar
   return executable === null ? { ok: false, exitCode: null } : inRamFolder(executable, args, stdin);
 }
 
+function isExecutableFile(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** The listed binary's absolute path from PATH, so a relative PATH entry still finds it from another working directory. */
 function findOnPath(name: ProbeBinary): string | null {
   for (const folder of (process.env.PATH ?? '').split(delimiter)) {
     if (folder === '') continue;
     const candidate = resolve(folder, name);
-    if (existsSync(candidate)) return candidate;
+    if (isExecutableFile(candidate)) return candidate;
   }
   return null;
 }
