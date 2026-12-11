@@ -262,8 +262,8 @@ $$;
 
 -- The signature: the coworker's upload, an upload reserved for another
 -- revision and an unreserved photo are refused; the person's own reserved
--- upload that is not registered yet waits for its registration. The revision
--- stays without a decision each time.
+-- upload that is not registered yet waits for its registration, and one the
+-- office trashed is refused. The revision stays without a decision each time.
 do $$
 begin
   perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000003',
@@ -289,16 +289,28 @@ begin
     pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000091', '71800000-0000-4000-8000-000000000070',
       '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000092',
       '71800000-0000-4000-8000-000000000084'), 'work_artifact_signature_upload_missing');
+  -- A signature the office moved to the trash is the office's change.
+  perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
+    '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000070',
+    '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000088');
+  perform pg_temp.register(2, '71800000-0000-4000-8000-000000000088');
+  perform public.trash_document('71800000-0000-4000-8000-000000000001', '71800000-0000-4000-8000-000000000010',
+    '71800000-0000-4000-8000-000000000088');
+  perform pg_temp.expect_refusal('a decision with a signature the office trashed',
+    pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000091', '71800000-0000-4000-8000-000000000070',
+      '71800000-0000-4000-8000-000000000071', '71800000-0000-4000-8000-000000000092',
+      '71800000-0000-4000-8000-000000000088'), 'work_artifact_signature_deleted');
   if pg_temp.decisions_on('71800000-0000-4000-8000-000000000071') is distinct from 0 then
     raise exception 'a refused signature left a decision on the revision';
   end if;
 end;
 $$;
 
--- The field worker records the decision with the signature reserved for
--- revision 31. A resend answers the recorded decision, also after the office
--- wrote a later revision; the same id with another reason, or from the
--- coworker, is refused; a second decision on the revision is refused.
+-- The field worker records the decision, with a reservation, and the signature
+-- reserved for revision 31. A resend answers the recorded decision, also after
+-- the office wrote a later revision; the same id with another reason, another
+-- decision or from the coworker is refused; a second decision on the revision
+-- is refused.
 do $$
 declare
   v_result jsonb;
@@ -312,11 +324,11 @@ begin
     (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000030'),
     'review_requested', null, null, null, null, null);
   v_result := pg_temp.decide(2, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
-    '71800000-0000-4000-8000-000000000031', null, '71800000-0000-4000-8000-000000000095',
+    '71800000-0000-4000-8000-000000000031', 'Kratzer am Gehäuse', '71800000-0000-4000-8000-000000000095',
     '71800000-0000-4000-8000-000000000081');
-  if (v_result->>'duplicate')::boolean
+  if (v_result->>'duplicate')::boolean is distinct from false
     or not exists (select 1 from public.work_artifact_actions
-      where id = '71800000-0000-4000-8000-000000000094' and action_type = 'customer_acknowledged'
+      where id = '71800000-0000-4000-8000-000000000094' and action_type = 'customer_reserved'
         and revision_id = '71800000-0000-4000-8000-000000000031' and signer_name = 'Erika Beispiel')
     or not exists (select 1 from public.work_artifact_actions
       where id = '71800000-0000-4000-8000-000000000095' and action_type = 'signature_captured'
@@ -325,20 +337,25 @@ begin
   v_version := (v_result->>'version')::bigint;
 
   v_result := pg_temp.decide(2, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
-    '71800000-0000-4000-8000-000000000031', null, '71800000-0000-4000-8000-000000000095',
+    '71800000-0000-4000-8000-000000000031', 'Kratzer am Gehäuse', '71800000-0000-4000-8000-000000000095',
     '71800000-0000-4000-8000-000000000081');
-  if not (v_result->>'duplicate')::boolean or (v_result->>'version')::bigint is distinct from v_version
+  if (v_result->>'duplicate')::boolean is distinct from true or (v_result->>'version')::bigint is distinct from v_version
     or pg_temp.decisions_on('71800000-0000-4000-8000-000000000031') is distinct from 3
   then raise exception 'a resend recorded again or answered another result: %', v_result; end if;
 
+  -- Each changes one thing: the reason, the decision, the person.
   perform pg_temp.expect_refusal('the same operation id with another reason', format(
     'select pg_temp.decide(2, %L, %L, %L, %L, %L, %L)', '71800000-0000-4000-8000-000000000094',
-    '71800000-0000-4000-8000-000000000030', '71800000-0000-4000-8000-000000000031', 'Kratzer am Gehäuse',
+    '71800000-0000-4000-8000-000000000030', '71800000-0000-4000-8000-000000000031', 'Delle am Gehäuse',
     '71800000-0000-4000-8000-000000000095', '71800000-0000-4000-8000-000000000081'), 'attempt_changed');
-  perform pg_temp.expect_refusal('the same operation id from the coworker',
-    pg_temp.decide_sql(3, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
+  perform pg_temp.expect_refusal('the same operation id with another decision',
+    pg_temp.decide_sql(2, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
       '71800000-0000-4000-8000-000000000031', '71800000-0000-4000-8000-000000000095',
       '71800000-0000-4000-8000-000000000081'), 'attempt_changed');
+  perform pg_temp.expect_refusal('the same operation id from the coworker', format(
+    'select pg_temp.decide(3, %L, %L, %L, %L, %L, %L)', '71800000-0000-4000-8000-000000000094',
+    '71800000-0000-4000-8000-000000000030', '71800000-0000-4000-8000-000000000031', 'Kratzer am Gehäuse',
+    '71800000-0000-4000-8000-000000000095', '71800000-0000-4000-8000-000000000081'), 'attempt_changed');
   perform pg_temp.expect_refusal('a second decision on the revision',
     pg_temp.decide_sql(3, '71800000-0000-4000-8000-000000000096', '71800000-0000-4000-8000-000000000030',
       '71800000-0000-4000-8000-000000000031'), 'work_artifact_customer_decision_recorded');
@@ -362,9 +379,10 @@ begin
     p_expected_version => (select version from public.work_artifacts where id = '71800000-0000-4000-8000-000000000030'),
     p_submit => false, p_submit_action_id => null, p_actor_id => '71800000-0000-4000-8000-000000000001');
   v_result := pg_temp.decide(2, '71800000-0000-4000-8000-000000000094', '71800000-0000-4000-8000-000000000030',
-    '71800000-0000-4000-8000-000000000031', null, '71800000-0000-4000-8000-000000000095',
+    '71800000-0000-4000-8000-000000000031', 'Kratzer am Gehäuse', '71800000-0000-4000-8000-000000000095',
     '71800000-0000-4000-8000-000000000081');
-  if not (v_result->>'duplicate')::boolean or pg_temp.decisions_on('71800000-0000-4000-8000-000000000032') is distinct from 0
+  if (v_result->>'duplicate')::boolean is distinct from true
+    or pg_temp.decisions_on('71800000-0000-4000-8000-000000000032') is distinct from 0
   then raise exception 'a resend after a later revision did not answer replayed: %', v_result; end if;
 end;
 $$;

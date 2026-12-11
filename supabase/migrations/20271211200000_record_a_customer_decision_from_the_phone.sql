@@ -290,8 +290,11 @@ begin
         and upload.artifact_id = p_artifact_id and upload.revision_id = p_revision_id
         and upload.created_by = p_actor_id
     ) then raise exception 'work_artifact_signature_not_reserved'; end if;
+    -- Held until the decision commits: an office trash of the signature waits,
+    -- and one that committed first is seen below.
     select * into v_document from public.documents document
-    where document.id = p_signature_document_id and document.organization_id = p_organization_id;
+    where document.id = p_signature_document_id and document.organization_id = p_organization_id
+    for share;
     if not found then
       if exists (
         select 1 from public.document_audit_events event
