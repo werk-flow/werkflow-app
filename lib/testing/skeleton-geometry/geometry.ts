@@ -26,6 +26,26 @@ export function frameBreaches(loading: LoadingFrame, ready: LoadingFrame): strin
   });
 }
 
+/** A late fallback must match its settled region too, even when it is the journey's only skeleton. */
+export function skeletonFrameBreaches(frames: readonly LoadingFrame[], ready: LoadingFrame): string[] {
+  const changed = new Set<string>();
+  for (const frame of frames) {
+    const regions = Object.keys(frame.skeletons);
+    if (!regions.length) continue;
+    const unknownRegion = regions.some((region) => region !== 'header' && !frame.parts[region]);
+    for (const part of frameBreaches(frame, ready)) {
+      if (
+        unknownRegion ||
+        regions.includes(part) ||
+        part.startsWith('[data-page-') ||
+        part.startsWith('[data-scroll-region=')
+      )
+        changed.add(part);
+    }
+  }
+  return [...changed];
+}
+
 /** A disappearing region is allowed; its replacement skeleton must retain the first layout. */
 export function changingSkeletons(frames: readonly LoadingFrame[]): string[] {
   const first = new Map<string, FrameBox[]>();

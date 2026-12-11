@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { changingSkeletons, frameBreaches } from '../../lib/testing/skeleton-geometry/geometry';
+import {
+  changingSkeletons,
+  frameBreaches,
+  skeletonFrameBreaches,
+} from '../../lib/testing/skeleton-geometry/geometry';
 import {
   readSkeletonGeometry,
   startSkeletonGeometry,
@@ -205,4 +209,56 @@ test('separate theme recordings do not compare one theme skeleton with the other
     expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual([]);
   }
   expect(widths).toEqual([100, 150]);
+});
+
+test('a default-tab recording starts from another settled tab', async ({ page }) => {
+  const { leaveSelectedGeometryTab } = await import('../audit/support/geometry-tab');
+  await page.setContent(`<main data-transitions="0"><div role="tablist">
+    <button role="tab" data-slot="tabs-trigger" data-value="all" data-state="active">Alle</button>
+    <button role="tab" data-slot="tabs-trigger" data-value="orders" data-state="inactive">Bestellungen</button>
+    </div><div data-page-body>Inhalt</div></main><script>
+    document.querySelectorAll('[role="tab"]').forEach(tab => tab.onclick = () => {
+      document.querySelectorAll('[role="tab"]').forEach(other => other.dataset.state = other === tab ? 'active' : 'inactive');
+      const main = document.querySelector('main'); main.dataset.transitions = String(Number(main.dataset.transitions) + 1);
+    });</script>`);
+  const main = page.getByRole('main');
+  await leaveSelectedGeometryTab(page, 'all', 375);
+  await expect(main).toHaveAttribute('data-transitions', '1');
+  await leaveSelectedGeometryTab(page, 'all', 375);
+  await expect(main).toHaveAttribute('data-transitions', '1');
+  await startSkeletonGeometry(page);
+  await main.getByRole('tab', { name: 'Alle', exact: true }).click();
+  await nextFrames(page);
+  await expect(main).toHaveAttribute('data-transitions', '2');
+  expect((await readSkeletonGeometry(page)).headerRetained).toBe(true);
+  await stopSkeletonGeometry(page);
+});
+
+test('the first skeleton painted after resume must match the settled region', async ({ page }) => {
+  await page.setContent(`<main><header data-page-header style="height:48px">Aufträge</header>
+    <div data-page-body style="width:800px;height:300px"><section>Einleitung</section>
+    <article style="width:300px;height:20px">Bereit</article></div></main>`);
+  await startSkeletonGeometry(page);
+  const loading = await readSkeletonGeometry(page);
+  await page
+    .getByRole('main')
+    .locator('article')
+    .evaluate((element) => {
+      element.setAttribute('data-slot', 'skeleton');
+      element.style.width = '100px';
+    });
+  await nextFrames(page);
+  await page
+    .getByRole('main')
+    .locator('article')
+    .evaluate((element) => {
+      element.removeAttribute('data-slot');
+      element.style.width = '300px';
+    });
+  await nextFrames(page);
+  const ready = await readSkeletonGeometry(page);
+  const frames = await stopSkeletonGeometry(page);
+  expect(frameBreaches(loading, ready)).toEqual([]);
+  expect(changingSkeletons(frames)).toEqual([]);
+  expect(skeletonFrameBreaches(frames, ready)).toContain('content:1');
 });

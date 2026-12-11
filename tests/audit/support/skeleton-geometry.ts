@@ -3,6 +3,7 @@ import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
 import {
   changingSkeletons,
   frameBreaches,
+  skeletonFrameBreaches,
   type LoadingFrame,
 } from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
@@ -58,9 +59,13 @@ export async function captureSkeletonGeometry(
         const ready = phases.get('ready');
         if (!loading || !ready) throw new Error(`The journey missed a ${scheme} capture phase.`);
         const problems = [
-          ...(missingFrame
-            ? ['loading:missing-page-skeleton']
-            : frameBreaches(loading, ready).map((part) => `geometry:${part}`)),
+          ...(missingFrame ? ['loading:missing-page-skeleton'] : []),
+          ...[
+            ...new Set([
+              ...(missingFrame ? [] : frameBreaches(loading, ready)),
+              ...skeletonFrameBreaches(frames, ready),
+            ]),
+          ].map((part) => `geometry:${part}`),
           ...changingSkeletons(frames).map((region) => `replacement:${region}`),
           ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
             ? ['tab:page-header-skeleton']
@@ -69,7 +74,7 @@ export async function captureSkeletonGeometry(
         const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? `tab:${view.value}` : 'page'}|${width}|${scheme}|`;
         const breaches = problems.map((problem) => `${prefix}${problem}`);
         await testInfo.attach('skeleton-geometry.json', {
-          body: JSON.stringify({ breaches, missingFrame, loading, ready, frames }),
+          body: JSON.stringify({ key: prefix, breaches, missingFrame, loading, ready, frames }),
           contentType: 'application/json',
         });
         expect

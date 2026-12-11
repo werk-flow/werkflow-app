@@ -22,6 +22,7 @@ import { openSurface } from './surface-routes';
 import { startSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from './layout-measure';
 import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
+import { leaveSelectedGeometryTab } from './geometry-tab';
 
 // The browser half of the state captures (acceptance-state-plan.ts owns the
 // plan): it reaches the planned state through the test's route interception
@@ -198,6 +199,10 @@ async function reachState(
     // The Realtime join's catch-up refresh lands before the capture arms: held, it would queue the
     // held navigation behind it in the router, and the target's skeleton would never show.
     await settleLiveShell(page);
+    if (beforeGesture && view.kind === 'tab') {
+      await leaveSelectedGeometryTab(page, view.value, width);
+      await settleLiveShell(page);
+    }
     const heldPlan: StatePlan = beforeGesture ? { ...plan, intercepts: ['reads', 'navigation'] } : plan;
     interception = await interceptFor(page, heldPlan, route, beforeGesture ? 'any' : 'target');
     await beforeGesture?.();
