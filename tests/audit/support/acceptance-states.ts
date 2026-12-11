@@ -82,8 +82,9 @@ async function interceptFor(
     heldNavigations: () => heldNavigations,
     release: () => page.unroute(ALL_REQUESTS, handler),
     resume: async () => {
+      origin = null;
+      await Promise.all(held.splice(0).map((route) => route.fallback()));
       await page.unroute(ALL_REQUESTS, handler);
-      await Promise.all(held.map((route) => route.continue()));
     },
   };
 }
