@@ -209,9 +209,10 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         expect(pointer.outline).toBe(pointer.visible ? 'solid' : 'none');
         if (pointer.visible) expect(pointer.outlineColor).toBe(pointer.neutral);
         await page.keyboard.press('Escape');
-        await select.focus();
+        await expect(select).toBeFocused();
         await page.keyboard.press('ArrowDown');
         await expect(option).toBeFocused();
+        await expectFocusPaint(option, { outline: 'solid', outlineColor: pointer.neutral });
         const after = await option.evaluate(focusPaint);
         expect(after.outline).toBe('solid');
         expect(after.outlineColor).toBe(after.neutral);
