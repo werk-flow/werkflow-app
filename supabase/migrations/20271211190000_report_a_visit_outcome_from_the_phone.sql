@@ -192,11 +192,11 @@ begin
     select min(event.created_at) into v_closed_at from public.work_execution_events event
     where event.organization_id = p_organization_id and event.job_id = v_job.id
       and event.to_state in ('execution_complete', 'handed_over', 'cancelled')
-      and event.created_at > coalesce((
-        select max(open_event.created_at) from public.work_execution_events open_event
+      and event.resulting_version > coalesce((
+        select max(open_event.resulting_version) from public.work_execution_events open_event
         where open_event.organization_id = p_organization_id and open_event.job_id = v_job.id
           and open_event.to_state not in ('execution_complete', 'handed_over', 'cancelled')
-      ), '-infinity');
+      ), -1);
     -- Server state wins: closed after the worker reported is the office's change, before it a closed job.
     if v_closed_at is not null and v_closed_at > v_reported_at then
       raise exception 'job_visit_office_changed';
