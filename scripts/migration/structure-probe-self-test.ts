@@ -10,6 +10,8 @@ import {
 } from '@/lib/testing/fixtures/document-structure';
 import { writePdf } from '../../lib/document-structure/pdf-writer';
 import { filesUnder, runProbe } from '../../lib/document-structure/probe';
+import type { DocumentOutcome } from '../../lib/document-structure/render';
+import { describeToolchain } from '../../lib/document-structure/toolchain';
 import { isAllowedWord } from '../../lib/document-structure/redact';
 
 // The probe on real binaries: the synthetic documents as PDFs, as a scanned
@@ -17,9 +19,38 @@ import { isAllowedWord } from '../../lib/document-structure/redact';
 // 270° in their pixels with and without a tag, one word on its side, one dim),
 // probed into a fresh temporary folder that is removed afterwards.
 
-type SelfTestCheck = { name: string; ok: boolean };
+/** A check on one synthetic document carries, when it fails, what the probe measured for it. */
+type SelfTestCheck = { name: string; ok: boolean; measured?: string };
 
 export type SelfTestReport = { missing: string[]; checks: SelfTestCheck[] };
+
+/** The binaries' versions and limits, read before any fixture is made so that a failure while making one still names them. */
+export function selfTestToolchain(): string[] {
+  const output = (name: 'tesseract' | 'magick' | 'convert', args: readonly string[]) => {
+    if (!hasBinary(name)) return null;
+    const result = runBinary(name, args);
+    return result.ok ? result.stdout.toString('utf8') : null;
+  };
+  const magick = imageMagick();
+  return describeToolchain({
+    tesseractVersion: output('tesseract', ['--version']),
+    magickVersion: output(magick, ['-version']),
+    magickResources: output(magick, ['-list', 'resource']),
+  });
+}
+
+/** What the probe made of one synthetic document: per OCR page how it was turned and lit, then its words and type. */
+function measured(outcome: DocumentOutcome | undefined): string {
+  if (outcome === undefined) return 'not probed';
+  if (outcome.status === 'failed') return `${outcome.step} failed (exit ${outcome.exitCode ?? '?'})`;
+  if (outcome.status === 'withheld') return 'withheld';
+  const { structure } = outcome;
+  const pages = (structure.ocr?.pages ?? []).map(
+    (page) =>
+      `rotation ${page.rotation}°, OSD confidence ${page.rotationConfidence ?? 'none'}, chosen by ${page.rotationChosenBy === 'osd' ? 'OSD' : 'trying all four'}, contrast ${page.contrast}, mean word confidence ${page.meanConfidence ?? 'none'}`,
+  );
+  return [...pages, `${structure.words} words`, `type ${structure.typeGuess.type}`].join('; ');
+}
 
 /** Binaries and Tesseract languages the probe needs and this machine lacks. */
 function missingTools(): string[] {
@@ -274,7 +305,12 @@ export function runSelfTest(): SelfTestReport {
       { name: 'unsupported .heic counted, not read', ok: result.unsupported.get('.heic') === 1 },
       { name: 'name index outside the output folder', ok: !result.indexPath.startsWith(`${output}/`) },
     ];
-    return { missing, checks };
+    // Every check named after a document explains itself when it fails.
+    const explained = checks.map((check) => {
+      const name = check.name.split(':')[0] ?? '';
+      return check.ok || !ids.has(name) ? check : { ...check, measured: measured(outcome(name)) };
+    });
+    return { missing, checks: explained };
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

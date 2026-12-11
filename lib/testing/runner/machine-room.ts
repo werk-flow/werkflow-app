@@ -83,6 +83,7 @@ export type Admission = {
 export type Environment = Readonly<Record<string, string | undefined>>;
 type CommandResult = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
 type ProcessRow = { readonly pid: number; readonly parent: number; readonly resident: number };
+type ProcessTableRow = ProcessRow & { readonly state: string };
 
 const gib = (bytes: number): string => (bytes / GIB).toFixed(1);
 
@@ -179,15 +180,16 @@ export function readMachineRoom(
   return { room: { available, floor, blocked, alerted, load, cores, normalLoad } };
 }
 
-/** Every process as pid, parent and resident bytes, from one `ps` call (the columns are the same on Linux and macOS). */
+/** Every process with its parent, resident bytes and state, from one portable `ps` call. */
 export function processTable(
   run: (command: string, args: readonly string[]) => CommandResult = runCommand,
-): ProcessRow[] {
-  const rows: ProcessRow[] = [];
-  for (const line of run('ps', ['-A', '-o', 'pid=,ppid=,rss=']).stdout.split('\n')) {
-    const [pid, parent, kibibytes] = line.trim().split(/\s+/).map(Number);
-    if (pid !== undefined && parent !== undefined && kibibytes !== undefined && Number.isInteger(pid))
-      rows.push({ pid, parent, resident: kibibytes * 1024 });
+): ProcessTableRow[] {
+  const rows: ProcessTableRow[] = [];
+  for (const line of run('ps', ['-A', '-o', 'pid=,ppid=,rss=,stat=']).stdout.split('\n')) {
+    const [pidText, parent, kibibytes, state] = line.trim().split(/\s+/);
+    const pid = Number(pidText);
+    if (state && Number.isInteger(pid))
+      rows.push({ pid, parent: Number(parent), resident: Number(kibibytes) * 1024, state });
   }
   return rows;
 }

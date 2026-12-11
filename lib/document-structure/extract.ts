@@ -79,7 +79,10 @@ export function extractImage(file: string): Extraction {
 // A dim, unevenly lit phone photo: at most 6 MP (so a 12 MP photo fits a
 // 256 MiB ImageMagick memory policy without a disk cache), grey, a median
 // against sensor noise, each pixel divided by the blurred page around it
-// (evens out the light), then stretched to full black and white.
+// (evens out the light), then stretched to full black and white. The
+// division is spelled out with `-fx`: ImageMagick 7.1.2 swapped which image
+// `-compose Divide_Src` divides by, so there it divided the blur by the page
+// and erased the text.
 const RAISE_CONTRAST = [
   '-resize',
   '6000000@>',
@@ -93,9 +96,9 @@ const RAISE_CONTRAST = [
   '-blur',
   '0x25',
   ')',
-  '-compose',
-  'Divide_Src',
-  '-composite',
+  // u is the page, v its blurred copy; the floor keeps a black pixel from dividing by zero.
+  '-fx',
+  'u/max(v,0.001)',
   '-normalize',
 ] as const;
 

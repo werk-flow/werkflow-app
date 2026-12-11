@@ -51,6 +51,8 @@ const AUFGABEN_OVERVIEW_TABLES = [
   'jobs',
   'projects',
   'work_handover_packages',
+  // A field worker's teilweise or nicht möglich puts „Besuch prüfen“ into Aufgaben.
+  'job_visit_reports',
   // A visit job, an exception, a completion or a plan revision moves due maintenance;
   // a renamed Anlage or Einsatzort renames its task.
   'maintenance_plans',

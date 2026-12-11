@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { OrganizationDocument } from '@/lib/documents/types';
 
 const document: OrganizationDocument = {
+  canAddLinks: true,
   id: 'contract-document',
   organizationId: 'contract-organization',
   folderId: null,

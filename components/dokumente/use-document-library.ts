@@ -1,5 +1,7 @@
 'use client';
 
+import { isDocumentLinkRefreshEvent } from '@/lib/documents/realtime';
+
 import { useState, type TransitionStartFunction } from 'react';
 
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -89,7 +91,8 @@ function useDocumentLibraryIntake({
   });
 
   useRealtimeRouterRefresh({
-    tables: ['documents', 'document_folders', 'document_links'],
+    tables: ['documents', 'document_folders', 'document_links', 'invoices'],
+    eventFilter: isDocumentLinkRefreshEvent,
   });
 
   return { dropTargets, upload };

@@ -66,6 +66,7 @@ function unexpectedDocumentAction(): never {
 
 export function contractDocument(documentId: string, fileName: string): OrganizationDocument {
   return {
+    canAddLinks: true,
     id: documentId,
     organizationId: 'contract-organization',
     folderId: null,
