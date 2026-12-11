@@ -17,7 +17,7 @@ def rotation_steps():
         for line in Path("docs/technical", filename).read_text(encoding="utf-8").splitlines():
             if not line.startswith("| "):
                 continue
-            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
             if len(cells) < 3 or f"](../../{DATES})" not in cells[-2]:
                 continue
             # Deployment rows have one label. The agent row lists each machine's key.
@@ -29,7 +29,7 @@ def rotation_steps():
             for name in names:
                 if name in steps or not cells[-1]:
                     raise ValueError(f"{filename} needs one rotation entry for {name}.")
-                steps[name] = cells[-1]
+                steps[name] = cells[-1].replace(r"\|", "|")
     return steps
 
 

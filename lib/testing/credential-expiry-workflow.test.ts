@@ -35,7 +35,7 @@ function writeFixture() {
   writeFileSync(
     join(folder, 'docs/technical/environments.md'),
     `| \`DEV_TOKEN\` | [Tracked date](../../${dates}) | Rotate in DEV. |
-| \`PROD_TOKEN\` | [Tracked date](../../${dates}) | Rotate in PROD. |
+| \`PROD_TOKEN\` | [Tracked date](../../${dates}) | Rotate with \`producer \\| consumer\`. |
 `,
   );
   writeFileSync(join(folder, 'docs/technical/machine-setup.md'), '');
@@ -58,7 +58,9 @@ test('expiry warnings start at 30 days and carry the affected environment and ro
   const prod = runExpiry(folder, '2027-01-02');
   expect(prod.status, prod.log).toBe(0);
   expect(prod.outputs).toContain('environment=prod');
-  expect(prod.outputs).toContain('`PROD_TOKEN` (prod). Expires on 2027-02-01. Rotate: Rotate in PROD.');
+  expect(prod.outputs).toContain(
+    '`PROD_TOKEN` (prod). Expires on 2027-02-01. Rotate: Rotate with `producer | consumer`.',
+  );
 });
 
 test('the expiry date still warns and the day after fails with rotation steps', () => {
