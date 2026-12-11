@@ -14,7 +14,16 @@ test.each(['available', 'missing', 'failing'])('launches the supervisor with sys
   if (systemd !== 'missing') {
     const launchCommand =
       systemd === 'available'
-        ? 'while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift || exit 1\n"$@" &\n'
+        ? `while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+  case "$1" in
+    --property=StandardInput=file:*) input=\${1#--property=StandardInput=file:} ;;
+  esac
+  shift
+done
+shift || exit 1
+exec 3< "\${input:-/dev/null}" || exit 1
+HOME=/manager-home "$@" <&3 3<&- &
+`
         : 'exit 1\n';
     writeFileSync(
       join(directory, 'systemd-run'),
@@ -23,6 +32,7 @@ test.each(['available', 'missing', 'failing'])('launches the supervisor with sys
     );
   }
   const value = 'a value with $PATH, %n and =';
+  const exportedFunction = '() { echo exported; }';
   const run = spawnSync(
     process.execPath,
     [
@@ -32,7 +42,7 @@ test.each(['available', 'missing', 'failing'])('launches the supervisor with sys
       '--',
       process.execPath,
       '-e',
-      'console.log(JSON.stringify([process.cwd(), process.env.WF_PROBE]));',
+      'console.log(JSON.stringify([process.cwd(), process.env.WF_PROBE, process.env.HOME ?? null, process.env["BASH_FUNC_wf_probe%%"]]));',
     ],
     {
       cwd: directory,
@@ -43,6 +53,7 @@ test.each(['available', 'missing', 'failing'])('launches the supervisor with sys
         T3CODE_THREAD_ID: 'thread-1',
         WERKFLOW_UNHEARD_RUNS_DIR: join(directory, 'unheard'),
         WF_PROBE: value,
+        'BASH_FUNC_wf_probe%%': exportedFunction,
       },
     },
   );
@@ -52,13 +63,16 @@ test.each(['available', 'missing', 'failing'])('launches the supervisor with sys
   const usesSystemd = process.platform === 'linux' && systemd === 'available';
   expect(run.status, run.stderr).toBe(0);
   expect(run.stdout).toContain(usesSystemd ? `systemd user unit ${unit}` : 'with the detached launcher');
-  expect(run.stdout).toContain(JSON.stringify([directory, value]));
+  expect(run.stdout).toContain(JSON.stringify([directory, value, null, exportedFunction]));
+  expect(readdirSync(join(runs, id))).not.toContain('environment');
   if (process.platform === 'linux' && systemd !== 'missing') {
     const args = readFileSync(join(directory, 'systemd-arguments'), 'utf8').trimEnd().split('\n');
     expect(args).toContain('--user');
     expect(args).toContain('--collect');
     expect(args).toContain(`--unit=${unit}`);
     expect(args).toContain('--same-dir');
-    expect(args).toContain('--setenv=WF_PROBE');
+    expect(args.some((arg) => arg.startsWith('--property=StandardInput=file:/proc/'))).toBe(true);
+    expect(args.some((arg) => arg.startsWith('--setenv='))).toBe(false);
+    expect(args.join('\n')).not.toContain(value);
   }
 });
