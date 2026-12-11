@@ -11,18 +11,12 @@ How to make a workstation or a headless Linux host ready for agent work, which b
 2. Install the machine's [agent keys](#agent-keys). The machine's thread opens one T3 secret card with a field per key, delivered as files, and the owner creates each key for this machine and pastes it in. The thread runs `bun run agent-keys:install -- <NAME>=<file> …` with the card's files: it writes the keys into the key file and refuses one out of its shape.
    The DEV scripts (`migrations:check`, `auth:check`, `advisors:check`, `types:check` and the canary's DEV queries) send `SUPABASE_ACCESS_TOKEN` when the environment sets it, as CI does, and otherwise the key file's `SUPABASE_DEV_ACCESS_TOKEN` (`lib/security/dev-management-api.ts`). `types:check` hands it to the Supabase CLI in the CLI's environment. So no machine keeps a Supabase token in `.env.local` or as the CLI's login. PROD is read only by the [PROD inspection](environments.md#which-tool-reaches-what). Never sign the CLI in with `supabase login` and its browser, which mints a token for the whole account, PROD included, and never with an account token. Never put an account token or a PROD key on an agent machine outside step 3's one exception, and never commit or print a token: `agent-access:check` fails on a Supabase token that does not reach DEV or that reaches PROD.
 3. Get the DEV `.env.local` from the owner's password manager and copy it to `.env.dev-backup`, mode 600. `.env.live-backup` holds PROD keys and stays in the owner's password manager outside their [production session](environments.md#work-on-production).
-4. Add the DEV MCP server `supabase` ([which tool reaches what](environments.md#which-tool-reaches-what)) to Claude Code and Codex, the same on every machine. It runs `scripts/mcp/supabase-dev.ts` from the root checkout (`~/code/werkflow-app`, after `bun install --frozen-lockfile` there). The script starts Supabase's MCP server, pinned in `package.json`, on DEV in read-only mode with the key file's `SUPABASE_DEV_ACCESS_TOKEN`. No token sits in a configuration file or an agent's environment, and nobody signs in. It refuses any ref but DEV's; the MCP hook reads the ref from the configuration. First remove an older `supabase` server, such as the hosted OAuth one (`claude mcp remove --scope user supabase`, and its Codex table).
-   Both forms name the root checkout's absolute path in place of `<root checkout>`, such as `/home/<user>/code/werkflow-app` on Linux and `/Users/<user>/code/werkflow-app` on macOS, never `~` or `$HOME`: the sign-in hook refuses a `supabase` word followed by a word the shell expands.
-   - Claude Code: `claude mcp add --scope user supabase -- bun <root checkout>/scripts/mcp/supabase-dev.ts --project-ref=mbkkzuqjbdvzelqvuzcn`
-   - Codex, in `~/.codex/config.toml`:
+4. The DEV MCP server `supabase` ([which tool reaches what](environments.md#which-tool-reaches-what)) is checked in: `.mcp.json` (approved in `.claude/settings.json`) and `.codex/config.toml`. A session starts `scripts/mcp/supabase-dev.ts` of its own checkout, root or worktree; other projects get no server. The script starts Supabase's MCP server, pinned in `package.json`, on DEV in read-only mode with the key file's `SUPABASE_DEV_ACCESS_TOKEN`. No token sits in a configuration file or an agent's environment, and nobody signs in. It refuses any ref but DEV's; the MCP hook reads the ref from the configuration.
+   - Register no `supabase` server in user scope: `claude mcp remove --scope user supabase`, and delete `[mcp_servers.supabase]` from `~/.codex/config.toml`.
+   - Run `bun install --frozen-lockfile` in the root checkout.
+   - Trust the root checkout in Codex; its worktrees inherit the trust. Start Codex at a checkout's root: the script path is relative.
 
-     ```toml
-     [mcp_servers.supabase]
-     command = "bun"
-     args = ["<root checkout>/scripts/mcp/supabase-dev.ts", "--project-ref=mbkkzuqjbdvzelqvuzcn"]
-     ```
-
-   Verify in each tool: `list_tables` and `select 1` answer, and a write fails with SQLSTATE 25006. Never add a server for PROD. Agents reach Vercel only through the Vercel MCP connector: install no Vercel CLI, since a signed-in CLI acts for the whole account, PROD included. After a change to `.codex/hooks.json`, the owner trusts it with `/hooks` in Codex on each machine; Codex skips an untrusted hook.
+   Verify in each tool, in a worktree: `list_tables` and `select 1` answer, and a write fails with SQLSTATE 25006. Outside this repository, no `supabase` server starts. Never add a server for PROD. Agents reach Vercel only through the Vercel MCP connector: install no Vercel CLI, since a signed-in CLI acts for the whole account, PROD included. After a change to `.codex/hooks.json`, the owner trusts it with `/hooks` in Codex on each machine; Codex skips an untrusted hook.
 5. On `main`, run `bunx supabase start` and `bun run stack:sync`. Create `.env.local-stack-backup` from `supabase status`, then run `bun run env:local`.
 6. Run `bunx playwright install --with-deps chromium` once.
 7. CodeRabbit: `curl -fsSL https://cli.coderabbit.ai/install.sh | sh`. The owner signs in once with `coderabbit auth login`. `bun run review:doctor` confirms both. Agents install CodeRabbit only here.
@@ -74,7 +68,7 @@ The three agent machines (`pc`, `mac`, `netcup`) share one setup. Apart from OS 
 
 | Job | Runs on |
 | --- | --- |
-| `worktree-cleanup`: removes finished worktrees and their branches, and fast-forwards each root checkout's `main` | Each machine, for itself |
+| `worktree-cleanup`: removes finished worktrees and their branches, fast-forwards each root checkout's `main` and installs its `bun.lock` | Each machine, for itself |
 | Load watch (`workstation-load`), [notifier](#keep-the-agents-moving) | Each machine, for itself; the notifier's GitHub read on the netcup VM |
 | `boat-starts`: counts Boat's machine starts per day and raises an alert before the plan's limit | The netcup VM; the PC only while the VM is gone (a shared lease) |
 | [CodeRabbit queue](coderabbit.md#the-coderabbit-queue), `ci-alert`, which also starts a late [production watcher](recovery-and-incidents.md#monitoring) run and the weekday release | The netcup VM; the PC only while the VM is gone (a shared lease) |

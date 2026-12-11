@@ -445,3 +445,27 @@ test("the hook lets the DEV wrapper's Claude Code and Codex configurations throu
     expect(verdict(refs.production, tool), tool).toBe(2);
   }
 });
+
+test('the checked-in Claude Code and Codex configurations start only the DEV wrapper, and the hook lets them through', () => {
+  const refs = supabaseProjectRefs(repositoryRoot);
+  if (!refs) throw new Error('The environments doc names no Supabase refs.');
+  // docs/technical/machine-setup.md, step 4: each checkout starts its own wrapper on DEV's ref, so a
+  // project outside this repository gets no server and a stale root checkout stalls no worktree.
+  const expected = { command: 'bun', args: ['scripts/mcp/supabase-dev.ts', `--project-ref=${refs.dev}`] };
+  const claude: unknown = JSON.parse(readFileSync(join(repositoryRoot, '.mcp.json'), 'utf8'));
+  const codex: unknown = Bun.TOML.parse(readFileSync(join(repositoryRoot, '.codex/config.toml'), 'utf8'));
+  expect(claude).toEqual({ mcpServers: { supabase: expected } });
+  expect(codex).toEqual({ mcp_servers: { supabase: expected } });
+  const settings: unknown = JSON.parse(readFileSync(join(repositoryRoot, '.claude/settings.json'), 'utf8'));
+  expect(settings).toMatchObject({ enabledMcpjsonServers: ['supabase'] });
+
+  const home = temporaryDirectory('mcp-checked-in-');
+  const result = Bun.spawnSync({
+    cmd: [process.execPath, resolve(repositoryRoot, '.claude/hooks/refuse-production-mcp.ts')],
+    stdin: Buffer.from(JSON.stringify({ tool_name: 'mcp__supabase__list_tables', tool_input: {} })),
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: { ...process.env, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home, CLAUDE_PROJECT_DIR: repositoryRoot },
+  });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+});
