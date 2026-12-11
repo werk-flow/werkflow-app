@@ -1526,6 +1526,62 @@ const metadataSchema = saveOfferContentSchema
   .extend({ userId: uuidSchema })
   .strict();
 
+test('a content save still works without a profile or browser storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferNoProfile = true;
+    Storage.prototype.setItem = () => {
+      throw new Error('Storage is unavailable.');
+    };
+  });
+  await openContractFixture(page, 'offers');
+  await expect.poll(() => page.evaluate(() => window.todayRefreshProfile.reads)).toBe(1);
+  const save = page
+    .getByRole('form', { name: 'Titel und Positionen' })
+    .getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, null);
+  await page.evaluate(() => window.uiContractOfferContentRender?.(2, []));
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+});
+
+test('a late profile preserves typed offer content', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferNoProfile = true;
+  });
+  await openContractFixture(page, 'offers');
+  await expect.poll(() => page.evaluate(() => window.todayRefreshProfile.reads)).toBe(1);
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Titel 1' }).fill('Wartung');
+  await page.evaluate(() => window.todayRefreshProfile.release());
+  await expect.poll(() => page.evaluate(() => window.uiContractOfferProfileId)).not.toBeNull();
+  await expect(editor.getByRole('textbox', { name: 'Titel 1' })).toHaveValue('Wartung');
+});
+
+test('a late profile keeps an unanswered in-memory save key', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferNoProfile = true;
+  });
+  await openContractFixture(page, 'offers');
+  const save = page
+    .getByRole('form', { name: 'Titel und Positionen' })
+    .getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(save).toBeEnabled();
+  await page.evaluate(() => window.todayRefreshProfile.release());
+  await expect.poll(() => page.evaluate(() => window.uiContractOfferProfileId)).not.toBeNull();
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.answer !== null)).toBe(true);
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toEqual(first);
+  await answerHeldWrite(page, null);
+  await page.evaluate(() => window.uiContractOfferContentRender?.(2, []));
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+});
+
 test('another office user cannot consume an unanswered content save in the same tab', async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractOfferUserId =

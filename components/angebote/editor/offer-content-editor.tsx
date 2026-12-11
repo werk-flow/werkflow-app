@@ -15,7 +15,6 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceLineSourceKind } from '@/lib/invoices/line-sources';
-import { saveOfferContent } from '@/lib/offers/actions';
 import {
   contentFormOf,
   contentLimitSentence,
@@ -24,17 +23,11 @@ import {
   type SectionForm,
   type PositionForm,
 } from '@/lib/offers/content-form';
-import type { SaveOfferContentInput } from '@/lib/offers/action-schemas';
 import type { OfferCalculation } from '@/lib/offers/calculation';
 import type { OfferWithCosts } from '@/lib/offers/types';
-import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useReportOfferUnsaved } from '../offer-unsaved';
-import {
-  clearContentSaveAttempt,
-  keepContentSaveAttempt,
-  readContentSaveAttempt,
-} from './content-save-attempt';
+import { readContentSaveAttempt, saveTrackedContent } from './content-save-attempt';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 
@@ -83,6 +76,7 @@ type Draft = {
 };
 
 type CatalogPickHold = Pick<Draft, 'attemptKey'> & { picker: string };
+type SavedAttempt = Awaited<ReturnType<typeof saveTrackedContent>>['attempt'];
 
 function catalogPickerKey(section: SectionForm, kind: OfferPickKind): string {
   return `${section.key}/${kind}`;
@@ -105,6 +99,20 @@ function contentDraftOf(
     attemptKey: restoredAttempt?.attemptKey ?? crypto.randomUUID(),
     restoredAttempt,
     held: null,
+  };
+}
+
+/** Hydrating identity never replaces text, notices, errors or pending picks. */
+function withDraftOwner(draft: Draft, owner: { offerId: string; userId: string | null }): Draft {
+  const restoredAttempt =
+    !draft.edited && owner.userId
+      ? readContentSaveAttempt({ offerId: owner.offerId, userId: owner.userId })
+      : null;
+  return {
+    ...draft,
+    userId: owner.userId,
+    restoredAttempt,
+    attemptKey: restoredAttempt?.attemptKey ?? draft.attemptKey,
   };
 }
 
@@ -179,7 +187,7 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
   const userId = profile?.id ?? null;
   const [draft, setDraft] = useState(() => contentDraftOf(offer, userId));
   const newer = offer.contentVersion > draft.baseVersion;
-  if (draft.userId !== userId) setDraft(contentDraftOf(offer, userId));
+  if (draft.userId !== userId) setDraft(withDraftOwner(draft, { offerId: offer.id, userId }));
   else if (newer && offer.contentVersion === draft.savedVersion) {
     const stored = contentFormOf(offer.sections);
     setDraft({
@@ -237,9 +245,9 @@ function useContentDraft(offer: OfferWithCosts, saving: boolean) {
         );
     },
     /** A replay confirms an earlier request, not the current reconstructed text. */
-    saved: (attempt: ReturnType<typeof keepContentSaveAttempt>, contentVersion: number) =>
+    saved: (attempt: SavedAttempt, contentVersion: number) =>
       setDraft((current) => {
-        if (current.userId !== attempt.userId) return current;
+        if (attempt.userId && current.userId !== attempt.userId) return current;
         const restored = current.restoredAttempt;
         const replayed =
           restored !== null &&
@@ -362,28 +370,6 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
       <SaveRow error={error} pending={pending} />
     </form>
   );
-}
-
-/** One content save, recorded so this tab skips the Realtime echo of it (lib/realtime/own-writes.ts). */
-async function saveTrackedContent({ userId, ...input }: SaveOfferContentInput & { userId: string | null }) {
-  if (!userId) throw new Error('The content save needs its signed-in owner.');
-  const attempt = keepContentSaveAttempt({ ...input, userId });
-  const result = await ownWrites.track(
-    saveOfferContent({ ...input, expectedContentVersion: attempt.expectedContentVersion }),
-  );
-  // Only these refusals follow the server's replay lookup. Earlier failures cannot resolve a lost answer.
-  if (
-    result.success ||
-    [
-      'offer_changed',
-      'offer_not_editable',
-      'article_not_found',
-      'leistung_not_found',
-      'price_condition_not_found',
-    ].includes(result.error)
-  )
-    clearContentSaveAttempt(attempt);
-  return { ...result, attempt };
 }
 
 /** The save's failure sentence beside „Speichern“. */
