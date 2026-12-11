@@ -1,6 +1,6 @@
 'use client';
 
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure } from '@/lib/action-result';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, type ReactNode } from 'react';

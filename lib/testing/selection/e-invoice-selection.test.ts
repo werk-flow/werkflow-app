@@ -1,4 +1,5 @@
 // A CI run checks the reference e-invoices whenever its diff can change a rendered byte, and whenever it cannot tell.
+// check:changed scans **
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';

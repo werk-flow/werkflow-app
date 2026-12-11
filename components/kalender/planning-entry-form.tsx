@@ -9,7 +9,7 @@ import { usePlanningOptions } from '@/hooks/use-planning-options';
 import type { PlanningConflict } from '@/lib/planning/types';
 import { errorsByControlId, focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { toLocalDateString } from '@/lib/utils';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { calendarRefusalMessage } from '@/lib/calendar/messages';
 import {
   checkPlanningEntryDraft,

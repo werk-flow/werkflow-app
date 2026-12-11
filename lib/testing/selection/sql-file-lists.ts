@@ -48,6 +48,7 @@ export const OFFER_SQL_FILES: readonly string[] = [
   'order_changes.sql',
   'order_extra_rates.sql',
   'billing_order_changes.sql',
+  'order_extras_festpreis.sql',
 ];
 
 /** An invoice draft, its catalog lines, and the customer's terms it starts with (`sql:invoice-drafts`). */
@@ -60,13 +61,25 @@ export const INVOICE_DRAFT_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions, who issues and cancels
- * while invoices need release, and the Admin's release list (`sql:invoice-cancel`).
+ * An invoice's issue, its original, and its number series, under concurrency and as the previous release
+ * calls them (`sql:invoice-issue`).
+ */
+export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
+  'invoice_issue.sql',
+  'invoice_issue_concurrency.sql',
+  'invoice_number_series.sql',
+  'invoice_number_series_rollback.sql',
+];
+
+/**
+ * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions and Skonto für Anzahlung, who
+ * issues and cancels while invoices need release, and the Admin's release list (`sql:invoice-cancel`).
  */
 export const INVOICE_CANCEL_SQL_FILES: readonly string[] = [
   'invoice_cancel.sql',
   'invoice_kinds.sql',
   'invoice_final.sql',
+  'invoice_final_skonto.sql',
   'invoice_release.sql',
   'invoice_release_concurrency.sql',
   'invoice_release_queue.sql',
@@ -108,6 +121,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'job_material_use_concurrency.sql',
   'job_material_retries.sql',
   'job_material_retries_concurrency.sql',
+  'job_material_device_line.sql',
   'job_material_planning.sql',
   'job_material_planning_concurrency.sql',
   'inventory_supplier_catalog_concurrency.sql',

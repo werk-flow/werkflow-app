@@ -69,7 +69,7 @@ import {
   type PersonnelLifecycleSteps,
 } from './lifecycle-step-reads';
 import { hasOpenAccessBlocker } from './lifecycle-steps';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { accessEndDatesByRecord } from '@/lib/planning/availability';
 
 type TransitionInventory = {

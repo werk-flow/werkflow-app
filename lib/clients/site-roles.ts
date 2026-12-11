@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 

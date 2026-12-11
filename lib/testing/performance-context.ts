@@ -1,3 +1,4 @@
+// check:changed scans tests/audit/performance/*.spec.ts tests/audit/support/{performance-profile,performance-steps,seed-publication}.ts tests/golden/support/{browser-observation,scenario-measurement,seed,sessions}.ts lib/testing/{fixture-publication,live-observation}.ts lib/testing/workload-archive/*.json
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { arch, cpus, platform, totalmem } from 'node:os';

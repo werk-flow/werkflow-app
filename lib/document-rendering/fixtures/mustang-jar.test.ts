@@ -1,6 +1,7 @@
 // A pinned file is used only with its pinned SHA-256, a kept one costs no download, a busy mirror
 // is retried within a deadline, Java runs a private verified copy, and only the verified jar enters
 // CI's cache (mustang-jar.ts).
+// check:changed scans lib/document-rendering/fixtures/check-reference-e-invoices.ts
 import { afterEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

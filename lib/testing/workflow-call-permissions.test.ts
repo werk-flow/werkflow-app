@@ -2,6 +2,7 @@
 // asks for. GitHub refuses to start a run whose called job asks for more than its caller grants
 // (`startup_failure`), and no other check sees it: werk-flow/werkflow-app#825 gave ci.yml's Plan job
 // `issues: read`, and the release, the nightly and the full run on main stopped starting.
+// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
 import { expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';

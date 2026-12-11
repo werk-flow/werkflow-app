@@ -8,6 +8,7 @@ import {
   INVOICE_REFERENCE_MAX_LENGTH,
   INVOICE_TAX_RATES,
   MAX_DEDUCTED_INSTALMENTS,
+  MAX_INVOICE_UNIT_PRICE_CENTS,
   invoiceKindSchema,
   invoiceWorkKindSchema,
   billsWorkChain,
@@ -40,7 +41,7 @@ const lineSchema = z.object({
   description: z.string().trim().max(2000),
   quantity: z.string().regex(/^-?\d{1,9}(?:\.\d{1,3})?$/),
   unit: z.string().refine(isInventoryUnitCode),
-  unitPriceCents: z.number().int().min(0).max(100_000_000),
+  unitPriceCents: z.number().int().min(0).max(MAX_INVOICE_UNIT_PRICE_CENTS),
   priceQuantity: z.literal([1, 10, 100, 1000]),
   taxRateBasisPoints: z.literal(INVOICE_TAX_RATES),
   /** The Leistung, article or reviewed position the line came from; the database refuses one of another organization or work. */
@@ -88,8 +89,19 @@ export const issueInvoiceSchema = z.object({
   attemptKey: uuidSchema,
   /** A Schlussrechnung's instalments the office saw deducted; the issue refuses another set. */
   deductedInvoiceIds: z.array(uuidSchema).max(MAX_DEDUCTED_INSTALMENTS).optional(),
+  /** The Skonto für Anzahlung the office saw come off, or null for none; the issue refuses another. */
+  expectedSkontoBasisPoints: z.number().int().min(1).max(10_000).nullable().optional(),
 });
 export type IssueInvoiceInput = z.input<typeof issueInvoiceSchema>;
+
+export const setPrepaymentSkontoSchema = z.object({
+  invoiceId: uuidSchema,
+  /** One key per press: a retried press answers with the first change. */
+  attemptKey: uuidSchema,
+  /** True removes the Skonto für Anzahlung from this Schlussrechnung, false takes it back. */
+  removed: z.boolean(),
+});
+export type SetPrepaymentSkontoInput = z.input<typeof setPrepaymentSkontoSchema>;
 
 export const fileInvoiceOriginalSchema = z.object({ invoiceId: uuidSchema });
 export type FileInvoiceOriginalInput = z.input<typeof fileInvoiceOriginalSchema>;

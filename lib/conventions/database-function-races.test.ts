@@ -22,7 +22,7 @@ import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 // standalone perform or assignment. They bind the operation, actor and request to the key.
 // State decisions hold a share-or-stronger row lock or compare that same state on write.
 // unlocked-state-reads.json records older findings and reviewed indirect locks; it only shrinks.
-// Semantic races, such as a reviewed value overwritten or a changed preview booked, stay in review.
+// Reviewed-set action inputs and write predicates: reviewed-set-actions.test.ts.
 
 /** Reviewed version bumps, keyed `function::table`, with the reason the rule does not fit. Shrink only. */
 const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {

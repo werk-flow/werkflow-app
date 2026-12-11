@@ -32,8 +32,8 @@ Before writing code, decide whether it needs to exist. If so, first reuse repo c
 | --- | --- |
 | Validate an id | `uuidSchema` or `isUuid` from `lib/validation/uuid.ts`, in a package from `@werkflow/contracts/uuid`. `z.uuid()` rejects real production ids. |
 | Return a result | `ActionResult` or `ActionFailure` in `lib/action-result.ts`. A failure names a snake_case code; extra facts are typed fields beside it. |
-| Say a failure in German | `describeFailure` in `lib/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
-| "Today", zone, date arithmetic | `lib/date-time/berlin.ts`; `getBusinessTodayIso` for a business decision. |
+| Say a failure in German | `describeFailure` in `packages/copy/src/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
+| "Today", zone, date arithmetic | `packages/domain/src/berlin.ts`; `getBusinessTodayIso` for a business decision. |
 | A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`; `formatLocalCalendarDay` for a picker's local day. |
 | Running minutes, a render tick | `liveMinutes` in `lib/time-tracking/helpers.ts`; `useWallClockTick` in `hooks/use-wall-clock-tick.ts`. |
 | Pages and id lists | `lib/supabase/query-batches.ts`. |
@@ -64,6 +64,8 @@ A user action that changes more than one row, or one row plus its history, audit
 3. Keep every side effect of the old sequence: history and audit rows, published-table writes, cache tags.
 4. Prove it in SQL as `supabase/tests/closed_period_writes.sql` does: a refused later step changes nothing, success works, a foreign organization is refused, the grants hold.
 5. A function that writes a job's visits or team keeps the [job team and visit plan](data-model.md#job-team-and-visit-plan) rules; add the path to `supabase/tests/job_plan_bridge.sql`.
+
+A confirm, discard, remove, book or submit of reviewed rows takes the shown revision, preview digest or row ids and passes it to the write predicate (`lib/conventions/reviewed-set-actions.test.ts`). Keep the client’s opening snapshot; compare it under the write’s locks.
 
 A write that depends on a state the action read (a status, a version, a quantity) filters on that state, so a change in between leaves zero rows and the action reports it stale. A save of one key in a shared JSON document sets that key in one call and never writes back the document it read.
 

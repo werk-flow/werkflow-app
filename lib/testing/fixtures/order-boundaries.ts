@@ -1,5 +1,5 @@
 // The order actions and reads over the in-memory database: a field worker
-// converts nothing and reads no order with prices; another organization's
+// converts nothing and reads no order or Nachtrag with prices; another organization's
 // offer is refused by the one database function the conversion calls; the
 // scope of a job, its order's and its released changes', reaches its assigned
 // employee and its project lead only, never an employee who is neither or
@@ -149,6 +149,10 @@ await assertRefused(
   [
     ['convertOfferToWork', () => convert(ownOfferId)],
     ['readWorkOrders', () => readWorkOrders({ targetType: 'job', targetId: ownJob })],
+    [
+      'readWorkOrders, the Nachträge of Festpreis work',
+      () => readWorkOrders({ targetType: 'project', targetId: project }, false),
+    ],
   ],
   notAuthorized,
   'none',
@@ -331,3 +335,24 @@ assert.deepEqual(scopeReads(), [
     args: { p_kind: 'project', p_work_id: project, p_organization_id: ORGANIZATION_A },
   },
 ]);
+
+// Admin and Büro read the Nachträge of Festpreis work by the caller's own organization only: another
+// organization's job reads none, and the read names no order as their baseline.
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  world.rpcCalls.length = 0;
+  world.rpc = ({ name, args }) =>
+    name === 'get_work_extras' && args.p_organization_id === ORGANIZATION_A
+      ? { data: [], error: null }
+      : { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
+  const foreignTarget = { targetType: 'job', targetId: foreignJob } as const;
+  assert.deepEqual(await readWorkOrders(foreignTarget, false), {
+    success: true,
+    orders: [],
+    extras: { work: foreignTarget, items: [], ordered: false },
+  });
+  assert.deepEqual(
+    world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_work_id]),
+    [['get_work_extras', ORGANIZATION_A, foreignJob]],
+  );
+}

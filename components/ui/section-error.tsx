@@ -1,7 +1,10 @@
+'use client';
+
 import { AlertCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { ReadFailure } from '@/hooks/use-client-read';
+import { useServerAction } from '@/hooks/use-server-action';
 import { cn } from '@/lib/utils';
 
 /**
@@ -12,7 +15,10 @@ import { cn } from '@/lib/utils';
  * Announces once via `role="alert"`; the optional retry is a real button,
  * always named „Erneut laden“ so every failed region offers the same step.
  * A failed client read passes `failure` (hooks/use-client-read.ts), which
- * brings its message and its retry together.
+ * brings its message and its retry together. A retry that returns a promise,
+ * such as a live view's `replace`, keeps the button pending until it settles,
+ * never while a background read of the view runs: a stuck read must not
+ * disable the step that replaces it.
  */
 export function SectionError({
   title,
@@ -26,11 +32,20 @@ export function SectionError({
   retryRef?: React.Ref<HTMLButtonElement>;
 } & (
   | { failure: ReadFailure; children?: never; onRetry?: never; retryPending?: never }
-  | { failure?: never; children: React.ReactNode; onRetry?: () => void; retryPending?: boolean }
+  | {
+      failure?: never;
+      children: React.ReactNode;
+      onRetry?: () => Promise<unknown> | void;
+      retryPending?: boolean;
+    }
 )) {
   const children = content.failure ? content.failure.message : content.children;
   const onRetry = content.failure ? content.failure.retry : content.onRetry;
-  const retryPending = content.failure ? content.failure.retrying : (content.retryPending ?? false);
+  const retry = useServerAction(async () => {
+    await onRetry?.();
+  });
+  const retryPending =
+    retry.isPending || (content.failure ? content.failure.retrying : (content.retryPending ?? false));
   return (
     <div
       role="alert"
@@ -53,7 +68,7 @@ export function SectionError({
           type="button"
           size="sm"
           variant="outline"
-          onClick={onRetry}
+          onClick={() => void retry.run()}
           disabled={retryPending}
           className="shrink-0 self-start"
         >

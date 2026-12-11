@@ -1,4 +1,5 @@
 // Rule test: every dialog has an audit entry or a recorded reason why it cannot be opened.
+// check:changed scans {app,components}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { inspectDialogs, readProductSources, type DialogContract } from '../../ui/dialog-discovery';

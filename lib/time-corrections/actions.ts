@@ -1,8 +1,6 @@
 'use server';
 
 import type { ActionFailure } from '@/lib/action-result';
-import { createHash } from 'node:crypto';
-import { canonicalize } from '@/lib/format/canonical-json';
 import { revalidatePath } from 'next/cache';
 
 import { getAuthenticatedUser } from '@/lib/data/cached';
@@ -10,24 +8,11 @@ import { resolveActionContextFor } from '@/lib/org/action-context';
 import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { isJsonRecord } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import {
-  checkCorrectionTimeline,
-  checkCorrectionReviewTimeline,
-  correctionOperationExists,
-  readCorrectionTimelineRevision,
-} from './timeline-server';
+import { checkCorrectionReviewTimeline, correctionOperationExists } from './timeline-server';
 import { readInBatches } from '@/lib/supabase/query-batches';
-import { Constants, type Json, type Tables } from '@werkflow/database-types';
-import { loadEmployeeIdentities } from './source-context';
-import {
-  loadSubmissionContexts,
-  proposeSubmission,
-  submissionResponsibility,
-  submissionShapeError,
-  submissionSourceInputs,
-} from './submission';
+import type { Json, Tables } from '@werkflow/database-types';
+import { fileTimeCorrectionRequest, timeCorrectionFailureCode, toCorrectionResult } from './submission-write';
 
 import { correctionSourceId, namesAnotherPerson, type TimeCorrectionResult } from './types';
 import {
@@ -40,9 +25,10 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 // The Server Actions that write time corrections: submit, review, withdraw
-// and resubmit a request, and review several at once. The reads live in
-// read-actions.ts; the provisional projection the time-tracking entry reads
-// merge in lives in provisional-projection-read.ts.
+// and resubmit a request, and review several at once. Filing a request lives
+// in submission-write.ts, which the phone's operation calls too. The reads
+// live in read-actions.ts; the provisional projection the time-tracking entry
+// reads merge in lives in provisional-projection-read.ts.
 
 const withdrawCorrectionSchema = z.object({ requestId: uuidSchema, operationId: uuidSchema });
 const resubmitCorrectionSchema = z.object({
@@ -57,46 +43,6 @@ const reviewCorrectionsBatchSchema = z.object({
   comment: z.string().max(4000).nullable(),
 });
 
-function digest(value: unknown): string {
-  return createHash('sha256')
-    .update(JSON.stringify(canonicalize(value)))
-    .digest('hex');
-}
-
-function toCorrectionResult(data: Json | null): TimeCorrectionResult {
-  if (!isJsonRecord(data)) return { success: false, error: 'request_failed' };
-  const { requestId, applicationId, status: statusValue, replayed } = data;
-  const status = Constants.public.Enums.time_correction_status.find((value) => value === statusValue);
-  if (typeof requestId !== 'string' || status === undefined) {
-    return { success: false, error: 'request_failed' };
-  }
-  return {
-    success: true,
-    requestId,
-    ...(typeof applicationId === 'string' || applicationId === null ? { applicationId } : {}),
-    status,
-    replayed: replayed === true,
-  };
-}
-
-function timeCorrectionFailureCode(message: string): string {
-  if (/deadlock detected|could not serialize access/.test(message)) return 'time_correction_timeline_changed';
-  const known = [
-    'time_correction_not_responsible',
-    'time_correction_self_approval_forbidden',
-    'time_correction_stale_source',
-    'time_correction_timeline_changed',
-    'time_correction_stale_revision',
-    'time_correction_comment_required',
-    'time_correction_not_submitted',
-    'time_correction_not_withdrawable',
-    'time_correction_not_requester',
-    'time_correction_multiple_application_sources',
-    'period_closed',
-  ].find((code) => message.includes(code));
-  return known ?? 'request_failed';
-}
-
 function revalidateCorrectionSurfaces(): void {
   revalidatePath('/zeiterfassung');
   revalidatePath('/aufgaben');
@@ -108,82 +54,11 @@ export async function submitTimeCorrection(
 ): Promise<TimeCorrectionResult> {
   const parsed = submitTimeCorrectionSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const input = parsed.data;
-  const shapeError = submissionShapeError(input);
-  if (shapeError) return { success: false, error: shapeError };
-  const user = await getAuthenticatedUser();
-  if (!user) return { success: false, error: 'not_authenticated' };
-  const caller = await resolveActionContextFor(input.organizationId);
+  const caller = await resolveActionContextFor(parsed.data.organizationId);
   if (!caller.success) return caller;
-  // Moving time to another person is an office decision (owner decision): an
-  // employee never proposes it, so no answer reveals another person's time.
-  if (input.kind === 'reassign' && !caller.context.isManagerOrAbove) {
-    return { success: false, error: 'not_authorized' };
-  }
-  const identities = await loadEmployeeIdentities(input.organizationId, [input.subjectEmployeeRecordId]);
-  const subject = identities?.get(input.subjectEmployeeRecordId);
-  if (!subject) return { success: false, error: 'subject_not_found' };
-
-  const responsibility = await submissionResponsibility(input.organizationId, user.id, subject);
-  if (!responsibility.success) return { success: false, error: responsibility.error };
-  let responsibilitySnapshot = responsibility.snapshot;
-
-  const replaying = await correctionOperationExists(input.organizationId, user.id, input.operationId);
-  const initialTimeline = await readCorrectionTimelineRevision(input.organizationId);
-  if (!initialTimeline.success) return initialTimeline;
-  const sourceInputs = submissionSourceInputs(input);
-  if (
-    input.calendarAdjustment &&
-    sourceInputs.filter((source) => source?.kind === 'correction_application').length > 1
-  ) {
-    return { success: false, error: 'time_correction_multiple_application_sources' };
-  }
-  const loaded = await loadSubmissionContexts(input.organizationId, subject, sourceInputs);
-  if (!loaded.success) return loaded;
-  const proposal = await proposeSubmission({
-    submission: input,
-    subject,
-    sourceInputs,
-    contexts: loaded.contexts,
-  });
-  if (!proposal.success) return proposal;
-  const { before: beforeSnapshot, proposed: effectiveProposedSnapshot, sources } = proposal;
-  if (!replaying) {
-    const timelineError = await checkCorrectionTimeline(
-      input.organizationId,
-      [{ before: beforeSnapshot, proposed: effectiveProposedSnapshot, sources }],
-      initialTimeline.revision,
-    );
-    if (!timelineError.success) return timelineError;
-    responsibilitySnapshot = { ...responsibilitySnapshot, timelineRevision: timelineError.revision };
-  }
-  const sourceScopeKey = digest({
-    organizationId: input.organizationId,
-    subjectEmployeeRecordId: subject.id,
-    sources,
-    proposedFacts: sources.length === 0 ? effectiveProposedSnapshot.facts : undefined,
-  });
-  const sourceFingerprint = digest({
-    sources,
-    beforeSnapshot,
-  });
-  const { data, error } = await createSupabaseAdminClient().rpc('create_time_correction_request', {
-    p_organization_id: input.organizationId,
-    p_subject_employee_record_id: subject.id,
-    p_actor_id: user.id,
-    p_operation_id: input.operationId,
-    p_kind: input.kind,
-    p_reason: input.reason,
-    p_source_scope_key: sourceScopeKey,
-    p_source_fingerprint: sourceFingerprint,
-    p_before_snapshot: beforeSnapshot,
-    p_proposed_snapshot: effectiveProposedSnapshot,
-    p_sources: sources,
-    p_responsibility_snapshot: responsibilitySnapshot,
-  });
-  if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
-  revalidateCorrectionSurfaces();
-  return toCorrectionResult(data);
+  const result = await fileTimeCorrectionRequest(caller.context, parsed.data, 'organization');
+  if (result.success) revalidateCorrectionSurfaces();
+  return result;
 }
 
 export async function reviewTimeCorrection(

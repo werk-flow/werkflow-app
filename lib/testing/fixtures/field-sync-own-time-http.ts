@@ -1,18 +1,20 @@
 // The phone's own time read (GET /api/field-sync/v1/time) answers the
 // caller's own entries and Zeitkonto as the employee's Verlauf and Zeitkonto
 // pages read them, through the same readers, for every role; a range over its
-// bound is invalid, a closed period's day reads as closed, and a pending
-// Zeitkorrektur keeps its marker on a bearer request, which carries no cookie.
+// bound is invalid, a closed period's day reads as closed, a pending
+// Zeitkorrektur keeps its marker on a bearer request, which carries no cookie,
+// and each entry's correction source keeps its version until the office edits it.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { ownTimeSchema } from '@werkflow/contracts/own-time';
-import { addLocalDays, getLocalDayEnd, getLocalDayStart } from '@/lib/date-time/berlin';
+import { addLocalDays, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import {
   CALLER_ID,
   ORGANIZATION_A,
   ORGANIZATION_B,
   installActionWorld,
   signInAs,
+  tableRows,
 } from './action-boundary-world';
 
 const OTHER_ID = '83000000-0000-4000-8000-000000000001';
@@ -384,5 +386,23 @@ const refusedToken = await GET(
 );
 assert.equal(refusedToken.status, 401);
 assert.deepEqual(await refusedToken.json(), { outcome: 'retry', code: 'unauthenticated' });
+
+// Each entry names the source its Zeitkorrektur takes, with that source's
+// version: the same on two reads of an unchanged entry, another once the
+// office edited it, so a request built on the earlier read is stale.
+const sourceOf = async (entryId: string) =>
+  (await readOwnTime()).entries.find((item) => item.id === entryId)?.correctionSource;
+const readBefore = await sourceOf(pendingEntry);
+assert.ok(readBefore, 'an own entry names its correction source');
+assert.deepEqual({ kind: readBefore.kind, id: readBefore.id }, { kind: 'legacy_entry', id: pendingEntry });
+assert.deepEqual(await sourceOf(pendingEntry), readBefore, 'an unchanged entry keeps its version');
+const editedRow = tableRows(world, 'time_entries').find((row) => row.id === pendingEntry);
+assert.ok(editedRow);
+editedRow.timestamp = '2026-12-03T15:30:00.000Z';
+editedRow.updated_at = '2026-12-04T09:00:00.000Z';
+const readAfter = await sourceOf(pendingEntry);
+assert.ok(readAfter);
+assert.deepEqual({ kind: readAfter.kind, id: readAfter.id }, { kind: readBefore.kind, id: readBefore.id });
+assert.notEqual(readAfter.version, readBefore.version, 'an office edit changes the version');
 setSystemTime();
 console.info('own time invariants passed');

@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { updateEmployeeCapability } from '@/lib/qualifications/actions';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { EmployeeCapabilityRecord, QualificationWorkspace } from '@/lib/qualifications/types';
 
 import type {

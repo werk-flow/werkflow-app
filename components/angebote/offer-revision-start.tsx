@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { startOfferRevision } from '@/lib/offers/actions';
 import type { OfferDetail } from '@/lib/offers/types';
 import { ownWrites } from '@/lib/realtime/own-writes';

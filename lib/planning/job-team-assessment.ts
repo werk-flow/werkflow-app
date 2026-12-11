@@ -10,7 +10,7 @@ import 'server-only';
 
 import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { normalizeJobPlannedTime } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';

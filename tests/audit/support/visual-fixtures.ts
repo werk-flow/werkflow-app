@@ -1,4 +1,4 @@
-import { resolveBerlinWallTime } from '../../../lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { shiftIsoDateByDays } from '../../../lib/personnel/types';
 import type { TablesInsert } from '@werkflow/database-types';
 import type { TestRole, TestWorld } from '../../golden/support/world';

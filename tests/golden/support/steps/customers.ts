@@ -76,7 +76,7 @@ const CUSTOMER_COPY = {
 /** Rows of the „Kundendetails“ card, by their labels. */
 const CUSTOMER_DETAIL_FIELDS = { name: 'Name', phone: 'Telefon' } as const;
 
-/** The fields of the customer creation dialog, by their labels. */
+/** The fields of the customer creation dialog, by their exact labels: „E-Mail“ is also part of „Rechnungs-E-Mail“. */
 const CUSTOMER_FORM_FIELDS = {
   name: 'Name *',
   type: 'Typ',
@@ -121,8 +121,9 @@ export function customerCreateDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({ has: customerCreateHeading(page) });
 }
 
+/** Exact, so „E-Mail“ does not also match „Rechnungs-E-Mail“. */
 export function customerFormField(scope: Locator, field: keyof typeof CUSTOMER_FORM_FIELDS): Locator {
-  return scope.getByLabel(CUSTOMER_FORM_FIELDS[field]);
+  return scope.getByLabel(CUSTOMER_FORM_FIELDS[field], { exact: true });
 }
 
 /** Fields of the contact, follow-up, preference and contact-warning dialogs, by their DOM id. */

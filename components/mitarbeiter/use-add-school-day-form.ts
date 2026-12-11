@@ -4,8 +4,8 @@ import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { addSchoolDay } from '@/lib/personnel/school-day-actions';
 import { SCHOOL_DAY_ERROR_MESSAGES } from '@/lib/personnel/school-days';

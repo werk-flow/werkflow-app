@@ -1,4 +1,5 @@
 // Rule test: describe blocks and checkpoints follow the spec ownership convention.
+// check:changed scans tests/{audit,golden,canary}/**/*.spec.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

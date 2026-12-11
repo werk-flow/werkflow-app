@@ -1,3 +1,4 @@
+// check:changed scans supabase/migrations/*.sql {app,components,hooks,lib,packages}/**/*.{ts,tsx} supabase/functions/**/*.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,6 +39,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   finalize_work_artifact_export: 'export_work_artifact',
   'app_private.generate_due_work_for_active_plan': 'create_maintenance_plan_with_due_work',
   get_invoice: 'get_invoice_with_line_sources',
+  get_invoice_number_series: 'get_invoice_settings',
   get_invoice_with_line_sources: 'get_invoice_with_billing_positions',
   get_offer_decisions: 'get_offer_with_revisions',
   get_offer_with_costs: 'get_offer_with_revisions',
@@ -45,6 +47,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   generate_maintenance_due_work: 'app_private.generate_due_work_for_active_plan',
   get_user_admin_or_manager_org_ids: 'RLS policies',
   get_user_org_ids: 'RLS policies',
+  issue_final_invoice: 'app_private.issue_final_with_skonto_terms',
+  'app_private.issue_final_with_skonto_terms': 'issue_final_invoice_with_work_skonto',
   link_maintenance_due_visit: 'create_maintenance_visit_job',
   list_installed_equipment_lineage: 'list_open_maintenance_visit_findings',
   open_time_account: 'open_time_accounts',
@@ -83,6 +87,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  issue_final_invoice_with_allowances:
+    'the previous build uses order-only Skonto terms through this RPC while the current build calls issue_final_invoice_with_work_skonto (werk-flow/werkflow-planning#874)',
   accept_offer:
     'the deployed production build’s accept_offer_with_document called it until 20271204110000, which keeps its signature for older callers; it records an Annahme without a tier through accept_offer_with_skonto_choice, so drop it in the first migration after the next production release (werk-flow/werkflow-planning#821)',
   accept_offer_with_document:
@@ -97,6 +103,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:
     'the deployed production build reads open requests through it; read_manager_attention_sets replaced it, so drop it in the first migration after the next production release',
+  open_supplier_catalog_import:
+    'the deployed production build opens a wholesaler delivery through it; open_supplier_catalog_batch replaced it (werk-flow/werkflow-planning#770), so drop it in the first migration after the next production release',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

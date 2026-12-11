@@ -2,7 +2,7 @@
 // next event that ends it, whatever job that event names, and a tap shorter
 // than a minute never shows as a „08:15–08:15“ row.
 import { expect, test } from 'bun:test';
-import { resolveBerlinWallTime } from '@/lib/date-time/berlin';
+import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { isMomentary, jobActivityIntervals, jobIntervalEntries } from './activity-intervals';
 import { activityDays } from './activity-days';
 import { intervalDurationLabel } from './activity-interval-labels';

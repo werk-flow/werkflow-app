@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useClientRead } from '@/hooks/use-client-read';
 import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import {
   DELIVERY_LIMITS,

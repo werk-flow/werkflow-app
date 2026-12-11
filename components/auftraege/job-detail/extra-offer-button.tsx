@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createExtraOffer } from '@/lib/orders/extra-actions';
 import type { OfficeOrderExtra } from '@/lib/orders/extra-types';
 
@@ -18,7 +18,8 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   order_extra_declined: 'Der Nachtrag ist abgelehnt.',
   extra_offer_open: 'Zu diesem Nachtrag gibt es schon ein offenes Nachtragsangebot. Lade die Seite neu.',
   extra_offer_accepted: 'Das Nachtragsangebot zu dieser Fassung ist schon angenommen.',
-  order_not_found: 'Zu dieser Arbeit gibt es keinen Auftrag mehr.',
+  order_not_found: 'Zu dieser Arbeit gibt es keinen Auftrag und keinen Festpreis mehr.',
+  client_required: 'Die Arbeit hat noch keinen Kunden. Lege zuerst einen Kunden fest.',
   client_archived: 'Der Kunde ist archiviert.',
   extra_rates_agreed: 'Diese Fassung ist schon nach Aufwand vereinbart.',
   save_outcome_unknown: 'Ob das Nachtragsangebot angelegt wurde, ist unklar. Versuche es erneut.',

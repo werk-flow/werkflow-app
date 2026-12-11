@@ -1,5 +1,7 @@
 // ci.yml schedules exactly the jobs of lib/testing/ci/dag.ts, with their names and needs, runs each
 // body through scripts/ci/job.ts, and starts a job only when the plan runs it.
+// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
+// check:changed scans scripts/ci/job.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

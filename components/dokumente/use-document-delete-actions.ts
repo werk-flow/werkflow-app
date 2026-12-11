@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import type { ConfirmActionStep } from '@/components/shared/confirm-action-dialog';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { permanentlyDeleteDocument } from '@/lib/documents/actions';
 import { deleteDocumentFolder } from '@/lib/documents/folder-actions';
 import { deleteDocument } from '@/lib/documents/library-actions';

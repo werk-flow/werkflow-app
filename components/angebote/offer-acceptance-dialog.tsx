@@ -25,8 +25,8 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@/lib/action-messages';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { stageDocumentUpload, type UploadFailureReason } from '@/lib/documents/upload-client';
 import {
@@ -50,6 +50,7 @@ import { formatGermanDate, toLocalDateString } from '@/lib/utils';
 import {
   ACCEPTANCE_SKONTO_TIER_FIELD,
   AcceptanceOptions,
+  type AcceptanceSkontoChoice,
   AcceptanceSkontoTier,
 } from './offer-acceptance-choices';
 import { DECISION_FAILED, DECISION_FAILURE_MESSAGES, OfferDraftClosingNote } from './offer-decision-reason';
@@ -116,13 +117,12 @@ export function AcceptOfferButton({
 }
 
 type Revision = Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
-type AcceptanceForm = {
+/** With the tier the customer ticked, or none; one is required when the revision offers tiers. */
+type AcceptanceForm = AcceptanceSkontoChoice & {
   name: string;
   acceptedOn: string;
   channel: AcceptanceChannel | null;
   chosen: string[];
-  /** The tier the customer ticked; required when the revision offers tiers. */
-  skontoTier: SkontoTier | null;
   note: string;
   /** The signed copy or the customer's email; optional. */
   file: File | null;
@@ -153,7 +153,7 @@ function acceptanceErrors(
           : undefined,
     [FIELD.channel]: form.channel ? undefined : 'Wähle, wie angenommen wurde.',
     [FIELD.skontoTier]:
-      skontoTiers.length === 0 || form.skontoTier
+      skontoTiers.length === 0 || form.skontoTier || form.skontoNoneTicked
         ? undefined
         : 'Wähle die Stufe, die der Kunde angekreuzt hat.',
   };
@@ -180,6 +180,7 @@ function useAcceptOffer(
     channel: null,
     chosen: [],
     skontoTier: null,
+    skontoNoneTicked: false,
     note: '',
     file: null,
   });
@@ -221,6 +222,7 @@ function useAcceptOffer(
         note: form.note,
         chosenOptions: form.chosen,
         skontoTier: form.skontoTier,
+        skontoNoneTicked: form.skontoNoneTicked,
         document,
       };
       const input = { ...values, attemptKey: attempt.keyFor(JSON.stringify(values)) };
@@ -300,10 +302,10 @@ function AcceptOfferDialog({
             {opened.skontoTiers.length > 0 && (
               <AcceptanceSkontoTier
                 tiers={opened.skontoTiers}
-                tier={form.skontoTier}
+                choice={form}
                 error={errors[FIELD.skontoTier]}
                 disabled={isPending}
-                onChange={(skontoTier) => update({ skontoTier })}
+                onChange={update}
               />
             )}
             {totals && <ScopeTotalsLine totals={totals} />}

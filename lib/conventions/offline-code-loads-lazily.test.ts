@@ -17,6 +17,7 @@
 // nothing but the logging every startup chunk already carries, so it costs the cold start only
 // its own few lines, the same precedent as the manual entry bridge's import-free clear
 // (sign-out-clears-tab-state.test.ts, werk-flow/werkflow-app#232).
+// check:changed scans packages/database-types/database.types.ts
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import {

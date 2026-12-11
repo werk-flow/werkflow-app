@@ -17,9 +17,9 @@ import { Field } from '@/components/ui/field';
 import { useServerAction } from '@/hooks/use-server-action';
 import { endSicknessReport } from '@/lib/sickness/actions';
 import { SICKNESS_ERROR_MESSAGES, type SicknessReport } from '@/lib/sickness/types';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { toLocalDateString, formatGermanDate } from '@/lib/utils';
-import { getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export function OwnSicknessEndDialog({

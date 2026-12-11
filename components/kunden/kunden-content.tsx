@@ -27,7 +27,7 @@ import {
   type CustomerListView,
 } from '@/lib/clients/list-page';
 import { UsableContent } from '@/components/shared/usable-content';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
 import type { Client } from '@/lib/jobs/types';
 
@@ -113,7 +113,6 @@ function useKundenLivePage({
     tables: searchQuery
       ? ['clients', 'client_contacts', 'client_sites', 'client_site_roles', 'installed_equipment']
       : ['clients', 'client_contacts', 'client_sites', 'client_site_roles'],
-    coalesceWhileReading: true,
     initialData: { clients: initialClients, total: initialTotal, settledCreations: [] },
     read: async ({ signal }) => {
       const settledCreations = [...confirmedCreations.current];
@@ -375,7 +374,7 @@ function KundenList(props: KundenListProps) {
         search={search}
         searchInput={searchInput}
         viewControl={viewControl}
-        onRefresh={refresh}
+        onRefresh={live.replace}
       />
 
       <div inert={live.isStale || undefined}>

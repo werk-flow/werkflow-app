@@ -1,4 +1,5 @@
 // A feature's new rows in the runner's registries plan by diff, not as a runner change.
+// check:changed scans lib/testing/{runner,selection,local-stack}/**/*.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

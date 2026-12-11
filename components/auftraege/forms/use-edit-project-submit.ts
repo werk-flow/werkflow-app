@@ -1,7 +1,7 @@
 'use client';
 
 import { useBanner, type BannerVariant } from '@/components/ui/banner';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateProject, type UpdateProjectInput } from '@/lib/projects/actions';
 import { updateJob } from '@/lib/jobs/actions';
 import type { Project, ProjectWithDetails } from '@/lib/jobs/types';

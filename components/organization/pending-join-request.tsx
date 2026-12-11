@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { withdrawOrganizationJoinRequest } from '@/lib/org/join-request-actions';
 import { joinRequestStatusSchema } from '@/lib/org/schemas';
 import type { JoinRequestStatus, OwnJoinRequest } from '@/lib/org/types';

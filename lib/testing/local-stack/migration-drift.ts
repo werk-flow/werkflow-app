@@ -222,6 +222,35 @@ function treeMigrations(repository: string): TreeMigration[] {
   });
 }
 
+/** Runs a read-only psql script in the shared stack's database and answers its output. */
+function readStack(script: string): string {
+  return execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      '-e',
+      'PGOPTIONS=-c default_transaction_read_only=on',
+      'supabase_db_werkflow-app',
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-tA',
+    ],
+    {
+      input: script,
+      encoding: 'utf8',
+      timeout: 15_000,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    },
+  );
+}
+
 /**
  * The drift between the shared stack and this tree's migrations, read without any write; undefined
  * when the tree has no migrations folder or the stack cannot be read, so the run goes on as before.
@@ -229,32 +258,48 @@ function treeMigrations(repository: string): TreeMigration[] {
 export function readMigrationDrift(repository: string): MigrationDrift | undefined {
   try {
     const tree = treeMigrations(repository);
-    const raw = execFileSync(
-      'docker',
-      [
-        'exec',
-        '-e',
-        'PGOPTIONS=-c default_transaction_read_only=on',
-        'supabase_db_werkflow-app',
-        'psql',
-        '-U',
-        'postgres',
-        '-d',
-        'postgres',
-        '-tA',
-        '-c',
-        LEDGER_QUERY,
-      ],
-      {
-        encoding: 'utf8',
-        timeout: 15_000,
-        maxBuffer: 256 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      },
-    );
-    return migrationDrift(tree, ledgerSchema.parse(JSON.parse(raw)));
+    return migrationDrift(tree, ledgerSchema.parse(JSON.parse(readStack(LEDGER_QUERY))));
   } catch {
     // -- This optional drift notice grants no test pass; the selected groups still execute against the stack.
+    return undefined;
+  }
+}
+
+/**
+ * Where the shared stack's DDL record trigger (stack-sync.ts, GUARD_SQL) keeps each schema change a
+ * session other than `bun run stack:sync` committed. The migration ledger cannot show those.
+ */
+export const STACK_DDL_TABLE = 'supabase_migrations.werkflow_schema_changes';
+
+const stackDdlSchema = z.array(
+  z.object({
+    commandTag: z.string(),
+    objectType: z.string().nullable(),
+    objectIdentity: z.string().nullable(),
+    applicationName: z.string(),
+    sessionRole: z.string(),
+    recordedAt: z.string(),
+  }),
+);
+
+/** One schema change committed on the shared stack outside the sync. */
+export type StackDdl = z.infer<typeof stackDdlSchema>[number];
+
+/** The record, oldest first; a stack whose sync has not installed the trigger yet has none. */
+const STACK_DDL_QUERY = `select to_regclass('${STACK_DDL_TABLE}') is not null as installed \\gset
+\\if :installed
+select coalesce(json_agg(json_build_object('commandTag', command_tag, 'objectType', object_type, 'objectIdentity', object_identity, 'applicationName', application_name, 'sessionRole', session_role, 'recordedAt', recorded_at) order by id), '[]') from ${STACK_DDL_TABLE};
+\\else
+select '[]';
+\\endif
+`;
+
+/** The schema changes recorded outside the sync, read without any write; undefined when the stack cannot be read. */
+export function readStackDdl(): StackDdl[] | undefined {
+  try {
+    return stackDdlSchema.parse(JSON.parse(readStack(STACK_DDL_QUERY)));
+  } catch {
+    // -- No pass: every caller refuses an unreadable record (stack-sync.ts, syncDecision and localSchemaChangeRefusal).
     return undefined;
   }
 }

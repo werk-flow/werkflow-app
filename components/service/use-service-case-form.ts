@@ -1,7 +1,7 @@
 'use client';
 
 import type { ActionFailure } from '@/lib/action-result';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
 

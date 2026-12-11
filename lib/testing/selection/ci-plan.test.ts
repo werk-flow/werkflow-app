@@ -1,4 +1,5 @@
 // CI runs the browser groups a change can break, and everything when it cannot tell.
+// check:changed scans .github/actions/** .github/{workflows,held-workflows}/* package.json tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -440,6 +441,28 @@ test("a registry change inside its rows plans by diff, and one in the runner's l
     undefined,
     `Tooling input changed: ${REGISTRY}`,
   ]);
+});
+
+// One dialog row selected every layout sweep and acceptance group that imports the inventory until
+// werk-flow/werkflow-app#863; the dialog's own component selects its sweep.
+test('a row-only registry change selects no browser group that merely imports the registry', () => {
+  const inventory = 'lib/testing/selection/dialog-inventory.ts';
+  const sweep: CiGroup = {
+    ...group('audit:layout:work', 'tests/audit/layout/surfaces-work.spec.ts', ['*'], 'release-only'),
+    executionInputs: ['tests/audit/layout/surfaces-work.spec.ts', inventory],
+  };
+  const plan = (rowChanges: string[]): string[] =>
+    ids(planFor([inventory], { groups: [...groups, sweep], rowChanges }));
+  expect(plan([inventory])).toEqual([]);
+  expect(plan([])).toEqual(['golden:gg-00', 'audit:layout:work']);
+  // The runner loads test-groups.ts, so its rows still run the runner integration pilots.
+  const pilots = [...RUNNER_PILOTS].map((id) => group(id, `tests/${id}.spec.ts`, []));
+  const runnerRows = planFor([REGISTRY], {
+    groups: pilots,
+    rowChanges: [REGISTRY],
+    runnerModules: [REGISTRY],
+  });
+  expect(ids(runnerRows).toSorted()).toEqual([...RUNNER_PILOTS].toSorted());
 });
 
 test('files that cannot change how every group installs, builds or runs plan by diff', () => {

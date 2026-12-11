@@ -1,4 +1,4 @@
-import type { SharedFailureCode } from '@/lib/action-result';
+import type { SharedFailureCode } from '@werkflow/contracts/action-result';
 
 /**
  * One German sentence per shared failure code. The `Record` over the whole

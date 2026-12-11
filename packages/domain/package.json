@@ -1,0 +1,17 @@
+{
+  "name": "@werkflow/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./berlin": "./src/berlin.ts",
+    "./draft-limits": "./src/draft-limits.ts",
+    "./dst-resolution": "./src/dst-resolution.ts",
+    "./time-outbox-status": "./src/time-outbox-status.ts",
+    "./fixtures/berlin-arbitraries": "./src/fixtures/berlin-arbitraries.ts"
+  },
+  "devDependencies": {
+    "fast-check": "4.10.2"
+  }
+}

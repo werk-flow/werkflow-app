@@ -92,7 +92,7 @@ export function WorkArtifactsSection({
       className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
     >
       <WorkArtifactsSectionHeader readOnly={readOnly} isManager={isManager} onCreate={open.create} />
-      <StaleRegion stale={view.isStale} onRetry={view.refresh}>
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
         <WorkArtifactList artifacts={artifacts} onSelect={open.select} />
       </StaleRegion>
       {view.isRefreshing && (

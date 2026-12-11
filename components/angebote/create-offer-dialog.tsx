@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@/lib/action-messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { createOffer } from '@/lib/offers/actions';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {

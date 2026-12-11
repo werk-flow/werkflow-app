@@ -110,6 +110,37 @@ test('a save that never settles holds events for the bound only, then releases a
   }
 });
 
+test('an event waits until the bound of the newest save running when it arrived, not an earlier save’s', async () => {
+  jest.useFakeTimers();
+  const pages: Array<{ leave: () => Promise<void> }> = [];
+  try {
+    const released: string[] = [];
+    // Save A starts; a colleague's change arrives 900 ms in and waits until A's bound at 1,000 ms.
+    pages.push(saveUntilPageLeaves());
+    jest.advanceTimersByTime(900);
+    expect(
+      ownWrites.heldForSave(jobEvent(saved, 'jobs', 'job-colleague'), () => released.push('colleague')),
+    ).toBe(true);
+    // Save B starts at 920 ms; its echo arrives at 970 ms and waits until B's bound at 1,920 ms.
+    jest.advanceTimersByTime(20);
+    pages.push(saveUntilPageLeaves());
+    jest.advanceTimersByTime(50);
+    expect(ownWrites.heldForSave(jobEvent(saved, 'jobs', 'job-echo'), () => released.push('echo'))).toBe(
+      true,
+    );
+
+    jest.advanceTimersByTime(30);
+    expect(released).toEqual(['colleague']);
+    jest.advanceTimersByTime(919);
+    expect(released).toEqual(['colleague']);
+    jest.advanceTimersByTime(1);
+    expect(released).toEqual(['colleague', 'echo']);
+  } finally {
+    for (const page of pages) await page.leave();
+    jest.useRealTimers();
+  }
+});
+
 test('an event waits once: overlapping saves cannot hold it again after its release', async () => {
   jest.useFakeTimers();
   const pages: Array<{ leave: () => Promise<void> }> = [];

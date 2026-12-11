@@ -1,6 +1,6 @@
 // The Verlauf's date range: the chosen dates and the window they span.
 import { useState } from 'react';
-import { addLocalDays, getBusinessTodayIso } from '@/lib/date-time/berlin';
+import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { parseIsoLocalDate } from '@/lib/utils';
 
 /** The window of the chosen dates: from the first day's start to the last day's end. */

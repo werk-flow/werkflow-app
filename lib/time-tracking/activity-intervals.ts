@@ -1,4 +1,4 @@
-import { isSameLocalDay } from '@/lib/date-time/berlin';
+import { isSameLocalDay } from '@werkflow/domain/berlin';
 import { getEffectiveTimeEntries, sortTimeEntries } from './effective-entries';
 import { isBreakEndFollowedByClockIn } from './transition-pairs';
 import { entryBusinessDate } from './closed-period-dates';

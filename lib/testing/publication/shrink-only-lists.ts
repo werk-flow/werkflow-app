@@ -53,6 +53,16 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
+  variable(
+    'reviewed-set action gaps',
+    'lib/conventions/reviewed-set-actions.test.ts',
+    'EXISTING_REVIEWED_SET_GAPS',
+  ),
+  variable(
+    'reviewed-set action exemptions',
+    'lib/conventions/reviewed-set-actions.test.ts',
+    'REVIEWED_ACTION_EXEMPTIONS',
+  ),
   {
     id: 'live view table gaps',
     file: 'lib/conventions/live-view-table-gaps.json',

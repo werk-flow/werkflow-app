@@ -9,11 +9,14 @@ import { parsePercentHundredths } from './content-form';
 // accepted revision's are the work's Skonto terms
 // (supabase/migrations/20271001140000_agree_skonto_for_anzahlung_on_offer_terms.sql,
 // whose app_private.skonto_tiers_are_valid holds the same shape). The Annahme
-// records the tier the customer ticked (20271105130000). WerkFlow deducts
+// records the tier the customer ticked (20271204110000), or that they ticked
+// none (20271211140000). WerkFlow deducts
 // nothing here: the Schlussrechnung does.
 
 /** At most this many tiers per offer. */
 export const MAX_SKONTO_TIERS = 5;
+
+export const SKONTO_NONE_TICKED_LABEL = 'Keine Stufe angekreuzt';
 
 /** A prepayment share and the Skonto it earns, each from 1 (0,01 %) to 10.000 (100 %) basis points. */
 export type SkontoTier = { prepaymentShareBasisPoints: number; skontoBasisPoints: number };

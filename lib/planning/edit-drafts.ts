@@ -5,7 +5,7 @@ import {
   BERLIN_TIME_ZONE,
   formatBerlinLocalDateTime,
   resolveBerlinWallTime,
-} from '@/lib/date-time/berlin';
+} from '@werkflow/domain/berlin';
 import type { Tables } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { materializeSeries } from './recurrence';

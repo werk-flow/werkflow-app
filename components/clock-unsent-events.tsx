@@ -43,7 +43,7 @@ import {
 } from '@/lib/field-sync/device/time-outbox';
 import { sessionReplacement } from '@/lib/field-sync/device/time-outbox-replacement';
 import { logError } from '@/lib/logging';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { formatBerlinTime, parseIsoLocalDate } from '@/lib/utils';
 
 // The one lazy entry of the clock's outbox: the call that attaches a page to it, and the view below.

@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
-import { formatBerlinLocalDate } from '@/lib/date-time/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { getAuthorizedDocumentContext } from '@/lib/documents/access';
 import { isFieldEquipmentDocument } from '@/lib/documents/equipment-access';
 import { hydrateDocuments } from '@/lib/documents/hydration';

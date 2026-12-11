@@ -7,12 +7,10 @@ import type { AuthContext } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';
-import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { z } from '@/lib/zod';
 import { ARTICLE_PRICE_KINDS, PRICE_QUANTITIES } from './article-price-terms';
 import { IMPORT_REJECTIONS, type ImportRowOutcome } from './csv-import';
 import type { previewInventoryImportSchema } from './action-schemas';
-import { toNumber } from './types';
 import { normalizeInventoryUnitInput } from './units';
 
 // The value rules and write helpers the inventory Server Actions in
@@ -52,8 +50,8 @@ export async function ensureInventoryDefaults(admin: AdminClient, context: AuthC
 }
 
 // The refusals of save_inventory_item, import_inventory_row (migration
-// 20261004151000), take_unplanned_inventory_material (20261204110000) and the
-// unit guard (20261204100000) that the action passes on as its failure code.
+// 20261004151000) and the unit guard (20261204100000) that the action passes
+// on as its failure code. An unplanned take maps its own in ./job-material-booking.
 const INVENTORY_WRITE_REFUSALS = new Set([
   'not_authorized',
   'invalid_input',
@@ -66,15 +64,12 @@ const INVENTORY_WRITE_REFUSALS = new Set([
   'unit_has_pack_sizes',
   'unit_in_use',
   'batch_not_found',
-  'job_not_found',
-  'project_not_found',
-  'material_idempotency_conflict',
 ]);
 
 export function inventoryWriteFailure(
   label: string,
   error: { code?: string; message?: string },
-  fallback: 'save_failed' | 'movement_failed',
+  fallback: 'save_failed',
 ): ActionFailure {
   const message = error.message ?? '';
   if (INVENTORY_WRITE_REFUSALS.has(message)) return { success: false, error: message };
@@ -85,47 +80,6 @@ export function inventoryWriteFailure(
   if (message.includes('not available for stock movement'))
     return { success: false, error: 'movement_failed' };
   return { success: false, error: fallback };
-}
-
-// A take without a planned line: the unplanned line and the take commit
-// together, so a refused take leaves no empty line behind.
-export async function takeUnplannedMaterial(
-  admin: AdminClient,
-  context: AuthContext,
-  input: {
-    jobId: string | null;
-    projectId: string | null;
-    itemId: string;
-    locationId: string;
-    quantity: number;
-    reason: string | null | undefined;
-    defaultReason: string;
-    operationId: string;
-  },
-): Promise<ActionResult<{ quantityAfter: number }>> {
-  const { data, error } = await admin.rpc(
-    'take_unplanned_inventory_material',
-    rpcArgs('take_unplanned_inventory_material', {
-      p_organization_id: context.orgId,
-      p_actor_id: context.userId,
-      p_job_id: input.jobId,
-      p_project_id: input.projectId,
-      p_item_id: input.itemId,
-      p_location_id: input.locationId,
-      p_quantity: input.quantity,
-      p_reason: cleanText(input.reason) ?? input.defaultReason,
-      p_notes: cleanText(input.reason),
-      p_operation_id: input.operationId,
-    }),
-  );
-  if (error) {
-    return inventoryWriteFailure(
-      'takeUnplannedMaterial: take_unplanned_inventory_material failed',
-      error,
-      'movement_failed',
-    );
-  }
-  return { success: true, quantityAfter: toNumber(data) };
 }
 
 /** A location id of the caller's organization, null for none, or `location_not_found`. */

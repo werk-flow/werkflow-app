@@ -33,9 +33,11 @@ export type OmdFailureCode =
 // https://github.com/LandrixSoftware/OpenMasterdata-for-Delphi/tree/main/Documentation/OpenMasterdata%201.1.0
 // A response is one product. Prices each state their own decimal amount, currency,
 // quantity basis and unit. Only the consumed fields are validated; additions are ignored.
-const text = z.string().trim().max(200);
+/** PostgreSQL text holds no NUL character, so an answer that carries one is unreadable. */
+const storable = (value: string) => !value.includes('\u0000');
+const text = z.string().trim().max(200).refine(storable);
 const priceSchema = z.object({
-  value: z.string().max(40),
+  value: z.string().max(40).refine(storable),
   currency: text,
   basis: z.literal([1, 10, 100, 1000]),
   quantityUnit: text,
@@ -57,10 +59,10 @@ const pricesSchema = z.preprocess(
   }),
 );
 const productSchema = z.object({
-  supplierPid: z.string().min(1).max(200),
+  supplierPid: z.string().min(1).max(200).refine(storable),
   gtin: text.nullish(),
   basic: z.object({
-    productShortDescr: z.string().trim().min(1).max(500),
+    productShortDescr: z.string().trim().min(1).max(500).refine(storable),
     priceOnDemand: z.boolean(),
     mainCommodityGroupId: text.nullish(),
     commodityGroupId: text.nullish(),
@@ -68,8 +70,8 @@ const productSchema = z.object({
   }),
   descriptions: z
     .object({
-      shorttext1: z.string().trim().max(500).nullish(),
-      shorttext2: z.string().trim().max(500).nullish(),
+      shorttext1: z.string().trim().max(500).refine(storable).nullish(),
+      shorttext2: z.string().trim().max(500).refine(storable).nullish(),
     })
     .nullish(),
   prices: pricesSchema.nullish(),

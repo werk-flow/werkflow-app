@@ -11,7 +11,7 @@ import type { PendingSession, ChangeRequestWithDetails } from '@/lib/time-tracki
 import type { OrgRole } from '@/lib/roles';
 import { useBanner } from '@/components/ui/banner';
 import type { ActionResult } from '@/lib/action-result';
-import { describeBatchRefusal, describeFailure } from '@/lib/action-messages';
+import { describeBatchRefusal, describeFailure } from '@werkflow/copy/action-messages';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
 import { PendingApprovalsHeader, type ConfirmedSessions } from './pending-approvals-header';
@@ -249,14 +249,14 @@ export function PendingApprovals({
       data-testid="pending-approvals-panel"
       data-loaded={isInitialLoading ? 'false' : 'true'}
     >
-      <StaleRegion stale={view.isStale} onRetry={view.refresh} className="space-y-3">
+      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
         <PendingApprovalsHeader
           isInitialLoading={isInitialLoading}
           loadFailed={Boolean(error) && allItems.length === 0}
           itemCount={allItems.length}
           sessions={sessions}
           approveAllSessions={approveAllSessions}
-          onRefresh={view.refresh}
+          onRefresh={view.replace}
         />
 
         {/* Inline error message for operation failures (when items exist); a
@@ -271,7 +271,7 @@ export function PendingApprovals({
           allItems={allItems}
           onRetry={() => {
             setActionError(null);
-            void view.refresh();
+            void view.replace();
           }}
           onRefresh={() => void view.refresh()}
           reviewPendingSession={reviewPendingSession}

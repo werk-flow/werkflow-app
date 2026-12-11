@@ -10,6 +10,8 @@ import { openSecret, type KeyFailure } from './secret-box';
 /** A decrypted wholesaler login. It lives only inside the server request that calls the wholesaler. */
 export type WholesalerLogin = {
   wholesaler: KnownWholesaler;
+  /** The supplier the login belongs to when it was read. */
+  supplierId: string;
   userName: string;
   customerNumber: string | null;
   password: string;
@@ -65,6 +67,7 @@ export async function openWholesalerLogin(
     success: true,
     login: {
       wholesaler,
+      supplierId: data.supplier_id,
       userName: data.user_name,
       customerNumber: data.customer_number,
       password: password.value,

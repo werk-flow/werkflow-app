@@ -1,4 +1,4 @@
-import { addLocalDays } from '@/lib/date-time/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
 
 /** The fields of a policy version that decide when it applies. */
 type DatedVersion = { effective_from: string; version: number };

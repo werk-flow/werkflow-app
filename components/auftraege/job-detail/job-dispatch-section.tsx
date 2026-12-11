@@ -78,7 +78,13 @@ function useJobDispatchCards({
     });
   }, [view.data, view.isLoading, initialError]);
 
-  return { cards, loadError, refresh, isRefreshing: view.isRefreshing, isStale: view.isStale };
+  return {
+    cards,
+    loadError,
+    refresh,
+    retry: view.replace,
+    isStale: view.isStale,
+  };
 }
 
 type DispatchActionError = { dispatchId: string; message: string };
@@ -119,15 +125,7 @@ async function acknowledgeDispatchCard({
 }
 
 /** The section with only its load failure and a retry. */
-function JobDispatchLoadError({
-  loadError,
-  refresh,
-  isRefreshing,
-}: {
-  loadError: string;
-  refresh: () => Promise<void>;
-  isRefreshing: boolean;
-}) {
+function JobDispatchLoadError({ loadError, retry }: { loadError: string; retry: () => Promise<void> }) {
   return (
     <section
       className="rounded-lg border bg-card p-4 sm:p-5"
@@ -137,9 +135,7 @@ function JobDispatchLoadError({
       <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-2">
         Mein Einsatz
       </SectionTitle>
-      <SectionError onRetry={() => void refresh()} retryPending={isRefreshing}>
-        {loadError}
-      </SectionError>
+      <SectionError onRetry={retry}>{loadError}</SectionError>
     </section>
   );
 }
@@ -158,7 +154,7 @@ export function JobDispatchSection({
   } | null>(null);
   const { run: runOnCard, isBusy: isCardBusy } = useBusyIds();
   const { run: runChallenge, isPending: isChallenging } = useServerAction(challengeDispatch);
-  const { cards, loadError, refresh, isRefreshing, isStale } = useJobDispatchCards({
+  const { cards, loadError, refresh, retry, isStale } = useJobDispatchCards({
     jobId,
     initialCards,
     initialError,
@@ -179,7 +175,7 @@ export function JobDispatchSection({
   // An initial load failure must stay visible instead of silently reading as
   // "kein Einsatz".
   if (loadError) {
-    return <JobDispatchLoadError loadError={loadError} refresh={refresh} isRefreshing={isRefreshing} />;
+    return <JobDispatchLoadError loadError={loadError} retry={retry} />;
   }
   if (!cards || cards.length === 0) return null;
   const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;
@@ -193,7 +189,7 @@ export function JobDispatchSection({
       <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-4">
         Mein Einsatz
       </SectionTitle>
-      <StaleRegion stale={isStale} onRetry={refresh} className="space-y-3">
+      <StaleRegion stale={isStale} onRetry={retry} className="space-y-3">
         {cards.map((card) => (
           <JobDispatchCard
             key={card.dispatchId}

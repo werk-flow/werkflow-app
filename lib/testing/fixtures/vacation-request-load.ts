@@ -62,7 +62,7 @@ mock.module('@/lib/responsibilities/server', () => ({
 const { getPendingVacationRequestsForApprover, previewVacationRequest, createVacationRequest } = await import(
   '@/lib/vacation/actions'
 );
-const { getBusinessTodayIso } = await import('@/lib/date-time/berlin');
+const { getBusinessTodayIso } = await import('@werkflow/domain/berlin');
 
 signInAs(world, 'admin');
 const queue = await getPendingVacationRequestsForApprover();

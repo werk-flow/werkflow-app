@@ -360,6 +360,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['p1_22_time_corrections.sql', 'open_session_past_day_addition.sql', 'late_chain_replacement.sql'],
     ['time', 'personnel', 'work'],
   ],
+  ['time-correction-claim', ['time_correction_request_claim.sql'], ['time', 'personnel', 'work']],
   ['a1-time-history', ['a1_time_history.sql', 'correction_signal_lock_order.sql'], ['time', 'personnel']],
   [
     'p1-23',
@@ -423,7 +424,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
   ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
-  ['invoice-issue', ['invoice_issue.sql', 'invoice_issue_concurrency.sql'], ['commercial', 'documents']],
+  ['invoice-issue', sql.INVOICE_ISSUE_SQL_FILES, ['commercial', 'documents']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
   [
@@ -436,7 +437,12 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['manual-entry-job-assignment', ['manual_entry_job_assignment.sql'], ['time', 'work']],
   [
     'document-writes',
-    ['document_writes.sql', 'document_retention.sql', 'document_origin.sql'],
+    [
+      'document_writes.sql',
+      'document_retention.sql',
+      'document_origin.sql',
+      'document_registration_after_deletion.sql',
+    ],
     ['documents', 'work'],
   ],
   ['payroll-export-recovery', ['payroll_export_recovery.sql'], ['time']],
@@ -557,7 +563,9 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
       id: 'unit:all',
       kind: 'unit',
       files: [
-        ...listTestFiles(repositoryRoot, 'lib', /\.test\.(?:ts|tsx|mjs)$/),
+        ...['lib', 'packages'].flatMap((root) =>
+          listTestFiles(repositoryRoot, root, /\.test\.(?:ts|tsx|mjs)$/),
+        ),
         // The phone app's pure modules (docs/technical/architecture.md, "Phone app").
         ...listTestFiles(repositoryRoot, 'apps/mobile/src', /\.test\.(?:ts|tsx)$/),
       ],

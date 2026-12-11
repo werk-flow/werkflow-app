@@ -1,6 +1,7 @@
 // Rule test: the structure probe stays offline and starts only its listed
 // binaries. It reads customer documents on the owner's machine, so a network
 // call or another process could carry their text away.
+// check:changed scans lib/{document-structure,export-profile}/*.ts lib/testing/fixtures/document-structure.ts
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import { repositorySources, resolveModuleFile } from '../conventions/module-imports';
@@ -46,6 +47,7 @@ describe('structure probe isolation', () => {
 
   test('the probe imports only file, path, OS and argument builtins, and child_process in its spawn wrapper', () => {
     expect(graph.has('scripts/migration/structure-probe-self-test.ts')).toBe(true);
+    expect(graph.has('packages/domain/src/berlin.ts')).toBe(true);
     const offending = [...graph].flatMap(([file, { external }]) =>
       external
         .filter((specifier) => !ALLOWED_BUILTINS.has(specifier))

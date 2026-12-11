@@ -1,3 +1,4 @@
+// check:changed scans .github/{workflows,held-workflows}/* .github/scripts/*
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
