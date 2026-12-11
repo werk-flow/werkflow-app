@@ -42,6 +42,36 @@ function probeGraph(): Map<string, { source: string; external: string[] }> {
   return graph;
 }
 
+const NON_IMAGEMAGICK = new Set(['pdftotext', 'pdftoppm', 'tesseract']);
+
+/** Every runBinary call: its binary when a string literal, and whether its arguments start with `...MEMORY_ONLY`. */
+function binaryCalls(source: string): { text: string; binary: string | null; startsMemoryOnly: boolean }[] {
+  const file = ts.createSourceFile('probe.ts', source, ts.ScriptTarget.Latest, true);
+  const calls: { text: string; binary: string | null; startsMemoryOnly: boolean }[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'runBinary'
+    ) {
+      const [binary, args] = node.arguments;
+      const first = args && ts.isArrayLiteralExpression(args) ? args.elements[0] : undefined;
+      calls.push({
+        text: node.getText(file),
+        binary: binary && ts.isStringLiteral(binary) ? binary.text : null,
+        startsMemoryOnly:
+          first !== undefined &&
+          ts.isSpreadElement(first) &&
+          ts.isIdentifier(first.expression) &&
+          first.expression.text === 'MEMORY_ONLY',
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return calls;
+}
+
 describe('structure probe isolation', () => {
   const graph = probeGraph();
 
@@ -65,6 +95,24 @@ describe('structure probe isolation', () => {
       ([file, { source }]) => forbidden.test(source) || (file !== SPAWNING_MODULE && spawning.test(source)),
     );
     expect(offending.map(([file]) => file)).toEqual([]);
+  });
+
+  test('every ImageMagick call on a document page forbids a disk or mapped pixel cache', () => {
+    const extract = graph.get('lib/document-structure/extract.ts')?.source ?? '';
+    expect(extract).toContain("const MEMORY_ONLY = ['-limit', 'disk', '0', '-limit', 'map', '0'] as const;");
+    // Each runBinary call names a non-ImageMagick binary literally, or its arguments start with
+    // the memory-only limits, whatever the binary's binding is called.
+    // The self-test only renders the synthetic photos it makes itself, never a document page.
+    const pageModules = [...graph].filter(
+      ([file]) => file !== 'scripts/migration/structure-probe-self-test.ts',
+    );
+    const unlimited = pageModules.flatMap(([file, { source }]) =>
+      binaryCalls(source)
+        .filter(({ binary, startsMemoryOnly }) => !(NON_IMAGEMAGICK.has(binary ?? '') || startsMemoryOnly))
+        .map(({ text }) => `${file}: ${text}`),
+    );
+    expect(unlimited).toEqual([]);
+    expect(binaryCalls(extract).filter(({ startsMemoryOnly }) => startsMemoryOnly)).toHaveLength(1);
   });
 
   test('the spawn wrapper refuses every binary that is not on its exact list', () => {

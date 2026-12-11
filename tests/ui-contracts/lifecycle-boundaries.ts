@@ -35,6 +35,7 @@ declare global {
       | 'list-navigation'
       | 'document-search'
       | 'document-archive'
+      | 'document-viewer'
       | 'document-upload'
       | 'document-version-upload'
       | 'calendar-board'

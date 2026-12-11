@@ -4,9 +4,9 @@ import { COLUMN_LABELS } from './column-labels';
 // The German names of the organization export (werk-flow/werkflow-planning#287):
 // one CSV file per table and one column name per database column. The types
 // make the dictionary complete: a new table or column fails the typecheck
-// until it has a German name here or a reason to stay out. The data part also
-// refuses a column the dictionary does not know, so a schema the types missed
-// never leaves a column out silently.
+// until it has a German name here or a reason to stay out. A column added
+// after this build keeps its database name, so a migration before deployment
+// or an Instant Rollback never leaves it out or fails the whole export.
 
 type PublicTables = Database['public']['Tables'];
 type TableName = keyof PublicTables & string;
@@ -40,6 +40,8 @@ type ExcludedTable =
   | 'realtime_deletions'
   // Storage keys of files already deleted from WerkFlow.
   | 'storage_purge_queue'
+  // Refused phone operations until they are settled: sync state, deleted 90 days after settlement.
+  | 'field_sync_refusals'
   // A person's problem reports to WerkFlow support: no admin reads another
   // person's report (werk-flow/werkflow-planning#331).
   | 'problem_reports'
@@ -414,20 +416,19 @@ const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, s
   inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
 };
 
-/** One exported column: its database name and its German name. */
+/** One exported column: its database name and its label. */
 export type ExportedColumn = { column: string; label: string };
 
 /**
- * The exported columns of a table, in table order, without its secrets. A
- * column the dictionary does not know throws `export_dictionary_incomplete`:
- * an export never leaves one out silently.
+ * The exported columns of a table, in table order, without secrets or retired
+ * columns. A column newer than the build's dictionary keeps its database name.
  */
 export function exportedColumns(table: ExportTable, columns: readonly string[]): ExportedColumn[] {
   return columns.flatMap((column) => {
     if (listed(SECRET_COLUMNS, table, column) || listed(RETIRED_COLUMNS, table, column)) return [];
-    const tableLabel = TABLE_COLUMN_LABELS[table]?.[column];
+    const tableLabels = TABLE_COLUMN_LABELS[table];
+    const tableLabel = tableLabels && Object.hasOwn(tableLabels, column) ? tableLabels[column] : undefined;
     if (tableLabel) return [{ column, label: tableLabel }];
-    if (!isLabeledColumn(column)) throw new Error('export_dictionary_incomplete');
-    return [{ column, label: COLUMN_LABELS[column] }];
+    return [{ column, label: isLabeledColumn(column) ? COLUMN_LABELS[column] : column }];
   });
 }

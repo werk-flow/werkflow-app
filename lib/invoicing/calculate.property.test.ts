@@ -83,6 +83,33 @@ describe('An invoice', () => {
     );
   });
 
+  test('keeps the previous net, VAT and gross totals where the former VAT multiplication fits', () => {
+    fc.assert(
+      fc.property(invoiceDraftArbitrary, (draft) => {
+        const netByRate = new Map<number, number>();
+        for (const line of draft.lines) {
+          const net = lineAmountCents(line.quantity, line.unitPriceCents, line.priceQuantity);
+          const rate = taxRateBasisPoints(line.tax);
+          netByRate.set(rate, (netByRate.get(rate) ?? 0) + net);
+        }
+        let lineNetCents = 0;
+        let taxCents = 0;
+        for (const [rate, net] of netByRate) {
+          const doubled = Math.abs(net) * rate * 2 + 10000;
+          expect(Number.isSafeInteger(doubled)).toBe(true);
+          const rounded = Math.floor(doubled / 20000);
+          lineNetCents += net;
+          taxCents += net < 0 && rounded > 0 ? -rounded : rounded;
+        }
+        expect(calculateInvoice(draft).totals).toMatchObject({
+          lineNetCents,
+          taxCents,
+          grossCents: lineNetCents + taxCents,
+        });
+      }),
+    );
+  });
+
   test('owes the gross, net plus VAT, minus what was paid, and asks for it only while some is due', () => {
     fc.assert(
       fc.property(invoiceDraftArbitrary, paidShareArbitrary, (draft, share) => {

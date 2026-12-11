@@ -39,6 +39,10 @@ export type ActionWorld = {
   /** A database function's answer; a promise that never settles is a call that hangs. */
   rpc: (call: RpcCall) => RpcOutcome | Promise<RpcOutcome>;
   rpcCalls: RpcCall[];
+  /** The field sync refusal record's calls, apart from `rpcCalls` so each kind's fixture counts only its own writer. */
+  fieldSyncVerdictCalls: RpcCall[];
+  /** The refusal record's answer; an error is a record that failed. */
+  fieldSyncVerdictAnswer: RpcOutcome;
   invokeFunction: (call: FunctionCall) => { error: FixtureError | null };
   functionCalls: FunctionCall[];
   /** The Auth admin deletion of a user; it runs the database's cascades and guards. */
@@ -77,6 +81,10 @@ function createAdminStandIn(world: ActionWorld, database: () => { from: (table: 
       const outcome = (async (): Promise<RpcOutcome> => {
         // A read function answers from the tables like a table read and is no recorded call.
         if (name === 'read_open_absences') return readOpenAbsencesInWorld(world, args);
+        if (name === 'record_field_sync_verdicts') {
+          world.fieldSyncVerdictCalls.push({ name, args });
+          return world.fieldSyncVerdictAnswer;
+        }
         world.rpcCalls.push({ name, args });
         return world.rpc({ name, args });
       })();
@@ -283,6 +291,8 @@ export function installActionWorld(
     tables,
     rpc: () => ({ data: null, error: null }),
     rpcCalls: [],
+    fieldSyncVerdictCalls: [],
+    fieldSyncVerdictAnswer: { data: null, error: null },
     invokeFunction: () => ({ error: null }),
     functionCalls: [],
     deleteUser: () => ({ error: null }),

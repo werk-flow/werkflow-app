@@ -1,6 +1,6 @@
 import { layoutOf, redactedText, type LayoutCell, type Layout, type Row, type RowWord } from './layout';
 import { FIELD_LABELS, isHeaderRow, labelKey, NAME_LABELS, TOTAL_WORDS } from './labels';
-import { boxOf, type PageBox, type ExtractedDocument } from './types';
+import { boxOf, type PageBox, type ExtractedDocument, type OcrPage, type Page } from './types';
 
 // The structure of one document, built only from redacted tokens: a type
 // guess, layout blocks, field labels with value shapes, and tables with
@@ -247,7 +247,7 @@ export type DocumentStructure = {
   keptShare: number;
   typeGuess: TypeGuess;
   ocr: {
-    pages: { page: number; rotation: number; rotationConfidence: number | null }[];
+    pages: (OcrPage & { page: number; meanConfidence: number | null })[];
     meanConfidence: number | null;
     medianConfidence: number | null;
   } | null;
@@ -257,26 +257,32 @@ export type DocumentStructure = {
   redactedText: string;
 };
 
-function ocrSummary(document: ExtractedDocument): DocumentStructure['ocr'] {
-  const ocrPages = document.pages.filter((page) => page.ocr !== null);
-  if (ocrPages.length === 0) return null;
-  const confidences = ocrPages
+const wordConfidences = (pages: readonly Page[]) =>
+  pages
     .flatMap((page) => page.blocks.flatMap((block) => block.lines.flatMap((line) => line.words)))
     .flatMap((word) => (word.confidence === null ? [] : [word.confidence]))
     .sort((first, second) => first - second);
-  const round = (value: number) => Math.round(value * 10) / 10;
+
+const roundConfidence = (value: number) => Math.round(value * 10) / 10;
+
+const meanConfidence = (confidences: readonly number[]) =>
+  confidences.length === 0
+    ? null
+    : roundConfidence(confidences.reduce((sum, value) => sum + value, 0) / confidences.length);
+
+function ocrSummary(document: ExtractedDocument): DocumentStructure['ocr'] {
+  const ocrPages = document.pages.flatMap((page) => (page.ocr === null ? [] : [{ ...page, ocr: page.ocr }]));
+  if (ocrPages.length === 0) return null;
+  const confidences = wordConfidences(ocrPages);
   return {
     pages: ocrPages.map((page) => ({
       page: page.number,
-      rotation: page.ocr?.rotation ?? 0,
-      rotationConfidence: page.ocr?.rotationConfidence ?? null,
+      ...page.ocr,
+      meanConfidence: meanConfidence(wordConfidences([page])),
     })),
-    meanConfidence:
-      confidences.length === 0
-        ? null
-        : round(confidences.reduce((sum, value) => sum + value, 0) / confidences.length),
+    meanConfidence: meanConfidence(confidences),
     medianConfidence:
-      confidences.length === 0 ? null : round(confidences[Math.floor(confidences.length / 2)] ?? 0),
+      confidences.length === 0 ? null : roundConfidence(confidences[Math.floor(confidences.length / 2)] ?? 0),
   };
 }
 

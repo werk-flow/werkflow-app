@@ -362,6 +362,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['time', 'personnel', 'work'],
   ],
   ['time-correction-claim', ['time_correction_request_claim.sql'], ['time', 'personnel', 'work']],
+  ['field-sync-refusals', ['field_sync_refusals.sql'], ['time', 'personnel', 'work', 'inventory']],
   ['a1-time-history', ['a1_time_history.sql', 'correction_signal_lock_order.sql'], ['time', 'personnel']],
   [
     'p1-23',
