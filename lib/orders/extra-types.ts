@@ -5,6 +5,7 @@ import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { Constants, type Database } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import type { ChargingBasisVersion } from './charging-basis';
 
 // A Nachtrag: a Regie- oder Änderungsnachweis on work with an order
 // (supabase/migrations/20271003120000_record_an_extra_as_a_nachtrag.sql). The
@@ -141,8 +142,11 @@ export type OfficeOrderExtra = Omit<OfficeExtraRow, 'events'> & {
   events: (Omit<OfficeExtraRow['events'][number], 'actor'> & { actorName: string | null })[];
 };
 
-/** The Nachträge of one job or project, for Admin and Büro. */
-export type WorkExtras = { work: WorkLeadTarget; items: OfficeOrderExtra[] };
+/**
+ * The Nachträge of one job or project, for Admin and Büro; `ordered` when an
+ * order is their baseline, false on a Festpreis Abrechnungsgrundlage.
+ */
+export type WorkExtras = { work: WorkLeadTarget; items: OfficeOrderExtra[]; ordered: boolean };
 
 /**
  * get_artifact_extra_state: where a Nachweis's Nachtrag stands, as the field
@@ -224,4 +228,53 @@ export function ratesFrozen(extra: Pick<OfficeOrderExtra, 'events' | 'revisionNu
     (event) =>
       event.type === 'agreed' && event.amountCents === null && event.revisionNumber === extra.revisionNumber,
   );
+}
+
+/** Whether the revision the Nachtrag reports has a Nachtragsangebot open or accepted. */
+export function offeredNow(extra: Pick<OfficeOrderExtra, 'offers'>): boolean {
+  return extra.offers.some(
+    (offer) =>
+      offer.current &&
+      (offer.status === 'entwurf' || offer.status === 'gesendet' || offer.status === 'angenommen'),
+  );
+}
+
+/**
+ * What a new Nachtragsangebot needs of its work, from the reads its page
+ * already does: a baseline, an order or a Festpreis as the newest
+ * Abrechnungsgrundlage, and a customer. create_extra_offer checks both again.
+ */
+export type ExtraOfferWork = { baseline: boolean; customer: boolean };
+
+/**
+ * The pre-check of a new Nachtragsangebot from the page's reads: whether an
+ * order applies, the work's Abrechnungsgrundlage versions, newest first, and
+ * whether it has a customer of its own. A read that failed (null) leaves its
+ * half to create_extra_offer's own check.
+ */
+export function extraOfferWork(input: {
+  ordered: boolean;
+  versions: readonly Pick<ChargingBasisVersion, 'basis'>[] | null;
+  customer: boolean | null;
+}): ExtraOfferWork {
+  return {
+    baseline: input.ordered || input.versions === null || input.versions[0]?.basis.kind === 'festpreis',
+    customer: input.customer ?? true,
+  };
+}
+
+/**
+ * Whether the office may start a Nachtragsangebot for the Nachtrag, or why
+ * not: 'none' when the Nachtrag takes none, being withdrawn or declined, or
+ * its revision having one open or accepted or its rates „nach Aufwand“ frozen.
+ * One of an earlier revision can no longer be accepted and blocks nothing.
+ */
+export function newExtraOffer(
+  extra: Pick<OfficeOrderExtra, 'leadState' | 'decision' | 'offers' | 'events' | 'revisionNumber'>,
+  work: ExtraOfferWork,
+): 'ready' | 'no_baseline' | 'no_customer' | 'none' {
+  if (extra.leadState === 'withdrawn' || extra.decision === 'declined') return 'none';
+  if (offeredNow(extra) || ratesFrozen(extra)) return 'none';
+  if (!work.baseline) return 'no_baseline';
+  return work.customer ? 'ready' : 'no_customer';
 }

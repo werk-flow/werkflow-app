@@ -396,6 +396,21 @@ begin
 end;
 $$;
 
+-- Withdrawn after the release, the Nachweis takes its change „nach Aufwand“ out of the field's scope.
+do $$
+declare
+  v_artifact uuid := (select work_artifact_id from public.order_extras where id = pg_temp.id('extra'));
+begin
+  perform public.record_work_artifact_action('39550000-0000-4000-8000-000000000010',
+    '39550000-0000-4000-8000-000000000003', v_artifact,
+    (select current_revision_id from public.work_artifacts where id = v_artifact), gen_random_uuid(),
+    (select version from public.work_artifacts where id = v_artifact), 'review_withdrawn', null, null, null, null, null);
+  if (public.get_work_scope('39550000-0000-4000-8000-000000000010', 'job', '39550000-0000-4000-8000-000000000050')
+      @> '[{"timeAndMaterial": true}]') is distinct from false
+  then raise exception 'a withdrawn Nachweis leaves its change „nach Aufwand“ in the field''s scope'; end if;
+end;
+$$;
+
 -- Agreed without an amount only with the revision's rates; the rates never change.
 reset role;
 select pg_temp.expect_refusal('an agreed Nachtrag without an amount or rates', format(

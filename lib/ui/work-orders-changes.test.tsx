@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 import type { AcceptedScopeSection } from '@/lib/offers/accepted-scope';
+import type { ExtraOfferWork, OfficeOrderExtra } from '@/lib/orders/extra-types';
 import type { OrderChange, WorkOrder } from '@/lib/orders/types';
 import { inertRouter } from '@/lib/testing/inert-router';
 
@@ -96,7 +97,12 @@ test('the office reads the order, each change with its state and the sum with th
   };
   const markup = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
-      <WorkOrdersSection orders={[order]} extras={null} skontoTerms={null} />
+      <WorkOrdersSection
+        orders={[order]}
+        extras={null}
+        offerWork={{ baseline: true, customer: true }}
+        skontoTerms={null}
+      />
     </AppRouterContext.Provider>,
   );
   for (const text of [
@@ -179,4 +185,57 @@ test('the field reads a released change „nach Aufwand“ as text, without the 
   expect(markup).toContain('Zweiten Heizkreis absperren');
   expect(markup).not.toContain('ANG-2026-001');
   expect(markup).not.toContain('€');
+});
+
+// „Nachtragsangebot erstellen“ is offered only once its pre-check passes: the work has a baseline, an order or a
+// Festpreis, and a customer. Otherwise the Nachtrag and its history stay, with why no offer starts.
+test('the office starts a Nachtragsangebot only on work with a baseline and a customer', () => {
+  const extra: OfficeOrderExtra = {
+    id: '39950000-0000-4000-8000-000000000070',
+    artifactId: '39950000-0000-4000-8000-000000000071',
+    version: 1,
+    leadState: 'reported',
+    decision: 'open',
+    priceStatus: 'unpriced',
+    amountCents: null,
+    createdAt: '2026-12-11T09:00:00Z',
+    revisionNumber: 1,
+    title: 'Zusätzlicher Heizkörper Bad',
+    changeDescription: 'Heizkörper im Bad ergänzen',
+    requestedBy: 'Erika Musterfrau vor Ort',
+    authorizationState: 'not_requested',
+    authorizedBy: null,
+    authorizationChannel: null,
+    authorizedOn: null,
+    priceBasis: null,
+    scheduleImpact: null,
+    events: [],
+    offers: [],
+  };
+  const render = (offerWork: ExtraOfferWork) =>
+    renderToStaticMarkup(
+      <AppRouterContext.Provider value={inertRouter}>
+        <WorkOrdersSection
+          orders={[]}
+          extras={{
+            work: { targetType: 'job', targetId: '39950000-0000-4000-8000-000000000050' },
+            items: [extra],
+            ordered: false,
+          }}
+          offerWork={offerWork}
+          skontoTerms={null}
+        />
+      </AppRouterContext.Provider>,
+    );
+  const ready = render({ baseline: true, customer: true });
+  expect(ready).toContain('Nachtragsangebot erstellen');
+  for (const [offerWork, why] of [
+    [{ baseline: true, customer: false }, 'Die Arbeit hat noch keinen Kunden.'],
+    [{ baseline: false, customer: true }, 'Ohne Auftrag oder Festpreis gibt es kein Nachtragsangebot.'],
+  ] as const) {
+    const markup = render(offerWork);
+    expect(markup).not.toContain('Nachtragsangebot erstellen');
+    expect(markup).toContain(why);
+    expect(markup).toContain('Zusätzlicher Heizkörper Bad');
+  }
 });

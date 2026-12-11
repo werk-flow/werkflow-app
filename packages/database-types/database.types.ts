@@ -9550,30 +9550,40 @@ export type Database = {
       };
       order_extra_offers: {
         Row: {
+          charging_basis_id: string | null;
           created_at: string;
           evidence_revision_id: string;
           offer_id: string;
           order_extra_id: string;
-          order_id: string;
+          order_id: string | null;
           organization_id: string;
         };
         Insert: {
+          charging_basis_id?: string | null;
           created_at?: string;
           evidence_revision_id: string;
           offer_id: string;
           order_extra_id: string;
-          order_id: string;
+          order_id?: string | null;
           organization_id: string;
         };
         Update: {
+          charging_basis_id?: string | null;
           created_at?: string;
           evidence_revision_id?: string;
           offer_id?: string;
           order_extra_id?: string;
-          order_id?: string;
+          order_id?: string | null;
           organization_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "order_extra_offers_charging_basis_fk";
+            columns: ["charging_basis_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "work_charging_bases";
+            referencedColumns: ["id", "organization_id"];
+          },
           {
             foreignKeyName: "order_extra_offers_extra_fk";
             columns: ["order_extra_id", "organization_id"];
