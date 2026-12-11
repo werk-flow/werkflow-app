@@ -213,11 +213,14 @@ export async function tryHeavySlot(
 
 const TICKET_NAME = /^([1-9]\d*)-([1-9]\d*)-[a-f0-9-]+$/;
 
-function registerWaiter(directory: string): string {
+async function registerWaiter(directory: string, suffix: string, signal?: AbortSignal): Promise<string> {
   // The registration command releases its lock when it exits, even if its parent is killed.
-  const registered = spawnSync(
-    'flock',
+  let output = '';
+  let errors = '';
+  const code = await runSessionCommand(
     [
+      'flock',
+      '--no-fork',
       join(directory, '..', 'queue-register'),
       'sh',
       '-ec',
@@ -228,22 +231,27 @@ function registerWaiter(directory: string): string {
         case "$order" in ''|0*|*[!0-9]*) continue ;; esac
         if [ "$order" -gt "$sequence" ]; then sequence=$order; fi
       done
-      ticket=$((sequence + 1))-$2-$3
+      ticket=$((sequence + 1))$2
       set -C
       : > "$1/$ticket"
       printf '%s\\n' "$ticket"`,
       'queue-register',
       directory,
-      String(process.pid),
-      randomUUID(),
+      suffix,
     ],
-    { encoding: 'utf8' },
-  );
-  const ticket = registered.stdout?.trim();
-  if (registered.status !== 0 || !ticket || !TICKET_NAME.test(ticket))
-    throw new Error(
-      `Could not register heavy slot waiter: ${registered.error?.message ?? registered.stderr?.trim()}`,
-    );
+    {
+      signal: signal ?? new AbortController().signal,
+      onStdout: (chunk) => {
+        output += chunk.toString();
+      },
+      onStderr: (chunk) => {
+        errors += chunk.toString();
+      },
+    },
+  ).finally(() => signal?.throwIfAborted());
+  const ticket = output.trim();
+  if (code !== 0 || !TICKET_NAME.test(ticket) || !ticket.endsWith(suffix))
+    throw new Error(`Could not register heavy slot waiter (exit ${code}). ${errors.trim()}`);
   return ticket;
 }
 
@@ -384,11 +392,15 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
   const directory = heavySlotDirectory(process.env);
   const queueDirectory = resolve(directory, 'queue');
   mkdirSync(queueDirectory, { recursive: true });
-  const ticket = registerWaiter(queueDirectory);
-  const path = join(queueDirectory, ticket);
-  const leave = (): void => rmSync(path, { force: true });
+  const suffix = `-${process.pid}-${randomUUID()}`;
+  const leave = (): void => {
+    // Cancellation can stop registration after it creates the ticket but before it prints the name.
+    const ticket = readdirSync(queueDirectory).find((name) => name.endsWith(suffix));
+    if (ticket) rmSync(join(queueDirectory, ticket), { force: true });
+  };
   process.once('exit', leave);
   try {
+    const ticket = await registerWaiter(queueDirectory, suffix, signal);
     return await waitForHeavySlot(label, directory, queueDirectory, ticket, signal);
   } finally {
     process.removeListener('exit', leave);
