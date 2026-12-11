@@ -7,13 +7,8 @@ import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
 import { postTurn, readTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
 import { callTool, installAiToolWorld, offeredTools, seedToolTables, toolResults } from './ai-tool-world';
-import {
-  HIDDEN_INSTRUCTIONS,
-  attachFile,
-  chatRequests,
-  extractionRequests,
-  lieferscheinPdf,
-} from './lieferscheine';
+import { lieferscheinPdf } from './lieferschein-files';
+import { HIDDEN_INSTRUCTIONS, attachFile, chatRequests, extractionRequests } from './lieferscheine';
 
 const bucket = installInMemoryBucket();
 const world = await installAiToolWorld();

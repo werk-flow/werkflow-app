@@ -18,13 +18,8 @@ import {
   toolCallOutcomes,
 } from './ai-turn-world';
 import { IDS, installAiToolWorld, toolResults } from './ai-tool-world';
-import {
-  attachFile,
-  chatRequests,
-  extractionRequests,
-  lieferscheinPdf,
-  lieferscheinPhoto,
-} from './lieferscheine';
+import { lieferscheinPdf, lieferscheinPhoto } from './lieferschein-files';
+import { attachFile, chatRequests, extractionRequests } from './lieferscheine';
 
 const bucket = installInMemoryBucket();
 const world = await installAiToolWorld();
