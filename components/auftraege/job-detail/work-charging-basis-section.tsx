@@ -96,7 +96,12 @@ export function WorkChargingBasisSection({
         />
       ) : (
         <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
-          <EmptyState size="compact" title="Keine Abrechnungsgrundlage erfasst." />
+          <EmptyState
+            size="compact"
+            title="Keine Abrechnungsgrundlage erfasst."
+            reason="Ohne angenommenes Angebot sagt sie, wonach diese Arbeit abgerechnet wird."
+            nextStep="Erfasse sie, bevor du abrechnest."
+          />
           <Button type="button" size="sm" disabled={!hydrated} onClick={() => setOpen(true)}>
             <Plus className="size-4" />
             Abrechnungsgrundlage erfassen

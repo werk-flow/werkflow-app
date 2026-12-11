@@ -85,6 +85,16 @@ export function PhoneBoard({
   );
 }
 
+const NO_VISITS = (
+  <EmptyState
+    size="compact"
+    className="text-xs"
+    title="Keine Termine"
+    reason="An diesem Tag ist nichts geplant."
+    nextStep="Neue Termine erscheinen hier sofort."
+  />
+);
+
 /** One day of the phone list: its absences, then every row's visits in time order. */
 function PhoneBoardDay({
   column,
@@ -127,37 +137,35 @@ function PhoneBoardDay({
           className="h-6"
         />
       ))}
-      {visits.length === 0 ? (
-        <EmptyState size="compact" className="text-xs" title="Keine Termine" />
-      ) : (
-        visits.map(({ job, model }) => {
-          const recordId = model.kind === 'person' ? model.row.employeeRecordId : null;
-          const warnings = unavailableAssigneeWarnings(job, people);
-          return (
-            <CalendarCard
-              key={`${model.key}:${job.id}`}
-              job={job}
-              size="board"
-              chips={boardCardChips(job, {
-                unavailable: warnings.chips,
-                dispatchState: dispatch.get(`${job.occurrenceId}:${recordId}`) ?? 'nicht_gesendet',
-                materialDemand: materialDemandJobIds.has(job.jobId ?? ''),
-              })}
-              alert={warnings.alert}
-              className="min-h-11 w-full"
-              onOpen={(element) =>
-                actions.onOpenCard(job, element, model.kind === 'person' ? model.row : null)
-              }
-            >
-              {showNames && (
-                <span className="block truncate text-xs text-muted-foreground">
-                  {model.kind === 'person' ? model.row.displayName : 'Ohne Zuweisung'}
-                </span>
-              )}
-            </CalendarCard>
-          );
-        })
-      )}
+      {visits.length === 0
+        ? NO_VISITS
+        : visits.map(({ job, model }) => {
+            const recordId = model.kind === 'person' ? model.row.employeeRecordId : null;
+            const warnings = unavailableAssigneeWarnings(job, people);
+            return (
+              <CalendarCard
+                key={`${model.key}:${job.id}`}
+                job={job}
+                size="board"
+                chips={boardCardChips(job, {
+                  unavailable: warnings.chips,
+                  dispatchState: dispatch.get(`${job.occurrenceId}:${recordId}`) ?? 'nicht_gesendet',
+                  materialDemand: materialDemandJobIds.has(job.jobId ?? ''),
+                })}
+                alert={warnings.alert}
+                className="min-h-11 w-full"
+                onOpen={(element) =>
+                  actions.onOpenCard(job, element, model.kind === 'person' ? model.row : null)
+                }
+              >
+                {showNames && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {model.kind === 'person' ? model.row.displayName : 'Ohne Zuweisung'}
+                  </span>
+                )}
+              </CalendarCard>
+            );
+          })}
     </section>
   );
 }

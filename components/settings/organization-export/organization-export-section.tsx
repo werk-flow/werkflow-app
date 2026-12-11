@@ -67,7 +67,8 @@ export function OrganizationExportSection({ exports }: { exports: OrganizationEx
         <EmptyState
           icon={Archive}
           title="Noch keine Exporte"
-          description="Starte einen Export, um alle Daten deiner Organisation herunterzuladen."
+          reason="Du hast die Daten deiner Organisation noch nie exportiert."
+          nextStep="Starte oben einen Export, um alles herunterzuladen."
         />
       ) : (
         exports.map((organizationExport) => (

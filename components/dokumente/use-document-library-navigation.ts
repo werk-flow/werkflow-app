@@ -178,6 +178,12 @@ export function useDocumentLibraryNavigation(options: DocumentLibraryNavigationO
     });
   }
 
+  /** Clears the search, the category and the link filter at once. */
+  function resetSearch() {
+    setSearchQuery('');
+    updateSearch({ nextSearchQuery: '', nextCategory: 'all', nextLinkFilter: 'all' });
+  }
+
   return {
     searchQuery,
     setSearchQuery,
@@ -188,5 +194,6 @@ export function useDocumentLibraryNavigation(options: DocumentLibraryNavigationO
     navigateToDocumentLocation,
     navigateToFolder,
     updateSearch,
+    resetSearch,
   };
 }

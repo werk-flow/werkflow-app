@@ -268,6 +268,15 @@ async function uploadOwnEvidence(
   });
 }
 
+const NOTHING_OPEN = (
+  <EmptyState
+    size="compact"
+    title="Keine offenen Personalaufgaben oder freigegebenen Unterlagen."
+    reason="Das Büro braucht gerade nichts von dir."
+    done
+  />
+);
+
 export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisible?: boolean }) {
   const { showBanner } = useBanner();
   const evidenceFormId = useId();
@@ -312,9 +321,7 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
         }}
       />
       <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-4">
-        {requirements.length === 0 && documents.length === 0 ? (
-          <EmptyState size="compact" title="Keine offenen Personalaufgaben oder freigegebenen Unterlagen." />
-        ) : null}
+        {requirements.length === 0 && documents.length === 0 ? NOTHING_OPEN : null}
         {requirements.length > 0 ? (
           <PersonnelOwnRequirementList
             requirements={requirements}

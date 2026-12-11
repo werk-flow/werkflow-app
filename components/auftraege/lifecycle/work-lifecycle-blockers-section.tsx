@@ -94,7 +94,12 @@ export function WorkLifecycleBlockersSection({
         )}
       </div>
       {snapshot.blockers.length === 0 ? (
-        <EmptyState size="compact" title="Keine offenen Blocker." />
+        <EmptyState
+          size="compact"
+          title="Keine offenen Blocker."
+          reason="Nichts hält diese Arbeit gerade auf."
+          done
+        />
       ) : (
         snapshot.blockers.map((blocker) => (
           <div key={blocker.id} className="rounded-md border p-3 text-sm">

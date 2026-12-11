@@ -172,6 +172,21 @@ interface ClientContactsCardProps extends Omit<ClientContactRowProps, 'contact' 
   onAddContact: () => void;
 }
 
+function NoContacts({ canAdd }: { canAdd: boolean }): React.JSX.Element {
+  return (
+    <EmptyState
+      size="compact"
+      title="Noch keine Ansprechpartner hinterlegt."
+      reason="Es ist noch niemand beim Kunden als Kontakt eingetragen."
+      nextStep={
+        canAdd
+          ? 'Trag die erste Person über „Ansprechpartner hinzufügen“ ein.'
+          : 'Ansprechpartner trägt das Büro ein.'
+      }
+    />
+  );
+}
+
 export function ClientContactsCard({
   sites,
   activeContacts,
@@ -197,7 +212,7 @@ export function ClientContactsCard({
       </div>
 
       {activeContacts.length === 0 ? (
-        <EmptyState size="compact" title="Noch keine Ansprechpartner hinterlegt." />
+        <NoContacts canAdd={isAdminOrManager} />
       ) : (
         <ul className="space-y-2">
           {activeContacts.map((contact) => (

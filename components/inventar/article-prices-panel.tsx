@@ -302,7 +302,12 @@ function CurrentPrices({ prices }: { prices: ArticlePriceEntry[] }) {
                 </p>
               </>
             ) : (
-              <EmptyState size="compact" title="Kein Preis für heute." />
+              <EmptyState
+                size="compact"
+                title="Kein Preis für heute."
+                reason="Kein erfasster Preis gilt an diesem Tag."
+                nextStep="Erfasse unten einen Preis ab heute."
+              />
             )}
           </div>
         );
@@ -321,7 +326,8 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
         <EmptyState
           size="compact"
           title="Noch kein Preis erfasst."
-          description="Erfasse unten den ersten Einkaufs- oder Verkaufspreis."
+          reason="Ohne Preis kommt der Artikel mit 0 € in Angebote."
+          nextStep="Erfasse unten den ersten Einkaufs- oder Verkaufspreis."
         />
       ) : (
         <>

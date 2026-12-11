@@ -92,7 +92,12 @@ export function SicknessReportsSection({ recordId }: { recordId: string }) {
       ) : (
         <StaleRegion stale={view.isStale} onRetry={view.replace}>
           {sorted.length === 0 ? (
-            <EmptyState size="compact" title="Keine Krankmeldungen erfasst." />
+            <EmptyState
+              size="compact"
+              title="Keine Krankmeldungen erfasst."
+              reason="Für diese Person ist keine Krankheit eingetragen."
+              nextStep="Eine Meldung trägst du über „Krankmeldung erfassen“ ein."
+            />
           ) : (
             <ul className="grid gap-2">
               {sorted.map((report) => (

@@ -75,7 +75,12 @@ export function PersonnelLifecycleOnboardingList({
           Nicht eingerichtet. Es wurde kein Plan aus Bestandsdaten abgeleitet.
         </p>
       ) : incompleteRequirements.length === 0 ? (
-        <EmptyState size="compact" title="Keine offenen Anforderungen." />
+        <EmptyState
+          size="compact"
+          title="Keine offenen Anforderungen."
+          reason="Jede Anforderung dieses Plans ist erfüllt."
+          done
+        />
       ) : (
         <ul className="divide-y rounded-md border">
           {incompleteRequirements.map((requirement) => (

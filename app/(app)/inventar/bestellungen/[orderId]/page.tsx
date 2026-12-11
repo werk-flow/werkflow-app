@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
@@ -9,6 +10,7 @@ import {
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { readPurchaseOrder } from '@/lib/inventory/order-reads';
 
@@ -26,7 +28,12 @@ async function PurchaseOrderData({ orderId }: { orderId: string }) {
     return (
       <EmptyState
         title="Keine Bestellung gefunden"
-        description="Diese Bestellung gibt es in deiner Organisation nicht. Öffne die Bestellungen im Inventar."
+        reason="Diese Bestellung gibt es in deiner Organisation nicht."
+        action={
+          <Button variant="outline" asChild>
+            <Link href="/inventar?tab=orders">Zu den Bestellungen</Link>
+          </Button>
+        }
       />
     );
   return (

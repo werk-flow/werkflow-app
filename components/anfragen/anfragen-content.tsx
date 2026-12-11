@@ -318,13 +318,19 @@ export function AnfragenContent({ entries, total, hasAnyRequest, query }: Anfrag
           <EmptyState
             icon={Inbox}
             title="Noch keine Anfragen"
-            description="Erfasse eine Anfrage direkt während des nächsten Anrufs über „Anfrage erfassen“."
+            reason="Anfragen entstehen, wenn ein Kunde anruft oder schreibt."
+            nextStep="Erfasse die nächste direkt beim Anruf über „Anfrage erfassen“."
           />
         ) : (
           <EmptyState
             icon={Inbox}
             title="Keine Anfragen gefunden"
-            description="Zu den aktuellen Filtern gibt es keine Anfrage. Ändere die Filter oder die Suche."
+            reason="Zu Suche und Status passt keine Anfrage."
+            onReset={() => {
+              setSearch('');
+              setStatus('aktiv');
+              navigation.navigate({ q: null, status: null, page: null });
+            }}
           />
         )
       ) : (

@@ -307,23 +307,32 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
         query={query}
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ page })}
+        onResetFilters={() => changeFilters({ search: '', category: 'all', includeArchived: false })}
       />
     </div>
   );
 }
 
-function EquipmentEmptyState({ hasAnyEquipment }: { hasAnyEquipment: boolean }): ReactElement {
+function EquipmentEmptyState({
+  hasAnyEquipment,
+  onResetFilters,
+}: {
+  hasAnyEquipment: boolean;
+  onResetFilters: () => void;
+}): ReactElement {
   return hasAnyEquipment ? (
     <EmptyState
       icon={Wrench}
       title="Keine Anlagen gefunden"
-      description="Zu Suche und Filtern gibt es keine Anlage. Ändere die Suche oder blende archivierte Anlagen ein."
+      reason="Zu Suche und Filtern passt keine Anlage. Archivierte Anlagen sind ausgeblendet."
+      onReset={onResetFilters}
     />
   ) : (
     <EmptyState
       icon={Wrench}
       title="Noch keine Anlagen"
-      description="Erfasse die erste installierte Anlage über „Anlage erfassen“."
+      reason="Hier stehen die bei deinen Kunden eingebauten Heizungen, Wärmepumpen und Geräte."
+      nextStep="Erfasse die erste über „Anlage erfassen“."
     />
   );
 }
@@ -333,6 +342,7 @@ type EquipmentListResultsProps = {
   query: EquipmentListQuery;
   busy: boolean;
   onPageChange: (page: number) => void;
+  onResetFilters: () => void;
 };
 
 /** One committed page: its live read, the pending creations and the page controls. */
@@ -341,6 +351,7 @@ function EquipmentListResults({
   query,
   busy,
   onPageChange,
+  onResetFilters,
 }: EquipmentListResultsProps): ReactElement {
   const { activeOrgId } = useOrganization();
   // Reads over GET, outside the Server Action queue, through the reader of the
@@ -392,7 +403,7 @@ function EquipmentListResults({
         </SectionError>
       )}
       {page.equipment.length === 0 && visiblePending.length === 0 ? (
-        <EquipmentEmptyState hasAnyEquipment={page.hasAnyEquipment} />
+        <EquipmentEmptyState hasAnyEquipment={page.hasAnyEquipment} onResetFilters={onResetFilters} />
       ) : (
         <>
           <EquipmentCards filtered={page.equipment} visiblePending={visiblePending} />

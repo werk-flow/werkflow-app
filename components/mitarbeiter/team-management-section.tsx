@@ -22,7 +22,12 @@ export function TeamManagementSection({ teams, teamMemberships, employees }: Tea
           Aktive Teams
         </h2>
         {activeTeams.length === 0 ? (
-          <EmptyState size="compact" title="Noch keine Teams angelegt." />
+          <EmptyState
+            size="compact"
+            title="Noch keine Teams angelegt."
+            reason="Teams fassen Leute zusammen, die oft gemeinsam rausfahren."
+            nextStep="Lege oben das erste an."
+          />
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
             {activeTeams.map(({ item: team, isOptimistic, tempId }) => {

@@ -499,6 +499,7 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
               actions={actions}
               verticalScroller={scroller}
               onIsolateRow={() => {}}
+              onResetFilters={() => {}}
               phone={phone}
             />
           </WithBoardAbsences>
@@ -638,6 +639,7 @@ export function CalendarDayContractFixture(): React.JSX.Element {
                 window.calendarViewContract.opened.push('Arbeitszeit');
               }}
               verticalScroller={scroller}
+              onResetFilters={() => {}}
             />
           </WithBoardAbsences>
         )}

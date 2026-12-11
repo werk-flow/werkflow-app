@@ -168,21 +168,14 @@ function OrdersEmptyState({
     <EmptyState
       icon={ShoppingCart}
       title="Keine Bestellungen gefunden"
-      description="Zu diesen Filtern gibt es keine Bestellung."
-      action={
-        <Button
-          variant="outline"
-          onClick={() => navigation.navigate({ orderState: null, supplier: null, page: 1 })}
-        >
-          Filter zurücksetzen
-        </Button>
-      }
+      reason="Zu Status und Lieferant passt keine Bestellung."
+      onReset={() => navigation.navigate({ orderState: null, supplier: null, page: 1 })}
     />
   ) : (
     <EmptyState
       icon={ShoppingCart}
       title="Noch keine Bestellungen"
-      description="Halte fest, was du beim Großhandel bestellt hast, für einen Auftrag, ein Projekt oder ein Lager."
+      reason="Hier hältst du fest, was du beim Großhandel bestellt hast, für einen Auftrag, ein Projekt oder ein Lager."
       action={
         <Button onClick={onCreate} pending={createPending}>
           Bestellung anlegen

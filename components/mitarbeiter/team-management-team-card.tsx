@@ -122,7 +122,12 @@ function TeamManagementCardMembers({
   return (
     <div className="space-y-2">
       {memberships.length === 0 ? (
-        <EmptyState size="compact" title="Keine aktuellen Mitglieder." />
+        <EmptyState
+          size="compact"
+          title="Keine aktuellen Mitglieder."
+          reason="Niemand gehört gerade zu diesem Team."
+          nextStep="Wähle unten einen Mitarbeiter und tippe auf „Hinzufügen“."
+        />
       ) : (
         memberships.map(({ item: membership, isOptimistic: isPendingMember }) => (
           <div

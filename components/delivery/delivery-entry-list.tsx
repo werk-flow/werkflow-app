@@ -192,6 +192,9 @@ function DeliveryRow({
   );
 }
 
+/** What the empty list of sends says: what, why, and the next step. */
+export type DeliveryEmptyCopy = { title: string; reason: string; nextStep: string };
+
 /**
  * The newest sends, or the empty state, and how many the list leaves out.
  * Without a `host` the list is read-only: no row offers a retry.
@@ -202,7 +205,7 @@ export function DeliveryEntryList({
   host,
 }: {
   list: DeliveryList;
-  empty: { title: string; description: string };
+  empty: DeliveryEmptyCopy;
   host: RowHost | null;
 }) {
   const hidden = list.total - list.entries.length;
@@ -211,7 +214,7 @@ export function DeliveryEntryList({
   return (
     <>
       {list.entries.length === 0 ? (
-        <EmptyState size="compact" title={empty.title} description={empty.description} />
+        <EmptyState size="compact" title={empty.title} reason={empty.reason} nextStep={empty.nextStep} />
       ) : (
         <ul className="divide-y rounded-lg border bg-card px-4 shadow-xs">
           {list.entries.map((entry) => (

@@ -7,6 +7,7 @@ import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
+import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
@@ -172,6 +173,7 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
         sickness={sickness}
         school={school}
         onIsolateRow={(employeeRecordId) => isolateBoardRow(employeeRecordId, board, viewScope, viewState)}
+        onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
         phone={phone}
       />
     );
@@ -191,6 +193,7 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
         currentUserRole={currentUserRole}
         changeRequestMap={changeRequestMap}
         onSessionClick={onSessionClick}
+        onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
       />
     );
   return (

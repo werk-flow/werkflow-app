@@ -54,6 +54,26 @@ function dayListBlock(
   );
 }
 
+const NO_ENTRIES = (
+  <EmptyState
+    size="compact"
+    title="Keine Einträge für diesen Tag."
+    reason="Für diese Person ist an diesem Tag nichts geplant oder erfasst."
+    nextStep="Neue Termine erscheinen hier sofort."
+  />
+);
+
+function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
+  return (
+    <EmptyState
+      size="compact"
+      title="Keine Mitarbeiter für diese Auswahl."
+      reason="Zu Filtern und Suche passt keine Person."
+      onReset={onReset}
+    />
+  );
+}
+
 /** The day on a phone: one section per person with the untimed visits first, then the day in time order. */
 export function DayViewList({
   dateIso,
@@ -64,6 +84,7 @@ export function DayViewList({
   organizationSettings,
   changeRequestMap,
   onSessionClick,
+  onResetFilters,
 }: {
   dateIso: string;
   headerLabel: string | null;
@@ -73,6 +94,7 @@ export function DayViewList({
   organizationSettings: OrganizationTimeTrackingSettings;
   changeRequestMap: EntryChangeRequestMap;
   onSessionClick: (session: InteractiveCalendarSession) => void;
+  onResetFilters: () => void;
 }): React.JSX.Element {
   const clock = useClock();
   const { people } = useBoardAbsences();
@@ -124,12 +146,10 @@ export function DayViewList({
                 )
               ),
             )}
-          {items.length === 0 && untimed.length === 0 && (
-            <EmptyState size="compact" title="Keine Einträge für diesen Tag." />
-          )}
+          {items.length === 0 && untimed.length === 0 && NO_ENTRIES}
         </section>
       ))}
-      {rows.length === 0 && <EmptyState size="compact" title="Keine Mitarbeiter für diese Auswahl." />}
+      {rows.length === 0 && <NoPeople onReset={onResetFilters} />}
     </div>
   );
 }

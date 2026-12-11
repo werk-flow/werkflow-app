@@ -119,9 +119,15 @@ function BillingReadState({ live }: Pick<BillingView, 'live'>) {
   );
 }
 
-export function MaintenanceBilling({ view }: { view: BillingView }) {
+export function MaintenanceBilling({
+  view,
+  onClearSearch,
+}: {
+  view: BillingView;
+  onClearSearch: () => void;
+}) {
   if (!view.live.data) return <BillingReadState live={view.live} />;
-  return <MaintenanceBillingContent view={view} />;
+  return <MaintenanceBillingContent view={view} onClearSearch={onClearSearch} />;
 }
 
 function discardRefusedBillingPage(
@@ -136,39 +142,87 @@ function discardRefusedBillingPage(
   void view.live.refresh();
 }
 
-function MaintenanceBillingContent({ view }: { view: BillingView }) {
-  const { live, rows, page, settled } = view;
+/** A search without a match clears; the settled view points to the open one; an empty open view is done. */
+function BillingEmpty({
+  searched,
+  settled,
+  onClearSearch,
+}: {
+  searched: boolean;
+  settled: boolean;
+  onClearSearch: () => void;
+}) {
+  const title = 'Keine Wartungsbesuche gefunden';
+  if (searched)
+    return (
+      <EmptyState
+        title={title}
+        reason="Zu deiner Suche passt kein abgeschlossener Wartungsbesuch."
+        resetLabel="Suche leeren"
+        onReset={onClearSearch}
+      />
+    );
+  if (settled)
+    return (
+      <EmptyState
+        title={title}
+        reason="Du hast noch keinen Wartungsbesuch abgerechnet."
+        nextStep="Unter „Offen“ stehen die Besuche, die auf ihre Abrechnung warten."
+      />
+    );
+  return <EmptyState title={title} reason="Jeder abgeschlossene Wartungsbesuch ist abgerechnet." done />;
+}
+
+function BillingStateToggle({
+  settled,
+  openCount,
+  onChange,
+}: {
+  settled: boolean;
+  openCount: number;
+  onChange: BillingView['changeState'];
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
+      <Button
+        variant={settled ? 'ghost' : 'secondary'}
+        aria-pressed={!settled}
+        onClick={() => onChange('open')}
+      >
+        Offen {openCount}
+      </Button>
+      <Button
+        variant={settled ? 'secondary' : 'ghost'}
+        aria-pressed={settled}
+        onClick={() => onChange('settled')}
+      >
+        Erledigt
+      </Button>
+    </div>
+  );
+}
+
+function MaintenanceBillingContent({
+  view,
+  onClearSearch,
+}: {
+  view: BillingView;
+  onClearSearch: () => void;
+}) {
+  const { live, rows, page, settled, searched } = view;
   const [target, setTarget] = useState<BillingTarget | null>(null);
   const router = useRouter();
   const { showBanner } = useBanner();
   if (!live.data) return <BillingReadState live={live} />;
   return (
     <>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
-        <Button
-          variant={settled ? 'ghost' : 'secondary'}
-          aria-pressed={!settled}
-          onClick={() => view.changeState('open')}
-        >
-          Offen {live.data.openCount}
-        </Button>
-        <Button
-          variant={settled ? 'secondary' : 'ghost'}
-          aria-pressed={settled}
-          onClick={() => view.changeState('settled')}
-        >
-          Erledigt
-        </Button>
-      </div>
+      <BillingStateToggle settled={settled} openCount={live.data.openCount} onChange={view.changeState} />
       <StaleRegion stale={live.isStale} onRetry={live.replace} className="space-y-2">
         {rows.items.map(({ item, isOptimistic }) => (
           <BillingRow key={item.job_id} row={item} unconfirmed={isOptimistic} onAction={setTarget} />
         ))}
         {rows.items.length === 0 && (
-          <EmptyState
-            title="Keine Wartungsbesuche gefunden"
-            description="Hier findest du abgeschlossene Wartungsbesuche. Prüfe deinen Suchbegriff oder den Abrechnungsstand."
-          />
+          <BillingEmpty searched={searched} settled={settled} onClearSearch={onClearSearch} />
         )}
         <ListPagination
           label="Abzurechnende Wartungen"

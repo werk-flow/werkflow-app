@@ -204,7 +204,12 @@ export function DispatchPanelOccurrences({
         Geplante Besuche (nächste {DISPATCH_OVERVIEW_MAX_OFFSET_DAYS} Tage)
       </h3>
       {overview && overview.occurrences.length === 0 && (
-        <EmptyState size="compact" title="Keine geplanten Auftragsbesuche im Zeitraum." />
+        <EmptyState
+          size="compact"
+          title="Keine geplanten Auftragsbesuche im Zeitraum."
+          reason={`In den nächsten ${DISPATCH_OVERVIEW_MAX_OFFSET_DAYS} Tagen steht kein Besuch an.`}
+          nextStep="Geplante Besuche erscheinen hier zum Versenden an die Monteure."
+        />
       )}
       <div className="space-y-2">
         {(overview?.occurrences ?? []).map((entry) => (

@@ -3,7 +3,11 @@
 import { Mail, Stamp } from 'lucide-react';
 import { useState, type FormEvent, type ReactElement } from 'react';
 
-import { DeliveryEntryList, type RetryDelivery } from '@/components/delivery/delivery-entry-list';
+import {
+  DeliveryEntryList,
+  type DeliveryEmptyCopy,
+  type RetryDelivery,
+} from '@/components/delivery/delivery-entry-list';
 import { MailFields, mailErrors, sendBanner } from '@/components/delivery/mail-fields';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -64,7 +68,7 @@ export type DocumentDeliveryHost = {
   documentName: string;
   /** What each step says below the label. */
   descriptions: { overview: string; email: string; manual?: string };
-  empty: { title: string; description: string };
+  empty: DeliveryEmptyCopy;
   /** The sentences of the host's refusal codes, beside lib/delivery/'s own. */
   failures: Readonly<Record<string, string>>;
   /** What a failed read of the sends says. */

@@ -52,6 +52,15 @@ export const DEFAULT_CALENDAR_PREFERENCES: CalendarPreferences = {
   search: '',
 };
 
+/** The member, team, dispatch, conflict and search filters at their defaults; view and layout stay. */
+export const CALENDAR_FILTER_RESET = {
+  memberUserIds: DEFAULT_CALENDAR_PREFERENCES.memberUserIds,
+  teamIds: DEFAULT_CALENDAR_PREFERENCES.teamIds,
+  dispatchStates: DEFAULT_CALENDAR_PREFERENCES.dispatchStates,
+  onlyConflicts: DEFAULT_CALENDAR_PREFERENCES.onlyConflicts,
+  search: DEFAULT_CALENDAR_PREFERENCES.search,
+} satisfies Partial<CalendarPreferences>;
+
 const CALENDAR_KEY = 'calendar';
 
 /** Field-by-field lenient read: every invalid field takes its default. */

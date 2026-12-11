@@ -215,7 +215,13 @@ export function ImportOutcomeList({
         </div>
       )}
       {shown.length === 0 ? (
-        <EmptyState size="compact" title="Keine Zeile mit Hinweis gefunden" />
+        <EmptyState
+          size="compact"
+          title="Keine Zeile mit Hinweis gefunden"
+          reason="Jede Zeile kam ohne Hinweis durch."
+          resetLabel="Alle Zeilen zeigen"
+          onReset={() => setFilter('all')}
+        />
       ) : (
         <RevealedImportRows
           // A changed filter starts the list from its first step again.

@@ -44,6 +44,8 @@ export type PlantafelProps = {
   actions: CalendarSurfaceActions;
   verticalScroller: () => HTMLElement | null;
   onIsolateRow: (employeeRecordId: string) => void;
+  /** Clears the member, team, dispatch, conflict and search filters. */
+  onResetFilters: () => void;
   /** Phone width: every visible row renders as one day list (names per card when there is more than one row), never a cropped grid. */
   phone: boolean;
 };
@@ -263,7 +265,11 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           <div role="rowgroup">
             {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
             {rowModels.length === 0 && (
-              <EmptyState title="Keine Zeilen für diese Auswahl" description="Prüfe Filter und Suche." />
+              <EmptyState
+                title="Keine Zeilen für diese Auswahl"
+                reason="Zu Filtern und Suche passt keine Person und kein Termin."
+                onReset={props.onResetFilters}
+              />
             )}
           </div>
           <div

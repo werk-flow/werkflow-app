@@ -109,6 +109,17 @@ function MaintenanceOfficeContent({
             [MAINTENANCE_PAGE_PARAMS.due]: null,
           })
         }
+        onResetFilters={() => {
+          setSearch('');
+          navigation.navigate({
+            q: null,
+            billingPage: null,
+            [MAINTENANCE_DUE_FILTER_PARAM]: null,
+            [MAINTENANCE_PAGE_PARAMS.due]: null,
+            [MAINTENANCE_PAGE_PARAMS.plans]: null,
+            [MAINTENANCE_PAGE_PARAMS.coverages]: null,
+          });
+        }}
       />
     </>
   );
@@ -150,6 +161,7 @@ type MaintenanceTabsProps = {
   busy: boolean;
   onPageChange: (list: MaintenanceList, page: number) => void;
   onOverdueOnlyChange: (overdueOnly: boolean) => void;
+  onResetFilters: () => void;
   isBusy: (id: string) => boolean;
   pendingPlans: ReturnType<typeof useMaintenancePendingCreates>['pendingPlans'];
   pendingCoverages: ReturnType<typeof useMaintenancePendingCreates>['pendingCoverages'];
@@ -162,6 +174,7 @@ function MaintenanceDueTab({
   busy,
   onPageChange,
   onOverdueOnlyChange,
+  onResetFilters,
   isBusy,
   onDueActionClick,
 }: {
@@ -170,6 +183,7 @@ function MaintenanceDueTab({
   busy: boolean;
   onPageChange: (page: number) => void;
   onOverdueOnlyChange: (overdueOnly: boolean) => void;
+  onResetFilters: () => void;
   isBusy: (id: string) => boolean;
   onDueActionClick: (action: DueAction) => void;
 }): ReactElement {
@@ -188,6 +202,7 @@ function MaintenanceDueTab({
         openDue={workspace.dueWork}
         hasAnyDue={workspace.totals.due.hasAny}
         overdueOnly={query.overdueOnly}
+        onResetFilters={onResetFilters}
         isBusy={isBusy}
         onDueActionClick={onDueActionClick}
       />
@@ -195,6 +210,40 @@ function MaintenanceDueTab({
         label="Fälligkeiten"
         page={query.duePage}
         total={workspace.totals.due.total}
+        busy={busy}
+        onPageChange={onPageChange}
+      />
+    </>
+  );
+}
+
+function MaintenanceCoveragesTab({
+  workspace,
+  query,
+  busy,
+  onPageChange,
+  onResetSearch,
+  pendingCoverages,
+  targets,
+}: Pick<MaintenanceTabsProps, 'query' | 'busy' | 'pendingCoverages' | 'targets'> & {
+  workspace: MaintenanceWorkspace;
+  onPageChange: (page: number) => void;
+  onResetSearch: () => void;
+}): ReactElement {
+  return (
+    <>
+      <MaintenanceCoverageList
+        coverages={workspace.coverages}
+        hasAnyCoverage={workspace.totals.coverages.hasAny}
+        onResetSearch={onResetSearch}
+        pendingCoverages={pendingCoverages}
+        onFollowUpClick={targets.setCoverageFollowUp}
+        onDocumentsClick={targets.setCoverageDocuments}
+      />
+      <ListPagination
+        label="Wartungsverträge"
+        page={query.coveragePage}
+        total={workspace.totals.coverages.total}
         busy={busy}
         onPageChange={onPageChange}
       />
@@ -213,6 +262,7 @@ function MaintenanceTabs({
   busy,
   onPageChange,
   onOverdueOnlyChange,
+  onResetFilters,
   isBusy,
   pendingPlans,
   pendingCoverages,
@@ -224,6 +274,7 @@ function MaintenanceTabs({
       onTabChange={onTabChange}
       totals={workspace?.totals ?? null}
       billing={billing}
+      onClearSearch={onResetFilters}
     >
       {workspace ? (
         <StaleRegion stale={stale && tab !== 'billing'} onRetry={onRetry}>
@@ -234,6 +285,7 @@ function MaintenanceTabs({
               busy={busy}
               onPageChange={(page) => onPageChange('due', page)}
               onOverdueOnlyChange={onOverdueOnlyChange}
+              onResetFilters={onResetFilters}
               isBusy={isBusy}
               onDueActionClick={targets.setDueAction}
             />
@@ -242,6 +294,7 @@ function MaintenanceTabs({
             <MaintenancePlanCards
               plans={workspace.plans}
               hasAnyPlan={workspace.totals.plans.hasAny}
+              onResetSearch={onResetFilters}
               pendingPlans={pendingPlans}
               isBusy={isBusy}
               onEditClick={targets.setEditPlan}
@@ -257,19 +310,14 @@ function MaintenanceTabs({
             />
           </TabsContent>
           <TabsContent value="coverages" className="space-y-3">
-            <MaintenanceCoverageList
-              coverages={workspace.coverages}
-              hasAnyCoverage={workspace.totals.coverages.hasAny}
-              pendingCoverages={pendingCoverages}
-              onFollowUpClick={targets.setCoverageFollowUp}
-              onDocumentsClick={targets.setCoverageDocuments}
-            />
-            <ListPagination
-              label="Wartungsverträge"
-              page={query.coveragePage}
-              total={workspace.totals.coverages.total}
+            <MaintenanceCoveragesTab
+              workspace={workspace}
+              query={query}
               busy={busy}
               onPageChange={(page) => onPageChange('coverages', page)}
+              onResetSearch={onResetFilters}
+              pendingCoverages={pendingCoverages}
+              targets={targets}
             />
           </TabsContent>
         </StaleRegion>
@@ -334,27 +382,27 @@ function MaintenanceWorkspaceDialogs({
   );
 }
 
+type MaintenanceTabsRouteProps = Pick<
+  MaintenanceTabsProps,
+  | 'billing'
+  | 'query'
+  | 'tab'
+  | 'onTabChange'
+  | 'busy'
+  | 'onPageChange'
+  | 'onOverdueOnlyChange'
+  | 'onResetFilters'
+>;
+
 function MaintenanceWorkspaceView({
-  billing,
   initial,
   catalogs,
-  query,
-  tab,
-  onTabChange,
-  busy,
-  onPageChange,
-  onOverdueOnlyChange,
-}: {
-  billing: BillingView;
+  ...routeProps
+}: MaintenanceTabsRouteProps & {
   initial: MaintenanceWorkspace | null;
   catalogs: MaintenanceCatalogs | null;
-  query: MaintenanceWorkspaceQuery;
-  tab: MaintenanceTab;
-  onTabChange: (tab: MaintenanceTab) => void;
-  busy: boolean;
-  onPageChange: (list: MaintenanceList, page: number) => void;
-  onOverdueOnlyChange: (overdueOnly: boolean) => void;
 }): ReactElement {
+  const { query } = routeProps;
   const { activeOrgId } = useOrganization();
   const targets = useMaintenanceDialogTargets();
   // Reuse the first-render reader outside the dialogs' Server Action queue.
@@ -392,16 +440,10 @@ function MaintenanceWorkspaceView({
   return (
     <>
       <MaintenanceTabs
+        {...routeProps}
         stale={live.isStale}
         onRetry={live.replace}
-        billing={billing}
         workspace={workspace}
-        query={query}
-        tab={tab}
-        onTabChange={onTabChange}
-        busy={busy}
-        onPageChange={onPageChange}
-        onOverdueOnlyChange={onOverdueOnlyChange}
         isBusy={settling.isBusy}
         pendingPlans={pendingPlans}
         pendingCoverages={pendingCoverages}

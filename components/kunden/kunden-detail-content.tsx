@@ -475,7 +475,7 @@ function KundenLinkedWorkSection({
           isAdminOrManager={isAdminOrManager}
           visibleColumns={visibleColumns}
           emptyTitle="Keine Aufträge"
-          emptyDescription="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
+          emptyReason="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
         />
       ) : (
         <RegionLoadError>

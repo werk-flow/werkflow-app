@@ -116,10 +116,7 @@ export function DocumentLinkDialog({
               value={dialog.searchQuery}
               placeholder={activeTarget?.searchPlaceholder}
               isSearching={Boolean(dialog.activeSearch?.loading) && dialog.visibleTargets.length > 0}
-              onChange={(value) => {
-                dialog.setSearchQuery(value);
-                dialog.activeSearch?.onSearchChange(value);
-              }}
+              onChange={dialog.changeSearch}
             />
           )}
 
@@ -134,6 +131,8 @@ export function DocumentLinkDialog({
               ActiveIcon={activeTarget?.icon ?? Wrench}
               noun={activeTarget?.noun}
               activeSearch={dialog.activeSearch}
+              searchQuery={dialog.searchQuery}
+              onClearSearch={() => dialog.changeSearch('')}
             />
           )}
 

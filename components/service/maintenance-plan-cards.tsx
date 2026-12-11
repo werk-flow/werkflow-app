@@ -189,6 +189,7 @@ function MaintenancePlanCard({
 export function MaintenancePlanCards({
   plans,
   hasAnyPlan,
+  onResetSearch,
   pendingPlans,
   isBusy,
   onEditClick,
@@ -198,6 +199,7 @@ export function MaintenancePlanCards({
   plans: MaintenancePlanItem[];
   /** False while the organization has no plan at all, whatever the search. */
   hasAnyPlan: boolean;
+  onResetSearch: () => void;
   pendingPlans: MaintenancePlanPendingDraft[];
 } & PlanCardHandlers): ReactElement {
   if (plans.length === 0 && pendingPlans.length === 0 && hasAnyPlan) {
@@ -205,7 +207,9 @@ export function MaintenancePlanCards({
       <EmptyState
         icon={ClipboardList}
         title="Keine Wartungspläne gefunden"
-        description="Zur Suche gibt es auf dieser Seite keinen Wartungsplan. Ändere die Suche."
+        reason="Zu deiner Suche gibt es auf dieser Seite keinen Wartungsplan."
+        resetLabel="Suche leeren"
+        onReset={onResetSearch}
       />
     );
   }
@@ -213,7 +217,8 @@ export function MaintenancePlanCards({
     <EmptyState
       icon={ClipboardList}
       title="Noch keine Wartungspläne"
-      description="Lege den ersten Plan aus Kunde, Einsatzort, Anlagen und einer veröffentlichten Arbeitsvorlage an."
+      reason="Ein Plan sagt, welche Anlage wann gewartet wird, und erzeugt daraus die Fälligkeiten."
+      nextStep="Lege den ersten aus Kunde, Einsatzort, Anlagen und einer veröffentlichten Arbeitsvorlage an."
     />
   ) : (
     <div className="grid gap-3 lg:grid-cols-2">

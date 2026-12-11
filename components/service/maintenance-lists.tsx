@@ -191,10 +191,51 @@ export function MaintenanceDueFilter({
   );
 }
 
+/** No due work: the overdue filter or the search found none, or no active plan creates any. */
+function DueListEmpty({
+  hasAnyDue,
+  overdueOnly,
+  onResetFilters,
+}: {
+  hasAnyDue: boolean;
+  overdueOnly: boolean;
+  onResetFilters: () => void;
+}): ReactElement {
+  if (hasAnyDue && overdueOnly)
+    return (
+      <EmptyState
+        icon={CalendarClock}
+        title="Keine überfällige Fälligkeit gefunden"
+        reason="Zu deiner Auswahl liegt keine offene Fälligkeit vor heute."
+        resetLabel="Alle Fälligkeiten zeigen"
+        onReset={onResetFilters}
+      />
+    );
+  if (hasAnyDue)
+    return (
+      <EmptyState
+        icon={CalendarClock}
+        title="Keine Fälligkeiten gefunden"
+        reason="Zu deiner Suche gibt es auf dieser Seite keine offene Fälligkeit."
+        resetLabel="Suche leeren"
+        onReset={onResetFilters}
+      />
+    );
+  return (
+    <EmptyState
+      icon={CalendarClock}
+      title="Keine offenen Wartungsfälligkeiten"
+      reason="Fälligkeiten entstehen nur aus aktiven Wartungsplänen."
+      nextStep="Aktiviere unter „Pläne“ einen Wartungsplan; dann entstehen die Fälligkeiten der nächsten 18 Monate."
+    />
+  );
+}
+
 export function MaintenanceDueList({
   openDue,
   hasAnyDue,
   overdueOnly,
+  onResetFilters,
   isBusy,
   onDueActionClick,
 }: {
@@ -202,33 +243,13 @@ export function MaintenanceDueList({
   /** False while the organization has no open due work at all, whatever the search. */
   hasAnyDue: boolean;
   overdueOnly: boolean;
+  /** Clears the search and the overdue filter. */
+  onResetFilters: () => void;
   isBusy: (id: string) => boolean;
   onDueActionClick: (action: DueAction) => void;
 }): ReactElement {
-  if (openDue.length === 0 && hasAnyDue && overdueOnly) {
-    return (
-      <EmptyState
-        icon={CalendarClock}
-        title="Keine überfällige Fälligkeit gefunden"
-        description="Zur Suche liegt keine offene Fälligkeit vor heute. Wähle „Alle“, um die kommenden zu sehen."
-      />
-    );
-  }
-  if (openDue.length === 0 && hasAnyDue) {
-    return (
-      <EmptyState
-        icon={CalendarClock}
-        title="Keine Fälligkeiten gefunden"
-        description="Zur Suche gibt es auf dieser Seite keine offene Fälligkeit. Ändere die Suche."
-      />
-    );
-  }
   return openDue.length === 0 ? (
-    <EmptyState
-      icon={CalendarClock}
-      title="Keine offenen Wartungsfälligkeiten"
-      description="Aktiviere einen Wartungsplan, damit Fälligkeiten für die nächsten 18 Monate erzeugt werden."
-    />
+    <DueListEmpty hasAnyDue={hasAnyDue} overdueOnly={overdueOnly} onResetFilters={onResetFilters} />
   ) : (
     <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
       <MaintenanceDueHeader />
@@ -353,6 +374,7 @@ function MaintenanceCoverageRow({
 export function MaintenanceCoverageList({
   coverages,
   hasAnyCoverage,
+  onResetSearch,
   pendingCoverages,
   onFollowUpClick,
   onDocumentsClick,
@@ -360,6 +382,7 @@ export function MaintenanceCoverageList({
   coverages: MaintenanceCoverage[];
   /** False while the organization has no contract at all, whatever the search. */
   hasAnyCoverage: boolean;
+  onResetSearch: () => void;
   pendingCoverages: MaintenanceCoveragePendingDraft[];
   onFollowUpClick: (coverage: MaintenanceCoverage) => void;
   onDocumentsClick: (coverage: MaintenanceCoverage) => void;
@@ -369,7 +392,9 @@ export function MaintenanceCoverageList({
       <EmptyState
         icon={FileCheck2}
         title="Keine Wartungsverträge gefunden"
-        description="Zur Suche gibt es auf dieser Seite keinen Wartungsvertrag. Ändere die Suche."
+        reason="Zu deiner Suche gibt es auf dieser Seite keinen Wartungsvertrag."
+        resetLabel="Suche leeren"
+        onReset={onResetSearch}
       />
     );
   }
@@ -377,7 +402,8 @@ export function MaintenanceCoverageList({
     <EmptyState
       icon={FileCheck2}
       title="Noch keine Wartungsverträge"
-      description="Erfasse einen Wartungsvertrag für eine Anlage, ein Haus oder alle Häuser eines Kunden und ordne ihm Wartungspläne zu."
+      reason="Ein Vertrag hält fest, welche Anlagen eines Kunden du regelmäßig wartest."
+      nextStep="Erfasse einen für eine Anlage, ein Haus oder alle Häuser eines Kunden und ordne ihm Wartungspläne zu."
     />
   ) : (
     <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">

@@ -345,7 +345,16 @@ export function ClientSitesCard({
 
       {activeSites.length === 0 ? (
         <div className="space-y-2">
-          <EmptyState size="compact" title="Noch keine Einsatzorte hinterlegt." />
+          <EmptyState
+            size="compact"
+            title="Noch keine Einsatzorte hinterlegt."
+            reason="Ohne Einsatzort fehlt Aufträgen dieses Kunden die Adresse für die Monteure."
+            nextStep={
+              isAdminOrManager
+                ? 'Lege einen über „Einsatzort hinzufügen“ an.'
+                : 'Einsatzorte legt das Büro an.'
+            }
+          />
           {isAdminOrManager && clientAddress && (
             <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onAdoptAddress}>
               Adresse als Einsatzort übernehmen

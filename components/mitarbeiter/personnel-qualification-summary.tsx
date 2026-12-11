@@ -44,7 +44,12 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
             ))}
           </div>
         ) : (
-          <EmptyState size="compact" title="Keine aktuelle Teamzuordnung." />
+          <EmptyState
+            size="compact"
+            title="Keine aktuelle Teamzuordnung."
+            reason="Diese Person gehört gerade zu keinem Team."
+            nextStep="Teams pflegst du unter Mitarbeiter im Reiter „Teams“."
+          />
         )}
       </div>
       <div className="space-y-2">
@@ -69,7 +74,12 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
             ))}
           </div>
         ) : (
-          <EmptyState size="compact" title="Keine Qualifikationen hinterlegt." />
+          <EmptyState
+            size="compact"
+            title="Keine Qualifikationen hinterlegt."
+            reason="Für diese Person ist keine Fähigkeit und kein Nachweis eingetragen."
+            nextStep="Qualifikationen ordnest du unter Mitarbeiter im Reiter „Qualifikationen“ zu."
+          />
         )}
       </div>
     </Card>

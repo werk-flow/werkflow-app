@@ -23,6 +23,8 @@ type DocumentLinkTargetListProps = {
   ActiveIcon: LucideIcon;
   noun: string | undefined;
   activeSearch: JobEntityOptionsState | null;
+  searchQuery: string;
+  onClearSearch: () => void;
 };
 
 type DocumentLinkTargetRowProps = {
@@ -77,6 +79,8 @@ export function DocumentLinkTargetList({
   ActiveIcon,
   noun,
   activeSearch,
+  searchQuery,
+  onClearSearch,
 }: DocumentLinkTargetListProps): ReactElement {
   return (
     <div className="max-h-80 overflow-y-auto rounded-md border">
@@ -96,7 +100,20 @@ export function DocumentLinkTargetList({
           ))}
         </div>
       ) : visibleTargets.length === 0 ? (
-        <EmptyState title="Keine passenden Einträge gefunden" />
+        searchQuery.trim() ? (
+          <EmptyState
+            title="Keine passenden Einträge gefunden"
+            reason="Zu deiner Suche passt kein Eintrag dieser Art."
+            resetLabel="Suche leeren"
+            onReset={onClearSearch}
+          />
+        ) : (
+          <EmptyState
+            title="Keine passenden Einträge gefunden"
+            reason="Es gibt keinen Eintrag dieser Art, den du verknüpfen kannst."
+            nextStep="Wähle oben eine andere Art."
+          />
+        )
       ) : (
         <div className="divide-y">
           {visibleTargets.map((target) => (

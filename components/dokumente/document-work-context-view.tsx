@@ -407,7 +407,8 @@ export function DocumentWorkContextView({
       <EmptyState
         icon={Briefcase}
         title="Noch keine Verknüpfungen mit Dateien"
-        description="Sobald Dateien mit Aufträgen, Projekten, Kunden oder Mitarbeitern verknüpft werden, erscheinen sie in dieser Übersicht."
+        reason="Keine Datei der Ablage ist mit einem Auftrag, Projekt, Kunden oder Mitarbeiter verknüpft."
+        nextStep="Verknüpfe eine Datei über „Verknüpfungen verwalten“ in ihrem Aktionsmenü; dann erscheint sie hier."
       />
     );
   }

@@ -44,6 +44,8 @@ function contractFilters(search: string): InventoryFilters {
     resetHistoryFilters: () => {
       window.uiContractInventoryHistoryResets += 1;
     },
+    itemsFiltered: false,
+    resetItemFilters: noop,
   };
 }
 

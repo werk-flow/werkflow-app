@@ -29,7 +29,12 @@ export function KiLieferscheinCard({ card }: { card: LieferscheinCard }): React.
         <Badge variant="warning">KI-Entwurf</Badge>
       </header>
       {card.lines.length === 0 ? (
-        <EmptyState size="compact" title="Keine Positionen gelesen." />
+        <EmptyState
+          size="compact"
+          title="Keine Positionen gelesen."
+          reason="Auf dem Bild war keine Position lesbar."
+          nextStep="Fotografiere den Lieferschein noch einmal gerade und scharf."
+        />
       ) : (
         <ol className="space-y-2">
           {card.lines.map((line) => {

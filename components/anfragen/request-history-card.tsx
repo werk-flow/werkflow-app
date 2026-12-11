@@ -31,7 +31,13 @@ export function RequestHistoryCard({ events }: { events: RequestEventEntry[] }) 
         Verlauf
       </SectionTitle>
       {events.length === 0 ? (
-        <EmptyState size="compact" className="mt-3" title="Noch keine Einträge." />
+        <EmptyState
+          size="compact"
+          className="mt-3"
+          title="Noch keine Einträge."
+          reason="Diese Anfrage wurde seit dem Erfassen nicht geändert."
+          nextStep="Jede Änderung erscheint hier mit Zeit und Person."
+        />
       ) : (
         <ul className="mt-3 space-y-2">
           {events.map((event) => (

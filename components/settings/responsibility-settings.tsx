@@ -147,6 +147,21 @@ function CurrentHolderSection({
   );
 }
 
+function NoDelegations({ canEdit }: { canEdit: boolean }): React.JSX.Element {
+  return (
+    <EmptyState
+      size="compact"
+      title="Keine Vertretung eingetragen."
+      reason="Fällt jemand aus, bleibt die Verantwortung bei den Zuständigen oben."
+      nextStep={
+        canEdit
+          ? 'Für Urlaub oder Krankheit trägst du unten eine Vertretung ein.'
+          : 'Vertretungen trägt der Admin ein.'
+      }
+    />
+  );
+}
+
 function ResponsibilityCard({
   data,
   responsibility,
@@ -183,7 +198,7 @@ function ResponsibilityCard({
         <section className="space-y-2">
           <h3 className="text-sm font-medium">Vertretungen</h3>
           {delegations.length === 0 ? (
-            <EmptyState size="compact" title="Keine Vertretung eingetragen." />
+            <NoDelegations canEdit={canEdit} />
           ) : (
             <DelegationList data={data} delegations={delegations} canEdit={canEdit} />
           )}

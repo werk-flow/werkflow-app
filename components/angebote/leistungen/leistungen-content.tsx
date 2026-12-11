@@ -197,7 +197,15 @@ export function LeistungenContent({
         </p>
       </div>
       {entries.length === 0 ? (
-        <LeistungenEmpty hasAnyLeistung={hasAnyLeistung} query={query} />
+        <LeistungenEmpty
+          hasAnyLeistung={hasAnyLeistung}
+          query={query}
+          onReset={() => {
+            setSearch('');
+            setView('aktiv');
+            navigation.navigate({ q: null, ansicht: null, page: null });
+          }}
+        />
       ) : (
         <>
           <LeistungenCards entries={entries} actions={actions} />
@@ -262,25 +270,35 @@ function LeistungDialogs({
   );
 }
 
-function LeistungenEmpty({ hasAnyLeistung, query }: { hasAnyLeistung: boolean; query: LeistungListQuery }) {
+function LeistungenEmpty({
+  hasAnyLeistung,
+  query,
+  onReset,
+}: {
+  hasAnyLeistung: boolean;
+  query: LeistungListQuery;
+  onReset: () => void;
+}) {
   if (!hasAnyLeistung) {
     return (
       <EmptyState
         icon={Wrench}
         title="Noch keine Leistungen"
-        description="Lege Arbeitszeit, Anfahrt oder Pauschalen mit ihrem Preis über „Leistung anlegen“ an."
+        reason="Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten."
+        nextStep="Lege die erste über „Leistung anlegen“ an."
       />
     );
   }
+  const archiveOnly = query.view === 'archiviert' && !query.search;
   return (
     <EmptyState
       icon={Wrench}
       title="Keine Leistungen gefunden"
-      description={
-        query.view === 'archiviert' && !query.search
-          ? 'Es gibt keine archivierte Leistung.'
-          : 'Zu der Suche gibt es keine Leistung. Ändere die Suche oder die Ansicht.'
+      reason={
+        archiveOnly ? 'Du hast noch keine Leistung archiviert.' : 'Zu Suche und Ansicht passt keine Leistung.'
       }
+      resetLabel={archiveOnly ? 'Aktive Leistungen zeigen' : undefined}
+      onReset={onReset}
     />
   );
 }

@@ -238,31 +238,33 @@ export function TextBlocksContent({
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
   };
+  const changeFilters = (next: Partial<Filters>, delay = 'search' in next ? 250 : 0) => {
+    setFilters({ ...shown, ...next });
+    navigation.navigate(
+      {
+        ...('view' in next && { ansicht: next.view === 'aktiv' ? null : (next.view ?? null) }),
+        ...('kind' in next && { art: next.kind ?? null }),
+        ...('search' in next && { q: next.search ?? '' }),
+        page: 1,
+      },
+      delay,
+    );
+  };
 
   return (
     <>
       <div className="mb-4 flex flex-col gap-3">
-        <TextBlocksToolbar
-          filters={shown}
-          onChange={(next) => {
-            setFilters({ ...shown, ...next });
-            navigation.navigate(
-              {
-                ...('view' in next && { ansicht: next.view === 'aktiv' ? null : (next.view ?? null) }),
-                ...('kind' in next && { art: next.kind ?? null }),
-                ...('search' in next && { q: next.search ?? '' }),
-                page: 1,
-              },
-              'search' in next ? 250 : 0,
-            );
-          }}
-        />
+        <TextBlocksToolbar filters={shown} onChange={changeFilters} />
         <p className="text-sm text-muted-foreground">
           {shownTotal} {shownTotal === 1 ? 'Textbaustein' : 'Textbausteine'}
         </p>
       </div>
       {visibleEntries.length === 0 ? (
-        <TextBlocksEmpty hasAnyTextBlock={hasAnyTextBlock} query={query} />
+        <TextBlocksEmpty
+          hasAnyTextBlock={hasAnyTextBlock}
+          query={query}
+          onReset={() => changeFilters({ view: 'aktiv', kind: null, search: '' }, 0)}
+        />
       ) : (
         <>
           <TextBlocksCards
@@ -331,28 +333,34 @@ function TextBlockDialogs({
 function TextBlocksEmpty({
   hasAnyTextBlock,
   query,
+  onReset,
 }: {
   hasAnyTextBlock: boolean;
   query: TextBlockListQuery;
+  onReset: () => void;
 }) {
   if (!hasAnyTextBlock) {
     return (
       <EmptyState
         icon={TextQuote}
         title="Noch keine Textbausteine"
-        description="Lege wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen über „Textbaustein anlegen“ an."
+        reason="Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen."
+        nextStep="Lege den ersten über „Textbaustein anlegen“ an."
       />
     );
   }
+  const archiveOnly = query.view === 'archiviert' && !query.search && !query.kind;
   return (
     <EmptyState
       icon={TextQuote}
       title="Keine Textbausteine gefunden"
-      description={
-        query.view === 'archiviert' && !query.search && !query.kind
-          ? 'Es gibt keinen archivierten Textbaustein.'
-          : 'Zu der Auswahl gibt es keinen Textbaustein. Ändere die Suche, die Verwendung oder die Ansicht.'
+      reason={
+        archiveOnly
+          ? 'Du hast noch keinen Textbaustein archiviert.'
+          : 'Zu Suche, Verwendung und Ansicht passt kein Textbaustein.'
       }
+      resetLabel={archiveOnly ? 'Aktive Textbausteine zeigen' : undefined}
+      onReset={onReset}
     />
   );
 }

@@ -174,7 +174,8 @@ export function WeeklyNumbersView({ weeks }: { weeks: readonly WeeklyNumbers[] }
       <EmptyState
         icon={BarChart3}
         title="Noch keine Wochenzahlen"
-        description="Die Zahlen entstehen aus Anfragen, Aufträgen, Übergaben und Zeiten, sobald dein Team in WerkFlow arbeitet."
+        reason="Die Zahlen entstehen aus Anfragen, Aufträgen, Übergaben und Zeiten, und davon gibt es noch nichts."
+        nextStep="Sobald dein Team in WerkFlow arbeitet, erscheint hier jede Woche."
       />
     );
   }

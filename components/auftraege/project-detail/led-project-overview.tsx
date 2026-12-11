@@ -97,7 +97,8 @@ export function LedJobsSection({
         <EmptyState
           size="compact"
           title="Noch keine Aufträge, die du leitest."
-          description="Sobald das Büro welche im Projekt anlegt, erscheinen sie hier."
+          reason="In deinen Projekten gibt es noch keinen Auftrag."
+          nextStep="Sobald das Büro welche anlegt, erscheinen sie hier."
         />
       ) : (
         <ul className="space-y-3">
