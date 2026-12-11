@@ -45,8 +45,12 @@ function selfTest(): number {
     console.error(`Self-test failed: ${error instanceof Error ? error.message : 'error'}`);
     return 1;
   }
+  for (const line of report.toolchain) console.log(`  ${line}`);
   for (const missing of report.missing) console.log(`  missing: ${missing}`);
-  for (const check of report.checks) console.log(`  ${check.ok ? 'pass' : 'FAIL'}  ${check.name}`);
+  for (const check of report.checks) {
+    console.log(`  ${check.ok ? 'pass' : 'FAIL'}  ${check.name}`);
+    if (check.measured !== undefined) console.log(`        measured: ${check.measured}`);
+  }
   const failed = report.checks.filter((check) => !check.ok).length;
   console.log(
     `Self-test: ${report.checks.length - failed} passed, ${failed} failed, ${report.missing.length} missing.`,
