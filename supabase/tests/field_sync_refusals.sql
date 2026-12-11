@@ -27,7 +27,13 @@ insert into auth.users (
  '{}'::jsonb, '{"first_name":"Fremd","last_name":"Kesselweg"}'::jsonb, now(), now()),
 ('72000000-0000-4000-8000-000000000005', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'refusal-colleague@example.test', '', now(),
- '{}'::jsonb, '{"first_name":"Kollegin","last_name":"Brunnhold"}'::jsonb, now(), now());
+ '{}'::jsonb, '{"first_name":"Kollegin","last_name":"Brunnhold"}'::jsonb, now(), now()),
+('72000000-0000-4000-8000-000000000006', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'refusal-suspended-worker@example.test', '', now(),
+ '{}'::jsonb, '{"first_name":"Gesperrt","last_name":"Brunnhold"}'::jsonb, now(), now()),
+('72000000-0000-4000-8000-000000000007', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'refusal-suspended-buero@example.test', '', now(),
+ '{}'::jsonb, '{"first_name":"Gesperrt","last_name":"Büro"}'::jsonb, now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('72000000-0000-4000-8000-000000000010', 'Haustechnik Brunnhold GmbH',
@@ -42,12 +48,21 @@ from (values
   ('72000000-0000-4000-8000-000000000010'::uuid, '72000000-0000-4000-8000-000000000002'::uuid, 'buero'),
   ('72000000-0000-4000-8000-000000000010'::uuid, '72000000-0000-4000-8000-000000000003'::uuid, 'employee'),
   ('72000000-0000-4000-8000-000000000010'::uuid, '72000000-0000-4000-8000-000000000005'::uuid, 'employee'),
+  ('72000000-0000-4000-8000-000000000010'::uuid, '72000000-0000-4000-8000-000000000006'::uuid, 'employee'),
+  ('72000000-0000-4000-8000-000000000010'::uuid, '72000000-0000-4000-8000-000000000007'::uuid, 'buero'),
   ('72000000-0000-4000-8000-000000000011'::uuid, '72000000-0000-4000-8000-000000000004'::uuid, 'admin')
 ) as member(organization_id, user_id, role)
 where not exists (
   select 1 from public.organization_members existing
   where existing.organization_id = member.organization_id and existing.user_id = member.user_id
 );
+
+-- An employee and a Büro member are suspended and keep their membership rows and roles.
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now()
+from public.employee_records record
+where record.organization_id = '72000000-0000-4000-8000-000000000010'
+  and record.user_id in ('72000000-0000-4000-8000-000000000006', '72000000-0000-4000-8000-000000000007');
 
 insert into public.inventory_items (id, organization_id, name, item_type, unit) values
 ('72000000-0000-4000-8000-000000000020', '72000000-0000-4000-8000-000000000010',
@@ -282,6 +297,43 @@ begin
   end if;
 end $$;
 reset role;
+
+-- A suspended member is no effective member: their verdicts are not recorded, and a
+-- suspended Büro member settles nothing.
+do $$
+begin
+  if (select count(*) from public.personnel_access_lifecycles lifecycle
+      where lifecycle.organization_id = '72000000-0000-4000-8000-000000000010'
+        and lifecycle.state = 'suspended') <> 2
+  then
+    raise exception 'the fixture must suspend two members';
+  end if;
+  begin
+    perform public.record_field_sync_verdicts('72000000-0000-4000-8000-000000000010',
+      '72000000-0000-4000-8000-000000000006', jsonb_build_array(
+        jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000106', 'kind', 'time.transition',
+          'outcome', 'rejected', 'code', 'forbidden', 'fingerprint', repeat('a', 64),
+          'capturedAt', '2037-11-09T09:00:00Z', 'sentAt', '2037-11-09T10:00:00Z', 'jobId', null, 'lineId', null)
+      ));
+    raise exception 'a suspended member''s verdicts must not be recorded';
+  exception when raise_exception then
+    if sqlerrm <> 'not_authorized' then raise; end if;
+  end;
+  begin
+    perform app_private.settle_field_sync_refusal('72000000-0000-4000-8000-000000000010',
+      '72000000-0000-4000-8000-000000000007',
+      (select id from public.field_sync_refusals where operation_id = '72000000-0000-4000-8000-000000000102'));
+    raise exception 'a suspended Büro member must not settle a record';
+  exception when raise_exception then
+    if sqlerrm <> 'not_authorized' then raise; end if;
+  end;
+  if exists (select 1 from public.field_sync_refusals
+      where operation_id = '72000000-0000-4000-8000-000000000106'
+        or (operation_id = '72000000-0000-4000-8000-000000000102' and settled_at is not null))
+  then
+    raise exception 'a suspended member must leave the records as they were';
+  end if;
+end $$;
 
 -- The office settles a record: Admin and Büro of its organization only.
 do $$

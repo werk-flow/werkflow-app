@@ -83,7 +83,6 @@ security definer
 set search_path to ''
 as $$
 declare
-  v_role public.org_role;
   v_entry record;
 begin
   if p_organization_id is null or p_actor_id is null or pg_catalog.jsonb_typeof(p_verdicts) is distinct from 'array'
@@ -91,10 +90,8 @@ begin
     raise exception 'invalid_input';
   end if;
 
-  select member.role into v_role from public.organization_members member
-  where member.organization_id = p_organization_id and member.user_id = p_actor_id
-  for share;
-  if v_role is null or not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id) then
+  -- An effective member only: a suspended or ended one records nothing.
+  if app_private.effective_member_role(p_organization_id, p_actor_id) is null then
     raise exception 'not_authorized';
   end if;
 
@@ -158,19 +155,13 @@ security definer
 set search_path to ''
 as $$
 declare
-  v_role public.org_role;
   v_settled_at timestamptz;
 begin
   if p_organization_id is null or p_actor_id is null or p_refusal_id is null then
     raise exception 'invalid_input';
   end if;
 
-  select member.role into v_role from public.organization_members member
-  where member.organization_id = p_organization_id and member.user_id = p_actor_id
-  for share;
-  if v_role is null or v_role not in ('admin', 'buero')
-    or not app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)
-  then
+  if coalesce(app_private.effective_member_role(p_organization_id, p_actor_id) not in ('admin', 'buero'), true) then
     raise exception 'not_authorized';
   end if;
 
