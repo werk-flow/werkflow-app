@@ -91,6 +91,7 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
     'app/api/calendar-board/route.ts',
     'app/api/calendar-window/route.ts',
     'app/api/customer-page/route.ts',
+    'app/api/field-sync/v1/jobs/[jobId]/documents/route.ts',
     'app/api/field-sync/v1/jobs/[jobId]/route.ts',
     'app/api/field-sync/v1/material/recent/route.ts',
     'app/api/field-sync/v1/material/search/route.ts',
