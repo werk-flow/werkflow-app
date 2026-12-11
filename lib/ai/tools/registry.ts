@@ -6,6 +6,7 @@ import { angebotLesen } from '@/lib/ai/tools/angebot-lesen';
 import { artikelFinden } from '@/lib/ai/tools/artikel-finden';
 import { auftraegeFinden } from '@/lib/ai/tools/auftraege-finden';
 import { auftragLesen } from '@/lib/ai/tools/auftrag-lesen';
+import { betriebMerken } from '@/lib/ai/tools/betrieb-merken';
 import type { AiTool } from '@/lib/ai/tools/define-tool';
 import { frageStellen } from '@/lib/ai/tools/frage-stellen';
 import { kundenFinden } from '@/lib/ai/tools/kunden-finden';
@@ -31,6 +32,7 @@ export const AI_TOOLS = [
   frageStellen,
   planZeigen,
   merken,
+  betriebMerken,
 ] as const;
 
 /** The tools a person of `role` may use; the model never sees another (B6). */

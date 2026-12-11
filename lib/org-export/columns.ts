@@ -27,10 +27,9 @@ type ExcludedTable =
   | 'ai_thread_files'
   | 'ai_approvals'
   | 'ai_drafts'
-  // A person's note is private to them like their threads (werk-flow/werkflow-planning#538); the
-  // organization layer's documents share the tables and join the export with their writers (#539).
-  | 'ai_memories'
-  | 'ai_memory_versions'
+  // A change WerkFlow KI proposed to the organization's memory is no record until an Admin or Büro
+  // member takes it over, and then lives on as the document's version (#539).
+  | 'ai_memory_proposals'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -128,6 +127,9 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  // Only the organization's documents: a person's note stays private like their threads (#538, #539).
+  ai_memories: 'KI_Wissen_des_Betriebs',
+  ai_memory_versions: 'KI_Wissen_des_Betriebs_Fassungen',
   attention_events: 'Hinweise_Ereignisse',
   attention_read_states: 'Hinweise_Lesestatus',
   billing_step_positions: 'Abrechnungsschritte_Positionen',

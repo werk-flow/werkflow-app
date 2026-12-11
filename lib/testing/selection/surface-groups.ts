@@ -106,6 +106,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/einstellungen/kalender': 'settings',
   '/einstellungen/konto-sicherheit': 'settings',
   '/einstellungen/organisation': 'settings',
+  '/einstellungen/organisation/ki-wissen': 'settings',
   '/einstellungen/abonnement-abrechnung': 'settings',
   '/einstellungen/mitarbeiter': 'settings',
   '/einstellungen/auftraege-projekte': 'settings',
