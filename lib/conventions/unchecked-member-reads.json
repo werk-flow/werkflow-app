@@ -58,6 +58,7 @@
   "public.promote_client_request_caller(uuid, uuid, uuid, text, client_type, uuid)",
   "public.read_ai_card(uuid, uuid, uuid, uuid[])",
   "public.read_maintenance_billing_page(uuid, text, boolean, integer, integer, boolean)",
+  "public.receive_ids_basket(text, text, boolean, jsonb, jsonb, text)",
   "public.record_inventory_movement(uuid, uuid, uuid, uuid, text, numeric, uuid, uuid, uuid, uuid, text, uuid)",
   "public.record_job_material_use(uuid, uuid, uuid, numeric, text, uuid, uuid)",
   "public.record_maintenance_billing_decision(uuid, uuid, uuid, uuid, text, text, date, text, uuid)",
