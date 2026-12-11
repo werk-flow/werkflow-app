@@ -8,6 +8,7 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 declare global {
   interface Window {
     uiContractOfferCreates: number;
+    uiContractContentStore?: { version: number; attempts: Record<string, number> };
     uiContractFailPickReads: boolean;
     uiContractPickReads: Record<
       'article' | 'leistung' | 'package',
@@ -97,7 +98,12 @@ export async function saveOfferContent(
     typeof input.expectedContentVersion === 'number'
       ? input.expectedContentVersion
       : 1;
-  const contentVersion = contentVersions.get(key) ?? expectedVersion + 1;
+  const store = window.uiContractContentStore;
+  const contentVersion = store?.attempts[key] ?? contentVersions.get(key) ?? expectedVersion + 1;
+  if (store) {
+    store.attempts[key] = contentVersion;
+    store.version = Math.max(store.version, contentVersion);
+  }
   contentVersions.set(key, contentVersion);
   if (refusal === 'answer_lost') throw new Error('The answer of the save was lost.');
   return {

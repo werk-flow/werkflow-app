@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -1515,4 +1516,86 @@ test('a discarded result preserves the failed save error when it inserts nothing
   await expect(editor.getByText(/nicht eingefügt/)).toContainText('Kupferbogen');
   await expect(failure).toBeVisible();
   await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveCount(0);
+});
+
+const attemptStorageKey = 'werkflow:offer-content-attempt:95000000-0000-4000-8000-000000000001';
+const metadataSchema = saveOfferContentSchema
+  .pick({ offerId: true, attemptKey: true, expectedContentVersion: true })
+  .strict();
+
+test('a content save with a lost answer keeps one version across a page reload', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  await page.evaluate(() => {
+    window.uiContractContentStore = { version: 1, attempts: {} };
+  });
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  const metadata = await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey);
+  expect(metadata).not.toBeNull();
+  const attempt = metadataSchema.parse(JSON.parse(metadata ?? 'null'));
+  expect(first).toMatchObject(attempt);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(
+    editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.'),
+  ).toBeVisible();
+  const stored = await page.evaluate(() => window.uiContractContentStore);
+  expect(stored?.version).toBe(2);
+  if (!stored) throw new Error('The saved content ledger is missing.');
+
+  // Keep the fake server's ledger outside the document being reloaded.
+  await page.addInitScript((store) => {
+    window.uiContractContentStore = store;
+  }, stored);
+  await openContractFixture(page, 'offers');
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractContentStore)).toEqual(stored);
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(first);
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey)).toBeNull();
+});
+
+test('a known content refusal clears its metadata, and editing after a reload starts a new attempt', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(save).toBeEnabled();
+  await openContractFixture(page, 'offers');
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Titel 1' }).fill('Wartung');
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const changed = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  expect(changed).not.toMatchObject({ attemptKey: saveOfferContentSchema.parse(first).attemptKey });
+  expect(changed).toMatchObject({ sections: [{ title: 'Wartung', positions: [] }] });
+  await answerHeldWrite(page, 'offer_changed');
+  await expect(editor.getByText(/Jemand hat die Positionen gerade geändert/)).toBeVisible();
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), attemptStorageKey)).toBeNull();
+});
+
+test('an unavailable attempt store prevents a content write and leaves retry enabled', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new Error('Storage unavailable');
+    };
+  });
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expect(
+    editor.getByText('Die Positionen konnten nicht gespeichert werden. Versuche es erneut.'),
+  ).toBeVisible();
+  await expect(save).toBeEnabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });

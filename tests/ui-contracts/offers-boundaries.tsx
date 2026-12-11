@@ -128,7 +128,10 @@ const SENT_TIERS: SkontoTier[] = [
 export function OffersContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(1);
-  const [content, setContent] = useState({ contentVersion: 1, sections: OFFER.sections });
+  const [content, setContent] = useState({
+    contentVersion: window.uiContractContentStore?.version ?? 1,
+    sections: OFFER.sections,
+  });
   const [sent] = useState(() => window.uiContractOfferSent === true);
   const [skontoTiers] = useState(() => (window.uiContractOfferSkontoTiers === true ? SENT_TIERS : []));
   const [accepted] = useState(() => window.uiContractOfferAccepted === true);

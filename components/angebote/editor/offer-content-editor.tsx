@@ -29,6 +29,11 @@ import type { OfferWithCosts } from '@/lib/offers/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useReportOfferUnsaved } from '../offer-unsaved';
+import {
+  clearContentSaveAttempt,
+  keepContentSaveAttempt,
+  readContentSaveAttempt,
+} from './content-save-attempt';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 
@@ -87,7 +92,7 @@ function contentDraftOf(offer: OfferWithCosts, keyPrefix = crypto.randomUUID()):
     baseVersion: offer.contentVersion,
     savedVersion: offer.contentVersion,
     edited: false,
-    attemptKey: crypto.randomUUID(),
+    attemptKey: readContentSaveAttempt(offer.id)?.attemptKey ?? crypto.randomUUID(),
     held: null,
   };
 }
@@ -316,8 +321,13 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
 }
 
 /** One content save, recorded so this tab skips the Realtime echo of it (lib/realtime/own-writes.ts). */
-function saveTrackedContent(input: SaveOfferContentInput) {
-  return ownWrites.track(saveOfferContent(input));
+async function saveTrackedContent(input: SaveOfferContentInput) {
+  const attempt = keepContentSaveAttempt(input);
+  const result = await ownWrites.track(saveOfferContent({ ...input, ...attempt }));
+  // These failures can also mean the server lost the database's answer after committing.
+  if (result.success || !['save_failed', 'unexpected_error'].includes(result.error))
+    clearContentSaveAttempt(input.offerId, input.attemptKey);
+  return result;
 }
 
 /** The save's failure sentence beside „Speichern“. */
