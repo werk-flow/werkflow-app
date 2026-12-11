@@ -339,6 +339,7 @@ if (ISOLATED) {
 
     test("a visit a field worker reported as teilweise or nicht möglich is one „Besuch prüfen“ task of the session organization's Admin and Büro, linked to its job or, on a maintenance visit, to the Wartung workspace, and adds no query, never an employee's", async () => {
       const report = {
+        id: 'c1d2e3f4-a5b6-4c7d-88e9-f0a1b2c3d4e5',
         job_id: '9b5c6d7e-8f90-4a1b-b2c3-d4e5f6a7b8c9',
         visit_id: 'ac6d7e8f-90a1-4b2c-83d4-e5f6a7b8c9d0',
         // Captured offline at 07:00, uploaded at 08:00: the task shows the capture.
@@ -356,6 +357,7 @@ if (ISOLATED) {
         { ...report, outcome: 'partial', open_point: 'Zweiter Heizkörper fehlt noch' },
         {
           ...report,
+          id: 'd2e3f4a5-b6c7-4d8e-99f0-a1b2c3d4e5f6',
           job_id: 'bd7e8f90-a1b2-4c3d-94e5-f6a7b8c9d0e1',
           visit_id: null,
           job_number: 'A-1003',
@@ -385,7 +387,8 @@ if (ISOLATED) {
           },
           {
             sourceType: 'job_visit_review',
-            sourceId: 'bd7e8f90-a1b2-4c3d-94e5-f6a7b8c9d0e1',
+            // A report on no visit is its own review.
+            sourceId: 'd2e3f4a5-b6c7-4d8e-99f0-a1b2c3d4e5f6',
             jobLabel: 'A-1003 · Wartung Therme',
             jobHref: '/auftraege/A-1003',
             outcome: 'not_possible',

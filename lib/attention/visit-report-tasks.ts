@@ -28,6 +28,7 @@ const NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
 // The job, visit and reporter of a report, with the job's project for its link and
 // the plan of a maintenance visit's due item.
 const reportBaseSchema = z.object({
+  id: uuidSchema,
   job_id: uuidSchema,
   visit_id: uuidSchema.nullable(),
   // When the worker captured it on the phone, which can be long before the upload.
@@ -64,12 +65,12 @@ function reportDetail(row: VisitReportRow): string {
   return row.note ? `${reason}: ${row.note}` : reason;
 }
 
-/** One task per reported visit, oldest report first; the visit is the identity, else its unscheduled job. */
+/** One task per reported visit, oldest report first; the visit is the identity, else the report itself. */
 function toVisitReportTasks(rows: readonly VisitReportRow[]): AttentionTask[] {
   return rows.map(
     (row): AttentionTask => ({
       sourceType: 'job_visit_review',
-      sourceId: row.visit_id ?? row.job_id,
+      sourceId: row.visit_id ?? row.id,
       jobLabel: row.job_number ? `${row.job_number} · ${row.job_title}` : row.job_title,
       jobHref: jobDetailHref(
         { id: row.job_id, jobNumber: row.job_number },

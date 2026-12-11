@@ -784,7 +784,16 @@ begin
 end $$;
 
 -- A report captured earlier but sent after the office moved on from a newer
--- one interrupts the work again: the review opens again and shows the newer.
+-- one of the same visit interrupts the work again: the review opens again and
+-- shows the newer.
+reset role;
+set local session_replication_role = replica;
+insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, status, start_at, end_at, created_at) values
+('72200000-0000-4000-8000-000000000047', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000033', 'job_visit', 'timed', 'scheduled',
+ now() - interval '1 hour', now() + interval '1 hour', now() - interval '3 hours');
+set local session_replication_role = origin;
+set local role service_role;
 do $$
 declare
   v_org constant uuid := '72200000-0000-4000-8000-000000000010';
@@ -873,6 +882,51 @@ begin
         and visit_id is distinct from '72200000-0000-4000-8000-000000000046'::uuid) is distinct from 0::bigint
   then
     raise exception 'a report captured on its visit''s day must stand on that visit after the office moved it';
+  end if;
+end $$;
+reset role;
+
+-- Reports on no visit never group: two of job 36 are two reviews, and a
+-- parking between them settles only the one received before it.
+insert into public.jobs (id, organization_id, title, job_number, created_by) values
+('72200000-0000-4000-8000-000000000036', '72200000-0000-4000-8000-000000000010',
+ 'Ohne Besuch', 'AUF-VO-16', '72200000-0000-4000-8000-000000000001');
+set local session_replication_role = replica;
+insert into public.job_visit_reports (id, organization_id, job_id, visit_id, reported_by, operation_id, outcome,
+  open_point, captured_at, execution_version, maintenance_visit, created_at) values
+('72200000-0000-4000-8000-000000000066', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000036', null, '72200000-0000-4000-8000-000000000002', gen_random_uuid(),
+ 'partial', 'Erste ohne Besuch', now() - interval '3 hours', 0, false, now() - interval '2 hours'),
+('72200000-0000-4000-8000-000000000067', '72200000-0000-4000-8000-000000000010',
+ '72200000-0000-4000-8000-000000000036', null, '72200000-0000-4000-8000-000000000002', gen_random_uuid(),
+ 'partial', 'Zweite ohne Besuch', now() - interval '4 hours', 0, false, now());
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  if (select count(*) from jsonb_array_elements(
+      public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports') entry
+      where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000036') is distinct from 2::bigint
+  then
+    raise exception 'two reports on no visit must be two reviews';
+  end if;
+end $$;
+reset role;
+set local session_replication_role = replica;
+insert into public.work_blockers (organization_id, job_id, kind, state, is_legacy, created_at) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000036', 'parking', 'open', true,
+ now() - interval '1 hour');
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+declare
+  v_entries jsonb := public.read_manager_attention_sets('72200000-0000-4000-8000-000000000010', 50) -> 'visit_reports';
+begin
+  if (select array_agg(entry ->> 'id') from jsonb_array_elements(v_entries) entry
+      where entry ->> 'job_id' = '72200000-0000-4000-8000-000000000036')
+      is distinct from array['72200000-0000-4000-8000-000000000067']
+  then
+    raise exception 'settling one report on no visit must leave the other open, got %', v_entries;
   end if;
 end $$;
 reset role;

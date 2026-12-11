@@ -518,8 +518,8 @@ as $$
         limit p_limit + 1
       ) open_extra
     ), '[]'::jsonb),
-    -- Per visit (or unscheduled job) its latest report, while it is teilweise
-    -- or nicht möglich and nothing settled it.
+    -- Per visit its latest report, while it is teilweise or nicht möglich and
+    -- nothing settled it; a report on no visit is a review of its own.
     'visit_reports', coalesce((
       select jsonb_agg(to_jsonb(open_report) order by open_report.created_at, open_report.id)
       from (
@@ -549,10 +549,11 @@ as $$
         where report.organization_id = p_organization_id
           and report.outcome <> 'done'
           -- The visit's latest report by capture: a report sent late never replaces a newer one.
+          -- Reports on no visit never group, so none hides another.
           and not exists (
             select 1 from public.job_visit_reports later
             where later.organization_id = p_organization_id and later.job_id = report.job_id
-              and later.visit_id is not distinct from report.visit_id
+              and later.visit_id = report.visit_id
               and (later.captured_at, later.created_at, later.id) > (report.captured_at, report.created_at, report.id)
           )
           -- Open while any report of the visit is: a report that arrives late may interrupt
@@ -560,7 +561,7 @@ as $$
           and exists (
             select 1 from public.job_visit_reports pending
             where pending.organization_id = p_organization_id and pending.job_id = report.job_id
-              and pending.visit_id is not distinct from report.visit_id and pending.outcome <> 'done'
+              and (pending.visit_id = report.visit_id or pending.id = report.id) and pending.outcome <> 'done'
               and case when pending.maintenance_visit then exists (
                   select 1 from public.maintenance_due_work due_work
                   where due_work.organization_id = p_organization_id and due_work.job_id = job.id

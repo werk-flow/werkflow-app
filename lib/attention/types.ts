@@ -308,8 +308,8 @@ export type AttentionTask =
       targetHref: string;
     }
   // „Besuch prüfen“: a field worker reported a visit as teilweise or nicht
-  // möglich. Admin and Büro get it; the visit is the identity, else its
-  // unscheduled job, and its latest report speaks. A later lifecycle step, a
+  // möglich. Admin and Büro get it; the visit is the identity, else the
+  // report on no visit, and the visit's latest report speaks. A later lifecycle step, a
   // parking or a newly planned visit settles it; on a maintenance visit E11's
   // outcome or a missed visit on its due item.
   | {
