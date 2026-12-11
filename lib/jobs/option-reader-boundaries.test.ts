@@ -172,6 +172,20 @@ test("an invoice's work picker offers only the chosen customer's jobs, before th
   ).toBe(true);
 });
 
+test("an order's work picker leaves cancelled jobs out, before the page boundary", async () => {
+  calls.length = 0;
+  await readEntityOptions({ organizationId, kind: 'jobs', purpose: 'order-work' });
+  const paged = calls.find((call) => call.method === 'range');
+  expect(
+    calls.some(
+      (call) =>
+        call.query === paged?.query &&
+        call.method === 'or' &&
+        call.args[0] === 'execution_state.is.null,execution_state.neq.cancelled',
+    ),
+  ).toBe(true);
+});
+
 test("a time correction marks the jobs of the person whose time it changes, the caller's by default", async () => {
   const marks = async (subjectUserId?: string) => {
     const result = await readEntityOptions({
@@ -256,6 +270,7 @@ test("an employee cannot reach a manager's kind or purpose, and no read starts",
     { kind: 'jobs', purpose: 'project-jobs' },
     { kind: 'jobs', purpose: 'equipment-work' },
     { kind: 'jobs', purpose: 'invoice-work' },
+    { kind: 'jobs', purpose: 'order-work' },
   ] as const) {
     calls.length = 0;
     rpcs.length = 0;

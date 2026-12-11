@@ -23,6 +23,13 @@ import { WholesalerSecretField } from './wholesaler-connection-secret';
 
 const REMOVE_ERROR = 'Der Zugang konnte nicht entfernt werden. Versuche es erneut.';
 
+/** What WerkFlow keeps of this wholesaler's secrets, and the safeguard where it keeps the password. */
+function secretsNote(passwordNeeded: boolean): string {
+  return passwordNeeded
+    ? 'Passwort und Client-Secret werden verschlüsselt gespeichert und nie wieder angezeigt.'
+    : 'Das Passwort fragt der Shop selbst ab, WerkFlow speichert keins. Ein Client-Secret wird verschlüsselt gespeichert und nie wieder angezeigt.';
+}
+
 /** An Admin's form for the organization's login at one wholesaler. Secrets go in, never come back. */
 export function WholesalerConnectionCard({
   organizationId,
@@ -48,9 +55,7 @@ export function WholesalerConnectionCard({
           <InlinePending active={form.isPending} label="Zugang wird gespeichert" />
         </CardTitle>
         <CardDescription>
-          {canStoreSecrets
-            ? 'Passwort und Client-Secret werden verschlüsselt gespeichert und nie wieder angezeigt.'
-            : WHOLESALER_ACCESS_KEY_MISSING_MESSAGE}
+          {canStoreSecrets ? secretsNote(wholesaler.passwordNeeded) : WHOLESALER_ACCESS_KEY_MISSING_MESSAGE}
         </CardDescription>
       </CardHeader>
       <form onSubmit={form.submit} noValidate>
@@ -148,17 +153,19 @@ function LoginFields({ form, wholesaler }: { form: ConnectionForm; wholesaler: W
           disabled={isPending}
         />
       </Field>
-      <WholesalerSecretField
-        id={ids.password}
-        label="Passwort"
-        description="Das Passwort deines Zugangs im Shop des Großhändlers."
-        stored={wholesaler.connection?.password ?? null}
-        draft={form.password}
-        onDraftChange={form.setPassword}
-        removable={false}
-        error={errors[ids.password]}
-        disabled={isPending}
-      />
+      {wholesaler.passwordNeeded && (
+        <WholesalerSecretField
+          id={ids.password}
+          label="Passwort"
+          description="Das Passwort deines Zugangs im Shop des Großhändlers. Ändere das Shop-Passwort, wenn jemand mit Admin- oder Büro-Zugang das Unternehmen verlässt."
+          stored={wholesaler.connection?.password ?? null}
+          draft={form.password}
+          onDraftChange={form.setPassword}
+          removable={false}
+          error={errors[ids.password]}
+          disabled={isPending}
+        />
+      )}
       <WholesalerSecretField
         id={ids.clientSecret}
         label="Client-Secret"
