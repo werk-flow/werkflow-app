@@ -74,9 +74,11 @@ spared_in() {
     "$HOME")
       for path in "${home_exceptions[@]}" "${restored[@]}" "${unkept_stores[@]}"; do
         spared+=(-path "$HOME/$path")
-        # find's * also matches slashes. Spare only a regular file directly in a build folder.
+        # Playwright names builds with an underscore-separated name and numeric revision.
+        # find's * also matches slashes, so reject paths below the build folder itself.
         if [ "$path" = "$playwright_marker" ]; then
-          spared+=(-type f '!' -path "$HOME/$playwright_cache/*/*/DEPENDENCIES_VALIDATED")
+          spared+=(-type f -regex '.*/[a-z][a-z0-9_]*-[0-9][0-9]*/DEPENDENCIES_VALIDATED'
+            '!' -path "$HOME/$playwright_cache/*/*/DEPENDENCIES_VALIDATED")
         fi
         spared+=(-o)
       done

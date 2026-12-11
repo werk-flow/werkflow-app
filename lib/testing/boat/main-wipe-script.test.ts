@@ -32,6 +32,8 @@ test.each([
   ['chromium_headless_shell-1234/DEPENDENCIES_VALIDATED', true],
   ['firefox-5678/DEPENDENCIES_VALIDATED', true],
   ['firefox-5678/firefox', false],
+  ['.links/DEPENDENCIES_VALIDATED', false],
+  ['firefox-5678-old/DEPENDENCIES_VALIDATED', false],
   ['firefox-5678/browser/DEPENDENCIES_VALIDATED', false],
   ['firefox-5678/DEPENDENCIES_VALIDATED/browser', false],
 ] as const)('the wipe classifies changed browser cache path %s', (path, spared) => {
