@@ -5,7 +5,8 @@ import { readUpright, type Rotation } from './orientation';
 import type { ExtractedDocument, Page } from './types';
 
 // Reads one document's words with their positions through the local
-// binaries. Bytes move only through pipes; no raw text touches the disk.
+// binaries. Bytes move through pipes and, for ImageMagick, a temporary folder
+// in RAM (binaries.ts); no page or raw text touches the disk.
 
 type ExtractionStep = 'read' | 'format' | 'pdftotext' | 'pdftoppm' | 'imagemagick' | 'tesseract';
 
