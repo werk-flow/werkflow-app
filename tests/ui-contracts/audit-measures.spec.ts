@@ -249,6 +249,16 @@ test('primary actions count each view and each dialog separately and exempt only
     'admin:/anfragen/[requestId]:dialog:requests.new-dialog:ready:1280:light',
     testInfo,
   );
+  await show(
+    page,
+    primary +
+      '<style>.interactive{transition:background-color .2s}.interactive:hover{background:color-mix(in oklab,var(--primary) 90%,transparent)}.interactive:active{background:color-mix(in oklab,var(--primary) 80%,transparent)}</style><button class="bg-primary interactive">Weiter</button>',
+  );
+  await page.getByRole('button', { name: 'Weiter', exact: true }).hover();
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await page.mouse.down();
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await page.mouse.up();
   await show(page, primary + primary);
   await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
   await show(

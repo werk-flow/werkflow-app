@@ -29,16 +29,23 @@ export async function expectPrimaryActions(
 ): Promise<void> {
   await nextFrames(page);
   const regions = await page.evaluate(() => {
-    const primaryColors = ['--primary', '--primary-hover', '--primary-active'].flatMap((token) => {
-      const sample = document.createElement('span');
-      sample.hidden = true;
-      sample.style.backgroundColor = `var(${token})`;
-      document.body.append(sample);
-      const style = getComputedStyle(sample);
-      const colors = style.getPropertyValue(token).trim() ? [style.backgroundColor] : [];
-      sample.remove();
-      return colors;
-    });
+    // Captures disable animations too: inspect the settled background paint.
+    for (const animation of document.getAnimations())
+      if (animation instanceof CSSTransition && animation.transitionProperty === 'background-color')
+        animation.finish();
+    const primaryColors = ['--primary', '--primary-hover', '--primary-active'].flatMap((token) =>
+      [100, 90, 80].flatMap((opacity) => {
+        const sample = document.createElement('span');
+        sample.hidden = true;
+        sample.style.backgroundColor =
+          opacity === 100 ? `var(${token})` : `color-mix(in oklab, var(${token}) ${opacity}%, transparent)`;
+        document.body.append(sample);
+        const style = getComputedStyle(sample);
+        const colors = style.getPropertyValue(token).trim() ? [style.backgroundColor] : [];
+        sample.remove();
+        return colors;
+      }),
+    );
     const layers = '[role="dialog"], [role="alertdialog"]';
     const main = document.querySelector('main') ?? document.body;
     const roots = [main, ...Array.from(document.querySelectorAll(layers))];
