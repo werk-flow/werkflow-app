@@ -5,6 +5,7 @@ export type LoadingFrame = {
   parts: Record<string, FrameBox>;
   skeletons: Record<string, FrameBox[]>;
   rowCountDependentParts?: string[];
+  skeletonNodes?: Record<string, number[]>;
 };
 
 const EDGES = ['x', 'y', 'width', 'height'] as const;
@@ -46,22 +47,48 @@ export function skeletonFrameBreaches(frames: readonly LoadingFrame[], ready: Lo
   return [...changed];
 }
 
+type SkeletonLayout = { boxes: FrameBox[]; nodes?: number[] };
+
+function layoutChanged(before: SkeletonLayout, after: SkeletonLayout): boolean {
+  const nodes = after.nodes;
+  const original = before.nodes;
+  // Surviving DOM nodes may finish independently and move with content above them.
+  // A new node still compares the complete layout, so a replacement cannot hide as a subset.
+  const indexes = nodes?.map((node) => original?.indexOf(node) ?? -1);
+  if (indexes?.length && indexes.length < before.boxes.length && indexes.every((index) => index >= 0)) {
+    const anchorBefore = before.boxes[indexes[0] ?? -1];
+    const anchorAfter = after.boxes[0];
+    if (!anchorBefore || !anchorAfter) return true;
+    return after.boxes.some((box, at) => {
+      const previous = before.boxes[indexes[at] ?? -1];
+      return (
+        !previous ||
+        differs(
+          { ...previous, x: previous.x - anchorBefore.x, y: previous.y - anchorBefore.y },
+          { ...box, x: box.x - anchorAfter.x, y: box.y - anchorAfter.y },
+        )
+      );
+    });
+  }
+  return (
+    before.boxes.length !== after.boxes.length ||
+    after.boxes.some((box, index) => {
+      const initial = before.boxes[index];
+      return !initial || differs(initial, box);
+    })
+  );
+}
+
 /** A disappearing region is allowed; its replacement skeleton must retain the first layout. */
 export function changingSkeletons(frames: readonly LoadingFrame[]): string[] {
-  const first = new Map<string, FrameBox[]>();
+  const first = new Map<string, SkeletonLayout>();
   const changed = new Set<string>();
   for (const frame of frames) {
     for (const [region, boxes] of Object.entries(frame.skeletons)) {
       const previous = first.get(region);
-      if (!previous) first.set(region, boxes);
-      else if (
-        previous.length !== boxes.length ||
-        boxes.some((box, index) => {
-          const initial = previous[index];
-          return !initial || differs(initial, box);
-        })
-      )
-        changed.add(region);
+      const layout = { boxes, nodes: frame.skeletonNodes?.[region] };
+      if (!previous) first.set(region, layout);
+      else if (layoutChanged(previous, layout)) changed.add(region);
     }
   }
   return [...changed];

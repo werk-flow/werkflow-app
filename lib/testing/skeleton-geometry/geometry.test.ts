@@ -58,3 +58,37 @@ test('a single late skeleton is compared with its settled region; unrelated read
   expect(changingSkeletons([ready, late, ready])).toEqual([]);
   expect(skeletonFrameBreaches([ready, late, ready], ready)).toEqual(['content:0']);
 });
+
+test('settling sibling skeletons do not replace the surviving nodes, even when they move together', () => {
+  const before = {
+    ...frame,
+    skeletons: { body: [box, { ...box, y: 180 }, { ...box, y: 240 }] },
+    skeletonNodes: { body: [1, 2, 3] },
+  };
+  const after = {
+    ...frame,
+    skeletons: {
+      body: [
+        { ...box, y: 280 },
+        { ...box, y: 340 },
+      ],
+    },
+    skeletonNodes: { body: [2, 3] },
+  };
+  expect(changingSkeletons([before, after])).toEqual([]);
+  expect(changingSkeletons([before, { ...after, skeletonNodes: { body: [4, 5] } }])).toEqual(['body']);
+  expect(
+    changingSkeletons([
+      before,
+      {
+        ...after,
+        skeletons: {
+          body: [
+            { ...box, y: 280, width: 400 },
+            { ...box, y: 340 },
+          ],
+        },
+      },
+    ]),
+  ).toEqual(['body']);
+});

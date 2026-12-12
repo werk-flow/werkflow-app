@@ -262,3 +262,30 @@ test('the first skeleton painted after resume must match the settled region', as
   expect(changingSkeletons(frames)).toEqual([]);
   expect(skeletonFrameBreaches(frames, ready)).toContain('content:0');
 });
+
+test('independent sibling cards can settle while the surviving skeletons move together', async ({ page }) => {
+  await page.setContent(`<main><div data-page-body><div data-slot="card">
+    <article aria-label="Erster Bereich" style="height:100px"><div data-slot="skeleton" style="width:100px;height:20px"></div></article>
+    <article aria-label="Zweiter Bereich"><div data-slot="skeleton" style="width:100px;height:20px"></div>
+      <div data-slot="skeleton" style="width:150px;height:20px"></div></article>
+  </div></div></main>`);
+  await startSkeletonGeometry(page);
+  await nextFrames(page);
+  const before = await readSkeletonGeometry(page);
+  await page.getByRole('article', { name: 'Erster Bereich', exact: true }).evaluate((element) => {
+    element.textContent = 'Bereit';
+    element.style.height = '180px';
+  });
+  await nextFrames(page);
+  const after = await readSkeletonGeometry(page);
+  expect(after.skeletonNodes?.['content:0']).toEqual(before.skeletonNodes?.['content:0']?.slice(1));
+  expect(changingSkeletons([before, after])).toEqual([]);
+  await page
+    .getByRole('article', { name: 'Zweiter Bereich', exact: true })
+    .locator('[data-slot="skeleton"]')
+    .evaluateAll((elements) => {
+      for (const element of elements) element.setAttribute('style', 'width:200px;height:20px');
+    });
+  await nextFrames(page);
+  expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual(['content:0']);
+});
