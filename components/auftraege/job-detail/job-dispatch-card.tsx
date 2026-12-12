@@ -1,12 +1,18 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { CalendarCheck, MessageSquare } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DISPATCH_RECIPIENT_STATE_LABELS, type EmployeeDispatchCard } from '@/lib/dispatch/types';
 import { formatBerlin, formatBerlinTime } from '@/lib/utils';
+
+const UNSCHEDULED_LABEL = 'Ohne festen Termin – bitte Rücksprache mit dem Büro.';
+const ACKNOWLEDGE_LABEL = 'Einsatz bestätigen';
+const CHALLENGE_LABEL = 'Rückfrage stellen';
 
 function formatCardSchedule(card: EmployeeDispatchCard): string {
   if (card.startAt) {
@@ -19,7 +25,7 @@ function formatCardSchedule(card: EmployeeDispatchCard): string {
     const [year, month, day] = card.startDate.split('-');
     return `Ab ${day}.${month}.${year} (ganztägig)`;
   }
-  return 'Ohne festen Termin – bitte Rücksprache mit dem Büro.';
+  return UNSCHEDULED_LABEL;
 }
 
 type JobDispatchCardProps = {
@@ -32,6 +38,38 @@ type JobDispatchCardProps = {
   onChallenge: () => void;
 };
 
+function DispatchCardFrame({ children, card }: { children: ReactNode; card?: EmployeeDispatchCard }) {
+  return (
+    <div
+      className="rounded-md border px-4 py-3"
+      data-dispatch-id={card?.dispatchId}
+      data-dispatch-state={card?.myState}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Reserve the same summary and wrapping action row as the pending card. */
+export function JobDispatchCardSkeleton() {
+  return (
+    <DispatchCardFrame>
+      <Skeleton className="text-sm font-medium tabular-nums">
+        <span className="invisible">{UNSCHEDULED_LABEL}</span>
+      </Skeleton>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Skeleton className="flex min-h-11 flex-1 items-center justify-center px-4 text-sm font-medium sm:flex-none">
+          <span className="invisible whitespace-nowrap">{ACKNOWLEDGE_LABEL}</span>
+        </Skeleton>
+        <Skeleton className="flex min-h-11 items-center gap-2 px-4 text-sm font-medium">
+          <MessageSquare className="invisible size-4" />
+          <span className="invisible whitespace-nowrap">{CHALLENGE_LABEL}</span>
+        </Skeleton>
+      </div>
+    </DispatchCardFrame>
+  );
+}
+
 export function JobDispatchCard({
   card,
   primaryPendingDispatchId,
@@ -42,11 +80,7 @@ export function JobDispatchCard({
   onChallenge,
 }: JobDispatchCardProps) {
   return (
-    <div
-      className="rounded-md border px-4 py-3"
-      data-dispatch-id={card.dispatchId}
-      data-dispatch-state={card.myState}
-    >
+    <DispatchCardFrame card={card}>
       <p className="text-sm font-medium tabular-nums">{formatCardSchedule(card)}</p>
       {card.locationText && <p className="mt-0.5 text-sm text-muted-foreground">{card.locationText}</p>}
       {card.note && (
@@ -77,7 +111,7 @@ export function JobDispatchCard({
               disabled={isCardBusy(card.dispatchId)}
               onClick={() => void handleAcknowledge(card)}
             >
-              Einsatz bestätigen
+              {ACKNOWLEDGE_LABEL}
             </Button>
             <Button
               variant="outline"
@@ -86,7 +120,7 @@ export function JobDispatchCard({
               onClick={() => onChallenge()}
             >
               <MessageSquare className="size-4" />
-              Rückfrage stellen
+              {CHALLENGE_LABEL}
             </Button>
             <InlinePending active={isCardBusy(card.dispatchId)} label="Einsatz wird bestätigt" />
           </>
@@ -99,6 +133,6 @@ export function JobDispatchCard({
           </p>
         )}
       </div>
-    </div>
+    </DispatchCardFrame>
   );
 }

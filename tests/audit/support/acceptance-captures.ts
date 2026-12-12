@@ -231,6 +231,7 @@ async function captureState(
   capture: CaptureSpec & { state: CaptureState },
   view: OpenedView,
   route: string,
+  act: CaptureSources['act'],
 ): Promise<void> {
   const { page, world, businessDate, testInfo } = input;
   const plan = stateCapturePlan(
@@ -248,6 +249,7 @@ async function captureState(
   try {
     for (const width of capture.widths)
       await withState(context, view, plan, width, async (prove, scope) => {
+        if (act) await act(scope, world);
         if (capture.reveal) {
           await prove();
           await revealCapture(scope, capture.reveal, 'if-shown');
@@ -302,7 +304,14 @@ export async function captureAcceptance(
     ? await sources.destination(world)
     : await surfaceDestination(capture.route, page, world, businessDate);
   if (capture.state) {
-    await captureState(input, set, { ...capture, state: capture.state }, view, destination.route);
+    await captureState(
+      input,
+      set,
+      { ...capture, state: capture.state },
+      view,
+      destination.route,
+      sources.act,
+    );
     return;
   }
   const context = { page, role: capture.role, world, businessDate, route: destination.route };

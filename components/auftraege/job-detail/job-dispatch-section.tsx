@@ -17,10 +17,9 @@ import { acknowledgeDispatch, challengeDispatch } from '@/lib/dispatch/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { FieldDispatchState } from '@/lib/dispatch/field-state';
-import { JobDispatchCard } from './job-dispatch-card';
+import { JobDispatchCard, JobDispatchCardSkeleton } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
-import { Skeleton } from '@/components/ui/skeleton';
 import { SectionTitle } from '@/components/shared/section-title';
 
 type JobDispatchSectionProps = {
@@ -221,14 +220,7 @@ export function JobDispatchSection({
 function JobDispatchLoading() {
   return (
     <JobDispatchFrame loading>
-      <div className="px-4 py-3">
-        <Skeleton className="h-5 w-1/2" />
-        <Skeleton className="mt-0.5 h-5 w-3/4" />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Skeleton className="h-11 flex-1" />
-          <Skeleton className="h-11 flex-1" />
-        </div>
-      </div>
+      <JobDispatchCardSkeleton />
     </JobDispatchFrame>
   );
 }

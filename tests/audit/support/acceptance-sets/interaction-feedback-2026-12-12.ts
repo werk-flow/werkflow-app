@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import { getEmployeeRecordStateByUser } from '../../../golden/support/db/personnel';
 import {
   getJobSiteContactState,
@@ -45,6 +46,12 @@ acceptanceSet({
       view: { kind: 'page', clientLoading: true },
       destination: dispatchedJob,
       state: 'loading',
+      act: async (scope) => {
+        const region = scope.getByTestId('job-dispatch-section');
+        await expect(region).toHaveAttribute('aria-busy', 'true');
+        await expect(region.getByRole('heading', { name: 'Mein Einsatz', exact: true })).toBeVisible();
+        await expect(region.locator('[data-slot="skeleton"]').first()).toBeVisible();
+      },
       reveal: 'Material & Inventar',
       widths: [1280, 375],
       schemes: ['light', 'dark'],
@@ -55,6 +62,13 @@ acceptanceSet({
       route: '/auftraege/[jobNumber]',
       view: { kind: 'page' },
       destination: dispatchedJob,
+      act: async (scope) => {
+        await expect(
+          scope
+            .getByTestId('job-dispatch-section')
+            .getByRole('button', { name: 'Einsatz bestätigen', exact: true }),
+        ).toBeVisible();
+      },
       reveal: 'Material & Inventar',
       widths: [1280, 375],
       schemes: ['light', 'dark'],
