@@ -68,6 +68,31 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test(
+  "a field worker's card title keeps a 44 px link and still ends after two lines",
+  { annotation: { type: 'fixture', description: 'interaction-registry' } },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const link = page
+      .getByRole('region', { name: 'Hauptbereich', exact: true })
+      .getByRole('link', { name: /^Wartung Heizkreisverteiler/ });
+    const box = await link.boundingBox();
+    if (!box) throw new Error('The card title link is rendered.');
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const text = await link.evaluate((element) => {
+      const span = element.firstElementChild;
+      if (!(span instanceof HTMLElement)) throw new Error('The title text is one element.');
+      const lineHeight = parseFloat(getComputedStyle(span).lineHeight);
+      return {
+        lines: Math.round(span.getBoundingClientRect().height / lineHeight),
+        clamped: span.scrollHeight > span.clientHeight,
+        overflowsLink: span.getBoundingClientRect().right > element.getBoundingClientRect().right + 0.5,
+      };
+    });
+    expect(text).toEqual({ lines: 2, clamped: true, overflowsLink: false });
+  },
+);
+
+test(
   'employee controls retain 44 px targets outside the main region, including portals',
   {
     annotation: { type: 'fixture', description: 'interaction-registry' },

@@ -1,3 +1,4 @@
+import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
@@ -98,6 +99,15 @@ export function InteractionRegistryFixture() {
         <Field label="Name">
           <Input />
         </Field>
+        <ListRow interactive onClick={() => undefined} className="mt-3">
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <RecordCardTitle
+              title="Wartung Heizkreisverteiler Untergeschoss Heizungsraumzuleitungserneuerungsarbeiten mit Druckprüfung"
+              href="#auftrag"
+              active={false}
+            />
+          </div>
+        </ListRow>
       </section>
       {createPortal(
         <section aria-label="Portierte Felder" className="space-y-3 p-4">
