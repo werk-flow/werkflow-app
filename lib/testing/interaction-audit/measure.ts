@@ -1,5 +1,5 @@
 import { expect, type CDPSession, type ElementHandle, type Locator, type Page } from '@playwright/test';
-import { armInteractionProbe, interactionTargets, stageInteraction, prepareInteraction } from './browser';
+import { armInteractionProbe, interactionTargets, interactionGeometry } from './browser';
 import { nextFrames } from '../../../tests/audit/support/layout-measure';
 
 const OPEN_LAYERS =
@@ -164,7 +164,7 @@ async function pressVisibleAction(
 ): Promise<void> {
   const { page, session, identity, selectedTabs, breaches, key, needsTouchPaths, touchPaths, menuPaths } =
     context;
-  const point = await control.evaluateAll(stageInteraction);
+  const { point } = await control.evaluateAll(interactionGeometry);
   if (!point) {
     breaches.push(key('press', target));
     return;
@@ -173,8 +173,8 @@ async function pressVisibleAction(
     await page.mouse.move(point.x, point.y);
     await prepareFrames(page);
   }
-  const prepared = await control.evaluateAll(prepareInteraction, { ...point, layers: OPEN_LAYERS });
-  if (!prepared.hit) {
+  const prepared = await control.evaluateAll(interactionGeometry, { ...point, layers: OPEN_LAYERS });
+  if (!prepared.point) {
     breaches.push(key('press', target));
     return;
   }
@@ -299,11 +299,11 @@ async function collectTouchMenus(
 ): Promise<void> {
   const triggers = [...result.menuPaths].map((path) => root.locator(path));
   for (const trigger of triggers) {
-    const point = await trigger.evaluateAll(stageInteraction);
+    const { point } = await trigger.evaluateAll(interactionGeometry);
     if (!point) continue;
     if ((await trigger.isDisabled()) || (await trigger.getAttribute('aria-expanded')) === 'true') continue;
-    const prepared = await trigger.evaluateAll(prepareInteraction, { ...point, layers: OPEN_LAYERS });
-    if (!prepared.hit) continue;
+    const prepared = await trigger.evaluateAll(interactionGeometry, { ...point, layers: OPEN_LAYERS });
+    if (!prepared.point) continue;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await prepareFrames(page);

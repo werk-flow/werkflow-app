@@ -43,7 +43,16 @@ export const interactionRules = {
               declaration.type === 'VariableDeclarator' && declaration.id.type === 'Identifier'
                 ? declaration.id.name
                 : '';
-            const download = node.arguments[0];
+            let download = node.arguments[0];
+            const visited = new Set();
+            while (download?.type === 'Identifier' && !visited.has(download)) {
+              visited.add(download);
+              const local = variableOf(download, context.sourceCode);
+              const definition = local?.defs.find((entry) => entry.type === 'Variable');
+              const initializer = definition?.node.init;
+              if (!initializer) break;
+              download = initializer;
+            }
             if (
               !/dialog|modal|sheet/i.test(name) &&
               !(

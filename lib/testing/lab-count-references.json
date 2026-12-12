@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 4853, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 26508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7349, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 25989, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -550,6 +550,24 @@
           },
           "runKeys": ["2026-12-11T201748994Z-772cf2"],
           "reason": "Keyboard-only focus (werk-flow/werkflow-app#982) removed the pointer focus ring utilities from rows, links and controls, so the HTML carries fewer class names and the stylesheet fewer ring rules; backend reads unchanged, no missing rows"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 4853, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 26508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7349, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 25989, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T133143058Z-6cb800"],
+          "reason": "Lead approved the decoded reference fall from 26508 to 25989 bytes. The cold-start RSC refresh was aborted; both completed work-list HTML documents and the completed F3 RSC response contain the expected seeded work-list entry. All five field journeys pass and no gated budget rises."
         }
       ]
     },

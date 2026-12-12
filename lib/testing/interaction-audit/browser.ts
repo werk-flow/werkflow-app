@@ -135,13 +135,23 @@ function visibleDrawer(root: Element): Element | undefined {
     : undefined;
 }
 
+function isInteractionControl(element: HTMLElement | SVGElement): boolean {
+  const selector =
+    'button, a[href], label, input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"]';
+  return (
+    element.matches(selector) ||
+    (hasHandler(element, 'onClick') && element.getAttribute('role') !== 'presentation')
+  );
+}
+
 function collectInteractionTargets(root: Element): InteractionTarget[] {
   const hoverSelectors = findHoverSelectors();
   const revealsOnHover = (element: Element): boolean =>
     [...hoverSelectors].some((selector) => element.matches(selector));
-  const selector =
-    'button, a[href], label, input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"]';
+
   const drawer = visibleDrawer(root);
+  const controls = new WeakSet<Element>();
+  Reflect.set(globalThis, Symbol.for('werkflow.interaction-audit-controls'), controls);
   return Array.from(root.querySelectorAll('*'))
     .flatMap((element) => {
       // A declared drawer owns its controls and open portals; arbitrary covering
@@ -155,11 +165,8 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
       )
         return [];
       if (!(element instanceof HTMLElement || element instanceof SVGElement)) return [];
-      if (
-        !element.matches(selector) &&
-        (!hasHandler(element, 'onClick') || element.getAttribute('role') === 'presentation')
-      )
-        return [];
+      if (!isInteractionControl(element)) return [];
+      controls.add(element);
       if (
         element.matches(':disabled, [aria-disabled="true"]') ||
         element.closest('[inert], [aria-hidden="true"]')
@@ -228,7 +235,16 @@ return ${call}(root);
 })()`;
 }
 const targetScript = browserSteps(
-  [pathOf, hasHandler, reveals, visit, findHoverSelectors, visibleDrawer, collectInteractionTargets],
+  [
+    pathOf,
+    hasHandler,
+    reveals,
+    visit,
+    findHoverSelectors,
+    visibleDrawer,
+    isInteractionControl,
+    collectInteractionTargets,
+  ],
   'collectInteractionTargets',
 );
 
@@ -259,12 +275,43 @@ async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Prom
   }
 }
 
-/** One browser read replaces separate visibility, scroll and bounding-box round trips. */
-export function stageInteraction(elements: Element[]): { x: number; y: number } | null {
+/** Stage a control or recheck its own hit surface after hover has settled. */
+export function interactionGeometry(
+  elements: Element[],
+  input?: { x: number; y: number; layers: string },
+): { point: { x: number; y: number } | null; layers: number; menus: number } {
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
+  const layers = input
+    ? Array.from(document.querySelectorAll(input.layers)).filter((node) => {
+        const box = node.getBoundingClientRect();
+        return box.width && box.height && getComputedStyle(node).visibility !== 'hidden';
+      })
+    : [];
+  const result = {
+    point: null,
+    layers: layers.length,
+    menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
+  };
   if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
-    return null;
+    return result;
+  const controls: unknown = Reflect.get(globalThis, Symbol.for('werkflow.interaction-audit-controls'));
+  const ownsHit = (point: { x: number; y: number }): boolean => {
+    for (let hit = document.elementFromPoint(point.x, point.y); hit; hit = hit.parentElement) {
+      if (hit === element) return true;
+      if (!element.contains(hit)) return false;
+      if (
+        (controls instanceof WeakSet && controls.has(hit)) ||
+        hit.matches(
+          'button, a[href], input, textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="link"], [role="option"], [role="radio"], [role="combobox"], [role="slider"], [data-press-feedback]',
+        ) ||
+        (hit instanceof HTMLElement && typeof hit.onclick === 'function')
+      )
+        return false;
+    }
+    return false;
+  };
+  if (input) return { ...result, point: ownsHit(input) ? { x: input.x, y: input.y } : null };
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
   // An inline link's bounding-box center can sit between its wrapped lines.
   for (const box of element.getClientRects()) {
@@ -283,27 +330,9 @@ export function stageInteraction(elements: Element[]): { x: number; y: number } 
       { x: center.x, y: top + insetY },
       { x: center.x, y: bottom - insetY },
     ])
-      if (element.contains(document.elementFromPoint(point.x, point.y))) return point;
+      if (ownsHit(point)) return { ...result, point };
   }
-  return null;
-}
-
-/** The hit and existing layers are read together after hover has settled. */
-export function prepareInteraction(
-  elements: Element[],
-  input: { x: number; y: number; layers: string },
-): { hit: boolean; layers: number; menus: number } {
-  if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
-  const element = elements[0];
-  const layers = Array.from(document.querySelectorAll(input.layers)).filter((node) => {
-    const box = node.getBoundingClientRect();
-    return box.width && box.height && getComputedStyle(node).visibility !== 'hidden';
-  });
-  return {
-    hit: element?.contains(document.elementFromPoint(input.x, input.y)) ?? false,
-    layers: layers.length,
-    menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
-  };
+  return result;
 }
 
 function visibleBox(node: Element): boolean {

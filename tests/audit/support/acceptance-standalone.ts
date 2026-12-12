@@ -1,3 +1,4 @@
+import { interactionRoot } from '../../../lib/testing/interaction-audit/measure';
 import { expect, type Browser, type TestInfo } from '@playwright/test';
 import { standaloneScreen } from '../../../lib/testing/selection/standalone-route-inventory';
 import { settled } from '../../golden/support/steps/interaction';
@@ -35,7 +36,16 @@ export async function captureStandalone(
         await page.evaluate(async () => {
           await document.fonts.ready;
         });
-        await writeCapture(page, input.testInfo, set, identity, address, width, scheme);
+        await writeCapture(
+          page,
+          input.testInfo,
+          set,
+          identity,
+          address,
+          width,
+          scheme,
+          interactionRoot(page),
+        );
       }
     };
     for (const width of capture.widths) {

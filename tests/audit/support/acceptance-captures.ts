@@ -159,8 +159,10 @@ export async function writeCapture(
   route: string,
   requestedWidth: number,
   scheme: 'light' | 'dark',
-  scope?: Locator,
+  scope: Locator,
 ): Promise<void> {
+  if (capture.view === 'dialog' && !scope)
+    throw new Error('A dialog interaction audit requires its open layer');
   // The image names the width it was rendered at, which an opener's own viewport may override.
   const viewport = page.viewportSize();
   const renderedWidth = viewport?.width ?? requestedWidth;
@@ -187,8 +189,6 @@ export async function writeCapture(
     },
   ]);
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
-  if (capture.view === 'dialog' && !scope)
-    throw new Error('A dialog interaction audit requires its open layer');
   await expectInteractionFeedback(
     page,
     { role: capture.role, id: capture.id, width: renderedWidth, scheme },

@@ -343,3 +343,12 @@ test('an exposed control edge remains a real press target when its center is cov
   );
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
+
+test('a row cannot borrow its nested action feedback at its center', async ({ page }) => {
+  await page.setContent(
+    `<style>section{position:relative;width:200px;height:60px;background:white}button{position:absolute;left:60px;top:8px;width:80px;height:44px;background:white}</style><section onclick="void 0"><span>Auftrag</span><button onpointerdown="this.style.background='black'">Menü</button></section>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+    'press|employee|contract|1280|light|:scope > section:nth-of-type(1)',
+  ]);
+});
