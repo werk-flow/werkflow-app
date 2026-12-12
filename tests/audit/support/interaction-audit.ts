@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { armInteractionProbe, interactionTargets } from '../../../lib/testing/interaction-audit/browser';
 import baseline from '../../../lib/testing/interaction-audit/baseline.json';
-import { pressKey } from '../../golden/support/steps/interaction';
 import { nextFrames } from './layout-measure';
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
 
@@ -66,14 +65,19 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
         }
         continue;
       }
-      if (!(await control.isVisible())) continue;
-      await control.scrollIntoViewIfNeeded();
+      if (!(await control.isVisible())) {
+        breaches.push(key('press', target.path));
+        continue;
+      }
+      await control.evaluate((element) =>
+        element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
+      );
       const box = await control.boundingBox();
       if (!box) continue;
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       if (identity.width !== 375) await page.mouse.move(x, y);
-      await nextFrames(page);
+      if (identity.width !== 375) await nextFrames(page);
       const layers = await page
         .locator('[role=dialog]:visible, [role=menu]:visible, [role=listbox]:visible')
         .count();
@@ -112,7 +116,8 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
         (await page.locator('[role=dialog]:visible, [role=menu]:visible, [role=listbox]:visible').count()) >
         layers
       )
-        await pressKey(page, 'Escape');
+        // eslint-disable-next-line playwright-spec/no-raw-key-press -- cancel only the layer opened by the probe; the captured page may deliberately hold its read and must remain busy
+        await page.keyboard.press('Escape');
       for (const tab of selectedTabs) {
         if ((await tab.getAttribute('aria-selected')) === 'false')
           await tab.evaluate((element) => {

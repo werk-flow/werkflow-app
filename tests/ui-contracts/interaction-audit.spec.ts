@@ -80,3 +80,12 @@ test('measuring controls below the fold restores the captured scroll position', 
   await measureInteractions(page, identity);
   await expect(page.getByRole('main')).toHaveJSProperty('scrollTop', 0);
 });
+
+test('a menu opened by the probe closes while the captured page keeps loading', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button { width: 100px; height: 44px; }</style><div data-slot="skeleton">Wird geladen</div><button onpointerdown="document.getElementById('menu').hidden=false; this.style.background='black'">Aktionen</button><div id="menu" role="menu" hidden>Aktionen</div><script>document.addEventListener('keydown', (event) => { if (event.key === 'Escape') document.getElementById('menu').hidden = true; });</script>`,
+  );
+  await measureInteractions(page, identity);
+  await expect(page.getByRole('menu')).toBeHidden();
+});
