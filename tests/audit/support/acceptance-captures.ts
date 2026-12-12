@@ -126,7 +126,7 @@ async function expectReady(page: Page, scope: Locator, view: CaptureSpec['view']
   await expect(scope).toBeVisible();
   // The shell's live reads land after the page body, some without a skeleton (the nav's badge counts).
   // An open dialog waits on Realtime readiness and the markers, never on the page's network idle (shellSettlePlan).
-  await settleShell(page, shellSettlePlan(view).whenReady);
+  await settleShell(page, shellSettlePlan(view, new URL(page.url()).pathname).whenReady);
   // A dialog may belong to a save the page holds open (the planning warning of a
   // move), so a dialog capture settles its layer, as the layout audit does: its
   // own ready state, such as the preview's PDF skeleton replaced by its frame.
