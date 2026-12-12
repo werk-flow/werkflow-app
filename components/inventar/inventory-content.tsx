@@ -1,6 +1,5 @@
 'use client';
 
-import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 import { FileUp, PackageSearch, Plus, Warehouse } from 'lucide-react';
@@ -51,7 +50,7 @@ import { useInventoryFilters } from './use-inventory-filters';
 // opens, so the office's other tabs and every other page carry none of it.
 const PurchaseOrderListView = dynamic(
   () => import('./order-list-view').then((mod) => mod.PurchaseOrderListView),
-  { loading: () => <MountFallback source="code">{<PurchaseOrderListSkeleton />}</MountFallback> },
+  { loading: () => <PurchaseOrderListSkeleton /> },
 );
 // Only the office opens it, and only from the orders tab.
 const PurchaseOrderCreateDialog = lazyDialog(() =>
@@ -62,14 +61,10 @@ const InventoryMovementsView = dynamic(
   () => import('./inventory-movements-view').then((mod) => mod.InventoryMovementsView),
   {
     loading: () => (
-      <MountFallback source="code">
-        {
-          <div className="space-y-4">
-            <Skeleton className="h-9 w-full" />
-            <SkeletonList count={6} />
-          </div>
-        }
-      </MountFallback>
+      <div className="space-y-4">
+        <Skeleton className="h-9 w-full" />
+        <SkeletonList count={6} />
+      </div>
     ),
   },
 );

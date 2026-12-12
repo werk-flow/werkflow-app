@@ -1,4 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
+import { Suspense } from 'react';
 
 import { MELDUNGEN_SUBTITLE, MELDUNGEN_TITLE } from '@/components/loading-states/meldungen-page-skeleton';
 import { OwnProblemReportListSkeleton } from '@/components/problem-reports/own-problem-report-columns';

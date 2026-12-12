@@ -1,6 +1,5 @@
 'use client';
 
-import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,13 +10,9 @@ import { ProvisionalTimeSummary } from './provisional-time-summary';
 
 const VacationApprovals = dynamic(() => import('./vacation-approvals').then((mod) => mod.VacationApprovals), {
   loading: () => (
-    <MountFallback source="code">
-      {
-        <div className="space-y-3">
-          <Skeleton className="h-24 w-full" />
-        </div>
-      }
-    </MountFallback>
+    <div className="space-y-3">
+      <Skeleton className="h-24 w-full" />
+    </div>
   ),
 });
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
@@ -27,28 +22,20 @@ import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
 
 const PendingApprovals = dynamic(() => import('./pending-approvals').then((mod) => mod.PendingApprovals), {
   loading: () => (
-    <MountFallback source="code">
-      {
-        <div className="space-y-4">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-32 w-full" />
-        </div>
-      }
-    </MountFallback>
+    <div className="space-y-4">
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-32 w-full" />
+    </div>
   ),
 });
 
 const EntryHistory = dynamic(() => import('./entry-history').then((mod) => mod.EntryHistory), {
   loading: () => (
-    <MountFallback source="code">
-      {
-        <div className="space-y-4">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-      }
-    </MountFallback>
+    <div className="space-y-4">
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-64 w-full" />
+    </div>
   ),
 });
 

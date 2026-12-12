@@ -54,14 +54,14 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
-    id: 'skeleton geometry breaches',
-    file: 'lib/testing/skeleton-geometry/baseline.json',
-    extract: { kind: 'json', path: ['keys'] },
+    id: 'skeleton geometry route exclusions',
+    file: 'lib/testing/skeleton-geometry/excluded-routes.json',
+    extract: { kind: 'json', path: [] },
   },
   {
-    id: 'optional server skeleton frames',
+    id: 'skeleton geometry breaches',
     file: 'lib/testing/skeleton-geometry/baseline.json',
-    extract: { kind: 'json', path: ['mayAppear'] },
+    extract: { kind: 'json', path: [] },
   },
   { id: 'contrast pairs', file: 'lib/ui/contrast-baseline.json', extract: { kind: 'json', path: [] } },
   ...['boxes', 'headings', 'nestedCards'].map(

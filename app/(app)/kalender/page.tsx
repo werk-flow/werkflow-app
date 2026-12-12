@@ -1,4 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
+import { Suspense } from 'react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { calendarDateFromQuery } from '@/lib/calendar/date-range';

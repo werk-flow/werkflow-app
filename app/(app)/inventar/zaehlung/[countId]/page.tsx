@@ -1,5 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
-
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
 import { DiscardCount, StockCountView } from '@/components/inventar/stock-count-view';

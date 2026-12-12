@@ -1,4 +1,3 @@
-import { SkeletonMountFixture } from './skeleton-mount-fixture';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
@@ -711,9 +710,7 @@ const unsentWorkHost = document.createElement('div');
 document.body.append(unsentWorkHost);
 createRoot(unsentWorkHost).render(<UnsentWorkHost />);
 createRoot(root).render(
-  hydrationRoot ? null : window.uiContractFixture === 'skeleton-mount' ? (
-    <SkeletonMountFixture />
-  ) : window.uiContractFixture === 'planning-options' ? (
+  hydrationRoot ? null : window.uiContractFixture === 'planning-options' ? (
     <PlanningOptionContractFixture />
   ) : window.uiContractFixture === 'dialog-pending' ? (
     <main>

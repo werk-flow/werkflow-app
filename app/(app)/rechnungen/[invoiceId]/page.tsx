@@ -1,5 +1,5 @@
-import { Suspense } from '@/components/shared/mount-boundary';
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 
 import { CancelInvoiceButton } from '@/components/rechnungen/invoice-cancel';
 import { InvoiceChain } from '@/components/rechnungen/invoice-chain';

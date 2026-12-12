@@ -1,5 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
-
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import { RegionLoadError } from '@/components/shared/region-load-error';

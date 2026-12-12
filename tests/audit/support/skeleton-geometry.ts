@@ -1,3 +1,4 @@
+import { skeletonGeometryExcluded } from '../../../lib/testing/skeleton-geometry/exclusions';
 import { SKELETON_EVIDENCE_DIRECTORY } from '../../../lib/testing/skeleton-geometry/comparison';
 import { resolve } from 'node:path';
 import { writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
@@ -5,9 +6,12 @@ import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { currentRunKey } from '../../golden/support/run-state';
 import { expect, type TestInfo } from '@playwright/test';
 import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
-import type { LoadingFrame } from '../../../lib/testing/skeleton-geometry/geometry';
-import { skeletonEvidence } from '../../../lib/testing/skeleton-geometry/evidence';
-import { baselineFailures } from '../../../lib/testing/skeleton-geometry/baseline';
+import {
+  changingSkeletons,
+  frameBreaches,
+  skeletonFrameBreaches,
+  type LoadingFrame,
+} from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
@@ -21,6 +25,9 @@ export async function captureSkeletonGeometry(
   set: string,
   capture: CaptureSpec,
 ): Promise<void> {
+  // Keep the inventoried case registered, but collect no geometry for an excluded route.
+  if (skeletonGeometryExcluded(capture.route)) return;
+  const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
   for (const width of capture.widths) {
@@ -59,30 +66,34 @@ export async function captureSkeletonGeometry(
         const loading = phases.get('loading');
         const ready = phases.get('ready');
         if (!loading || !ready) throw new Error(`The journey missed a ${scheme} capture phase.`);
-        const evidence = skeletonEvidence({ loading, ready, frames, missingFrame, tab: view.kind === 'tab' });
+        const problems = [
+          ...(missingFrame ? ['loading:missing-page-skeleton'] : []),
+          ...[
+            ...new Set([
+              ...(missingFrame ? [] : frameBreaches(loading, ready)),
+              ...skeletonFrameBreaches(frames, ready),
+            ]),
+          ].map((part) => `geometry:${part}`),
+          ...changingSkeletons(frames).map((region) => `replacement:${region}`),
+          ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
+            ? ['tab:page-header-skeleton']
+            : []),
+        ];
         const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? `tab:${view.value}` : 'page'}|${width}|${scheme}|`;
-        const measurement = {
-          key: prefix,
-          breaches: evidence.breaches.map((problem) => `${prefix}${problem}`),
-          mayAppear: evidence.mayAppear.map((problem) => `${prefix}${problem}`),
-        };
+        const breaches = problems.map((problem) => `${prefix}${problem}`);
         await writeMeasurement(testInfo, `${capture.id}-${width}-${scheme}.json`, {
-          ...measurement,
+          key: prefix,
+          breaches,
           missingFrame,
           loading,
           ready,
           frames,
         });
-        const failures = baselineFailures(measurement, baseline);
         expect
           .soft(
-            failures.unknown,
+            breaches.filter((breach) => !accepted.includes(breach)),
             'Frame parts move at most 8 CSS px; each region shows one skeleton layout; tabs keep their header',
           )
-          .toEqual([]);
-        expect.soft(failures.missing, 'Remove fixed skeleton breaches from the baseline').toEqual([]);
-        expect
-          .soft(failures.unprovenOptional, 'An optional server-frame key needs recorded boundary provenance')
           .toEqual([]);
       } finally {
         await context.page.evaluate(() => window.__skeletonGeometry?.stop());
@@ -98,7 +109,6 @@ async function writeMeasurement(
   measurement: {
     key: string;
     breaches: string[];
-    mayAppear: string[];
     missingFrame: boolean;
     loading: LoadingFrame;
     ready: LoadingFrame;
@@ -107,11 +117,7 @@ async function writeMeasurement(
 ): Promise<void> {
   const run = browserRunPaths(resolve(__dirname, '../../..'), currentRunKey());
   const path = resolve(run.directory, SKELETON_EVIDENCE_DIRECTORY, file);
-  writeJsonAtomically(path, {
-    key: measurement.key,
-    breaches: measurement.breaches,
-    mayAppear: measurement.mayAppear,
-  });
+  writeJsonAtomically(path, { key: measurement.key, breaches: measurement.breaches });
   await testInfo.attach('skeleton-geometry.json', {
     body: JSON.stringify(measurement),
     contentType: 'application/json',

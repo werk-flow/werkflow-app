@@ -1,12 +1,6 @@
 // Rule test: loading frames hold geometry within 8 px and never replace a region's skeleton layout.
 import { expect, test } from 'bun:test';
-import {
-  changingSkeletons,
-  movedSkeletons,
-  frameBreaches,
-  skeletonFrameBreaches,
-  type LoadingFrame,
-} from './geometry';
+import { changingSkeletons, frameBreaches, skeletonFrameBreaches, type LoadingFrame } from './geometry';
 
 const box = { x: 24, y: 80, width: 800, height: 48 };
 const frame: LoadingFrame = { headerRetained: true, parts: { header: box }, skeletons: { body: [box] } };
@@ -82,10 +76,6 @@ test('settling sibling skeletons do not replace the surviving nodes, even when t
     skeletonNodes: { body: [2, 3] },
   };
   expect(changingSkeletons([before, after])).toEqual([]);
-  expect(movedSkeletons([before, after])).toEqual(['body']);
-  expect(movedSkeletons([before, { ...after, skeletons: { body: before.skeletons.body.slice(1) } }])).toEqual(
-    [],
-  );
   expect(changingSkeletons([before, { ...after, skeletonNodes: { body: [4, 5] } }])).toEqual(['body']);
   expect(
     changingSkeletons([

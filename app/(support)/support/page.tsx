@@ -1,5 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
-
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 

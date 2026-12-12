@@ -15,7 +15,6 @@ type LifecycleBoundaryState = {
 declare global {
   interface Window {
     uiContractFixture:
-      | 'skeleton-mount'
       | 'planning-options'
       | 'presentation'
       | 'focus'

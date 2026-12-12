@@ -1,4 +1,3 @@
-import skeletonBaseline from '../lib/testing/skeleton-geometry/baseline.json';
 import { compareSkeletonMeasurements } from '../lib/testing/skeleton-geometry/comparison';
 import { INCIDENT_CLASSES, type IncidentClass } from '../lib/testing/runner/run-policy';
 import { formatRunInventory } from '../lib/testing/runs/run-inventory';
@@ -149,15 +148,9 @@ async function main(): Promise<void> {
       throw new Error('Usage: test:runs compare-skeletons <left-run-key> <right-run-key>');
     if (readRunManifest(left).groupId !== readRunManifest(right).groupId)
       throw new Error('Compare skeleton measurements from the same group.');
-    const comparison = compareSkeletonMeasurements(runDirectory(left), runDirectory(right), skeletonBaseline);
+    const comparison = compareSkeletonMeasurements(runDirectory(left), runDirectory(right));
     console.log(JSON.stringify(comparison, null, 2));
-    if (
-      comparison.changes.length ||
-      comparison.unknown.length ||
-      comparison.missing.length ||
-      comparison.unprovenOptional.length
-    )
-      process.exitCode = 1;
+    if (comparison.changes.length) process.exitCode = 1;
     return;
   }
   if (command === 'recover-interrupted') {

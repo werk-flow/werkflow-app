@@ -1,5 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
-import { type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 
 import { SupportRealtimeProvider } from '@/components/realtime/realtime-provider';

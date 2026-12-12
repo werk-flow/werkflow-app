@@ -1,7 +1,6 @@
 'use client';
 
-import { Suspense } from '@/components/shared/mount-boundary';
-import { lazy, type ComponentType, type ReactElement } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 
 import { TodayRefreshOnStart } from '@/components/auftraege/work-pack/today-refresh-on-start';
 import { useClockState } from '@/components/clock-state-context';
@@ -62,7 +61,7 @@ export function WorkerStart(): ReactElement {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <TodayRefreshOnStart />
-      <Suspense source="code" fallback={<WorkerStartSkeleton />}>
+      <Suspense fallback={<WorkerStartSkeleton />}>
         <WorkerStartContent sources={SOURCES} />
       </Suspense>
       <OnCallNowCard />

@@ -1,4 +1,3 @@
-import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -10,12 +9,10 @@ import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 // every route shares, and each route loaded one chunk more, the field worker's
 // cold start included (audit:lab:field). Its own chunk group keeps them as
 // they were.
-const OrganizationExportSection = dynamic(
-  () =>
-    import('@/components/settings/organization-export/organization-export-section').then(
-      (mod) => mod.OrganizationExportSection,
-    ),
-  { loading: () => <MountFallback source="code">{null}</MountFallback> },
+const OrganizationExportSection = dynamic(() =>
+  import('@/components/settings/organization-export/organization-export-section').then(
+    (mod) => mod.OrganizationExportSection,
+  ),
 );
 
 // The export's builds run as this page's Server Actions. A build's claim

@@ -1,8 +1,7 @@
-import { Suspense } from '@/components/shared/mount-boundary';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { loadDocumentPageContext } from '@/lib/documents/page-context';
 import { parseListPage } from '@/lib/ui/list-pagination';
-
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
 import { DocumentLibraryContent } from '@/components/dokumente/document-library-content';

@@ -1,4 +1,4 @@
-import { Suspense } from '@/components/shared/mount-boundary';
+import { Suspense } from 'react';
 
 import { KiMemory } from '@/components/ki/ki-memory';
 import { KiMemorySkeleton } from '@/components/loading-states/ki-memory-skeleton';

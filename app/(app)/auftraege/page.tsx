@@ -1,8 +1,7 @@
-import { Suspense } from '@/components/shared/mount-boundary';
 import { loadJobListPage } from '@/lib/jobs/list-server';
 import { defaultJobListDirection, parseJobListQuery, type ListSearchParams } from '@/lib/jobs/list-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-
+import { Suspense } from 'react';
 import { Plus } from 'lucide-react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';

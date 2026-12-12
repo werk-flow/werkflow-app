@@ -1,4 +1,3 @@
-import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -13,9 +12,8 @@ import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
 // The section renders on the server; its own chunk group keeps the chunks every route shares as they
 // were (lab.office.cold-start), as the export section does.
-const KiOrganizationMemory = dynamic(
-  () => import('@/components/settings/ki-organization-memory').then((mod) => mod.KiOrganizationMemory),
-  { loading: () => <MountFallback source="code">{null}</MountFallback> },
+const KiOrganizationMemory = dynamic(() =>
+  import('@/components/settings/ki-organization-memory').then((mod) => mod.KiOrganizationMemory),
 );
 
 // What WerkFlow KI knows about the organization (werk-flow/werkflow-planning#539).

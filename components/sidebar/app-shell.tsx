@@ -1,6 +1,5 @@
 'use client';
 
-import { MountFallback } from '@/components/shared/mount-boundary';
 import {
   useState,
   useEffect,
@@ -40,17 +39,13 @@ const OrganizationSwitcher = dynamic(
   () => import('@/components/organization/organization-switcher').then((mod) => mod.OrganizationSwitcher),
   {
     ssr: false,
-    loading: () => (
-      <MountFallback source="code">
-        {<Skeleton className="h-9 w-full rounded-md border border-input" />}
-      </MountFallback>
-    ),
+    loading: () => <Skeleton className="h-9 w-full rounded-md border border-input" />,
   },
 );
 
 const IosInstallHint = dynamic(
   () => import('@/components/shared/ios-install-hint').then((mod) => mod.IosInstallHint),
-  { ssr: false, loading: () => <MountFallback source="code">{null}</MountFallback> },
+  { ssr: false, loading: () => null },
 );
 
 const subscribeNever = (): (() => void) => () => {};
