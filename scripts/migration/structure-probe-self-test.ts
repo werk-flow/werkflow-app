@@ -13,7 +13,7 @@ import {
   fixturePdfPage,
   type FixtureDocument,
 } from '@/lib/testing/fixtures/document-structure';
-import { writePdf } from '../../lib/document-structure/pdf-writer';
+import { writePdf } from '@/lib/testing/fixtures/pdf-writer';
 import { filesUnder, runProbe } from '../../lib/document-structure/probe';
 import type { DocumentOutcome } from '../../lib/document-structure/render';
 import { describeToolchain } from '../../lib/document-structure/toolchain';

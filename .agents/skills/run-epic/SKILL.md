@@ -32,7 +32,7 @@ Never ask about the breakdown or scope again. From here, [Decide or ask](../../.
 
 ### Choose models
 
-Leads stay on Opus 5.5 (`claude-opus-5-5`). Use GPT 6.1 Sol subagents through Codex, with high or xhigh effort, for clear-cut, scoped tasks with an exact start and finish line. Sanity-read each result before using it. Give complex, out-of-the-box or architecture work to Opus 5.5 subagents. Never use Sonnet.
+The lead and its subagents use the models that the coordinator's brief or latest message names.
 
 Start each child of the current stage with `delegate_task` (`isolation: "worktree"`, `mode: "async"`). The prompt names the child issue and the shared brief, and says:
 

@@ -10,6 +10,7 @@ import { ClipboardList, Plus } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
 import { isLeadSignal, withLeadSignal } from '@/lib/projects/work-lead-signal';
 import type { OrganizationDocument } from '@/lib/documents/types';
@@ -239,6 +240,8 @@ function WorkArtifactsSectionHeader({
   isManager: boolean;
   onCreate: () => void;
 }) {
+  // A click on server HTML is lost: the dialog opens only once React owns the button.
+  const hydrated = useHydrated();
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
@@ -248,7 +251,13 @@ function WorkArtifactsSectionHeader({
         </p>
       </div>
       {!readOnly && (
-        <Button size="sm" variant={isManager ? 'default' : 'outline'} className="min-h-11" onClick={onCreate}>
+        <Button
+          size="sm"
+          variant={isManager ? 'default' : 'outline'}
+          className="min-h-11"
+          disabled={!hydrated}
+          onClick={onCreate}
+        >
           <Plus className="size-4" />
           Neu
         </Button>
@@ -266,6 +275,7 @@ function WorkArtifactList({
   readOnly: boolean;
   onSelect: (artifactId: string) => void;
 }) {
+  const hydrated = useHydrated();
   return artifacts.length === 0 ? (
     <EmptyState
       size="compact"
@@ -285,6 +295,7 @@ function WorkArtifactList({
           key={artifact.id}
           type="button"
           data-artifact-id={artifact.id}
+          disabled={!hydrated}
           onClick={() => onSelect(artifact.id)}
           className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/40"
         >
