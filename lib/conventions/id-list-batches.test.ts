@@ -9,7 +9,7 @@ import { listProductSources, repositoryRoot } from './product-sources';
 // answered 414 for 205 employee records on 2026-09-30. A `.in(` call in
 // product code (app/, components/, hooks/ and lib/) passes when its list is
 //   1. a literal array or a SCREAMING_CASE constant (a fixed status set),
-//   2. the batch parameter of a `readInBatches` or `readTextInBatches` callback, or
+//   2. the batch parameter of a `readInBatches` callback, or
 //   3. a reviewed site in BOUNDED_LISTS, whose reason names the bound.
 // An organization-sized list (every employee, job, customer, equipment item
 // or service case) is never a BOUNDED_LISTS entry: batch it. An entry that
@@ -62,9 +62,7 @@ function isFixedList(list: ts.Expression): boolean {
   );
 }
 
-const BATCH_READERS = new Set(['readInBatches', 'readTextInBatches']);
-
-/** The batch parameter name when `node` sits in the callback of a `readInBatches` or `readTextInBatches` call. */
+/** The batch parameter name when `node` sits in the callback of a `readInBatches` call. */
 function enclosingBatchParameters(node: ts.Node): string[] {
   const names: string[] = [];
   for (
@@ -75,7 +73,7 @@ function enclosingBatchParameters(node: ts.Node): string[] {
     if (
       !ts.isCallExpression(current) ||
       !ts.isIdentifier(current.expression) ||
-      !BATCH_READERS.has(current.expression.text)
+      current.expression.text !== 'readInBatches'
     )
       continue;
     const callback = current.arguments[1];

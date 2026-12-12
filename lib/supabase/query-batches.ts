@@ -45,19 +45,6 @@ export async function mapInWindows<Item, Result>(
 }
 
 /**
- * Runs one query per batch, at most `BATCH_CONCURRENCY` at a time, and
- * concatenates the rows in id order. The first error wins; callers keep their
- * existing error handling.
- */
-export async function readInBatches<Row, ReadError extends { message: string }>(
-  ids: readonly string[],
-  read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
-  size = ID_BATCH_SIZE,
-): Promise<{ data: Row[]; error: ReadError | null }> {
-  return readChunks(chunkIds(ids, size), read);
-}
-
-/**
  * The query-string length one batch of `ID_BATCH_SIZE` uuids takes, which the
  * gateway accepts: the budget of a batch of free text.
  * @internal
@@ -98,22 +85,20 @@ function chunkTexts(values: readonly string[]): string[][] {
 }
 
 /**
- * `readInBatches` for free text such as article numbers, whose length varies:
- * each batch stays within `TEXT_BATCH_LENGTH` of query string. A value with a
- * quote or backslash, which postgrest-js does not escape inside an `in` list,
- * comes alone: the callback filters a batch of one value with `.eq`.
+ * Runs one query per batch, at most `BATCH_CONCURRENCY` at a time, and
+ * concatenates the rows in id order. The first error wins; callers keep their
+ * existing error handling. `size: 'text'` batches free text such as article
+ * numbers, whose length varies, by its encoded length instead: each batch
+ * stays within `TEXT_BATCH_LENGTH` of query string, and a value with a quote or
+ * backslash, which postgrest-js does not escape inside an `in` list, comes
+ * alone, so the callback filters a batch of one value with `.eq`.
  */
-export async function readTextInBatches<Row, ReadError extends { message: string }>(
-  values: readonly string[],
+export async function readInBatches<Row, ReadError extends { message: string }>(
+  ids: readonly string[],
   read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
+  size: number | 'text' = ID_BATCH_SIZE,
 ): Promise<{ data: Row[]; error: ReadError | null }> {
-  return readChunks(chunkTexts(values), read);
-}
-
-async function readChunks<Row, ReadError extends { message: string }>(
-  chunks: readonly (readonly string[])[],
-  read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
-): Promise<{ data: Row[]; error: ReadError | null }> {
+  const chunks = size === 'text' ? chunkTexts(ids) : chunkIds(ids, size);
   const results = await mapInWindows(chunks, read, (result) => result.error !== null);
   const failed = results.find((result) => result.error);
   if (failed?.error) return { data: [], error: failed.error };

@@ -7,7 +7,6 @@ import {
   readAllRows,
   readInBatches,
   inFilterLength,
-  readTextInBatches,
   ROW_PAGE_SIZE,
   TEXT_BATCH_LENGTH,
 } from './query-batches';
@@ -36,10 +35,14 @@ test('free text is batched by its encoded length, so 100 article numbers of 100 
     (_, index) => `${String(index).padStart(3, '0')}/Ä,(${'x'.repeat(93)}`,
   );
   const batches: string[][] = [];
-  const result = await readTextInBatches([...values, values[0] ?? ''], async (batch) => {
-    batches.push([...batch]);
-    return { data: [...batch], error: null };
-  });
+  const result = await readInBatches(
+    [...values, values[0] ?? ''],
+    async (batch) => {
+      batches.push([...batch]);
+      return { data: [...batch], error: null };
+    },
+    'text',
+  );
 
   expect(result.data).toEqual(values);
   expect(batches.length).toBeGreaterThan(1);
@@ -52,10 +55,14 @@ test('free text is batched by its encoded length, so 100 article numbers of 100 
 
 test('free text with a quote or backslash comes alone, since an in list does not escape it', async () => {
   const batches: string[][] = [];
-  await readTextInBatches(['NR-1', 'A,"B', 'NR-2', 'C\\D'], async (batch) => {
-    batches.push([...batch]);
-    return { data: [], error: null };
-  });
+  await readInBatches(
+    ['NR-1', 'A,"B', 'NR-2', 'C\\D'],
+    async (batch) => {
+      batches.push([...batch]);
+      return { data: [], error: null };
+    },
+    'text',
+  );
 
   expect(batches).toEqual([['A,"B'], ['C\\D'], ['NR-1', 'NR-2']]);
 });

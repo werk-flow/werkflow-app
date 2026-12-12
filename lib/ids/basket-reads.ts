@@ -9,12 +9,7 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import {
-  LIST_ROW_CAP,
-  readCompleteRows,
-  readInBatches,
-  readTextInBatches,
-} from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { idsNetPriceReading } from '@/lib/wholesaler-access/known-wholesalers';
 import { z } from '@/lib/zod';
@@ -122,20 +117,24 @@ function readMatchRows(
   return Promise.all([
     // An article number runs to 100 characters: its batches are bounded by length, not count. One
     // with a quote or backslash comes alone and is matched with `.eq`, which escapes it.
-    readTextInBatches(articleNumbers, (batch) => {
-      const query = admin
-        .from('inventory_item_suppliers')
-        .select('supplier_article_number, purchase_unit, item:inventory_items!inner(id, name, unit)')
-        .eq('organization_id', orgId)
-        .eq('supplier_id', supplierId)
-        .eq('item.is_active', true);
-      const [only] = batch;
-      return (
-        batch.length === 1 && only !== undefined
-          ? query.eq('supplier_article_number', only)
-          : query.in('supplier_article_number', [...batch])
-      ).order('id');
-    }),
+    readInBatches(
+      articleNumbers,
+      (batch) => {
+        const query = admin
+          .from('inventory_item_suppliers')
+          .select('supplier_article_number, purchase_unit, item:inventory_items!inner(id, name, unit)')
+          .eq('organization_id', orgId)
+          .eq('supplier_id', supplierId)
+          .eq('item.is_active', true);
+        const [only] = batch;
+        return (
+          batch.length === 1 && only !== undefined
+            ? query.eq('supplier_article_number', only)
+            : query.in('supplier_article_number', [...batch])
+        ).order('id');
+      },
+      'text',
+    ),
     readInBatches(gtins, (batch) =>
       admin
         .from('inventory_item_barcodes')
@@ -144,17 +143,21 @@ function readMatchRows(
         .eq('item.is_active', true)
         .in('barcode_value', [...batch]),
     ),
-    readTextInBatches(articleNumbers, (batch) => {
-      const query = admin
-        .from('inventory_supplier_catalog_articles')
-        .select('id, article_number, name, name_addition, unit')
-        .eq('organization_id', orgId)
-        .eq('supplier_id', supplierId);
-      const [only] = batch;
-      return batch.length === 1 && only !== undefined
-        ? query.eq('article_number', only)
-        : query.in('article_number', [...batch]);
-    }),
+    readInBatches(
+      articleNumbers,
+      (batch) => {
+        const query = admin
+          .from('inventory_supplier_catalog_articles')
+          .select('id, article_number, name, name_addition, unit')
+          .eq('organization_id', orgId)
+          .eq('supplier_id', supplierId);
+        const [only] = batch;
+        return batch.length === 1 && only !== undefined
+          ? query.eq('article_number', only)
+          : query.in('article_number', [...batch]);
+      },
+      'text',
+    ),
   ]);
 }
 
