@@ -1,135 +1,135 @@
 {
-  "reason": "A carry-over entry re-keys a reviewed reference from the measurement digest it was recorded under (fileDigest) to the current one (measuredTestDigest) when a support-file edit cannot change what the scenario measures; each entry is proven in the change that adds it. Current entries: tests/golden/support/scenario-measurement.ts replaced two type casts on performance.getEntriesByType in readAttribution with instanceof narrowing. The change touches only attribution, which is read after the measured interval has ended and is never compared, and every entry that call returns is an instance of the narrowed class, so measuredMs and every recorded attribution value stay as they were. tests/audit/performance/lists.spec.ts follows the Aufträge search field's new placeholder in its untimed global-search assertion, which runs after the measured interval has ended, so no measured value of a scenario in that file changes. tests/golden/support/sessions.ts takes an optional account, a person of an organization a spec seeds itself (werk-flow/werkflow-planning#530); no scenario passes one, so every scenario signs in as before, and tests/golden/support/seed.ts only exports two of its seed functions unchanged.",
+  "reason": "A carry-over entry re-keys a reviewed reference from the measurement digest it was recorded under (fileDigest) to the current one (measuredTestDigest) when a support-file edit cannot change what the scenario measures; each entry is proven in the change that adds it. Current entries: tests/golden/support/scenario-measurement.ts replaced two type casts on performance.getEntriesByType in readAttribution with instanceof narrowing. The change touches only attribution, which is read after the measured interval has ended and is never compared, and every entry that call returns is an instance of the narrowed class, so measuredMs and every recorded attribution value stay as they were. tests/audit/performance/lists.spec.ts follows the Aufträge search field's new placeholder in its untimed global-search assertion, which runs after the measured interval has ended, so no measured value of a scenario in that file changes. tests/golden/support/sessions.ts takes an optional account, a person of an organization a spec seeds itself (werk-flow/werkflow-planning#530); no scenario passes one, so every scenario signs in as before, and tests/golden/support/seed.ts only exports two of its seed functions unchanged. The performance page factory waits for the warm-up document reveal in its separate browser context before creating the measured page. List row assertions read the visible readiness marker outside wall-clock samples.",
   "entries": [
     {
       "scenarioId": "planning.occurrence.cross-session",
       "fileDigest": "f6f54d8502d30f30515d83e4c27e6901ed5f5b56e761e18616966d01d357b987",
-      "measuredTestDigest": "a7df063604f107ea4b6d21b39d8faf4cf1847eec8c77bcbc0ab85d0fc605c4fa"
+      "measuredTestDigest": "a97c7c502e2d73086550a83df4b2589641cc59e33a23c629fa78c598700ba8fb"
     },
     {
       "scenarioId": "calendar.month.employee-open-to-event",
       "fileDigest": "a3560b533ebac440e63ba505830dfa3cf8db99f004190b1611dff489d6166a8a",
-      "measuredTestDigest": "4b0a45691651d04e8c8cc2f4505d713dda86d4ac9b3654b7ea2159a33cbe9429"
+      "measuredTestDigest": "b1435ca322cf24a870b226eda2d5585ad2186f71c5130f53c8ab1cf1f695a84e"
     },
     {
       "scenarioId": "calendar.month.admin-open-to-legacy-event",
       "fileDigest": "2a9e334a010f41c94c953eabed3009c0ca41d03d8b29d11b71fd19c4c7e75c29",
-      "measuredTestDigest": "24f7086c39a93863bb0b9a2371b4045e0abc7dd2db95c388f4dab447a1e4a0a8"
+      "measuredTestDigest": "c6c12575410baa25b430ea9072202f06c70c27f0e7080bc4343966db8e601eb5"
     },
     {
       "scenarioId": "calendar.board.cold-open",
       "fileDigest": "4bb343c5da235475950de6c831677754c8a1455fee30696c6427a1be32e14325",
-      "measuredTestDigest": "472bd0feea9cc7fe6441402c3ccad065bb8eb41c96e2e2e069e8a8547702f390"
+      "measuredTestDigest": "a600edf891dad1c94da3a66dc99bca9bfdae0b919ec4dd5d1eb3e1971754f636"
     },
     {
       "scenarioId": "calendar.board.reassign.visible",
       "fileDigest": "b4331101020f8e2bf3e916f75e607c5a5dca3765338fc561290018b8c38b5046",
-      "measuredTestDigest": "cf04a7215640d7edd544f9d6d8cf4c7a120e6bbfda8e974baed96bbae3ad65f8"
+      "measuredTestDigest": "f51747872042653b226ee87de0a052adf0580da44728d52d20c0336c0a34596a"
     },
     {
       "scenarioId": "calendar.board.reassign.settled",
       "fileDigest": "6bd087a37b39bbdefdf075c13b2acdd4d8f2bfeaff16b15f17bbf11fdfee138b",
-      "measuredTestDigest": "4584bb53ea1ad1bc32bc56ecc12c98d383a68d30d86508fbe791f25a2607d8cc"
+      "measuredTestDigest": "b261fd84983dd9a77db1777dcd8fa2835b7b25f0110b87e65c51d86c7194c8bd"
     },
     {
       "scenarioId": "calendar.board-to-day.covered",
       "fileDigest": "adff044f6e470e78b946c09d7f96fb683d620a4f0e4b45a6830338fa42a59f7a",
-      "measuredTestDigest": "9e133bd436bdfeaf779109cc69e9fe21616fa6e554105ed59bca35fdce22601c"
+      "measuredTestDigest": "0b020985575ed3e5ccfcbdcb00d94a3ec46910d193772f99c5e0b650c86f9d00"
     },
     {
       "scenarioId": "calendar.day.resize.settled",
       "fileDigest": "7878116154778397f646126b0a84cd1c97fc683f0dca00acc52f7169a45fff6c",
-      "measuredTestDigest": "431aede4b808f991088730cc5205826451f3f19f822106268df433df8593b787"
+      "measuredTestDigest": "9dffbf92ca4457a490d31a84a0206b3eabbd50336f9bbf11a8867869086fe750"
     },
     {
       "scenarioId": "calendar.day-to-board.covered",
       "fileDigest": "5cbf169cc1d63a5d7a1ae2c8432853a810a57dafd99482dd28bfecc6ade85e96",
-      "measuredTestDigest": "c3cc29b12e459b5cce92567995e37e0d309a488543338749fd900e6ff5067b36"
+      "measuredTestDigest": "1bbebce8e7d5b889dfc39ef2f36ea32fb62281850f233c2054a8f68027ab7b63"
     },
     {
       "scenarioId": "calendar.board.six-weeks",
       "fileDigest": "0b8ac2741de02953f5534a6e82c395c82f668d5308545ce9670b4f872c56059c",
-      "measuredTestDigest": "ba5b527a9c53a726c92c6a8c1388059fb869bfd9b7a6aef306aa454dba410756"
+      "measuredTestDigest": "56037690fe87de063bb00989b170bb19e9aa268fc75fd485488d4b244dc5a96d"
     },
     {
       "scenarioId": "calendar.board-to-month.uncovered",
       "fileDigest": "7bc6306e46c28f5b7b78bc716410f1a4ac33b43aae398cbca0e31553cb4e7533",
-      "measuredTestDigest": "18b9abb1c550e5c6ee9fe515196deb713867a8ec50d3373ea7021f620df63a42"
+      "measuredTestDigest": "bb1eb58e7761ad15bb7856ac23b4670b27a2604c045928b357312d7e55b2ce84"
     },
     {
       "scenarioId": "calendar.month.move.visible",
       "fileDigest": "70441f0c809d269ce7ba72fc8450f9bf527d9b1eed60b188a747682a8f5f6196",
-      "measuredTestDigest": "771447aa2f036f0571058a4237bf3d157e45bbf460d9a06c150386f815a3e551"
+      "measuredTestDigest": "9f402752c2af1c94d138ef4747882ef1e6af4996d838c954b067dca46cc6b932"
     },
     {
       "scenarioId": "calendar.month.move.settled",
       "fileDigest": "02e66b907a66456c5b4ab79e904fc0c6b700ba9dc104da3907728d3c8ee2c9fe",
-      "measuredTestDigest": "2f427323fd6ba00090d753ef74ac8ac83b1dfd2ef3865cd27f13bf0466d1cd91"
+      "measuredTestDigest": "3fd843b823a72d5fd4de3b7ef90df598bb225a7a25b97ba87ee355fb811df1b3"
     },
     {
       "scenarioId": "calendar.month-next.uncovered",
       "fileDigest": "c2d4093fed2fe039882e0021288f1e0ce2e74c6878261222a3c1fdecbbf8a790",
-      "measuredTestDigest": "33f0ca2195e917d632bc2f776980ba50cf9b834501be38f09a02da5eb7ea62ed"
+      "measuredTestDigest": "b6dca5ff8a86c7bfe084a92660367b9117e7f1b7c4334d5c58aaf104c1878aa4"
     },
     {
       "scenarioId": "calendar.month-to-board.covered",
       "fileDigest": "73f947a69043c49743e01c857f41a32f687d38712edc5a4e4777f9a90076df9e",
-      "measuredTestDigest": "b78da9eefcd6f82e5a869f44b87b1f9e93b571c3944e141a1ec31a93f3387a4b"
+      "measuredTestDigest": "dc5ee0ec1b2f9572f2c6de4c66c278c80e5388c9c24f85bf9e64657b23b8a87e"
     },
     {
       "scenarioId": "customers.list.open",
       "fileDigest": "05598191ea2c43349993f569fb4fb510637be9089456766d4ce6d7e28bfc4fe7",
-      "measuredTestDigest": "3593f1237e9f869099e13d4182179055145a9b57b931b7c5119afb553804de40"
+      "measuredTestDigest": "7a3373fc60606539a0399472a1f00176552a0616afd27f4f6d928053ec884d93"
     },
     {
       "scenarioId": "jobs.list.open",
       "fileDigest": "83f533102717ce2600c974d8f635ab3339405821d53d8ac5b524ff018fc440f9",
-      "measuredTestDigest": "3ee62de9b624d01197e8cef89687636e7f1ed9c16f08bddbcdf3d92e117d9c20"
+      "measuredTestDigest": "2ffc0bc2d9749ed40a7d738befa4bbadca62ce261902a2bc2c077ebc45e647a1"
     },
     {
       "scenarioId": "jobs.detail.open",
       "fileDigest": "a873965288a3635aae8a112de429232397dca0da35fc77b8333ed60700a0ff2e",
-      "measuredTestDigest": "6e0607ae5d6b078c8de10748c45c9a60269290b0bac2354ac2a2dd5f5272b45b"
+      "measuredTestDigest": "959157c06b89a840d385b59720598c8706f36c6018ac2c60e9bfd9b4a55e13e0"
     },
     {
       "scenarioId": "equipment.list.open",
       "fileDigest": "52ac1b2e1fe805aebeb0b88131be2917803d8cb5bb0deaa94944bb25b422696e",
-      "measuredTestDigest": "62d0f8b2ce977edf337681f67d48c863d9128b09d299e32448bd55d901d805aa"
+      "measuredTestDigest": "b2731f50f38e265491fd10da98148e494f9ba8bd97218a922e23c27e0bfc0144"
     },
     {
       "scenarioId": "tasks.list.open",
       "fileDigest": "6341573f15e500159d70f8f01f85e68746af6664a09c272e6bcef15c83ec11b4",
-      "measuredTestDigest": "f265004a4e49157580d3245e529da7c124af5587fc8f5d94e3a9649f84c13277"
+      "measuredTestDigest": "0beb455f3abb88cc38966f6ac7f4c0648f2acdd66be7d4f588695d657f60f18f"
     },
     {
       "scenarioId": "jobs.list.assignment.cross-session",
       "fileDigest": "b03c80816efba57da1ddff3f9359a7fc262d8d3d2a130d7c013907683c8ee18f",
-      "measuredTestDigest": "9b5c5f4f47a5cc09bab50daf89b1e43fbdc79a121286a0ab610cdf6a757eeffd"
+      "measuredTestDigest": "5ad2ef1189289c7460d99f055f267b05a16336f7a0a1c8a139fc7db03446f099"
     },
     {
       "scenarioId": "time.clock-in.visible",
       "fileDigest": "f612d5a05290575deb006ebb70a4bf397436385a70fe8d4a8b2c89a40ccaf303",
-      "measuredTestDigest": "1fe19093afc99b4b29873da149041b1f282a5fbcf69a4d8c98f020e05b7589bb"
+      "measuredTestDigest": "a32191494987d922f0b18efef251cf69a53de66b2224596e48eace346ab0e7e2"
     },
     {
       "scenarioId": "time.clock-out.visible",
       "fileDigest": "b60aad81d7b68c3d9a99b8ef0910928c7ded576a147649a6fde411a243815f97",
-      "measuredTestDigest": "98d9fb2b17521e47ec0837f39b9ff44b46d89d45dd90b4dcb3488ef36e8fbaf0"
+      "measuredTestDigest": "bd7541c466fa8deb0e567ef9bd9be83f5653be87ebf586a7b308fdf2c59b5ffa"
     },
     {
       "scenarioId": "time.clock-in.settled",
       "fileDigest": "24bdf2f40428d55dfd61e19d8416ae61aa7bd6b6243eddea18a87d0fe5c3b0f9",
-      "measuredTestDigest": "f19c197474306c9a06a8dd2e0635d8d485e2af97261e78e3776dd22df7f9d5ef"
+      "measuredTestDigest": "cb5c586822d25337abb30068acdfe466413fac306c1dd1628a3b0d96f32096fa"
     },
     {
       "scenarioId": "time.clock-out.settled",
       "fileDigest": "cf4402065a992c8bf33400ea3c1f3ad43b10a024a2ed1880994fd472b9f3be19",
-      "measuredTestDigest": "aec76c9f55a2da1975544b2a2a8d22636e8d2484b9b2257aee60412591006af6"
+      "measuredTestDigest": "068d4fada2341c8c95b71108cae4938292f6dac98b5fe4891972292496b715e7"
     },
     {
       "scenarioId": "time.approval.cross-session",
       "fileDigest": "6a8f7c231dfc3a12154a8dd3109738094609704b795c90bd7bac82a75b252447",
-      "measuredTestDigest": "9d9a455289394f9f83fb6f8e0b3644f6d1a62239ae3531982d38295ecb036ea1"
+      "measuredTestDigest": "d4845d239dbc5927bc4ce3a85a661096f5a782101ab4e3e62a5fb88c671aa108"
     }
   ]
 }

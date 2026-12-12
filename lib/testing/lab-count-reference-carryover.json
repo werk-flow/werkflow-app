@@ -4,104 +4,104 @@
     {
       "stepId": "lab.field.cold-start",
       "fromDigest": "5cb796d671998314326cecf17cf6ef9a8ba1e1102a2eefe241ea7ecbdbacde77",
-      "toDigest": "83b774a941ec85e0aea8ee80c2ac7cae809a50d98620d374e053d1865ad9922f",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "7a0ed055a086c302b863f778d3ffce6022bc3e5e617e1951f18541107599db95",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.field.job-open",
       "fromDigest": "e59e0a248fa1e4dbd09b94e61cdfdf1ea1929ea5c35485dd1c665100daed5891",
-      "toDigest": "15c68b2dcc7b8816ad8ba1366680fb64d960f1698d44f7350c7ecdcc00020b96",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "90b13806c40b53e3eccd774fcd7cf7a3d8ff941faf5e8900cd7c25eb8919bb47",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.field.checklist-tick",
       "fromDigest": "3dc135b139617f8637dc56fe4d2717fc540f932725c10c3f1dae3edc00f4b13a",
-      "toDigest": "733178e4c5259d5297a9c4d3c58c6452ff4094b87cdb54d5e2987ec65ec3b712",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "5c5890b8d599aa5165e2abd30325ac71972cfe2530d26e563683f4e52ef14794",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.field.evidence-add",
       "fromDigest": "80f1ad09944dd1621dcf9f85f0662737021f371e62a13951696e6dbee3316936",
-      "toDigest": "f30a2adc2a7d3e147eb2ade480d693e959093e9daa2f51c6082b65eea7ff0b85",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "b38080320c0021c202c25ace59662eebf5cf1588b1cc56e4a610b452115016b5",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.field.clock-in",
       "fromDigest": "c325abbd57428815cf12565d656b53523e45bd994ae2d1e45302f7a5f46f2867",
-      "toDigest": "b1eee66ba3a527836476dfb8d8f273a458a0797e2aab7b181a35a0226d2b7269",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "d4381492f873947a04e8f8c3e6e2f8d97147f61e857496efac73b9e61b01e635",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.field.idle-clocked-in",
       "fromDigest": "61b53160f8c526870100a76ebc55e27efbb03d3184612d971c36a1f274d0ef3a",
-      "toDigest": "83c8f833763d43621180d115fd70c72135532b1d68c7e598743045885a1af4f6",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "07236b1254564c38b916c8dbd8c3125699061f417f64ce60c9f2854639eeeb74",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.field.clock-out",
       "fromDigest": "9fa6f0628a2a8148c011fca9dcfbb12bbea38dbf3c5ecb0691d90494c7d450ea",
-      "toDigest": "9ad845f5d69af047dbb52a002202eef28c5348b1e0fd63e213898a3ba2bdfb32",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "68b1e39900a25e39fa065ad6199b73db31c7e4413bb4a5ec021e1b29199d784a",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.cold-start",
       "fromDigest": "18616583ce6702e8dc6bbcf6c2a7c79dd1c60e8632a77c2d5f5298e7ba45fd42",
-      "toDigest": "27d996767cf88e4ecbfb56c0dfb6815f823d5679f4290fa82823dc5d8eef351c",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "ce0f771e20953e53b6f7ec2d814df3e0412dadf896a8e00247d581f84efa36e8",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.job-open",
       "fromDigest": "7b1b16f3f7f0796a1fc7d12882a775e2e0c58635e27699341e02c4944c5a3576",
-      "toDigest": "3fbee6df531bf542b3af9f8e39d11859af312e6e624abbb10176540520305c1c",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "d9de4adaa5646eed5300eb1a27a75c27dd49d75d6c7df35de081d613c1ded50c",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.job-back",
       "fromDigest": "23aad5453c86929e4497085566c816f5a6c2a08e03c0b9151e1aa9f1f5a889c9",
-      "toDigest": "d7bb6a8760f472cfa9061b726caccf28ad387352ea5a76dde704035876b0a263",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "31c095998d6278e966fbc855a996dcf8fc9238587ca86be6c26dee570c536c0b",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.customer-find",
       "fromDigest": "e051f1e08946524ce8ad848d7c392fab0c4a6a085ecef28c9a9886afab5276da",
-      "toDigest": "7e6ea521ac5a541be5fbb15c38ca39783fbd9950ba10e661f58a62dde5f710fc",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "4ccfe8ef9e8508602bae4b81a4c00903b1422c2f81ee15ac42a6e7020076699d",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.job-create",
       "fromDigest": "f094c914b12d2f863da0fde4303f54e4c16678cc54ea312f49638b1582ebffa3",
-      "toDigest": "dcdf3da4946bad616969cae3cb736d42e85f6591562e1e8cb09d65fe33b7820e",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "54fc46aaf61a1fc80e375e09fa918eb0bec74bf1f7c2a15892f1d3d6b8d395d7",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.entry-open",
       "fromDigest": "644248a19793e76db613c41c89bae0afd40ae6db4b4692b92ffaaada37be7b53",
-      "toDigest": "44a2d4980ffb7972c0fc3f947f2f61501bc00fcdbff733c2eb5a7e969358a6a1",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "0c3060bc2cacc2142368434c37f9a23c25d61ae411fd6f51db0caaa3036bc001",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.visit-move",
       "fromDigest": "1f17535769f36341afde980c147cc0c289596e37d8f3aeda54f8b290dd6d6288",
-      "toDigest": "95d206e59338d65c5b1635965d5d6d041d45c7bd079a9dad131c4e476325b62f",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "13c2a58a3b0e1cd9892be7ee17b20ce854f314907ab00f4738ba95f5456a958b",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.office.time-approve",
       "fromDigest": "12ac7b4248c568424d526d1028f0cb0df81ba8968933f68c1c01bc86cbedcb89",
-      "toDigest": "df9eb23c66ed31d7f429c76d394d3d762399d2cd4ab1ee08323025ee99073cd4",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "3aaf12f67b068b901cc8039645543ed8da62dde3d77548343d9042e35d8fbceb",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.admin.tasks-open",
       "fromDigest": "6aa2bf3e781d0bacf6d124fe34b62f08d84dbd5ba825439bc5e0e12f1ef9a352",
-      "toDigest": "a34f976c21120eec411392b93c273d9f57d79fc8041e6a66e24525f13d4e9426",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "58cc9e69998c433db52cfdd0550ff7d79ba89641e9434a96619286a242c41752",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     },
     {
       "stepId": "lab.admin.settings-open",
       "fromDigest": "5f9d333347e4c5bed120c6d6d20626ac9db951d300492a49580ed0a4beaed12d",
-      "toDigest": "5a9058f8f2918c94b8e74009e944b221dfa467be4c4d7c6442ef51e5bf6abf60",
-      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation and visible readiness marker, and the recorder waits for the reveal after collecting timing and counts."
+      "toDigest": "dd0c99ccd4134438c185a6a2725b643c05807acdded5eb24091fbf4e20263c2e",
+      "reason": "Lab setup loads wait for React to reveal streamed content before the step starts. Measured loads use the same Playwright navigation. Timing and counts, including rows from the visible list, are sampled before the reveal wait."
     }
   ]
 }

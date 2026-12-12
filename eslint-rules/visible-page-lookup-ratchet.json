@@ -7,7 +7,7 @@
   "tests/audit/support/keyboard-path.ts": 1,
   "tests/audit/support/lab-journeys.ts": 1,
   "tests/audit/support/p1-13-steps.ts": 1,
-  "tests/audit/support/performance-steps.ts": 8,
+  "tests/audit/support/performance-steps.ts": 7,
   "tests/golden/support/browser-observation.ts": 7,
   "tests/golden/support/plantafel.ts": 8,
   "tests/golden/support/spec-helpers/work-artifact-dialog.ts": 1,

@@ -298,10 +298,9 @@ export async function recordLabStep(
   const echoRenders = (await realtimeRefreshes(page)) - (documents ? 0 : echoesBefore);
   const endMark = await backend.mark(`${stepId}-end-${Date.now()}`);
   const backendRequests = backend.requestsBetween(startMark, endMark);
-  // The recorder's clocks and counters have stopped. Finish the document
-  // reveal before reading its row count or returning the page to the test.
-  if (documents) await expectStreamedContentRevealed(page);
   const rows = options.rows ? await options.rows() : null;
+  // Finish the reveal after taking every sample and before returning the page.
+  if (documents) await expectStreamedContentRevealed(page);
   const counts: Record<LabMetric, number> = {
     requests: traffic.requests,
     routeRenders: traffic.routeRenders - echoRenders,
