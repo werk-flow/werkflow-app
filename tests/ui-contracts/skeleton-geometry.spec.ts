@@ -8,9 +8,7 @@ import {
 import { nextFrames } from '../audit/support/layout-measure';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
-test('loading geometry catches moved columns and a replaced tab header', async ({
-  page,
-}) => {
+test('loading geometry catches moved columns and a replaced tab header', async ({ page }) => {
   await page.setContent(`<main><header data-page-header style="height:48px">Aufträge</header>
     <div data-page-body><div data-slot="card"><div class="@container/detail"><section style="display:grid;grid-template-columns:1fr 1fr">
       <div data-slot="card"><div data-slot="skeleton" style="width:100px;height:20px"></div></div>

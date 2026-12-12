@@ -7,17 +7,26 @@ import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from '../publication/s
 import { SURFACE_GROUPS } from '../selection/surface-groups';
 import { skeletonGeometryCases } from '../../../tests/audit/support/skeleton-geometry-cases';
 
-test('Zeiterfassung is excluded for every inventoried role and tab, without excluding child routes', () => {
+test('Zeiterfassung and every route below it are excluded for every inventoried role and tab', () => {
   const cases = SURFACE_GROUPS.flatMap(skeletonGeometryCases);
-  for (const route of excludedRoutes) {
-    const excluded = cases.filter((capture) => capture.route === route);
-    expect(new Set(excluded.map((capture) => capture.role))).toEqual(new Set(['admin', 'buero', 'employee']));
-    expect(excluded.some((capture) => capture.view.kind === 'tab')).toBe(true);
-    for (const capture of excluded) expect(skeletonGeometryExcluded(capture.route)).toBe(true);
-    expect(baseline.some((key) => key.split('|')[1] === route)).toBe(false);
-  }
-  expect(skeletonGeometryExcluded('/zeiterfassung/zeitkonto')).toBe(false);
-  expect(skeletonGeometryExcluded('/mitarbeiter')).toBe(false);
+  const subtree = cases.filter(
+    (capture) => capture.route === '/zeiterfassung' || capture.route.startsWith('/zeiterfassung/'),
+  );
+  expect(new Set(subtree.map((capture) => capture.route))).toEqual(
+    new Set([
+      '/zeiterfassung',
+      '/zeiterfassung/zeitkonto',
+      '/zeiterfassung/perioden',
+      '/zeiterfassung/perioden/[periodId]',
+      '/zeiterfassung/einstellungen',
+    ]),
+  );
+  expect(new Set(subtree.map((capture) => capture.role))).toEqual(new Set(['admin', 'buero', 'employee']));
+  expect(subtree.some((capture) => capture.view.kind === 'tab')).toBe(true);
+  for (const capture of subtree) expect(skeletonGeometryExcluded(capture.route)).toBe(true);
+  expect(baseline.filter((key) => skeletonGeometryExcluded(key.split('|')[1] ?? ''))).toEqual([]);
+  for (const route of ['/einstellungen/zeiterfassung', '/zeiterfassungen', '/mitarbeiter'])
+    expect(skeletonGeometryExcluded(route)).toBe(false);
 });
 
 test('the actual exclusion registry refuses another route and permits only removal', () => {
