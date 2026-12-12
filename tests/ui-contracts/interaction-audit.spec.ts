@@ -331,13 +331,13 @@ test('a press that opens another view in place returns to the captured view', as
   await page.route('https://audit.test/**', (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: `<style>a {display:block;width:100px;height:44px;background:white}</style><p id="view">Chat 1</p><a href="/chat-2" onpointerdown="this.style.background='black';history.pushState(null,'','/chat-2');view.textContent='Chat 2'">Chat 2</a><script>addEventListener('popstate',()=>{view.textContent=location.pathname==='/chat-2'?'Chat 2':'Chat 1'})</script>`,
+      body: `<style>a {display:block;width:100px;height:44px;background:white}</style><p id="view" role="status">Chat 1</p><a href="/chat-2" onpointerdown="this.style.background='black';history.pushState(null,'','/chat-2');view.textContent='Chat 2'">Chat 2</a><script>addEventListener('popstate',()=>{view.textContent=location.pathname==='/chat-2'?'Chat 2':'Chat 1'})</script>`,
     }),
   );
   await page.goto('https://audit.test/chat-1');
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
   await expect(page).toHaveURL('https://audit.test/chat-1');
-  await expect(page.locator('#view')).toHaveText('Chat 1');
+  await expect(page.getByRole('status')).toHaveText('Chat 1');
 });
 
 test('an open phone drawer owns the available controls and its dismiss surface is pressed last', async ({

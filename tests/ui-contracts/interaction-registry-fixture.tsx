@@ -104,6 +104,7 @@ export function InteractionRegistryFixture() {
             <RecordCardTitle
               title="Wartung Heizkreisverteiler Untergeschoss Heizungsraumzuleitungserneuerungsarbeiten mit Druckprüfung"
               href="#auftrag"
+              pending={false}
               active={false}
             />
           </div>

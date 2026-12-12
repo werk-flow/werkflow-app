@@ -90,7 +90,8 @@ const JobCard = memo(function JobCard({
           )}
           <RecordCardTitle
             title={getJobDisplayTitle(job)}
-            href={isPending ? null : detailHref}
+            href={detailHref}
+            pending={isPending}
             active={Boolean(isActive)}
           />
         </div>
@@ -193,7 +194,8 @@ function ProjectCardBody({
         )}
         <RecordCardTitle
           title={getProjectDisplayTitle(project)}
-          href={isPending ? null : projectHref}
+          href={projectHref}
+          pending={isPending}
           active={entry.hasActiveWork}
         />
       </div>
