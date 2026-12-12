@@ -1,0 +1,61 @@
+import { getInventoryUnitLabel } from '@/lib/inventory/types';
+import type {
+  IdsBasketArticle,
+  IdsBasketChoice,
+  IdsBasketProposal,
+  StoredBasketLine,
+} from './basket-schemas';
+
+// The server's proposal per basket line and the unit rule the takeover screen
+// and take_over_ids_basket share (werk-flow/werkflow-planning#736, design
+// section 4). Pure, so the screen marks a line before the submit exactly where
+// the database would refuse it.
+
+/** What the server found for one line's article number and GTIN. */
+export type IdsLineMatches = {
+  /** The active article whose reference of this supplier carries the article number. */
+  reference: IdsBasketArticle | null;
+  /** The active articles that carry the line's GTIN as a barcode. */
+  gtinArticles: readonly IdsBasketArticle[];
+  /** This supplier's catalog row with the article number. */
+  catalogArticle: { id: string; name: string; unit: string } | null;
+};
+
+/**
+ * In the design's order: the supplier reference, the one GTIN match, the
+ * supplier's catalog row, else „Artikel wählen“. Two or more GTIN matches
+ * propose nothing.
+ */
+export function proposeBasketLine(matches: IdsLineMatches): IdsBasketProposal {
+  if (matches.reference) return { choice: 'reference', article: matches.reference };
+  const [only, ...others] = matches.gtinArticles;
+  if (only && others.length === 0) return { choice: 'gtin', article: only };
+  if (matches.catalogArticle) return { choice: 'catalog', catalogArticle: matches.catalogArticle };
+  return { choice: 'item' };
+}
+
+/**
+ * „Nicht übernehmen“ for a line the shop could not resolve and for an
+ * alternative or as-needed line; otherwise the proposal.
+ */
+export function initialBasketChoice(line: StoredBasketLine, proposal: IdsBasketProposal): IdsBasketChoice {
+  const kind = line.kind?.toLowerCase() ?? null;
+  if (line.errorCode !== null || kind === 'alternate' || kind === 'provis') return 'skip';
+  return proposal.choice;
+}
+
+/**
+ * Whether an article counts the line: in the line's unit, or in its
+ * reference's purchase unit. A line whose code maps to no unit fits none.
+ */
+export function articleFitsUnit(
+  lineUnit: string | null,
+  article: { unit: string; purchaseUnit: string | null },
+): boolean {
+  return lineUnit !== null && (lineUnit === article.unit || lineUnit === article.purchaseUnit);
+}
+
+/** „Einheit passt nicht: Shop liefert Dutzend, Artikel zählt in Stück“. */
+export function unitMismatchMessage(lineUnitLabel: string, articleUnit: string): string {
+  return `Einheit passt nicht: Shop liefert ${lineUnitLabel}, Artikel zählt in ${getInventoryUnitLabel(articleUnit)}`;
+}

@@ -13,6 +13,7 @@ import {
   jobBillingPartiesFrom,
 } from '@/lib/billing-parties/server';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
+import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 import type { ActionContext } from '@/lib/org/action-context';
 import { JOB_ORDERS_EMBED, type JobOrderPresence } from '@/lib/orders/types';
 import { JOB_WORK_LEADS_EMBED, type WorkLeadHoldingRow } from '@/lib/projects/work-lead-types';
@@ -361,7 +362,17 @@ export type JobByNumber = {
   orders?: JobOrderPresence;
   /** The office's alone: whether the job holds an Abrechnungsgrundlage (lib/orders/charging-basis.ts). */
   hasChargingBasis?: boolean;
+  /** The office's alone: the job's received IDS baskets waiting for a takeover (lib/ids/), oldest first. */
+  waitingIdsBaskets?: IdsWaitingBasketLink[];
 };
+
+/**
+ * The job's IDS baskets, riding on the job read so that the page reads nothing more. Every state comes
+ * along and the read keeps the received ones: a filter on the embed would hide a job without one in the
+ * in-memory test database.
+ */
+const JOB_IDS_BASKETS_EMBED =
+  'job_ids_baskets:inventory_ids_baskets(id, state, supplier:inventory_suppliers(name))';
 
 type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
 
@@ -395,7 +406,9 @@ async function readJob(
   const admin = createSupabaseAdminClient();
   const { data: jobRow, error: jobError } = await admin
     .from('jobs')
-    .select(`*, ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}`)
+    .select(
+      `*, ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}, ${JOB_IDS_BASKETS_EMBED}`,
+    )
     .eq('organization_id', context.orgId)
     .eq(key.column, key.value)
     // Newest first, so the current version leads whatever cuts the list.
@@ -403,6 +416,7 @@ async function readJob(
     .order('started_at', { referencedTable: 'work_leads', ascending: false })
     .order('id', { referencedTable: 'work_leads' })
     .limit(1, { referencedTable: 'job_charging_bases' })
+    .order('received_at', { referencedTable: 'job_ids_baskets' })
     .maybeSingle();
 
   // A failed read is a failure the page shows with a retry, never an absent job.
@@ -418,6 +432,7 @@ async function readJob(
     job_project: jobProject,
     job_charging_bases: chargingBases,
     job_extras: jobExtras,
+    job_ids_baskets: idsBaskets,
     ...jobData
   } = jobRow;
   const orders = {
@@ -430,9 +445,18 @@ async function readJob(
   if (!details.success) return details;
   // Whether an order exists rides on the job read, so a job without one reads none.
   const withOrders = orders.job || orders.project || orders.extras ? { ...details, orders } : details;
-  // The lead holdings and the charging basis's presence ride on the job read for the office's page;
-  // a field worker never receives them.
+  // The lead holdings, the charging basis's presence and the waiting baskets ride on the job read for the
+  // office's page; a field worker never receives them.
   return context.isManagerOrAbove
-    ? { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0 }
+    ? {
+        ...withOrders,
+        workLeads,
+        hasChargingBasis: (chargingBases?.length ?? 0) > 0,
+        waitingIdsBaskets: (idsBaskets ?? []).flatMap((basket) =>
+          basket.state === 'empfangen' && basket.supplier
+            ? [{ id: basket.id, supplierName: basket.supplier.name }]
+            : [],
+        ),
+      }
     : withOrders;
 }

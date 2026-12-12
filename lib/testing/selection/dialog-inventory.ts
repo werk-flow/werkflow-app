@@ -313,6 +313,11 @@ export const DIALOG_INVENTORY = {
   'components/inventar/order-detail-view.tsx#CancelOrder|{`Bestellung „${orderTitle(order)}“ stornieren?`}': {
     audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.order-cancel' }],
   },
+  'components/inventar/ids-basket-takeover.tsx#DiscardBasket|Warenkorb verwerfen?': {
+    audits: [
+      { route: '/inventar/warenkoerbe/[basketId]', role: 'admin', opener: 'inventory.ids-basket-discard' },
+    ],
+  },
   'components/inventar/inventory-stock-adjustment-dialog.tsx#StockAdjustmentDialog|Bestand ändern': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.stock-adjustment' }],
   },

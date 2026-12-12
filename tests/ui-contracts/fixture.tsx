@@ -89,6 +89,7 @@ import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './a
 import { initializeOmdBoundary } from './omd-boundaries';
 import { initializeIdsShopBoundary } from './ids-shop-boundaries';
 import { IdsShopContractFixture } from './ids-shop-fixture';
+import { IdsBasketContractFixture } from './ids-basket-fixture';
 import { OmdRefreshContractFixture } from './omd-refresh-fixture';
 import {
   initializeInventoryMovementsBoundary,
@@ -739,6 +740,8 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'ids-shop' ? (
     <IdsShopContractFixture />
+  ) : window.uiContractFixture === 'ids-basket-takeover' ? (
+    <IdsBasketContractFixture />
   ) : window.uiContractFixture === 'inventory-import' ? (
     <BannerProvider>
       <InventoryImportContractFixture />

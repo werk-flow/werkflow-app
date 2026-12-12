@@ -37,6 +37,7 @@ import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
 import { useJobDetailTimeSummary } from './use-job-detail-time-summary';
+import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
 function useJobDetailLiveJob(job: JobWithDetails) {
@@ -137,6 +138,8 @@ interface JobDetailContentProps {
   materialLines: JobMaterialLine[] | null;
   inventoryItems: InventoryPickerOption[] | null;
   inventoryLocations: InventoryLocation[] | null;
+  /** The office's alone: received IDS baskets for this job, waiting for a takeover. */
+  waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   currentUserId: string;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   handoverWorkspace: WorkHandoverWorkspace | 'not_reviewer' | null;
@@ -255,6 +258,7 @@ function JobDetailContentColumns({
         materialLines={content.materialLines}
         inventoryItems={content.inventoryItems}
         inventoryLocations={content.inventoryLocations}
+        waitingIdsBaskets={content.waitingIdsBaskets}
         isLoadingTime={view.isLoadingTime}
         isTimeStale={view.isTimeStale}
         retryTime={view.retryTime}

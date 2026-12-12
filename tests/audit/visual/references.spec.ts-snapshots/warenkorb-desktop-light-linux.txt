@@ -1,0 +1,67 @@
+Haustechnik Krämer GmbH
+Organisation erstellen
+Suchen
+Dashboard
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Kalender
+Zeiterfassung
+Qualifikationen
+Anfragen
+Aufträge
+Dokumente
+Inventar
+Angebote
+Rechnungen
+Service
+Arbeitsvorlagen
+Mitarbeiter
+Kunden
+Wochenzahlen
+Problem melden
+F2
+Bestellungen
+Warenkorb
+Großhändler
+Rohrhandel Weserland
+Lager
+Hauptlager
+Rückgabe
+Im Shop bestellt
+Bestellnummer
+NR-4712
+Kommission
+Lager auffüllen
+Empfangen
+01.01.2026, 08:00
+Positionen
+Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert aus dem Shop.
+1
+.
+Kupferrohr 15 mm
+Art.-Nr.
+NR-CU15
+25 Meter
+Shop 4,30 € je Meter
+Enthält Metallzuschlag laut Großhandel
+Übernahme von Position 1
+Artikel wählen
+Artikel für Position 1
+*
+Pflichtfeld
+Artikel suchen…
+2
+.
+Rohrschelle 15 mm
+Art.-Nr.
+NR-RS15
+10 Stück
+Shop 1,29 € je Stück
+Übernahme von Position 2
+Artikel wählen
+Artikel für Position 2
+*
+Pflichtfeld
+Artikel suchen…
+Nicht eingestempelt
