@@ -66,7 +66,6 @@ export async function measureInteractions(
   const body = interactionRoot(page);
   const root = scope ?? body;
   const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setTouchEmulationEnabled', { enabled: identity.width === 375 });
   const breaches: string[] = [];
   const key = (kind: string, target: { path: string; decision: string | null }) =>
     target.decision
@@ -114,7 +113,6 @@ export async function measureInteractions(
       await collectTouchMenus(page, root, session, { touchPaths, menuPaths });
   } finally {
     for (const tab of selectedTabs) await tab.dispose();
-    await session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await session.detach();
     await scroll.evaluate((positions) => {
       for (const { element, top, left } of positions) {
@@ -175,7 +173,7 @@ async function pressVisibleAction(
     await page.mouse.move(point.x, point.y);
     await prepareFrames(page);
   }
-  const prepared = await control.evaluate(prepareInteraction, { ...point, layers: OPEN_LAYERS });
+  const prepared = await control.evaluateAll(prepareInteraction, { ...point, layers: OPEN_LAYERS });
   if (!prepared.hit) {
     breaches.push(key('press', target));
     return;
@@ -304,7 +302,7 @@ async function collectTouchMenus(
     const point = await trigger.evaluateAll(stageInteraction);
     if (!point) continue;
     if ((await trigger.isDisabled()) || (await trigger.getAttribute('aria-expanded')) === 'true') continue;
-    const prepared = await trigger.evaluate(prepareInteraction, { ...point, layers: OPEN_LAYERS });
+    const prepared = await trigger.evaluateAll(prepareInteraction, { ...point, layers: OPEN_LAYERS });
     if (!prepared.hit) continue;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

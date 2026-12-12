@@ -1,3 +1,5 @@
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import type { ReactElement } from 'react';
 import { CalendarClock, ExternalLink, History, LinkIcon, MapPin, Wrench } from 'lucide-react';
@@ -42,7 +44,10 @@ export function ServiceCaseOriginSection({ item }: { item: ServiceCaseDetail }):
       {item.sourceRequestId && (
         <Link
           href={`/anfragen/${item.sourceRequestId}`}
-          className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline"
+          className={cn(
+            'mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline',
+            PRESS_FEEDBACK_CLASS,
+          )}
         >
           Ursprüngliche Anfrage öffnen
           <ExternalLink className="size-3" />
@@ -229,7 +234,7 @@ export function ServiceCaseDetailSidebar({
         <h2 className="text-base font-semibold">Kunde & Einsatzort</h2>
         <Link
           href={`/kunden/${item.clientId}`}
-          className="mt-3 block font-medium text-primary-text hover:underline"
+          className={cn('mt-3 block font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
         >
           {item.clientName}
         </Link>

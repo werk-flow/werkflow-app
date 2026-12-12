@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import Link from 'next/link';
 import { useState, type ReactElement } from 'react';
 import { ArrowLeft, Pencil } from 'lucide-react';
@@ -75,7 +78,10 @@ function ServiceCaseDetailHeader({
     <div>
       <Link
         href="/service/faelle"
-        className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        className={cn(
+          'mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
+          PRESS_FEEDBACK_CLASS,
+        )}
       >
         <ArrowLeft className="size-4" />
         Servicefälle

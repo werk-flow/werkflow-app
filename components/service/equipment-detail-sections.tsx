@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import Link from 'next/link';
 import type { ReactElement } from 'react';
 import { ArrowLeft, ExternalLink, History, Pencil, Replace } from 'lucide-react';
@@ -76,7 +79,10 @@ export function EquipmentDetailHeader({
       <div className="min-w-0">
         <Link
           href="/service/anlagen"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className={cn(
+            'inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
+            PRESS_FEEDBACK_CLASS,
+          )}
         >
           <ArrowLeft className="size-4" />
           Anlagen & Geräte
@@ -201,7 +207,10 @@ export function EquipmentHistoryTimeline<Event extends EquipmentEvent>({
                     <Link
                       key={link.id}
                       href={link.href}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
+                      className={cn(
+                        'inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline',
+                        PRESS_FEEDBACK_CLASS,
+                      )}
                     >
                       {link.label}
                       <ExternalLink className="size-3" />

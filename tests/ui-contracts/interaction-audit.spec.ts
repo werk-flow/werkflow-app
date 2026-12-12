@@ -293,3 +293,53 @@ for (const mode of ['hover', 'eased', 'instant']) {
     );
   });
 }
+
+test('visual desktops retain a mouse hover capability across phone probes', async ({ browser }) => {
+  const controlled = await browser.browserType().launch({
+    args: [
+      '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
+    ],
+  });
+  try {
+    const page = await controlled.newPage();
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white} .hidden-action {opacity:0} @media(hover:hover) {section:hover .hidden-action {opacity:1}}</style><section><button class="hidden-action" onpointerdown="this.style.background='black';document.body.dataset.pointer=event.pointerType" onpointercancel="this.style.background=''">Bearbeiten</button><button onpointerdown="this.style.background='black';document.body.dataset.pointer=event.pointerType" onpointercancel="this.style.background=''">Bearbeiten</button></section>`,
+    );
+    expect(await page.evaluate(() => matchMedia('(hover:hover)').matches)).toBe(true);
+    for (const width of [1280, 375, 1280]) {
+      await page.setViewportSize({ width, height: 812 });
+      const breaches = await measureInteractions(page, { ...identity, width });
+      expect(breaches).toEqual([]);
+      await expect(interactionRoot(page)).toHaveAttribute('data-pointer', width === 375 ? 'touch' : 'mouse');
+      expect(await page.evaluate(() => matchMedia('(hover:hover)').matches)).toBe(true);
+    }
+  } finally {
+    await controlled.close();
+  }
+});
+
+for (const handler of ['onpointerdown', 'onmousedown']) {
+  test(`captured controls are pressed before a ${handler} navigation replaces them`, async ({ page }) => {
+    await page.setContent(
+      `<style>a,button {display:block;width:100px;height:44px;background:white} button:active {background:black}</style><a href="#chat" ${handler}="this.style.background='black';document.getElementById('later').remove()">Chat öffnen</a><button id="later">Anhängen</button>`,
+    );
+    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  });
+}
+
+test('an open phone drawer owns the available controls and its dismiss surface is pressed last', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} [data-slot=mobile-drawer-overlay] {position:fixed;inset:0;background:black;z-index:1} aside {position:fixed;left:0;top:0;width:280px;height:100%;background:white;z-index:2}</style><button onpointerdown="this.style.background='black'">Seitenaktion</button><div data-slot="mobile-drawer-overlay" onclick="void 0" onpointerdown="document.querySelector('aside').remove();this.remove()"></div><aside data-slot="mobile-drawer-content"><button onpointerdown="this.style.background='black'">Menüaktion</button></aside>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
+test('an exposed control edge remains a real press target when its center is covered', async ({ page }) => {
+  await page.setContent(
+    `<style>section{position:relative;width:100px;height:44px}button{width:100px;height:44px;background:white}span{position:absolute;left:40px;top:0;width:20px;height:44px;background:white}</style><section><button onpointerdown="this.style.background='black'">Aktualisieren</button><span></span></section>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+});

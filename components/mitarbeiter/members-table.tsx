@@ -1,5 +1,8 @@
 'use client';
 
+import { cn } from '@/lib/utils';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { EmptyState } from '@/components/ui/empty-state';
 import Link from 'next/link';
@@ -185,7 +188,7 @@ function MemberCard({
         <div className="flex items-center gap-2">
           <Link
             href={`/mitarbeiter/${member.user_id}`}
-            className="min-w-0 truncate text-sm font-medium"
+            className={cn('min-w-0 truncate text-sm font-medium', PRESS_FEEDBACK_CLASS)}
             onClick={(event) => event.stopPropagation()}
           >
             {memberName}

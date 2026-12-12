@@ -9,6 +9,37 @@ import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProblemReportLauncher } from '@/components/problem-reports/problem-report-launcher';
 
+/** Dismissal owns scroll locking and cancels touch compatibility clicks. */
+function useDrawerDismissal(isOpen: boolean, onClose: () => void): void {
+  // Close on escape key, unless a menu inside the drawer (the profile card's)
+  // already consumed it to close itself.
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+    };
+
+    const dismissTouch = (event: TouchEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-slot="mobile-drawer-overlay"]'))
+        return;
+      // Cancel the compatibility click before removing its touch target.
+      event.preventDefault();
+      onClose();
+    };
+    if (isOpen) {
+      document.addEventListener('touchstart', dismissTouch, { capture: true, passive: false });
+      document.addEventListener('keydown', handleEscape);
+      // Prevent body scroll when drawer is open
+      document.body.style.overflow = 'hidden';
+    }
+
+    return () => {
+      document.removeEventListener('touchstart', dismissTouch, true);
+      document.removeEventListener('keydown', handleEscape);
+      document.body.style.overflow = '';
+    };
+  }, [isOpen, onClose]);
+}
+
 /**
  * The phone's menu drawer. `children` gets the press of the menu's
  * „Problem melden“ row: it closes the drawer, and the report starts once the
@@ -32,27 +63,26 @@ export function MobileDrawer({
     onClose();
   }, [onClose]);
 
-  // Close on escape key, unless a menu inside the drawer (the profile card's)
-  // already consumed it to close itself.
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
-    };
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      // Prevent body scroll when drawer is open
-      document.body.style.overflow = 'hidden';
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
-    };
-  }, [isOpen, onClose]);
+  useDrawerDismissal(isOpen, onClose);
 
   return (
     <LazyMotion features={domAnimation} strict>
+      {isOpen && (
+        <m.div
+          data-slot="mobile-drawer-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          onPointerDown={(event) => {
+            if (event.pointerType !== 'touch' && event.isPrimary && event.button === 0) {
+              event.preventDefault();
+              onClose();
+            }
+          }}
+          onClick={onClose}
+        />
+      )}
       <AnimatePresence
         onExitComplete={() => {
           if (!reportOnExit) return;
@@ -62,18 +92,9 @@ export function MobileDrawer({
       >
         {isOpen && (
           <>
-            {/* Backdrop */}
-            <m.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="fixed inset-0 z-40 bg-black/50 md:hidden"
-              onClick={onClose}
-            />
-
             {/* Drawer */}
             <m.aside
+              data-slot="mobile-drawer-content"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}

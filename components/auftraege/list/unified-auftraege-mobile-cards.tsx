@@ -16,6 +16,7 @@ import {
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
@@ -35,7 +36,7 @@ import { JOB_ROW_CONTENT_CHECKS, PROJECT_ROW_CONTENT_CHECKS } from './unified-au
 import { useUnifiedAuftraegeProjectEntry } from './use-unified-auftraege-project-entry';
 
 /** A card title's link; its click opens the record and never reaches the card. */
-const CARD_TITLE_LINK_CLASS = 'rounded-sm hover:underline focus-control ';
+const CARD_TITLE_LINK_CLASS = cn('rounded-sm hover:underline focus-control', PRESS_FEEDBACK_CLASS);
 
 /**
  * A card's title: up to two lines, then an ellipsis; the full text stays in

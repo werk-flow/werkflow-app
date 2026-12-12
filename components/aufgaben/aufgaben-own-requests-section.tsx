@@ -1,3 +1,4 @@
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -22,7 +23,12 @@ export function AufgabenOwnRequestsSection({
         </h2>
         <Link
           href="/zeiterfassung"
-          className={cn('text-sm text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
+          className={cn(
+            'text-sm text-primary-text hover:underline',
+            PRESS_FEEDBACK_CLASS,
+            FIELD_WORKER_TARGET_CLASS,
+            'field-worker-link',
+          )}
         >
           Zur Zeiterfassung
         </Link>
