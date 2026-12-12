@@ -107,6 +107,11 @@ const world = installActionWorld({
           auftraggeber: { name: 'Familie Berger' },
         },
       ],
+      // A closed basket and a waiting one: the office reads only the waiting one, a field worker neither.
+      job_ids_baskets: [
+        { id: '53000000-0000-4000-8000-000000000001', state: 'verworfen', supplier: { name: 'Nordrohr' } },
+        { id: '53000000-0000-4000-8000-000000000002', state: 'empfangen', supplier: { name: 'Weserland' } },
+      ],
     },
     jobRow(unassignedJobId, ORGANIZATION_A, 'A-2026-002'),
     jobRow(foreignJobId, ORGANIZATION_B, 'A-2026-900'),
@@ -295,10 +300,14 @@ assert.equal(managerDetails.job.assignments[1]?.email, 'max@example.test');
 const managerByNumber = await actions.getJobByNumber('A-2026-001');
 assert.ok(managerByNumber.success);
 assert.equal(managerByNumber.billingParties?.versions[0]?.recipient?.name, 'Hausverwaltung Lindenhof GmbH');
+assert.deepEqual(managerByNumber.waitingIdsBaskets, [
+  { id: '53000000-0000-4000-8000-000000000002', supplierName: 'Weserland' },
+]);
 // The job's own customer keeps its pair although its project has no customer:
 // the parties are named, not left out for a customer the read does not return.
 const ownClientJob = await actions.getJobByNumber('A-2026-003');
 assert.ok(ownClientJob.success);
+assert.deepEqual(ownClientJob.waitingIdsBaskets, []);
 assert.equal(ownClientJob.billingParties?.hasClient, true);
 assert.deepEqual(ownClientJob.billingParties?.versions[0]?.auftraggeber, {
   id: clientId,

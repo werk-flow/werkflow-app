@@ -31,6 +31,15 @@ describe('the shop price per price quantity', () => {
     expect(shopLinePrice({ quantity: '5', netPrice: 'viel', priceBasis: null }, 'line_total')).toBeNull();
     expect(shopLinePrice({ quantity: '5', netPrice: '-1', priceBasis: null }, 'line_total')).toBeNull();
   });
+
+  test('SQL: a net price below zero that the parser kept as 0,0000, or one past 2^53 - 1 cents, shows no price', () => {
+    expect(
+      shopLinePrice({ quantity: '0.001', netPrice: '-0.00004', priceBasis: '1000' }, 'line_total'),
+    ).toBeNull();
+    expect(
+      shopLinePrice({ quantity: '0.001', netPrice: '99999999999999', priceBasis: null }, 'line_total'),
+    ).toBeNull();
+  });
 });
 
 describe('the comparison with the article', () => {

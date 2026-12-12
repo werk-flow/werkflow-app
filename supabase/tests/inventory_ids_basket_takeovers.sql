@@ -247,6 +247,28 @@ begin
 end;
 $$;
 
+-- A net price below zero that the parser kept because it rounds to 0,0000, or a price past 2^53 - 1 cents,
+-- leaves the line without a price, as the preview shows it (lib/ids/basket-price.test.ts).
+select pg_temp.basket('c20c0000-0000-4000-8000-000000000082', 'c20c0000-0000-4000-8000-000000000050',
+  jsonb_build_array(
+    pg_temp.line('NR-1001', '0.001', 'MTR', '{"netPrice":"-0.00004","priceBasis":"1000"}'),
+    pg_temp.line('NR-1001', '0.001', 'MTR', '{"netPrice":"99999999999999"}')
+  ));
+do $$
+declare
+  v_order uuid;
+begin
+  v_order := public.take_over_ids_basket('c20c0000-0000-4000-8000-000000000010',
+    'c20c0000-0000-4000-8000-000000000001', 'c20c0000-0000-4000-8000-000000000082',
+    '[{"position":1,"choice":"reference"},{"position":2,"choice":"reference"}]', pg_temp.units(), 'line_total');
+  if (select jsonb_agg(price_cents order by position)
+      from public.inventory_purchase_order_lines where order_id = v_order)
+    is distinct from '[null, null]'::jsonb then
+    raise exception 'a negative net price or a price past 2^53 - 1 cents must leave its line without a price';
+  end if;
+end;
+$$;
+
 select pg_temp.basket('c20c0000-0000-4000-8000-000000000083', 'c20c0000-0000-4000-8000-000000000050',
   jsonb_build_array(pg_temp.line('NR-9009', '1', 'PCE'), pg_temp.line('NR-1001', '4', 'PCE'),
     pg_temp.line('NR-4004', '1', 'DZN')));

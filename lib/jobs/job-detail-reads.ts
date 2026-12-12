@@ -367,12 +367,10 @@ export type JobByNumber = {
 };
 
 /**
- * The job's IDS baskets, riding on the job read so that the page reads nothing more. Every state comes
- * along and the read keeps the received ones: a filter on the embed would hide a job without one in the
- * in-memory test database.
+ * The job's received IDS baskets, riding on the job read so that the page reads nothing more. The database
+ * filters them, so closed baskets never count against the embed's row cap.
  */
-const JOB_IDS_BASKETS_EMBED =
-  'job_ids_baskets:inventory_ids_baskets(id, state, supplier:inventory_suppliers(name))';
+const JOB_IDS_BASKETS_EMBED = 'job_ids_baskets:inventory_ids_baskets(id, supplier:inventory_suppliers(name))';
 
 type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
 
@@ -416,6 +414,8 @@ async function readJob(
     .order('started_at', { referencedTable: 'work_leads', ascending: false })
     .order('id', { referencedTable: 'work_leads' })
     .limit(1, { referencedTable: 'job_charging_bases' })
+    // A filter on the referenced table keeps the job without a waiting basket, as no `!inner` embed would.
+    .or('state.eq.empfangen', { referencedTable: 'job_ids_baskets' })
     .order('received_at', { referencedTable: 'job_ids_baskets' })
     .maybeSingle();
 
@@ -453,9 +453,7 @@ async function readJob(
         workLeads,
         hasChargingBasis: (chargingBases?.length ?? 0) > 0,
         waitingIdsBaskets: (idsBaskets ?? []).flatMap((basket) =>
-          basket.state === 'empfangen' && basket.supplier
-            ? [{ id: basket.id, supplierName: basket.supplier.name }]
-            : [],
+          basket.supplier ? [{ id: basket.id, supplierName: basket.supplier.name }] : [],
         ),
       }
     : withOrders;

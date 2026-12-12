@@ -1,13 +1,17 @@
-import type { TakeOverIdsBasketFailure } from '@/lib/ids/basket-schemas';
+import { takeOverIdsBasketInputSchema, type TakeOverIdsBasketFailure } from '@/lib/ids/basket-schemas';
 import type { ActionResult } from '@/lib/action-result';
 
 // The takeover screen's actions, router and realtime as this contract's
-// stand-ins: the database refuses the takeover at basket line 1, the way
-// take_over_ids_basket names a line whose article no longer fits its unit.
+// stand-ins: input the real action's schema refuses is invalid; otherwise the
+// database refuses the takeover at basket line 1, the way take_over_ids_basket
+// names a line whose article no longer fits its unit.
 
-export async function takeOverIdsBasket(): Promise<
-  { success: true; orderId: string } | TakeOverIdsBasketFailure
-> {
+export async function takeOverIdsBasket(
+  input: unknown,
+): Promise<{ success: true; orderId: string } | TakeOverIdsBasketFailure> {
+  // The real action's schema first: a proposal sent without its article never reaches the database.
+  if (!takeOverIdsBasketInputSchema.safeParse(input).success)
+    return { success: false, error: 'invalid_input' };
   return { success: false, error: 'unit_changed', position: 1 };
 }
 

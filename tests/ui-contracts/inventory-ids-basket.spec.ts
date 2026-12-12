@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
-test('a basket line whose article does not fit its unit blocks the takeover, and a database refusal marks its line', async ({
+test('a basket line whose article does not fit its unit blocks the takeover, proposals go out with their article, and a database refusal marks its line', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 900 });
@@ -31,7 +31,9 @@ test('a basket line whose article does not fit its unit blocks the takeover, and
   await page.getByRole('option', { name: 'Nicht übernehmen', exact: true }).click();
   await expect(second).not.toHaveAttribute('aria-invalid', 'true');
 
-  // The stand-in database refuses line 1: the form names the reason, marks and focuses that line, and stays usable.
+  // Lines 3 and 4 go out with their EAN and catalog proposals' articles, so the action's schema accepts the
+  // decisions and the stand-in database refuses line 1: the form names the reason, marks and focuses that
+  // line, and stays usable.
   await submit.click();
   await expect(
     main.getByText('Bei einer Position passt die Einheit nicht zum Artikel.', { exact: true }),

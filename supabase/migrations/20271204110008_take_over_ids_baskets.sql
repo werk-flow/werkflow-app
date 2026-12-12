@@ -203,17 +203,20 @@ begin
     v_unit_text := coalesce(btrim(v_unit_entry ->> 'label'), v_line ->> 'unitCode');
 
     -- The price quantity is PriceBasis when a wholesaler states prices so, else 1. The net
-    -- price per price quantity in cents is one exact quotient, rounded half up (never negative).
+    -- price per price quantity in cents is one exact quotient, rounded half up. As in
+    -- lib/ids/basket-price.ts, the preview's twin, a net price below zero (which the parser
+    -- keeps when it rounds to 0,0000) or a price past 2^53 - 1 cents leaves the line without one.
     v_net := (v_line ->> 'netPrice')::numeric;
     v_basis := coalesce((v_line ->> 'priceBasis')::numeric, 1);
     v_price_quantity := case when v_basis in (1, 10, 100, 1000) then v_basis::integer else 1 end;
     v_price_cents := null;
-    if v_net is not null then
+    if v_net >= 0 then
       v_numerator := v_net * 100 * v_price_quantity;
       v_denominator := case p_net_price when 'line_total' then v_quantity else v_basis end;
-      v_quotient := div(v_numerator, v_denominator);
-      v_price_cents := v_quotient
-        + case when 2 * (v_numerator - v_quotient * v_denominator) >= v_denominator then 1 else 0 end;
+      v_quotient := div(v_numerator, v_denominator)
+        + case when 2 * (v_numerator - div(v_numerator, v_denominator) * v_denominator) >= v_denominator
+          then 1 else 0 end;
+      if v_quotient <= 9007199254740991 then v_price_cents := v_quotient; end if;
     end if;
 
     v_lines := v_lines || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(

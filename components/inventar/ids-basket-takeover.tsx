@@ -122,14 +122,15 @@ function decisionErrors(
   return errors;
 }
 
-function toDecision(position: number, decision: LineDecision): IdsBasketDecision {
-  if ((decision.choice === 'gtin' || decision.choice === 'item') && decision.article)
-    return {
-      position,
-      choice: decision.choice,
-      itemId: decision.article.id,
-      baseUnit: decision.article.unit,
-    };
+/** The decision the server reads: the proposal's article for gtin and catalog, the picked one for item. */
+function toDecision(view: IdsBasketLineView, decision: LineDecision): IdsBasketDecision {
+  const { position, proposal } = view;
+  if (decision.choice === 'gtin' && proposal.choice === 'gtin')
+    return { position, choice: 'gtin', itemId: proposal.article.id, baseUnit: proposal.article.unit };
+  if (decision.choice === 'catalog' && proposal.choice === 'catalog')
+    return { position, choice: 'catalog', catalogArticleId: proposal.catalogArticle.id };
+  if (decision.choice === 'item' && decision.article)
+    return { position, choice: 'item', itemId: decision.article.id, baseUnit: decision.article.unit };
   return { position, choice: decision.choice };
 }
 
@@ -258,7 +259,7 @@ function useTakeOver(basket: IdsBasketDetail, decisions: ReadonlyMap<number, Lin
       const result = await takeOverIdsBasket({
         basketId: basket.id,
         decisions: basket.lines.map((view) =>
-          toDecision(view.position, decisions.get(view.position) ?? { choice: 'skip', article: null }),
+          toDecision(view, decisions.get(view.position) ?? { choice: 'skip', article: null }),
         ),
       });
       if (!result.success) {

@@ -24,7 +24,8 @@ const storedLine = (
 });
 
 // Line 1 maps through its supplier reference in its own unit; line 2's EAN names
-// an article that counts in Stück while the shop delivers Meter.
+// an article that counts in Stück while the shop delivers Meter; lines 3 and 4
+// take their EAN and catalog proposals as they stand.
 const LINES: IdsBasketLineView[] = [
   {
     position: 1,
@@ -62,6 +63,39 @@ const LINES: IdsBasketLineView[] = [
       },
     },
     initialChoice: 'gtin',
+    withoutArticleAllowed: true,
+  },
+  {
+    position: 3,
+    line: storedLine('BO10', 'Bogen 15 mm', '4', 'PCE'),
+    unit: 'piece',
+    unitLabel: 'Stück',
+    shopPrice: null,
+    comparison: null,
+    proposal: {
+      choice: 'gtin',
+      article: {
+        id: '944c0000-0000-4000-8000-000000000013',
+        name: 'Bogen 15 mm',
+        unit: 'piece',
+        purchaseUnit: null,
+      },
+    },
+    initialChoice: 'gtin',
+    withoutArticleAllowed: true,
+  },
+  {
+    position: 4,
+    line: storedLine('MU15', 'Muffe 15 mm', '6', 'PCE'),
+    unit: 'piece',
+    unitLabel: 'Stück',
+    shopPrice: null,
+    comparison: null,
+    proposal: {
+      choice: 'catalog',
+      catalogArticle: { id: '944c0000-0000-4000-8000-000000000014', name: 'Muffe 15 mm', unit: 'piece' },
+    },
+    initialChoice: 'catalog',
     withoutArticleAllowed: true,
   },
 ];
