@@ -63,6 +63,25 @@ export function buildLaunchPathHeaders(env: HeaderEnvironment): Array<{ key: str
 }
 
 const nextConfig = (phase: string): NextConfig => ({
+  experimental: {
+    turbopackChunking: {
+      // Turbopack pools a route's chunk candidates below minChunkSize (default 50,000, in
+      // module sizes rounded down to their top three bits by round_chunk_item_size) and merges
+      // them. A merged candidate past the threshold takes only partners in exactly its chunk
+      // groups, so a page whose own modules sat at 50,000 left a lazy dialog's 250-byte loader
+      // as one more request the moment they grew (lab.admin.settings-open). 70,000 is the
+      // smallest step that keeps that loader merged; check every lab group before changing it.
+      minChunkSize: 70_000,
+      // A higher threshold also merges pieces one page already loaded with pieces the next
+      // route needs, so a prefetch fetched them again (lab.admin.tasks-open). Component chunks
+      // let the runtime fetch only the parts of a merged chunk it has not cached.
+      generateComponentChunks: true,
+      // Every component is one more chunk path in each RSC payload that names its module; at the
+      // default 20,000 those paths outgrew the route payload ceilings (lab.office.customer-find,
+      // lab.admin.settings-open).
+      minComponentChunkSize: 40_000,
+    },
+  },
   env: {
     // The screenshot redraw's UI string catalog, extracted from the source at every
     // dev and build start and inlined only into the redraw's lazy chunk
