@@ -130,7 +130,10 @@ export async function measureInteractions(
   for (const action of hiddenActions)
     if (!action.name || !touchPaths.has(`${action.owner}|${action.name}`))
       breaches.push(key('touch-path', action));
-  expect(page.url(), 'the interaction audit leaves the captured view').toBe(view);
+  // A tab restore can rewrite the captured query (router.replace); the path is the view.
+  expect(new URL(page.url()).pathname, 'the interaction audit leaves the captured view').toBe(
+    new URL(view).pathname,
+  );
   return [...new Set(breaches)];
 }
 
@@ -193,6 +196,7 @@ async function pressVisibleAction(
     return;
   }
   const view = page.url();
+  const depth = await historyDepth(page);
   const { before, after, changedTabs } = await pressControl(session, control, {
     ...prepared.point,
     phone: identity.width === 375,
@@ -206,9 +210,10 @@ async function pressVisibleAction(
     if ((await page.getByRole('menu').count()) > prepared.menus) menuPaths.add(target.path);
   }
   if (addedLayer) await closeProbeLayer(page);
-  // A press can open another view in place (a chat on pointer-down); the next control and
-  // the capture's later widths and schemes belong to the captured view.
-  if (page.url() !== view) await returnToView(page, view);
+  // A press can push another view in place (a chat on pointer-down); the next control and
+  // the capture's later widths and schemes belong to the captured view. A replaced query (a tab)
+  // added no entry to go back to; the tab restore below owns it.
+  if ((await historyDepth(page)) > depth) await returnToView(page, view);
   for (const [index, tab] of selectedTabs.entries())
     if (changedTabs[index]) {
       await tab.click();
@@ -218,6 +223,8 @@ async function pressVisibleAction(
         .toBe('true');
     }
 }
+
+const historyDepth = (page: Page): Promise<number> => page.evaluate(() => history.length);
 
 async function returnToView(page: Page, view: string): Promise<void> {
   await page.goBack({ waitUntil: 'commit' });

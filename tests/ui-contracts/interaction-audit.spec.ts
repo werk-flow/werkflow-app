@@ -340,6 +340,19 @@ test('a press that opens another view in place returns to the captured view', as
   await expect(page.getByRole('status')).toHaveText('Chat 1');
 });
 
+test('a tab press that replaces the query keeps the captured view', async ({ page }) => {
+  await page.route('https://audit.test/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<style>button {width:100px;height:44px;background:white} button:active {background:black}</style><div role="tablist"><button role="tab" aria-selected="true" onclick="select(this)">Alle</button><button role="tab" aria-selected="false" onpointerdown="this.style.background='black';select(this)">Lager</button></div><script>function select(tab){for(const other of document.querySelectorAll('[role=tab]'))other.setAttribute('aria-selected',String(other===tab));history.replaceState(null,'','?tab='+tab.textContent)}</script>`,
+    }),
+  );
+  await page.goto('https://audit.test/inventar');
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  await expect(page).toHaveURL(/^https:\/\/audit\.test\/inventar\?tab=Alle$/);
+  await expect(page.getByRole('tab', { name: 'Alle' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('an open phone drawer owns the available controls and its dismiss surface is pressed last', async ({
   page,
 }) => {
