@@ -42,7 +42,7 @@ export function TextBlocksTable({ entries, actions, isOptimistic }: TextBlockLis
               <TableCell className="max-w-0">
                 <p className="line-clamp-2 text-sm text-muted-foreground">{entry.body}</p>
               </TableCell>
-              <TableActionsCell>
+              <TableActionsCell className="text-right">
                 <ArchivableRowMenu
                   busy={actions.isBusy(entry.id)}
                   archived={entry.archived}

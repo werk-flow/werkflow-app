@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ListRowActions } from '@/components/ui/list-row';
+import { ROW_ACTIONS_GUARD } from '@/components/ui/list-row';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
@@ -117,17 +117,11 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
 );
 TableHead.displayName = 'TableHead';
 
+const TABLE_CELL_CLASS =
+  'p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]';
+
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => (
-    <td
-      ref={ref}
-      className={cn(
-        'p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
-      {...props}
-    />
-  ),
+  ({ className, ...props }, ref) => <td ref={ref} className={cn(TABLE_CELL_CLASS, className)} {...props} />,
 );
 TableCell.displayName = 'TableCell';
 
@@ -144,9 +138,11 @@ function TableActionsCell({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <TableCell className={className}>
-      <ListRowActions className="inline-flex align-middle">{children}</ListRowActions>
-    </TableCell>
+    <td className={cn(TABLE_CELL_CLASS, className)}>
+      <div {...ROW_ACTIONS_GUARD} className="inline-flex align-middle">
+        {children}
+      </div>
+    </td>
   );
 }
 

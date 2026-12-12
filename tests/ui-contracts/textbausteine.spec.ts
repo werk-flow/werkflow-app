@@ -84,3 +84,24 @@ for (const width of [375, 1280]) {
     await expect(packageUnconfirmedRows(page)).toHaveCount(0);
   });
 }
+
+test("a press on the actions cell's padding opens the row, while its menu stays at the cell's end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openContractFixture(page, 'textbausteine', { stylesheet: true });
+  const row = page.getByRole('row').filter({ hasText: 'Schluss Standard' });
+  const menuName = { name: 'Aktionen öffnen', exact: true } as const;
+  const cell = row.getByRole('cell').filter({ has: page.getByRole('button', menuName) });
+  const menu = cell.getByRole('button', menuName);
+  const [cellBox, menuBox] = await Promise.all([cell.boundingBox(), menu.boundingBox()]);
+  if (!cellBox || !menuBox) throw new Error('The actions cell and its menu are rendered.');
+  expect(cellBox.x + cellBox.width - (menuBox.x + menuBox.width)).toBeLessThanOrEqual(8);
+  await menu.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await cell.click({ position: { x: 2, y: cellBox.height / 2 } });
+  await expect(page.getByRole('dialog', { name: 'Textbaustein bearbeiten' })).toBeVisible();
+});

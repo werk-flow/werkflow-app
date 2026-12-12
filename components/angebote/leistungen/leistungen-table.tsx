@@ -129,7 +129,7 @@ export function LeistungenTable({
                 {costRateLabel(entry)}
               </TableCell>
               <TableCell className="tabular-nums">{formatTaxRate(entry.taxRateBasisPoints)}</TableCell>
-              <TableActionsCell>
+              <TableActionsCell className="text-right">
                 <RowMenu entry={entry} actions={actions} />
               </TableActionsCell>
             </TableRow>

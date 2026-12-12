@@ -79,7 +79,7 @@ export function PackagesTable({ entries, actions, isOptimistic }: PackageListPro
                 <PackageLineSummary entry={entry} />
               </TableCell>
               <TableCell className="tabular-nums text-muted-foreground">{entry.version}</TableCell>
-              <TableActionsCell>
+              <TableActionsCell className="text-right">
                 <PackageRowMenu entry={entry} actions={actions} />
               </TableActionsCell>
             </TableRow>

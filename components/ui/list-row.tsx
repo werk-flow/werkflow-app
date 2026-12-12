@@ -75,10 +75,19 @@ function stopRowEvent(event: React.SyntheticEvent): void {
 }
 
 /**
+ * The wrapper of an interactive row's controls (`ListRowActions`, `TableActionsCell`):
+ * it only catches their bubbling click and key events, its menu's portaled items
+ * included, so it is presentational and the controls keep their own roles.
+ */
+export const ROW_ACTIONS_GUARD = {
+  role: 'presentation',
+  onClick: stopRowEvent,
+  onKeyDown: stopRowEvent,
+} as const;
+
+/**
  * The controls of an interactive row (its action menu, its selection
- * checkbox): a click or key inside them, its menu's portaled items included,
- * never also opens the row. The wrapper only catches bubbling events, so it is
- * presentational; the controls inside keep their own roles.
+ * checkbox): a click or key inside them never also opens the row.
  */
 export function ListRowActions({
   className,
@@ -88,13 +97,7 @@ export function ListRowActions({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <div
-      role="presentation"
-      data-slot="list-row-actions"
-      className={className}
-      onClick={stopRowEvent}
-      onKeyDown={stopRowEvent}
-    >
+    <div {...ROW_ACTIONS_GUARD} data-slot="list-row-actions" className={className}>
       {children}
     </div>
   );
