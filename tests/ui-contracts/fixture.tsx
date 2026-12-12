@@ -5,6 +5,7 @@ import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { PresentationFixture } from './presentation-fixture';
+import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
 import {
   CreateClientContractFixture,
@@ -781,6 +782,8 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'interaction-registry' ? (
+    <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (

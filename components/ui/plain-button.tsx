@@ -1,6 +1,8 @@
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 /**
  * A button without the `Button` look, for clickable regions that own their
@@ -19,7 +21,12 @@ const PlainButton = React.forwardRef<
     ref={ref}
     type={type}
     data-slot="plain-button"
-    className={cn(focusAppearance === 'surface' ? 'focus-surface' : 'focus-control', className)}
+    className={cn(
+      focusAppearance === 'surface' ? 'focus-surface' : 'focus-control',
+      PRESS_FEEDBACK_CLASS,
+      FIELD_WORKER_TARGET_CLASS,
+      className,
+    )}
     {...props}
   />
 ));

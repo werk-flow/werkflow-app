@@ -6,6 +6,7 @@ import { DayPicker, getDefaultClassNames, type DayButton } from 'react-day-picke
 
 import { cn, formatLocalCalendarDay, toLocalDateString } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { FIELD_WORKER_CALENDAR_CLASS } from '@/components/ui/field-worker-targets';
 
 type CalendarProps = React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>['variant'];
@@ -98,6 +99,7 @@ function Calendar({
       showOutsideDays={showOutsideDays}
       className={cn(
         'group/calendar bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent',
+        FIELD_WORKER_CALENDAR_CLASS,
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
         String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
         className,
@@ -154,7 +156,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
   return (
     <Button
       ref={ref}
-      variant="ghost"
+      variant={modifiers.selected && !modifiers.range_middle ? 'default' : 'ghost'}
       size="icon"
       data-day={toLocalDateString(day.date)}
       data-selected-single={

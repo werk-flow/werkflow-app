@@ -5,6 +5,26 @@ import { interactionRoot, measureInteractions } from '../audit/support/interacti
 
 const identity = { role: 'employee', id: 'contract', width: 375, scheme: 'light' };
 
+test('text entry and labels use native focus feedback, while their phone targets are still measured', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>input,label,textarea,[contenteditable],[role=group] {display:block;width:100px;height:43px;background:white;border:0;outline:none;font-size:16px}</style><label for="name" onclick="void 0">Name</label><input id="name"><textarea aria-label="Notiz"></textarea><div contenteditable="true" aria-label="Beschreibung"></div><div role="group" tabindex="0" onclick="void 0"><span data-segment="hours">08</span>:<span data-segment="minutes">00</span></div>`,
+  );
+  const breaches = await measureInteractions(page, identity);
+  expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+  expect(breaches.filter((key) => key.startsWith('target44|'))).toHaveLength(5);
+});
+
+test('static rows and event propagation wrappers are not actions', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>div {width:200px;height:100px} button {width:100px;height:44px;background:white}</style><div data-slot="list-row">Auftrag</div><div role="presentation" onclick="event.stopPropagation()"><button onpointerdown="this.style.background='black'">Öffnen</button></div>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
 test('press feedback is measured on touch-down before release', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.setContent(

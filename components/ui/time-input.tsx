@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { clickedSegment } from '@/components/ui/clicked-segment';
 import { useFieldContext } from '@/components/ui/field';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
   TIME_SEGMENTS,
   handleTimeSegmentKeyDown,
@@ -85,6 +86,7 @@ function timeInputClassName(disabled: boolean | undefined, className: string | u
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'border-input dark:bg-input/30',
     'focus-field',
+    FIELD_WORKER_TARGET_CLASS,
     disabled && 'pointer-events-none cursor-not-allowed opacity-50',
     className,
   );

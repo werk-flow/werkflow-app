@@ -425,6 +425,20 @@ body.is-dragging * {
   }
 }
 
+/* A 44 px employee target keeps the checkbox's 16 px mark and caller's checked palette. */
+@utility field-checkbox-target {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply border-0 bg-clip-content p-5.5 shadow-none;
+      &::before {
+        @apply pointer-events-none absolute left-1/2 top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 border border-inherit bg-inherit;
+        content: '';
+        border-radius: inherit;
+      }
+    }
+  }
+}
+
 @utility focus-control {
   outline: none;
   &:focus-visible {

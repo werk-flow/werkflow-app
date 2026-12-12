@@ -4,6 +4,9 @@ import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Search, ChevronsUpDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { PlainButton } from '@/components/ui/plain-button';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import type { useFieldContext } from '@/components/ui/field';
 import type { ReadFailure } from '@/hooks/use-client-read';
 
@@ -235,6 +238,8 @@ export function SearchableSelectTrigger({
           'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
           'dark:bg-input/30',
           'focus-field',
+          PRESS_FEEDBACK_CLASS,
+          FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
           disabled && 'pointer-events-none cursor-not-allowed opacity-50',
           muted && 'text-muted-foreground',
@@ -281,10 +286,13 @@ function SearchableSelectSearchField({
             setSearch(e.target.value);
             onSearchChange?.(e.target.value);
           }}
-          className="h-8 w-full rounded-md border bg-muted/50 pl-8 pr-3 text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors"
+          className={cn(
+            'h-8 w-full rounded-md border bg-muted/50 pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors max-sm:[body:has([data-field-worker])_&]:pr-14',
+            FIELD_WORKER_TARGET_CLASS,
+          )}
         />
         {search && (
-          <button
+          <PlainButton
             type="button"
             aria-label="Suche leeren"
             onClick={() => {
@@ -292,10 +300,10 @@ function SearchableSelectSearchField({
               onSearchChange?.('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <X className="size-3" />
-          </button>
+          </PlainButton>
         )}
       </div>
     </div>
@@ -310,7 +318,7 @@ function SearchableSelectActionRow({
   action: NonNullable<SearchableSelectBaseProps['action']>;
 }) {
   return (
-    <button
+    <PlainButton
       type="button"
       onClick={() => {
         // The action opens a dialog while this popup closes: focus sits on
@@ -323,7 +331,7 @@ function SearchableSelectActionRow({
     >
       {action.icon}
       {action.label}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -345,25 +353,25 @@ function SearchableSelectStatusRows({
           <p role="alert" className="min-w-0 text-sm text-destructive">
             {loadFailure.message}
           </p>
-          <button
+          <PlainButton
             type="button"
             disabled={loading}
             onClick={loadFailure.retry}
             className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
           >
             Erneut laden
-          </button>
+          </PlainButton>
         </div>
       )}
       {onLoadMore && (
-        <button
+        <PlainButton
           type="button"
           disabled={loading}
           onClick={onLoadMore}
           className="w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
         >
           Weitere Ergebnisse laden
-        </button>
+        </PlainButton>
       )}
     </>
   );

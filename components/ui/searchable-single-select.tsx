@@ -1,5 +1,7 @@
 'use client';
 
+import { PlainButton } from '@/components/ui/plain-button';
+
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -35,7 +37,7 @@ function SingleSelectNoneOption({
   onSelect: () => void;
 }) {
   return (
-    <button
+    <PlainButton
       type="button"
       role="option"
       aria-selected={selected}
@@ -55,7 +57,7 @@ function SingleSelectNoneOption({
         {selected && <Check className="size-2.5" />}
       </div>
       <span className="text-muted-foreground">{label}</span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -71,7 +73,7 @@ function SingleSelectOption({
   onSelect: () => void;
 }) {
   return (
-    <button
+    <PlainButton
       type="button"
       role="option"
       aria-selected={isSelected}
@@ -91,7 +93,7 @@ function SingleSelectOption({
         {isSelected && <Check className="size-2.5" />}
       </div>
       {renderOption ? renderOption(option, isSelected) : <SearchableOptionLabel option={option} />}
-    </button>
+    </PlainButton>
   );
 }
 

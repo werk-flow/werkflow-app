@@ -1,5 +1,7 @@
 'use client';
 
+import { PlainButton } from '@/components/ui/plain-button';
+
 import * as React from 'react';
 import { ChevronRight } from 'lucide-react';
 
@@ -28,7 +30,7 @@ export function FormDisclosure({
 
   return (
     <div className={className}>
-      <button
+      <PlainButton
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
@@ -39,7 +41,7 @@ export function FormDisclosure({
           className={cn('size-4 shrink-0 transition-transform duration-200', open && 'rotate-90')}
         />
         {label}
-      </button>
+      </PlainButton>
       {open && (
         <div id={contentId} className="mt-3">
           {children}

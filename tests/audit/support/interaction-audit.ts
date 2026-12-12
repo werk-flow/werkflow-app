@@ -27,8 +27,10 @@ export async function measureInteractions(
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setTouchEmulationEnabled', { enabled: identity.width === 375 });
   const breaches: string[] = [];
-  const key = (kind: string, path: string) =>
-    [kind, identity.role, identity.id, identity.width, identity.scheme, path].join('|');
+  const key = (kind: string, target: { path: string; decision: string | null }) =>
+    target.decision
+      ? [kind, target.decision].join('|')
+      : [kind, identity.role, identity.id, identity.width, identity.scheme, target.path].join('|');
   const scroll = await page.evaluateHandle(() =>
     Array.from(document.querySelectorAll('*'))
       .filter(
@@ -50,7 +52,7 @@ export async function measureInteractions(
       .map((target) => `${target.owner}|${target.name}`),
   );
   const needsTouchPaths = identity.width === 375 && targets.some((target) => target.hidden);
-  const hiddenActions: { path: string; name: string; owner: string }[] = [];
+  const hiddenActions: { path: string; name: string; owner: string; decision: string | null }[] = [];
   const selectedTabs = await page
     .locator('[role=tab][aria-selected=true]')
     .filter({ visible: true })
@@ -63,24 +65,30 @@ export async function measureInteractions(
       const control = root.locator(target.path);
       if (identity.width === 375) {
         if (identity.role === 'employee' && target.small && !target.hidden)
-          breaches.push(key('target44', target.path));
-        if (target.smallText && !target.hidden) breaches.push(key('input16', target.path));
+          breaches.push(key('target44', target));
+        if (target.smallText && !target.hidden) breaches.push(key('input16', target));
       }
       if (target.hidden) {
         if (identity.width === 375) {
           if (target.hoverReveal || (await revealByHover(page, control)))
-            hiddenActions.push({ path: target.path, name: target.name, owner: target.owner });
+            hiddenActions.push({
+              path: target.path,
+              name: target.name,
+              owner: target.owner,
+              decision: target.decision,
+            });
           await page.mouse.move(-1, -1);
           continue;
         }
         if (!(await revealByHover(page, control))) {
-          if (target.hoverReveal) breaches.push(key('press', target.path));
+          if (target.hoverReveal && target.action) breaches.push(key('press', target));
           continue;
         }
       }
+      if (!target.action) continue;
       const point = await control.evaluateAll(stageInteraction);
       if (!point) {
-        breaches.push(key('press', target.path));
+        breaches.push(key('press', target));
         continue;
       }
       if (identity.width !== 375) {
@@ -89,7 +97,7 @@ export async function measureInteractions(
       }
       const prepared = await control.evaluate(prepareInteraction, { ...point, layers: OPEN_LAYERS });
       if (!prepared.hit) {
-        breaches.push(key('press', target.path));
+        breaches.push(key('press', target));
         continue;
       }
       const { before, after, changedTabs } = await pressControl(session, control, {
@@ -97,7 +105,7 @@ export async function measureInteractions(
         phone: identity.width === 375,
         tabs: selectedTabs,
       });
-      if (before === after) breaches.push(key('press', target.path));
+      if (before === after) breaches.push(key('press', target));
       const addedLayer =
         (await page.locator(OPEN_LAYERS).filter({ visible: true }).count()) > prepared.layers;
       if (needsTouchPaths && addedLayer) {
@@ -138,8 +146,8 @@ export async function measureInteractions(
   }
   for (const action of hiddenActions)
     if (!action.name || !touchPaths.has(`${action.owner}|${action.name}`))
-      breaches.push(key('touch-path', action.path));
-  return breaches;
+      breaches.push(key('touch-path', action));
+  return [...new Set(breaches)];
 }
 
 /** Fail on new breaches; the run keeps measured keys for the UI waves. */

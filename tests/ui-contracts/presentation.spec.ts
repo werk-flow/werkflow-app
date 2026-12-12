@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDialogFits } from '../audit/support/layout-measure';
+import { measureInteractions } from '../audit/support/interaction-audit';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
@@ -15,11 +16,96 @@ test.beforeEach(async ({ page }) => {
   );
   await page.goto('http://localhost/ui-contracts');
   await page.addStyleTag({ path: css });
-  await page.evaluate(() => {
-    window.uiContractFixture = 'presentation';
-  });
+  const fixture =
+    testInfo.annotations.find((entry) => entry.type === 'fixture')?.description ?? 'presentation';
+  await page.evaluate((selection) => {
+    if (selection !== 'presentation' && selection !== 'interaction-registry')
+      throw new Error('Unknown styled presentation fixture');
+    window.uiContractFixture = selection;
+  }, fixture);
   await page.addScriptTag({ path: bundle });
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(
+    `highlighted menu items answer on touch-down in ${scheme}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).hover();
+      expect(
+        await measureInteractions(page, { role: 'employee', id: 'registry-menu', width: 375, scheme }, menu),
+      ).toEqual([]);
+    },
+  );
+
+  test(
+    `registry actions answer on touch-down in ${scheme}`,
+    {
+      annotation: { type: 'fixture', description: 'interaction-registry' },
+    },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+      const breaches = await measureInteractions(
+        page,
+        { role: 'employee', id: 'registry', width: 375, scheme },
+        page.getByRole('region', { name: 'Aktionen', exact: true }),
+      );
+      expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+      await expect(
+        page.getByRole('region', { name: 'Aktionen', exact: true }).locator('[data-pressed]'),
+      ).toHaveCount(0);
+      await expect(page.getByRole('checkbox', { name: 'Bestätigt' })).toBeChecked();
+    },
+  );
+}
+
+test(
+  'employee controls retain 44 px targets outside the main region, including portals',
+  {
+    annotation: { type: 'fixture', description: 'interaction-registry' },
+  },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+    const breaches = await measureInteractions(page, {
+      role: 'employee',
+      id: 'registry',
+      width: 375,
+      scheme: 'light',
+    });
+    expect(breaches.filter((key) => key.startsWith('target44|') || key.startsWith('input16|'))).toEqual([]);
+    expect(
+      await page.getByRole('checkbox', { name: 'Bestätigt' }).evaluate((element) => {
+        const mark = getComputedStyle(element, '::before');
+        return { width: mark.width, height: mark.height };
+      }),
+    ).toEqual({ width: '16px', height: '16px' });
+  },
+);
+
+test(
+  'a portalled selection keeps its search text at 16 px and its actions at 44 px',
+  {
+    annotation: { type: 'fixture', description: 'interaction-registry' },
+  },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('combobox', { name: 'Fachbereich' }).click();
+    const popup = page.getByRole('dialog');
+    await expect(page.getByRole('listbox', { name: 'Fachbereich' })).toBeVisible();
+    const identity = { role: 'employee', id: 'selection', width: 375, scheme: 'light' };
+    expect(await measureInteractions(page, identity, popup)).toEqual([]);
+    await popup.getByRole('textbox', { name: 'Fachbereich suchen' }).fill('Ku');
+    expect(await measureInteractions(page, identity, popup)).toEqual([]);
+  },
+);
 
 test('phone page headings keep their word intact and actions wrap below', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });

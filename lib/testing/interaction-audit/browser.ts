@@ -6,6 +6,11 @@ const targetSchema = z
     path: z.string().min(1),
     small: z.boolean(),
     smallText: z.boolean(),
+    action: z.boolean(),
+    decision: z
+      .string()
+      .regex(/^(?:app|components)\/[^#]+\.tsx#[a-z0-9][a-z0-9-]*$/)
+      .nullable(),
     hidden: z.boolean(),
     hoverReveal: z.boolean(),
     menuTrigger: z.boolean(),
@@ -127,10 +132,11 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
   const revealsOnHover = (element: Element): boolean =>
     [...hoverSelectors].some((selector) => element.matches(selector));
   const selector =
-    'button, a[href], input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"], [data-slot="list-row"]';
+    'button, a[href], input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"]';
   return Array.from(root.querySelectorAll('*')).flatMap((element) => {
     if (!(element instanceof HTMLElement || element instanceof SVGElement)) return [];
-    if (!element.matches(selector) && !hasClick(element)) return [];
+    if (!element.matches(selector) && (!hasClick(element) || element.getAttribute('role') === 'presentation'))
+      return [];
     if (
       element.matches(':disabled, [aria-disabled="true"]') ||
       element.closest('[inert], [aria-hidden="true"]')
@@ -150,8 +156,14 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
     }
     if ((rect.width < 1 || rect.height < 1) && !(hidden && hoverReveal)) return [];
     const textInput = element.matches(
-      'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"])',
+      'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"])',
     );
+    // Text entry answers with caret/focus, not an action's pressed surface.
+    const field =
+      textInput ||
+      element instanceof HTMLLabelElement ||
+      element.matches('select, [role="textbox"], [role="searchbox"], [role="spinbutton"]') ||
+      (element.getAttribute('role') === 'group' && element.querySelector('[data-segment]') !== null);
     const triggerId = element.closest('[role=menu]')?.getAttribute('aria-labelledby');
     const trigger = triggerId ? document.getElementById(triggerId) : null;
     const owner =
@@ -163,6 +175,8 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
         path: pathOf(element, root),
         small: rect.width < 44 || rect.height < 44,
         smallText: textInput && parseFloat(style.fontSize) < 16,
+        action: !field,
+        decision: element.getAttribute('data-interaction-owner'),
         hidden,
         hoverReveal,
         menuTrigger: element.getAttribute('aria-haspopup') === 'menu',

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
@@ -57,8 +58,14 @@ TableFooter.displayName = 'TableFooter';
 // loading placeholder can never promise more or less than the loaded row.
 export type TableRowInteractive = boolean | 'select';
 
-export const TABLE_ROW_INTERACTIVE_CLASS = 'cursor-pointer transition-colors hover:bg-accent/50';
-export const TABLE_ROW_SELECT_CLASS = 'group cursor-default transition-colors hover:bg-accent/50';
+export const TABLE_ROW_INTERACTIVE_CLASS = cn(
+  'cursor-pointer transition-colors hover:bg-accent/50',
+  PRESS_FEEDBACK_CLASS,
+);
+export const TABLE_ROW_SELECT_CLASS = cn(
+  'group cursor-default transition-colors hover:bg-accent/50',
+  PRESS_FEEDBACK_CLASS,
+);
 
 export function tableRowClassName(interactive: TableRowInteractive | undefined, className?: string): string {
   return cn(
@@ -84,6 +91,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
     <tr
       ref={ref}
       data-row-id={rowId}
+      data-press-feedback={interactive && !skeleton ? '' : undefined}
       data-skeleton={skeleton ? '' : undefined}
       aria-hidden={skeleton ? true : undefined}
       className={tableRowClassName(interactive, className)}

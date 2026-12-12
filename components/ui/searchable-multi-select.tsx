@@ -1,5 +1,7 @@
 'use client';
 
+import { PlainButton } from '@/components/ui/plain-button';
+
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -39,7 +41,7 @@ function MultiSelectClearRow({
 }) {
   const empty = selectedIds.length === 0;
   return (
-    <button
+    <PlainButton
       type="button"
       onClick={() => onSelectionChange([])}
       disabled={empty}
@@ -50,7 +52,7 @@ function MultiSelectClearRow({
     >
       <div className="flex size-4 shrink-0 items-center justify-center rounded-sm border-2 border-muted-foreground/30" />
       <span className="text-muted-foreground">{label}</span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -66,7 +68,7 @@ function MultiSelectOption({
   onToggle: () => void;
 }) {
   return (
-    <button
+    <PlainButton
       type="button"
       role="option"
       aria-selected={isSelected}
@@ -86,7 +88,7 @@ function MultiSelectOption({
         {isSelected && <Check className="size-2.5" />}
       </div>
       {renderOption ? renderOption(option, isSelected) : <SearchableOptionLabel option={option} />}
-    </button>
+    </PlainButton>
   );
 }
 
