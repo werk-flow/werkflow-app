@@ -6,7 +6,7 @@ import { CalendarCheck, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { Skeleton } from '@/components/ui/skeleton';
+import { skeletonProps } from '@/components/ui/skeleton';
 import { DISPATCH_RECIPIENT_STATE_LABELS, type EmployeeDispatchCard } from '@/lib/dispatch/types';
 import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 
@@ -38,7 +38,7 @@ type JobDispatchCardProps = {
   onChallenge: () => void;
 };
 
-function DispatchCardFrame({ children, card }: { children: ReactNode; card?: EmployeeDispatchCard }) {
+function dispatchCardFrame(children: ReactNode, card?: EmployeeDispatchCard) {
   return (
     <div
       className="rounded-md border px-4 py-3"
@@ -50,25 +50,27 @@ function DispatchCardFrame({ children, card }: { children: ReactNode; card?: Emp
   );
 }
 
-/** Reserve the same summary and wrapping action row as the pending card. */
-export function JobDispatchCardSkeleton() {
-  return (
-    <DispatchCardFrame>
-      <Skeleton className="text-sm font-medium tabular-nums">
-        <span className="invisible">{UNSCHEDULED_LABEL}</span>
-      </Skeleton>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Skeleton className="flex min-h-11 flex-1 items-center justify-center px-4 text-sm font-medium sm:flex-none">
-          <span className="invisible whitespace-nowrap">{ACKNOWLEDGE_LABEL}</span>
-        </Skeleton>
-        <Skeleton className="flex min-h-11 items-center gap-2 px-4 text-sm font-medium">
-          <MessageSquare className="invisible size-4" />
-          <span className="invisible whitespace-nowrap">{CHALLENGE_LABEL}</span>
-        </Skeleton>
+/** Static placeholders use the registry recipe and the settled card's own frame. */
+export const JOB_DISPATCH_CARD_SKELETON = dispatchCardFrame(
+  <>
+    <div {...skeletonProps('text-sm font-medium tabular-nums')}>
+      <span className="invisible">{UNSCHEDULED_LABEL}</span>
+    </div>
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div
+        {...skeletonProps(
+          'flex min-h-11 flex-1 items-center justify-center px-4 text-sm font-medium sm:flex-none',
+        )}
+      >
+        <span className="invisible whitespace-nowrap">{ACKNOWLEDGE_LABEL}</span>
       </div>
-    </DispatchCardFrame>
-  );
-}
+      <div {...skeletonProps('flex min-h-11 items-center gap-2 px-4 text-sm font-medium')}>
+        <span className="invisible size-4" />
+        <span className="invisible whitespace-nowrap">{CHALLENGE_LABEL}</span>
+      </div>
+    </div>
+  </>,
+);
 
 export function JobDispatchCard({
   card,
@@ -79,8 +81,8 @@ export function JobDispatchCard({
   handleAcknowledge,
   onChallenge,
 }: JobDispatchCardProps) {
-  return (
-    <DispatchCardFrame card={card}>
+  return dispatchCardFrame(
+    <>
       <p className="text-sm font-medium tabular-nums">{formatCardSchedule(card)}</p>
       {card.locationText && <p className="mt-0.5 text-sm text-muted-foreground">{card.locationText}</p>}
       {card.note && (
@@ -133,6 +135,7 @@ export function JobDispatchCard({
           </p>
         )}
       </div>
-    </DispatchCardFrame>
+    </>,
+    card,
   );
 }

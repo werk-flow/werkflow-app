@@ -6,7 +6,7 @@
 // attendance, time, or a customer promise.
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { memo, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Send } from 'lucide-react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -17,7 +17,7 @@ import { acknowledgeDispatch, challengeDispatch } from '@/lib/dispatch/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { FieldDispatchState } from '@/lib/dispatch/field-state';
-import { JobDispatchCard, JobDispatchCardSkeleton } from './job-dispatch-card';
+import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -125,7 +125,7 @@ async function acknowledgeDispatchCard({
 }
 
 /** The same region frame for its ready, failed and loading states. */
-function JobDispatchFrame({ children, loading = false }: { children: ReactNode; loading?: boolean }) {
+function jobDispatchFrame(children: ReactNode, loading = false) {
   return (
     <section
       className="rounded-lg border bg-card p-4 sm:p-5"
@@ -175,19 +175,13 @@ export function JobDispatchSection({
 
   // An initial load failure must stay visible instead of silently reading as
   // "kein Einsatz".
-  if (loadError) {
-    return (
-      <JobDispatchFrame>
-        <SectionError onRetry={retry}>{loadError}</SectionError>
-      </JobDispatchFrame>
-    );
-  }
-  if (!cards) return <JobDispatchLoading />;
+  if (loadError) return jobDispatchFrame(<SectionError onRetry={retry}>{loadError}</SectionError>);
+  if (!cards) return JOB_DISPATCH_LOADING;
   if (cards.length === 0) return null;
   const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;
 
-  return (
-    <JobDispatchFrame>
+  return jobDispatchFrame(
+    <>
       <StaleRegion stale={isStale} onRetry={retry} className="space-y-3">
         {cards.map((card) => (
           <JobDispatchCard
@@ -212,15 +206,9 @@ export function JobDispatchSection({
         handleChallenge={challenge.handleChallenge}
         cancelChallenge={challenge.cancelChallenge}
       />
-    </JobDispatchFrame>
+    </>,
   );
 }
 
-/** The dispatch region keeps the same heading, card padding and action row while reading. */
-const JobDispatchLoading = memo(function JobDispatchLoading() {
-  return (
-    <JobDispatchFrame loading>
-      <JobDispatchCardSkeleton />
-    </JobDispatchFrame>
-  );
-});
+/** Build the static region once; parent updates reuse its host nodes and registry recipes. */
+const JOB_DISPATCH_LOADING = jobDispatchFrame(JOB_DISPATCH_CARD_SKELETON, true);
