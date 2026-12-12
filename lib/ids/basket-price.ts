@@ -80,11 +80,20 @@ export function articlePriceForQuantity(
   return lineAmountCents(String(priceQuantity), article.amountCents, article.priceQuantity);
 }
 
-/** The shop's price against the article's, in tenths of a percent, rounded half away from zero; null when the article's is 0. */
-export function priceDifferencePermille(shopCents: number, articleCents: number): number | null {
-  if (articleCents <= 0) return null;
-  const difference = BigInt(shopCents - articleCents) * THOUSAND;
-  const base = BigInt(articleCents);
+/**
+ * The shop's price against the article's, in tenths of a percent, rounded once
+ * half away from zero, from both exact prices per unit (never from the
+ * article's restated, rounded cents); null when the article's is 0.
+ */
+export function priceDifferencePermille(
+  shop: ShopLinePrice,
+  article: { amountCents: number; priceQuantity: PriceQuantity },
+): number | null {
+  if (article.amountCents <= 0) return null;
+  // shop.cents / shop.priceQuantity against article.amountCents / article.priceQuantity.
+  const shopScaled = BigInt(shop.cents) * BigInt(article.priceQuantity);
+  const base = BigInt(article.amountCents) * BigInt(shop.priceQuantity);
+  const difference = (shopScaled - base) * THOUSAND;
   const magnitude = difference < ZERO ? -difference : difference;
   const rounded = (magnitude * TWO + base) / (base * TWO);
   return Number(difference < ZERO ? -rounded : rounded);

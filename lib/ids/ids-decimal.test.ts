@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseIdsDecimal, scaledIdsDecimal } from './ids-decimal';
+import { idsIntegerDigits, parseIdsDecimal, scaledIdsDecimal } from './ids-decimal';
 
 // A basket's decimals (werk-flow/werkflow-planning#736, design section 1): a point
 // as separator, exponent notation allowed, read exactly and never through a float.
@@ -62,5 +62,20 @@ describe('An IDS decimal', () => {
 
   test('reads zero without a sign', () => {
     expect(parseIdsDecimal('-0.00')).toEqual({ negative: false, coefficient: BigInt(0), exponent: 0 });
+  });
+});
+
+describe('an integer such as an EAN', () => {
+  test('reads plain digits as sent and another form as its digits', () => {
+    expect(idsIntegerDigits('4006381333931')).toBe('4006381333931');
+    expect(idsIntegerDigits('0012345678905')).toBe('0012345678905');
+    expect(idsIntegerDigits('4.006381333931E12')).toBe('4006381333931');
+    expect(idsIntegerDigits('4006381333931.0')).toBe('4006381333931');
+  });
+
+  test('reads no integer from a fraction, a negative or no number', () => {
+    expect(idsIntegerDigits('4006381333931.5')).toBeNull();
+    expect(idsIntegerDigits('-4006381333931')).toBeNull();
+    expect(idsIntegerDigits('EAN')).toBeNull();
   });
 });

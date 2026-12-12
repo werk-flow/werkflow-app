@@ -19,6 +19,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { idsNetPriceReading } from '@/lib/wholesaler-access/known-wholesalers';
 import { z } from '@/lib/zod';
 import { articlePriceForQuantity, priceDifferencePermille, shopLinePrice } from './basket-price';
+import { idsIntegerDigits } from './ids-decimal';
 import { initialBasketChoice, proposeBasketLine, type IdsLineMatches } from './basket-proposals';
 import {
   storedBasketHeaderSchema,
@@ -104,6 +105,11 @@ const catalogRowSchema = z.object({
   unit: z.string(),
 });
 
+/** The line's EAN as a barcode stores it: a shop may write it as a number, `4.006381333931E12`. */
+function gtinDigits(line: StoredBasketLine): string | null {
+  return line.gtin === null ? null : idsIntegerDigits(line.gtin);
+}
+
 /** The supplier references, barcodes and catalog rows the lines' article numbers and GTINs name. */
 function readMatchRows(
   admin: AdminClient,
@@ -112,7 +118,7 @@ function readMatchRows(
   lines: readonly StoredBasketLine[],
 ) {
   const articleNumbers = [...new Set(lines.map((line) => line.articleNumber))];
-  const gtins = [...new Set(lines.flatMap((line) => (line.gtin === null ? [] : [line.gtin])))];
+  const gtins = [...new Set(lines.flatMap((line) => gtinDigits(line) ?? []))];
   return Promise.all([
     // An article number runs to 100 characters: its batches are bounded by length, not count. One
     // with a quote or backslash comes alone and is matched with `.eq`, which escapes it.
@@ -193,11 +199,14 @@ async function readLineMatches(
       { id: row.id, name: [row.name, row.name_addition].join(' ').trim(), unit: row.unit },
     ]),
   );
-  return (line) => ({
-    reference: byNumber.get(line.articleNumber) ?? null,
-    gtinArticles: line.gtin === null ? [] : (byGtin.get(line.gtin) ?? []),
-    catalogArticle: catalogByNumber.get(line.articleNumber) ?? null,
-  });
+  return (line) => {
+    const gtin = gtinDigits(line);
+    return {
+      reference: byNumber.get(line.articleNumber) ?? null,
+      gtinArticles: gtin === null ? [] : (byGtin.get(gtin) ?? []),
+      catalogArticle: catalogByNumber.get(line.articleNumber) ?? null,
+    };
+  };
 }
 
 /** The article's purchase price per the shop's price quantity, where both count in the line's unit. */
@@ -210,7 +219,7 @@ function comparisonOf(
   const price = prices.get(view.proposal.article.id);
   if (!price?.purchaseCost || price.unit === null || price.unit !== view.unit) return null;
   const articleCents = articlePriceForQuantity(price.purchaseCost, view.shopPrice.priceQuantity);
-  return { articleCents, differencePermille: priceDifferencePermille(view.shopPrice.cents, articleCents) };
+  return { articleCents, differencePermille: priceDifferencePermille(view.shopPrice, price.purchaseCost) };
 }
 
 /**

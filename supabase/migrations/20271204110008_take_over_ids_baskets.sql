@@ -195,6 +195,14 @@ begin
     if v_choice = 'without_article' and found then
       raise exception 'reference_matches' using detail = v_position::text;
     end if;
+    -- An article archived, or of another organization, refuses under the basket's position here;
+    -- create_purchase_order would refuse it without naming the line.
+    if v_choice in ('gtin', 'item') then
+      perform 1 from public.inventory_items item
+      where item.id = (v_decision ->> 'itemId')::uuid and item.organization_id = p_organization_id
+        and item.is_active;
+      if not found then raise exception 'item_not_found' using detail = v_position::text; end if;
+    end if;
 
     -- The parser kept the shop's decimals as text, checked to three places.
     v_quantity := round((v_line ->> 'quantity')::numeric, 3);

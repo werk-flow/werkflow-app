@@ -41,6 +41,10 @@ insert into public.inventory_items (id, organization_id, name, item_type, unit) 
  'Rohrschelle 15 mm', 'material', 'piece'),
 ('c20c0000-0000-4000-8000-000000000022', 'c20c0000-0000-4000-8000-000000000011',
  'Fremdes Ventil', 'material', 'piece');
+-- 23 was archived after the office opened the basket.
+insert into public.inventory_items (id, organization_id, name, item_type, unit, is_active) values
+('c20c0000-0000-4000-8000-000000000023', 'c20c0000-0000-4000-8000-000000000010',
+ 'Altes Kupferrohr', 'material', 'meter', false);
 -- NR-1001 is the pipe's reference at Nordrohr, in its base unit.
 insert into public.inventory_item_suppliers (organization_id, item_id, supplier_id, supplier_article_number)
 values ('c20c0000-0000-4000-8000-000000000010', 'c20c0000-0000-4000-8000-000000000020',
@@ -314,8 +318,13 @@ begin
   end if;
   v_refusal := pg_temp.take_over(basket,
     '[{"position":1,"choice":"item","itemId":"c20c0000-0000-4000-8000-000000000022"},{"position":2,"choice":"skip"},{"position":3,"choice":"skip"}]');
-  if v_refusal is distinct from 'item_not_found' or not pg_temp.still_received(basket) then
-    raise exception 'another organization''s article must be refused, got %', v_refusal;
+  if v_refusal is distinct from 'item_not_found:1' or not pg_temp.still_received(basket) then
+    raise exception 'another organization''s article must be refused under the basket''s position, got %', v_refusal;
+  end if;
+  v_refusal := pg_temp.take_over(basket,
+    '[{"position":1,"choice":"skip"},{"position":2,"choice":"item","itemId":"c20c0000-0000-4000-8000-000000000023"},{"position":3,"choice":"skip"}]');
+  if v_refusal is distinct from 'item_not_found:2' or not pg_temp.still_received(basket) then
+    raise exception 'an article archived since the page loaded must refuse under the basket''s position, got %', v_refusal;
   end if;
   v_refusal := pg_temp.take_over(basket,
     '[{"position":1,"choice":"skip"},{"position":2,"choice":"skip"},{"position":3,"choice":"skip"}]');

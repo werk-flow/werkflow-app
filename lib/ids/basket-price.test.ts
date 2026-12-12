@@ -51,9 +51,18 @@ describe('the comparison with the article', () => {
 
   test('the difference is in tenths of a percent, rounded half away from zero', () => {
     // „Shop 4,27 € je m · Artikel 4,00 € je m (+6,8 %)“
-    expect(priceDifferencePermille(427, 400)).toBe(68);
-    expect(priceDifferencePermille(373, 400)).toBe(-68);
-    expect(priceDifferencePermille(400, 400)).toBe(0);
-    expect(priceDifferencePermille(100, 0)).toBeNull();
+    const perUnit = (cents: number) => ({ cents, priceQuantity: 1 as const });
+    expect(priceDifferencePermille(perUnit(427), { amountCents: 400, priceQuantity: 1 })).toBe(68);
+    expect(priceDifferencePermille(perUnit(373), { amountCents: 400, priceQuantity: 1 })).toBe(-68);
+    expect(priceDifferencePermille(perUnit(400), { amountCents: 400, priceQuantity: 1 })).toBe(0);
+    expect(priceDifferencePermille(perUnit(100), { amountCents: 0, priceQuantity: 1 })).toBeNull();
+  });
+
+  test('the difference reads both exact prices, not the article price restated in rounded cents', () => {
+    // 0,13 € a piece against 12,50 € per 100 pieces: the restated 0,13 € would read 0,0 %.
+    expect(articlePriceForQuantity({ amountCents: 1250, priceQuantity: 100 }, 1)).toBe(13);
+    expect(
+      priceDifferencePermille({ cents: 13, priceQuantity: 1 }, { amountCents: 1250, priceQuantity: 100 }),
+    ).toBe(40);
   });
 });
