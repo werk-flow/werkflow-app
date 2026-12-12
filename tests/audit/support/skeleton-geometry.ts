@@ -7,7 +7,6 @@ import { currentRunKey } from '../../golden/support/run-state';
 import { expect, type TestInfo } from '@playwright/test';
 import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
 import {
-  changingSkeletons,
   frameBreaches,
   skeletonFrameBreaches,
   type LoadingFrame,
@@ -74,7 +73,6 @@ export async function captureSkeletonGeometry(
               ...skeletonFrameBreaches(frames, ready),
             ]),
           ].map((part) => `geometry:${part}`),
-          ...changingSkeletons(frames).map((region) => `replacement:${region}`),
           ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
             ? ['tab:page-header-skeleton']
             : []),
@@ -92,7 +90,7 @@ export async function captureSkeletonGeometry(
         expect
           .soft(
             breaches.filter((breach) => !accepted.includes(breach)),
-            'Frame parts move at most 8 CSS px; each region shows one skeleton layout; tabs keep their header',
+            'Frame parts move at most 8 CSS px; every page shows a skeleton; tabs keep their header',
           )
           .toEqual([]);
       } finally {

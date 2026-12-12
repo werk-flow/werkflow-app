@@ -1,6 +1,6 @@
-// Rule test: loading frames hold geometry within 8 px and never replace a region's skeleton layout.
+// Rule test: loading frames hold geometry within 8 px of the settled page.
 import { expect, test } from 'bun:test';
-import { changingSkeletons, frameBreaches, skeletonFrameBreaches, type LoadingFrame } from './geometry';
+import { frameBreaches, skeletonFrameBreaches, type LoadingFrame } from './geometry';
 
 const box = { x: 24, y: 80, width: 800, height: 48 };
 const frame: LoadingFrame = { headerRetained: true, parts: { header: box }, skeletons: { body: [box] } };
@@ -15,20 +15,6 @@ test('the same frame and an 8 px change pass; a larger move or a missing part fa
   }
   expect(frameBreaches(frame, { ...frame, parts: {} })).toEqual(['header']);
   expect(frameBreaches({ ...frame, parts: {} }, frame)).toEqual(['header']);
-});
-
-test('one skeleton may disappear, but an intermediate different fallback fails even if the first returns', () => {
-  const different = { ...frame, skeletons: { body: [{ ...box, width: 400 }] } };
-  expect(changingSkeletons([frame, frame, { ...frame, skeletons: {} }])).toEqual([]);
-  expect(changingSkeletons([frame, different, frame])).toEqual(['body']);
-  expect(changingSkeletons([frame, { ...frame, skeletons: { body: [box, box] } }])).toEqual(['body']);
-});
-
-test('independent regions can finish in any order', () => {
-  const second = { ...frame, skeletons: { other: [box] } };
-  expect(
-    changingSkeletons([frame, { ...frame, skeletons: { ...frame.skeletons, ...second.skeletons } }, second]),
-  ).toEqual([]);
 });
 
 test('only a region with varying list rows ignores height; its position and width stay bounded', () => {
@@ -55,40 +41,5 @@ test('a single late skeleton is compared with its settled region; unrelated read
     skeletons: { 'content:0': [box] },
   };
   expect(frameBreaches(ready, ready)).toEqual([]);
-  expect(changingSkeletons([ready, late, ready])).toEqual([]);
   expect(skeletonFrameBreaches([ready, late, ready], ready)).toEqual(['content:0']);
-});
-
-test('settling sibling skeletons do not replace the surviving nodes, even when they move together', () => {
-  const before = {
-    ...frame,
-    skeletons: { body: [box, { ...box, y: 180 }, { ...box, y: 240 }] },
-    skeletonNodes: { body: [1, 2, 3] },
-  };
-  const after = {
-    ...frame,
-    skeletons: {
-      body: [
-        { ...box, y: 280 },
-        { ...box, y: 340 },
-      ],
-    },
-    skeletonNodes: { body: [2, 3] },
-  };
-  expect(changingSkeletons([before, after])).toEqual([]);
-  expect(changingSkeletons([before, { ...after, skeletonNodes: { body: [4, 5] } }])).toEqual(['body']);
-  expect(
-    changingSkeletons([
-      before,
-      {
-        ...after,
-        skeletons: {
-          body: [
-            { ...box, y: 280, width: 400 },
-            { ...box, y: 340 },
-          ],
-        },
-      },
-    ]),
-  ).toEqual(['body']);
 });

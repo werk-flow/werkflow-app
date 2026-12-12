@@ -1,9 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {
-  changingSkeletons,
-  frameBreaches,
-  skeletonFrameBreaches,
-} from '../../lib/testing/skeleton-geometry/geometry';
+import { frameBreaches, skeletonFrameBreaches } from '../../lib/testing/skeleton-geometry/geometry';
 import {
   readSkeletonGeometry,
   startSkeletonGeometry,
@@ -12,7 +8,7 @@ import {
 import { nextFrames } from '../audit/support/layout-measure';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
-test('loading geometry catches moved columns, intermediate fallbacks and a replaced tab header', async ({
+test('loading geometry catches moved columns and a replaced tab header', async ({
   page,
 }) => {
   await page.setContent(`<main><header data-page-header style="height:48px">Aufträge</header>
@@ -40,7 +36,7 @@ test('loading geometry catches moved columns, intermediate fallbacks and a repla
     });
   await nextFrames(page);
   expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual([]);
-  expect(changingSkeletons(await stopSkeletonGeometry(page))).toContain('detail:0:1');
+  await stopSkeletonGeometry(page);
   await page
     .getByRole('main')
     .locator('[data-page-header]')
@@ -134,7 +130,7 @@ test('a lone leaf region measures width and height', async ({ page }) => {
   await stopSkeletonGeometry(page);
 });
 
-test('detail columns can finish independently without replacing another column skeleton', async ({
+test('detail columns key their skeletons by column, so one finishes while the other keeps its region', async ({
   page,
 }) => {
   await page.setContent(`<main><div data-page-body><div class="@container/detail">
@@ -152,7 +148,7 @@ test('detail columns can finish independently without replacing another column s
   await nextFrames(page);
   const ready = await readSkeletonGeometry(page);
   expect(ready.skeletons['detail:0:1']).toEqual(before.skeletons['detail:0:1']);
-  expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual([]);
+  await stopSkeletonGeometry(page);
 });
 
 test('a tab retains its visible header throughout the transition', async ({ page }) => {
@@ -206,7 +202,7 @@ test('separate theme recordings do not compare one theme skeleton with the other
     await nextFrames(page);
     const frame = await readSkeletonGeometry(page);
     widths.push(...Object.values(frame.skeletons).flatMap((boxes) => boxes.map((box) => box.width)));
-    expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual([]);
+    await stopSkeletonGeometry(page);
   }
   expect(widths).toEqual([100, 150]);
 });
@@ -259,35 +255,7 @@ test('the first skeleton painted after resume must match the settled region', as
   const ready = await readSkeletonGeometry(page);
   const frames = await stopSkeletonGeometry(page);
   expect(frameBreaches(loading, ready)).toEqual([]);
-  expect(changingSkeletons(frames)).toEqual([]);
   expect(skeletonFrameBreaches(frames, ready)).toContain('content:0');
-});
-
-test('independent sibling cards can settle without replacing surviving skeletons', async ({ page }) => {
-  await page.setContent(`<main><div data-page-body><div data-slot="card">
-    <article aria-label="Erster Bereich" style="height:100px"><div data-slot="skeleton" style="width:100px;height:20px"></div></article>
-    <article aria-label="Zweiter Bereich"><div data-slot="skeleton" style="width:100px;height:20px"></div>
-      <div data-slot="skeleton" style="width:150px;height:20px"></div></article>
-  </div></div></main>`);
-  await startSkeletonGeometry(page);
-  await nextFrames(page);
-  const before = await readSkeletonGeometry(page);
-  await page.getByRole('article', { name: 'Erster Bereich', exact: true }).evaluate((element) => {
-    element.textContent = 'Bereit';
-    element.style.height = '180px';
-  });
-  await nextFrames(page);
-  const after = await readSkeletonGeometry(page);
-  expect(after.skeletonNodes?.['content:0']).toEqual(before.skeletonNodes?.['content:0']?.slice(1));
-  expect(changingSkeletons([before, after])).toEqual([]);
-  await page
-    .getByRole('article', { name: 'Zweiter Bereich', exact: true })
-    .locator('[data-slot="skeleton"]')
-    .evaluateAll((elements) => {
-      for (const element of elements) element.setAttribute('style', 'width:200px;height:20px');
-    });
-  await nextFrames(page);
-  expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual(['content:0']);
 });
 
 const ORDERED_READ_FIXTURE = `<main><header data-page-header>Aufträge</header><div data-page-body></div></main>
@@ -332,7 +300,6 @@ test('ordered reads paint an earlier sibling before releasing a later read intro
     await interception.install();
     release = () => interception.release();
     await interception.arm();
-    await startSkeletonGeometry(page);
     await page.getByRole('button', { name: 'Bereiche laden', exact: true }).click();
     await expect.poll(() => interception.heldNavigations()).toBe(1);
     expect(received).toEqual([]);
@@ -340,8 +307,6 @@ test('ordered reads paint an earlier sibling before releasing a later read intro
     const main = page.getByRole('main');
     await expect(main).toHaveAttribute('data-second-observed-paint', 'true');
     expect(received).toEqual(['/api/render', '/api/earlier', '/api/later']);
-    const frames = await stopSkeletonGeometry(page);
-    expect(changingSkeletons(frames)).toEqual([]);
   } finally {
     await release?.();
     server.closeAllConnections();

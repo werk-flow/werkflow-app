@@ -6,7 +6,6 @@ type Recorder = {
   headers: Element[];
   visible: (element: Element) => boolean;
   boxOf: (element: Element) => LoadingFrame['parts'][string];
-  nodeOf: (element: Element) => number;
   stop: () => void;
   read: () => LoadingFrame;
 };
@@ -31,18 +30,11 @@ async function initializeRecorder(page: Page): Promise<void> {
       const box = element.getBoundingClientRect();
       return { x: box.x, y: box.y, width: box.width, height: box.height };
     };
-    const nodes = new WeakMap<Element, number>();
-    let nextNode = 0;
     window.__skeletonGeometry = {
       frames: [],
       headers: Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible),
       visible,
       boxOf,
-      nodeOf: (element) => {
-        let node = nodes.get(element);
-        if (node === undefined) nodes.set(element, (node = nextNode++));
-        return node;
-      },
       stop: () => undefined,
       read: () => {
         throw new Error('The geometry reader is not installed yet.');
@@ -55,11 +47,10 @@ async function installFrameReader(page: Page): Promise<void> {
   await page.evaluate(() => {
     const recorder = window.__skeletonGeometry;
     if (!recorder) throw new Error('Initialize the geometry recorder before installing its reader.');
-    const { visible, boxOf, headers, nodeOf } = recorder;
+    const { visible, boxOf, headers } = recorder;
     recorder.read = (): LoadingFrame => {
       const parts: LoadingFrame['parts'] = {};
       const skeletons: LoadingFrame['skeletons'] = {};
-      const skeletonNodes: Record<string, number[]> = {};
       const rowCountDependentParts: string[] = [];
       const contentPart = (key: string, element: Element): void => {
         parts[key] = boxOf(element);
@@ -118,13 +109,11 @@ async function installFrameReader(page: Page): Promise<void> {
           detailColumns.get(region) ??
           (region.closest('[data-page-header]') ? 'header' : (contentRegions.get(region) ?? 'content:-1'));
         (skeletons[key] ??= []).push(boxOf(element));
-        (skeletonNodes[key] ??= []).push(nodeOf(element));
       });
       const currentHeaders = Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible);
       return {
         parts,
         skeletons,
-        skeletonNodes,
         rowCountDependentParts,
         headerRetained:
           headers.length === currentHeaders.length &&
