@@ -2,6 +2,7 @@ import { expect, type TestInfo } from '@playwright/test';
 import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
 import {
   changingSkeletons,
+  movedSkeletons,
   frameBreaches,
   skeletonFrameBreaches,
   type LoadingFrame,
@@ -67,6 +68,7 @@ export async function captureSkeletonGeometry(
             ]),
           ].map((part) => `geometry:${part}`),
           ...changingSkeletons(frames).map((region) => `replacement:${region}`),
+          ...movedSkeletons(frames).map((region) => `move:${region}`),
           ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
             ? ['tab:page-header-skeleton']
             : []),

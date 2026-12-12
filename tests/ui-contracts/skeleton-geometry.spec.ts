@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   changingSkeletons,
+  movedSkeletons,
   frameBreaches,
   skeletonFrameBreaches,
 } from '../../lib/testing/skeleton-geometry/geometry';
@@ -280,6 +281,7 @@ test('independent sibling cards can settle while the surviving skeletons move to
   const after = await readSkeletonGeometry(page);
   expect(after.skeletonNodes?.['content:0']).toEqual(before.skeletonNodes?.['content:0']?.slice(1));
   expect(changingSkeletons([before, after])).toEqual([]);
+  expect(movedSkeletons([before, after])).toEqual(['content:0']);
   await page
     .getByRole('article', { name: 'Zweiter Bereich', exact: true })
     .locator('[data-slot="skeleton"]')
