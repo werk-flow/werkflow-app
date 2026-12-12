@@ -352,3 +352,11 @@ test('a row cannot borrow its nested action feedback at its center', async ({ pa
     'press|employee|contract|1280|light|:scope > section:nth-of-type(1)',
   ]);
 });
+
+test('a hover-revealed nested action leaves the row pressable on its exposed edge', async ({ page }) => {
+  await page.setContent(
+    `<style>section{position:relative;width:200px;height:60px;background:white}section:active{background:gold}button{position:absolute;left:60px;top:8px;width:80px;height:44px;background:white;visibility:hidden}section:hover button{visibility:visible}button:active{background:black}</style><section onclick="void 0" onpointerdown="if(event.target===this)document.body.dataset.rowPress='owned'"><span>Auftrag</span><button>Menü</button></section>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  await expect(interactionRoot(page)).toHaveAttribute('data-row-press', 'owned');
+});

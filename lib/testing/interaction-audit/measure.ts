@@ -173,13 +173,25 @@ async function pressVisibleAction(
     await page.mouse.move(point.x, point.y);
     await prepareFrames(page);
   }
-  const prepared = await control.evaluateAll(interactionGeometry, { ...point, layers: OPEN_LAYERS });
+  let prepared = await control.evaluateAll(interactionGeometry, { ...point, layers: OPEN_LAYERS });
+  if (!prepared.point && identity.width !== 375) {
+    // Hover can reveal a nested action over the first point. Find the row's exposed surface.
+    const alternative = await control.evaluateAll(interactionGeometry);
+    if (alternative.point) {
+      await page.mouse.move(alternative.point.x, alternative.point.y);
+      await prepareFrames(page);
+      prepared = await control.evaluateAll(interactionGeometry, {
+        ...alternative.point,
+        layers: OPEN_LAYERS,
+      });
+    }
+  }
   if (!prepared.point) {
     breaches.push(key('press', target));
     return;
   }
   const { before, after, changedTabs } = await pressControl(session, control, {
-    ...point,
+    ...prepared.point,
     phone: identity.width === 375,
     tabs: selectedTabs,
   });
