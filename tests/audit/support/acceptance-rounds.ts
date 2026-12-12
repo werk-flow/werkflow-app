@@ -21,6 +21,7 @@ type CaptureView =
   | {
       kind: 'page';
       /** The fixture supplies a server-read failure; browser reads stay healthy. */ serverError?: true;
+      /** Hold the page's client regions while its server-rendered content stays visible. */ clientLoading?: true;
     }
   | { kind: 'tab'; value: string }
   | {
