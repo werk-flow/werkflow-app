@@ -186,3 +186,13 @@ test('a nonvisual dialog attribute cannot count as press feedback', async ({ pag
     expect.stringContaining('press|'),
   ]);
 });
+
+test('a desktop probe neither drags nor commits its press', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black}</style><button onclick="document.body.dataset.committed='yes'">Los</button><script>document.addEventListener('pointermove', event => {if(event.buttons) document.body.dataset.dragged='yes'})</script>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  expect(await interactionRoot(page).getAttribute('data-dragged')).toBeNull();
+  expect(await interactionRoot(page).getAttribute('data-committed')).toBeNull();
+});

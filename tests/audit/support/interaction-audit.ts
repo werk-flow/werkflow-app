@@ -106,13 +106,10 @@ export async function measureInteractions(
       if (needsTouchPaths)
         for (const action of await interactionTargets(body))
           if (!action.hidden && action.name) touchPaths.add(`${action.owner}|${action.name}`);
-      // Releasing outside the target avoids click, submit, delete and navigation.
+      // Cancel the press without dragging or committing click/navigation.
       if (identity.width === 375)
         await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-      else {
-        await page.mouse.move(0, 0);
-        await page.mouse.up();
-      }
+      else await cancelMousePress(page);
       if (
         (await page
           .locator(
@@ -204,4 +201,24 @@ async function revealByHover(page: Page, control: Locator): Promise<boolean> {
 /** The app chrome and the main view share the document capture. */
 export function interactionRoot(page: Page): Locator {
   return page.locator('body').filter({ visible: true });
+}
+
+/** A held mouse must not move through a draggable calendar or submit its control. */
+async function cancelMousePress(page: Page): Promise<void> {
+  const cleanup = await page.evaluateHandle(() => {
+    const cancelClick = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener('click', cancelClick, true);
+    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, pointerType: 'mouse' }));
+    return () => document.removeEventListener('click', cancelClick, true);
+  });
+  try {
+    await page.mouse.up();
+  } finally {
+    await cleanup.evaluate((remove) => remove());
+    await cleanup.dispose();
+  }
+  await page.mouse.move(-1, -1);
 }
