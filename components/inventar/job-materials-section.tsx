@@ -10,6 +10,7 @@ import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { readInBackground } from '@/lib/data/background-read-client';
+import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 import { setJobMaterialReservation } from '@/lib/inventory/reservation-actions';
 import type {
   InventoryLocation,
@@ -37,6 +38,8 @@ type JobMaterialsSectionProps = {
   readOnly?: boolean;
   /** Cancelled work takes no order, so the shop shortcut stays away. */
   workCancelled?: boolean;
+  /** Received IDS baskets for this work, waiting for the office's takeover. */
+  waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
 };
 
 const getLineId = (line: JobMaterialLine) => line.id;
@@ -132,6 +135,7 @@ export function JobMaterialsSection({
   totals = [],
   readOnly = false,
   workCancelled = false,
+  waitingIdsBaskets,
 }: JobMaterialsSectionProps): ReactElement {
   const materialDialog = useJobMaterialDialog({ jobId, isAdminOrManager, inventoryItems, locations });
   const isProjectContext = Boolean(projectId && !jobId);
@@ -144,6 +148,7 @@ export function JobMaterialsSection({
     <div className="rounded-lg border bg-card p-4 sm:p-5">
       <JobMaterialsHeader
         shopTarget={workCancelled ? null : shopTargetOf(jobId, projectId)}
+        waitingIdsBaskets={waitingIdsBaskets}
         isUpdating={isSettling && !busyLines.anyBusy}
         isProjectContext={isProjectContext}
         totalCount={totals.length}

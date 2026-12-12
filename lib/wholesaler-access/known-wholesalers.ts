@@ -13,6 +13,13 @@ type OmdLoginVariant = 'user_name' | 'customer_number' | 'both';
 /** The IDS Connect login fields: customer number, user name and password. */
 type IdsLoginField = 'kndnr' | 'name_kunde' | 'pw_kunde';
 
+/**
+ * How a basket line's net price reads: the line's total, as the interface's
+ * own example shows, or the price of the line's PriceBasis units. Shops
+ * differ, so each test access confirms it.
+ */
+export type IdsNetPriceReading = 'line_total' | 'per_price_basis';
+
 export type KnownWholesaler = {
   key: string;
   name: string;
@@ -28,6 +35,7 @@ export type KnownWholesaler = {
      * werk-flow/werkflow-planning#15, Owner queue 7 and 10).
      */
     postPassword: boolean;
+    netPrice: IdsNetPriceReading;
   };
   /** Open Masterdata, when the wholesaler offers it. */
   omd: {
@@ -52,6 +60,7 @@ const KNOWN_WHOLESALERS: readonly KnownWholesaler[] = [
       shopUrl: 'https://shop.nordrohr.example/ids',
       loginFields: ['kndnr', 'name_kunde', 'pw_kunde'],
       postPassword: true,
+      netPrice: 'line_total',
     },
     omd: {
       tokenUrl: 'https://omd.nordrohr.example/oauth/token',
@@ -71,6 +80,7 @@ const KNOWN_WHOLESALERS: readonly KnownWholesaler[] = [
       shopUrl: 'https://shop.westrohr.example/ids-connect',
       loginFields: ['name_kunde', 'pw_kunde'],
       postPassword: false,
+      netPrice: 'line_total',
     },
     omd: null,
     testOnly: true,
@@ -103,4 +113,9 @@ export function wholesalerNeedsPassword(wholesaler: KnownWholesaler): boolean {
     wholesaler.omd !== null ||
     (wholesaler.ids.postPassword && wholesaler.ids.loginFields.includes('pw_kunde'))
   );
+}
+
+/** How the wholesaler's basket prices read; a wholesaler this deployment does not offer reads as the line's total. */
+export function idsNetPriceReading(key: string, environment: Environment = process.env): IdsNetPriceReading {
+  return findKnownWholesaler(key, environment)?.ids.netPrice ?? 'line_total';
 }

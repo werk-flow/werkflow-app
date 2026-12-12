@@ -62,3 +62,16 @@ export function scaledIdsDecimal(decimal: IdsDecimal, scale: number): bigint {
   }
   return decimal.negative ? -magnitude : magnitude;
 }
+
+/**
+ * An integer of a basket such as an EAN, as digits: plain digits as sent, so
+ * leading zeros stay; another form such as `4.006381333931E12` as its value.
+ * Null for a text that is no non-negative integer.
+ */
+export function idsIntegerDigits(text: string): string | null {
+  const trimmed = text.trim();
+  if (/^\d+$/.test(trimmed)) return trimmed;
+  const decimal = parseIdsDecimal(trimmed);
+  if (!decimal || decimal.negative || decimal.exponent < 0) return null;
+  return scaledIdsDecimal(decimal, 0).toString();
+}

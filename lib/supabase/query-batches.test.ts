@@ -6,7 +6,9 @@ import {
   ID_BATCH_SIZE,
   readAllRows,
   readInBatches,
+  inFilterLength,
   ROW_PAGE_SIZE,
+  TEXT_BATCH_LENGTH,
 } from './query-batches';
 
 test("ids are deduplicated and chunked below the gateway's query-string limit", async () => {
@@ -25,6 +27,44 @@ test("ids are deduplicated and chunked below the gateway's query-string limit", 
   await readInBatches([], read);
   expect(chunks).toHaveLength(3);
   await expect(readInBatches(['a'], read, 0)).rejects.toThrow();
+});
+
+test('free text is batched by its encoded length, so 100 article numbers of 100 characters never form one long query', async () => {
+  const values = Array.from(
+    { length: 100 },
+    (_, index) => `${String(index).padStart(3, '0')}/Ä,(${'x'.repeat(93)}`,
+  );
+  const batches: string[][] = [];
+  const result = await readInBatches(
+    [...values, values[0] ?? ''],
+    async (batch) => {
+      batches.push([...batch]);
+      return { data: [...batch], error: null };
+    },
+    'text',
+  );
+
+  expect(result.data).toEqual(values);
+  expect(batches.length).toBeGreaterThan(1);
+  for (const batch of batches) {
+    expect(batch.reduce((length, value) => length + inFilterLength(value), 0)).toBeLessThanOrEqual(
+      TEXT_BATCH_LENGTH,
+    );
+  }
+});
+
+test('free text with a quote or backslash comes alone, since an in list does not escape it', async () => {
+  const batches: string[][] = [];
+  await readInBatches(
+    ['NR-1', 'A,"B', 'NR-2', 'C\\D'],
+    async (batch) => {
+      batches.push([...batch]);
+      return { data: [], error: null };
+    },
+    'text',
+  );
+
+  expect(batches).toEqual([['A,"B'], ['C\\D'], ['NR-1', 'NR-2']]);
 });
 
 test('batched reads concatenate rows and keep the first error', async () => {

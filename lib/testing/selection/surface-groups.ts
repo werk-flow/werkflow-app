@@ -80,6 +80,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/inventar': 'inventory',
   '/inventar/zaehlung/[countId]': 'inventory',
   '/inventar/bestellungen/[orderId]': 'inventory',
+  '/inventar/warenkoerbe/[basketId]': 'inventory',
   '/angebote': 'commercial',
   '/angebote/[offerId]': 'commercial',
   '/angebote/leistungen': 'commercial',

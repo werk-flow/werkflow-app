@@ -15,6 +15,7 @@ import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import {
   PURCHASE_ORDER_STATE_LABELS,
   PURCHASE_ORDER_STATES,
@@ -24,6 +25,7 @@ import {
 } from '@/lib/inventory/order-schemas';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { formatGermanDate } from '@/lib/utils';
+import { IdsWaitingBasketList } from './ids-basket-list';
 import { PURCHASE_ORDER_COLUMNS } from './order-columns';
 import { orderTitle, PurchaseOrderStateBadge } from './order-state-badge';
 
@@ -38,6 +40,7 @@ const TARGET_PREFIX: Record<PurchaseOrderListRow['target']['kind'], string> = {
 /** The orders of `/inventar`: newest first, 50 to a page, by state and supplier. */
 export function PurchaseOrderListView({
   orders,
+  waitingBaskets,
   filter,
   suppliers,
   page,
@@ -47,6 +50,8 @@ export function PurchaseOrderListView({
   shopAction,
 }: {
   orders: PurchaseOrderPage;
+  /** Received IDS baskets, listed above the orders while one waits. */
+  waitingBaskets: IdsWaitingBaskets;
   filter: PurchaseOrderFilter;
   suppliers: ReadonlyArray<{ id: string; name: string }>;
   page: number;
@@ -62,6 +67,7 @@ export function PurchaseOrderListView({
   const filtered = filter.orderState !== ALL_VALUE || filter.supplier !== ALL_VALUE;
   return (
     <div className="space-y-4">
+      <IdsWaitingBasketList baskets={waitingBaskets} />
       <OrderFilterBar
         filter={filter}
         suppliers={suppliers}

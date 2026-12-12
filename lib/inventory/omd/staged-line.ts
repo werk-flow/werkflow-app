@@ -2,7 +2,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { lineAmountCents } from '../line-amount';
 import type { StagedImportLine } from '../wholesaler-import-schemas';
 import type { OmdFailureCode, OmdProduct } from './product';
-import { mapOmdUnit } from './units';
+import { mapTradeUnitCode } from '../trade-unit-codes';
 
 /** A valid answer ready for the existing wholesaler preview, never a database write. */
 export function stageOmdProduct(product: OmdProduct): ActionResult<
@@ -16,7 +16,7 @@ export function stageOmdProduct(product: OmdProduct): ActionResult<
   const price = product.prices?.netPrice ?? product.prices?.listPrice;
   if (!price) return { success: false, error: 'missing_price' };
   if (price.currency !== 'EUR') return { success: false, error: 'unsupported_currency' };
-  const mapped = mapOmdUnit(price.quantityUnit);
+  const mapped = mapTradeUnitCode(price.quantityUnit);
   if (!mapped.success) return mapped;
   // Reuse the one integer rounding rule. Three decimal places are accepted so a
   // sub-cent amount is rounded once; a negative catalog price is refused.

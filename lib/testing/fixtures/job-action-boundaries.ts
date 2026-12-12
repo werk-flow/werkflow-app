@@ -21,6 +21,16 @@ const siteId = '53000000-0000-4000-8000-000000000002';
 const contactId = '53000000-0000-4000-8000-000000000003';
 const now = '2026-10-01T08:00:00.000Z';
 
+// 1,001 baskets wait on one job: the embed answers PostgREST's first 1,000, so the read completes the list.
+const crowdedBaskets = Array.from({ length: 1001 }, (_, index) => ({
+  id: `54000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+  organization_id: ORGANIZATION_A,
+  job_id: unassignedJobId,
+  state: 'empfangen',
+  received_at: `2026-11-01T08:00:00.${String(index % 1000).padStart(3, '0')}Z`,
+  supplier: { name: 'Weserland' },
+}));
+
 const jobRow = (id: string, organizationId: string, jobNumber: string): Record<string, unknown> => ({
   id,
   organization_id: organizationId,
@@ -107,10 +117,21 @@ const world = installActionWorld({
           auftraggeber: { name: 'Familie Berger' },
         },
       ],
+      // A closed basket and a waiting one: the office reads only the waiting one, a field worker neither.
+      job_ids_baskets: [
+        { id: '53000000-0000-4000-8000-000000000001', state: 'verworfen', supplier: { name: 'Nordrohr' } },
+        { id: '53000000-0000-4000-8000-000000000002', state: 'empfangen', supplier: { name: 'Weserland' } },
+      ],
     },
-    jobRow(unassignedJobId, ORGANIZATION_A, 'A-2026-002'),
+    {
+      ...jobRow(unassignedJobId, ORGANIZATION_A, 'A-2026-002'),
+      job_ids_baskets: crowdedBaskets
+        .slice(0, 1000)
+        .map(({ id, state, supplier }) => ({ id, state, supplier })),
+    },
     jobRow(foreignJobId, ORGANIZATION_B, 'A-2026-900'),
   ],
+  inventory_ids_baskets: crowdedBaskets,
   job_assignments: [
     assignment('51000000-0000-4000-8000-000000000001', ORGANIZATION_A, assignedJobId, CALLER_ID),
     assignment('51000000-0000-4000-8000-000000000002', ORGANIZATION_A, unassignedJobId, colleagueId),
@@ -295,10 +316,18 @@ assert.equal(managerDetails.job.assignments[1]?.email, 'max@example.test');
 const managerByNumber = await actions.getJobByNumber('A-2026-001');
 assert.ok(managerByNumber.success);
 assert.equal(managerByNumber.billingParties?.versions[0]?.recipient?.name, 'Hausverwaltung Lindenhof GmbH');
+assert.deepEqual(managerByNumber.waitingIdsBaskets, [
+  { id: '53000000-0000-4000-8000-000000000002', supplierName: 'Weserland' },
+]);
 // The job's own customer keeps its pair although its project has no customer:
 // the parties are named, not left out for a customer the read does not return.
+const crowdedJob = await actions.getJobByNumber('A-2026-002');
+assert.ok(crowdedJob.success);
+assert.equal(crowdedJob.waitingIdsBaskets?.length, 1001);
+assert.equal(crowdedJob.waitingIdsBaskets?.at(-1)?.id, crowdedBaskets.at(-1)?.id);
 const ownClientJob = await actions.getJobByNumber('A-2026-003');
 assert.ok(ownClientJob.success);
+assert.deepEqual(ownClientJob.waitingIdsBaskets, []);
 assert.equal(ownClientJob.billingParties?.hasClient, true);
 assert.deepEqual(ownClientJob.billingParties?.versions[0]?.auftraggeber, {
   id: clientId,
