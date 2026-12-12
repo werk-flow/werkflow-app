@@ -132,7 +132,7 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
   const revealsOnHover = (element: Element): boolean =>
     [...hoverSelectors].some((selector) => element.matches(selector));
   const selector =
-    'button, a[href], input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"]';
+    'button, a[href], label, input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"]';
   return Array.from(root.querySelectorAll('*')).flatMap((element) => {
     if (!(element instanceof HTMLElement || element instanceof SVGElement)) return [];
     if (!element.matches(selector) && (!hasClick(element) || element.getAttribute('role') === 'presentation'))

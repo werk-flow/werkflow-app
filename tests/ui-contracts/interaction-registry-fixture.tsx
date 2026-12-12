@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Field } from '@/components/ui/field';
 import {
   DropdownMenu,
@@ -42,6 +43,9 @@ export function InteractionRegistryFixture() {
           </Button>
         ))}
         <PlainButton className="rounded-md px-3 py-2">Schlichte Aktion</PlainButton>
+        <FormDisclosure>
+          <span>Weitere Felder</span>
+        </FormDisclosure>
         <Checkbox defaultChecked aria-label="Bestätigt" />
         <Tabs defaultValue="day">
           <TabsList>
