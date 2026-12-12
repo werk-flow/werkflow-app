@@ -396,3 +396,23 @@ for (const scheme of ['light', 'dark'] as const) {
     );
   }
 }
+
+for (const width of [375, 1280]) {
+  test(
+    `metadata editing is discoverable without hover on a phone and reveals on desktop at ${width}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.mouse.move(-1, -1);
+      expect(await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches)).toBe(true);
+      const edit = page.getByRole('button', { name: 'Bezeichnung bearbeiten', exact: true });
+      await expect(edit).toHaveCSS('opacity', width === 375 ? '1' : '0');
+      if (width === 1280) await edit.hover();
+      await expect(edit).toHaveCSS('opacity', '1');
+      await edit.click();
+      await expect(
+        page.getByRole('group', { name: 'Bezeichnung', exact: true }).getByRole('textbox'),
+      ).toHaveValue('Heizungsanlage');
+    },
+  );
+}

@@ -1,3 +1,4 @@
+import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -83,6 +84,16 @@ export function InteractionRegistryFixture() {
           </a>
         </ListRow>
       </section>
+      <MetadataSection
+        isEditable
+        fields={[
+          {
+            label: 'Bezeichnung',
+            value: 'Heizungsanlage',
+            editableConfig: { type: 'text', currentValue: 'Heizungsanlage', onSave: async () => undefined },
+          },
+        ]}
+      />
       <section data-field-worker="" aria-label="Hauptbereich" className="p-4">
         <Field label="Name">
           <Input />
