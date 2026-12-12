@@ -48,18 +48,17 @@ Unit tests declare files they list or read: `// check:changed scans <globs>` (Ti
 
 ### Wait for a long run
 
-Start long runs with a completion notification:
+Start a notified run:
 
 ```bash
 bun scripts/run-notified.ts --began "[verify] starting " -- bun run test:verify --mode release
 ```
 
-It needs a reachable thread. After your turn, one wake reports every unreported exit code.
+Use a reachable thread. A systemd user service keeps the supervisor outside the agent's scope when available. Otherwise, a detached launcher starts it. One wake reports unheard exits after your turn.
 
-- `--began` is log text only real work prints. The script returns on it, or with an ended command's exit code. Exit 75: not proven running; never report it as running.
-- A lead may end its turn after `began work`.
-- A delegated child stays in its turn and polls with the printed command: ending its turn hands back.
-- A failed wake leaves `UNHEARD RUN`, which the next notified run resends or prints.
+- For `--began`, use log text only real work prints. The script returns on that text or with the command's exit code. Exit 75 means work is unproven.
+- A lead may end its turn after `began work`. A delegated child stays and polls with the printed command.
+- The next notified run resends or prints `UNHEARD RUN` after a failed wake.
 
 ### Grow a shrink-only list
 
