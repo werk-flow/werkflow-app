@@ -291,9 +291,15 @@ export const TARGET_SHARD_SECONDS = 15 * 60;
  * the slowest shard past the Browser job's 45 min timeout.
  */
 export const MAX_SHARDS = 8;
-/** The component areas of a full set split into at most this many jobs of about this many seconds each. */
-const COMPONENT_SHARDS = 2;
-const COMPONENT_SHARD_SECONDS = 8 * 60;
+/**
+ * A component shard holds at most this many recorded seconds (group-durations.ts). The durations
+ * are medians on GitHub's runners, and the slowest runner took up to 1.6 times a median, so even a
+ * full shard ends by about 17 min, setup included, inside the Components job's 20 min timeout
+ * (`CI_DAG.components`); component-shards.test.ts keeps that true. Each further shard costs a job
+ * setup of under a minute. Two shards of the 2026-12-12 set no longer fit: one took 19.3 min
+ * (werk-flow/werkflow-app#1001).
+ */
+export const COMPONENT_SHARD_SECONDS = 10 * 60;
 
 const isBrowser = (group: CiGroup): boolean => group.kind === 'golden' || group.kind === 'audit';
 
@@ -641,16 +647,18 @@ function shardsOf(groupIds: readonly string[], durations: GroupDurations): CiSha
   );
 }
 
-/** The selected component areas in at most `COMPONENT_SHARDS` jobs, packed like the browser shards. */
+/**
+ * The selected component areas in the fewest jobs, packed like the browser shards, whose longest
+ * holds at most `COMPONENT_SHARD_SECONDS`; one job per area when no fewer do.
+ */
 export function componentShards(groupIds: readonly string[], durations: GroupDurations): CiShard[] {
   if (!groupIds.length) return [];
   const seconds = groupSecondsOf(durations);
-  const count = Math.min(
-    COMPONENT_SHARDS,
-    groupIds.length,
-    shardCount(groupIds, seconds, COMPONENT_SHARD_SECONDS),
-  );
-  return numbered(pack(groupIds, count, seconds));
+  const fits = (shards: readonly string[][]): boolean =>
+    shards.every((ids) => ids.reduce((sum, id) => sum + seconds(id), 0) <= COMPONENT_SHARD_SECONDS);
+  let count = shardCount(groupIds, seconds, COMPONENT_SHARD_SECONDS);
+  while (count < groupIds.length && !fits(pack(groupIds, count, seconds))) count += 1;
+  return numbered(pack(groupIds, Math.min(count, groupIds.length), seconds));
 }
 
 const numbered = (shards: readonly string[][]): CiShard[] =>
