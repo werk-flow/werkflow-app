@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { IDS_BASKET_CHOICES, type IdsBasketChoice, type IdsBasketLineView } from '@/lib/ids/basket-schemas';
+import { offersBasketChoice } from '@/lib/ids/basket-proposals';
 import { parseIdsDecimal, scaledIdsDecimal } from '@/lib/ids/ids-decimal';
 import { getInventoryUnitLabel } from '@/lib/inventory/types';
 
@@ -75,14 +76,6 @@ function choiceLabel(view: IdsBasketLineView, choice: IdsBasketChoice): string {
   return 'Nicht übernehmen';
 }
 
-/** Whether the line offers this choice: its proposal, another article, without one where allowed, or none. */
-function offers(view: IdsBasketLineView, choice: IdsBasketChoice): boolean {
-  if (choice === 'reference' || choice === 'gtin' || choice === 'catalog')
-    return view.proposal.choice === choice;
-  if (choice === 'without_article') return view.withoutArticleAllowed;
-  return true;
-}
-
 export function BasketLine({
   view,
   decision,
@@ -131,7 +124,9 @@ export function BasketLine({
             value={decision.choice}
             disabled={disabled}
             onValueChange={(choice) => {
-              const next = IDS_BASKET_CHOICES.find((option) => option === choice && offers(view, option));
+              const next = IDS_BASKET_CHOICES.find(
+                (option) => option === choice && offersBasketChoice(view, option),
+              );
               if (next) onChange({ choice: next, article: next === 'item' ? decision.article : null });
             }}
           >
@@ -139,7 +134,7 @@ export function BasketLine({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {IDS_BASKET_CHOICES.filter((choice) => offers(view, choice)).map((choice) => (
+              {IDS_BASKET_CHOICES.filter((choice) => offersBasketChoice(view, choice)).map((choice) => (
                 <SelectItem key={choice} value={choice}>
                   {choiceLabel(view, choice)}
                 </SelectItem>

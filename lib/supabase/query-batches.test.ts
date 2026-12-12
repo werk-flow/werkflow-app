@@ -33,7 +33,7 @@ test("ids are deduplicated and chunked below the gateway's query-string limit", 
 test('free text is batched by its encoded length, so 100 article numbers of 100 characters never form one long query', async () => {
   const values = Array.from(
     { length: 100 },
-    (_, index) => `${String(index).padStart(3, '0')}/Ä,"${'x'.repeat(93)}`,
+    (_, index) => `${String(index).padStart(3, '0')}/Ä,(${'x'.repeat(93)}`,
   );
   const batches: string[][] = [];
   const result = await readTextInBatches([...values, values[0] ?? ''], async (batch) => {
@@ -48,6 +48,16 @@ test('free text is batched by its encoded length, so 100 article numbers of 100 
       TEXT_BATCH_LENGTH,
     );
   }
+});
+
+test('free text with a quote or backslash comes alone, since an in list does not escape it', async () => {
+  const batches: string[][] = [];
+  await readTextInBatches(['NR-1', 'A,"B', 'NR-2', 'C\\D'], async (batch) => {
+    batches.push([...batch]);
+    return { data: [], error: null };
+  });
+
+  expect(batches).toEqual([['A,"B'], ['C\\D'], ['NR-1', 'NR-2']]);
 });
 
 test('batched reads concatenate rows and keep the first error', async () => {

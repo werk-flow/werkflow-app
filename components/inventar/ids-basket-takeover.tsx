@@ -14,7 +14,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { untilPageLeaves, usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { discardIdsBasket, takeOverIdsBasket } from '@/lib/ids/basket-actions';
-import { articleFitsUnit, unitMismatchMessage } from '@/lib/ids/basket-proposals';
+import { articleFitsUnit, keptBasketChoice, unitMismatchMessage } from '@/lib/ids/basket-proposals';
 import type { IdsBasketDecision, IdsBasketDetail, IdsBasketLineView } from '@/lib/ids/basket-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlinDateTime, formatGermanDate } from '@/lib/utils';
@@ -282,10 +282,23 @@ function useTakeOver(basket: IdsBasketDetail, decisions: ReadonlyMap<number, Lin
   return { submit, isPending, failure, shownErrors, clearRefusal };
 }
 
-function TakeoverForm({ basket }: { basket: IdsBasketDetail }) {
-  const [decisions, setDecisions] = useState<ReadonlyMap<number, LineDecision>>(
-    () => new Map(basket.lines.map((view) => [view.position, { choice: view.initialChoice, article: null }])),
+/** The office's decisions against the lines as they read now: a choice a refreshed line lost falls back. */
+function keptDecisions(
+  lines: readonly IdsBasketLineView[],
+  chosen: ReadonlyMap<number, LineDecision>,
+): ReadonlyMap<number, LineDecision> {
+  return new Map(
+    lines.map((view) => {
+      const decision = chosen.get(view.position) ?? { choice: view.initialChoice, article: null };
+      const choice = keptBasketChoice(view, decision.choice);
+      return [view.position, choice === decision.choice ? decision : { choice, article: null }];
+    }),
   );
+}
+
+function TakeoverForm({ basket }: { basket: IdsBasketDetail }) {
+  const [chosen, setDecisions] = useState<ReadonlyMap<number, LineDecision>>(() => new Map());
+  const decisions = keptDecisions(basket.lines, chosen);
   const { submit, isPending, failure, shownErrors, clearRefusal } = useTakeOver(basket, decisions);
   const change = (position: number, next: LineDecision) => {
     setDecisions((current) => new Map(current).set(position, next));

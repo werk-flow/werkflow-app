@@ -44,6 +44,28 @@ export function initialBasketChoice(line: StoredBasketLine, proposal: IdsBasketP
   return proposal.choice;
 }
 
+type OfferedLine = { proposal: IdsBasketProposal; withoutArticleAllowed: boolean };
+
+/** Whether the line offers this choice: its proposal, another article, without one where allowed, or none. */
+export function offersBasketChoice(line: OfferedLine, choice: IdsBasketChoice): boolean {
+  if (choice === 'reference' || choice === 'gtin' || choice === 'catalog')
+    return line.proposal.choice === choice;
+  if (choice === 'without_article') return line.withoutArticleAllowed;
+  return true;
+}
+
+/**
+ * The office's choice while the line still offers it. A refresh that changed
+ * the proposal (another session adopted or retired an article) takes the
+ * line back to its initial choice, never sending a choice the line lost.
+ */
+export function keptBasketChoice(
+  line: OfferedLine & { initialChoice: IdsBasketChoice },
+  choice: IdsBasketChoice,
+): IdsBasketChoice {
+  return offersBasketChoice(line, choice) ? choice : line.initialChoice;
+}
+
 /**
  * Whether an article counts the line: in the line's unit, or in its
  * reference's purchase unit. A line whose code maps to no unit fits none.

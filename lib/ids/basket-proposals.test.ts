@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   articleFitsUnit,
   initialBasketChoice,
+  keptBasketChoice,
+  offersBasketChoice,
   proposeBasketLine,
   unitMismatchMessage,
   type IdsLineMatches,
@@ -96,5 +98,36 @@ describe('an article counts a line in its own or its reference purchase unit', (
     expect(unitMismatchMessage('Dutzend', 'piece')).toBe(
       'Einheit passt nicht: Shop liefert Dutzend, Artikel zählt in Stück',
     );
+  });
+});
+
+describe('the choices a line offers', () => {
+  const catalogLine = {
+    proposal: proposeBasketLine({ ...none, catalogArticle: catalogRow }),
+    withoutArticleAllowed: true,
+    initialChoice: 'catalog' as const,
+  };
+
+  test('a line offers its proposal, another article, without one where allowed, and none', () => {
+    expect(offersBasketChoice(catalogLine, 'catalog')).toBe(true);
+    expect(offersBasketChoice(catalogLine, 'reference')).toBe(false);
+    expect(offersBasketChoice(catalogLine, 'item')).toBe(true);
+    expect(offersBasketChoice({ ...catalogLine, withoutArticleAllowed: false }, 'without_article')).toBe(
+      false,
+    );
+    expect(offersBasketChoice(catalogLine, 'skip')).toBe(true);
+  });
+
+  test('a choice the refreshed line no longer offers falls back to its initial choice; one it offers stays', () => {
+    // Another session adopted the catalog article: the line now proposes the reference.
+    const refreshed = {
+      proposal: proposeBasketLine({ ...none, reference: copper, catalogArticle: catalogRow }),
+      withoutArticleAllowed: false,
+      initialChoice: 'reference' as const,
+    };
+    expect(keptBasketChoice(refreshed, 'catalog')).toBe('reference');
+    expect(keptBasketChoice(refreshed, 'without_article')).toBe('reference');
+    expect(keptBasketChoice(refreshed, 'item')).toBe('item');
+    expect(keptBasketChoice(refreshed, 'skip')).toBe('skip');
   });
 });

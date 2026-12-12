@@ -104,27 +104,32 @@ const catalogRowSchema = z.object({
   unit: z.string(),
 });
 
-/** Per article number and GTIN of the lines, what the organization holds for this supplier. */
-async function readLineMatches(
+/** The supplier references, barcodes and catalog rows the lines' article numbers and GTINs name. */
+function readMatchRows(
   admin: AdminClient,
   orgId: string,
   supplierId: string,
   lines: readonly StoredBasketLine[],
-): Promise<((line: StoredBasketLine) => IdsLineMatches) | null> {
+) {
   const articleNumbers = [...new Set(lines.map((line) => line.articleNumber))];
   const gtins = [...new Set(lines.flatMap((line) => (line.gtin === null ? [] : [line.gtin])))];
-  const [references, barcodes, catalog] = await Promise.all([
-    // An article number runs to 100 characters: its batches are bounded by length, not count.
-    readTextInBatches(articleNumbers, (batch) =>
-      admin
+  return Promise.all([
+    // An article number runs to 100 characters: its batches are bounded by length, not count. One
+    // with a quote or backslash comes alone and is matched with `.eq`, which escapes it.
+    readTextInBatches(articleNumbers, (batch) => {
+      const query = admin
         .from('inventory_item_suppliers')
         .select('supplier_article_number, purchase_unit, item:inventory_items!inner(id, name, unit)')
         .eq('organization_id', orgId)
         .eq('supplier_id', supplierId)
-        .eq('item.is_active', true)
-        .in('supplier_article_number', [...batch])
-        .order('id'),
-    ),
+        .eq('item.is_active', true);
+      const [only] = batch;
+      return (
+        batch.length === 1 && only !== undefined
+          ? query.eq('supplier_article_number', only)
+          : query.in('supplier_article_number', [...batch])
+      ).order('id');
+    }),
     readInBatches(gtins, (batch) =>
       admin
         .from('inventory_item_barcodes')
@@ -133,15 +138,28 @@ async function readLineMatches(
         .eq('item.is_active', true)
         .in('barcode_value', [...batch]),
     ),
-    readTextInBatches(articleNumbers, (batch) =>
-      admin
+    readTextInBatches(articleNumbers, (batch) => {
+      const query = admin
         .from('inventory_supplier_catalog_articles')
         .select('id, article_number, name, name_addition, unit')
         .eq('organization_id', orgId)
-        .eq('supplier_id', supplierId)
-        .in('article_number', [...batch]),
-    ),
+        .eq('supplier_id', supplierId);
+      const [only] = batch;
+      return batch.length === 1 && only !== undefined
+        ? query.eq('article_number', only)
+        : query.in('article_number', [...batch]);
+    }),
   ]);
+}
+
+/** Per article number and GTIN of the lines, what the organization holds for this supplier. */
+async function readLineMatches(
+  admin: AdminClient,
+  orgId: string,
+  supplierId: string,
+  lines: readonly StoredBasketLine[],
+): Promise<((line: StoredBasketLine) => IdsLineMatches) | null> {
+  const [references, barcodes, catalog] = await readMatchRows(admin, orgId, supplierId, lines);
   const referenceRows = z.array(referenceRowSchema).safeParse(references.data);
   const barcodeRows = z.array(barcodeRowSchema).safeParse(barcodes.data);
   const catalogRows = z.array(catalogRowSchema).safeParse(catalog.data);

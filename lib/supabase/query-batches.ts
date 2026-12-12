@@ -72,11 +72,18 @@ export function inFilterLength(value: string): number {
   return encodeURIComponent(JSON.stringify(value)).length + encodeURIComponent(',').length;
 }
 
+// postgrest-js does not escape a quote or backslash inside an `in` list.
+const UNLISTABLE = /["\\]/;
+
 function chunkTexts(values: readonly string[]): string[][] {
   const chunks: string[][] = [];
   let current: string[] = [];
   let length = 0;
   for (const value of new Set(values)) {
+    if (UNLISTABLE.test(value)) {
+      chunks.push([value]);
+      continue;
+    }
     const valueLength = inFilterLength(value);
     if (current.length > 0 && length + valueLength > TEXT_BATCH_LENGTH) {
       chunks.push(current);
@@ -92,7 +99,9 @@ function chunkTexts(values: readonly string[]): string[][] {
 
 /**
  * `readInBatches` for free text such as article numbers, whose length varies:
- * each batch stays within `TEXT_BATCH_LENGTH` of query string.
+ * each batch stays within `TEXT_BATCH_LENGTH` of query string. A value with a
+ * quote or backslash, which postgrest-js does not escape inside an `in` list,
+ * comes alone: the callback filters a batch of one value with `.eq`.
  */
 export async function readTextInBatches<Row, ReadError extends { message: string }>(
   values: readonly string[],
