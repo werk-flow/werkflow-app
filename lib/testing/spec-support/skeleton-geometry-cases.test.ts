@@ -48,14 +48,14 @@ test('route and tab inventory changes automatically reach geometry capture round
   }
 });
 
-test('the actual geometry baseline registry refuses new geometry and move exceptions; removals pass', () => {
+test('the actual geometry baseline registry refuses new geometry and replacement exceptions; removals pass', () => {
   const list = SHRINK_ONLY_LISTS.find((list) => list.file === 'lib/testing/skeleton-geometry/baseline.json');
   if (!list) throw new Error('Register the skeleton geometry baseline with the publication growth gate.');
   const existing = 'admin|/auftraege|page|375|light|geometry:content:0';
   const base = listEntries(list, JSON.stringify([existing]));
   for (const added of [
     'employee|/dashboard|page|375|light|geometry:content:0',
-    'admin|/zeiterfassung|tab:overview|375|dark|move:content:1',
+    'admin|/zeiterfassung|tab:overview|375|dark|replacement:content:1',
   ]) {
     const current = listEntries(list, JSON.stringify([existing, added]));
     if (!base || !current) throw new Error('The geometry baseline must be a readable JSON array.');

@@ -6,7 +6,7 @@ import { writeJsonAtomically } from '../runner/file-lock';
 import { compareSkeletonMeasurements, SKELETON_EVIDENCE_DIRECTORY } from './comparison';
 
 const key = 'admin|/dashboard|page|375|dark|';
-const move = `${key}move:content:1`;
+const replacement = `${key}replacement:content:1`;
 const geometry = `${key}geometry:content:1`;
 
 function run(records: { key: string; breaches: string[] }[]): string {
@@ -17,16 +17,16 @@ function run(records: { key: string; breaches: string[] }[]): string {
 }
 
 test('key order and repeated keys do not create a stability difference', () => {
-  const left = run([{ key, breaches: [move, geometry] }]);
-  const right = run([{ key, breaches: [geometry, move, move] }]);
+  const left = run([{ key, breaches: [replacement, geometry] }]);
+  const right = run([{ key, breaches: [geometry, replacement, replacement] }]);
   expect(compareSkeletonMeasurements(left, right)).toEqual({ captures: 1, changes: [] });
 });
 
-test('a known move changing between passing runs is reported', () => {
-  const left = run([{ key, breaches: [move, geometry] }]);
+test('a known replacement changing between passing runs is reported', () => {
+  const left = run([{ key, breaches: [replacement, geometry] }]);
   const right = run([{ key, breaches: [geometry] }]);
   expect(compareSkeletonMeasurements(left, right).changes).toEqual([
-    { key, missing: null, removed: [move], added: [] },
+    { key, missing: null, removed: [replacement], added: [] },
   ]);
 });
 

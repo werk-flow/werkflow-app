@@ -93,23 +93,3 @@ export function changingSkeletons(frames: readonly LoadingFrame[]): string[] {
   }
   return [...changed];
 }
-
-/** Surviving nodes can finish independently, but their first painted positions stay within 8 px. */
-export function movedSkeletons(frames: readonly LoadingFrame[]): string[] {
-  const first = new Map<string, Map<number, FrameBox>>();
-  const moved = new Set<string>();
-  for (const frame of frames) {
-    for (const [region, boxes] of Object.entries(frame.skeletons)) {
-      let positions = first.get(region);
-      if (!positions) first.set(region, (positions = new Map()));
-      for (const [index, box] of boxes.entries()) {
-        const node = frame.skeletonNodes?.[region]?.[index];
-        if (node === undefined) continue;
-        const before = positions.get(node);
-        if (!before) positions.set(node, box);
-        else if (Math.abs(box.x - before.x) > 8 || Math.abs(box.y - before.y) > 8) moved.add(region);
-      }
-    }
-  }
-  return [...moved];
-}
