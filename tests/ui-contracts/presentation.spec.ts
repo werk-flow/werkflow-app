@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDialogFits } from '../audit/support/layout-measure';
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -74,13 +75,8 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
-    const breaches = await measureInteractions(page, {
-      role: 'employee',
-      id: 'registry',
-      width: 375,
-      scheme: 'light',
-    });
-    expect(breaches.filter((key) => key.startsWith('target44|') || key.startsWith('input16|'))).toEqual([]);
+    const targets = await interactionTargets(page.locator('body'));
+    expect(targets.filter((target) => !target.hidden && (target.small || target.smallText))).toEqual([]);
     expect(
       await page.getByRole('checkbox', { name: 'Bestätigt' }).evaluate((element) => {
         const mark = getComputedStyle(element, '::before');
@@ -333,3 +329,70 @@ test('a two-minute activity has a readable label and opens from its center', asy
   await block.click();
   await expect(page.getByLabel('Zeitblock geöffnet')).toHaveText('Ja');
 });
+
+for (const opacity of [0, 1]) {
+  test(`dialog bounds count an aria-hidden input only when it paints: ${opacity}`, async ({ page }) => {
+    await page.setContent(
+      `<style>[role=dialog] {position:absolute;left:100px;top:100px;width:200px;height:200px} input {position:absolute;left:-50px;width:44px;height:44px;opacity:${opacity}}</style><div role="dialog"><input aria-hidden="true"></div>`,
+    );
+    const check = expectDialogFits(page.getByRole('dialog'), 'painted controls stay in their dialog');
+    if (opacity === 0) await check;
+    else await expect(check).rejects.toThrow('a control leaves');
+  });
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(
+    `desktop registry actions answer on mouse-down in ${scheme}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+      const breaches = await measureInteractions(
+        page,
+        { role: 'admin', id: 'registry', width: 1280, scheme },
+        page.getByRole('region', { name: 'Aktionen', exact: true }),
+      );
+      expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+    },
+  );
+}
+
+test(
+  'month selection actions answer on touch-down and retain employee targets',
+  { annotation: { type: 'fixture', description: 'interaction-registry' } },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Auswahl öffnen', exact: true }).click();
+    const popup = page.locator('[data-slot="popover-content"]');
+    await expect(popup).toBeVisible();
+    expect(
+      await measureInteractions(
+        page,
+        { role: 'employee', id: 'month-picker', width: 375, scheme: 'light' },
+        popup,
+      ),
+    ).toEqual([]);
+  },
+);
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [375, 1280]) {
+    test(
+      `composite fields and hover-revealed actions answer on pointer-down at ${width} px in ${scheme}`,
+      { annotation: { type: 'fixture', description: 'interaction-registry' } },
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 812 });
+        await page.emulateMedia({ colorScheme: scheme });
+        await expect(page.getByRole('button', { name: 'Passwort anzeigen' })).toBeEnabled();
+        const breaches = await measureInteractions(
+          page,
+          { role: 'employee', id: 'composites', width, scheme },
+          page.getByRole('region', { name: 'Zusammengesetzte Felder', exact: true }),
+        );
+        expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+      },
+    );
+  }
+}

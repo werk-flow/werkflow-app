@@ -22,11 +22,11 @@ test('text entry and labels use native focus feedback, while their phone targets
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.setContent(
-    `<style>input,label,textarea,[contenteditable],[role=group] {display:block;width:100px;height:43px;background:white;border:0;outline:none;font-size:16px}</style><label for="name">Name</label><input id="name"><textarea aria-label="Notiz"></textarea><div contenteditable="true" aria-label="Beschreibung"></div><div role="group" tabindex="0" onclick="void 0"><span data-segment="hours">08</span>:<span data-segment="minutes">00</span></div>`,
+    `<style>input,label,textarea,[contenteditable],[role=group] {display:block;width:100px;height:43px;background:white;border:0;outline:none;font-size:16px}</style><label for="name">Name</label><input id="name"><textarea aria-label="Notiz"></textarea><div contenteditable="true" aria-label="Beschreibung"></div><div role="group" class="focus-field" tabindex="0" onclick="void 0">Datum</div><div role="group" tabindex="0" onclick="void 0"><span data-segment="hours">08</span>:<span data-segment="minutes">00</span></div>`,
   );
   const breaches = await measureInteractions(page, identity);
   expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
-  expect(breaches.filter((key) => key.startsWith('target44|'))).toHaveLength(5);
+  expect(breaches.filter((key) => key.startsWith('target44|'))).toHaveLength(6);
 });
 
 test('static rows and event propagation wrappers are not actions', async ({ page }) => {
@@ -282,3 +282,14 @@ test('an asynchronously selected tab finishes restoring its original selection',
   await measureInteractions(page, { ...identity, width: 1280 });
   await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
+
+for (const mode of ['hover', 'eased', 'instant']) {
+  test(`preparing desktop hover preserves the ${mode} press invariant`, async ({ page }) => {
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white;transition:background-color 150ms} button:hover {background:gray} ${mode === 'hover' ? '' : `button:active {background:black;${mode === 'instant' ? 'transition:none' : ''}}`}</style><button>Los</button>`,
+    );
+    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual(
+      mode === 'instant' ? [] : [expect.stringContaining('press|')],
+    );
+  });
+}

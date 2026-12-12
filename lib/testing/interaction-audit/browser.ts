@@ -163,7 +163,8 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
       textInput ||
       element instanceof HTMLLabelElement ||
       element.matches('select, [role="textbox"], [role="searchbox"], [role="spinbutton"]') ||
-      (element.getAttribute('role') === 'group' && element.querySelector('[data-segment]') !== null);
+      (element.getAttribute('role') === 'group' &&
+        (element.classList.contains('focus-field') || element.querySelector('[data-segment]') !== null));
     const triggerId = element.closest('[role=menu]')?.getAttribute('aria-labelledby');
     const trigger = triggerId ? document.getElementById(triggerId) : null;
     const owner =

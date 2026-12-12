@@ -5,6 +5,8 @@ import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { useFieldContext } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import { plainButtonClassName } from '@/components/ui/plain-button';
 import { cn } from '@/lib/utils';
 
 // Month entry (`YYYY-MM`) without the browser's native month control, which
@@ -75,7 +77,9 @@ function MonthGridYearNav({
         type="button"
         aria-label="Vorheriges Jahr"
         onClick={() => setGridYear((year) => year - 1)}
-        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control"
+        className={plainButtonClassName(
+          'rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control',
+        )}
       >
         <ChevronLeft className="size-4" />
       </button>
@@ -84,7 +88,9 @@ function MonthGridYearNav({
         type="button"
         aria-label="Nächstes Jahr"
         onClick={() => setGridYear((year) => year + 1)}
-        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control"
+        className={plainButtonClassName(
+          'rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control',
+        )}
       >
         <ChevronRight className="size-4" />
       </button>
@@ -155,7 +161,8 @@ function MonthTextInput({
       }}
       className={cn(
         'border-input dark:bg-input/30 placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-transparent py-1 pr-9 pl-3 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
-        'focus-field',
+        'focus-field field-worker-action-space',
+        FIELD_WORKER_TARGET_CLASS,
         'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
       )}
@@ -189,7 +196,9 @@ function MonthGridPopover({
           type="button"
           disabled={disabled}
           aria-label="Auswahl öffnen"
-          className="absolute right-2 text-muted-foreground transition-colors hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-50"
+          className={plainButtonClassName(
+            'absolute right-2 text-muted-foreground transition-colors hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-50',
+          )}
         >
           <CalendarIcon className="size-4" />
         </button>
@@ -210,11 +219,13 @@ function MonthGridPopover({
                   commit(`${gridYear}-${String(month).padStart(2, '0')}`);
                   setOpen(false);
                 }}
-                className={cn(
-                  'h-9 rounded-md text-sm transition-colors focus-control',
-                  isSelected
-                    ? 'bg-primary text-primary-foreground'
-                    : 'hover:bg-accent hover:text-accent-foreground',
+                className={plainButtonClassName(
+                  cn(
+                    'h-9 rounded-md text-sm transition-colors focus-control',
+                    isSelected
+                      ? 'bg-primary text-primary-foreground press-primary'
+                      : 'hover:bg-accent hover:text-accent-foreground',
+                  ),
                 )}
               >
                 {label}

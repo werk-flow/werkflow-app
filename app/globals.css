@@ -91,7 +91,7 @@
   }
 }
 
-@utility field-worker-search {
+@utility field-worker-action-space {
   @variant max-sm {
     body:has([data-field-worker]) & {
       @apply pr-14;

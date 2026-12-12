@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import Link from 'next/link';
 import { Building2, Phone, UserPlus } from 'lucide-react';
 
@@ -37,7 +40,10 @@ function MatchedCustomer({ request, data }: Pick<RequestCustomerCardProps, 'requ
     <div className="mt-3 space-y-1.5 text-sm">
       <Link
         href={`/kunden/${request.clientId}`}
-        className="font-medium text-primary-text underline-offset-4 hover:underline"
+        className={cn(
+          'font-medium text-primary-text underline-offset-4 hover:underline',
+          PRESS_FEEDBACK_CLASS,
+        )}
       >
         {data.clientName}
       </Link>

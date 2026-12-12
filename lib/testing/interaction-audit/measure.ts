@@ -22,6 +22,24 @@ type ProbeContext = {
   needsTouchPaths: boolean;
 };
 
+/** Settle cosmetic hover/release paint before arming, never the measured press. */
+async function prepareFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    // Reading current animations flushes the hover style update.
+    for (const animation of document.getAnimations()) {
+      if (
+        animation instanceof CSSTransition &&
+        /^(color|background-color|border.*color|outline-color|box-shadow|opacity)$/.test(
+          animation.transitionProperty,
+        ) &&
+        Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))
+      )
+        animation.finish();
+    }
+  });
+  await nextFrames(page);
+}
+
 /** Preserve the capture while probing controls below its fold. */
 async function rememberView(page: Page) {
   const scroll = await page.evaluateHandle(() =>
@@ -56,7 +74,7 @@ export async function measureInteractions(
       : [kind, identity.role, identity.id, identity.width, identity.scheme, target.path].join('|');
   const { scroll, focus } = await rememberView(page);
   await page.mouse.move(-1, -1);
-  await nextFrames(page);
+  await prepareFrames(page);
   const targets = await interactionTargets(root);
   const touchPaths = new Set(
     targets
@@ -155,7 +173,7 @@ async function pressVisibleAction(
   }
   if (identity.width !== 375) {
     await page.mouse.move(point.x, point.y);
-    await nextFrames(page);
+    await prepareFrames(page);
   }
   const prepared = await control.evaluate(prepareInteraction, { ...point, layers: OPEN_LAYERS });
   if (!prepared.hit) {
@@ -178,7 +196,7 @@ async function pressVisibleAction(
   for (const [index, tab] of selectedTabs.entries())
     if (changedTabs[index]) {
       await tab.click();
-      await nextFrames(page);
+      await prepareFrames(page);
       await expect
         .poll(() => tab.getAttribute('aria-selected'), { message: 'the captured tab is restored' })
         .toBe('true');
@@ -203,7 +221,7 @@ async function revealByHover(page: Page, control: Locator): Promise<boolean> {
   });
   if (!point) return false;
   await page.mouse.move(point.x, point.y);
-  await nextFrames(page);
+  await prepareFrames(page);
   return control.evaluate((element) => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) return false;
@@ -290,7 +308,7 @@ async function collectTouchMenus(
     if (!prepared.hit) continue;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await nextFrames(page);
+    await prepareFrames(page);
     for (const action of await interactionTargets(interactionRoot(page)))
       if (!action.hidden && action.name) result.touchPaths.add(`${action.owner}|${action.name}`);
     if ((await page.locator(OPEN_LAYERS).filter({ visible: true }).count()) > prepared.layers)
@@ -301,5 +319,5 @@ async function collectTouchMenus(
 async function closeProbeLayer(page: Page): Promise<void> {
   // Close only the probe's own layer; the captured page can deliberately hold a read.
   await page.keyboard.press('Escape');
-  await nextFrames(page);
+  await prepareFrames(page);
 }

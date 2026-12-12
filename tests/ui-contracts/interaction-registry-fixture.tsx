@@ -10,7 +10,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { DurationHoursInput } from '@/components/ui/duration-hours-input';
+import { MonthPicker } from '@/components/ui/month-picker';
+import { DatePicker } from '@/components/ui/date-picker';
+import { PasswordInput } from '@/components/ui/password-input';
+import { ListRow } from '@/components/ui/list-row';
 import { Input } from '@/components/ui/input';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import { PlainButton } from '@/components/ui/plain-button';
 import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -34,6 +41,9 @@ function MenuFixture() {
 export function InteractionRegistryFixture() {
   usePressFeedback();
   const [specialty, setSpecialty] = useState('');
+  const [duration, setDuration] = useState('1');
+  const [date, setDate] = useState<Date>();
+  const [month, setMonth] = useState('2026-12');
   return (
     <>
       <section aria-label="Aktionen" className="flex flex-wrap gap-3 p-4">
@@ -53,6 +63,25 @@ export function InteractionRegistryFixture() {
             <TabsTrigger value="week">Woche</TabsTrigger>
           </TabsList>
         </Tabs>
+      </section>
+      <section aria-label="Zusammengesetzte Felder" className="flex flex-wrap gap-3 p-4">
+        <DurationHoursInput aria-label="Dauer" value={duration} onChange={setDuration} />
+        <DatePicker ariaLabel="Datum" value={date} onChange={setDate} />
+        <PasswordInput aria-label="Passwort" />
+        <MonthPicker ariaLabel="Monat" value={month} onChange={setMonth} />
+        <div className="group/cell relative h-16 w-16 shrink-0">
+          <PlainButton
+            className="absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
+            aria-label="Kalendereintrag anlegen"
+          >
+            +
+          </PlainButton>
+        </div>
+        <ListRow interactive onClick={() => undefined}>
+          <a href="#kunde" className={cn('truncate text-sm hover:underline', PRESS_FEEDBACK_CLASS)}>
+            Kunde öffnen
+          </a>
+        </ListRow>
       </section>
       <section data-field-worker="" aria-label="Hauptbereich" className="p-4">
         <Field label="Name">

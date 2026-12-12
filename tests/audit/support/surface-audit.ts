@@ -157,11 +157,19 @@ async function auditDialog(
     fresh: false,
     onOpened: (layer) => expectOpeningFocus(layer, label),
   });
-  await expectTabCycle(page, first.layer, label);
   if (opener.loading) {
-    await pressKey(page, 'Escape', { into: first.layer });
+    const close = first.layer.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toBeEnabled();
+    await pressKey(close, 'Tab', { into: close });
+    await expect(close).toBeFocused();
+    await pressKey(close, 'Shift+Tab', { into: close });
+    await expect(close).toBeFocused();
+    await pressKey(close, 'Escape', { into: close });
     await expect(first.layer).toBeHidden();
-  } else await dismissDialog(first.layer);
+  } else {
+    await expectTabCycle(page, first.layer, label);
+    await dismissDialog(first.layer);
+  }
   const returned = opener.returnFocus?.(context) ?? first.trigger;
   await softly(`${label}: Escape returns focus to the trigger`, () => expect(returned).toBeFocused());
   await closeParents();

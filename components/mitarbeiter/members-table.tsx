@@ -283,16 +283,18 @@ function MemberTableRow({
       />
       <TableCell className="text-muted-foreground">{formatBerlin(member.joined_at, 'date')}</TableCell>
       {canManageMembers && (
-        <TableCell onClick={(e) => e.stopPropagation()}>
-          <MemberRowMenu
-            member={member}
-            memberName={memberName}
-            currentUserId={currentUserId}
-            currentUserRole={currentUserRole}
-            removalBlockedMessage={removalBlockedMessage}
-            isBusy={isBusy}
-            onRoleChange={onRoleChange}
-          />
+        <TableCell>
+          <ListRowActions>
+            <MemberRowMenu
+              member={member}
+              memberName={memberName}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              removalBlockedMessage={removalBlockedMessage}
+              isBusy={isBusy}
+              onRoleChange={onRoleChange}
+            />
+          </ListRowActions>
         </TableCell>
       )}
     </TableRow>

@@ -1,3 +1,5 @@
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -18,7 +20,7 @@ export function StandaloneScreen({ children }: { children: ReactNode }) {
       data-page-body
       className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-12"
     >
-      <Link href="/" className="mb-8">
+      <Link href="/" className={cn('mb-8', PRESS_FEEDBACK_CLASS)}>
         <Image
           src="/logo-text-light.svg"
           alt="WerkFlow"
