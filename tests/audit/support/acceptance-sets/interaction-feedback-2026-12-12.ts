@@ -53,7 +53,7 @@ acceptanceSet({
         await expect(region.getByRole('heading', { name: 'Mein Einsatz', exact: true })).toBeVisible();
         await expect(region.locator('[data-slot="skeleton"]').first()).toBeVisible();
       },
-      reveal: 'Material & Inventar',
+      reveal: 'Mein Einsatz',
       widths: [1280, 375],
       schemes: ['light', 'dark'],
     },
@@ -68,7 +68,7 @@ acceptanceSet({
           jobDispatchSection(scope.page()).getByRole('button', { name: 'Einsatz bestätigen', exact: true }),
         ).toBeVisible();
       },
-      reveal: 'Material & Inventar',
+      reveal: 'Mein Einsatz',
       widths: [1280, 375],
       schemes: ['light', 'dark'],
     },
