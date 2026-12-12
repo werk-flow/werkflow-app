@@ -49,7 +49,7 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
     const lab = await openLabSession({ browser, baseURL, world, profileStep: 'lab.field.cold-start' });
     try {
       await recordLabStep(lab, 'lab.field.cold-start', {
-        trigger: () => lab.page.goto('/auftraege'),
+        navigateTo: '/auftraege',
         usable: jobListReady(lab.page),
         rows: () => usableListCount(lab.page, 'auftraege'),
       });
