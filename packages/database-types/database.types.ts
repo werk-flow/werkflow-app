@@ -18219,6 +18219,7 @@ export type Database = {
           created_by: string;
           document_id: string;
           organization_id: string;
+          revision_id: string | null;
         };
         Insert: {
           artifact_id: string;
@@ -18226,6 +18227,7 @@ export type Database = {
           created_by: string;
           document_id: string;
           organization_id: string;
+          revision_id?: string | null;
         };
         Update: {
           artifact_id?: string;
@@ -18233,6 +18235,7 @@ export type Database = {
           created_by?: string;
           document_id?: string;
           organization_id?: string;
+          revision_id?: string | null;
         };
         Relationships: [
           {
@@ -18247,6 +18250,13 @@ export type Database = {
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "work_artifact_signature_uploads_revision_id_fkey";
+            columns: ["revision_id"];
+            isOneToOne: false;
+            referencedRelation: "work_artifact_revisions";
             referencedColumns: ["id"];
           },
         ];
@@ -25376,6 +25386,21 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_work_artifact_customer_decision_operation: {
+        Args: {
+          p_actor_id: string;
+          p_artifact_id: string;
+          p_customer_context: Json;
+          p_decision: Database["public"]["Enums"]["work_artifact_action_type"];
+          p_operation_id: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_revision_id: string;
+          p_signature_action_id: string;
+          p_signature_document_id: string;
+        };
+        Returns: Json;
+      };
       record_work_charging_basis: {
         Args: {
           p_actor_id: string;
@@ -26016,6 +26041,16 @@ export type Database = {
           p_supersedes_export_id: string;
         };
         Returns: string;
+      };
+      reserve_work_artifact_revision_signature_upload: {
+        Args: {
+          p_actor_id: string;
+          p_artifact_id: string;
+          p_document_id: string;
+          p_organization_id: string;
+          p_revision_id: string;
+        };
+        Returns: undefined;
       };
       reserve_work_artifact_signature_upload: {
         Args: {

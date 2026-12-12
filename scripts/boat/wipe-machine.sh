@@ -41,10 +41,17 @@ unkept_stores=(.claude .claude.json .codex .gemini .cursor .pi .kimi-code .prime
 # npm packages Bun installed (public), Boat's machine agent and its desktop driver (pid file and
 # version check), the snapshot's seed clone that Boat copies in while the run starts (a run only
 # clones from it), and the desktop session's own state, its Chrome profile included: a run's browsers
-# are Playwright's, with profiles under /tmp.
+# are Playwright's, with profiles under /tmp. Playwright rewrites an empty dependency validation
+# marker at the root of a browser build on launch.
+playwright_cache=.local/share/ms-playwright
 home_exceptions=(.bun/install/cache .ascii .cua-driver .cache/cua-driver werkflow-seed .cache/fontconfig
   .cache/openbox .cache/ibus .cache/dconf .config/sunshine .config/ibus .config/pulse .config/dconf
   .config/systemd .config/google-chrome .dbus .Xauthority .xsession-errors .xsession-errors.old)
+# Names from Playwright's browser registry, including Linux revision overrides.
+for build in chromium chromium_headless_shell chromium_tip_of_tree chromium_tip_of_tree_headless_shell \
+  firefox firefox_beta webkit webkit_ubuntu20.04_x64_special webkit_ubuntu20.04_arm64_special ffmpeg android winldd; do
+  home_exceptions+=("$playwright_cache/$build-*/DEPENDENCIES_VALIDATED")
+done
 
 fail() {
   local diagnostic="[boat] wipe failed: $1"
@@ -69,7 +76,14 @@ spared_in() {
   case "$1" in
     "$HOME")
       for path in "${home_exceptions[@]}" "${restored[@]}" "${unkept_stores[@]}"; do
-        spared+=(-path "$HOME/$path" -o)
+        spared+=(-path "$HOME/$path")
+        # A marker is empty, with a numeric revision in its parent folder's name.
+        # find's * also matches slashes, so reject paths below the build folder itself.
+        if [[ "$path" == "$playwright_cache/"* ]]; then
+          spared+=(-type f -size 0c -regex '.*-[0-9][0-9]*/DEPENDENCIES_VALIDATED'
+            '!' -path "$HOME/$playwright_cache/*/*/DEPENDENCIES_VALIDATED")
+        fi
+        spared+=(-o)
       done
       spared+=(-false)
       ;;

@@ -128,7 +128,7 @@ function boardRowHeader(
       {row ? (
         <PlainButton
           type="button"
-          className="min-w-0 truncate text-left text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+          className="min-w-0 truncate text-left text-sm font-medium hover:underline focus-control rounded-sm"
           title="Nur diese Zeile anzeigen"
           onClick={() => isolate(row.employeeRecordId)}
         >

@@ -39,7 +39,7 @@ export const ScrollRegion = React.forwardRef<HTMLDivElement, ScrollRegionProps>(
       {...(focusable ? { role: 'region', tabIndex: 0, 'aria-label': focusable.label } : {})}
       className={cn(
         axes === 'both' ? 'overflow-auto' : 'overflow-x-auto',
-        focusable && 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+        focusable && 'focus-surface',
         className,
       )}
       {...props}

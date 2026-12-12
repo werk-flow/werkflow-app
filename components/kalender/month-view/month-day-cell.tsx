@@ -43,7 +43,7 @@ function dayCellHeader(
         tabIndex={-1}
         data-month-day-number={cell.date}
         className={cn(
-          'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-accent focus-control',
           cell.isToday &&
             'bg-calendar-planning-strong font-semibold text-calendar-planning-strong-foreground hover:bg-calendar-planning-strong',
         )}
@@ -64,7 +64,7 @@ function dayCellHeader(
       {canAdd && (
         <PlainButton
           type="button"
-          className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:opacity-100"
+          className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
           aria-label={`Termin am ${formatRefusalDate(cell.date)} planen`}
           onClick={() => onAdd(cell.date)}
         >
@@ -113,7 +113,7 @@ export function MonthDayCell(props: MonthDayCellProps): React.JSX.Element {
         data-in-month={cell.inMonth ? 'true' : 'false'}
         aria-label={`${formatRefusalDate(cell.date)}${label ? `, ${label}` : ''}${items.length ? `, ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}` : ''}`}
         className={cn(
-          'min-w-0 border-r border-calendar-grid outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'focus-surface min-w-0 border-r border-calendar-grid',
           (cell.isWeekend || label) && 'bg-calendar-cell-off',
           cell.isToday && 'bg-calendar-today',
           cell.isPast && 'opacity-80 focus-visible:opacity-100',

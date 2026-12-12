@@ -266,6 +266,7 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
   const oneLine = size === 'month' || compact;
   return (
     <PlainButton
+      focusAppearance="surface"
       ref={ref}
       type="button"
       data-calendar-card={size}
@@ -276,7 +277,7 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
       data-locked={locked ? '' : undefined}
       aria-label={`${rest['aria-label'] ?? `${job.title}, ${cardTime(job)}${subtitle ? `, ${subtitle}` : ''}`}${locked ? ', begonnen oder vergangen' : ''}${alert ? `, ${alert}` : ''}`}
       className={cn(
-        'group/card relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-md border border-l-2 text-left text-xs leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group/card relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-md border border-l-2 text-left text-xs leading-snug transition-colors',
         note
           ? 'border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground'
           : 'border-calendar-planning-border border-l-calendar-planning-strong bg-calendar-planning text-calendar-planning-foreground',
