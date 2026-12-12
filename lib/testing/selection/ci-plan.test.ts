@@ -646,51 +646,6 @@ test('a pool never takes more shards than it has groups, so no shard is empty', 
   expect(componentShards(['ui:contracts:work'], long)).toEqual([{ shard: 1, groups: 'ui:contracts:work' }]);
 });
 
-test('packing puts the longest group first onto the lightest shard, and packs a selection alike in any order', () => {
-  const seconds = { a: 500, b: 400, c: 300, d: 300, e: 200, f: 100 };
-  const ids = Object.keys(seconds);
-  const recorded: GroupDurations = { source: 'test', defaultSeconds: 60, groups: seconds };
-  const shards = componentShards(ids, recorded);
-  // 1,800 s fill two jobs. a → 1 (500), b → 2 (400), c → 2 (700), d → 1 (800), e → 2 (900), f → 1 (900).
-  expect(shards).toEqual([
-    { shard: 1, groups: 'a,d,f' },
-    { shard: 2, groups: 'b,c,e' },
-  ]);
-  const membership = (packed: { groups: string }[]): string[][] =>
-    packed.map((shard) => shard.groups.split(',').sort());
-  expect(membership(componentShards([...ids].reverse(), recorded))).toEqual(membership(shards));
-  expect(componentShards(ids, recorded)).toEqual(shards);
-});
-
-test('the component areas of a full set run in at most two jobs, a short selection in one', () => {
-  const recorded = readGroupDurations(repositoryRoot);
-  const areas = getTestGroups(repositoryRoot)
-    .filter((entry) => entry.kind === 'ui')
-    .map((entry) => entry.id);
-  const full = componentShards(areas, recorded);
-  // The recorded durations are refreshed, so they may fit one job or need both.
-  expect(full.length).toBeGreaterThanOrEqual(1);
-  expect(full.length).toBeLessThanOrEqual(2);
-  expect(full.flatMap((shard) => shard.groups.split(',')).sort()).toEqual([...areas].sort());
-  expect(componentShards(['ui:contracts:customers'], recorded)).toEqual([
-    { shard: 1, groups: 'ui:contracts:customers' },
-  ]);
-  expect(componentShards([], recorded)).toEqual([]);
-});
-
-test('component areas take a second job exactly when their seconds pass one job, and never a third', () => {
-  const recorded = (seconds: number): GroupDurations => ({
-    source: 'test',
-    defaultSeconds: seconds,
-    groups: {},
-  });
-  const areas = ['ui:contracts:a', 'ui:contracts:b', 'ui:contracts:c', 'ui:contracts:d'];
-  // 4 × 120 s fill one 8-minute job exactly; 4 × 121 s need a second; 4 × 600 s stay at two.
-  expect(componentShards(areas, recorded(120))).toHaveLength(1);
-  expect(componentShards(areas, recorded(121))).toHaveLength(2);
-  expect(componentShards(areas, recorded(600))).toHaveLength(2);
-});
-
 test('when the shard budget binds, the visual and other shards split it by the shortest longest shard', () => {
   const visual = ['1', '2', '3'].map((index) =>
     group(`audit:visual:v${index}`, `tests/audit/visual/v${index}.spec.ts`, ['*'], 'release-only'),

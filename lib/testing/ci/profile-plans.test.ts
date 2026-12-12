@@ -267,9 +267,11 @@ test('every dry plan is well formed: its event runs each job, each need ran or s
         plan.jobs.includes(job) !== (plan.skips[job] !== undefined),
         `${name}: ${job} runs or says why not`,
       ).toBe(true);
+    // A component area takes at most one job of its own (ci-plan.ts `componentShards`).
+    const areas = (plan.outputs.selected_components ?? '').split(',').filter(Boolean).length;
     for (const [key, most] of [
       ['shards', MAX_SHARDS],
-      ['component_shards', 2],
+      ['component_shards', areas],
     ] as const) {
       const shards: unknown = JSON.parse(plan.outputs[key] ?? '[]');
       expect(Array.isArray(shards), `${name}: ${key}`).toBe(true);
