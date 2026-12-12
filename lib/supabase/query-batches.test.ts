@@ -69,7 +69,10 @@ test('a free-text batch stays within its budget as postgrest-js serializes the i
     global: { fetch: request },
   });
   // Parentheses are one character each in encodeURIComponent and three in URLSearchParams.
-  const values = Array.from({ length: 100 }, (_, index) => `${String(index).padStart(3, '0')}${'('.repeat(97)}`);
+  const values = Array.from(
+    { length: 100 },
+    (_, index) => `${String(index).padStart(3, '0')}${'('.repeat(97)}`,
+  );
 
   const result = await readInBatches(
     values,
@@ -80,7 +83,10 @@ test('a free-text batch stays within its budget as postgrest-js serializes the i
   expect(result.error).toBeNull();
   expect(urls.length).toBeGreaterThan(1);
   for (const url of urls) {
-    const filter = url.search.slice(1).split('&').find((part) => part.startsWith('supplier_article_number='));
+    const filter = url.search
+      .slice(1)
+      .split('&')
+      .find((part) => part.startsWith('supplier_article_number='));
     expect(filter?.slice('supplier_article_number='.length).length).toBeLessThanOrEqual(
       TEXT_BATCH_LENGTH + 'in.%28%29'.length,
     );
