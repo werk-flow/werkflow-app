@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
@@ -108,6 +109,7 @@ export function KiThreadList({
               }}
               className={cn(
                 'block truncate rounded-md px-3 py-1.5 text-sm transition-colors',
+                PRESS_FEEDBACK_CLASS,
                 thread.id === currentThreadId
                   ? 'bg-accent font-medium text-foreground'
                   : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',

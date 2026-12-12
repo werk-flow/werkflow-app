@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDialogFits } from '../audit/support/layout-measure';
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
+import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
@@ -15,11 +17,91 @@ test.beforeEach(async ({ page }) => {
   );
   await page.goto('http://localhost/ui-contracts');
   await page.addStyleTag({ path: css });
-  await page.evaluate(() => {
-    window.uiContractFixture = 'presentation';
-  });
+  const fixture =
+    testInfo.annotations.find((entry) => entry.type === 'fixture')?.description ?? 'presentation';
+  await page.evaluate((selection) => {
+    if (selection !== 'presentation' && selection !== 'interaction-registry')
+      throw new Error('Unknown styled presentation fixture');
+    window.uiContractFixture = selection;
+  }, fixture);
   await page.addScriptTag({ path: bundle });
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(
+    `highlighted menu items answer on touch-down in ${scheme}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).hover();
+      expect(
+        await measureInteractions(page, { role: 'employee', id: 'registry-menu', width: 375, scheme }, menu),
+      ).toEqual([]);
+    },
+  );
+
+  test(
+    `registry actions answer on touch-down in ${scheme}`,
+    {
+      annotation: { type: 'fixture', description: 'interaction-registry' },
+    },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+      const breaches = await measureInteractions(
+        page,
+        { role: 'employee', id: 'registry', width: 375, scheme },
+        page.getByRole('region', { name: 'Aktionen', exact: true }),
+      );
+      expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+      await expect(
+        page.getByRole('region', { name: 'Aktionen', exact: true }).locator('[data-pressed]'),
+      ).toHaveCount(0);
+      await expect(page.getByRole('checkbox', { name: 'Bestätigt' })).toBeChecked();
+    },
+  );
+}
+
+test(
+  'employee controls retain 44 px targets outside the main region, including portals',
+  {
+    annotation: { type: 'fixture', description: 'interaction-registry' },
+  },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+    const targets = await interactionTargets(interactionRoot(page));
+    expect(targets.filter((target) => !target.hidden && (target.small || target.smallText))).toEqual([]);
+    expect(
+      await page.getByRole('checkbox', { name: 'Bestätigt' }).evaluate((element) => {
+        const mark = getComputedStyle(element, '::before');
+        return { width: mark.width, height: mark.height };
+      }),
+    ).toEqual({ width: '16px', height: '16px' });
+  },
+);
+
+test(
+  'a portalled selection keeps its search text at 16 px and its actions at 44 px',
+  {
+    annotation: { type: 'fixture', description: 'interaction-registry' },
+  },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('combobox', { name: 'Fachbereich' }).click();
+    const popup = page.getByRole('dialog');
+    await expect(page.getByRole('listbox', { name: 'Fachbereich' })).toBeVisible();
+    const identity = { role: 'employee', id: 'selection', width: 375, scheme: 'light' };
+    expect(await measureInteractions(page, identity, popup)).toEqual([]);
+    await popup.getByRole('textbox', { name: 'Fachbereich suchen' }).fill('Ku');
+    expect(await measureInteractions(page, identity, popup)).toEqual([]);
+  },
+);
 
 test('phone page headings keep their word intact and actions wrap below', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -247,3 +329,90 @@ test('a two-minute activity has a readable label and opens from its center', asy
   await block.click();
   await expect(page.getByLabel('Zeitblock geöffnet')).toHaveText('Ja');
 });
+
+for (const opacity of [0, 1]) {
+  test(`dialog bounds count an aria-hidden input only when it paints: ${opacity}`, async ({ page }) => {
+    await page.setContent(
+      `<style>[role=dialog] {position:absolute;left:100px;top:100px;width:200px;height:200px} input {position:absolute;left:-50px;width:44px;height:44px;opacity:${opacity}}</style><div role="dialog"><input aria-hidden="true"></div>`,
+    );
+    const check = expectDialogFits(page.getByRole('dialog'), 'painted controls stay in their dialog');
+    if (opacity === 0) await check;
+    else await expect(check).rejects.toThrow('a control leaves');
+  });
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(
+    `desktop registry actions answer on mouse-down in ${scheme}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
+      const breaches = await measureInteractions(
+        page,
+        { role: 'admin', id: 'registry', width: 1280, scheme },
+        page.getByRole('region', { name: 'Aktionen', exact: true }),
+      );
+      expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+    },
+  );
+}
+
+test(
+  'month selection actions answer on touch-down and retain employee targets',
+  { annotation: { type: 'fixture', description: 'interaction-registry' } },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Auswahl öffnen', exact: true }).click();
+    const popup = page.getByRole('dialog');
+    await expect(popup).toBeVisible();
+    expect(
+      await measureInteractions(
+        page,
+        { role: 'employee', id: 'month-picker', width: 375, scheme: 'light' },
+        popup,
+      ),
+    ).toEqual([]);
+  },
+);
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [375, 1280]) {
+    test(
+      `composite fields and hover-revealed actions answer on pointer-down at ${width} px in ${scheme}`,
+      { annotation: { type: 'fixture', description: 'interaction-registry' } },
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 812 });
+        await page.emulateMedia({ colorScheme: scheme });
+        await expect(page.getByRole('button', { name: 'Passwort anzeigen' })).toBeEnabled();
+        const breaches = await measureInteractions(
+          page,
+          { role: 'employee', id: 'composites', width, scheme },
+          page.getByRole('region', { name: 'Zusammengesetzte Felder', exact: true }),
+        );
+        expect(breaches.filter((key) => key.startsWith('press|'))).toEqual([]);
+      },
+    );
+  }
+}
+
+for (const width of [375, 1280]) {
+  test(
+    `metadata editing is discoverable without hover on a phone and reveals on desktop at ${width}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.mouse.move(-1, -1);
+      expect(await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches)).toBe(true);
+      const edit = page.getByRole('button', { name: 'Bezeichnung bearbeiten', exact: true });
+      await expect(edit).toHaveCSS('opacity', width === 375 ? '1' : '0');
+      if (width === 1280) await edit.hover();
+      await expect(edit).toHaveCSS('opacity', '1');
+      await edit.click();
+      await expect(
+        page.getByRole('group', { name: 'Bezeichnung', exact: true }).getByRole('textbox'),
+      ).toHaveValue('Heizungsanlage');
+    },
+  );
+}

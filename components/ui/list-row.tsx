@@ -2,6 +2,7 @@ import { Slot } from '@radix-ui/react-slot';
 import * as React from 'react';
 
 import { FIELD_WORKER_ROW_LINK_CLASS } from '@/components/ui/field-worker-targets';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
@@ -15,7 +16,10 @@ export const LIST_ROW_BASE_CLASS =
   'flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5';
 /** A row inside a divided container (a card's `divide-y` list): no box of its own. */
 export const LIST_ROW_PLAIN_CLASS = 'block px-4 py-3';
-export const LIST_ROW_INTERACTIVE_CLASS = 'cursor-pointer transition-colors hover:bg-accent/50 focus-surface';
+export const LIST_ROW_INTERACTIVE_CLASS = cn(
+  'cursor-pointer transition-colors hover:bg-accent/50 focus-surface',
+  PRESS_FEEDBACK_CLASS,
+);
 
 export type ListRowVariant = 'card' | 'plain';
 
@@ -53,6 +57,7 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
       <Comp
         ref={ref}
         data-slot="list-row"
+        data-press-feedback={interactive && !skeleton ? '' : undefined}
         data-row-id={rowId}
         data-skeleton={skeleton ? '' : undefined}
         aria-hidden={skeleton ? true : undefined}

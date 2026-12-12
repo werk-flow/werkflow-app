@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import Link from 'next/link';
 import { Clock3, ExternalLink, Filter, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -180,7 +183,10 @@ function CustomerTimelineEntry({
           {item.sourceHref && item.sourceAvailable ? (
             <Link
               href={item.sourceHref}
-              className="inline-flex items-center gap-1 text-xs text-primary-text hover:underline"
+              className={cn(
+                'inline-flex items-center gap-1 text-xs text-primary-text hover:underline',
+                PRESS_FEEDBACK_CLASS,
+              )}
             >
               Quelle öffnen <ExternalLink className="size-3" />
             </Link>

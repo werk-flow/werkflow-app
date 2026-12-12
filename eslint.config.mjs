@@ -1,3 +1,4 @@
+import { interactionRules } from './eslint-rules/interaction-rules.mjs';
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { defineConfig, globalIgnores } from 'eslint/config';
@@ -1057,6 +1058,11 @@ const derivedStateEffectExceptions = [
 ];
 
 const eslintConfig = defineConfig([
+  {
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
+    plugins: { interaction: interactionRules },
+    rules: { 'interaction/lazy-dialog-shell': 'error' },
+  },
   // `bun run lint` fails on any warning (--max-warnings 0), so a preset
   // warning is a gate failure. Next's preset reports some rules as warnings, among them
   // @next/next/no-location-assign-relative-destination, which keeps internal

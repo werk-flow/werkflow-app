@@ -1,5 +1,7 @@
 'use client';
 
+import { plainButtonClassName } from '@/components/ui/plain-button';
+
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -41,9 +43,11 @@ function SingleSelectNoneOption({
       aria-selected={selected}
       tabIndex={-1}
       onClick={onSelect}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
-        selected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+          selected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+        ),
       )}
     >
       <div
@@ -77,9 +81,11 @@ function SingleSelectOption({
       aria-selected={isSelected}
       tabIndex={-1}
       onClick={onSelect}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
-        isSelected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
+          isSelected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+        ),
       )}
     >
       <div

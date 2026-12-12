@@ -5,6 +5,11 @@ import { usePathname } from 'next/navigation';
 import type { ReactElement } from 'react';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
+import {
+  FIELD_WORKER_AUTO_HEIGHT_CLASS,
+  FIELD_WORKER_TARGET_CLASS,
+} from '@/components/ui/field-worker-targets';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
 export interface AreaNavItem {
@@ -40,7 +45,7 @@ export function AreaNav({
   return (
     <nav aria-label={ariaLabel}>
       <ScrollRegion name="area-nav" className="-mx-4 px-4 sm:-mx-6 sm:px-6 [scrollbar-width:none]">
-        <div className="flex h-9 gap-1 whitespace-nowrap">
+        <div className={cn('flex h-9 gap-1 whitespace-nowrap', FIELD_WORKER_AUTO_HEIGHT_CLASS)}>
           {items.map((item) => {
             const active = item.exact
               ? pathname === item.href
@@ -53,6 +58,8 @@ export function AreaNav({
                 ref={active ? showInStrip : undefined}
                 className={cn(
                   'flex shrink-0 items-center border-b-2 px-3 text-sm font-medium transition-colors focus-control',
+                  PRESS_FEEDBACK_CLASS,
+                  FIELD_WORKER_TARGET_CLASS,
                   active
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',

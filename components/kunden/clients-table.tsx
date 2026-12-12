@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRouter } from 'next/navigation';
@@ -94,7 +97,10 @@ function ClientCard({
         <div className="flex items-center gap-2">
           <Link
             href={`/kunden/${client.id}`}
-            className="min-w-0 truncate rounded-sm text-sm font-medium hover:underline focus-control"
+            className={cn(
+              'min-w-0 truncate rounded-sm text-sm font-medium hover:underline focus-control',
+              PRESS_FEEDBACK_CLASS,
+            )}
             onClick={(event) => event.stopPropagation()}
           >
             {client.name}

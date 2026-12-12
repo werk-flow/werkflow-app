@@ -1,0 +1,3 @@
+{
+  "touch-path|components/kalender/month-view/month-day-cell.tsx#plan-entry": "The day header's hover-only planning shortcut needs the Phase 3 calendar composition change; werk-flow/werkflow-planning#922."
+}

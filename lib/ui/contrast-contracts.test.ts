@@ -366,12 +366,7 @@ test('numbered series declarations cannot bypass measurement with unsupported CS
 
 test('shared variants consume the measured semantic states', () => {
   const primary = buttonVariants({ variant: 'default' });
-  for (const token of [
-    'bg-primary',
-    'text-primary-foreground',
-    'hover:bg-primary/90',
-    'active:bg-primary/80',
-  ])
+  for (const token of ['bg-primary', 'text-primary-foreground', 'hover:bg-primary/90', 'press-primary'])
     expect(primary.split(' ')).toContain(token);
   const destructive = buttonVariants({ variant: 'destructive' });
   const destructiveBadge = renderToStaticMarkup(createElement(Badge, { variant: 'destructive' }, 'Fehler'));
@@ -381,7 +376,9 @@ test('shared variants consume the measured semantic states', () => {
     'hover:bg-destructive-hover',
     'active:bg-destructive-active',
   ]) {
-    expect(destructive.split(' ')).toContain(token);
+    expect(destructive.split(' ')).toContain(
+      token === 'active:bg-destructive-active' ? 'press-destructive' : token,
+    );
     expect(destructiveBadge).toContain(token);
   }
   for (const token of [
@@ -389,7 +386,9 @@ test('shared variants consume the measured semantic states', () => {
     'hover:text-primary-text-hover',
     'active:text-primary-text-active',
   ]) {
-    expect(buttonVariants({ variant: 'link' }).split(' ')).toContain(token);
+    expect(buttonVariants({ variant: 'link' }).split(' ')).toContain(
+      token === 'active:text-primary-text-active' ? 'press-link' : token,
+    );
     expect(renderToStaticMarkup(createElement(Badge, { variant: 'link' }, 'Öffnen'))).toContain(token);
   }
   for (const name of [
@@ -401,6 +400,9 @@ test('shared variants consume the measured semantic states', () => {
   ]) {
     expect(stylesheet).toContain(`--color-${name}: var(--${name});`);
   }
+  expect(stylesheet).toContain('--press-bg: color-mix(in oklab, var(--primary) 80%, transparent);');
+  expect(stylesheet).toContain('--press-bg: var(--destructive-active);');
+  expect(stylesheet).toContain('--press-fg: var(--primary-text-active);');
   expect(destructive).not.toContain('text-white');
   expect(destructive).not.toContain('dark:bg-destructive/');
 });

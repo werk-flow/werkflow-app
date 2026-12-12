@@ -1,3 +1,4 @@
+import type { GroupTimingRequirements } from '../selection/test-groups';
 import { isVisualReferenceUpdateRun } from './visual-reference-updates';
 
 // "certification" is retired (pre-Wave-3 step 2, 2026-09-14, decision D4 of
@@ -6,6 +7,14 @@ import { isVisualReferenceUpdateRun } from './visual-reference-updates';
 // no longer accepts it.
 export const PLAYWRIGHT_LANES = ['group', 'iteration', 'certification', 'diagnostic', 'direct'] as const;
 export type PlaywrightLane = (typeof PLAYWRIGHT_LANES)[number];
+
+/** A post-journey baseline failure still needs its browser trace for diagnosis. */
+export function retainPerformanceTrace(lane: PlaywrightLane, timing?: GroupTimingRequirements): boolean {
+  return (
+    lane === 'diagnostic' || Boolean(timing?.requiredScenarios?.length || timing?.requiredLabSteps?.length)
+  );
+}
+
 export const RUNNABLE_LANES = [
   'group',
   'iteration',

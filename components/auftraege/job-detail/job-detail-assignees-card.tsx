@@ -6,6 +6,8 @@ import { Users, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import type { JobAssignmentWithProfile } from '@/lib/jobs/types';
 import { PersonAvatar, getSessionPersonName } from './job-detail-person';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -48,7 +50,10 @@ export function JobDetailAssigneesCard({
                 fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
               />
               <div className="min-w-0 flex-1 break-words">
-                <Link href={`/mitarbeiter/${a.userId}`} className="text-sm font-medium hover:underline">
+                <Link
+                  href={`/mitarbeiter/${a.userId}`}
+                  className={cn('text-sm font-medium hover:underline', PRESS_FEEDBACK_CLASS)}
+                >
                   {getSessionPersonName(a)}
                 </Link>
                 {a.email && <p className="truncate text-xs text-muted-foreground">{a.email}</p>}

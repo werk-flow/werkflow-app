@@ -1,3 +1,5 @@
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
@@ -89,7 +91,10 @@ function ContractFacts({ coverage }: Pick<MaintenanceContractDetail, 'coverage'>
       <div>
         <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Kunde</dt>
         <dd className="mt-1 text-sm">
-          <Link href={`/kunden/${coverage.clientId}`} className="text-primary-text hover:underline">
+          <Link
+            href={`/kunden/${coverage.clientId}`}
+            className={cn('text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
+          >
             {coverage.clientName}
           </Link>
         </dd>

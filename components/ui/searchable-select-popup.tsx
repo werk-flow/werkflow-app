@@ -4,6 +4,9 @@ import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Search, ChevronsUpDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { plainButtonClassName } from '@/components/ui/plain-button';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import type { useFieldContext } from '@/components/ui/field';
 import type { ReadFailure } from '@/hooks/use-client-read';
 
@@ -235,6 +238,8 @@ export function SearchableSelectTrigger({
           'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
           'dark:bg-input/30',
           'focus-field',
+          PRESS_FEEDBACK_CLASS,
+          FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
           disabled && 'pointer-events-none cursor-not-allowed opacity-50',
           muted && 'text-muted-foreground',
@@ -281,7 +286,10 @@ function SearchableSelectSearchField({
             setSearch(e.target.value);
             onSearchChange?.(e.target.value);
           }}
-          className="h-8 w-full rounded-md border bg-muted/50 pl-8 pr-3 text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors"
+          className={cn(
+            'h-8 w-full rounded-md border bg-muted/50 pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors field-worker-action-space',
+            FIELD_WORKER_TARGET_CLASS,
+          )}
         />
         {search && (
           <button
@@ -292,7 +300,9 @@ function SearchableSelectSearchField({
               onSearchChange?.('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            className={plainButtonClassName(
+              'absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground',
+            )}
           >
             <X className="size-3" />
           </button>
@@ -319,7 +329,9 @@ function SearchableSelectActionRow({
         action.onClick();
         setOpen(false);
       }}
-      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary-text hover:bg-accent transition-colors"
+      className={plainButtonClassName(
+        'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary-text hover:bg-accent transition-colors',
+      )}
     >
       {action.icon}
       {action.label}
@@ -349,7 +361,9 @@ function SearchableSelectStatusRows({
             type="button"
             disabled={loading}
             onClick={loadFailure.retry}
-            className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
+            className={plainButtonClassName(
+              'shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50',
+            )}
           >
             Erneut laden
           </button>
@@ -360,7 +374,9 @@ function SearchableSelectStatusRows({
           type="button"
           disabled={loading}
           onClick={onLoadMore}
-          className="w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
+          className={plainButtonClassName(
+            'w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50',
+          )}
         >
           Weitere Ergebnisse laden
         </button>

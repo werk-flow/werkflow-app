@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 
 export interface PageBreadcrumb {
   label: string;
@@ -41,7 +44,11 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
           {backHref ? (
             <Link
               href={backHref}
-              className="flex shrink-0 items-center gap-1 transition-colors hover:text-foreground"
+              className={cn(
+                'flex shrink-0 items-center gap-1 transition-colors hover:text-foreground',
+                PRESS_FEEDBACK_CLASS,
+                FIELD_WORKER_TARGET_CLASS,
+              )}
             >
               <ArrowLeft className="size-4" />
               <span className="sr-only sm:not-sr-only">{breadcrumbs[0]?.label}</span>
@@ -58,7 +65,14 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
                 }
               />
               {crumb.href ? (
-                <Link href={crumb.href} className="truncate transition-colors hover:text-foreground">
+                <Link
+                  href={crumb.href}
+                  className={cn(
+                    'inline-flex items-center truncate transition-colors hover:text-foreground',
+                    PRESS_FEEDBACK_CLASS,
+                    FIELD_WORKER_TARGET_CLASS,
+                  )}
+                >
                   {crumb.label}
                 </Link>
               ) : (

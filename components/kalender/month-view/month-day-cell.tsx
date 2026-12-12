@@ -33,7 +33,7 @@ function dayCellHeader(
     <div
       role="gridcell"
       className={cn(
-        'group/cell relative z-[1] flex min-w-0 items-start gap-1 px-1.5 pt-1',
+        'group/cell relative z-[1] flex min-w-0 items-start gap-1 px-1.5 pt-1 field-worker-day-heading',
         !cell.inMonth && 'text-muted-foreground',
       )}
       style={{ gridColumn: index + 1, gridRow: 1 }}
@@ -64,6 +64,7 @@ function dayCellHeader(
       {canAdd && (
         <PlainButton
           type="button"
+          data-interaction-owner="components/kalender/month-view/month-day-cell.tsx#plan-entry"
           className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
           aria-label={`Termin am ${formatRefusalDate(cell.date)} planen`}
           onClick={() => onAdd(cell.date)}

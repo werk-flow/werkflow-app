@@ -12,6 +12,101 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 
+/* A press wins over hover/selected recipes and never paints a disabled action. */
+@utility press-feedback {
+  --press-default-bg: color-mix(in oklab, var(--accent) 70%, transparent);
+  &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
+    background-color: var(--press-bg, var(--press-default-bg));
+    color: var(--press-fg, var(--accent-foreground));
+    transition: none;
+    &[data-variant='destructive'] {
+      color: var(--destructive);
+    }
+  }
+}
+
+@utility press-primary {
+  --press-bg: color-mix(in oklab, var(--primary) 80%, transparent);
+  --press-fg: var(--primary-foreground);
+}
+
+@utility press-destructive {
+  --press-bg: var(--destructive-active);
+  --press-fg: var(--destructive-foreground);
+}
+
+@utility press-secondary {
+  --press-bg: color-mix(in oklab, var(--secondary) 70%, transparent);
+  --press-fg: var(--secondary-foreground);
+}
+
+@utility press-outline {
+  @variant dark {
+    --press-bg: color-mix(in oklab, var(--input) 70%, transparent);
+  }
+}
+
+@utility press-link {
+  --press-bg: transparent;
+  --press-fg: var(--primary-text-active);
+}
+
+@utility field-worker-target {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply min-h-11 min-w-11;
+    }
+  }
+}
+
+@utility field-worker-auto-height {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply h-auto;
+    }
+  }
+}
+
+@utility field-worker-calendar {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      --cell-size: --spacing(11);
+    }
+  }
+}
+
+@utility field-worker-link {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply inline-flex items-center;
+    }
+  }
+}
+
+@utility field-worker-day-heading {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply gap-0 px-0.5;
+    }
+  }
+}
+
+@utility field-worker-action-space {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply pr-14;
+    }
+  }
+}
+
+@utility field-worker-row-links {
+  @variant max-sm {
+    body:has([data-field-worker]) & a[href] {
+      @apply inline-flex min-h-11 min-w-11 items-center;
+    }
+  }
+}
+
 :root {
   --background: #fafafb;
   --foreground: #1a1523;
@@ -422,6 +517,22 @@ body.is-dragging * {
   &[data-active='true'],
   &[data-active='true'][aria-invalid='true'] {
     border-color: var(--focus-indicator);
+  }
+}
+
+/* A 44 px employee target keeps the checkbox's 16 px mark and caller's checked palette. */
+@utility field-checkbox-target {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply bg-clip-content p-5.5;
+      border-width: 0;
+      box-shadow: none;
+      &::before {
+        @apply pointer-events-none absolute inset-0 m-auto size-4 border border-inherit bg-inherit;
+        content: '';
+        border-radius: inherit;
+      }
+    }
   }
 }
 

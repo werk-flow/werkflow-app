@@ -1,5 +1,7 @@
 'use client';
 
+import { plainButtonClassName } from '@/components/ui/plain-button';
+
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -43,9 +45,11 @@ function MultiSelectClearRow({
       type="button"
       onClick={() => onSelectionChange([])}
       disabled={empty}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
-        empty ? 'cursor-default opacity-50' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+          empty ? 'cursor-default opacity-50' : 'hover:bg-accent',
+        ),
       )}
     >
       <div className="flex size-4 shrink-0 items-center justify-center rounded-sm border-2 border-muted-foreground/30" />
@@ -72,9 +76,11 @@ function MultiSelectOption({
       aria-selected={isSelected}
       tabIndex={-1}
       onClick={onToggle}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
-        isSelected ? 'bg-primary/10' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
+          isSelected ? 'bg-primary/10' : 'hover:bg-accent',
+        ),
       )}
     >
       <div

@@ -1,0 +1,27 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { measureInteractions } from '../../../lib/testing/interaction-audit/measure';
+import baseline from '../../../lib/testing/interaction-audit/baseline.json';
+import { currentRunKey, runDirectory } from '../../golden/support/run-state';
+
+type AuditIdentity = Parameters<typeof measureInteractions>[1];
+
+/** Fail on new breaches; the run keeps measured keys for the UI waves. */
+export async function expectInteractionFeedback(
+  page: Page,
+  identity: AuditIdentity,
+  scope?: Locator,
+): Promise<void> {
+  const breaches = await measureInteractions(page, identity, scope);
+  const directory = resolve(runDirectory(currentRunKey()), 'interaction-audit');
+  mkdirSync(directory, { recursive: true });
+  appendFileSync(resolve(directory, 'breaches.ndjson'), `${JSON.stringify({ identity, breaches })}\n`);
+  const allowed: Readonly<Record<string, string>> = baseline;
+  expect
+    .soft(
+      breaches.filter((entry) => !(entry in allowed)),
+      `${identity.id}: first-frame and phone interaction breaches`,
+    )
+    .toEqual([]);
+}

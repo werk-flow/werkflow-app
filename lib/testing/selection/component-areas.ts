@@ -96,6 +96,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'hidden-copy',
       'hydration-settle',
       'interaction',
+      'interaction-audit',
       'lazy-dialog',
       'list-navigation',
       'locator-observation',

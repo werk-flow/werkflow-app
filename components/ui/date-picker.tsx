@@ -1,5 +1,11 @@
 'use client';
 
+import { plainButtonClassName } from '@/components/ui/plain-button';
+import {
+  FIELD_WORKER_TARGET_CLASS,
+  FIELD_WORKER_AUTO_HEIGHT_CLASS,
+} from '@/components/ui/field-worker-targets';
+
 import { CalendarIcon } from 'lucide-react';
 import { de } from 'react-day-picker/locale';
 
@@ -29,6 +35,17 @@ const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-color
 const segmentActiveClass = 'bg-primary text-primary-foreground';
 const segmentInactiveClass = 'hover:bg-accent';
 
+function datePickerClassName(disabled: boolean): string {
+  return cn(
+    'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
+    'border-input dark:bg-input/30',
+    'focus-field',
+    FIELD_WORKER_TARGET_CLASS,
+    FIELD_WORKER_AUTO_HEIGHT_CLASS,
+    disabled && 'pointer-events-none cursor-not-allowed opacity-50',
+  );
+}
+
 function DatePickerCalendarPopover({
   open,
   setOpen,
@@ -50,7 +67,9 @@ function DatePickerCalendarPopover({
           aria-label="Kalender öffnen"
           tabIndex={-1}
           disabled={disabled}
-          className="mr-1.5 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+          className={plainButtonClassName(
+            'mr-1.5 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors',
+          )}
           onClick={(e) => {
             e.stopPropagation();
             setOpen(true);
@@ -163,12 +182,7 @@ export function DatePicker({
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
       }}
-      className={cn(
-        'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
-        'border-input dark:bg-input/30',
-        'focus-field',
-        disabled && 'pointer-events-none cursor-not-allowed opacity-50',
-      )}
+      className={datePickerClassName(disabled)}
     >
       <DatePickerCalendarPopover
         open={open}
