@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { GroupTimingRequirements } from '../selection/test-groups';
 
 import {
   defaultTargetForSuite,
+  retainPerformanceTrace,
   evaluateFocusedIterationRerun,
   validateFocusedSelection,
   validateRunRequest,
@@ -154,4 +156,16 @@ test('audit file ownership is checked before creating or rotating any world', ()
   expect(validateFocusedSelection({ ...input, selectedFiles: ['one.spec.ts', 'two.spec.ts'] })[0]).toContain(
     'exactly one spec file',
   );
+});
+
+test('lab-only group traces survive a payload failure after the journeys pass', () => {
+  const timing: GroupTimingRequirements = {
+    requireFreshness: false,
+    requireReadiness: false,
+    exclusive: false,
+    requiredLabSteps: ['lab.field.cold-start'],
+  };
+  expect(retainPerformanceTrace('group', timing)).toBe(true);
+  expect(retainPerformanceTrace('diagnostic')).toBe(true);
+  expect(retainPerformanceTrace('iteration')).toBe(false);
 });
