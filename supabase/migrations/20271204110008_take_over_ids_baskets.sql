@@ -174,9 +174,9 @@ begin
     if v_choice is null
       or v_choice not in ('reference', 'gtin', 'catalog', 'item', 'without_article', 'skip')
       or (v_choice in ('gtin', 'item'))
-        <> coalesce(v_decision ->> 'itemId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
+        <> coalesce(pg_input_is_valid(v_decision ->> 'itemId', 'uuid'), false)
       or (v_choice = 'catalog')
-        <> coalesce(v_decision ->> 'catalogArticleId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
+        <> coalesce(pg_input_is_valid(v_decision ->> 'catalogArticleId', 'uuid'), false)
       or (v_decision ->> 'baseUnit' is not null
         and (v_choice not in ('gtin', 'item') or v_decision ->> 'baseUnit' !~ '^[a-z_]{1,40}$'))
     then

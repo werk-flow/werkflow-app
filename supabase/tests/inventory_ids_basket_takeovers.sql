@@ -173,9 +173,10 @@ declare
   decisions constant jsonb := jsonb_build_array(
     jsonb_build_object('position', 1, 'choice', 'reference', 'quantity', 999, 'priceCents', 1,
       'supplierArticleNumber', 'FALSCH', 'organizationId', 'c20c0000-0000-4000-8000-000000000011'),
-    jsonb_build_object('position', 2, 'choice', 'gtin', 'itemId', 'c20c0000-0000-4000-8000-000000000021',
+    -- An id in upper case is the same uuid, as the action's schema accepts it.
+    jsonb_build_object('position', 2, 'choice', 'gtin', 'itemId', 'C20C0000-0000-4000-8000-000000000021',
       'baseUnit', 'piece', 'unitText', 'Palette'),
-    jsonb_build_object('position', 3, 'choice', 'catalog', 'catalogArticleId', 'c20c0000-0000-4000-8000-000000000071'),
+    jsonb_build_object('position', 3, 'choice', 'catalog', 'catalogArticleId', 'C20C0000-0000-4000-8000-000000000071'),
     jsonb_build_object('position', 4, 'choice', 'without_article', 'jobId', 'c20c0000-0000-4000-8000-000000000052'),
     jsonb_build_object('position', 5, 'choice', 'skip'));
   v_order uuid;

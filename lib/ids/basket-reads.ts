@@ -9,7 +9,12 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import {
+  LIST_ROW_CAP,
+  readCompleteRows,
+  readInBatches,
+  readTextInBatches,
+} from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { idsNetPriceReading } from '@/lib/wholesaler-access/known-wholesalers';
 import { z } from '@/lib/zod';
@@ -109,7 +114,8 @@ async function readLineMatches(
   const articleNumbers = [...new Set(lines.map((line) => line.articleNumber))];
   const gtins = [...new Set(lines.flatMap((line) => (line.gtin === null ? [] : [line.gtin])))];
   const [references, barcodes, catalog] = await Promise.all([
-    readInBatches(articleNumbers, (batch) =>
+    // An article number runs to 100 characters: its batches are bounded by length, not count.
+    readTextInBatches(articleNumbers, (batch) =>
       admin
         .from('inventory_item_suppliers')
         .select('supplier_article_number, purchase_unit, item:inventory_items!inner(id, name, unit)')
@@ -127,7 +133,7 @@ async function readLineMatches(
         .eq('item.is_active', true)
         .in('barcode_value', [...batch]),
     ),
-    readInBatches(articleNumbers, (batch) =>
+    readTextInBatches(articleNumbers, (batch) =>
       admin
         .from('inventory_supplier_catalog_articles')
         .select('id, article_number, name, name_addition, unit')

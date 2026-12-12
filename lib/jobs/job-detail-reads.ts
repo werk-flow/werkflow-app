@@ -17,7 +17,7 @@ import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 import type { ActionContext } from '@/lib/org/action-context';
 import { JOB_ORDERS_EMBED, type JobOrderPresence } from '@/lib/orders/types';
 import { JOB_WORK_LEADS_EMBED, type WorkLeadHoldingRow } from '@/lib/projects/work-lead-types';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { projectFieldJobDetails } from './field-work-pack';
 import {
   toClient,
@@ -374,6 +374,46 @@ const JOB_IDS_BASKETS_EMBED = 'job_ids_baskets:inventory_ids_baskets(id, supplie
 
 type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
 
+type EmbeddedIdsBasket = { id: string; supplier: { name: string } | null };
+
+/**
+ * The waiting baskets as links. An embed that came back at PostgREST's row cap may be cut short, so the
+ * job's complete list is read then; null when that read fails.
+ */
+async function waitingIdsBasketLinks(
+  admin: AdminClient,
+  orgId: string,
+  jobId: string,
+  embedded: readonly EmbeddedIdsBasket[],
+): Promise<IdsWaitingBasketLink[] | null> {
+  let baskets = embedded;
+  if (embedded.length >= ROW_PAGE_SIZE) {
+    const { data, error } = await readCompleteRows(
+      (from, to) =>
+        admin
+          .from('inventory_ids_baskets')
+          .select('id, supplier:inventory_suppliers(name)')
+          .eq('organization_id', orgId)
+          .eq('job_id', jobId)
+          .eq('state', 'empfangen')
+          .order('received_at')
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    );
+    if (error) {
+      logReadFailure('waitingIdsBasketLinks: read failed', {
+        code: 'code' in error ? error.code : undefined,
+      });
+      return null;
+    }
+    baskets = data;
+  }
+  return baskets.flatMap((basket) =>
+    basket.supplier ? [{ id: basket.id, supplierName: basket.supplier.name }] : [],
+  );
+}
+
 /**
  * The job detail page's reader (`/auftraege/[jobNumber]`), and WerkFlow KI's
  * `auftrag_lesen`: the job of the caller's organization with this number, as
@@ -447,14 +487,8 @@ async function readJob(
   const withOrders = orders.job || orders.project || orders.extras ? { ...details, orders } : details;
   // The lead holdings, the charging basis's presence and the waiting baskets ride on the job read for the
   // office's page; a field worker never receives them.
-  return context.isManagerOrAbove
-    ? {
-        ...withOrders,
-        workLeads,
-        hasChargingBasis: (chargingBases?.length ?? 0) > 0,
-        waitingIdsBaskets: (idsBaskets ?? []).flatMap((basket) =>
-          basket.supplier ? [{ id: basket.id, supplierName: basket.supplier.name }] : [],
-        ),
-      }
-    : withOrders;
+  if (!context.isManagerOrAbove) return withOrders;
+  const waitingIdsBaskets = await waitingIdsBasketLinks(admin, context.orgId, jobData.id, idsBaskets ?? []);
+  if (!waitingIdsBaskets) return { success: false, error: 'fetch_failed' };
+  return { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0, waitingIdsBaskets };
 }

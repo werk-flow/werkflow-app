@@ -19,6 +19,16 @@ test('a basket line whose article does not fit its unit blocks the takeover, pro
   ).toBeVisible();
   await expect(second).not.toHaveAttribute('aria-invalid', 'true');
 
+  // The article's price belongs to the proposal: another choice shows the shop's price alone.
+  await first.click();
+  await page.getByRole('option', { name: 'Artikel wählen', exact: true }).click();
+  await expect(main.getByText('Shop 4,27 € je Meter', { exact: true })).toBeVisible();
+  await first.click();
+  await page.getByRole('option', { name: 'Kupferrohr 15 mm (über Lieferanten-Nr.)', exact: true }).click();
+  await expect(
+    main.getByText('Shop 4,27 € je Meter · Artikel 4,00 € je Meter (+6,8 %)', { exact: true }),
+  ).toBeVisible();
+
   await submit.click();
   await expect(
     main.getByText('Einheit passt nicht: Shop liefert Meter, Artikel zählt in Stück', { exact: true }),

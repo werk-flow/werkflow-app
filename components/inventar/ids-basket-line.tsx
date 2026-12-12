@@ -38,12 +38,19 @@ function perLabel(view: IdsBasketLineView, priceQuantity: number): string {
   return priceQuantity === 1 ? `je ${unit}` : `je ${priceQuantity} ${unit}`;
 }
 
+/** Whether the decision keeps the proposed article, the one the comparison's price belongs to. */
+function keepsProposal(view: IdsBasketLineView, decision: LineDecision): boolean {
+  const { proposal } = view;
+  if (decision.choice === proposal.choice) return true;
+  return decision.choice === 'item' && 'article' in proposal && decision.article?.id === proposal.article.id;
+}
+
 /** „Shop 4,27 € je Meter · Artikel 4,00 € je Meter (+6,8 %)“, or null without a shop price. */
-function shopPriceLabel(view: IdsBasketLineView): string | null {
+function shopPriceLabel(view: IdsBasketLineView, decision: LineDecision): string | null {
   if (!view.shopPrice) return null;
   const per = perLabel(view, view.shopPrice.priceQuantity);
   const shop = `Shop ${formatEuroCents(view.shopPrice.cents)} ${per}`;
-  if (!view.comparison) return shop;
+  if (!view.comparison || !keepsProposal(view, decision)) return shop;
   const { articleCents, differencePermille } = view.comparison;
   const difference =
     differencePermille === null
@@ -92,7 +99,7 @@ export function BasketLine({
   onChange: (next: LineDecision) => void;
 }) {
   const { line, position } = view;
-  const price = shopPriceLabel(view);
+  const price = shopPriceLabel(view, decision);
   const title = line.shortText ?? line.articleNumber;
   return (
     <li>

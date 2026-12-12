@@ -54,7 +54,58 @@ export async function readInBatches<Row, ReadError extends { message: string }>(
   read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
   size = ID_BATCH_SIZE,
 ): Promise<{ data: Row[]; error: ReadError | null }> {
-  const results = await mapInWindows(chunkIds(ids, size), read, (result) => result.error !== null);
+  return readChunks(chunkIds(ids, size), read);
+}
+
+/**
+ * The query-string length one batch of `ID_BATCH_SIZE` uuids takes, which the
+ * gateway accepts: the budget of a batch of free text.
+ * @internal
+ */
+export const TEXT_BATCH_LENGTH = 3_700;
+
+/**
+ * A value's worst-case length in an `.in()` filter: quoted, escaped, URL-encoded, with its separator.
+ * @internal
+ */
+export function inFilterLength(value: string): number {
+  return encodeURIComponent(JSON.stringify(value)).length + encodeURIComponent(',').length;
+}
+
+function chunkTexts(values: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let length = 0;
+  for (const value of new Set(values)) {
+    const valueLength = inFilterLength(value);
+    if (current.length > 0 && length + valueLength > TEXT_BATCH_LENGTH) {
+      chunks.push(current);
+      current = [];
+      length = 0;
+    }
+    current.push(value);
+    length += valueLength;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * `readInBatches` for free text such as article numbers, whose length varies:
+ * each batch stays within `TEXT_BATCH_LENGTH` of query string.
+ */
+export async function readTextInBatches<Row, ReadError extends { message: string }>(
+  values: readonly string[],
+  read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
+): Promise<{ data: Row[]; error: ReadError | null }> {
+  return readChunks(chunkTexts(values), read);
+}
+
+async function readChunks<Row, ReadError extends { message: string }>(
+  chunks: readonly (readonly string[])[],
+  read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
+): Promise<{ data: Row[]; error: ReadError | null }> {
+  const results = await mapInWindows(chunks, read, (result) => result.error !== null);
   const failed = results.find((result) => result.error);
   if (failed?.error) return { data: [], error: failed.error };
   return { data: results.flatMap((result) => result.data ?? []), error: null };
@@ -66,7 +117,6 @@ export async function readInBatches<Row, ReadError extends { message: string }>(
  * an unpaged organization read of 2,500 jobs returns 1,000 rows and no error.
  * Page size equals the cap: a shorter page is the true end. The paging tests
  * build their boundary inputs from this constant.
- * @internal
  */
 export const ROW_PAGE_SIZE = 1_000;
 

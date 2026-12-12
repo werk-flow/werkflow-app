@@ -23,7 +23,7 @@ import {
 // variable it is assigned to, calls `.range`, `.limit`, `.single`,
 // `.maybeSingle`, `.eq('id', …)`, `.in('id', …)` or counts with
 // `{ head: true }`, or when it runs inside the page callback of `readAllRows`,
-// `readCompleteRows` or `readInBatches`. A builder returned by a local factory
+// `readCompleteRows`, `readInBatches` or `readTextInBatches`. A builder returned by a local factory
 // (`const base = () => admin.from(…)…`) is bounded when every call of the
 // factory is. Reads bounded by one parent record (the sites of one customer,
 // the entries of one day) are listed below with their bound; the list only
@@ -83,7 +83,7 @@ const SMALL_ORGANIZATION_TABLES = new Set([
 
 const BOUNDING_METHODS = new Set(['range', 'limit', 'single', 'maybeSingle']);
 const WRITE_METHODS = new Set(['insert', 'upsert', 'update', 'delete']);
-const PAGED_READERS = new Set(['readAllRows', 'readCompleteRows', 'readInBatches']);
+const PAGED_READERS = new Set(['readAllRows', 'readCompleteRows', 'readInBatches', 'readTextInBatches']);
 
 /**
  * Reads whose size one parent record bounds, keyed `file::function::table`,
@@ -195,7 +195,7 @@ function bounds({ method, call }: ChainCall): boolean {
   );
 }
 
-/** True when `node` sits inside an argument of a `readAllRows`, `readCompleteRows` or `readInBatches` call. */
+/** True when `node` sits inside an argument of a call in PAGED_READERS. */
 function insidePagedReader(node: ts.Node): boolean {
   for (let current = node.parent; current; current = current.parent) {
     if (
