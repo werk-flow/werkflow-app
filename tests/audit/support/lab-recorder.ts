@@ -14,6 +14,10 @@ import { workspaceAppOrigin } from '../../../lib/testing/runner/app-port';
 import { requireEnv } from '../../golden/support/env';
 import { currentRunKey, readRunManifest, runDirectory } from '../../golden/support/run-state';
 import { settled } from '../../golden/support/steps/interaction';
+import {
+  expectStreamedContentRevealed,
+  revealStreamedContentAfterEachLoad,
+} from '../../golden/support/streamed-content';
 import type { TestWorld } from '../../golden/support/world';
 import { installLabProbe, resetLabProbe, type LabProbeCounts } from './lab-probe';
 import { trackLabNetwork, type LabNetwork } from './lab-network';
@@ -102,6 +106,7 @@ function followBackendLog(): BackendLog {
 
 export type LabSession = {
   page: Page;
+  gotoForMeasurement: Page['goto'];
   role: LabRole;
   viewport: LabStep['viewport'];
   cpuThrottle: LabStep['cpuThrottle'];
@@ -128,6 +133,8 @@ export async function openLabSession(input: {
     world: input.world,
     role: step.role,
   });
+  const gotoForMeasurement = page.goto.bind(page);
+  revealStreamedContentAfterEachLoad(page);
   await page.setViewportSize(step.viewport);
   await installLabProbe(page);
   const cdp = await page.context().newCDPSession(page);
@@ -140,6 +147,7 @@ export async function openLabSession(input: {
   const backend = followBackendLog();
   return {
     page,
+    gotoForMeasurement,
     role: step.role,
     viewport: step.viewport,
     cpuThrottle: step.cpuThrottle,
@@ -217,15 +225,18 @@ function currentBuildId(): string | null {
 }
 
 /**
- * Records one lab step: `trigger` is the real user action, `usable` a
- * client-committed marker of the result. `rows` reads the row count the
- * route shape shows (a list's `data-usable-count`). The test asserts the
- * visible and the persisted result itself; the record is evidence.
+ * Records one lab step. Pass a user action as `trigger` or measure a
+ * document load with `navigateTo`. The `usable` locator marks a result
+ * committed by the client. The optional `rows` callback reads the rendered
+ * row count from the list's `data-usable-count`.
  */
 export async function recordLabStep(
   session: LabSession,
   stepId: string,
-  options: { trigger: () => Promise<unknown>; usable: Locator; rows?: () => Promise<number> },
+  options: { usable: Locator; rows?: () => Promise<number> } & (
+    | { trigger: () => Promise<unknown>; navigateTo?: never }
+    | { navigateTo: string; trigger?: never }
+  ),
 ): Promise<void> {
   const step = getLabStep(stepId);
   if (
@@ -255,7 +266,11 @@ export async function recordLabStep(
   };
   page.on('domcontentloaded', onDocument);
   const started = Date.now();
-  await options.trigger();
+  if (options.navigateTo !== undefined) {
+    await session.gotoForMeasurement(options.navigateTo);
+  } else {
+    await options.trigger();
+  }
   await expect(options.usable).toBeVisible({ timeout: 30_000 });
   const wallClockMs = Date.now() - started;
   // A loaded document's database listener can confirm up to
@@ -283,6 +298,9 @@ export async function recordLabStep(
   const echoRenders = (await realtimeRefreshes(page)) - (documents ? 0 : echoesBefore);
   const endMark = await backend.mark(`${stepId}-end-${Date.now()}`);
   const backendRequests = backend.requestsBetween(startMark, endMark);
+  // The recorder's clocks and counters have stopped. Finish the document
+  // reveal before reading its row count or returning the page to the test.
+  if (documents) await expectStreamedContentRevealed(page);
   const rows = options.rows ? await options.rows() : null;
   const counts: Record<LabMetric, number> = {
     requests: traffic.requests,

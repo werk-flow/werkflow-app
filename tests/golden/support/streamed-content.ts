@@ -54,7 +54,7 @@ export function revealStreamedContentAfterEachLoad(page: Page): void {
  * resolves, an error boundary that replaced its content, a container React
  * left behind) fails with each container's id and the start of its text.
  */
-async function expectStreamedContentRevealed(page: Page): Promise<void> {
+export async function expectStreamedContentRevealed(page: Page): Promise<void> {
   const segments = page.locator(STREAMED_SEGMENT);
   try {
     await expect(segments).toHaveCount(0, { timeout: STREAMED_REVEAL_TIMEOUT_MS });

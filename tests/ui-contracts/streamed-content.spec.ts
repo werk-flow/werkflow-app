@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '../../lib/testing/runner/workspace-test-lock';
+import { customerSearchField } from '../golden/support/steps/customers';
 import { openPage, revealStreamedContentAfterEachLoad } from '../golden/support/streamed-content';
 
 // The document right after a load, as two failed runs left it. React keeps a
@@ -60,6 +61,15 @@ test('without the wait, a step after the load meets the streamed copy and fails 
   await serve(page, { clientRendered: true });
   await page.goto(fixtureUrl);
   await expect(expect(search(page)).toBeVisible()).rejects.toThrow(/strict mode violation/);
+});
+
+test('the customer search lookup finds only the shown input while the streamed copy remains', async ({
+  page,
+}) => {
+  await serve(page, { clientRendered: true });
+  await page.goto(fixtureUrl);
+  await expect(search(page)).toHaveCount(2);
+  await expect(customerSearchField(page)).toBeVisible();
 });
 
 test('goto returns only after React revealed what it streamed, while both copies exist', async ({
