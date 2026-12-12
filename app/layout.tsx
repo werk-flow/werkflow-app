@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { getOptionalSupabaseUrl } from '@/lib/env/public';
+import { PressFeedback } from '@/components/ui/banner';
 import './globals.css';
 
 const geistSans = Geist({
@@ -41,7 +42,10 @@ export default function RootLayout({
           </>
         )}
       </head>
-      <body className="min-h-dvh bg-background text-foreground antialiased">{children}</body>
+      <body className="min-h-dvh bg-background text-foreground antialiased">
+        <PressFeedback />
+        {children}
+      </body>
     </html>
   );
 }

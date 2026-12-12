@@ -6,7 +6,7 @@
 // attendance, time, or a customer promise.
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Send } from 'lucide-react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -217,10 +217,10 @@ export function JobDispatchSection({
 }
 
 /** The dispatch region keeps the same heading, card padding and action row while reading. */
-function JobDispatchLoading() {
+const JobDispatchLoading = memo(function JobDispatchLoading() {
   return (
     <JobDispatchFrame loading>
       <JobDispatchCardSkeleton />
     </JobDispatchFrame>
   );
-}
+});

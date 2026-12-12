@@ -33,7 +33,7 @@ function dayCellHeader(
     <div
       role="gridcell"
       className={cn(
-        'group/cell relative z-[1] flex min-w-0 items-start gap-1 px-1.5 pt-1 max-sm:[body:has([data-field-worker])_&]:gap-0 max-sm:[body:has([data-field-worker])_&]:px-0.5',
+        'group/cell relative z-[1] flex min-w-0 items-start gap-1 px-1.5 pt-1 field-worker-day-heading',
         !cell.inMonth && 'text-muted-foreground',
       )}
       style={{ gridColumn: index + 1, gridRow: 1 }}

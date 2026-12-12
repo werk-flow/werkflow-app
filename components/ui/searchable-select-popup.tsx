@@ -287,7 +287,7 @@ function SearchableSelectSearchField({
             onSearchChange?.(e.target.value);
           }}
           className={cn(
-            'h-8 w-full rounded-md border bg-muted/50 pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors max-sm:[body:has([data-field-worker])_&]:pr-14',
+            'h-8 w-full rounded-md border bg-muted/50 pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors field-worker-search',
             FIELD_WORKER_TARGET_CLASS,
           )}
         />

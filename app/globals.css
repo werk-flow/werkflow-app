@@ -13,16 +13,42 @@
 @source not '../**/*.test.{ts,tsx,mjs}';
 
 /* A press wins over hover/selected recipes and never paints a disabled action. */
-@custom-variant pressed (&:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]));
-
 @utility press-feedback {
-  @variant pressed {
-    @apply bg-accent/70 text-accent-foreground;
+  --press-default-bg: color-mix(in oklab, var(--accent) 70%, transparent);
+  &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
+    background-color: var(--press-bg, var(--press-default-bg));
+    color: var(--press-fg, var(--accent-foreground));
     transition: none;
     &[data-variant='destructive'] {
-      @apply text-destructive;
+      color: var(--destructive);
     }
   }
+}
+
+@utility press-primary {
+  --press-bg: color-mix(in oklab, var(--primary) 80%, transparent);
+  --press-fg: var(--primary-foreground);
+}
+
+@utility press-destructive {
+  --press-bg: var(--destructive-active);
+  --press-fg: var(--destructive-foreground);
+}
+
+@utility press-secondary {
+  --press-bg: color-mix(in oklab, var(--secondary) 70%, transparent);
+  --press-fg: var(--secondary-foreground);
+}
+
+@utility press-outline {
+  @variant dark {
+    --press-bg: color-mix(in oklab, var(--input) 70%, transparent);
+  }
+}
+
+@utility press-link {
+  --press-bg: transparent;
+  --press-fg: var(--primary-text-active);
 }
 
 @utility field-worker-target {
@@ -45,6 +71,30 @@
   @variant max-sm {
     body:has([data-field-worker]) & {
       --cell-size: --spacing(11);
+    }
+  }
+}
+
+@utility field-worker-link {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply inline-flex items-center;
+    }
+  }
+}
+
+@utility field-worker-day-heading {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply gap-0 px-0.5;
+    }
+  }
+}
+
+@utility field-worker-search {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply pr-14;
     }
   }
 }
@@ -474,9 +524,11 @@ body.is-dragging * {
 @utility field-checkbox-target {
   @variant max-sm {
     body:has([data-field-worker]) & {
-      @apply border-0 bg-clip-content p-5.5 shadow-none;
+      @apply bg-clip-content p-5.5;
+      border-width: 0;
+      box-shadow: none;
       &::before {
-        @apply pointer-events-none absolute left-1/2 top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 border border-inherit bg-inherit;
+        @apply pointer-events-none absolute inset-0 m-auto size-4 border border-inherit bg-inherit;
         content: '';
         border-radius: inherit;
       }

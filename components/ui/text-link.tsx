@@ -20,7 +20,7 @@ export function TextLink({ className, ...props }: React.ComponentProps<typeof Li
         'focus-control',
         PRESS_FEEDBACK_CLASS,
         FIELD_WORKER_TARGET_CLASS,
-        'max-sm:[body:has([data-field-worker])_&]:inline-flex max-sm:[body:has([data-field-worker])_&]:items-center',
+        'field-worker-link',
         className,
       )}
       {...props}
