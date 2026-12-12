@@ -120,10 +120,11 @@ export async function measureInteractions(
         // eslint-disable-next-line playwright-spec/no-raw-key-press -- cancel only the layer opened by the probe; the captured page may deliberately hold its read and must remain busy
         await page.keyboard.press('Escape');
       for (const tab of selectedTabs) {
-        if ((await tab.getAttribute('aria-selected')) === 'false')
-          await tab.evaluate((element) => {
-            if (element instanceof HTMLElement) element.click();
-          });
+        if ((await tab.getAttribute('aria-selected')) === 'false') {
+          await tab.click();
+          await nextFrames(page);
+          expect(await tab.getAttribute('aria-selected'), 'the captured tab is restored').toBe('true');
+        }
         await tab.dispose();
       }
     }

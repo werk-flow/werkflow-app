@@ -57,12 +57,12 @@ test('another row does not excuse a hover-only action', async ({ page }) => {
   expect(breaches.filter((key) => key.startsWith('touch-path|'))).toHaveLength(1);
 });
 
-test('a tab selected on pointer-down is restored before measuring the next control', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+test('a tab selected on mouse-down is restored before measuring the next control', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.setContent(
-    `<style>button { width: 100px; height: 44px; } [aria-selected=true] { background: black; color: white; }</style><button role="tab" aria-selected="true" onclick="this.setAttribute('aria-selected','true'); this.nextElementSibling.setAttribute('aria-selected','false')">Tag</button><button role="tab" aria-selected="false" onpointerdown="this.setAttribute('aria-selected','true'); this.previousElementSibling.setAttribute('aria-selected','false')">Woche</button>`,
+    `<style>button { width: 100px; height: 44px; } [aria-selected=true] { background: black; color: white; }</style><button role="tab" aria-selected="true" onmousedown="this.setAttribute('aria-selected','true'); this.nextElementSibling.setAttribute('aria-selected','false')">Tag</button><button role="tab" aria-selected="false" onmousedown="this.setAttribute('aria-selected','true'); this.previousElementSibling.setAttribute('aria-selected','false')">Woche</button>`,
   );
-  await measureInteractions(page, identity);
+  await measureInteractions(page, { ...identity, width: 1280 });
   await expect(page.getByRole('tab', { name: 'Tag' })).toHaveAttribute('aria-selected', 'true');
 });
 
