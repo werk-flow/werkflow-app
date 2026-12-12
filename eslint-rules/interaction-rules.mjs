@@ -38,7 +38,10 @@ export const interactionRules = {
             const download = node.init.arguments[0];
             if (
               !/dialog|modal|sheet/i.test(name) &&
-              !(download && /dialog|modal|sheet/i.test(context.sourceCode.getText(download)))
+              !(
+                download &&
+                /(?:dialog|modal|sheet)(?:\.[cm]?[jt]sx?)?['"]/i.test(context.sourceCode.getText(download))
+              )
             )
               return;
             context.report({ node, messageId: 'shell' });
