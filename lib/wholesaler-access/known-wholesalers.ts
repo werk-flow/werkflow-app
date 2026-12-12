@@ -10,11 +10,25 @@
 /** How a wholesaler's Open Masterdata login carries the customer number. */
 type OmdLoginVariant = 'user_name' | 'customer_number' | 'both';
 
+/** The IDS Connect login fields: customer number, user name and password. */
+type IdsLoginField = 'kndnr' | 'name_kunde' | 'pw_kunde';
+
 export type KnownWholesaler = {
   key: string;
   name: string;
-  /** The IDS Connect shop address. */
-  shopUrl: string;
+  /** IDS Connect, the shop the office opens from WerkFlow. */
+  ids: {
+    /** The address the opening form posts to. */
+    shopUrl: string;
+    /** The login fields the shop's `LI` answer asks for, recorded when the wholesaler is added. */
+    loginFields: readonly IdsLoginField[];
+    /**
+     * Whether WerkFlow fills in the password (`pw_kunde`). Without it the shop
+     * shows its own login and WerkFlow keeps no password for it (owner,
+     * werk-flow/werkflow-planning#15, Owner queue 7 and 10).
+     */
+    postPassword: boolean;
+  };
   /** Open Masterdata, when the wholesaler offers it. */
   omd: {
     tokenUrl: string;
@@ -34,7 +48,11 @@ const KNOWN_WHOLESALERS: readonly KnownWholesaler[] = [
   {
     key: 'nordrohr',
     name: 'Großhandel Nordrohr',
-    shopUrl: 'https://shop.nordrohr.example/ids',
+    ids: {
+      shopUrl: 'https://shop.nordrohr.example/ids',
+      loginFields: ['kndnr', 'name_kunde', 'pw_kunde'],
+      postPassword: true,
+    },
     omd: {
       tokenUrl: 'https://omd.nordrohr.example/oauth/token',
       productUrl: 'https://omd.nordrohr.example/api/v1/product',
@@ -48,7 +66,12 @@ const KNOWN_WHOLESALERS: readonly KnownWholesaler[] = [
   {
     key: 'westrohr',
     name: 'Großhandel Westrohr',
-    shopUrl: 'https://shop.westrohr.example/ids-connect',
+    // Its shop asks for the password on its own login page.
+    ids: {
+      shopUrl: 'https://shop.westrohr.example/ids-connect',
+      loginFields: ['name_kunde', 'pw_kunde'],
+      postPassword: false,
+    },
     omd: null,
     testOnly: true,
   },
@@ -68,4 +91,16 @@ export function findKnownWholesaler(
   environment: Environment = process.env,
 ): KnownWholesaler | null {
   return listKnownWholesalers(environment).find((wholesaler) => wholesaler.key === key) ?? null;
+}
+
+/**
+ * Whether a connection to the wholesaler keeps a password: WerkFlow fills it
+ * into the shop's login, or the wholesaler's Open Masterdata service logs in
+ * with it. Elsewhere no password is stored.
+ */
+export function wholesalerNeedsPassword(wholesaler: KnownWholesaler): boolean {
+  return (
+    wholesaler.omd !== null ||
+    (wholesaler.ids.postPassword && wholesaler.ids.loginFields.includes('pw_kunde'))
+  );
 }

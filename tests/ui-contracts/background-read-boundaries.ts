@@ -27,6 +27,7 @@ import { readServiceReportDeliveryContract } from './service-report-delivery-bou
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
+import { readShopChoicesContract } from './ids-shop-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -59,6 +60,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
   if (kind === 'job-material-lines') return readMaterialLinesContract();
+  if (kind === 'shop-choices') return readShopChoicesContract(signal);
   if (kind === 'inventory-picker-page' || kind === 'job-inventory-picker-options')
     return readMaterialPickerContract();
   if (kind === 'supplier-catalog-search') return readSupplierCatalogContract();

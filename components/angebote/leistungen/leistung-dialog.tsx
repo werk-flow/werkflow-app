@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
-import { OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
+import { INVENTORY_UNITS, OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
 import { formatTaxRate } from '@/lib/document-rendering/format';
 import {
   LEISTUNG_KIND_LABELS,
@@ -73,10 +73,9 @@ export function LeistungDialog({
   const [error, setError] = useState<string | null>(null);
   const { run, isPending: pending } = usePendingTask();
   const errors = {
-    ...leistungFieldErrors(fields),
+    ...leistungFieldErrors(fields, entry ? 'edit' : 'create'),
     ...(entry ? {} : leistungPriceErrors(price, 'leistung-first')),
   };
-  const unitLabel = OFFERED_INVENTORY_UNITS.find((unit) => unit.code === fields.unit)?.shortLabel ?? null;
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -112,19 +111,13 @@ export function LeistungDialog({
           </DialogHeader>
           <DialogBody className="space-y-4">
             <LeistungTextFields fields={fields} onChange={setFields} errors={shown} />
-            <LeistungKindFields fields={fields} onChange={setFields} unitError={shown['leistung-unit']} />
-            {!entry && (
-              <section className="space-y-3 border-t pt-4">
-                <h3 className="text-sm font-semibold">Erster Preis</h3>
-                <LeistungPriceFields
-                  prefix="leistung-first"
-                  unitLabel={unitLabel}
-                  form={price}
-                  onChange={setPrice}
-                  errors={shown}
-                />
-              </section>
-            )}
+            <LeistungKindFields
+              fields={fields}
+              onChange={setFields}
+              unitFixed={entry !== null}
+              unitError={shown['leistung-unit']}
+            />
+            {!entry && <FirstPrice unit={fields.unit} form={price} onChange={setPrice} errors={shown} />}
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
@@ -138,6 +131,32 @@ export function LeistungDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A new Leistung's first price, per its chosen unit. */
+function FirstPrice({
+  unit,
+  form,
+  onChange,
+  errors,
+}: {
+  unit: string;
+  form: LeistungPriceForm;
+  onChange: (form: LeistungPriceForm) => void;
+  errors: Record<string, string | undefined>;
+}) {
+  return (
+    <section className="space-y-3 border-t pt-4">
+      <h3 className="text-sm font-semibold">Erster Preis</h3>
+      <LeistungPriceFields
+        prefix="leistung-first"
+        unitLabel={OFFERED_INVENTORY_UNITS.find((offered) => offered.code === unit)?.shortLabel ?? null}
+        form={form}
+        onChange={onChange}
+        errors={errors}
+      />
+    </section>
   );
 }
 
@@ -187,18 +206,20 @@ function LeistungTextFields({
   );
 }
 
-/** Art, Einheit and MwSt: three fixed lists side by side. */
+/** Art, Einheit and MwSt: three fixed lists side by side. An existing Leistung shows its unit without a choice. */
 function LeistungKindFields({
   fields,
   onChange,
+  unitFixed,
   unitError,
 }: {
   fields: LeistungFieldsForm;
   onChange: (fields: LeistungFieldsForm) => void;
+  unitFixed: boolean;
   unitError: string | undefined;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid items-start gap-4 sm:grid-cols-3">
       <Field label="Art" htmlFor="leistung-kind" required>
         <Select
           value={fields.kind}
@@ -219,16 +240,30 @@ function LeistungKindFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label="Einheit" htmlFor="leistung-unit" required error={unitError}>
-        <SearchableSelect
-          options={LEISTUNG_UNIT_OPTIONS}
-          value={fields.unit}
-          placeholder="Einheit wählen"
-          onChange={(unit) => onChange({ ...fields, unit })}
-          searchPlaceholder="Einheit suchen …"
-          emptyMessage="Keine Einheit gefunden"
-        />
-      </Field>
+      {unitFixed ? (
+        // UI to redo in the overhaul: a read-only field until the form gets its own pattern for a fixed value.
+        <Field
+          label="Einheit"
+          htmlFor="leistung-unit"
+          description="Bleibt, weil die Preise in ihr gelten. Für eine andere Einheit legst du eine neue Leistung an."
+        >
+          <Input
+            value={INVENTORY_UNITS.find((unit) => unit.code === fields.unit)?.label ?? 'Unbekannte Einheit'}
+            readOnly
+          />
+        </Field>
+      ) : (
+        <Field label="Einheit" htmlFor="leistung-unit" required error={unitError}>
+          <SearchableSelect
+            options={LEISTUNG_UNIT_OPTIONS}
+            value={fields.unit}
+            placeholder="Einheit wählen"
+            onChange={(unit) => onChange({ ...fields, unit })}
+            searchPlaceholder="Einheit suchen …"
+            emptyMessage="Keine Einheit gefunden"
+          />
+        </Field>
+      )}
       <Field label="MwSt." htmlFor="leistung-tax-rate" required>
         <Select
           value={String(fields.taxRate)}

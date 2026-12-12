@@ -327,6 +327,7 @@ export function JobDetailSideColumn({
           inventoryItems={inventoryItems}
           locations={inventoryLocations}
           isAdminOrManager={isAdminOrManager}
+          workCancelled={liveJob.executionState === 'cancelled'}
         />
       ) : (
         <RegionLoadError>Material und Inventar konnten nicht geladen werden.</RegionLoadError>

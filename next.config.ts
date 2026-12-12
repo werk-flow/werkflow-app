@@ -38,6 +38,30 @@ export function buildSecurityHeaders(env: HeaderEnvironment): Array<{ key: strin
   ];
 }
 
+/**
+ * Every path but the IDS Connect launch `/api/ids/shop`, which answers with its
+ * own policy and hardening headers (lib/ids/launch-page.ts): the app-wide
+ * `form-action 'self'` would block its post to the wholesaler's shop
+ * (buildIdsLaunchContentSecurityPolicy in lib/security/csp-report.ts).
+ * @internal
+ */
+export const APP_HEADER_SOURCE = '/:path((?!api/ids/shop$).*)';
+
+/**
+ * Header sources match a path in any letter case, routes only in their own, so
+ * `/api/ids/SHOP` skips the app headers above yet finds no route, and its
+ * not-found page would go out without them. Every casing goes to the launch
+ * route, which sets its own headers. @internal
+ */
+export const LAUNCH_PATH_REWRITE = { source: '/api/ids/shop', destination: '/api/ids/shop' };
+
+/** The headers of the launch path the page does not set itself. @internal */
+export function buildLaunchPathHeaders(env: HeaderEnvironment): Array<{ key: string; value: string }> {
+  return buildSecurityHeaders(env).filter(
+    ({ key }) => key === 'Permissions-Policy' || key === 'Strict-Transport-Security',
+  );
+}
+
 const nextConfig = (phase: string): NextConfig => ({
   env: {
     // The screenshot redraw's UI string catalog, extracted from the source at every
@@ -73,8 +97,10 @@ const nextConfig = (phase: string): NextConfig => ({
   // `next dev` would otherwise append its own block to the repository's
   // AGENTS.md on every start and dirty the tree (found 2026-09-18, P1-24a).
   agentRules: false,
+  rewrites: async () => ({ beforeFiles: [LAUNCH_PATH_REWRITE], afterFiles: [], fallback: [] }),
   headers: async () => [
-    { source: '/:path*', headers: buildSecurityHeaders(process.env) },
+    { source: APP_HEADER_SOURCE, headers: buildSecurityHeaders(process.env) },
+    { source: '/api/ids/shop', headers: buildLaunchPathHeaders(process.env) },
     // Persist only an opaque build ID in Next's route manifest. The private receipt
     // stays on disk; preflight uses this response header to identify the running build.
     ...(buildId ? [{ source: '/login', headers: [{ key: 'x-werkflow-build', value: buildId }] }] : []),

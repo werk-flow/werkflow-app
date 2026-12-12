@@ -62,7 +62,7 @@ export const TABLE_ROW_SELECT_CLASS = 'group cursor-default transition-colors ho
 
 export function tableRowClassName(interactive: TableRowInteractive | undefined, className?: string): string {
   return cn(
-    'border-b data-[state=selected]:bg-muted',
+    'focus-surface border-b data-[state=selected]:bg-muted',
     interactive === true && TABLE_ROW_INTERACTIVE_CLASS,
     interactive === 'select' && TABLE_ROW_SELECT_CLASS,
     className,

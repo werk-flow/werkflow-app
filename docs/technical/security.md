@@ -57,14 +57,14 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 ### Requests
 
 - **Server Actions.** Every exported action and [agent tool](../features/ai-automations.md#add-an-agent-tool) has a boundary test for a foreign id or a lower role, unless it is self-scoped and takes no id.
-- **Route handlers.** Each handler or its action authenticates the caller; field sync also takes bearer tokens, Stripe's and Resend's webhooks only signatures. The cross-site IDS basket return (`/api/ids/warenkorb/<token>`) takes only its one-time token, never a cookie. No response or redirect carries error details.
+- **Route handlers.** `lib/security/route-inventory.test.ts` names how each handler authenticates its caller. The cross-site IDS basket return (`/api/ids/warenkorb/<token>`) takes only its one-time token, never a cookie; `/api/ids/shop` only same-origin form posts. No response or redirect carries error details.
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
 - **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request to the layout. `lib/auth/identity-errors.ts` classifies Auth failures for both.
 - **Redirects.** A query-string return destination goes through `resolveSafeReturnPath`: a same-origin path. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
-- **Joining.** Join codes are cryptographically random. A code creates a join request, never a membership; only an Admin or Büro approval in that organization creates it, in one database function. A signed-in user gets limited join attempts per hour.
+- **Joining.** Join codes are cryptographically random and create only a join request; an Admin or Büro approval in that organization creates the membership, in one database function.
 - **Cross-organization writes.** Check organization and applicable person against the caller. Validated same-organization operations with mismatched `actorUserId` write nothing (`retry` `unauthenticated`).
 - **Abuse limits.** Each action of `lib/security/rate-limit.ts` passes a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
 
@@ -91,13 +91,13 @@ Buckets are private. Server code authorizes the target and signs a short-lived U
 
 ### Mail and providers
 
-Edge functions accept only the project's secret keys and escape interpolated values. The email-change code is stored as a keyed hash over user id and code. Missing configuration and provider failure return a stable error code; logs hold only fixed codes and statuses. Document mail goes through `lib/delivery/document-delivery.ts`: recorded first, attachment hash-checked. `lib/usage-statistics/capture.ts` alone sends PostHog personless server events for organizations in `POSTHOG_ORGANIZATION_IDS`; its test fails on other properties or senders.
+Edge functions accept only the project's secret keys and escape interpolated values. The email-change code is stored as a keyed hash over user id and code. Provider failure or missing configuration returns a stable code. Document mail goes through `lib/delivery/document-delivery.ts`: recorded first, attachment hash-checked. `lib/usage-statistics/capture.ts` alone sends PostHog personless server events for organizations in `POSTHOG_ORGANIZATION_IDS`; its test fails on other properties or senders.
 
 ### Browser
 
-Responses carry the hardening headers and enforced CSP from `buildSecurityHeaders` (`next.config.ts`); `frame-src` allows `blob:`, not `'self'` (`csp-report.ts`). Violations reach the unauthenticated `POST /api/csp-report`, which logs a redacted summary; an `eval` or foreign-origin report is a finding. Product code imports Zod through `lib/zod.ts`; `packages/contracts/src/zod-members.ts` turns off its `eval` probe.
+Responses carry the hardening headers and enforced CSP from `buildSecurityHeaders` (`next.config.ts`); `frame-src` allows `blob:`, not `'self'` (`csp-report.ts`). The shop launch page has its own (`buildIdsLaunchContentSecurityPolicy`). Violations reach the unauthenticated `POST /api/csp-report`, which logs a redacted summary; an `eval` or foreign-origin report is a finding. Product code imports Zod through `lib/zod.ts`; `packages/contracts/src/zod-members.ts` turns off its `eval` probe.
 
-The service worker (`/sw.js`, [versioned per build](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-13-the-build-writes-the-shells-version)) caches only the [static](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-14-the-shell-requests-send-the-origins-cookies) offline page and its build files; the CSP allows `worker-src` and `manifest-src` `'self'`. Sign-out and organization switch delete its caches and the stored day ([one exception](#known-residual-exposure)); unsent work stays, untrusted ([decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)).
+The service worker (`/sw.js`, [versioned per build](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-13-the-build-writes-the-shells-version)) caches only the [static](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-14-the-shell-requests-send-the-origins-cookies) offline page and its build files. Sign-out and organization switch delete its caches and the stored day ([one exception](#known-residual-exposure)); unsent work stays, untrusted ([decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)).
 
 ### Server caches
 
@@ -151,7 +151,7 @@ List each owner-accepted residual exposure until it closes.
 - Unverified without a stronger read token: the R2 buckets' CORS rules (`GetBucketCors` refuses runtime tokens) and the Vercel environment scopes.
 - In the owner's production session, only the read hook guards `.env.live-backup`'s PROD keys in a checkout. An agent's [bypass secret](machine-setup.md#agent-keys) also opens PROD's protected deployment links, past some of Vercel's firewall and bot protection (werk-flow/werkflow-planning#564).
 - WerkFlow KI injection ([owner-accepted](../features/ai-automations.md#current-product-baseline)): wrong drafts, cards or attacker contacts; never a leak or an unconfirmed change past a draft.
-- Admin and Büro order under stored [wholesaler logins](../features/inventory.md#current-product-baseline) (werk-flow/werkflow-planning#15).
+- Admin and Büro order under stored [wholesaler logins](../features/inventory.md#current-product-baseline); [opening the shop](../features/inventory.md#opening-a-wholesalers-shop) leaves the password in the launch page a second, the return key in Vercel's request logs 45 minutes (werk-flow/werkflow-planning#15, Owner queue 10 and 13).
 - Stored days outlive access ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-owner-accepted-residual-exposure)). Owner accepted 2026-12-04: [the exception](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-04-reading-a-jobs-field-work-pack) retains their active job pack past midnight until session start plus 24 hours. Online refusal wipes it.
 - Unsent work survives sign-out in the unlocked browser profile, displayed only to its person (werk-flow/werkflow-planning#22, OQ-4). [Report drafts](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-report-drafts) retain text and photos 7 days after lost access, then until next use. Unsent [drafts and time events](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-the-time-outbox) remain until sent or deleted; [unreadable drafts](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-stored-records-stay-readable) until deleted.
 
@@ -162,7 +162,7 @@ List each owner-accepted residual exposure until it closes.
 | Privileged server reads and actions | Identity, membership, role, object and lifecycle rules load again on each request and render. Scheduled restrictions apply at read time. |
 | Direct database clients | RLS consults current membership and effective personnel access. A valid JWT alone grants no organization access. |
 | Realtime | As [Realtime](#realtime) says. Freshness inside one organization is no evidence of tenant denial. |
-| Signed file URLs already issued | A URL is a bearer capability: revocation stops new signing; issued ones live until expiry. |
+| Signed file URLs already issued | Revocation stops signing. Bearer URLs work until expiry. Field-sync job downloads last 60 seconds (`FIELD_JOB_DOCUMENT_URL_EXPIRES_SECONDS`). |
 | Auth sessions | [Supabase sign-out](https://supabase.com/docs/guides/auth/signout) lets an issued access token live until expiry. In an incident, suspend operational access ([runbook](recovery-and-incidents.md)). |
 
 ## Sensitive data and owner decisions

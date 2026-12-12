@@ -72,9 +72,12 @@ function optionBound(node: ts.Node, seen = new Set<ts.Node>()): number | undefin
       const imported = bindings.elements.find((element) => element.name.text === node.text);
       if (!imported) continue;
       const specifier = statement.moduleSpecifier.text;
+      const contracts = '@werkflow/contracts/';
       const base = specifier.startsWith('@/')
         ? join(root, specifier.slice(2))
-        : resolve(dirname(source.fileName), specifier);
+        : specifier.startsWith(contracts)
+          ? join(root, 'packages/contracts/src', specifier.slice(contracts.length))
+          : resolve(dirname(source.fileName), specifier);
       const file = ['.ts', '.tsx', '/index.ts', '/index.tsx']
         .map((extension) => base + extension)
         .find(existsSync);
@@ -165,4 +168,21 @@ test('every raw Select has fewer than ten bounded enum options', () => {
     }
   expect(selects).toBeGreaterThan(70);
   expect(failures).toEqual([]);
+});
+
+test('options from the contracts package resolve to their size, and an unbounded or unknown one stays unresolved', () => {
+  const probe = ts.createSourceFile(
+    join(root, 'components/select-registry-probe.tsx'),
+    [
+      "import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';",
+      "import { uuidSchema } from '@werkflow/contracts/uuid';",
+      "import { NOTHING } from '@werkflow/contracts/no-such-module';",
+      'CUSTOMER_DECISION_TYPES; uuidSchema; NOTHING;',
+    ].join('\n'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const used = probe.statements.filter(ts.isExpressionStatement).map((statement) => statement.expression);
+  expect(used.map((expression) => optionBound(expression))).toEqual([3, undefined, undefined]);
 });

@@ -135,7 +135,7 @@ const config: KnipConfig = {
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
   // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
   // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: ['flock', 'jq', 'mkfifo', 'openssl', 't3', 'xattr'],
+  ignoreBinaries: ['flock', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
 };
 
 export default config;

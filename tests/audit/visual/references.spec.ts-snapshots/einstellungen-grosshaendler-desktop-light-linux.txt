@@ -64,7 +64,7 @@ Pflichtfeld
 Kundennummer
 Optional, wenn der Benutzername sie nicht schon enthält.
 Passwort
-Das Passwort deines Zugangs im Shop des Großhändlers.
+Das Passwort deines Zugangs im Shop des Großhändlers. Ändere das Shop-Passwort, wenn jemand mit Admin- oder Büro-Zugang das Unternehmen verlässt.
 Client-Secret
 Optional. Nur nötig, wenn dein Großhändler dir eins für die Preisabfrage gegeben hat.
 Zugang speichern

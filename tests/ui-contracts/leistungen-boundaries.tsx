@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LeistungDialog, type LeistungDialogSubmit } from '@/components/angebote/leistungen/leistung-dialog';
 import { LeistungPriceDialog } from '@/components/angebote/leistungen/leistung-price-dialog';
 import {
   LeistungenCards,
@@ -17,23 +18,30 @@ import type { LeistungListEntry } from '@/lib/price-catalog/types';
 
 // The Leistungen list (docs/features/commercial-and-finance.md): a phone card
 // shows what the desktop row shows, the price dialog closes after a saved price
-// and keeps its values after a refusal, and „Leistung anlegen“ is offered only
-// while the list that holds its dialog is loaded.
+// and keeps its values after a refusal, „Leistung anlegen“ is offered only
+// while the list that holds its dialog is loaded, and an existing Leistung
+// keeps its unit.
 
 declare global {
   interface Window {
-    uiContractLeistungen: { refusePrice: boolean; savedPrices: string[] };
+    uiContractLeistungen: { refusePrice: boolean; savedPrices: string[]; savedEdits: LeistungDialogSubmit[] };
   }
 }
 
-function entry(id: string, leistungNumber: string, name: string, description: string): LeistungListEntry {
+function entry(
+  id: string,
+  leistungNumber: string,
+  name: string,
+  description: string,
+  unit: LeistungListEntry['unit'],
+): LeistungListEntry {
   return {
     id,
     leistungNumber,
     name,
     description,
     kind: 'arbeit',
-    unit: 'hour',
+    unit,
     taxRateBasisPoints: 1900,
     archived: false,
     currentVersionId: `${id}-v1`,
@@ -52,12 +60,13 @@ function entry(id: string, leistungNumber: string, name: string, description: st
 }
 
 const entries = [
-  entry('monteur', 'L-100', 'Arbeitszeit Monteur', 'Geselle, je angefangene Viertelstunde'),
-  entry('anfahrt', 'L-200', 'Anfahrt Zone 1', ''),
+  entry('monteur', 'L-100', 'Arbeitszeit Monteur', 'Geselle, je angefangene Viertelstunde', 'hour'),
+  // A stored code outside the unit list.
+  entry('anfahrt', 'L-200', 'Anfahrt Zone 1', '', null),
 ];
 
 export function initializeLeistungenBoundary(): void {
-  window.uiContractLeistungen = { refusePrice: false, savedPrices: [] };
+  window.uiContractLeistungen = { refusePrice: false, savedPrices: [], savedEdits: [] };
 }
 
 /** A data region that failed until „Erneut laden“, then holds the create dialog. */
@@ -81,9 +90,10 @@ function CreateRegion(): React.JSX.Element {
 
 export function LeistungenContractFixture(): React.JSX.Element {
   const [pricesOf, setPricesOf] = useState<LeistungListEntry | null>(null);
+  const [editOf, setEditOf] = useState<LeistungListEntry | null>(null);
   const actions: LeistungRowActions = {
     onOpenPrices: setPricesOf,
-    onEdit: () => undefined,
+    onEdit: setEditOf,
     onSetArchived: () => undefined,
     isBusy: () => false,
   };
@@ -107,6 +117,16 @@ export function LeistungenContractFixture(): React.JSX.Element {
           priceDate="2026-11-13"
           onClose={() => setPricesOf(null)}
           onAddPrice={addPrice}
+        />
+      )}
+      {editOf && (
+        <LeistungDialog
+          entry={editOf}
+          onClose={() => setEditOf(null)}
+          onSubmit={async (submit) => {
+            window.uiContractLeistungen.savedEdits.push(submit);
+            return { success: true };
+          }}
         />
       )}
     </main>

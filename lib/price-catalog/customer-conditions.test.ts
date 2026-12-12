@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import { lineAmountCents } from '@/lib/inventory/line-amount';
+import type { RealtimeChangeEvent } from '@/lib/realtime/events';
 import {
   conditionLineKind,
   discountText,
+  namesConditionLeistung,
   resolveCatalogPrice,
+  type CustomerConditions,
   type DayCondition,
 } from './customer-conditions';
 
@@ -147,4 +150,68 @@ test('discountText', () => {
   expect(discountText(100)).toBe('10');
   expect(discountText(125)).toBe('12,5');
   expect(discountText(5)).toBe('0,5');
+});
+
+describe('namesConditionLeistung', () => {
+  const shown: CustomerConditions = {
+    versions: [
+      {
+        id: 'version-2',
+        version: 2,
+        validFrom: '2027-01-01',
+        discountTenths: { material: 100, arbeit: 50, anfahrt: 0 },
+        leistungPrices: [
+          {
+            leistungId: 'monteurstunde',
+            number: 'L-7',
+            name: 'Monteurstunde',
+            unit: 'hour',
+            archived: false,
+            salePriceCents: 6800,
+          },
+        ],
+      },
+      {
+        id: 'version-1',
+        version: 1,
+        validFrom: '2026-01-01',
+        discountTenths: { material: 0, arbeit: 0, anfahrt: 0 },
+        leistungPrices: [
+          {
+            leistungId: 'anfahrt',
+            number: 'L-8',
+            name: 'Anfahrt',
+            unit: 'flat_rate',
+            archived: false,
+            salePriceCents: 3900,
+          },
+        ],
+      },
+    ],
+    total: 2,
+    applyingId: 'version-2',
+  };
+  const leistung = (
+    id: string,
+    eventType: RealtimeChangeEvent['eventType'] = 'UPDATE',
+  ): RealtimeChangeEvent => ({
+    table: 'leistung_signals',
+    eventType,
+    new: eventType === 'DELETE' ? null : { id, organization_id: 'org', updated_at: '2027-02-01T10:00:00Z' },
+    old: eventType === 'DELETE' ? { id, organization_id: 'org' } : null,
+  });
+
+  test('a renamed or archived Leistung an own price of any shown version names refreshes the section', () => {
+    expect(namesConditionLeistung(shown, leistung('monteurstunde'))).toBe(true);
+    expect(namesConditionLeistung(shown, leistung('anfahrt'))).toBe(true);
+    expect(namesConditionLeistung(shown, leistung('anfahrt', 'DELETE'))).toBe(true);
+  });
+
+  test('another Leistung, a section without own prices and a failed read refresh nothing', () => {
+    expect(namesConditionLeistung(shown, leistung('entsorgung'))).toBe(false);
+    expect(namesConditionLeistung({ versions: [], total: 0, applyingId: null }, leistung('anfahrt'))).toBe(
+      false,
+    );
+    expect(namesConditionLeistung(null, leistung('anfahrt'))).toBe(false);
+  });
 });

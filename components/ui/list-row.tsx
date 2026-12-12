@@ -15,8 +15,7 @@ export const LIST_ROW_BASE_CLASS =
   'flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5';
 /** A row inside a divided container (a card's `divide-y` list): no box of its own. */
 export const LIST_ROW_PLAIN_CLASS = 'block px-4 py-3';
-export const LIST_ROW_INTERACTIVE_CLASS =
-  'cursor-pointer transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
+export const LIST_ROW_INTERACTIVE_CLASS = 'cursor-pointer transition-colors hover:bg-accent/50 focus-surface';
 
 export type ListRowVariant = 'card' | 'plain';
 

@@ -57,6 +57,45 @@ test('a refused price keeps the dialog with the typed price and the reason; a sa
   expect(await page.evaluate(() => window.uiContractLeistungen.savedPrices)).toEqual(['monteur 72,50']);
 });
 
+test('an existing Leistung shows its unit without a choice and saves without one, a unit outside the list too', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openLeistungenFixture(page);
+  const edit = async (name: string) => {
+    await page
+      .getByRole('row', { name: new RegExp(name) })
+      .getByRole('button', { name: 'Aktionen öffnen' })
+      .click();
+    await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Leistung bearbeiten' });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+
+  const monteur = await edit('Arbeitszeit Monteur');
+  const unit = monteur.getByRole('textbox', { name: 'Einheit' });
+  await expect(unit).toHaveValue('Stunde');
+  await expect(unit).not.toBeEditable();
+  await expect(monteur.getByRole('combobox', { name: 'Einheit' })).toHaveCount(0);
+  await expect(
+    monteur.getByText(
+      'Bleibt, weil die Preise in ihr gelten. Für eine andere Einheit legst du eine neue Leistung an.',
+    ),
+  ).toBeVisible();
+  await monteur.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+
+  // A unit outside the list asks for no choice either: the rename saves.
+  const anfahrt = await edit('Anfahrt Zone 1');
+  await expect(anfahrt.getByRole('textbox', { name: 'Einheit' })).toHaveValue('Unbekannte Einheit');
+  await anfahrt.getByRole('textbox', { name: 'Name' }).fill('Anfahrt Stadtgebiet');
+  await anfahrt.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(anfahrt).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.uiContractLeistungen.savedEdits.map((submit) => submit.fields.name)),
+  ).toEqual(['Anfahrt Stadtgebiet']);
+});
+
 test('„Leistung anlegen“ is hidden while the list failed to load and opens its dialog once the list loads', async ({
   page,
 }) => {

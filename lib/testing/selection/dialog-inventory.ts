@@ -301,6 +301,9 @@ export const DIALOG_INVENTORY = {
       { route: '/inventar/zaehlung/[countId]', role: 'admin', opener: 'inventory.stock-count-discard' },
     ],
   },
+  'components/inventar/ids-shop-dialog.tsx#IdsShopDialog|Im Shop bestellen': {
+    audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.ids-shop' }],
+  },
   'components/inventar/order-create-dialog.tsx#PurchaseOrderCreateDialog|': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.order-create' }],
   },

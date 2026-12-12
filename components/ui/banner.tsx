@@ -109,7 +109,7 @@ export function Banner({
                 onDismiss();
                 banner.onAction?.();
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/25 bg-white/40 px-2.5 py-1 text-sm font-semibold transition-colors hover:bg-white/70 dark:bg-white/10 dark:hover:bg-white/20"
+              className="focus-control inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/25 bg-white/40 px-2.5 py-1 text-sm font-semibold transition-colors hover:bg-white/70 dark:bg-white/10 dark:hover:bg-white/20"
             >
               {banner.actionIcon}
               {banner.actionLabel}
@@ -124,7 +124,7 @@ export function Banner({
           // readers and break strict-mode test locators.
           aria-label="Hinweis schließen"
           className={cn(
-            'inline-flex size-8 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current',
+            'inline-flex size-8 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus-control',
             // Centers the 32 px close on the message's first 20 px line.
             hasAction && '-my-1.5 sm:my-0',
           )}

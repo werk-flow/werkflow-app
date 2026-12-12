@@ -58,6 +58,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/testing/skeleton-geometry/baseline.json',
     extract: { kind: 'json', path: [] },
   },
+  { id: 'contrast pairs', file: 'lib/ui/contrast-baseline.json', extract: { kind: 'json', path: [] } },
   ...['boxes', 'headings', 'nestedCards'].map(
     (kind): ShrinkOnlyList => ({
       id: `UI composition ${kind}`,

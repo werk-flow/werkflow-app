@@ -159,6 +159,12 @@ assert.deepEqual(await saveWholesalerConnection({ ...newLogin, password: null })
   success: false,
   error: 'password_required',
 });
+// The shop takes 50 characters a login field: a longer password it is sent is refused before any write.
+assert.deepEqual(await saveWholesalerConnection({ ...newLogin, password: 'p'.repeat(51) }), {
+  success: false,
+  error: 'login_too_long',
+});
+assert.equal(world.rpcCalls.length, 0);
 
 // Without the server key, saving stops with its named reason and writes nothing.
 const key = process.env.WHOLESALER_ACCESS_KEY;
@@ -262,7 +268,7 @@ const shown = JSON.stringify(settings);
 for (const secret of [PASSWORD, passwordCiphertext, 'ciphertext', 'c2VjcmV0', 'former-admin@example.test'])
   assert.ok(!shown.includes(secret), `the settings read showed ${secret}`);
 assert.equal(
-  settings.wholesalers.find((entry) => entry.key === 'nordrohr')?.connection?.password.setByName,
+  settings.wholesalers.find((entry) => entry.key === 'nordrohr')?.connection?.password?.setByName,
   'Anna Admin',
 );
 assert.equal(
@@ -286,21 +292,26 @@ await assert.rejects(
 
 // The login opens only on the server for Admin and Büro, never for an employee.
 assert.deepEqual(
-  await openWholesalerLogin({ ...context, role: 'employee', isManagerOrAbove: false }, 'nordrohr'),
+  await openWholesalerLogin({ ...context, role: 'employee', isManagerOrAbove: false }, 'nordrohr', 'shop'),
   { success: false, error: 'not_authorized' },
 );
 // A ciphertext sealed for no row fails closed, never as an empty secret.
-assert.deepEqual(await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr'), {
+assert.deepEqual(await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr', 'price-service'), {
   success: false,
   error: 'secret_unreadable',
 });
+// The shop posts no client secret, so one that does not open never stops it.
+const forShop = await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr', 'shop');
+assert.ok(forShop.success);
+assert.equal(forShop.login.password, PASSWORD);
+assert.equal(forShop.login.clientSecret, null);
 Object.assign(tableRows(world, 'inventory_supplier_connections')[0] ?? {}, {
   client_secret_ciphertext: null,
   client_secret_key_version: null,
   client_secret_set_at: null,
   client_secret_set_by: null,
 });
-const opened = await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr');
+const opened = await openWholesalerLogin({ ...context, role: 'buero' }, 'nordrohr', 'price-service');
 assert.ok(opened.success);
 assert.equal(opened.login.password, PASSWORD);
 assert.equal(opened.login.userName, 'sonnenberg-buero');
@@ -312,7 +323,7 @@ tableRows(world, 'inventory_supplier_connections').push({
   organization_id: ORGANIZATION_B,
   supplier_id: SUPPLIER_B,
 });
-assert.deepEqual(await openWholesalerLogin({ ...context, orgId: ORGANIZATION_B }, 'nordrohr'), {
+assert.deepEqual(await openWholesalerLogin({ ...context, orgId: ORGANIZATION_B }, 'nordrohr', 'shop'), {
   success: false,
   error: 'secret_unreadable',
 });

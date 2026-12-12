@@ -94,7 +94,7 @@ function ClientCard({
         <div className="flex items-center gap-2">
           <Link
             href={`/kunden/${client.id}`}
-            className="min-w-0 truncate rounded-sm text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-w-0 truncate rounded-sm text-sm font-medium hover:underline focus-control"
             onClick={(event) => event.stopPropagation()}
           >
             {client.name}
@@ -138,7 +138,7 @@ function ClientTableRow({
         <span className="flex items-center gap-2">
           <Link
             href={`/kunden/${client.id}`}
-            className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm hover:underline focus-control"
             onClick={(event) => event.stopPropagation()}
           >
             {client.name}

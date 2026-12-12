@@ -412,6 +412,9 @@ async function loadJobOptions(
       );
   }
   if (input.purpose === 'invoice-work') query = query.eq('client_id', input.clientId ?? '');
+  // The order and shop paths refuse a cancelled job (`work_cancelled`).
+  if (input.purpose === 'order-work')
+    query = query.or('execution_state.is.null,execution_state.neq.cancelled');
   if (input.purpose === 'equipment-work') {
     if (input.clientId) query = query.eq('client_id', input.clientId);
     if (input.siteId) query = query.eq('site_id', input.siteId);

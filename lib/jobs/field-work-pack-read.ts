@@ -15,7 +15,7 @@ import { getWorkNextAction } from '@/lib/work-lifecycle/types';
 import {
   FIELD_WORK_PACK_LIST_LIMIT,
   type FieldWorkPack,
-  type WorkPackList,
+  boundWorkPackList,
 } from '@werkflow/contracts/work-pack';
 import { createHash } from 'node:crypto';
 import { projectFieldWorkPackJob } from './field-work-pack';
@@ -68,13 +68,6 @@ export async function readFieldWorkPackSources(
     timeResult,
   };
   return { success: true, ...data } satisfies ActionResult<typeof data>;
-}
-
-function workPackList<T>(items: T[]): WorkPackList<T> {
-  return {
-    items: items.slice(0, FIELD_WORK_PACK_LIST_LIMIT),
-    overflow: items.length > FIELD_WORK_PACK_LIST_LIMIT,
-  };
 }
 
 async function readWorkPackValidUntil(
@@ -193,7 +186,7 @@ function projectWorkPackLists(
 ): Pick<FieldWorkPack, 'instructions' | 'documents' | 'evidence' | 'materialLines' | 'ownTime' | 'blockers'> {
   const { instructions, documents, material, lifecycle, evidence, time } = sources;
   return {
-    instructions: workPackList(
+    instructions: boundWorkPackList(
       instructions.items.map((item) => ({
         id: item.id,
         content: item.content,
@@ -205,10 +198,10 @@ function projectWorkPackLists(
         completionVersion: item.completionVersion,
       })),
     ),
-    documents: workPackList(
+    documents: boundWorkPackList(
       documents.documents.map((document) => ({ id: document.id, name: document.displayName })),
     ),
-    evidence: workPackList(
+    evidence: boundWorkPackList(
       evidence.artifacts.map((artifact) => ({
         id: artifact.id,
         revisionId: artifact.currentRevision.id,
@@ -218,7 +211,7 @@ function projectWorkPackLists(
       })),
     ),
     materialLines: projectOwnWorkPackMaterial(material, bookings),
-    ownTime: workPackList(
+    ownTime: boundWorkPackList(
       time.entries
         .filter((entry) => entry.userId === userId)
         .map((entry) => ({
@@ -228,7 +221,7 @@ function projectWorkPackLists(
           jobId: entry.jobId,
         })),
     ),
-    blockers: workPackList(
+    blockers: boundWorkPackList(
       lifecycle.snapshot.blockers
         .filter((blocker) => blocker.state === 'open')
         .map((blocker) => ({

@@ -70,7 +70,7 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.C
           {/* Suspends Realtime router refreshes while open; must sit inside the
           presence-gated primitive content (see open-dialog-context.tsx). */}
           <RegisterOpenDialog />
-          <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/50 disabled:pointer-events-none data-[state=open]:bg-secondary">
+          <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-control disabled:pointer-events-none data-[state=open]:bg-secondary">
             <XIcon className="size-4" />
             <span className="sr-only">Schließen</span>
           </SheetPrimitive.Close>

@@ -141,7 +141,7 @@ function wipeCommand(script: string, args: readonly string[]): string {
 }
 
 /**
- * Runs the wipe script. A non-zero exit throws with its explicit reason or a short output tail.
+ * Runs the wipe script. A non-zero exit throws with the streamed or saved reason, or a short output tail.
  */
 async function runWipe(machine: Machine, command: string, signal: AbortSignal): Promise<void> {
   type Stream = 'stdout' | 'stderr';
@@ -158,8 +158,17 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
   if (exitCode === 0) return;
   // Unanchored: stdout and stderr interleave, so the line may follow output without a newline.
   const output = chunks.map(({ text }) => text).join('');
-  const reason = /\[boat\] wipe failed: ([^\n]*)/.exec(output)?.[1];
-  if (reason !== undefined) throw new Error(reason);
+  const failureLine = /\[boat\] wipe failed: ([^\n]*)/;
+  const reason = failureLine.exec(output)?.[1];
+  if (reason?.trim()) throw new Error(reason);
+  const saved = await machine.client
+    .runCommand(machine.id, 'cat /var/lib/werkflow-pristine/wipe-failure', signal)
+    .catch(() => {
+      // -- An unavailable diagnostic leaves the wipe's output tail and the deletion path intact.
+      return undefined;
+    });
+  const savedReason = saved?.exitCode === 0 ? failureLine.exec(saved.stdout)?.[1] : undefined;
+  if (savedReason?.trim()) throw new Error(savedReason);
   // Boat can return the rest of a line in a later page, after output from the other stream.
   const pending = new Map<Stream, { text: string; lines: string[] }>();
   const pages = chunks.map(({ stream, text }) => {

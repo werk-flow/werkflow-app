@@ -78,7 +78,7 @@ export function InvoicesTable({ entries }: { entries: readonly InvoiceListEntry[
                 <Link
                   href={invoicePath(entry)}
                   onClick={(event) => event.stopPropagation()}
-                  className="rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="rounded-sm font-medium focus-control"
                 >
                   {numberLabel(entry)}
                 </Link>

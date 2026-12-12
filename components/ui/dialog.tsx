@@ -247,7 +247,7 @@ const DialogContent = React.forwardRef<
           <DialogPrimitive.Close
             data-slot="dialog-close"
             disabled={pending}
-            className="absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8"
+            className="absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8"
           >
             <XIcon className="size-4" />
             <span className="sr-only">Schließen</span>

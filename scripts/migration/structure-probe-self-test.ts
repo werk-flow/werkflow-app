@@ -1,7 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hasBinary, imageMagick, runBinary } from '../../lib/document-structure/binaries';
+import {
+  hasBinary,
+  imageMagick,
+  imageMagickKeepsCopiesInRam,
+  runBinary,
+} from '../../lib/document-structure/binaries';
 import {
   FIXTURE_DOCUMENTS,
   MADE_UP_VALUES,
@@ -58,6 +63,10 @@ function missingTools(): string[] {
     (name) => !hasBinary(name),
   );
   if (!hasBinary('magick') && !hasBinary('convert')) missing.push('ImageMagick (magick or convert)');
+  else if (!imageMagickKeepsCopiesInRam())
+    missing.push(
+      'ImageMagick temporary files in RAM (a tmpfs /dev/shm, and no temporary-path in policy.xml)',
+    );
   if (!hasBinary('tesseract')) return missing;
   const listed = runBinary('tesseract', ['--list-langs']);
   const languages = listed.ok

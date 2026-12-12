@@ -62,6 +62,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'document-viewer-boundaries.tsx') };
               },
             );
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/components\/user\/user-profile-context|@\/hooks\/use-sign-out|next\/navigation)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('sidebar-profile-card.tsx'))
+                  return { path: join(import.meta.dir, 'focus-service-boundaries.ts') };
+              },
+            );
             // The auth URL contracts drive the real browser client against routed Auth requests.
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (
@@ -130,6 +140,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^(@\/lib\/requests\/attach-actions|next\/navigation)$/ }, (args) => {
               if (args.importer.endsWith('attach-request-dialog.tsx'))
                 return { path: join(import.meta.dir, 'request-attach-boundaries.tsx') };
+            });
+            // The shop dialog reads the caller's role from its contract.
+            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
+              if (args.importer.endsWith('ids-shop-dialog.tsx'))
+                return { path: join(import.meta.dir, 'ids-shop-boundaries.tsx') };
             });
             // The search dialog reads the active organization from the search contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {

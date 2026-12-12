@@ -48,6 +48,8 @@ export const jobOptionRequestSchema = z.object({
       'customer-work',
       // Jobs an invoice may bill: the chosen customer's only.
       'invoice-work',
+      // Jobs material may be ordered for: every one that is not cancelled.
+      'order-work',
       // Textbausteine of one kind: an offer's opening, its closing or a Position's description.
       'text-einleitung',
       'text-schluss',

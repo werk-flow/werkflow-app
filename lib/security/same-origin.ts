@@ -1,7 +1,7 @@
-// Same-origin guard for route handlers that mutate cookies from a JSON body.
-// Next.js checks the Origin header for Server Actions, not for route handlers,
-// so a cross-site form could otherwise post into /auth/callback and log the
-// victim's browser into the attacker's session (login CSRF, SI-013).
+// Same-origin guards for route handlers. Next.js checks the Origin header for
+// Server Actions, not for route handlers, so a cross-site form could otherwise
+// post into /auth/callback and log the victim's browser into the attacker's
+// session (login CSRF, SI-013), or open a shop under the victim's login.
 
 export type SameOriginVerdict =
   | { allowed: true }
@@ -42,5 +42,29 @@ export function verifySameOriginJsonRequest(request: { headers: Headers; url: st
     return { allowed: false, reason: 'origin_mismatch' };
   }
 
+  return { allowed: true };
+}
+
+/**
+ * A form post a WerkFlow page sent from this origin, such as „Im Shop
+ * bestellen“ to /api/ids/shop. Stricter than the JSON guard, because a form
+ * crosses sites without any preflight: the browser must attest
+ * `Sec-Fetch-Site: same-origin` and send an `Origin` equal to this origin; a
+ * missing header refuses. Only the two form encodings pass.
+ */
+export function verifySameOriginFormPost(request: { headers: Headers; url: string }): SameOriginVerdict {
+  const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
+  if (
+    !contentType.startsWith('application/x-www-form-urlencoded') &&
+    !contentType.startsWith('multipart/form-data')
+  ) {
+    return { allowed: false, reason: 'unsupported_content_type' };
+  }
+  if (request.headers.get('sec-fetch-site') !== 'same-origin')
+    return { allowed: false, reason: 'cross_site' };
+  const origin = normalizeOrigin(request.headers.get('origin'));
+  if (origin === null || origin !== normalizeOrigin(request.url)) {
+    return { allowed: false, reason: 'origin_mismatch' };
+  }
   return { allowed: true };
 }

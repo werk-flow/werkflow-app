@@ -25,6 +25,12 @@ export const jobPhotoUploadTicketRequestSchema = z.strictObject({
   jobId: idSchema,
   contentType: z.enum(JOB_PHOTO_CONTENT_TYPES),
   sizeBytes: z.number().int().positive(),
+  /**
+   * A customer's signature on the job's Arbeitsnachweis: the server reserves
+   * the id for this exact revision, and only a `work_artifact.customer_decision`
+   * on that revision uses it. The photo registers with `document.register` as any other.
+   */
+  signature: z.strictObject({ artifactId: idSchema, revisionId: idSchema }).optional(),
 });
 
 /** A signed PUT for the photo's key. The PUT sends `contentType` as its `Content-Type`. */

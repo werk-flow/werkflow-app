@@ -163,7 +163,7 @@ export function MobileDocumentCard({
               <p className="flex items-center gap-2 truncate text-sm font-medium">
                 <PlainButton
                   type="button"
-                  className="truncate rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="truncate rounded-sm text-left hover:underline focus-control"
                   onClick={(event) => {
                     event.stopPropagation();
                     handlers.onOpen();

@@ -3,7 +3,7 @@ import { card, monthCell, openCalendarContract } from './calendar-views-support'
 
 // The month grid's keyboard path: one day cell is the grid's tab stop (today
 // in the shown month), arrow keys move one day or one week and stop at the
-// grid's edge, the focused day shows the focus ring, Enter and Space open the
+// grid's edge, the focused day shows a visible focus indicator, Enter and Space open the
 // day, and the entry chips stay in the tab order.
 
 test.beforeEach(async ({ page }) => {
@@ -20,10 +20,15 @@ async function tabStops(page: Page): Promise<string[]> {
   );
 }
 
-async function showsFocusRing(cell: Locator): Promise<boolean> {
-  return cell.evaluate(
-    (element) => element.matches(':focus-visible') && getComputedStyle(element).boxShadow !== 'none',
-  );
+async function showsFocusIndicator(cell: Locator): Promise<boolean> {
+  return cell.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return (
+      element.matches(':focus-visible') &&
+      style.outlineStyle === 'solid' &&
+      parseFloat(style.outlineWidth) >= 2
+    );
+  });
 }
 
 async function opened(page: Page): Promise<string[]> {
@@ -40,7 +45,7 @@ test('Tab reaches today as the one day stop and arrow keys move inside the grid'
 
   await page.keyboard.press('ArrowRight');
   await expect(monthCell(page, '2026-06-16')).toBeFocused();
-  expect(await showsFocusRing(monthCell(page, '2026-06-16'))).toBe(true);
+  expect(await showsFocusIndicator(monthCell(page, '2026-06-16'))).toBe(true);
   expect(await tabStops(page)).toEqual(['2026-06-16']);
   await page.keyboard.press('ArrowDown');
   await expect(monthCell(page, '2026-06-23')).toBeFocused();
@@ -56,7 +61,7 @@ test('Tab reaches today as the one day stop and arrow keys move inside the grid'
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowLeft');
   await expect(monthCell(page, '2026-06-01')).toBeFocused();
-  expect(await showsFocusRing(monthCell(page, '2026-06-01'))).toBe(true);
+  expect(await showsFocusIndicator(monthCell(page, '2026-06-01'))).toBe(true);
 
   // The last shown day, outside the month, is the other corner.
   await monthCell(page, '2026-07-05').focus();

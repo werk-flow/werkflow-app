@@ -1,6 +1,7 @@
 import 'server-only';
 
-import type { ActionContext } from '@/lib/org/action-context';
+import type { ActionResult } from '@/lib/action-result';
+import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
 import { logError } from '@/lib/logging';
 import { readProfileReferences } from '@/lib/profile-reference';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -11,7 +12,7 @@ import type {
   WholesalerAccessFlag,
   WholesalerConnectionView,
 } from './connection-input';
-import { listKnownWholesalers } from './known-wholesalers';
+import { listKnownWholesalers, wholesalerNeedsPassword } from './known-wholesalers';
 
 // The readers of the stored wholesaler logins. None of them selects a
 // ciphertext column: only lib/wholesaler-access/connection-open.ts reads one,
@@ -33,7 +34,7 @@ type ConnectionRow = {
   supplier_id: string;
   user_name: string;
   customer_number: string | null;
-  password_set_at: string;
+  password_set_at: string | null;
   password_set_by: string | null;
   client_secret_set_at: string | null;
   client_secret_set_by: string | null;
@@ -103,6 +104,26 @@ export async function readWholesalerAccessFlags(context: ActionContext): Promise
     name: wholesaler.name,
     connected: connected.has(wholesaler.key),
   }));
+}
+
+/**
+ * „Im Shop bestellen“'s choice for Admin and Büro of the active organization:
+ * each offered wholesaler and whether a login is stored, read when the dialog opens.
+ */
+export async function readShopChoices(): Promise<
+  ActionResult<
+    { wholesalers: WholesalerAccessFlag[] },
+    'not_authenticated' | 'no_active_org' | 'not_authorized' | 'load_failed'
+  >
+> {
+  const auth = await resolveActionContext();
+  if (!auth.success) return auth;
+  if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  try {
+    return { success: true, wholesalers: await readWholesalerAccessFlags(auth.context) };
+  } catch {
+    return { success: false, error: 'load_failed' };
+  }
 }
 
 /** The organization's suppliers for the choice, or null when there are more than the choice lists. */
@@ -196,6 +217,7 @@ export async function readWholesalerConnectionSettings(
     return {
       key: wholesaler.key,
       name: wholesaler.name,
+      passwordNeeded: wholesalerNeedsPassword(wholesaler),
       connection: row
         ? {
             id: row.id,
@@ -203,7 +225,7 @@ export async function readWholesalerConnectionSettings(
             supplierName: supplierNames.get(row.supplier_id) ?? wholesaler.name,
             userName: row.user_name,
             customerNumber: row.customer_number,
-            password: stored(row.password_set_at, row.password_set_by),
+            password: row.password_set_at ? stored(row.password_set_at, row.password_set_by) : null,
             clientSecret: row.client_secret_set_at
               ? stored(row.client_secret_set_at, row.client_secret_set_by)
               : null,

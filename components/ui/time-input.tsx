@@ -80,15 +80,11 @@ function TimeInputSegments({
   );
 }
 
-function timeInputClassName(
-  isFocused: boolean,
-  disabled: boolean | undefined,
-  className: string | undefined,
-) {
+function timeInputClassName(disabled: boolean | undefined, className: string | undefined) {
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'border-input dark:bg-input/30',
-    isFocused && 'ring-ring/50 ring-2',
+    'focus-field',
     disabled && 'pointer-events-none cursor-not-allowed opacity-50',
     className,
   );
@@ -123,19 +119,16 @@ function timeInputGroupAria(
 function useTimeSegmentFocus(disabled: boolean | undefined) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [activeSegment, setActiveSegment] = React.useState<Segment | null>(null);
-  const [isFocused, setIsFocused] = React.useState(false);
 
   // Handle segment click
   const handleSegmentClick = (segment: Segment) => {
     if (disabled) return;
     setActiveSegment(segment);
-    setIsFocused(true);
   };
 
   // Handle container focus
   const handleFocus = () => {
     if (disabled) return;
-    setIsFocused(true);
     if (!activeSegment) {
       setActiveSegment('hours');
     }
@@ -147,7 +140,6 @@ function useTimeSegmentFocus(disabled: boolean | undefined) {
     if (e.relatedTarget instanceof Node && containerRef.current?.contains(e.relatedTarget)) {
       return;
     }
-    setIsFocused(false);
     setActiveSegment(null);
   };
 
@@ -155,7 +147,6 @@ function useTimeSegmentFocus(disabled: boolean | undefined) {
     containerRef,
     activeSegment,
     setActiveSegment,
-    isFocused,
     handleSegmentClick,
     handleFocus,
     handleBlur,
@@ -191,15 +182,8 @@ const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
   ) => {
     const field = useFieldContext();
     const id = idProp ?? field?.controlId;
-    const {
-      containerRef,
-      activeSegment,
-      setActiveSegment,
-      isFocused,
-      handleSegmentClick,
-      handleFocus,
-      handleBlur,
-    } = useTimeSegmentFocus(disabled);
+    const { containerRef, activeSegment, setActiveSegment, handleSegmentClick, handleFocus, handleBlur } =
+      useTimeSegmentFocus(disabled);
     // Combine refs
     React.useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(ref, () => containerRef.current);
 
@@ -224,6 +208,7 @@ const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
       <div
         ref={containerRef}
         role="group"
+        data-active={activeSegment !== null || undefined}
         {...timeInputGroupAria(field, { ariaLabel, ariaLabelledBy, ariaDescribedBy, ariaInvalid })}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}
@@ -242,7 +227,7 @@ const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           if (segment) handleSegmentClick(segment);
           onClick?.(event);
         }}
-        className={timeInputClassName(isFocused, disabled, className)}
+        className={timeInputClassName(disabled, className)}
         {...props}
       >
         <TimeInputSegments

@@ -9,6 +9,7 @@ import {
   WORK_ARTIFACT_DRAFT_KIND,
   fieldSyncEnvelopeSchema,
 } from '@werkflow/contracts/operations';
+import { WORK_ARTIFACT_CUSTOMER_DECISION_KIND } from '@werkflow/contracts/customer-decision';
 import { INVALID, UNAVAILABLE } from '@werkflow/contracts/outcomes';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -19,6 +20,7 @@ import { replayMaterialBooking } from './material-booking';
 import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
 import { replayVisitOutcome, type VisitOutcomeVerdict } from './visit-outcome';
+import { replayWorkArtifactCustomerDecision } from './work-artifact-customer-decision';
 import { replayWorkArtifactDraft } from './work-artifact-draft';
 import { recordFieldSyncVerdicts, type FieldSyncAnsweredOperation } from './refusals';
 
@@ -43,6 +45,7 @@ const NAMED_KINDS: ReadonlySet<string> = new Set([
   TIME_TRANSITION_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
   DOCUMENT_REGISTER_KIND,
+  WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
   MATERIAL_BOOKING_KIND,
   TIME_CORRECTION_REQUEST_KIND,
   JOB_VISIT_OUTCOME_KIND,
@@ -87,6 +90,8 @@ async function runEnvelope(
     return { outcome: 'retry', code: 'unauthenticated' };
   if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) return replayWorkArtifactDraft(context, envelope);
   if (envelope.kind === DOCUMENT_REGISTER_KIND) return replayDocumentRegister(context, envelope);
+  if (envelope.kind === WORK_ARTIFACT_CUSTOMER_DECISION_KIND)
+    return replayWorkArtifactCustomerDecision(context, envelope);
   if (envelope.kind === MATERIAL_BOOKING_KIND) return replayMaterialBooking(context, envelope);
   if (envelope.kind === TIME_CORRECTION_REQUEST_KIND) return replayTimeCorrectionRequest(context, envelope);
   if (envelope.kind === JOB_VISIT_OUTCOME_KIND) return replayVisitOutcome(context, envelope);

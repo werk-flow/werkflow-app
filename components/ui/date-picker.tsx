@@ -154,6 +154,7 @@ export function DatePicker({
       }
       aria-disabled={disabled || undefined}
       data-invalid={field?.invalid || undefined}
+      data-active={isFocused || undefined}
       tabIndex={disabled ? -1 : 0}
       onFocus={handleFocus}
       onBlur={handleBlur}
@@ -165,7 +166,7 @@ export function DatePicker({
       className={cn(
         'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
         'border-input dark:bg-input/30',
-        isFocused && 'border-ring ring-ring/50 ring-2',
+        'focus-field',
         disabled && 'pointer-events-none cursor-not-allowed opacity-50',
       )}
     >

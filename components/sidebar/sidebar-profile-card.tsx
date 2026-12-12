@@ -71,11 +71,11 @@ export function SidebarProfileCard() {
       <DropdownMenu open={isMenuOpen} onOpenChange={setIsMenuOpen}>
         <DropdownMenuTrigger asChild>
           <PlainButton
+            focusAppearance="surface"
             type="button"
             className={cn(
               'flex w-full cursor-pointer items-center gap-3 rounded-lg p-3 text-left transition-colors outline-none',
               isActive ? 'bg-accent/60 hover:bg-accent/70' : 'hover:bg-accent/70',
-              'focus-visible:ring-2 focus-visible:ring-ring/50',
             )}
             aria-label="Kontomenü öffnen"
           >

@@ -29,6 +29,7 @@ import type {
   InventoryOverviewItem,
 } from '@/lib/inventory/types';
 import { InventoryDialogs } from './inventory-dialogs';
+import { IdsShopAction } from './ids-shop-action';
 import { InventoryFilterBar } from './inventory-filter-bar';
 import type { PendingItemDraft } from './inventory-form-state';
 import {
@@ -357,6 +358,7 @@ function OrdersTab({
       navigation={navigation}
       onCreate={onCreate}
       createPending={createPending}
+      shopAction={<IdsShopAction locations={overview.locations} />}
     />
   );
 }

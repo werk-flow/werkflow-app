@@ -309,7 +309,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   {
     path: 'scripts/run-notified.ts',
-    coveredBy: [{ module: 'lib/testing/notified-run.ts', test: 'lib/testing/notified-run.test.ts' }],
+    tests: ['lib/testing/notified-run-launch.test.ts', 'lib/testing/notified-run.test.ts'],
   },
   {
     path: 'scripts/run-property-tests.ts',

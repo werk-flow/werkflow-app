@@ -87,6 +87,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  save_inventory_supplier_connection:
+    'the deployed production build saves wholesaler logins through it, always with a password; save_wholesaler_connection replaced it (werk-flow/werkflow-planning#904), so drop it in the first migration after the next production release',
   issue_final_invoice_with_allowances:
     'the previous build uses order-only Skonto terms through this RPC while the current build calls issue_final_invoice_with_work_skonto (werk-flow/werkflow-planning#874)',
   accept_offer:

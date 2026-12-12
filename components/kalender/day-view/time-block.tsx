@@ -177,13 +177,14 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
   const label = `${showName ? `${showName}, ` : ''}Arbeitszeit ${formatMinutesOfDay(startMinutes)} bis ${block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}, ${activityLabel}, ${formatDuration(durationMinutes)}${breakMinutes > 0 ? `, Pause ${formatDuration(breakMinutes)}` : ''}${pendingDelete ? ', Löschung ausstehend' : pending ? ', Freigabe ausstehend' : ''}`;
   return (
     <PlainButton
+      focusAppearance="surface"
       type="button"
       data-time-block={block.id}
       data-pending={pending || undefined}
       aria-label={label}
       title={label}
       className={cn(
-        'group/block absolute flex items-center overflow-hidden rounded-md border text-left text-xs outline-none transition-[box-shadow] focus-visible:ring-2 focus-visible:ring-ring',
+        'group/block absolute flex items-center overflow-hidden rounded-md border text-left text-xs outline-none transition-[box-shadow]',
         pending
           ? 'border-warning/60 bg-warning-soft text-warning-soft-foreground'
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',

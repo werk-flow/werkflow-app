@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   buildContentSecurityPolicy,
+  buildIdsLaunchContentSecurityPolicy,
   buildReportOnlyContentSecurityPolicy,
   summarizeCspReport,
 } from './csp-report';
@@ -182,5 +183,14 @@ test('the storage origin is the origin the storage adapter signs URLs for', asyn
       new Response(child.stderr).text(),
     ]);
     expect(code, `${JSON.stringify(env)}\n${stdout}\n${stderr}`).toBe(0);
+  }
+});
+
+test('the shop launch policy runs only its hashed script and posts only to the shop origin', () => {
+  expect(buildIdsLaunchContentSecurityPolicy('https://shop.nordrohr.example/ids?x=1', 'abc=')).toBe(
+    "default-src 'none'; script-src 'sha256-abc='; form-action https://shop.nordrohr.example; base-uri 'none'; frame-ancestors 'none'",
+  );
+  for (const address of ['javascript:alert(1)', 'not a url', "https://a.example 'unsafe-inline'"]) {
+    expect(buildIdsLaunchContentSecurityPolicy(address, 'abc=')).toContain("form-action 'none';");
   }
 });

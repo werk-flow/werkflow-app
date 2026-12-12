@@ -30,7 +30,9 @@ type RateLimit = { maxAttempts: number; windowSeconds: number };
  * - a WerkFlow KI turn costs money: 60 an hour and 400 a day per person, the
  *   owner's beta limits (O3 on werk-flow/werkflow-planning#20);
  * - a wholesaler shop returns one basket per shop opening; one office network
- *   sends a few an hour (werk-flow/werkflow-planning#736).
+ *   sends a few an hour (werk-flow/werkflow-planning#736);
+ * - opening a shop hands out a return address and the shop login: a person
+ *   ordering all day opens a shop a few times an hour.
  */
 const RATE_LIMITS = {
   invite_send_per_organization: { maxAttempts: 100, windowSeconds: HOUR_SECONDS },
@@ -47,6 +49,7 @@ const RATE_LIMITS = {
   ai_turn_per_user_hour: { maxAttempts: 60, windowSeconds: HOUR_SECONDS },
   ai_turn_per_user_day: { maxAttempts: 400, windowSeconds: DAY_SECONDS },
   ids_basket_receive: { maxAttempts: 60, windowSeconds: 10 * 60 },
+  ids_shop_open: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
 } as const satisfies Record<string, RateLimit>;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;
@@ -57,7 +60,7 @@ type RateLimitCheck = { action: RateLimitAction; subject: string };
 /**
  * `unavailable` means the limiter could not decide. Every caller refuses the
  * operation with its retryable failure: the guarded operations send mail,
- * redeem a capability, activate a subscription or start a paid model run, and an outage of the limit
+ * redeem or hand out a capability, activate a subscription or start a paid model run, and an outage of the limit
  * store must not turn into unbounded sends. The cost is that these operations
  * stop while the database is unreachable, which they need anyway.
  */
@@ -135,4 +138,9 @@ export function inviteRedemptionChecks(userId: string, headers: Headers): RateLi
  */
 export function idsBasketReceiveCheck(headers: Headers): RateLimitCheck {
   return { action: 'ids_basket_receive', subject: readClientIp(headers) ?? 'no-client-address' };
+}
+
+/** The limit of opening a wholesaler's shop, per signed-in person. */
+export function idsShopOpenCheck(userId: string): RateLimitCheck {
+  return { action: 'ids_shop_open', subject: userId };
 }

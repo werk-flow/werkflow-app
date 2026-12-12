@@ -155,3 +155,19 @@ test('the idle mark follows only a passed wipe, and the label names no host', ()
   expect(workstationLabel('Tamays-MacBook')).toMatch(/^[0-9a-f]{16}$/);
   expect(workstationLabel('Tamays-MacBook')).not.toBe(workstationLabel('werkflow-vm'));
 });
+
+test('a failed idle mark calls the wipe diagnostic writer and supports scripts without it', () => {
+  const mark = (handler: string) =>
+    Bun.spawnSync([
+      'bash',
+      '-c',
+      `touch() { return 1; }\n${handler}\n${MARK_IDLE.replace('sudo touch', 'touch')}`,
+    ]);
+  const saved = mark('fail() { printf "%s\\n" "$1"; exit 1; }');
+  expect(saved.exitCode, saved.stderr.toString() || saved.stdout.toString()).toBe(1);
+  expect(saved.stdout.toString()).toBe('cannot mark the machine idle\n');
+
+  const older = mark('true');
+  expect(older.exitCode, older.stderr.toString()).toBe(1);
+  expect(older.stderr.toString()).toBe('[boat] wipe failed: cannot mark the machine idle\n');
+});

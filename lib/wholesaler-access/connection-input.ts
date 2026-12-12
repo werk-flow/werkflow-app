@@ -29,7 +29,7 @@ export const saveWholesalerConnectionInputSchema = z.object({
   expectedRevision: z.string().max(64).nullable(),
   userName: userNameSchema,
   customerNumber: customerNumberSchema,
-  /** Null keeps the stored password; a new connection needs one. */
+  /** Null keeps the stored password; a connection to a wholesaler that needs one must hold one. */
   password: secretSchema.nullable(),
   clientSecret: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('keep') }),
@@ -54,6 +54,8 @@ export type StoredSecret = { setAt: string; setByName: string };
 export type WholesalerConnectionView = {
   key: string;
   name: string;
+  /** Whether the connection keeps a password; without, the shop asks on its own login page. */
+  passwordNeeded: boolean;
   connection: {
     /** The row's id, so a save or removal acts only on the login the form showed. */
     id: string;
@@ -62,7 +64,8 @@ export type WholesalerConnectionView = {
     supplierName: string;
     userName: string;
     customerNumber: string | null;
-    password: StoredSecret;
+    /** Null when none is stored, as for a wholesaler that needs none. */
+    password: StoredSecret | null;
     clientSecret: StoredSecret | null;
   } | null;
 };

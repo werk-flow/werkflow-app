@@ -27,7 +27,8 @@ const NOW = new Date('2026-11-09T12:00:00Z');
 beforeAll(() => setSystemTime(NOW));
 afterAll(() => setSystemTime());
 
-/** A Boat stand-in: machines by id with their auto-stop, every call it got, and the commands it ran. */
+type WipeOutput = { output: readonly Pick<CommandStatus, 'stdout' | 'stderr'>[]; read?: Response };
+
 function fakeBoat(
   /** Each machine's life left, or `archiveAfter` as Boat sends it when a test needs it verbatim. */
   machines: Record<
@@ -42,10 +43,7 @@ function fakeBoat(
     }
   >,
   /** Every command's exit code, a command result with output pages, or an exit code by script. */
-  wipeExit:
-    | number
-    | { exitCode: number; output: readonly Pick<CommandStatus, 'stdout' | 'stderr'>[] }
-    | ((script: string) => number) = 0,
+  wipeExit: number | (WipeOutput & { exitCode: number }) | ((script: string) => number) = 0,
   /** Called as Boat reports a command finished; a test's interruption at that moment. */
   onExit: () => void = () => undefined,
   /** Calls Boat refuses with a 500, as `GET /sandboxes?…` or `GET /sandboxes/bx_…`. */
@@ -89,8 +87,13 @@ function fakeBoat(
     if (method === 'POST' && pathname.endsWith('/commands') && !machines[id ?? ''])
       return Response.json({ code: 'not_found' }, { status: 404 });
     if (method === 'POST' && pathname.endsWith('/commands')) {
-      // The script as bash reads it: runScript sends it as one quoted word after `bash -lc`.
       const { command } = z.object({ command: z.string() }).parse(JSON.parse(String(init?.body)));
+      if (command.startsWith('cat ')) {
+        commands.push(command);
+        if (typeof wipeExit === 'object' && wipeExit.read) return wipeExit.read;
+        return Response.json({ exitCode: 1, stdout: '', stderr: 'No such file or directory' });
+      }
+      // The script as bash reads it: runScript sends it as one quoted word after `bash -lc`.
       commands.push(command.slice("bash -lc '".length, -1).replaceAll(`'\\''`, "'"));
       outputPage = 0;
       return Response.json({ processId: 7 });
@@ -315,37 +318,45 @@ test('a failed wipe deletes the machine, and the run keeps its result', async ()
     () => keepMachine(machine, { repository, form: 'main', signal, records, wipeScript }, () => undefined),
   );
   expect(code).toBe(3);
+  expect(boat.commands).toHaveLength(2);
   expect(boat.calls).toContain('DELETE /sandboxes/bx_kept0001');
   expect(readdirSync(records)).toEqual([]);
-  // The run's last Boat line names why the machine went, so a run of deletions can be diagnosed.
   expect(lines.at(-1)).toBe(
     'Boat machine bx_kept0001 deleted: wipe failed: /tmp still holds: run.log ; 2 s of large, $0.0010.',
   );
 });
 
-test.each([
+test.each<WipeOutput & { name: string; reason: string }>([
+  ...['', '[boat] wipe failed: '].map((stderr) => ({
+    name: stderr ? 'the saved reason after a bare marker' : 'the saved reason with empty output',
+    output: [{ stdout: '', stderr }],
+    reason: 'files changed in /tmp',
+    read: Response.json({ exitCode: 0, stdout: '[boat] wipe failed: files changed in /tmp\n' }),
+  })),
   {
-    name: 'the last three non-empty lines from both streams',
+    name: 'the last three non-empty lines from both streams when the saved reason is missing',
     output: [
       {
         stdout: 'old output\n  checking the snapshot  \n',
         stderr: '\n  cleaning /tmp  \n\n  bash: line 25: HOME: unbound variable  \n',
       },
     ],
-    tail: 'checking the snapshot | cleaning /tmp | bash: line 25: HOME: unbound variable',
+    reason:
+      'the wipe exited 1: checking the snapshot | cleaning /tmp | bash: line 25: HOME: unbound variable',
   },
   {
-    name: 'a complete diagnostic split across output pages',
+    name: 'a complete diagnostic split across output pages when the read fails',
     output: [
       { stdout: '', stderr: 'bash: line 25: HO' },
       { stdout: 'checking the snapshot\n', stderr: 'ME: unbound variable' },
     ],
-    tail: 'checking the snapshot | bash: line 25: HOME: unbound variable',
+    reason: 'the wipe exited 1: checking the snapshot | bash: line 25: HOME: unbound variable',
+    read: Response.json({ code: 'internal' }, { status: 500 }),
   },
   {
     name: 'at most 300 characters of output',
     output: [{ stdout: '', stderr: `discarded prefix ${'x'.repeat(300)}\n` }],
-    tail: 'x'.repeat(300),
+    reason: `the wipe exited 1: ${'x'.repeat(300)}`,
   },
   {
     name: 'the latest diagnostic after an older unterminated line',
@@ -353,11 +364,12 @@ test.each([
       { stdout: 'x'.repeat(300), stderr: '' },
       { stdout: '', stderr: 'permission denied\n' },
     ],
-    tail: `${'x'.repeat(280)} | permission denied`,
+    reason: `the wipe exited 1: ${'x'.repeat(280)} | permission denied`,
   },
-])('a wipe without an explicit reason logs $name when deleting the machine', async ({ output, tail }) => {
+])('a failed wipe reports $name before deleting the machine', async ({ output, reason, read }) => {
   const records = temporaryDirectory('boat-idle-');
-  const boat = fakeBoat({ bx_kept0001: { lifeMs: 120 * MINUTE } }, { exitCode: 1, output });
+  const machines = { bx_kept0001: { lifeMs: 120 * MINUTE } };
+  const boat = fakeBoat(machines, { exitCode: 1, output, ...(read ? { read } : {}) });
   const lines: string[] = [];
   const machine = { id: 'bx_kept0001', client: boat.client, log: (line: string) => lines.push(line) };
   const signal = new AbortController().signal;
@@ -368,8 +380,10 @@ test.each([
     () => keepMachine(machine, { repository, form: 'main', signal, records, wipeScript }, () => undefined),
   );
   expect(lines.at(-1)).toBe(
-    `Boat machine bx_kept0001 deleted: wipe failed: the wipe exited 1: ${tail}; 2 s of large, $0.0010.`,
+    `Boat machine bx_kept0001 deleted: wipe failed: ${reason}; 2 s of large, $0.0010.`,
   );
+  expect(boat.commands.slice(1)).toEqual(['cat /var/lib/werkflow-pristine/wipe-failure']);
+  expect(boat.calls).toContain('DELETE /sandboxes/bx_kept0001');
 });
 
 test('a wipe script that cannot be read from origin/main deletes the machine, and starts none', async () => {

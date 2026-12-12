@@ -56,7 +56,7 @@ export function OffersTable({ entries }: { entries: readonly OfferListEntry[] })
                 <Link
                   href={offerPath(entry)}
                   onClick={(event) => event.stopPropagation()}
-                  className="block truncate rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="block truncate rounded-sm font-medium focus-control"
                 >
                   {entry.title}
                 </Link>

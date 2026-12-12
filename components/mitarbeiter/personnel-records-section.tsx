@@ -132,7 +132,7 @@ export function PersonnelRecordsSection({ entries, profileNames }: PersonnelReco
                     <Link
                       href={`/mitarbeiter/${record.id}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="block truncate rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="block truncate rounded-sm font-medium focus-control"
                     >
                       {name}
                     </Link>

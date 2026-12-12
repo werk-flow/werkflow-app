@@ -19,6 +19,9 @@ const ownLeistungId = '92000000-0000-4000-8000-000000000001';
 const archivedLeistungId = '92000000-0000-4000-8000-000000000002';
 const foreignLeistungId = '92000000-0000-4000-8000-000000000009';
 
+// The stored stamp of every Leistung row; a change and an archive answer it, so the saving tab skips their echo.
+const stamp = '2026-11-01T08:00:00.000000+00:00';
+
 const leistung = (id: string, organizationId: string, fields: Record<string, unknown> = {}) => ({
   id,
   organization_id: organizationId,
@@ -29,6 +32,7 @@ const leistung = (id: string, organizationId: string, fields: Record<string, unk
   unit: 'hour',
   tax_rate_basis_points: 1900,
   archived_at: null,
+  updated_at: stamp,
   ...fields,
 });
 const version = (
@@ -129,6 +133,14 @@ const fields = {
   taxRateBasisPoints: 1900,
 } as const;
 const price = { validFrom: '2026-12-01', salePriceCents: 18900, costRateCents: 9500 };
+// An existing Leistung's changes: its unit stays as created.
+const edit = {
+  leistungNumber: fields.leistungNumber,
+  name: fields.name,
+  description: fields.description,
+  kind: fields.kind,
+  taxRateBasisPoints: fields.taxRateBasisPoints,
+};
 
 // A field worker never creates, changes or reads a Leistung or its price.
 signInAs(world, 'employee');
@@ -136,7 +148,7 @@ await assertRefused(
   world,
   [
     ['createLeistung', () => createLeistung({ ...fields, ...price })],
-    ['updateLeistung', () => updateLeistung({ ...fields, leistungId: ownLeistungId })],
+    ['updateLeistung', () => updateLeistung({ ...edit, leistungId: ownLeistungId })],
     ['addLeistungPrice', () => addLeistungPrice({ ...price, leistungId: ownLeistungId })],
     ['setLeistungArchived', () => setLeistungArchived({ leistungId: ownLeistungId, archived: true })],
     ['readLeistungPrices', () => readLeistungPrices([ownLeistungId], '2026-11-12')],
@@ -150,12 +162,12 @@ signInAs(world, 'buero');
 await assertRefused(
   world,
   [
-    ['updateLeistung foreign', () => updateLeistung({ ...fields, leistungId: foreignLeistungId })],
+    ['updateLeistung foreign', () => updateLeistung({ ...edit, leistungId: foreignLeistungId })],
     [
       'setLeistungArchived foreign',
       () => setLeistungArchived({ leistungId: foreignLeistungId, archived: true }),
     ],
-    ['updateLeistung archived', () => updateLeistung({ ...fields, leistungId: archivedLeistungId })],
+    ['updateLeistung archived', () => updateLeistung({ ...edit, leistungId: archivedLeistungId })],
   ],
   { success: false, error: 'leistung_not_found' },
   'reads',
@@ -211,17 +223,27 @@ assert.deepEqual(
   { organization: added[1]?.organization_id, sale: added[1]?.sale_price_cents, by: added[1]?.created_by },
   { organization: ORGANIZATION_A, sale: 18900, by: CALLER_ID },
 );
-assert.deepEqual(await updateLeistung({ ...fields, leistungId: ownLeistungId }), { success: true });
-assert.equal(
-  tableRows(world, 'leistungen').find((row) => row.id === ownLeistungId)?.name,
-  'Wartung Gastherme',
+// A unit a client still sends never reaches the database: the Leistung keeps its unit.
+assert.deepEqual(
+  await updateLeistung(Object.assign({ ...edit, leistungId: ownLeistungId }, { unit: 'flat_rate' })),
+  { success: true, leistungId: ownLeistungId, updatedAt: stamp },
 );
-assert.deepEqual(await setLeistungArchived({ leistungId: ownLeistungId, archived: true }), { success: true });
+const changed = tableRows(world, 'leistungen').find((row) => row.id === ownLeistungId);
+assert.deepEqual([changed?.name, changed?.unit], ['Wartung Gastherme', 'hour']);
+assert.deepEqual(await setLeistungArchived({ leistungId: ownLeistungId, archived: true }), {
+  success: true,
+  leistungId: ownLeistungId,
+  updatedAt: stamp,
+});
 const archivedAt = tableRows(world, 'leistungen').find((row) => row.id === ownLeistungId)?.archived_at;
 assert.ok(typeof archivedAt === 'string');
 // A repeat (another session archived first) keeps the first archive time and still refreshes the view.
 revalidated.length = 0;
-assert.deepEqual(await setLeistungArchived({ leistungId: ownLeistungId, archived: true }), { success: true });
+assert.deepEqual(await setLeistungArchived({ leistungId: ownLeistungId, archived: true }), {
+  success: true,
+  leistungId: ownLeistungId,
+  updatedAt: null,
+});
 assert.equal(tableRows(world, 'leistungen').find((row) => row.id === ownLeistungId)?.archived_at, archivedAt);
 assert.deepEqual(revalidated, ['/angebote/leistungen']);
 
@@ -238,7 +260,7 @@ assert.deepEqual(
 );
 assert.deepEqual(prices.prices[0], {
   leistungId: ownLeistungId,
-  unit: 'flat_rate',
+  unit: 'hour',
   costRate: { amountCents: 4200, priceQuantity: 1 },
   salePrice: { amountCents: 6500, priceQuantity: 1 },
   taxRateBasisPoints: 1900,

@@ -34,7 +34,10 @@ const priceFieldsSchema = z.object({
 });
 
 export const createLeistungSchema = leistungFieldsSchema.extend(priceFieldsSchema.shape);
-export const updateLeistungSchema = leistungFieldsSchema.extend({ leistungId: uuidSchema });
+// A Leistung's unit stays as created: its prices, customers' own prices and Pakete count in it.
+export const updateLeistungSchema = leistungFieldsSchema
+  .omit({ unit: true })
+  .extend({ leistungId: uuidSchema });
 export const addLeistungPriceSchema = priceFieldsSchema.extend({ leistungId: uuidSchema });
 export const setLeistungArchivedSchema = z.object({ leistungId: uuidSchema, archived: z.boolean() });
 

@@ -87,9 +87,10 @@ function monthBlockLine(
   return (
     <PlainButton
       type="button"
+      focusAppearance="surface"
       data-time-block={item.block.id}
       className={cn(
-        'flex h-6 w-full min-w-0 items-center gap-1 rounded-md border px-1.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex h-6 w-full min-w-0 items-center gap-1 rounded-md border px-1.5 text-left text-xs',
         pending
           ? 'border-warning/60 bg-warning-soft text-warning-soft-foreground'
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',

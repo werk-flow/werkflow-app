@@ -4,8 +4,15 @@
 // each fixture basket is written by hand from our own reading of ITEK's public
 // IDS 2.5 description. No real shop, login or basket is used anywhere.
 //
-// The shop opening (`LI`, `SV`, the shop page) follows with the step that opens
-// the shop; this part only builds and sends the return.
+// The shop itself (startIdsStandIn) answers the opening post: `LI` names the
+// login fields it asks for, `SV` the versions it runs, and `WKE` renders a
+// made-up shop page that lists which login fields arrived, by name only, and
+// offers „Warenkorb zurückgeben“ and „Bestellen und zurückgeben“, each a form
+// posting a fixture basket to the received return address. The posted user name
+// picks the scenario (`szenario-<name>`). The `LI` and `SV` answers are our own
+// minimal XML: nothing in WerkFlow reads them; a wholesaler's `LI` answer is
+// recorded as data when it joins the known list.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 export type StandInScenario =
   | 'three-lines'
@@ -233,4 +240,114 @@ export function standInBasketRequest(
     headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}`, ...headers },
     body: multipartBody(scenarioField(scenario)),
   });
+}
+
+const STAND_IN_LOGIN_FIELDS = ['kndnr', 'name_kunde', 'pw_kunde'] as const;
+
+function escapeText(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+}
+
+/** The scenario a user name picks; an unknown or Latin-1 one, which a page form cannot carry, takes three lines. */
+function scenarioOf(userName: string | null): StandInScenario {
+  const name = userName?.startsWith('szenario-') ? userName.slice('szenario-'.length) : '';
+  const known: readonly StandInScenario[] = [
+    'three-lines',
+    'ordered',
+    'flag-missing',
+    'empty',
+    'exponent-decimals',
+    'net-price-per-basis',
+    'unmapped-unit',
+    'error-line',
+    'external-entity',
+    'entity-bomb',
+    'too-many-lines',
+    'no-warenkorb-field',
+  ];
+  return known.find((scenario) => scenario === name) ?? 'three-lines';
+}
+
+/** One button's form: the scenario's basket as a multipart post to the return address. */
+function returnForm(hookUrl: string, scenario: StandInScenario, label: string): string {
+  const field = scenarioField(scenario);
+  return `<form method="post" enctype="multipart/form-data" accept-charset="UTF-8" action="${escapeText(hookUrl)}"><input type="hidden" name="version" value="2.5"><input type="hidden" name="${escapeText(field.name)}" value="${escapeText(new TextDecoder().decode(field.bytes))}"><button type="submit">${label}</button></form>`;
+}
+
+function shopPage(form: FormData): string {
+  const arrived = STAND_IN_LOGIN_FIELDS.filter((name) => form.has(name));
+  const hookUrl = String(form.get('hookurl') ?? '');
+  const scenario = scenarioOf(
+    typeof form.get('name_kunde') === 'string' ? String(form.get('name_kunde')) : null,
+  );
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Großhandel Nordrohr (Stand-in)</title></head><body><h1>Großhandel Nordrohr</h1><p>Angekommene Anmeldefelder: <span id="login-fields">${arrived.join(', ') || 'keine'}</span></p>${returnForm(hookUrl, scenario, 'Warenkorb zurückgeben')}${returnForm(hookUrl, scenario === 'three-lines' ? 'ordered' : scenario, 'Bestellen und zurückgeben')}</body></html>`;
+}
+
+/** What one post to the stand-in shop carried: its action and the names of the login fields, never their values. */
+type StandInVisit = { action: string | null; loginFields: string[]; hookUrl: string | null };
+
+async function answerShopRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  visits: StandInVisit[],
+): Promise<void> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  const form = await new Request('http://stand-in/', {
+    method: 'POST',
+    headers: { 'content-type': request.headers['content-type'] ?? '' },
+    body: Buffer.concat(chunks),
+  })
+    .formData()
+    .catch(() => new FormData());
+  const action = typeof form.get('action') === 'string' ? String(form.get('action')) : null;
+  visits.push({
+    action,
+    loginFields: STAND_IN_LOGIN_FIELDS.filter((name) => form.has(name)),
+    hookUrl: typeof form.get('hookurl') === 'string' ? String(form.get('hookurl')) : null,
+  });
+  if (request.method !== 'POST') {
+    response.writeHead(405, { Allow: 'POST' }).end();
+    return;
+  }
+  if (action === 'LI' || action === 'SV') {
+    const body =
+      action === 'LI'
+        ? `<LoginInfo>${STAND_IN_LOGIN_FIELDS.map((name) => `<Feld>${name}</Feld>`).join('')}</LoginInfo>`
+        : '<Versionen><Version>2.5</Version></Versionen>';
+    response.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+    response.end(`<?xml version="1.0" encoding="UTF-8"?>${body}`);
+    return;
+  }
+  if (action !== 'WKE') {
+    response.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Unbekannte Aktion');
+    return;
+  }
+  response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  response.end(shopPage(form));
+}
+
+/** The local, made-up IDS shop on a random port; every post is recorded without login values. */
+export async function startIdsStandIn(): Promise<{
+  url: string;
+  visits: StandInVisit[];
+  close: () => Promise<void>;
+}> {
+  const visits: StandInVisit[] = [];
+  const server = createServer((request, response) => void answerShopRequest(request, response, visits));
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('IDS stand-in has no TCP address.');
+  return {
+    url: `http://127.0.0.1:${address.port}/ids`,
+    visits,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      }),
+  };
 }
