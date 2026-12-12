@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   changingSkeletons,
+  movedSkeletons,
   frameBreaches,
   skeletonFrameBreaches,
 } from '../../lib/testing/skeleton-geometry/geometry';
@@ -263,7 +264,7 @@ test('the first skeleton painted after resume must match the settled region', as
   expect(skeletonFrameBreaches(frames, ready)).toContain('content:0');
 });
 
-test('independent sibling cards can settle without replacing surviving skeletons', async ({ page }) => {
+test('independent sibling cards can settle while the surviving skeletons move together', async ({ page }) => {
   await page.setContent(`<main><div data-page-body><div data-slot="card">
     <article aria-label="Erster Bereich" style="height:100px"><div data-slot="skeleton" style="width:100px;height:20px"></div></article>
     <article aria-label="Zweiter Bereich"><div data-slot="skeleton" style="width:100px;height:20px"></div>
@@ -280,6 +281,7 @@ test('independent sibling cards can settle without replacing surviving skeletons
   const after = await readSkeletonGeometry(page);
   expect(after.skeletonNodes?.['content:0']).toEqual(before.skeletonNodes?.['content:0']?.slice(1));
   expect(changingSkeletons([before, after])).toEqual([]);
+  expect(movedSkeletons([before, after])).toEqual(['content:0']);
   await page
     .getByRole('article', { name: 'Zweiter Bereich', exact: true })
     .locator('[data-slot="skeleton"]')
@@ -342,6 +344,7 @@ test('ordered reads paint an earlier sibling before releasing a later read intro
     expect(received).toEqual(['/api/render', '/api/earlier', '/api/later']);
     const frames = await stopSkeletonGeometry(page);
     expect(changingSkeletons(frames)).toEqual([]);
+    expect(movedSkeletons(frames)).toContain('content:0');
   } finally {
     await release?.();
     server.closeAllConnections();
