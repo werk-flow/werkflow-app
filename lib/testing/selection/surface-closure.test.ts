@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { sourceImportGraph } from '../evidence/group-evidence';
 import { renderedSurfaceFiles, SHARED_SURFACE_LIMIT, surfaceRoots } from './surface-closure';
 import { SURFACE_GROUPS, surfaceTests, surfaceTargets } from './surface-groups';
+import { SKELETON_ROUND_PARTS } from '../skeleton-geometry/rounds';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const ROOTS = surfaceRoots(ROOT);
@@ -52,7 +53,10 @@ test('a shared control selects no sweep, and the data layer and tests select non
 
 test('each area with pages selects its skeleton capture round on the same rendered inputs', () => {
   for (const group of SURFACE_GROUPS) {
-    if (!surfaceTargets(group).length) continue;
+    if (!surfaceTargets(group).length || SKELETON_ROUND_PARTS[group] === 0) {
+      expect(RENDERED.has(`audit:layout:skeletons:${group}`)).toBe(false);
+      continue;
+    }
     expect(RENDERED.get(`audit:layout:skeletons:${group}`)).toEqual(RENDERED.get(`audit:layout:${group}`));
   }
 });

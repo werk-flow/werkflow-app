@@ -11,6 +11,8 @@ import {
   skeletonGeometryRoundCases,
 } from '../../../tests/audit/support/skeleton-geometry-cases';
 import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from '../publication/shrink-only-lists';
+import { skeletonGeometryExcluded } from '../skeleton-geometry/exclusions';
+import type { CaptureSpec } from '../../../tests/audit/support/acceptance-rounds';
 
 test('route and tab inventory changes automatically reach geometry capture rounds', () => {
   for (const group of SURFACE_GROUPS) {
@@ -64,16 +66,34 @@ test('the actual geometry baseline registry refuses new geometry and missing-ske
   }
 });
 
-test('bounded area rounds cover every geometry case exactly once', () => {
+test('bounded area rounds cover every measured geometry case exactly once, and only those', () => {
   const registered = getTestGroups(resolve(import.meta.dir, '../../..'));
   for (const group of SURFACE_GROUPS) {
+    const cases = skeletonGeometryCases(group);
+    const measured = (capture: CaptureSpec): boolean => !skeletonGeometryExcluded(capture.route);
+    const rounds = registered.filter((entry) =>
+      new RegExp(`^audit:layout:skeletons:${group}(-\\d+)?$`).test(entry.id),
+    );
     const parts = SKELETON_ROUND_PARTS[group] ?? 1;
-    const rounds = Array.from({ length: parts }, (_, part) => {
+    if (cases.length && !cases.some(measured)) {
+      // Every case is excluded: a round would spend CI minutes and measure nothing.
+      if (parts !== 0 || rounds.length)
+        throw new Error(`Every ${group} case is excluded: set its rounds to 0 and remove its groups.`);
+      continue;
+    }
+    if (parts === 0)
+      throw new Error(`${group} has measured cases again: restore its rounds, groups and spec files.`);
+    const parted = Array.from({ length: parts }, (_, part) => {
       const id = `audit:layout:skeletons:${group}${part ? `-${part + 1}` : ''}`;
-      expect(registered.some((entry) => entry.id === id)).toBe(skeletonGeometryCases(group).length > 0);
+      expect(registered.some((entry) => entry.id === id)).toBe(cases.length > 0);
       return skeletonGeometryRoundCases(group, part);
     });
-    expect(rounds.flat()).toEqual(skeletonGeometryCases(group));
-    for (const round of rounds) expect(round.length).toBeLessThanOrEqual(group === 'time' ? 4 : 8);
+    expect(rounds).toHaveLength(cases.length ? parts : 0);
+    expect(parted.flat()).toEqual(cases);
+    for (const round of parted) {
+      expect(round.length).toBeLessThanOrEqual(group === 'time' ? 4 : 8);
+      if (round.length && !round.some(measured))
+        throw new Error(`A ${group} round holds only excluded cases; regroup the area's rounds.`);
+    }
   }
 });

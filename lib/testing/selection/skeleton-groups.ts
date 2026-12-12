@@ -1,4 +1,7 @@
-/** Geometry rounds are plain registry rows, like the other audit definitions. */
+/**
+ * Geometry rounds are plain registry rows, like the other audit definitions. An area whose every
+ * case is excluded has no row (lib/testing/skeleton-geometry/rounds.ts says how they return).
+ */
 export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, readonly string[]])[] = [
   ['layout:skeletons:work', 'layout/skeletons-work.spec.ts', ['*']],
   ['layout:skeletons:work-2', 'layout/skeletons-work-2.spec.ts', ['*']],
@@ -8,10 +11,6 @@ export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, rea
   ['layout:skeletons:templates', 'layout/skeletons-templates.spec.ts', ['*']],
   ['layout:skeletons:customers', 'layout/skeletons-customers.spec.ts', ['*']],
   ['layout:skeletons:planning', 'layout/skeletons-planning.spec.ts', ['*']],
-  ['layout:skeletons:time', 'layout/skeletons-time.spec.ts', ['*']],
-  ['layout:skeletons:time-2', 'layout/skeletons-time-2.spec.ts', ['*']],
-  ['layout:skeletons:time-3', 'layout/skeletons-time-3.spec.ts', ['*']],
-  ['layout:skeletons:time-4', 'layout/skeletons-time-4.spec.ts', ['*']],
   ['layout:skeletons:people', 'layout/skeletons-people.spec.ts', ['*']],
   ['layout:skeletons:people-2', 'layout/skeletons-people-2.spec.ts', ['*']],
   ['layout:skeletons:personnel', 'layout/skeletons-personnel.spec.ts', ['*']],
@@ -31,5 +30,4 @@ export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, rea
   ['layout:skeletons:service-3', 'layout/skeletons-service-3.spec.ts', ['*']],
   ['layout:skeletons:field', 'layout/skeletons-field.spec.ts', ['*']],
   ['layout:skeletons:field-2', 'layout/skeletons-field-2.spec.ts', ['*']],
-  ['layout:skeletons:field-time', 'layout/skeletons-field-time.spec.ts', ['*']],
 ];
