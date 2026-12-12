@@ -1,8 +1,28 @@
 import { variableOf } from './bindings.mjs';
 
-// A dialog download must show its shell before the chunk arrives.
+// A dialog download must show its shell before the chunk arrives, and a table
+// cell never swallows the click its pressed row promises.
 export const interactionRules = {
   rules: {
+    'table-cell-click': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          cell: "Put a row's controls in TableActionsCell; a cell's own click handler leaves its padding a dead spot under the row's pressed paint.",
+        },
+      },
+      create(context) {
+        return {
+          JSXOpeningElement(node) {
+            if (node.name.type !== 'JSXIdentifier' || !['TableCell', 'td'].includes(node.name.name)) return;
+            for (const attribute of node.attributes)
+              if (attribute.type === 'JSXAttribute' && attribute.name.name === 'onClick')
+                context.report({ node: attribute, messageId: 'cell' });
+          },
+        };
+      },
+    },
     'lazy-dialog-shell': {
       meta: {
         type: 'problem',

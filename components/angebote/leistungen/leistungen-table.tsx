@@ -8,7 +8,7 @@ import { ListRow, ListRowActions } from '@/components/ui/list-row';
 import { PlainButton } from '@/components/ui/plain-button';
 import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { LEISTUNG_KIND_LABELS, type LeistungListEntry } from '@/lib/price-catalog/types';
@@ -129,9 +129,9 @@ export function LeistungenTable({
                 {costRateLabel(entry)}
               </TableCell>
               <TableCell className="tabular-nums">{formatTaxRate(entry.taxRateBasisPoints)}</TableCell>
-              <TableCell onClick={(event) => event.stopPropagation()}>
+              <TableActionsCell>
                 <RowMenu entry={entry} actions={actions} />
-              </TableCell>
+              </TableActionsCell>
             </TableRow>
           ))}
         </TableBody>

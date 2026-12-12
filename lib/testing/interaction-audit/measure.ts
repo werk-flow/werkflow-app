@@ -71,6 +71,7 @@ export async function measureInteractions(
     target.decision
       ? [kind, target.decision].join('|')
       : [kind, identity.role, identity.id, identity.width, identity.scheme, target.path].join('|');
+  const view = page.url();
   const { scroll, focus } = await rememberView(page);
   await page.mouse.move(-1, -1);
   await prepareFrames(page);
@@ -129,6 +130,7 @@ export async function measureInteractions(
   for (const action of hiddenActions)
     if (!action.name || !touchPaths.has(`${action.owner}|${action.name}`))
       breaches.push(key('touch-path', action));
+  expect(page.url(), 'the interaction audit leaves the captured view').toBe(view);
   return [...new Set(breaches)];
 }
 
@@ -190,6 +192,7 @@ async function pressVisibleAction(
     breaches.push(key('press', target));
     return;
   }
+  const view = page.url();
   const { before, after, changedTabs } = await pressControl(session, control, {
     ...prepared.point,
     phone: identity.width === 375,
@@ -203,6 +206,9 @@ async function pressVisibleAction(
     if ((await page.getByRole('menu').count()) > prepared.menus) menuPaths.add(target.path);
   }
   if (addedLayer) await closeProbeLayer(page);
+  // A press can open another view in place (a chat on pointer-down); the next control and
+  // the capture's later widths and schemes belong to the captured view.
+  if (page.url() !== view) await returnToView(page, view);
   for (const [index, tab] of selectedTabs.entries())
     if (changedTabs[index]) {
       await tab.click();
@@ -211,6 +217,12 @@ async function pressVisibleAction(
         .poll(() => tab.getAttribute('aria-selected'), { message: 'the captured tab is restored' })
         .toBe('true');
     }
+}
+
+async function returnToView(page: Page, view: string): Promise<void> {
+  await page.goBack({ waitUntil: 'commit' });
+  await expect.poll(() => page.url(), { message: 'the captured view is restored' }).toBe(view);
+  await prepareFrames(page);
 }
 
 /** Reveal the same action a mouse user sees before sampling its press. */

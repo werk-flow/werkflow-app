@@ -1,4 +1,4 @@
-// Rule test: a dialog's download must render a shell on the first open.
+// Rule test: a dialog's download must render a shell on the first open, and a table cell keeps its row's click.
 import { expect, test } from 'bun:test';
 import { createProbeLinter } from '../../eslint-rules/probe-linter.mjs';
 
@@ -56,4 +56,17 @@ test('a lazy section inside a dialog keeps its own region skeleton', async () =>
       .flatMap((result) => result.messages)
       .filter((message) => message.ruleId === 'interaction/lazy-dialog-shell'),
   ).toEqual([]);
+});
+
+test("a table cell's click handler is refused, while its actions cell passes", async () => {
+  const ruleMessages = async (source: string) =>
+    (await linter.lintText(source, { filePath: 'components/probe.tsx' }))
+      .flatMap((result) => result.messages)
+      .filter((message) => message.ruleId === 'interaction/table-cell-click');
+  for (const source of [
+    'const Cell = () => <TableCell onClick={(event) => event.stopPropagation()}><Menu /></TableCell>;',
+    'const Cell = () => <td onClick={(event) => event.stopPropagation()}><Menu /></td>;',
+  ])
+    expect(await ruleMessages(source)).toHaveLength(1);
+  expect(await ruleMessages('const Cell = () => <TableActionsCell><Menu /></TableActionsCell>;')).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { ListRowActions } from '@/components/ui/list-row';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
@@ -130,6 +131,25 @@ const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<
 );
 TableCell.displayName = 'TableCell';
 
+/**
+ * The cell of an interactive row's own controls (its menu, its expand toggle).
+ * Only the controls keep a click from also opening the row; the cell's padding
+ * stays the row, so a press there does what the row's pressed paint promises.
+ */
+function TableActionsCell({
+  className,
+  children,
+}: {
+  className?: string | undefined;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <TableCell className={className}>
+      <ListRowActions className="inline-flex align-middle">{children}</ListRowActions>
+    </TableCell>
+  );
+}
+
 const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(
   ({ className, ...props }, ref) => (
     <caption ref={ref} className={cn('mt-4 text-sm text-muted-foreground', className)} {...props} />
@@ -137,4 +157,14 @@ const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttribu
 );
 TableCaption.displayName = 'TableCaption';
 
-export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption };
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableActionsCell,
+  TableCaption,
+};

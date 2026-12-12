@@ -1061,7 +1061,7 @@ const eslintConfig = defineConfig([
   {
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
     plugins: { interaction: interactionRules },
-    rules: { 'interaction/lazy-dialog-shell': 'error' },
+    rules: { 'interaction/lazy-dialog-shell': 'error', 'interaction/table-cell-click': 'error' },
   },
   // `bun run lint` fails on any warning (--max-warnings 0), so a preset
   // warning is a gate failure. Next's preset reports some rules as warnings, among them

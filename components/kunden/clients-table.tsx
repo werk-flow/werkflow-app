@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { Building2 } from 'lucide-react';
 
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow, ListRowActions } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
@@ -157,9 +157,9 @@ function ClientTableRow({
       </TableCell>
       <TableCell>{client.email || '—'}</TableCell>
       <TableCell>{client.phone || '—'}</TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()}>
+      <TableActionsCell>
         <ClientActionsMenu client={client} isBusy={isBusy} actions={actions} />
-      </TableCell>
+      </TableActionsCell>
     </TableRow>
   );
 }
