@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { PlainButton } from '@/components/ui/plain-button';
-import { PressFeedback } from '@/components/ui/press-feedback-controller';
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -31,10 +31,10 @@ function MenuFixture() {
 
 /** Real registry styles, including controls outside the employee's main region. */
 export function InteractionRegistryFixture() {
+  usePressFeedback();
   const [specialty, setSpecialty] = useState('');
   return (
     <>
-      <PressFeedback />
       <section aria-label="Aktionen" className="flex flex-wrap gap-3 p-4">
         {(['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const).map((variant) => (
           <Button key={variant} variant={variant}>

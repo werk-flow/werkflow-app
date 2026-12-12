@@ -1,6 +1,6 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
+import { plainButtonClassName } from '@/components/ui/plain-button';
 
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
@@ -37,15 +37,17 @@ function SingleSelectNoneOption({
   onSelect: () => void;
 }) {
   return (
-    <PlainButton
+    <button
       type="button"
       role="option"
       aria-selected={selected}
       tabIndex={-1}
       onClick={onSelect}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
-        selected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+          selected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+        ),
       )}
     >
       <div
@@ -57,7 +59,7 @@ function SingleSelectNoneOption({
         {selected && <Check className="size-2.5" />}
       </div>
       <span className="text-muted-foreground">{label}</span>
-    </PlainButton>
+    </button>
   );
 }
 
@@ -73,15 +75,17 @@ function SingleSelectOption({
   onSelect: () => void;
 }) {
   return (
-    <PlainButton
+    <button
       type="button"
       role="option"
       aria-selected={isSelected}
       tabIndex={-1}
       onClick={onSelect}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
-        isSelected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
+          isSelected ? 'bg-primary/10 text-primary-text' : 'hover:bg-accent',
+        ),
       )}
     >
       <div
@@ -93,7 +97,7 @@ function SingleSelectOption({
         {isSelected && <Check className="size-2.5" />}
       </div>
       {renderOption ? renderOption(option, isSelected) : <SearchableOptionLabel option={option} />}
-    </PlainButton>
+    </button>
   );
 }
 

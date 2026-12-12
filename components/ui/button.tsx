@@ -16,17 +16,15 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-primary text-primary-foreground hover:bg-primary/90 [&:is(:active,[data-pressed])]:bg-primary/80',
+        default: 'bg-primary text-primary-foreground hover:bg-primary/90 pressed:bg-primary/80',
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive-hover [&:is(:active,[data-pressed])]:bg-destructive-active',
+          'bg-destructive text-destructive-foreground hover:bg-destructive-hover pressed:bg-destructive-active',
         outline:
-          'border bg-background hover:bg-accent hover:text-accent-foreground [&:is(:active,[data-pressed])]:bg-accent/70 dark:bg-input/30 dark:border-input dark:hover:bg-input/50 dark:[&:is(:active,[data-pressed])]:bg-input/70',
-        secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/80 [&:is(:active,[data-pressed])]:bg-secondary/70',
+          'border bg-background hover:bg-accent hover:text-accent-foreground pressed:bg-accent/70 dark:bg-input/30 dark:border-input dark:hover:bg-input/50 dark:pressed:bg-input/70',
+        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 pressed:bg-secondary/70',
         ghost:
-          'hover:bg-accent hover:text-accent-foreground [&:is(:active,[data-pressed])]:bg-accent/70 dark:hover:bg-accent/50 dark:[&:is(:active,[data-pressed])]:bg-accent/70',
-        link: 'text-primary-text underline-offset-4 hover:underline hover:text-primary-text-hover [&:is(:active,[data-pressed])]:text-primary-text-active',
+          'hover:bg-accent hover:text-accent-foreground pressed:bg-accent/70 dark:hover:bg-accent/50 dark:pressed:bg-accent/70',
+        link: 'text-primary-text underline-offset-4 hover:underline hover:text-primary-text-hover pressed:text-primary-text-active',
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',

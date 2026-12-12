@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from 'react';
 
 import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -11,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  * clock dock: support works on reports and nothing else.
  */
 export function SupportFrame({ children }: { children: ReactNode }) {
+  usePressFeedback();
   const mainRef = useRef<HTMLElement>(null);
   usePageBodyKeyboardScroll(mainRef);
   return (

@@ -4,6 +4,21 @@ import { cn } from '@/lib/utils';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
+type FocusAppearance = 'control' | 'surface';
+
+/** Registry controls can reuse the native recipe without another React component. */
+export function plainButtonClassName(
+  className?: string,
+  focusAppearance: FocusAppearance = 'control',
+): string {
+  return cn(
+    focusAppearance === 'surface' ? 'focus-surface' : 'focus-control',
+    PRESS_FEEDBACK_CLASS,
+    FIELD_WORKER_TARGET_CLASS,
+    className,
+  );
+}
+
 /**
  * A button without the `Button` look, for clickable regions that own their
  * shape: a row that opens a record, a disclosure header, a sortable column
@@ -15,18 +30,13 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
  */
 const PlainButton = React.forwardRef<
   HTMLButtonElement,
-  React.ComponentProps<'button'> & { focusAppearance?: 'control' | 'surface' }
+  React.ComponentProps<'button'> & { focusAppearance?: FocusAppearance }
 >(({ className, type = 'button', focusAppearance = 'control', ...props }, ref) => (
   <button
     ref={ref}
     type={type}
     data-slot="plain-button"
-    className={cn(
-      focusAppearance === 'surface' ? 'focus-surface' : 'focus-control',
-      PRESS_FEEDBACK_CLASS,
-      FIELD_WORKER_TARGET_CLASS,
-      className,
-    )}
+    className={plainButtonClassName(className, focusAppearance)}
     {...props}
   />
 ));

@@ -4,7 +4,7 @@ import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Search, ChevronsUpDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { PlainButton } from '@/components/ui/plain-button';
+import { plainButtonClassName } from '@/components/ui/plain-button';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import type { useFieldContext } from '@/components/ui/field';
@@ -292,7 +292,7 @@ function SearchableSelectSearchField({
           )}
         />
         {search && (
-          <PlainButton
+          <button
             type="button"
             aria-label="Suche leeren"
             onClick={() => {
@@ -300,10 +300,12 @@ function SearchableSelectSearchField({
               onSearchChange?.('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            className={plainButtonClassName(
+              'absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground',
+            )}
           >
             <X className="size-3" />
-          </PlainButton>
+          </button>
         )}
       </div>
     </div>
@@ -318,7 +320,7 @@ function SearchableSelectActionRow({
   action: NonNullable<SearchableSelectBaseProps['action']>;
 }) {
   return (
-    <PlainButton
+    <button
       type="button"
       onClick={() => {
         // The action opens a dialog while this popup closes: focus sits on
@@ -327,11 +329,13 @@ function SearchableSelectActionRow({
         action.onClick();
         setOpen(false);
       }}
-      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary-text hover:bg-accent transition-colors"
+      className={plainButtonClassName(
+        'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary-text hover:bg-accent transition-colors',
+      )}
     >
       {action.icon}
       {action.label}
-    </PlainButton>
+    </button>
   );
 }
 
@@ -353,25 +357,29 @@ function SearchableSelectStatusRows({
           <p role="alert" className="min-w-0 text-sm text-destructive">
             {loadFailure.message}
           </p>
-          <PlainButton
+          <button
             type="button"
             disabled={loading}
             onClick={loadFailure.retry}
-            className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
+            className={plainButtonClassName(
+              'shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50',
+            )}
           >
             Erneut laden
-          </PlainButton>
+          </button>
         </div>
       )}
       {onLoadMore && (
-        <PlainButton
+        <button
           type="button"
           disabled={loading}
           onClick={onLoadMore}
-          className="w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50"
+          className={plainButtonClassName(
+            'w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50',
+          )}
         >
           Weitere Ergebnisse laden
-        </PlainButton>
+        </button>
       )}
     </>
   );

@@ -370,7 +370,7 @@ test('shared variants consume the measured semantic states', () => {
     'bg-primary',
     'text-primary-foreground',
     'hover:bg-primary/90',
-    '[&:is(:active,[data-pressed])]:bg-primary/80',
+    'pressed:bg-primary/80',
   ])
     expect(primary.split(' ')).toContain(token);
   const destructive = buttonVariants({ variant: 'destructive' });
@@ -381,7 +381,7 @@ test('shared variants consume the measured semantic states', () => {
     'hover:bg-destructive-hover',
     'active:bg-destructive-active',
   ]) {
-    expect(destructive.split(' ')).toContain(token.replace('active:', '[&:is(:active,[data-pressed])]:'));
+    expect(destructive.split(' ')).toContain(token.replace('active:', 'pressed:'));
     expect(destructiveBadge).toContain(token);
   }
   for (const token of [
@@ -389,9 +389,7 @@ test('shared variants consume the measured semantic states', () => {
     'hover:text-primary-text-hover',
     'active:text-primary-text-active',
   ]) {
-    expect(buttonVariants({ variant: 'link' }).split(' ')).toContain(
-      token.replace('active:', '[&:is(:active,[data-pressed])]:'),
-    );
+    expect(buttonVariants({ variant: 'link' }).split(' ')).toContain(token.replace('active:', 'pressed:'));
     expect(renderToStaticMarkup(createElement(Badge, { variant: 'link' }, 'Öffnen'))).toContain(token);
   }
   for (const name of [

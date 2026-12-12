@@ -12,6 +12,51 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 
+/* A press wins over hover/selected recipes and never paints a disabled action. */
+@custom-variant pressed (&:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]));
+
+@utility press-feedback {
+  @variant pressed {
+    @apply bg-accent/70 text-accent-foreground;
+    transition: none;
+    &[data-variant='destructive'] {
+      @apply text-destructive;
+    }
+  }
+}
+
+@utility field-worker-target {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply min-h-11 min-w-11;
+    }
+  }
+}
+
+@utility field-worker-auto-height {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      @apply h-auto;
+    }
+  }
+}
+
+@utility field-worker-calendar {
+  @variant max-sm {
+    body:has([data-field-worker]) & {
+      --cell-size: --spacing(11);
+    }
+  }
+}
+
+@utility field-worker-row-links {
+  @variant max-sm {
+    body:has([data-field-worker]) & a[href] {
+      @apply inline-flex min-h-11 min-w-11 items-center;
+    }
+  }
+}
+
 :root {
   --background: #fafafb;
   --foreground: #1a1523;

@@ -1,6 +1,6 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
+import { plainButtonClassName } from '@/components/ui/plain-button';
 
 import * as React from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -30,7 +30,7 @@ export function FormDisclosure({
 
   return (
     <div className={className}>
-      <PlainButton
+      <button
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
@@ -38,10 +38,12 @@ export function FormDisclosure({
         className="flex items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         <ChevronRight
-          className={cn('size-4 shrink-0 transition-transform duration-200', open && 'rotate-90')}
+          className={plainButtonClassName(
+            cn('size-4 shrink-0 transition-transform duration-200', open && 'rotate-90'),
+          )}
         />
         {label}
-      </PlainButton>
+      </button>
       {open && (
         <div id={contentId} className="mt-3">
           {children}

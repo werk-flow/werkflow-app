@@ -17,7 +17,7 @@ function pressedAction(event: PointerEvent): Element | null {
 }
 
 /** Native touch :active can arrive after the first frame; one controller covers portals too. */
-export function PressFeedback() {
+export function usePressFeedback(): void {
   useLayoutEffect(() => {
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
@@ -53,5 +53,4 @@ export function PressFeedback() {
       controller.abort();
     };
   }, []);
-  return null;
 }

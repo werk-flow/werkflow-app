@@ -7,16 +7,13 @@
  */
 
 /** A button or a tab: at least 44 x 44 px on a field worker's phone. */
-export const FIELD_WORKER_TARGET_CLASS =
-  'max-sm:[body:has([data-field-worker])_&]:min-h-11 max-sm:[body:has([data-field-worker])_&]:min-w-11';
+export const FIELD_WORKER_TARGET_CLASS = 'field-worker-target';
 
 /** A compact frame grows with its employee controls on the phone. */
-export const FIELD_WORKER_AUTO_HEIGHT_CLASS = 'max-sm:[body:has([data-field-worker])_&]:h-auto';
+export const FIELD_WORKER_AUTO_HEIGHT_CLASS = 'field-worker-auto-height';
 
-/** A calendar's columns grow with its buttons, so adjacent 44 px targets never overlap. */
-export const FIELD_WORKER_CALENDAR_CLASS =
-  'max-sm:[body:has([data-field-worker])_&]:[--cell-size:--spacing(11)]';
+/** Calendar columns grow with their targets, so adjacent buttons never overlap. */
+export const FIELD_WORKER_CALENDAR_CLASS = 'field-worker-calendar';
 
-/** The links inside a list row (its title link): at least 44 px tall on a field worker's phone. */
-export const FIELD_WORKER_ROW_LINK_CLASS =
-  'max-sm:[body:has([data-field-worker])_&_a[href]]:min-h-11 max-sm:[body:has([data-field-worker])_&_a[href]]:min-w-11 max-sm:[body:has([data-field-worker])_&_a[href]]:inline-flex max-sm:[body:has([data-field-worker])_&_a[href]]:items-center';
+/** Links inside list rows keep a contiguous touch target. */
+export const FIELD_WORKER_ROW_LINK_CLASS = 'field-worker-row-links';

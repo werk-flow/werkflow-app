@@ -16,6 +16,7 @@ import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Menu } from 'lucide-react';
 
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -400,6 +401,7 @@ export function AppShell({
   const { isSwitchingOrg, activeOrg } = useOrganization();
   const showIosInstallHint = useSyncExternalStore(subscribeNever, needsIosInstallHint, onServer);
   useOfflineShell();
+  usePressFeedback();
   const mainRef = useRef<HTMLElement>(null);
   usePageBodyKeyboardScroll(mainRef);
 

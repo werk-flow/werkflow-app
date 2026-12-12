@@ -1,6 +1,6 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
+import { plainButtonClassName } from '@/components/ui/plain-button';
 
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check } from 'lucide-react';
@@ -41,18 +41,20 @@ function MultiSelectClearRow({
 }) {
   const empty = selectedIds.length === 0;
   return (
-    <PlainButton
+    <button
       type="button"
       onClick={() => onSelectionChange([])}
       disabled={empty}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
-        empty ? 'cursor-default opacity-50' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+          empty ? 'cursor-default opacity-50' : 'hover:bg-accent',
+        ),
       )}
     >
       <div className="flex size-4 shrink-0 items-center justify-center rounded-sm border-2 border-muted-foreground/30" />
       <span className="text-muted-foreground">{label}</span>
-    </PlainButton>
+    </button>
   );
 }
 
@@ -68,15 +70,17 @@ function MultiSelectOption({
   onToggle: () => void;
 }) {
   return (
-    <PlainButton
+    <button
       type="button"
       role="option"
       aria-selected={isSelected}
       tabIndex={-1}
       onClick={onToggle}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
-        isSelected ? 'bg-primary/10' : 'hover:bg-accent',
+      className={plainButtonClassName(
+        cn(
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-accent focus-control',
+          isSelected ? 'bg-primary/10' : 'hover:bg-accent',
+        ),
       )}
     >
       <div
@@ -88,7 +92,7 @@ function MultiSelectOption({
         {isSelected && <Check className="size-2.5" />}
       </div>
       {renderOption ? renderOption(option, isSelected) : <SearchableOptionLabel option={option} />}
-    </PlainButton>
+    </button>
   );
 }
 

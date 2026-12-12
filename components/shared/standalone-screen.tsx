@@ -1,6 +1,9 @@
+'use client';
+
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 
 /**
  * The one frame for a screen outside the app shell: sign-in and sign-up,
@@ -13,6 +16,7 @@ import Link from 'next/link';
  * and takes its title from `StandaloneTitle`.
  */
 export function StandaloneScreen({ children }: { children: ReactNode }) {
+  usePressFeedback();
   return (
     <main
       data-page-body

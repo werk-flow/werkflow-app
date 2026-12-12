@@ -1,6 +1,6 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
+import { plainButtonClassName } from '@/components/ui/plain-button';
 import {
   FIELD_WORKER_TARGET_CLASS,
   FIELD_WORKER_AUTO_HEIGHT_CLASS,
@@ -62,19 +62,21 @@ function DatePickerCalendarPopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <PlainButton
+        <button
           type="button"
           aria-label="Kalender öffnen"
           tabIndex={-1}
           disabled={disabled}
-          className="mr-1.5 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
+          className={plainButtonClassName(
+            'mr-1.5 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors',
+          )}
           onClick={(e) => {
             e.stopPropagation();
             setOpen(true);
           }}
         >
           <CalendarIcon className="size-4" />
-        </PlainButton>
+        </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar mode="single" selected={value} onSelect={onSelect} locale={de} />
