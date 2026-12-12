@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@werkflow/database-types';
 
 import {
   readCompleteRows,
@@ -49,6 +51,38 @@ test('free text is batched by its encoded length, so 100 article numbers of 100 
   for (const batch of batches) {
     expect(batch.reduce((length, value) => length + inFilterLength(value), 0)).toBeLessThanOrEqual(
       TEXT_BATCH_LENGTH,
+    );
+  }
+});
+
+test('a free-text batch stays within its budget as postgrest-js serializes the in filter', async () => {
+  const urls: URL[] = [];
+  const request: typeof fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
+      urls.push(new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url));
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+    { preconnect: () => {} },
+  );
+  const client = createClient<Database, 'public'>('http://127.0.0.1:54321', 'isolated-test-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: request },
+  });
+  // Parentheses are one character each in encodeURIComponent and three in URLSearchParams.
+  const values = Array.from({ length: 100 }, (_, index) => `${String(index).padStart(3, '0')}${'('.repeat(97)}`);
+
+  const result = await readInBatches(
+    values,
+    (batch) => client.from('inventory_item_suppliers').select('id').in('supplier_article_number', batch),
+    'text',
+  );
+
+  expect(result.error).toBeNull();
+  expect(urls.length).toBeGreaterThan(1);
+  for (const url of urls) {
+    const filter = url.search.slice(1).split('&').find((part) => part.startsWith('supplier_article_number='));
+    expect(filter?.slice('supplier_article_number='.length).length).toBeLessThanOrEqual(
+      TEXT_BATCH_LENGTH + 'in.%28%29'.length,
     );
   }
 });

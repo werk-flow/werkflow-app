@@ -27,6 +27,7 @@ import {
 const LINE_REFUSALS = new Set([
   'reference_matches',
   'item_not_found',
+  'catalog_article_not_found',
   'unit_changed',
   'order_line_quantity_too_large',
 ]);
@@ -43,7 +44,6 @@ const takeOverRefusal = writeRefusalFor(
     'project_not_found',
     'location_not_found',
     'supplier_not_found',
-    'catalog_article_not_found',
     'item_archived',
     'purchase_order_idempotency_conflict',
     ...LINE_REFUSALS,

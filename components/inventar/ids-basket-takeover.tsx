@@ -61,6 +61,7 @@ const LINE_REFUSAL_TEXT = new Map<string, string>([
   ],
   ['reference_matches', 'Für diese Position gibt es inzwischen einen Artikel. Lade die Seite neu.'],
   ['item_not_found', 'Diesen Artikel gibt es nicht mehr. Wähle einen anderen.'],
+  ['catalog_article_not_found', 'Diesen Katalogartikel gibt es nicht mehr. Lade die Seite neu.'],
   ['order_line_quantity_too_large', 'Diese Menge ist für eine Bestellposition zu groß.'],
 ]);
 
@@ -261,7 +262,12 @@ function useTakeOver(basket: IdsBasketDetail, decisions: ReadonlyMap<number, Lin
         decisions: basket.lines.map((view) =>
           toDecision(view, decisions.get(view.position) ?? { choice: 'skip', article: null }),
         ),
-      });
+      }).catch(() => null);
+      // A rejected call keeps the decisions and says the takeover failed, so it can be sent again.
+      if (!result) {
+        setFailure(TAKE_OVER_FAILED);
+        return;
+      }
       if (!result.success) {
         setFailure(describeFailure(result, TAKE_OVER_MESSAGES, TAKE_OVER_FAILED));
         const message = LINE_REFUSAL_TEXT.get(result.error);

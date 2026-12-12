@@ -52,11 +52,12 @@ export async function mapInWindows<Item, Result>(
 export const TEXT_BATCH_LENGTH = 3_700;
 
 /**
- * A value's worst-case length in an `.in()` filter: quoted, escaped, URL-encoded, with its separator.
+ * A value's worst-case length in an `.in()` filter: quoted, with its separator, and encoded
+ * as postgrest-js sends it, through `URLSearchParams`, which expands more than `encodeURIComponent`.
  * @internal
  */
 export function inFilterLength(value: string): number {
-  return encodeURIComponent(JSON.stringify(value)).length + encodeURIComponent(',').length;
+  return new URLSearchParams({ v: `${JSON.stringify(value)},` }).toString().length - 'v='.length;
 }
 
 // postgrest-js does not escape a quote or backslash inside an `in` list.

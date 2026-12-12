@@ -324,7 +324,10 @@ assert.deepEqual(managerByNumber.waitingIdsBaskets, [
 const crowdedJob = await actions.getJobByNumber('A-2026-002');
 assert.ok(crowdedJob.success);
 assert.equal(crowdedJob.waitingIdsBaskets?.length, 1001);
-assert.equal(crowdedJob.waitingIdsBaskets?.at(-1)?.id, crowdedBaskets.at(-1)?.id);
+assert.deepEqual(
+  crowdedJob.waitingIdsBaskets?.map((basket) => basket.id).sort(),
+  crowdedBaskets.map((basket) => basket.id).sort(),
+);
 const ownClientJob = await actions.getJobByNumber('A-2026-003');
 assert.ok(ownClientJob.success);
 assert.deepEqual(ownClientJob.waitingIdsBaskets, []);

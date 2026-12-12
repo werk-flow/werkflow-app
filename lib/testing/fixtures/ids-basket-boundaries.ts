@@ -4,7 +4,7 @@
 // the decisions, never a quantity, price, article number or target.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 import type { TakeOverIdsBasketInput } from '@/lib/ids/basket-schemas';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
@@ -13,7 +13,11 @@ const itemId = 'c20c0000-0000-4000-8000-000000000020';
 const orderId = 'c20c0000-0000-4000-8000-000000000070';
 const foreignId = 'c20c0000-0000-4000-8000-000000000099';
 const world = installActionWorld({
-  inventory_ids_baskets: [{ id: basketId, organization_id: ORGANIZATION_A, wholesaler_key: 'nordrohr' }],
+  // The foreign basket exists, so a read or takeover that lost its organization filter would find it.
+  inventory_ids_baskets: [
+    { id: basketId, organization_id: ORGANIZATION_A, wholesaler_key: 'nordrohr' },
+    { id: foreignId, organization_id: ORGANIZATION_B, wholesaler_key: 'nordrohr', state: 'empfangen' },
+  ],
 });
 mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
 const { discardIdsBasket, takeOverIdsBasket } = await import('@/lib/ids/basket-actions');

@@ -90,9 +90,9 @@ create index inventory_ids_baskets_order_idx on public.inventory_ids_baskets (or
 -- (offen, fehlgeschlagen or verworfen), nothing_to_take_over (every line
 -- skipped), and per line, with the basket's position as the detail:
 -- reference_matches (without_article where a reference matches),
--- item_not_found (no active article for the decision), unit_changed and
--- order_line_quantity_too_large. Every other refusal of create_purchase_order
--- passes through unchanged (work_cancelled, catalog_article_not_found, …).
+-- item_not_found (no active article for the decision), catalog_article_not_found,
+-- unit_changed and order_line_quantity_too_large. Every other refusal of
+-- create_purchase_order passes through unchanged (work_cancelled, item_archived, …).
 create function public.take_over_ids_basket(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -204,6 +204,15 @@ begin
         and item.is_active
       for share;
       if not found then raise exception 'item_not_found' using detail = v_position::text; end if;
+    end if;
+    -- A removed catalog row refuses under the basket's position, by create_purchase_order's rule:
+    -- the organization's row of the basket's supplier. No share lock: two takeovers of one row
+    -- would deadlock when create_purchase_order locks it for update.
+    if v_choice = 'catalog' then
+      perform 1 from public.inventory_supplier_catalog_articles catalog
+      where catalog.id = (v_decision ->> 'catalogArticleId')::uuid
+        and catalog.organization_id = p_organization_id and catalog.supplier_id = v_basket.supplier_id;
+      if not found then raise exception 'catalog_article_not_found' using detail = v_position::text; end if;
     end if;
 
     -- The parser kept the shop's decimals as text, checked to three places.

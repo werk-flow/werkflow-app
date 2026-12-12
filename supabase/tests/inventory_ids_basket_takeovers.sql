@@ -131,9 +131,9 @@ create function pg_temp.take_over(
     organization, actor, basket, decisions, pg_temp.units(), reading));
 $$;
 
--- Whether the basket is still received, with no order under its id.
+-- Whether the basket exists and is still received, with no order under its id.
 create function pg_temp.still_received(basket uuid) returns boolean language sql as $$
-  select (select state from public.inventory_ids_baskets where id = basket) = 'empfangen'
+  select coalesce((select state from public.inventory_ids_baskets where id = basket) = 'empfangen', false)
     and not exists (select 1 from public.inventory_purchase_orders where operation_id = basket);
 $$;
 
@@ -325,6 +325,11 @@ begin
     '[{"position":1,"choice":"skip"},{"position":2,"choice":"item","itemId":"c20c0000-0000-4000-8000-000000000023"},{"position":3,"choice":"skip"}]');
   if v_refusal is distinct from 'item_not_found:2' or not pg_temp.still_received(basket) then
     raise exception 'an article archived since the page loaded must refuse under the basket''s position, got %', v_refusal;
+  end if;
+  v_refusal := pg_temp.take_over(basket,
+    '[{"position":1,"choice":"skip"},{"position":2,"choice":"catalog","catalogArticleId":"c20c0000-0000-4000-8000-000000000079"},{"position":3,"choice":"skip"}]');
+  if v_refusal is distinct from 'catalog_article_not_found:2' or not pg_temp.still_received(basket) then
+    raise exception 'a catalog row removed since the page loaded must refuse under the basket''s position, got %', v_refusal;
   end if;
   v_refusal := pg_temp.take_over(basket,
     '[{"position":1,"choice":"skip"},{"position":2,"choice":"skip"},{"position":3,"choice":"skip"}]');
