@@ -1,4 +1,4 @@
-// check:changed scans {app,components}/**/*.tsx
+// check:changed scans {app,components}/**/*.tsx app/globals.css lib/ui/contrast-baseline.json
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import ts from 'typescript';
+import ColorJS from 'colorjs.io';
+import { parse as parseCss } from 'postcss';
+import baseline from './contrast-baseline.json';
 
 // Tier 2: actual theme tokens and shared control classes must preserve normal
 // text contrast. Rendered cascade and caller-specific surfaces remain browser work.
@@ -16,9 +19,16 @@ type Color = readonly [number, number, number];
 type Theme = Record<string, string>;
 
 function parseTheme(source: string): Theme {
-  return Object.fromEntries(
-    [...source.matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)].map(([, name, value]) => [name, value]),
-  );
+  const theme: Theme = {};
+  parseCss(source).walkDecls((declaration) => {
+    if (!declaration.prop.startsWith('--')) return;
+    const name = declaration.prop.slice(2);
+    const value = declaration.value.trim();
+    const supported = /^#[\da-f]{6}$/i.test(value);
+    if (/^chart-\d+$/.test(name) && !supported) throw new Error(`Unsupported chart color ${name}: ${value}`);
+    if (supported) theme[name] = value;
+  });
+  return theme;
 }
 
 function readThemePalettes(source: string): { light: Theme; dark: Theme } {
@@ -169,6 +179,189 @@ describe.each([
       composite(color(theme.destructive), color(theme.popover), mode === 'dark' ? 0.2 : 0.1),
     );
   });
+});
+
+// Tier 2: measure the colors as painted, including alpha fills. A baseline
+// entry names one theme/kind/pair, never a whole token or a whole theme.
+type PairKind = 'body' | 'label' | 'nontext';
+type Pair = { kind: PairKind; foreground: string; background: string };
+const floors = {
+  body: { wcag: 4.5, apca: 75 },
+  label: { wcag: 4.5, apca: 60 },
+  nontext: { wcag: 3, apca: 45 },
+};
+const surfaces = ['background', 'card', 'muted', 'accent'];
+
+function measuredPairs(mode: string, theme: Theme): Pair[] {
+  const pairs: Pair[] = [];
+  const add = (kind: PairKind, foreground: string, background: string): void => {
+    if (
+      !pairs.some(
+        (pair) => pair.kind === kind && pair.foreground === foreground && pair.background === background,
+      )
+    )
+      pairs.push({ kind, foreground, background });
+  };
+  for (const surface of [...surfaces, 'popover']) add('body', 'foreground', surface);
+  for (const [fg, bg] of [
+    ['card-foreground', 'card'],
+    ['popover-foreground', 'popover'],
+    ['accent-foreground', 'accent'],
+    ['selection-foreground', 'selection'],
+  ]) {
+    if (fg && bg) add('body', fg, bg);
+  }
+  for (const surface of [...surfaces, 'popover', 'calendar-gutter', 'calendar-cell-off', 'calendar-today'])
+    add('label', 'muted-foreground', surface);
+  add('label', 'secondary-foreground', 'secondary');
+  for (const surface of surfaces) {
+    for (const alpha of [1, 0.9, 0.8])
+      add('label', 'primary-foreground', alpha === 1 ? 'primary' : `primary@${alpha}/${surface}`);
+    for (const fg of ['primary-text', 'primary-text-hover', 'primary-text-active'])
+      for (const alpha of [0, 0.1, 0.15])
+        add('label', fg, alpha === 0 ? surface : `primary@${alpha}/${surface}`);
+    for (const alpha of [0, 0.05, 0.1])
+      add('label', 'destructive', alpha === 0 ? surface : `destructive@${alpha}/${surface}`);
+    for (const family of ['success', 'warning', 'info']) add('label', `${family}-text`, surface);
+  }
+  add('label', 'primary', 'primary-foreground');
+  for (const bg of ['destructive', 'destructive-hover', 'destructive-active'])
+    add('label', 'destructive-foreground', bg);
+  add('label', 'destructive', `destructive@${mode === 'dark' ? 0.2 : 0.1}/popover`);
+  for (const family of ['success', 'warning', 'info']) add('label', `${family}-foreground`, family);
+  for (const family of ['success', 'warning', 'info', 'ongoing', 'destructive'])
+    add('label', `${family}-soft-foreground`, `${family}-soft`);
+  add('label', mode === 'dark' ? 'brand-purple-light' : 'brand-purple-dark', 'brand-purple@0.15/card');
+  for (const [fg, bg] of [
+    ['calendar-planning-foreground', 'calendar-planning'],
+    ['calendar-note-foreground', 'calendar-note'],
+    ['calendar-absence-foreground', 'calendar-absence'],
+    ['calendar-absence-foreground', 'calendar-cell-off'],
+    ['calendar-holiday-foreground', 'calendar-holiday'],
+    ['calendar-holiday-foreground', 'calendar-cell-off'],
+    ['foreground', 'calendar-today'],
+    ['calendar-planning-strong-foreground', 'calendar-planning-strong'],
+  ]) {
+    if (fg && bg) add('label', fg, bg);
+  }
+  return [...pairs, ...nontextPairs(theme)];
+}
+
+function nontextPairs(theme: Theme): Pair[] {
+  const pairs: Pair[] = [];
+  const add = (foreground: string, background: string): void => {
+    pairs.push({ kind: 'nontext', foreground, background });
+  };
+  for (const surface of ['background', 'card']) add('input', surface);
+  // #982 paints this opaque neutral border/outline, with no ring alpha.
+  // The control outline sits outside its fill, across a 2px gap.
+  for (const surface of [...surfaces, 'popover', 'secondary']) add('focus-indicator', surface);
+  for (const surface of ['background', 'card', 'accent']) add('primary', surface);
+  for (const surface of ['background', 'calendar-cell-off']) add('calendar-now', surface);
+  // WeeklyHoursChart stacks these fills without gaps. Any segment may be
+  // absent, so every pair can touch. APCA also depends on the direction.
+  const chartFills = ['success', 'warning', 'info'];
+  for (const fill of chartFills)
+    for (const adjacent of chartFills) if (fill !== adjacent) add(fill, adjacent);
+  for (const token of [...chartFills, ...Object.keys(theme).filter((name) => /^chart-\d+$/.test(name))])
+    add(token, 'card');
+  return pairs;
+}
+
+function painted(theme: Theme, expression: string): Color {
+  const match = /^([\w-]+)@([\d.]+)\/([\w-]+)$/.exec(expression);
+  if (!match) return color(theme[expression]);
+  const [, token, alpha, surface] = match;
+  if (!token || !alpha || !surface) throw new Error(`Invalid painted pair: ${expression}`);
+  return composite(color(theme[token]), color(theme[surface]), Number(alpha));
+}
+
+function apca(foreground: Color, background: Color): number {
+  // APCA is polarity-sensitive: colorjs.io takes background FIRST.
+  return Math.abs(
+    ColorJS.contrast(new ColorJS('srgb', [...background]), new ColorJS('srgb', [...foreground]), 'APCA'),
+  );
+}
+
+type Metric = 'wcag' | 'apca';
+
+function failedMetrics(kind: PairKind, foreground: Color, background: Color): Metric[] {
+  const failed: Metric[] = [];
+  if (contrast(foreground, background) < floors[kind].wcag) failed.push('wcag');
+  if (apca(foreground, background) < floors[kind].apca) failed.push('apca');
+  return failed;
+}
+
+function meetsFloors(kind: PairKind, foreground: Color, background: Color): boolean {
+  return failedMetrics(kind, foreground, background).length === 0;
+}
+
+function contrastFailures(source: string): Record<string, Metric[]> {
+  return Object.fromEntries(
+    Object.entries(readThemePalettes(source))
+      .flatMap(([mode, theme]) =>
+        measuredPairs(mode, theme).flatMap(({ kind, foreground, background }) => {
+          const metrics = failedMetrics(kind, painted(theme, foreground), painted(theme, background));
+          return metrics.length ? [[`${mode}/${kind}/${foreground} on ${background}`, metrics]] : [];
+        }),
+      )
+      .sort(([left], [right]) => String(left).localeCompare(String(right))),
+  );
+}
+
+test('WCAG and APCA failures match the shrink-only baseline exactly; remove repaired metrics and pairs', () => {
+  expect<Record<string, readonly string[]>>(contrastFailures(stylesheet)).toEqual(baseline);
+});
+
+test('focus utilities paint the opaque indicator measured by the contract', () => {
+  const field = stylesheet.match(/@utility focus-field \{([\s\S]*?)\n\}/)?.[1];
+  expect(field).toContain('border-color: var(--focus-indicator);');
+  for (const utility of ['focus-control', 'focus-surface']) {
+    const source = stylesheet.split(`@utility ${utility} {`)[1]?.split('\n}')[0];
+    expect(source).toContain('opacity: 1;');
+    expect(source).toContain('outline: 2px solid var(--focus-indicator);');
+    expect(source).not.toContain('color-mix');
+    expect(source).toContain(`outline-offset: ${utility === 'focus-control' ? 2 : -2}px;`);
+  }
+});
+
+test('contrast floors reject known WCAG-only passes, invisible marks and alpha focus rings', () => {
+  const white = color('#ffffff');
+  const black = color('#000000');
+  expect(apca(black, white)).toBeCloseTo(106.04, 1);
+  expect(apca(white, black)).toBeCloseTo(107.88, 1);
+  expect(meetsFloors('body', black, white)).toBe(true);
+  expect(contrast(color('#1a1523'), color('#ff7900'))).toBeGreaterThan(4.5);
+  expect(meetsFloors('label', color('#1a1523'), color('#ff7900'))).toBe(false);
+  expect(meetsFloors('nontext', composite(color('#ff7900'), white, 0.5), white)).toBe(false);
+  expect(meetsFloors('nontext', white, white)).toBe(false);
+});
+
+test('a baselined APCA gap cannot hide a new WCAG failure', () => {
+  const failures = contrastFailures(
+    stylesheet.replace('--brand-purple-light: #948ab3;', '--brand-purple-light: #5f5967;'),
+  );
+  expect(failures['dark/label/brand-purple-light on brand-purple@0.15/card']).toEqual(['wcag', 'apca']);
+  expect(failures).not.toEqual(baseline);
+});
+
+test('the calendar now marker is measured against off-day rows', () => {
+  const failures = contrastFailures(
+    stylesheet.replace('--calendar-now: #dc2626;', '--calendar-now: #fe4848;'),
+  );
+  expect(failures['light/nontext/calendar-now on calendar-cell-off']).toContain('wcag');
+  expect(failures['light/nontext/calendar-now on background']).toBeUndefined();
+});
+
+test('numbered series declarations cannot bypass measurement with unsupported CSS colors', () => {
+  for (const value of ['rgb(255 255 255)', 'oklch(1 0 0)', 'var(--card)'])
+    for (const declaration of [`--chart-1: ${value};`, `--chart-1/* first series */: ${value};`])
+      expect(() => parseTheme(declaration)).toThrow('Unsupported chart color chart-1');
+  expect(parseTheme('--chart-1/* first series */: #ffffff;')['chart-1']).toBe('#ffffff');
+  const failures = contrastFailures(
+    stylesheet.replace('--card: #ffffff;', '--card: #ffffff; --chart-1: #ffffff;'),
+  );
+  expect(failures['light/nontext/chart-1 on card']).toEqual(['wcag', 'apca']);
 });
 
 test('shared variants consume the measured semantic states', () => {
