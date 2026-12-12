@@ -291,3 +291,65 @@ test('independent sibling cards can settle while the surviving skeletons move to
   await nextFrames(page);
   expect(changingSkeletons(await stopSkeletonGeometry(page))).toEqual(['content:0']);
 });
+
+const ORDERED_READ_FIXTURE = `<main><header data-page-header>Aufträge</header><div data-page-body></div></main>
+<button onclick="fetch('/api/render',{headers:{rsc:'1','next-router-state-tree':'[]'}}).then(r=>r.text()).then(html=>{
+  const main=document.querySelector('main'); main.querySelector('[data-page-body]').innerHTML=html;
+  fetch('/api/earlier').then(r=>r.text()).then(text=>{
+    const region=main.querySelector('[aria-label=Erster]'); region.textContent=text; region.style.height='172px';
+    requestAnimationFrame(()=>main.dataset.firstPaint='true');
+  });
+  fetch('/api/later').then(r=>r.text()).then(text=>{
+    main.dataset.secondObservedPaint=main.dataset.firstPaint??'false';
+    main.querySelector('[aria-label=Zweiter]').textContent=text;
+  });
+})">Bereiche laden</button>`;
+
+test('ordered reads paint an earlier sibling before releasing a later read introduced by navigation', async ({
+  page,
+}) => {
+  const { createServer } = await import('node:http');
+  const { Interception } = await import('../audit/support/acceptance-interception');
+  const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
+  const received: string[] = [];
+  const server = createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    if (request.url?.startsWith('/api/')) received.push(request.url);
+    if (request.url === '/api/render') {
+      response.end(`<div data-slot="card"><article aria-label="Erster" style="height:100px">
+        <div data-slot="skeleton" style="width:100px;height:20px"></div></article>
+        <article aria-label="Zweiter"><div data-slot="skeleton" style="width:100px;height:20px"></div></article></div>`);
+    } else response.end(request.url?.startsWith('/api/') ? 'Bereit' : ORDERED_READ_FIXTURE);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  let release: (() => Promise<void>) | undefined;
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('The controlled HTTP fixture has no port.');
+    await page.goto(`http://127.0.0.1:${address.port}`);
+    const interception = new Interception(page, stateCapturePlan('loading', 'page'), '/api/render');
+    await interception.install();
+    release = () => interception.release();
+    await interception.arm();
+    await startSkeletonGeometry(page);
+    await page.getByRole('button', { name: 'Bereiche laden', exact: true }).click();
+    await expect.poll(() => interception.heldNavigations()).toBe(1);
+    expect(received).toEqual([]);
+    await interception.resumeInOrder();
+    const main = page.getByRole('main');
+    await expect(main).toHaveAttribute('data-second-observed-paint', 'true');
+    expect(received).toEqual(['/api/render', '/api/earlier', '/api/later']);
+    const frames = await stopSkeletonGeometry(page);
+    expect(changingSkeletons(frames)).toEqual([]);
+    expect(movedSkeletons(frames)).toContain('content:0');
+  } finally {
+    await release?.();
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});

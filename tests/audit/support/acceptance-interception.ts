@@ -1,17 +1,18 @@
-import type { Page, Request, Route } from '@playwright/test';
-import { interceptsRequest, type StatePlan, type ObservedRequest } from './acceptance-state-plan';
+import { expect, type Page, type Route } from '@playwright/test';
+import { interceptsRequest, type StatePlan } from './acceptance-state-plan';
+import { observed, watchInFlight, type InFlight } from './acceptance-in-flight';
+import { nextFrames } from './layout-measure';
 
 export const ALL_REQUESTS = '**/*';
-
-export function observed(request: Request): ObservedRequest {
-  return { method: request.method(), url: request.url(), headers: request.headers() };
-}
 
 /** Owns held requests until a capture cancels them or resumes the same navigation. */
 export class Interception {
   private origin: string | null = null;
   private navigations = 0;
   private readonly held: Route[] = [];
+  private readonly navigationRoutes = new Set<Route>();
+  private ordered = false;
+  private flight: InFlight | null = null;
 
   constructor(
     private readonly page: Page,
@@ -28,11 +29,16 @@ export class Interception {
       : null;
     if (kind === null) return route.fallback();
     if (this.plan.response === 'abort') return route.abort('failed');
-    if (kind === 'navigation') this.navigations += 1;
+    if (kind === 'navigation') {
+      this.navigations += 1;
+      if (this.ordered) return route.continue();
+      this.navigationRoutes.add(route);
+    }
     this.held.push(route);
   };
 
   async install(): Promise<void> {
+    this.flight = watchInFlight(this.page);
     await this.page.route(ALL_REQUESTS, this.handler);
   }
 
@@ -49,6 +55,38 @@ export class Interception {
   /** Ends intercepting; a held request stays unanswered until the next document load cancels it. */
   async release(): Promise<void> {
     await this.page.unroute(ALL_REQUESTS, this.handler);
+    this.flight?.stop();
+  }
+
+  /** Navigation may introduce more reads. Keep those held and let each earlier read paint first. */
+  async resumeInOrder(): Promise<void> {
+    this.ordered = true;
+    const navigation = this.held.filter((route) => this.navigationRoutes.has(route));
+    const reads = this.held.filter((route) => !this.navigationRoutes.has(route));
+    this.held.splice(0, this.held.length, ...reads);
+    await Promise.all(navigation.map((route) => route.continue()));
+    while (true) {
+      await this.paintUnheld();
+      const route = this.held.shift();
+      if (!route) break;
+      await route.continue();
+    }
+    this.origin = null;
+    await this.release();
+  }
+
+  private async paintUnheld(): Promise<void> {
+    const flight = this.flight;
+    if (!flight) throw new Error('Install interception before resuming ordered reads.');
+    const unheld = () => flight.unheld(new Set(this.held.map((route) => route.request())));
+    await expect
+      .poll(unheld, { message: 'Released reads and chunks finish before the next sibling read' })
+      .toBe(0);
+    await nextFrames(this.page);
+    await expect
+      .poll(unheld, { message: 'Reads introduced by the painted region are held or finished' })
+      .toBe(0);
+    await nextFrames(this.page);
   }
 
   async resume(): Promise<void> {

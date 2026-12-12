@@ -1,13 +1,12 @@
-import { ALL_REQUESTS, observed, Interception } from './acceptance-interception';
-import { expect, type Frame, type Locator, type Page, type Request, type Route } from '@playwright/test';
+import { ALL_REQUESTS, Interception } from './acceptance-interception';
+import { observed, watchInFlight, type InFlight } from './acceptance-in-flight';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab, SHARED_COPY } from '../../golden/support/steps/shared';
 import {
   FAILED_REGION_SELECTOR,
   SKELETON_SELECTOR,
   isForeignPrefetch,
-  isRouteLoad,
-  isTargetPrefetch,
   navigationStart,
   stateCapturePlan,
   type StandaloneTarget,
@@ -75,57 +74,6 @@ async function appRouter(page: Page, method: 'prefetch' | 'push', url: string): 
     },
     { name: method, target: url },
   );
-}
-
-/** The requests of a page in flight, watched from before its document opens. */
-type InFlight = {
-  /** The app's route prefetches and script chunks still in flight, those started before any helper ran included. */
-  routeLoads: (origin: string) => number;
-  /** Whether the current document sent a prefetch of the target, a link's before any helper ran included. */
-  targetPrefetched: (target: { origin: string; path: string }) => boolean;
-  stop: () => void;
-};
-
-/**
- * Watches every request of the page until `stop`. Started before the page
- * opens, it also sees a prefetch or chunk that a link or an earlier step
- * started before a held navigation began to listen. A new document ends the
- * requests of the one it replaces, which may report no end of their own.
- */
-function watchInFlight(page: Page): InFlight {
-  const pending = new Set<Request>();
-  let sent: Request[] = [];
-  let documentRequested = false;
-  const started = (request: Request): void => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequested = true;
-    else {
-      pending.add(request);
-      sent.push(request);
-    }
-  };
-  const ended = (request: Request): void => {
-    pending.delete(request);
-  };
-  const committed = (frame: Frame): void => {
-    if (frame !== page.mainFrame() || !documentRequested) return;
-    documentRequested = false;
-    pending.clear();
-    sent = [];
-  };
-  page.on('request', started);
-  page.on('requestfinished', ended);
-  page.on('requestfailed', ended);
-  page.on('framenavigated', committed);
-  return {
-    routeLoads: (origin) => [...pending].filter((request) => isRouteLoad(observed(request), origin)).length,
-    targetPrefetched: (target) => sent.some((request) => isTargetPrefetch(observed(request), target)),
-    stop: () => {
-      page.off('request', started);
-      page.off('requestfinished', ended);
-      page.off('requestfailed', ended);
-      page.off('framenavigated', committed);
-    },
-  };
 }
 
 /**
@@ -377,7 +325,7 @@ export async function loadingGeometryJourney(
     // Synchronous tabs have no placeholder. A held tab read has already
     // committed its busy state when its active trigger is observed.
     await capture('loading');
-    await interception.resume();
+    await interception.resumeInOrder();
     await settled(context.page);
     if (view.kind === 'tab') {
       const main = context.page.getByRole('main');

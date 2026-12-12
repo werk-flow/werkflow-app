@@ -1,0 +1,60 @@
+import type { Frame, Page, Request } from '@playwright/test';
+import { isRouteLoad, isTargetPrefetch, type ObservedRequest } from './acceptance-state-plan';
+
+export function observed(request: Request): ObservedRequest {
+  return { method: request.method(), url: request.url(), headers: request.headers() };
+}
+
+/** The requests of a page in flight, watched from before its document opens. */
+export type InFlight = {
+  /** The app's route prefetches and script chunks still in flight, those started before any helper ran included. */
+  routeLoads: (origin: string) => number;
+  /** Whether the current document sent a prefetch of the target, a link's before any helper ran included. */
+  targetPrefetched: (target: { origin: string; path: string }) => boolean;
+  unheld: (held: ReadonlySet<Request>) => number;
+  stop: () => void;
+};
+
+/**
+ * Watches every request of the page until `stop`. Started before the page
+ * opens, it also sees a prefetch or chunk that a link or an earlier step
+ * started before a held navigation began to listen. A new document ends the
+ * requests of the one it replaces, which may report no end of their own.
+ */
+export function watchInFlight(page: Page): InFlight {
+  const pending = new Set<Request>();
+  let sent: Request[] = [];
+  let documentRequested = false;
+  const started = (request: Request): void => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequested = true;
+    else {
+      pending.add(request);
+      sent.push(request);
+    }
+  };
+  const ended = (request: Request): void => {
+    pending.delete(request);
+  };
+  const committed = (frame: Frame): void => {
+    if (frame !== page.mainFrame() || !documentRequested) return;
+    documentRequested = false;
+    pending.clear();
+    sent = [];
+  };
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
+  page.on('framenavigated', committed);
+  return {
+    routeLoads: (origin) => [...pending].filter((request) => isRouteLoad(observed(request), origin)).length,
+    targetPrefetched: (target) => sent.some((request) => isTargetPrefetch(observed(request), target)),
+    unheld: (held) =>
+      [...pending].filter((request) => request.frame() === page.mainFrame() && !held.has(request)).length,
+    stop: () => {
+      page.off('request', started);
+      page.off('requestfinished', ended);
+      page.off('requestfailed', ended);
+      page.off('framenavigated', committed);
+    },
+  };
+}
