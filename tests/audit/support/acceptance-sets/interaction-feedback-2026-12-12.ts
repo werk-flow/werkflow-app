@@ -28,7 +28,7 @@ async function dispatchedJob(world: TestWorld) {
       siteId,
     });
     await seedJobAssignment({ orgId: world.orgId, actorId, jobId, userId: world.users.employee.id });
-    const record = await getEmployeeRecordStateByUser(world.orgId, world.users.employee.id);
+    const record = await getEmployeeRecordStateByUser(world.orgId, world.users.admin.id);
     await seedJobDispatch({ orgId: world.orgId, actorId, jobId, recipientEmployeeRecordIds: [record.id] });
     return number;
   });
@@ -39,8 +39,8 @@ acceptanceSet({
   id: 'interaction-feedback-2026-12-12',
   captures: [
     {
-      id: 'employee-job-client-loading',
-      role: 'employee',
+      id: 'admin-job-client-loading',
+      role: 'admin',
       route: '/auftraege/[jobNumber]',
       view: { kind: 'page', clientLoading: true },
       destination: dispatchedJob,
@@ -50,8 +50,8 @@ acceptanceSet({
       schemes: ['light', 'dark'],
     },
     {
-      id: 'employee-job-ready',
-      role: 'employee',
+      id: 'admin-job-ready',
+      role: 'admin',
       route: '/auftraege/[jobNumber]',
       view: { kind: 'page' },
       destination: dispatchedJob,
