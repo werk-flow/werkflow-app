@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDialogFits } from '../audit/support/layout-measure';
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
-import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
+import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 
 test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
@@ -75,7 +75,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
-    const targets = await interactionTargets(page.locator('body'));
+    const targets = await interactionTargets(interactionRoot(page));
     expect(targets.filter((target) => !target.hidden && (target.small || target.smallText))).toEqual([]);
     expect(
       await page.getByRole('checkbox', { name: 'Bestätigt' }).evaluate((element) => {
@@ -365,7 +365,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.getByRole('button', { name: 'Auswahl öffnen', exact: true }).click();
-    const popup = page.locator('[data-slot="popover-content"]');
+    const popup = page.getByRole('dialog');
     await expect(popup).toBeVisible();
     expect(
       await measureInteractions(
