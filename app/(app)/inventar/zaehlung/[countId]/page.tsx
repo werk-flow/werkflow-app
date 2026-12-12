@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
@@ -6,6 +7,7 @@ import { StockCountContentSkeleton } from '@/components/loading-states/stock-cou
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { readInventoryStockCount } from '@/lib/inventory/stock-count-read';
 import { STOCK_COUNT_LINE_LIMIT } from '@/lib/inventory/stock-count';
@@ -26,7 +28,12 @@ async function StockCountData({ countId }: { countId: string }) {
     return (
       <EmptyState
         title="Keine Zählung gefunden"
-        description="Diese Zählung gibt es nicht mehr. Vielleicht hat sie jemand verworfen. Starte im Lager eine neue Zählung."
+        reason="Diese Zählung gibt es nicht mehr. Vielleicht hat sie jemand verworfen."
+        action={
+          <Button variant="outline" asChild>
+            <Link href="/inventar?tab=locations">Zu den Lagern</Link>
+          </Button>
+        }
       />
     );
   if (result.error === 'too_many_lines')

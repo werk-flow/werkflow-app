@@ -66,7 +66,8 @@ export function WorkExtrasSection({
         <EmptyState
           size="compact"
           title="Noch keine Nachträge"
-          description="Ein eingereichter Regie- oder Änderungsnachweis erscheint hier."
+          reason="Vor Ort hat niemand einen Regie- oder Änderungsnachweis eingereicht."
+          nextStep="Ein eingereichter Nachweis erscheint hier zur Prüfung."
         />
       ) : (
         extras.map((extra) => (

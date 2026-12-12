@@ -80,7 +80,12 @@ export function KiThreadList({
   useThreadsInView(listRef, threads, onVisible, onHidden);
   if (threads.length === 0)
     return (
-      <EmptyState size="compact" title="Noch keine Chats." description="Stell unten deine erste Frage." />
+      <EmptyState
+        size="compact"
+        title="Noch keine Chats."
+        reason="Du hast noch nichts gefragt."
+        nextStep="Stell unten deine erste Frage."
+      />
     );
   return (
     <nav aria-label="Chats" className="space-y-2">

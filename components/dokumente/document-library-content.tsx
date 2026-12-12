@@ -150,6 +150,8 @@ type DocumentLibraryContentMainProps = Pick<
   | 'folderPage'
   | 'folderTotal'
   | 'currentFolderId'
+  | 'category'
+  | 'linkFilter'
   | 'breadcrumbs'
   | 'folders'
   | 'jobs'
@@ -168,6 +170,8 @@ function DocumentLibraryContentMain({
   folderPage,
   folderTotal,
   currentFolderId,
+  category,
+  linkFilter,
   breadcrumbs,
   folders,
   jobs,
@@ -179,6 +183,7 @@ function DocumentLibraryContentMain({
 }: DocumentLibraryContentMainProps) {
   const { documents, isTrashView, selection, navigation, dropTargets, deleteActions } = library;
   const { searchQuery, visibleView } = navigation;
+  const filtered = searchQuery.trim() !== '' || category !== 'all' || linkFilter !== 'all';
 
   return (
     <>
@@ -211,7 +216,11 @@ function DocumentLibraryContentMain({
         pendingView={navigation.pendingView}
         isWorkView={visibleView === 'work'}
         isTrashView={isTrashView}
-        searchQuery={searchQuery}
+        empty={{
+          trash: isTrashView,
+          inFolder: currentFolderId !== null,
+          onReset: filtered ? navigation.resetSearch : null,
+        }}
         folders={folders}
         documents={documents}
         jobs={jobs}

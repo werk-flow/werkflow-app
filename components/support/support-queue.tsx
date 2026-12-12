@@ -195,13 +195,15 @@ export function SupportQueue({ page, query }: { page: SupportQueuePage; query: S
           <EmptyState
             icon={Inbox}
             title="Keine Meldungen gefunden"
-            description="Zu diesen Filtern gibt es keine Meldung. Wähle einen anderen Status oder eine andere Einordnung."
+            reason="Zu Status und Einordnung passt keine Meldung."
+            onReset={() => navigation.navigate({ status: null, einordnung: null, seite: null })}
           />
         ) : (
           <EmptyState
             icon={Inbox}
-            title="Noch keine offenen Meldungen"
-            description="Sobald jemand ein Problem meldet, steht es hier, die älteste Meldung zuerst. Für einen Anruf nimmst du die Meldung selbst auf."
+            title="Keine offenen Meldungen"
+            reason="Jede Meldung ist bearbeitet; eine neue steht hier, die älteste zuerst. Für einen Anruf nimmst du die Meldung selbst auf."
+            done
           />
         )
       ) : (

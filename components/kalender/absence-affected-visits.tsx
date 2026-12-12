@@ -89,6 +89,8 @@ export function AbsenceAffectedVisits({
         <EmptyState
           size="compact"
           title={`Keine geplanten Termine betroffen${openEndSuffix(absence, read.result.through)}.`}
+          reason="Die Abwesenheit fällt auf keinen geplanten Termin; niemand muss umplanen."
+          done
         />
       )}
       {read.state === 'loaded' && read.result.visits.length > 0 && (

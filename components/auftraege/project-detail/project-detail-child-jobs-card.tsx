@@ -54,7 +54,15 @@ export function ProjectDetailChildJobsCard({
       )}
 
       {jobs.length === 0 ? (
-        <EmptyState size="compact" className="p-4" title="Noch keine Aufträge in diesem Projekt." />
+        <EmptyState
+          size="compact"
+          className="p-4"
+          title="Noch keine Aufträge in diesem Projekt."
+          reason="Ein Projekt bündelt mehrere Aufträge; diesem ist noch keiner zugeordnet."
+          nextStep={
+            isAdminOrManager ? 'Ordne Aufträge über „Zuweisen“ zu.' : 'Das Büro ordnet die Aufträge zu.'
+          }
+        />
       ) : (
         <div className="space-y-2 p-3">
           {jobs.map((job) => (

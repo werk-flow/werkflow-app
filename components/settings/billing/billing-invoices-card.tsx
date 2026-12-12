@@ -66,7 +66,8 @@ export function BillingInvoicesCard({
           <EmptyState
             icon={ReceiptText}
             title="Noch keine Rechnungen"
-            description="Sobald WerkFlow dir eine Rechnung stellt, findest du sie hier."
+            reason="WerkFlow hat dir noch nichts berechnet."
+            nextStep="Jede Rechnung erscheint hier, sobald sie gestellt ist."
           />
         ) : (
           <ul className="divide-y border-t">

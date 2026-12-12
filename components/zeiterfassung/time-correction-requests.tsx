@@ -144,6 +144,15 @@ function TimeCorrectionBatchBar({
   );
 }
 
+const NO_CORRECTIONS = (
+  <EmptyState
+    size="compact"
+    title="Noch keine Zeitkorrekturen vorhanden."
+    reason="Du hast noch keine Korrektur beantragt."
+    nextStep="Stimmt eine Zeit nicht, korrigiere sie oben am Eintrag."
+  />
+);
+
 export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionRequestsProps) {
   const [comments, setComments] = useState<Record<string, string>>({});
   // Row-scoped pending for the actions that keep their card (history view,
@@ -189,7 +198,7 @@ export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionR
     return mode === 'approvals' ? null : (
       <section className="space-y-3" aria-labelledby={`time-corrections-${mode}`}>
         {heading}
-        <EmptyState size="compact" title="Noch keine Zeitkorrekturen vorhanden." />
+        {NO_CORRECTIONS}
       </section>
     );
   }

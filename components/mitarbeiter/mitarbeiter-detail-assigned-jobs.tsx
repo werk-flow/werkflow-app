@@ -53,7 +53,7 @@ export function MitarbeiterDetailAssignedJobs({
           hideEmptyProjects
           visibleColumns={visibleColumns}
           emptyTitle="Keine Aufträge zugewiesen"
-          emptyDescription="Diesem Mitarbeiter sind derzeit keine Aufträge zugewiesen."
+          emptyReason="Diesem Mitarbeiter sind derzeit keine Aufträge zugewiesen."
         />
       ) : (
         <RegionLoadError>Aufträge konnten nicht geladen werden.</RegionLoadError>

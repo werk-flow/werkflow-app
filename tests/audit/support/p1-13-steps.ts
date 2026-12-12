@@ -11,7 +11,7 @@ import { confirmed, inputByValue, SHARED_COPY, visibleText } from '../../golden/
 export const TEMPLATE_AUDIT_COPY = {
   list: {
     empty: 'Noch keine Arbeitsvorlagen',
-    noMatch: 'Keine Arbeitsvorlage passt zu Suche und Filtern.',
+    noMatch: 'Zu Suche und Filtern passt keine Arbeitsvorlage.',
     targetFilter: 'Ziel filtern',
     statusFilter: 'Status filtern',
     archive: 'Arbeitsvorlage archivieren',

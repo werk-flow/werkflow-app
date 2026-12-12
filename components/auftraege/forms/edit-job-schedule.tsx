@@ -84,7 +84,12 @@ function EditJobVisits({ plan }: { plan: JobVisitPlan }): React.JSX.Element {
           ))}
         </ul>
       ) : (
-        <EmptyState size="compact" title="Keine anstehenden Termine" />
+        <EmptyState
+          size="compact"
+          title="Keine anstehenden Termine"
+          reason="Kein Termin dieses Auftrags liegt in der Zukunft."
+          nextStep="Neue Termine planst du in der Plantafel."
+        />
       )}
       {more > 0 && <p className="text-xs text-muted-foreground">und {more} weitere</p>}
       <p className="text-sm text-muted-foreground">

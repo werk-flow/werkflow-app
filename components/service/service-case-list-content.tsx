@@ -272,23 +272,37 @@ export function ServiceCaseListContent({
         query={query}
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ page })}
+        onResetFilters={() => {
+          setSearch('');
+          // Back to every status, not the fresh-visit default: open cases may be the very ones missing.
+          setStatus('all');
+          navigation.navigate({ q: null, status: 'all', page: null });
+        }}
       />
     </>
   );
 }
 
-function ServiceCaseEmptyState({ hasAnyCase }: { hasAnyCase: boolean }): ReactElement {
+function ServiceCaseEmptyState({
+  hasAnyCase,
+  onResetFilters,
+}: {
+  hasAnyCase: boolean;
+  onResetFilters: () => void;
+}): ReactElement {
   return hasAnyCase ? (
     <EmptyState
       icon={Siren}
       title="Keine Servicefälle gefunden"
-      description="Zu Suche und Filter gibt es keinen Servicefall. Ändere die Suche oder den Filter."
+      reason="Zu Suche und Status passt kein Servicefall."
+      onReset={onResetFilters}
     />
   ) : (
     <EmptyState
       icon={Siren}
       title="Noch keine Servicefälle"
-      description="Erfasse den ersten Servicefall, sobald eine Störung oder Reparatur gemeldet wird."
+      reason="Ein Servicefall entsteht, wenn eine Störung oder Reparatur gemeldet wird."
+      nextStep="Erfasse den ersten, sobald ein Kunde anruft."
     />
   );
 }
@@ -299,11 +313,13 @@ function ServiceCaseListResults({
   query,
   busy,
   onPageChange,
+  onResetFilters,
 }: {
   initialPage: ServiceCasePage;
   query: ServiceCaseListQuery;
   busy: boolean;
   onPageChange: (page: number) => void;
+  onResetFilters: () => void;
 }): ReactElement {
   const router = useRouter();
   const { activeOrgId } = useOrganization();
@@ -354,7 +370,7 @@ function ServiceCaseListResults({
         </SectionError>
       )}
       {page.cases.length === 0 && visiblePending.length === 0 ? (
-        <ServiceCaseEmptyState hasAnyCase={page.hasAnyCase} />
+        <ServiceCaseEmptyState hasAnyCase={page.hasAnyCase} onResetFilters={onResetFilters} />
       ) : (
         <>
           <ServiceCaseMobileList visiblePending={visiblePending} filtered={page.cases} />

@@ -65,11 +65,13 @@ export function OfferRevisionDelivery({
               closedBy !== null
                 ? {
                     title: 'Kein Versand per E-Mail.',
-                    description: 'Diese Revision ging nicht aus WerkFlow per E-Mail raus.',
+                    reason: 'Diese Revision ging nicht aus WerkFlow per E-Mail raus.',
+                    nextStep: 'Sie ist abgeschlossen; eine neue Revision versendest du aus dem Angebot.',
                   }
                 : {
                     title: 'Noch kein Versand per E-Mail.',
-                    description: 'Mit „Per E-Mail senden“ geht diese Revision als PDF an den Kunden.',
+                    reason: 'Diese Revision ging noch nicht an den Kunden.',
+                    nextStep: 'Mit „Per E-Mail senden“ geht sie als PDF raus.',
                   },
             failures: OFFER_DELIVERY_FAILURES,
             loadFailure: 'Der Versand dieser Revision konnte nicht geladen werden.',

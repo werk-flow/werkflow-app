@@ -95,7 +95,12 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
           <h2 className="text-sm font-semibold">Meine Qualifikationen</h2>
         </div>
         {profile.capabilities.length === 0 ? (
-          <EmptyState size="compact" title="Noch keine Qualifikationen hinterlegt." />
+          <EmptyState
+            size="compact"
+            title="Noch keine Qualifikationen hinterlegt."
+            reason="Für dich ist noch keine Fähigkeit und kein Nachweis eingetragen."
+            nextStep="Hast du einen Schein oder eine Schulung, gib dem Büro Bescheid."
+          />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {profile.capabilities.map(({ definition, record }) => (

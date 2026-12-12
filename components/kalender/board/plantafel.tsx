@@ -44,6 +44,8 @@ export type PlantafelProps = {
   actions: CalendarSurfaceActions;
   verticalScroller: () => HTMLElement | null;
   onIsolateRow: (employeeRecordId: string) => void;
+  /** Clears the member, team, dispatch, conflict and search filters. */
+  onResetFilters: () => void;
   /** Phone width: every visible row renders as one day list (names per card when there is more than one row), never a cropped grid. */
   phone: boolean;
 };
@@ -209,6 +211,28 @@ function usePlantafelView(props: PlantafelProps) {
   };
 }
 
+/** No person and no visit is left for the board's filters and search, on either layout. */
+function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
+  return (
+    <EmptyState
+      title="Keine Zeilen für diese Auswahl"
+      reason="Zu Filtern und Suche passt keine Person und kein Termin."
+      onReset={onReset}
+    />
+  );
+}
+
+/** No visit the search matches survives the filters, while rows remain: free cells alone would hide that. */
+function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element {
+  return (
+    <EmptyState
+      title="Keine Termine gefunden"
+      reason="Zu Suche und Filtern passt kein Termin in diesem Zeitraum."
+      onReset={onReset}
+    />
+  );
+}
+
 /**
  * The Plantafel (P1-24a, criteria 1 to 22): people rows against day
  * columns over one to six weeks, one CSS grid per row, capacity per cell,
@@ -224,19 +248,25 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const scrollable = preferences.horizonWeeks > 1;
 
   if (phone) {
+    // Without rows the phone list would call every day free; it shows what the filters hid instead.
+    if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
+    // The day list stays, so its absences stay visible; the reset sits above it.
     return (
-      <PhoneBoard
-        columns={columns}
-        rowModels={rowModels}
-        jobsByRow={jobsByRow}
-        vacation={props.vacation}
-        sickness={props.sickness}
-        school={props.school}
-        dispatch={model.dispatch}
-        materialDemandJobIds={model.materialDemandJobIds}
-        actions={actions}
-        headerLabels={headerLabels}
-      />
+      <>
+        {model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
+        <PhoneBoard
+          columns={columns}
+          rowModels={rowModels}
+          jobsByRow={jobsByRow}
+          vacation={props.vacation}
+          sickness={props.sickness}
+          school={props.school}
+          dispatch={model.dispatch}
+          materialDemandJobIds={model.materialDemandJobIds}
+          actions={actions}
+          headerLabels={headerLabels}
+        />
+      </>
     );
   }
 
@@ -262,8 +292,9 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           <BoardHeader columns={columns} scrollable={scrollable} labels={headerLabels} />
           <div role="rowgroup">
             {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
-            {rowModels.length === 0 && (
-              <EmptyState title="Keine Zeilen für diese Auswahl" description="Prüfe Filter und Suche." />
+            {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
+            {rowModels.length > 0 && model.searchHidesVisits && (
+              <NoBoardVisits onReset={props.onResetFilters} />
             )}
           </div>
           <div

@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
-import { DocumentLibraryEmptyState } from './document-library-mobile-list';
+import { DocumentLibraryEmptyState, type DocumentLibraryEmpty } from './document-library-mobile-list';
 import { DocumentLibraryTableDragBadge } from './document-library-table-drag-badge';
 import { DOCUMENT_COLUMNS, DocumentLibraryTableHeader } from './document-library-table-header';
 import {
@@ -35,7 +35,7 @@ type DocumentLibraryTableProps = {
   selectedFolderIds: Set<string>;
   selectedDocumentIds: Set<string>;
   isTrashView: boolean;
-  searchQuery: string;
+  empty: DocumentLibraryEmpty;
   isPending: boolean;
   isItemPending: (itemId: string) => boolean;
   onOpenFolder: (folder: DocumentFolder) => void;
@@ -266,7 +266,7 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
           {sortedItems.length === 0 && (
             <TableRow>
               <TableCell colSpan={DOCUMENT_COLUMNS.length} className="whitespace-normal">
-                <DocumentLibraryEmptyState searchQuery={props.searchQuery} />
+                <DocumentLibraryEmptyState {...props.empty} />
               </TableCell>
             </TableRow>
           )}

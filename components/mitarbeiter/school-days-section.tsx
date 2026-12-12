@@ -100,7 +100,8 @@ function SchoolDayRows({ schoolDays, state }: { schoolDays: SchoolDay[]; state: 
       <EmptyState
         size="compact"
         title="Noch keine Berufsschule erfasst."
-        description="Trag einen festen Schultag pro Woche oder einen Blockunterricht ein."
+        reason="Ohne Schultage plant die Plantafel den Azubi an jedem Tag ein."
+        nextStep="Trag einen festen Schultag pro Woche oder einen Blockunterricht ein."
       />
     );
   }

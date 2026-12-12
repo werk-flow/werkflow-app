@@ -194,8 +194,10 @@ export function ClientConditionsSection({
         <EmptyState
           icon={Percent}
           title="Noch keine Kundenkonditionen"
-          description="Neue Positionen in Angeboten bekommen den Listenpreis. Lege Rabatte oder eigene Preise fest, die für diesen Kunden gelten."
-          action={change}
+          reason="Neue Positionen in Angeboten bekommen den Listenpreis."
+          {...(change
+            ? { action: change }
+            : { nextStep: 'Der Kunde ist archiviert, seine Konditionen bleiben, wie sie sind.' })}
         />
       ) : (
         <ConditionVersions conditions={conditions} today={today} />

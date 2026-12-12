@@ -10,5 +10,5 @@ Aktive Pakete
 0
 Leistungspakete
 Noch keine Leistungspakete
-Fasse wiederkehrende Leistungen, Artikel und Pauschalen, zum Beispiel für eine Heizungswartung, über „Leistungspaket anlegen“ zusammen.
+Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung. Lege das erste über „Leistungspaket anlegen“ an.
 Nicht eingestempelt

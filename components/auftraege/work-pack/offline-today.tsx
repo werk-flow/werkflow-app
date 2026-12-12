@@ -71,7 +71,8 @@ function TodayList({ assignments }: { assignments: FieldSyncTodayAssignment[] })
       <EmptyState
         icon={CalendarClock}
         title="Keine Einsätze für heute"
-        description="Neue Einsätze siehst du, sobald du wieder Netz hast."
+        reason="Auf deinem Gerät ist für heute kein Einsatz gespeichert."
+        nextStep="Neue Einsätze siehst du, sobald du wieder Netz hast."
       />
     );
   return (
@@ -203,7 +204,13 @@ function PackInstructions({ instructions }: { instructions: FieldSyncTodayAssign
         Anweisungen
       </h2>
       {instructions.length === 0 ? (
-        <EmptyState size="compact" title="Keine Anweisungen für diesen Auftrag." className="mt-2" />
+        <EmptyState
+          size="compact"
+          title="Keine Anweisungen für diesen Auftrag."
+          reason="Das Büro hat keine Punkte für dich hinterlegt."
+          nextStep="Frag im Zweifel im Büro nach."
+          className="mt-2"
+        />
       ) : (
         <ul className="mt-3 divide-y">
           {instructions.map((item) => (

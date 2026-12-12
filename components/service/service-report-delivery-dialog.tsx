@@ -51,7 +51,8 @@ export function ServiceReportDeliveryDialog({
         },
         empty: {
           title: 'Noch kein Versand.',
-          description: 'Sende den Servicebericht per E-Mail oder vermerke, dass er per Post rausging.',
+          reason: 'Der Servicebericht ging noch nicht raus.',
+          nextStep: 'Sende ihn per E-Mail oder vermerke, dass er per Post rausging.',
         },
         failures: REPORT_DELIVERY_FAILURES,
         loadFailure: 'Der Versand dieses Serviceberichts konnte nicht geladen werden.',

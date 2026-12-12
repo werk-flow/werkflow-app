@@ -383,6 +383,7 @@ function KundenList(props: KundenListProps) {
           isBusy={isBusy}
           actions={rowActions.actions}
           isFiltered={searchQuery.trim() !== ''}
+          onResetSearch={() => search.onChange('')}
         />
       </div>
       {removalTarget && (

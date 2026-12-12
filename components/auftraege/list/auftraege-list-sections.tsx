@@ -157,6 +157,8 @@ type AuftraegeSectionTableProps = Pick<
   query: AuftraegeSectionQuery;
   /** Only the active section filters by status. */
   statusFilter?: AuftraegeActiveStatusFilter | undefined;
+  /** Clears search, filters and, in the active section, the status. */
+  onResetFilters: () => void;
   isArchive?: boolean | undefined;
   jobAssignmentMap: Record<string, string[]>;
   pagination: JobListPagination | undefined;
@@ -252,6 +254,7 @@ export function AuftraegeSectionTable({
   rawEntries,
   query,
   statusFilter = 'alle',
+  onResetFilters,
   isArchive = false,
   jobAssignmentMap,
   pagination,
@@ -289,7 +292,11 @@ export function AuftraegeSectionTable({
         pagedChildren={Boolean(pagination)}
         projectAssignmentMap={pagedProjectAssignmentMap(pagination)}
         entries={filteredEntries}
-        isFiltered={statusFilter !== 'alle' || Boolean(search) || countActiveFilters(filters) > 0}
+        resetFilters={
+          statusFilter !== 'alle' || Boolean(search) || countActiveFilters(filters) > 0
+            ? onResetFilters
+            : undefined
+        }
         clientMap={clientMap}
         isAdminOrManager={isAdminOrManager}
         sortColumn={resolveAuftraegeSortColumn(sortColumn, visibleColumns)}

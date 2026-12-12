@@ -22,6 +22,7 @@ import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 interface ClientsTableProps {
   /** A search is active, so an empty list means "no match", not "nothing yet". */
   isFiltered: boolean;
+  onResetSearch: () => void;
   rows: OptimisticListItem<CustomerListItem>[];
   isBusy: (clientId: string) => boolean;
   actions: ClientRowActions;
@@ -161,27 +162,31 @@ function ClientTableRow({
 // No loading prop on purpose: the list never turns into a skeleton over data
 // it already has (feedback canon); `ClientsTableSkeleton` (clients-table-frame.tsx) serves loading.tsx.
 // A record the user just created rides along as an optimistic row.
-export function ClientsTable({ rows, isBusy, actions, isFiltered }: ClientsTableProps) {
+export function ClientsTable({ rows, isBusy, actions, isFiltered, onResetSearch }: ClientsTableProps) {
   if (rows.length === 0) {
     if (actions.isArchivedView && !isFiltered)
       return (
         <EmptyState
           icon={Building2}
           title="Noch keine archivierten Kunden"
-          description="Hier landen Kunden, die du über ihr Aktionsmenü archivierst. Aufträge und Verlauf bleiben dabei erhalten."
+          reason="Du hast noch keinen Kunden archiviert."
+          nextStep="Archivieren geht über das Aktionsmenü eines Kunden; Aufträge und Verlauf bleiben dabei erhalten."
         />
       );
     return isFiltered ? (
       <EmptyState
         icon={Building2}
         title="Keine Kunden gefunden"
-        description="Zu deiner Suche gibt es keinen Kunden. Prüfe die Schreibweise oder leere die Suche."
+        reason="Zu deiner Suche passt kein Kunde."
+        resetLabel="Suche leeren"
+        onReset={onResetSearch}
       />
     ) : (
       <EmptyState
         icon={Building2}
         title="Noch keine Kunden"
-        description="Lege deinen ersten Kunden über „Kunde hinzufügen“ an."
+        reason="Deine Organisation hat noch keinen Kunden."
+        nextStep="Lege oben deinen ersten Kunden an."
       />
     );
   }

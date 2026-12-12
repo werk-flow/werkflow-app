@@ -93,6 +93,29 @@ test('a filter change while a cleared search is pending keeps the search cleared
   ]);
 });
 
+test("a filtered-to-empty list's reset clears its search and filters in the first frame and in the URL", async ({
+  page,
+}) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
+  const search = page.getByRole('textbox', { name: 'Artikel durchsuchen' });
+  await search.fill('Kupferrohr');
+  await page.clock.runFor(200);
+  await page.getByRole('button', { name: 'Werkzeug filtern' }).click();
+  await page.evaluate(() => {
+    const latestRequest = window.listNavigationContract.requests.at(-1);
+    if (!latestRequest) throw new Error('expected the article type request');
+    window.listNavigationContract.commit(latestRequest);
+  });
+  await expect(page.getByLabel('Artikeltyp')).toHaveText('tool');
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByLabel('Artikeltyp')).toHaveText('all');
+  await expect(page.getByRole('button', { name: 'Filter zurücksetzen' })).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))
+    .toBe('/ui-contracts?page=1&type=all&stock=all&location=all');
+});
+
 test('a queued return to the current URL stays pending until dispatched and then settles', async ({
   page,
 }) => {

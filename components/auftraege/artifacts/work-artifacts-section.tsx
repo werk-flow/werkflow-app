@@ -93,7 +93,7 @@ export function WorkArtifactsSection({
     >
       <WorkArtifactsSectionHeader readOnly={readOnly} isManager={isManager} onCreate={open.create} />
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
-        <WorkArtifactList artifacts={artifacts} onSelect={open.select} />
+        <WorkArtifactList artifacts={artifacts} readOnly={readOnly} onSelect={open.select} />
       </StaleRegion>
       {view.isRefreshing && (
         <p className="mt-2 text-xs text-muted-foreground">Arbeitsnachweise werden aktualisiert…</p>
@@ -259,13 +259,25 @@ function WorkArtifactsSectionHeader({
 
 function WorkArtifactList({
   artifacts,
+  readOnly,
   onSelect,
 }: {
   artifacts: WorkArtifactSummary[];
+  readOnly: boolean;
   onSelect: (artifactId: string) => void;
 }) {
   return artifacts.length === 0 ? (
-    <EmptyState size="compact" className="mt-4" title="Noch keine Arbeitsnachweise erfasst." />
+    <EmptyState
+      size="compact"
+      className="mt-4"
+      title="Noch keine Arbeitsnachweise erfasst."
+      reason="Vor Ort hat noch niemand einen Nachweis angelegt."
+      nextStep={
+        readOnly
+          ? 'Nachweise vom Einsatz erscheinen hier, sobald sie erfasst sind.'
+          : 'Halte Bericht, Aufmaß oder Mangel über „Neu“ fest.'
+      }
+    />
   ) : (
     <div className="mt-4 divide-y rounded-md border">
       {artifacts.map((artifact) => (

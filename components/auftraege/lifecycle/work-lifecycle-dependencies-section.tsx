@@ -93,7 +93,16 @@ export function WorkLifecycleDependenciesSection({
         )}
       </div>
       {snapshot.dependencies.length === 0 ? (
-        <EmptyState size="compact" title="Keine zusätzlichen Voraussetzungen." />
+        <EmptyState
+          size="compact"
+          title="Keine zusätzlichen Voraussetzungen."
+          reason="Diese Arbeit wartet auf keine andere."
+          nextStep={
+            isManager
+              ? 'Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.'
+              : 'Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.'
+          }
+        />
       ) : (
         snapshot.dependencies.map((dependency) => (
           <div

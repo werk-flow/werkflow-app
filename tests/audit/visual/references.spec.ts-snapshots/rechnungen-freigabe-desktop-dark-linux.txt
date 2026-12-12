@@ -25,5 +25,5 @@ Rechnungen
 Freigabe
 Vorgelegte Rechnungen: unauffällige gemeinsam, auffällige einzeln freigeben.
 Keine Rechnung wartet auf Freigabe
-Sobald das Büro eine Rechnung zur Freigabe vorlegt, steht sie hier.
+Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier.
 Nicht eingestempelt

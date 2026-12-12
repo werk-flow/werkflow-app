@@ -182,7 +182,8 @@ function JobInstructionItemsCardRows({
       <EmptyState
         size="compact"
         title="Noch keine Arbeitsanweisungen vorhanden."
-        description="Sobald im Büro oder von einem Admin Punkte angelegt werden, erscheinen sie hier."
+        reason="Das Büro hat für diesen Auftrag keine Punkte angelegt."
+        nextStep="Neue Anweisungen erscheinen hier sofort."
       />
     );
   }

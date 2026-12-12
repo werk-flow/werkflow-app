@@ -44,7 +44,9 @@ In Klärung
 · Nicht zugewiesen
 Benachrichtigungen
 Keine Benachrichtigungen.
+Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort.
 Meine Anträge
 Zur Zeiterfassung
 Keine eigenen Urlaubsanträge.
+Du hast noch keinen Urlaub beantragt. Das machst du in der Zeiterfassung.
 Nicht eingestempelt

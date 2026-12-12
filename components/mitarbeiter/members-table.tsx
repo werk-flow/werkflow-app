@@ -391,7 +391,8 @@ export function MembersTable({
       <EmptyState
         icon={Users}
         title="Noch keine Mitarbeiter"
-        description="Lade dein Team über „Mitarbeiter einladen“ in die Organisation ein."
+        reason="Außer dir ist noch niemand in der Organisation."
+        nextStep="Lade dein Team über „Mitarbeiter einladen“ ein."
       />
     );
   }

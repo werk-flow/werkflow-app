@@ -19,9 +19,32 @@ const SupplierCatalogOptions = dynamic(
   { loading: () => <Skeleton className="h-4 w-2/3" /> },
 );
 
-function NoMatchingItems() {
-  return (
-    <EmptyState size="compact" className="px-3 py-6 text-center" title="Keine passenden Artikel gefunden." />
+function NoMatchingItems({
+  search,
+  office,
+  onClear,
+}: {
+  search: string;
+  office: boolean;
+  onClear: () => void;
+}) {
+  return search.trim() ? (
+    <EmptyState
+      size="compact"
+      className="px-3 py-6 text-center"
+      title="Keine passenden Artikel gefunden."
+      reason="Zu deiner Suche passt kein Artikel im Inventar."
+      resetLabel="Suche leeren"
+      onReset={onClear}
+    />
+  ) : (
+    <EmptyState
+      size="compact"
+      className="px-3 py-6 text-center"
+      title="Keine passenden Artikel gefunden."
+      reason="Im Inventar gibt es noch keinen Artikel."
+      nextStep={office ? 'Lege Artikel im Inventar an.' : 'Artikel legt das Büro im Inventar an.'}
+    />
   );
 }
 
@@ -124,7 +147,7 @@ export function MaterialItemPicker({
             Material wird gesucht…
           </p>
         ) : filteredItems.length === 0 ? (
-          <NoMatchingItems />
+          <NoMatchingItems search={search} office={showSupplier} onClear={() => onSearchChange('')} />
         ) : (
           <div className="divide-y">
             {filteredItems.map((item) => (

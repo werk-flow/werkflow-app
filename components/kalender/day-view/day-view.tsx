@@ -46,6 +46,8 @@ export type DayViewProps = {
   onParkedContextMissing: () => void;
   onSessionClick: (session: InteractiveCalendarSession) => void;
   verticalScroller: () => HTMLElement | null;
+  /** Clears the member, team, dispatch, conflict and search filters. */
+  onResetFilters: () => void;
   phone?: boolean;
 };
 
@@ -158,6 +160,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
         organizationSettings={organizationSettings}
         changeRequestMap={changeRequestMap}
         onSessionClick={onSessionClick}
+        onResetFilters={props.onResetFilters}
       />
     );
   }
@@ -193,7 +196,11 @@ export function DayView(props: DayViewProps): React.JSX.Element {
           <DayTimelineRow key={row.model.key} {...timeline} row={row} />
         ))}
         {rows.length === 0 && (
-          <EmptyState title="Keine Mitarbeiter für diese Auswahl" description="Prüfe Filter und Suche." />
+          <EmptyState
+            title="Keine Mitarbeiter für diese Auswahl"
+            reason="Zu Filtern und Suche passt keine Person."
+            onReset={props.onResetFilters}
+          />
         )}
         {nowMinutes !== null && (
           <NowIndicator orientation="vertical" offset={DAY_NAME_COLUMN_PX + (nowMinutes / 60) * hourWidth} />

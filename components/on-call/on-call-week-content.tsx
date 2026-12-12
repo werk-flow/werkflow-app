@@ -105,7 +105,8 @@ export function OnCallWeekContent({
         <EmptyState
           icon={Siren}
           title="Noch keine Bereitschaft in dieser Woche"
-          description="Plane, wer in dieser Woche außerhalb der Arbeitszeit erreichbar ist."
+          reason="Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt."
+          nextStep="Plane über „Bereitschaft planen“, wer erreichbar ist."
         />
       ) : (
         <div className="divide-y rounded-lg border">

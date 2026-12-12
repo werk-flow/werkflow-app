@@ -234,7 +234,12 @@ function JobMaterialLineList({
         title={
           isProjectContext ? 'Noch kein direktes Projektmaterial erfasst.' : 'Noch kein Material erfasst.'
         }
-        description="Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager."
+        reason="Hier ist noch kein Material geplant oder entnommen."
+        nextStep={
+          readOnly
+            ? 'Geplantes und entnommenes Material erscheint hier.'
+            : 'Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.'
+        }
       />
     );
   }

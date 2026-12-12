@@ -85,7 +85,8 @@ export function TimePeriodList({ periods }: { periods: TimePeriodListItem[] }): 
       <EmptyState
         icon={CalendarRange}
         title="Noch keine Perioden"
-        description="Bereite oben den ersten Monat vor. Danach prüfst du ihn hier und schließt ihn für die Lohnabrechnung ab."
+        reason="Eine Periode ist ein Monat, den du prüfst und für die Lohnabrechnung abschließt."
+        nextStep="Bereite oben den ersten Monat vor."
       />
     );
   return (

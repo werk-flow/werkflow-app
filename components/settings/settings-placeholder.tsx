@@ -12,7 +12,8 @@ export function SettingsPlaceholder() {
     <EmptyState
       icon={SlidersHorizontal}
       title="Noch keine Einstellungen"
-      description="Für diesen Bereich gibt es noch nichts einzustellen. Sobald es Einstellungen gibt, findest du sie hier."
+      reason="Für diesen Bereich gibt es noch nichts einzustellen."
+      nextStep="Sobald es Einstellungen gibt, findest du sie hier."
       className="rounded-lg border bg-card shadow-xs"
     />
   );

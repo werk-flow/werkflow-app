@@ -39,6 +39,8 @@ import type { DocumentActionHandlers } from './document-row-actions';
 
 type DocumentWorkContextViewProps = {
   documents: OrganizationDocument[];
+  /** Clears the library's search and filters while they narrow the view; null when nothing narrows it. */
+  onResetFilters: (() => void) | null;
   jobs: Job[];
   projects: ProjectWithDetails[];
   clients: Client[];
@@ -347,6 +349,7 @@ function useExpandedRowIds() {
 
 export function DocumentWorkContextView({
   documents,
+  onResetFilters,
   jobs,
   projects,
   clients,
@@ -402,12 +405,23 @@ export function DocumentWorkContextView({
     return job.projectId ? (projectById.get(job.projectId) ?? null) : null;
   }
 
+  if (!hasGroups && onResetFilters) {
+    return (
+      <EmptyState
+        icon={Briefcase}
+        title="Keine verknüpften Dateien gefunden"
+        reason="Zu Suche und Filtern passt keine verknüpfte Datei."
+        onReset={onResetFilters}
+      />
+    );
+  }
   if (!hasGroups) {
     return (
       <EmptyState
         icon={Briefcase}
         title="Noch keine Verknüpfungen mit Dateien"
-        description="Sobald Dateien mit Aufträgen, Projekten, Kunden oder Mitarbeitern verknüpft werden, erscheinen sie in dieser Übersicht."
+        reason="Keine Datei der Ablage ist mit einem Auftrag, Projekt, Kunden oder Mitarbeiter verknüpft."
+        nextStep="Verknüpfe eine Datei über „Verknüpfungen verwalten“ in ihrem Aktionsmenü; dann erscheint sie hier."
       />
     );
   }
