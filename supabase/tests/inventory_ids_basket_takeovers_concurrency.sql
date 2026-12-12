@@ -4,7 +4,9 @@
 -- second session's takeover, with other decisions, waits on the basket's row
 -- lock; once the first commits, it finds the basket taken over and answers the
 -- first order. On a second basket a discard waits on a takeover the same way
--- and then refuses the closed basket.
+-- and then refuses the closed basket. A takeover that waits on an archive of
+-- its chosen article refuses under the basket's position once the archive
+-- commits.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -57,7 +59,8 @@ begin
     now() + interval '45 minutes', 'empfangen', now(), 'bestellt', false, '{"kommission":"Lager auffüllen"}',
     '[{"kind":"normal","articleNumber":"NR-1001","gtin":null,"quantity":"10","unitCode":"MTR","shortText":null,"netPrice":null,"priceBasis":null,"notice":null,"errorCode":null,"errorText":null,"technicalClarification":false,"hasRawMaterialSurcharge":false}]',
     1
-  from (values ('c20c0000-0000-4000-8000-000000000180'::uuid), ('c20c0000-0000-4000-8000-000000000181'::uuid))
+  from (values ('c20c0000-0000-4000-8000-000000000180'::uuid), ('c20c0000-0000-4000-8000-000000000181'::uuid),
+    ('c20c0000-0000-4000-8000-000000000182'::uuid))
     basket(id);
 end $$
 $setup$);
@@ -170,6 +173,63 @@ exception when others then
   perform dblink_exec('ids_takeover_setup', statement) from ids_takeover_cleanup;
   raise;
 end $discard$;
+
+-- A takeover that chose an article while another session archives it waits for
+-- the archive, then refuses under the basket's position.
+do $archive$
+declare
+  v_second text;
+  v_second_pid integer;
+begin
+  perform dblink_exec('ids_takeover_second', 'reset role');
+  perform dblink_exec('ids_takeover_second', $function$
+    create function pg_temp.ids_takeover_refusal() returns text language plpgsql as $body$
+    declare
+      v_message text;
+      v_detail text;
+    begin
+      perform public.take_over_ids_basket('c20c0000-0000-4000-8000-000000000110',
+        'c20c0000-0000-4000-8000-000000000101', 'c20c0000-0000-4000-8000-000000000182',
+        '[{"position":1,"choice":"item","itemId":"c20c0000-0000-4000-8000-000000000120"}]',
+        '{"MTR":{"unit":"meter","label":"Meter"}}', 'line_total');
+      return 'taken over';
+    exception when raise_exception then
+      get stacked diagnostics v_message = message_text, v_detail = pg_exception_detail;
+      return v_message || ':' || v_detail;
+    end;
+    $body$
+  $function$);
+
+  perform dblink_exec('ids_takeover_first', 'begin');
+  perform dblink_exec('ids_takeover_first', $first$
+    update public.inventory_items set is_active = false where id = 'c20c0000-0000-4000-8000-000000000120'
+  $first$);
+
+  select pid into v_second_pid from dblink('ids_takeover_second', 'select pg_backend_pid()') as second(pid integer);
+  perform dblink_send_query('ids_takeover_second', 'select pg_temp.ids_takeover_refusal()');
+
+  while not exists (select 1 from pg_locks lock where lock.pid = v_second_pid and not lock.granted) loop
+    if dblink_is_busy('ids_takeover_second') = 0 then
+      raise exception 'the takeover never waited for the archive''s lock';
+    end if;
+  end loop;
+
+  perform dblink_exec('ids_takeover_first', 'commit');
+  select refusal into v_second from dblink_get_result('ids_takeover_second') as result(refusal text);
+  perform * from dblink_get_result('ids_takeover_second') as result(refusal text);
+  if v_second is distinct from 'item_not_found:1' then
+    raise exception 'a takeover that waited on an archive of its article must refuse under the basket''s position, got %',
+      v_second;
+  end if;
+exception when others then
+  perform dblink_cancel_query('ids_takeover_second');
+  begin
+    perform dblink_exec('ids_takeover_first', 'rollback');
+  exception when others then null;
+  end;
+  perform dblink_exec('ids_takeover_setup', statement) from ids_takeover_cleanup;
+  raise;
+end $archive$;
 
 select dblink_exec('ids_takeover_setup', statement) from ids_takeover_cleanup;
 select dblink_disconnect('ids_takeover_second');
