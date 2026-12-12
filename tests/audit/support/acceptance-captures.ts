@@ -159,6 +159,7 @@ export async function writeCapture(
   route: string,
   requestedWidth: number,
   scheme: 'light' | 'dark',
+  scope?: Locator,
 ): Promise<void> {
   // The image names the width it was rendered at, which an opener's own viewport may override.
   const viewport = page.viewportSize();
@@ -186,7 +187,13 @@ export async function writeCapture(
     },
   ]);
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
-  await expectInteractionFeedback(page, { role: capture.role, id: capture.id, width: renderedWidth, scheme });
+  if (capture.view === 'dialog' && !scope)
+    throw new Error('A dialog interaction audit requires its open layer');
+  await expectInteractionFeedback(
+    page,
+    { role: capture.role, id: capture.id, width: renderedWidth, scheme },
+    capture.view === 'dialog' ? scope : undefined,
+  );
 }
 
 /**
@@ -246,7 +253,7 @@ async function captureState(
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
           await prove();
-          await writeCapture(page, testInfo, set, identity, route, width, scheme);
+          await writeCapture(page, testInfo, set, identity, route, width, scheme, scope);
         }
       });
   } finally {
@@ -339,7 +346,7 @@ export async function captureAcceptance(
         await expectReady(page, scope, view.kind);
         // A clocked-in capture shows the running clock, or it proves nothing about it.
         if (clockedIn) await expect(runningClockLauncher(page)).toBeVisible();
-        await writeCapture(page, testInfo, set, identity, destination.route, width, scheme);
+        await writeCapture(page, testInfo, set, identity, destination.route, width, scheme, scope);
       }
       if (view.kind === 'dialog') await page.emulateMedia({ colorScheme: 'light' });
     }

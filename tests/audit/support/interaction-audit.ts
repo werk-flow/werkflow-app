@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { armInteractionProbe, interactionTargets } from '../../../lib/testing/interaction-audit/browser';
 import baseline from '../../../lib/testing/interaction-audit/baseline.json';
 import { nextFrames } from './layout-measure';
@@ -9,10 +9,15 @@ import { currentRunKey, runDirectory } from '../../golden/support/run-state';
 type AuditIdentity = { role: string; id: string; width: number; scheme: string };
 
 /** Uses the acceptance inventory; pointer-down never commits a click or a navigation. */
-export async function measureInteractions(page: Page, identity: AuditIdentity): Promise<string[]> {
-  const root = page.locator('body').filter({ visible: true });
+export async function measureInteractions(
+  page: Page,
+  identity: AuditIdentity,
+  scope?: Locator,
+): Promise<string[]> {
+  const body = interactionRoot(page);
+  const root = scope ?? body;
   const session = await page.context().newCDPSession(page);
-  if (identity.width === 375) await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: identity.width === 375 });
   const breaches: string[] = [];
   const key = (kind: string, path: string) =>
     [kind, identity.role, identity.id, identity.width, identity.scheme, path].join('|');
@@ -28,13 +33,15 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
       .map((element) => ({ element, top: element.scrollTop, left: element.scrollLeft })),
   );
   const focus = await page.evaluateHandle(() => document.activeElement);
+  await page.mouse.move(-1, -1);
   await nextFrames(page);
-  const targets = await root.evaluate(interactionTargets);
+  const targets = await interactionTargets(root);
   const touchPaths = new Set(
     targets
       .filter((target) => !target.hidden && target.name)
       .map((target) => `${target.owner}|${target.name}`),
   );
+  const needsTouchPaths = identity.width === 375 && targets.some((target) => target.hidden);
   const hiddenActions: { path: string; name: string; owner: string }[] = [];
   try {
     for (const target of targets) {
@@ -45,25 +52,16 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
         if (target.smallText && !target.hidden) breaches.push(key('input16', target.path));
       }
       if (target.hidden) {
-        // A hover-only control with a painted box must be reachable on touch too.
         if (identity.width === 375) {
-          await control.scrollIntoViewIfNeeded();
-          const box = await control.boundingBox();
-          if (box) {
-            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-            await nextFrames(page);
-            const revealed = await control.evaluate((element) => {
-              for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
-                const style = getComputedStyle(ancestor);
-                if (style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
-              }
-              return true;
-            });
-            if (revealed) hiddenActions.push({ path: target.path, name: target.name, owner: target.owner });
-            await page.mouse.move(0, 0);
-          }
+          if (target.hoverReveal || (await revealByHover(page, control)))
+            hiddenActions.push({ path: target.path, name: target.name, owner: target.owner });
+          await page.mouse.move(-1, -1);
+          continue;
         }
-        continue;
+        if (!(await revealByHover(page, control))) {
+          if (target.hoverReveal) breaches.push(key('press', target.path));
+          continue;
+        }
       }
       if (!(await control.isVisible())) {
         breaches.push(key('press', target.path));
@@ -79,7 +77,9 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
       if (identity.width !== 375) await page.mouse.move(x, y);
       if (identity.width !== 375) await nextFrames(page);
       const layers = await page
-        .locator('[role=dialog]:visible, [role=menu]:visible, [role=listbox]:visible')
+        .locator(
+          '[role=dialog]:visible, [role=alertdialog]:visible, [role=menu]:visible, [role=listbox]:visible',
+        )
         .count();
       const hit = await control.evaluate(
         (element, point) => element.contains(document.elementFromPoint(point.x, point.y)),
@@ -103,8 +103,9 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
       }));
       await probe.dispose();
       if (before === after) breaches.push(key('press', target.path));
-      for (const action of await root.evaluate(interactionTargets))
-        if (!action.hidden && action.name) touchPaths.add(`${action.owner}|${action.name}`);
+      if (needsTouchPaths)
+        for (const action of await interactionTargets(body))
+          if (!action.hidden && action.name) touchPaths.add(`${action.owner}|${action.name}`);
       // Releasing outside the target avoids click, submit, delete and navigation.
       if (identity.width === 375)
         await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
@@ -113,8 +114,11 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
         await page.mouse.up();
       }
       if (
-        (await page.locator('[role=dialog]:visible, [role=menu]:visible, [role=listbox]:visible').count()) >
-        layers
+        (await page
+          .locator(
+            '[role=dialog]:visible, [role=alertdialog]:visible, [role=menu]:visible, [role=listbox]:visible',
+          )
+          .count()) > layers
       )
         // eslint-disable-next-line playwright-spec/no-raw-key-press -- cancel only the layer opened by the probe; the captured page may deliberately hold its read and must remain busy
         await page.keyboard.press('Escape');
@@ -127,6 +131,7 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
       }
     }
   } finally {
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await session.detach();
     await scroll.evaluate((positions) => {
       for (const { element, top, left } of positions) {
@@ -147,8 +152,12 @@ export async function measureInteractions(page: Page, identity: AuditIdentity): 
 }
 
 /** Fail on new breaches; the run keeps measured keys for the UI waves. */
-export async function expectInteractionFeedback(page: Page, identity: AuditIdentity): Promise<void> {
-  const breaches = await measureInteractions(page, identity);
+export async function expectInteractionFeedback(
+  page: Page,
+  identity: AuditIdentity,
+  scope?: Locator,
+): Promise<void> {
+  const breaches = await measureInteractions(page, identity, scope);
   const directory = resolve(runDirectory(currentRunKey()), 'interaction-audit');
   mkdirSync(directory, { recursive: true });
   appendFileSync(resolve(directory, 'breaches.ndjson'), `${JSON.stringify({ identity, breaches })}\n`);
@@ -159,4 +168,40 @@ export async function expectInteractionFeedback(page: Page, identity: AuditIdent
       `${identity.id}: first-frame and phone interaction breaches`,
     )
     .toEqual([]);
+}
+
+/** Reveal the same action a mouse user sees before sampling its press. */
+async function revealByHover(page: Page, control: Locator): Promise<boolean> {
+  const point = await control.evaluate((element) => {
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
+      const initial = ancestor.getBoundingClientRect();
+      if (!initial.width || !initial.height) continue;
+      ancestor.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const box = ancestor.getBoundingClientRect();
+      const left = Math.max(0, box.left),
+        right = Math.min(innerWidth, box.right);
+      const top = Math.max(0, box.top),
+        bottom = Math.min(innerHeight, box.bottom);
+      if (right > left && bottom > top) return { x: (left + right) / 2, y: (top + bottom) / 2 };
+    }
+    return null;
+  });
+  if (!point) return false;
+  await page.mouse.move(point.x, point.y);
+  await nextFrames(page);
+  return control.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
+      const style = getComputedStyle(ancestor);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)
+        return false;
+    }
+    return true;
+  });
+}
+
+/** The app chrome and the main view share the document capture. */
+export function interactionRoot(page: Page): Locator {
+  return page.locator('body').filter({ visible: true });
 }

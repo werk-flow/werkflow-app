@@ -1,5 +1,7 @@
+// Rule test: interaction enforcement measures rendered feedback and phone controls.
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { expect, test } from '@playwright/test';
-import { measureInteractions } from '../audit/support/interaction-audit';
+import { interactionRoot, measureInteractions } from '../audit/support/interaction-audit';
 
 const identity = { role: 'employee', id: 'contract', width: 375, scheme: 'light' };
 
@@ -88,4 +90,99 @@ test('a menu opened by the probe closes while the captured page keeps loading', 
   );
   await measureInteractions(page, identity);
   await expect(page.getByRole('menu')).toBeHidden();
+});
+
+test('generated control paths stay within the body root', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><div><button onpointerdown="this.style.background='black'">Erste Aktion</button><section><div><button onpointerdown="this.style.background='black'">Zweite Aktion</button></div></section></div>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
+test('pointer intent bookkeeping does not make a wrapper an action', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><div id="intent"><button onpointerdown="this.style.background='black'">Los</button></div>`,
+  );
+  await page.evaluate(() => {
+    const wrapper = document.getElementById('intent');
+    if (!wrapper) throw new Error('Missing intent wrapper');
+    // React stores the Card's intent preloader on the host without an onClick action.
+    Object.defineProperty(wrapper, '__reactProps$probe', {
+      enumerable: true,
+      value: { onPointerDown: () => undefined },
+    });
+  });
+  expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
+test('dialog control identities ignore unrelated portal siblings', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><div role="dialog" data-slot="dialog-content" data-state="open"><button onpointerdown="this.style.background='black'">Los</button></div>`,
+  );
+  const body = interactionRoot(page);
+  const before = await interactionTargets(body);
+  await page.evaluate(() => {
+    const sibling = document.createElement('div');
+    sibling.setAttribute('aria-hidden', 'true');
+    document.body.prepend(sibling);
+  });
+  expect(await interactionTargets(body)).toEqual(before);
+  expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
+test('an SVG action is measured against the employee target size', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<svg role="button" aria-label="Aufträge anzeigen" width="43" height="43" onpointerdown="this.firstElementChild.style.fill='black'"><rect width="43" height="43" fill="white" /></svg>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([expect.stringContaining('target44|')]);
+});
+
+test('a hover action hidden with display none needs a touch path', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>section {width:100px;height:44px} button {display:none;width:100px;height:44px} @media (hover:hover) {section:hover button {display:block}}</style><section><button class="hidden group-hover:block">Bearbeiten</button></section>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([expect.stringContaining('touch-path|')]);
+});
+
+test('desktop hover-revealed controls also need feedback when pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>section {width:100px;height:44px} button {opacity:0;width:100px;height:44px;background:white;border:0;outline:none} section:hover button {opacity:1}</style><section><button>Bearbeiten</button></section>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+    expect.stringContaining('press|'),
+  ]);
+});
+
+test('a nonmodal capture probes its layer without pressing the background', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><button onpointerdown="document.getElementById('layer').hidden=true;this.style.background='black'">Untergrund</button><div id="layer" role="dialog" data-slot="popover-content" data-state="open"><button onpointerdown="this.style.background='black'">Bearbeiten</button></div>`,
+  );
+  const layer = page.getByRole('dialog');
+  expect(await measureInteractions(page, identity, layer)).toEqual([]);
+  await expect(layer).toBeVisible();
+});
+
+test('a portalled overflow menu supplies the same object touch action', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} .hidden-action {opacity:0} section:hover .hidden-action {opacity:1}</style><div id="panel" role="dialog" data-slot="dialog-content" data-state="open"><section><button class="hidden-action">Bearbeiten</button><button id="trigger" onpointerdown="document.getElementById('panel').setAttribute('aria-hidden','true'); document.getElementById('menu').hidden=false; this.style.background='black'">Aktionen</button></section></div><div role="menu" id="menu" aria-labelledby="trigger" hidden><div role="menuitem">Bearbeiten</div></div><script>document.addEventListener('keydown', (event) => {if(event.key === 'Escape') {document.getElementById('menu').hidden=true; document.getElementById('panel').removeAttribute('aria-hidden');}})</script>`,
+  );
+  expect(await measureInteractions(page, identity, page.getByRole('dialog'))).toEqual([]);
+});
+
+test('a nonvisual dialog attribute cannot count as press feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white;border:0;outline:none}</style><div role="dialog" data-slot="dialog-content" data-state="open"><button onpointerdown="this.parentElement.dataset.pointer='down'">Los</button></div>`,
+  );
+  expect(await measureInteractions(page, identity, page.getByRole('dialog'))).toEqual([
+    expect.stringContaining('press|'),
+  ]);
 });

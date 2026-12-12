@@ -116,7 +116,8 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
       };
     }, [open, onOpenChange, showBanner]);
 
-    if (current.status !== 'loaded') return <DialogLoadingShell open={open} onOpenChange={onOpenChange} />;
+    if (current.status !== 'loaded')
+      return open ? <DialogLoadingShell open={open} onOpenChange={onOpenChange} /> : null;
     const Loaded = current.component;
     return <Loaded {...props} />;
   }
