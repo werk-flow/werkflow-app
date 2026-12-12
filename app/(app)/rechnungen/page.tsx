@@ -1,6 +1,6 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import { Plus } from 'lucide-react';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 
 import { InvoicesContent } from '@/components/rechnungen/invoices-content';
 import { INVOICES_SUBTITLE, InvoicesListSkeleton } from '@/components/rechnungen/invoices-skeleton';

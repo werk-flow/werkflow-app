@@ -1,5 +1,6 @@
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 
 export default function KundenSettingsLoading() {
-  return <SettingsSectionSkeleton slug="kunden" />;
+  return <MountFallback source="route">{<SettingsSectionSkeleton slug="kunden" />}</MountFallback>;
 }

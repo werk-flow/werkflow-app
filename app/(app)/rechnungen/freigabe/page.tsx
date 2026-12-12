@@ -1,5 +1,5 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 
 import { INVOICE_RELEASE_SUBTITLE, ReleaseQueueSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { ReleaseQueue } from '@/components/rechnungen/release-queue';

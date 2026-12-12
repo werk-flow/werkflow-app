@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, use, useState, type FormEvent } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
+import { use, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Maximize2 } from 'lucide-react';
 
@@ -94,7 +95,7 @@ export function ProblemReportDialog({ open, onOpenChange, capture }: ProblemRepo
               <h3 id="problem-report-screenshot-title" className="text-sm font-medium">
                 Screenshot
               </h3>
-              <Suspense fallback={<Skeleton className="h-48 w-full rounded-md" />}>
+              <Suspense source="code" fallback={<Skeleton className="h-48 w-full rounded-md" />}>
                 <ScreenshotSection
                   screenshot={capture.screenshot}
                   include={includeScreenshot}

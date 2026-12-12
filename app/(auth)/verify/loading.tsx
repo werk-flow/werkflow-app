@@ -1,5 +1,6 @@
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { FormCardSkeleton } from '@/components/loading-states/standalone-skeletons';
 
 export default function VerifyLoading() {
-  return <FormCardSkeleton fields={1} code />;
+  return <MountFallback source="route">{<FormCardSkeleton fields={1} code />}</MountFallback>;
 }

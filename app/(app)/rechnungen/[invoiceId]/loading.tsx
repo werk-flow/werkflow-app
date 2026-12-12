@@ -1,5 +1,6 @@
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 
 export default function InvoiceLoading() {
-  return <InvoicePageSkeleton />;
+  return <MountFallback source="route">{<InvoicePageSkeleton />}</MountFallback>;
 }

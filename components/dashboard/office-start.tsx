@@ -1,6 +1,7 @@
 'use client';
 
-import { lazy, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { Suspense, MountFallback } from '@/components/shared/mount-boundary';
+import { lazy, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useLiveAttentionOverview } from '@/components/aufgaben/use-aufgaben-overview';
@@ -32,7 +33,13 @@ function AfterHydration({ fallback, children }: { fallback: ReactNode; children:
   const hydrated = useHydrated();
   // The placeholder alone, then the boundary: placed as a boundary's children, React would keep it
   // hidden beside the fallback's copy while the code loads.
-  return hydrated ? <Suspense fallback={fallback}>{children}</Suspense> : fallback;
+  return hydrated ? (
+    <Suspense source="code" fallback={fallback}>
+      {children}
+    </Suspense>
+  ) : (
+    <MountFallback source="code">{fallback}</MountFallback>
+  );
 }
 
 /** A start page part whose code cannot load (a chunk a deployment removed, a dropped connection). */
@@ -68,7 +75,7 @@ const LazyCalendarContainer = startPart<CalendarContainerProps>('calendar', () =
   import('./office-start-parts').then((mod) => mod.CalendarContainer),
 );
 const OwnerStartView = dynamic(() => import('./owner-start').then((mod) => mod.OwnerStartView), {
-  loading: () => <OfficeStartSkeleton />,
+  loading: () => <MountFallback source="code">{<OfficeStartSkeleton />}</MountFallback>,
 });
 
 /**

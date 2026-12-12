@@ -1,7 +1,8 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
+
 import { Building2, Users } from 'lucide-react';
 
 import { StandaloneTitle } from '@/components/shared/standalone-screen';

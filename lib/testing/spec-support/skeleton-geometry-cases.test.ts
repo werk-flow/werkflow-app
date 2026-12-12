@@ -52,16 +52,27 @@ test('the actual geometry baseline registry refuses new geometry and move except
   const list = SHRINK_ONLY_LISTS.find((list) => list.file === 'lib/testing/skeleton-geometry/baseline.json');
   if (!list) throw new Error('Register the skeleton geometry baseline with the publication growth gate.');
   const existing = 'admin|/auftraege|page|375|light|geometry:content:0';
-  const base = listEntries(list, JSON.stringify([existing]));
+  const base = listEntries(list, JSON.stringify({ keys: [existing], mayAppear: [] }));
   for (const added of [
     'employee|/dashboard|page|375|light|geometry:content:0',
     'admin|/zeiterfassung|tab:overview|375|dark|move:content:1',
   ]) {
-    const current = listEntries(list, JSON.stringify([existing, added]));
+    const current = listEntries(list, JSON.stringify({ keys: [existing, added], mayAppear: [] }));
     if (!base || !current) throw new Error('The geometry baseline must be a readable JSON array.');
     expect(growthProblems(list, base, current)).toHaveLength(1);
     expect(growthProblems(list, current, base)).toEqual([]);
   }
+});
+
+test('new may-appear flags fail the actual publication gate; removing a flag tightens it', () => {
+  const list = SHRINK_ONLY_LISTS.find((entry) => entry.id === 'optional server skeleton frames');
+  if (!list) throw new Error('Register the optional server-frame subset with the publication gate.');
+  const key = 'employee|/zeiterfassung|page|1280|dark|geometry:content:0';
+  const exact = listEntries(list, JSON.stringify({ keys: [key], mayAppear: [] }));
+  const optional = listEntries(list, JSON.stringify({ keys: [key], mayAppear: [key] }));
+  if (!exact || !optional) throw new Error('The optional frame subset must be readable.');
+  expect(growthProblems(list, exact, optional)).toHaveLength(1);
+  expect(growthProblems(list, optional, exact)).toEqual([]);
 });
 
 test('bounded area rounds cover every geometry case exactly once', () => {

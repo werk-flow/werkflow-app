@@ -1,5 +1,6 @@
 'use client';
 
+import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 import type { useBanner } from '@/components/ui/banner';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
@@ -22,7 +23,7 @@ import type { ParkFlowState } from './use-park-flow';
 
 const EntryDetailsDialog = dynamic(
   () => import('./entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
-  { ssr: false, loading: () => null },
+  { ssr: false, loading: () => <MountFallback source="code">{null}</MountFallback> },
 );
 
 type ShowBanner = ReturnType<typeof useBanner>['showBanner'];

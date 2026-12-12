@@ -1,5 +1,6 @@
 'use client';
 
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useReportPending } from '@/hooks/use-report-pending';
 import dynamic from 'next/dynamic';
@@ -205,7 +206,11 @@ const CorrectionTimelineSection = dynamic(
       (mod) => mod.CorrectionTimelineSection,
     ),
   // The box of one activity while the section loads.
-  { loading: () => <Skeleton className="h-72 w-full rounded-lg" /> },
+  {
+    loading: () => (
+      <MountFallback source="code">{<Skeleton className="h-72 w-full rounded-lg" />}</MountFallback>
+    ),
+  },
 );
 
 /** Own time of an earlier day: its timeline and the reason an approver reads. */

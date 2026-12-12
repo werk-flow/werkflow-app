@@ -1,5 +1,6 @@
 'use client';
 
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 
@@ -26,7 +27,9 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 // statically, it made Turbopack regroup the chunks the Mitarbeiter settings and
 // the Inventar page share: one script more on each (audit:lab:office).
 const KindSeriesCard = dynamic(() => import('./invoice-kind-series').then((mod) => mod.KindSeriesCard), {
-  loading: () => <SettingsCardSkeleton fieldCount={4} footer />,
+  loading: () => (
+    <MountFallback source="code">{<SettingsCardSkeleton fieldCount={4} footer />}</MountFallback>
+  ),
 });
 
 const MESSAGES: Readonly<Record<string, string>> = {

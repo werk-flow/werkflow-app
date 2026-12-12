@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { getCachedOrganizationSettings } from '@/lib/data/cached';

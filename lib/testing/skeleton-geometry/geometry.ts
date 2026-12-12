@@ -6,6 +6,10 @@ export type LoadingFrame = {
   skeletons: Record<string, FrameBox[]>;
   rowCountDependentParts?: string[];
   skeletonNodes?: Record<string, number[]>;
+  serverFallbackParts?: string[];
+  uncertainServerParts?: string[];
+  serverFallbackNodes?: number[];
+  incompleteFallback?: boolean;
 };
 
 const EDGES = ['x', 'y', 'width', 'height'] as const;

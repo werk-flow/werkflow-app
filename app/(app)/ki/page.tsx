@@ -1,5 +1,5 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import { notFound } from 'next/navigation';
-import { Suspense } from 'react';
 
 import { KiChat } from '@/components/ki/ki-chat';
 import { KiChatSkeleton } from '@/components/loading-states/ki-page-skeleton';

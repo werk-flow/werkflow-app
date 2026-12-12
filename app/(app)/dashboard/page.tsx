@@ -1,4 +1,5 @@
-import { Suspense } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
+
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 

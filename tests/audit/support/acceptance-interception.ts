@@ -65,7 +65,25 @@ export class Interception {
     const reads = this.held.filter((route) => !this.navigationRoutes.has(route));
     this.held.splice(0, this.held.length, ...reads);
     await Promise.all(navigation.map((route) => route.continue()));
+    if (this.navigation === 'any' && navigation.length)
+      await expect
+        .poll(() => decodeURIComponent(new URL(this.page.url()).pathname), {
+          message: 'The target route commits before its mounted reads drain',
+        })
+        .toBe(this.path);
     while (true) {
+      await this.paintUnheld();
+      await expect
+        .poll(
+          () =>
+            this.page.evaluate(() => {
+              const mounts = window.__mountFallbacks?.();
+              if (!mounts) throw new Error('Record mount signals before releasing geometry reads.');
+              return mounts.pending;
+            }),
+          { message: 'Server, route and code fallbacks mount before sibling reads are released' },
+        )
+        .toBe(0);
       await this.paintUnheld();
       const route = this.held.shift();
       if (!route) break;

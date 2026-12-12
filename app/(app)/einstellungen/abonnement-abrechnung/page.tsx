@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
 
 import { BillingInvoicesCard } from '@/components/settings/billing/billing-invoices-card';
 import { BillingNoSubscription } from '@/components/settings/billing/billing-no-subscription';

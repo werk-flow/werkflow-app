@@ -1,5 +1,6 @@
 'use client';
 
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
@@ -12,7 +13,7 @@ import { formatBerlin, formatBerlinTime, toLocalDateString } from '@/lib/utils';
 
 const EntryDetailsDialog = dynamic(
   () => import('@/components/kalender/entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
-  { ssr: false, loading: () => null },
+  { ssr: false, loading: () => <MountFallback source="code">{null}</MountFallback> },
 );
 
 function formatWeekdayDate(dateStr: string): string {

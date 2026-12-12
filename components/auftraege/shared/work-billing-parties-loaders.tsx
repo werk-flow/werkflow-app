@@ -1,5 +1,6 @@
 'use client';
 
+import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 import { memo } from 'react';
 
@@ -19,5 +20,8 @@ import { WorkBillingPartiesSkeleton } from './work-billing-parties-skeleton';
 // that hands it the same props leaves it alone (lab.office.job-open). Until
 // the chunk is there, its skeleton holds the place and the busy signal.
 export const WorkBillingPartiesSection = memo(
-  dynamic(downloadWorkBillingPartiesSection, { ssr: false, loading: () => <WorkBillingPartiesSkeleton /> }),
+  dynamic(downloadWorkBillingPartiesSection, {
+    ssr: false,
+    loading: () => <MountFallback source="code">{<WorkBillingPartiesSkeleton />}</MountFallback>,
+  }),
 );

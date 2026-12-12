@@ -1,5 +1,6 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Suspense } from 'react';
+
 import { redirect } from 'next/navigation';
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';

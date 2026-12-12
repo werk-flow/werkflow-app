@@ -1,5 +1,8 @@
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 
 export default function AbonnementAbrechnungSettingsLoading() {
-  return <SettingsSectionSkeleton slug="abonnement-abrechnung" />;
+  return (
+    <MountFallback source="route">{<SettingsSectionSkeleton slug="abonnement-abrechnung" />}</MountFallback>
+  );
 }

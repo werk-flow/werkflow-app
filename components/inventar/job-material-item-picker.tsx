@@ -1,5 +1,6 @@
 'use client';
 
+import { MountFallback } from '@/components/shared/mount-boundary';
 import dynamic from 'next/dynamic';
 import { Plus } from 'lucide-react';
 
@@ -16,7 +17,7 @@ import type { SupplierCatalogSource } from './use-supplier-catalog-search';
 // Only the office plans from the wholesaler catalogs: the job page a field worker opens never loads them.
 const SupplierCatalogOptions = dynamic(
   () => import('./supplier-catalog-options').then((mod) => mod.SupplierCatalogOptions),
-  { loading: () => <Skeleton className="h-4 w-2/3" /> },
+  { loading: () => <MountFallback source="code">{<Skeleton className="h-4 w-2/3" />}</MountFallback> },
 );
 
 function NoMatchingItems() {

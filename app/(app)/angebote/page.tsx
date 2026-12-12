@@ -1,6 +1,6 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import { Plus } from 'lucide-react';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OffersListSkeleton } from '@/components/angebote/offers-skeleton';

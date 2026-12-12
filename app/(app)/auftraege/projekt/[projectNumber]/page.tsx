@@ -1,4 +1,5 @@
-import { Suspense, type ComponentProps, type ReactNode } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
+import { type ComponentProps, type ReactNode } from 'react';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import type { OriginRequestLink } from '@/components/auftraege/shared/origin-request-line';

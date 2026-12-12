@@ -1,5 +1,6 @@
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { OfferDetailSkeleton } from '@/components/angebote/offers-skeleton';
 
 export default function OfferLoading() {
-  return <OfferDetailSkeleton />;
+  return <MountFallback source="route">{<OfferDetailSkeleton />}</MountFallback>;
 }

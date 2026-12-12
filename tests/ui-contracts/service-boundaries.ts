@@ -42,6 +42,14 @@ export function initializeServiceBoundaries(): void {
   };
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      // The mount contract orders real reads introduced by resolving Suspense children.
+      if (
+        window.uiContractFixture === 'skeleton-mount' &&
+        typeof input === 'string' &&
+        input.startsWith('/api/mount-') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
       // Billing contracts answer the real background reader at the HTTP boundary.
       if (
         window.uiContractFixture.startsWith('maintenance-billing') &&

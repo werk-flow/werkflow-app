@@ -1,4 +1,5 @@
-import { Suspense, type ReactElement } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
+import { type ReactElement } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Plus } from 'lucide-react';

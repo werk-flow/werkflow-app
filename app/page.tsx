@@ -1,4 +1,5 @@
-import { Suspense } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
+
 import { redirect } from 'next/navigation';
 
 import { getSupabaseServerSession } from '@/lib/supabase/server';

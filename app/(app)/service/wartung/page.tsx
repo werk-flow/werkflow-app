@@ -1,4 +1,5 @@
-import { cache, Suspense } from 'react';
+import { Suspense } from '@/components/shared/mount-boundary';
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 
 import { MaintenanceContentSkeleton } from '@/components/loading-states/maintenance-page-skeleton';

@@ -56,7 +56,12 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
     id: 'skeleton geometry breaches',
     file: 'lib/testing/skeleton-geometry/baseline.json',
-    extract: { kind: 'json', path: [] },
+    extract: { kind: 'json', path: ['keys'] },
+  },
+  {
+    id: 'optional server skeleton frames',
+    file: 'lib/testing/skeleton-geometry/baseline.json',
+    extract: { kind: 'json', path: ['mayAppear'] },
   },
   { id: 'contrast pairs', file: 'lib/ui/contrast-baseline.json', extract: { kind: 'json', path: [] } },
   ...['boxes', 'headings', 'nestedCards'].map(

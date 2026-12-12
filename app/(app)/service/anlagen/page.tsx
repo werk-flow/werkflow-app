@@ -1,6 +1,7 @@
+import { Suspense } from '@/components/shared/mount-boundary';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SubpageHeader } from '@/components/shared/subpage-header';
-import { Suspense } from 'react';
+
 import { redirect } from 'next/navigation';
 
 import { EquipmentListSkeleton } from '@/components/loading-states/equipment-page-skeleton';

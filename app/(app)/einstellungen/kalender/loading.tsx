@@ -1,5 +1,6 @@
+import { MountFallback } from '@/components/shared/mount-boundary';
 import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 
 export default function KalenderSettingsLoading() {
-  return <SettingsSectionSkeleton slug="kalender" />;
+  return <MountFallback source="route">{<SettingsSectionSkeleton slug="kalender" />}</MountFallback>;
 }
