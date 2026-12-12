@@ -19,8 +19,8 @@ import { getTestGroups } from '../lib/testing/selection/test-groups';
 //   --ledger  A CI runner's ledger (scripts/ci/job.ts): the shards of its newest full runs, so the
 //             durations are that runner's own. --last takes that many full runs, default 5, the
 //             number the committed durations were first taken from. GitHub's runners keep no
-//             ledger: concatenate the `ci-result-*` artifacts of full runs into one, each run's
-//             browser and component receipts before its check receipt.
+//             ledger: write the `ci-result-*` artifacts of full runs into one, a receipt per line
+//             (`jq -c .`), each run's browser and component receipts before its check receipt.
 //   <report.json>  Verification reports of CI runs, with --source naming them.
 const repository = resolve(import.meta.dir, '..');
 const usage =

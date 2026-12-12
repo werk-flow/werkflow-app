@@ -648,8 +648,9 @@ function shardsOf(groupIds: readonly string[], durations: GroupDurations): CiSha
 }
 
 /**
- * The selected component areas in the fewest jobs, packed like the browser shards, whose longest
- * holds at most `COMPONENT_SHARD_SECONDS`; one job per area when no fewer do.
+ * The selected component areas in the fewest jobs whose longest, packed like the browser shards,
+ * holds at most `COMPONENT_SHARD_SECONDS`; one job per area when no fewer do. That packing balances
+ * the jobs, and a partial selection it cannot fit may take one job more than an exact partition.
  */
 export function componentShards(groupIds: readonly string[], durations: GroupDurations): CiShard[] {
   if (!groupIds.length) return [];
