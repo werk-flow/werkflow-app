@@ -48,17 +48,20 @@ test('route and tab inventory changes automatically reach geometry capture round
   }
 });
 
-test('the actual geometry baseline registry refuses a new exception', () => {
+test('the actual geometry baseline registry refuses new geometry and move exceptions; removals pass', () => {
   const list = SHRINK_ONLY_LISTS.find((list) => list.file === 'lib/testing/skeleton-geometry/baseline.json');
   if (!list) throw new Error('Register the skeleton geometry baseline with the publication growth gate.');
-  const base = listEntries(list, '["admin|/auftraege|page|375|light|geometry:content:0"]');
-  const current = listEntries(
-    list,
-    '["admin|/auftraege|page|375|light|geometry:content:0", "employee|/dashboard|page|375|light|geometry:content:0"]',
-  );
-  if (!base || !current) throw new Error('The geometry baseline must be a readable JSON array.');
-  expect(growthProblems(list, base, current)).toHaveLength(1);
-  expect(growthProblems(list, current, base)).toEqual([]);
+  const existing = 'admin|/auftraege|page|375|light|geometry:content:0';
+  const base = listEntries(list, JSON.stringify([existing]));
+  for (const added of [
+    'employee|/dashboard|page|375|light|geometry:content:0',
+    'admin|/zeiterfassung|tab:overview|375|dark|move:content:1',
+  ]) {
+    const current = listEntries(list, JSON.stringify([existing, added]));
+    if (!base || !current) throw new Error('The geometry baseline must be a readable JSON array.');
+    expect(growthProblems(list, base, current)).toHaveLength(1);
+    expect(growthProblems(list, current, base)).toEqual([]);
+  }
 });
 
 test('bounded area rounds cover every geometry case exactly once', () => {
