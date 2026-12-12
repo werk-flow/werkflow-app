@@ -31,11 +31,11 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 
 ## 2. Start a round
 
-1. Call `orchestrator_capabilities`. Pick the newest `gpt-*-sol` model of the Codex provider unless the owner named one. Set `reasoningEffort: "high"` unless told otherwise.
+1. Call `orchestrator_capabilities`. The reviewer is always `gpt-6.1-sol` of the Codex provider with `reasoningEffort: "high"`, unless the owner names another model for this PR. Never pick a newer or older Sol, or another effort, by yourself.
 2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, the Codex `providerInstanceId`, the model, and `clientRequestId: "sol-loop-<branch>-r<round>"`.
 3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
 4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit waits first (step 6).
-5. No listed Sol model is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
+5. A missing `gpt-6.1-sol` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
 6. A round that fails on a Codex usage limit gets one automatic retry:
    1. Read the reset time from the error. Write it as ISO 8601 with an offset, such as `2026-11-13T15:40:00+01:00`; turn a relative time ("try again in 2 hours") into one from now.
    2. Start one notified wait until a minute after it ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)). It exits 2 when the time does not parse:
