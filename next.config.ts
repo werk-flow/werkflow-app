@@ -67,8 +67,8 @@ const nextConfig = (phase: string): NextConfig => ({
     turbopackChunking: {
       // Turbopack pools a route's chunk candidates below minChunkSize (default 50,000, in
       // module sizes rounded down to their top three bits by round_chunk_item_size) and merges
-      // them. A merged candidate past the threshold takes only partners in exactly its chunk
-      // groups, so a page whose own modules sat at 50,000 left a lazy dialog's 250-byte loader
+      // them. A merged candidate past the threshold takes only partners that load on every page
+      // it loads on, so a page whose own modules sat at 50,000 left a lazy dialog's 250-byte loader
       // as one more request the moment they grew (lab.admin.settings-open). 70,000 is the
       // smallest step that keeps that loader merged; check every lab group before changing it.
       minChunkSize: 70_000,

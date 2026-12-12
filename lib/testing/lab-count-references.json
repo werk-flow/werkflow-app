@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17546, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 108373, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17486, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 106249, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -576,6 +576,24 @@
           },
           "runKeys": ["2026-12-12T051945199Z-e575e8"],
           "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 108373, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17486, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 106249, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the cold-start document inlines an RSC payload that names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
