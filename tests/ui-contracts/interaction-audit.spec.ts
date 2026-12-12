@@ -5,6 +5,18 @@ import { interactionRoot, measureInteractions } from '../../lib/testing/interact
 
 const identity = { role: 'employee', id: 'contract', width: 375, scheme: 'light' };
 
+for (const covered of [false, true]) {
+  test(`a wrapped inline link is pressed on its text, while an overlay still blocks it: ${covered}`, async ({
+    page,
+  }) => {
+    await page.setContent(
+      `<style>section {position:relative;width:200px;line-height:40px} a {font-size:16px;background:white} span {position:absolute;inset:0}</style><section><a href="#person" onpointerdown="this.style.background='black'">Emil<br>Golden</a>${covered ? '<span></span>' : ''}</section>`,
+    );
+    const breaches = await measureInteractions(page, { ...identity, width: 1280 });
+    expect(breaches).toEqual(covered ? [expect.stringContaining('press|')] : []);
+  });
+}
+
 test('text entry and labels use native focus feedback, while their phone targets are still measured', async ({
   page,
 }) => {

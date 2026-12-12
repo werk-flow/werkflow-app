@@ -242,8 +242,17 @@ export function stageInteraction(elements: Element[]): { x: number; y: number } 
   if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
     return null;
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-  const box = element.getBoundingClientRect();
-  return box.width && box.height ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+  // An inline link's bounding-box center can sit between its wrapped lines.
+  for (const box of element.getClientRects()) {
+    const left = Math.max(0, box.left),
+      right = Math.min(innerWidth, box.right);
+    const top = Math.max(0, box.top),
+      bottom = Math.min(innerHeight, box.bottom);
+    if (right <= left || bottom <= top) continue;
+    const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    if (element.contains(document.elementFromPoint(point.x, point.y))) return point;
+  }
+  return null;
 }
 
 /** The hit and existing layers are read together after hover has settled. */
