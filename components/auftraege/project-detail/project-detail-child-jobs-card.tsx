@@ -1,8 +1,6 @@
 'use client';
-
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
@@ -13,8 +11,11 @@ import { getJobDisplayTitle, type Job, type Project, JOB_PRIORITY_LABELS } from 
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { formatGermanDate } from '@/lib/utils';
 import { ActiveWorkIndicator } from '../list/unified-auftraege-display';
-import { PRIORITY_CLASSES } from '../job-detail/job-detail-format';
-import { getJobStatusClass, getJobStatusLabel } from '../status-classes';
+import {
+  PRIORITY_CLASSES,
+  getJobStatusClass,
+  getJobStatusLabel,
+} from '@/components/auftraege/status-classes';
 
 type ProjectDetailChildJobsCardProps = {
   jobs: Job[];

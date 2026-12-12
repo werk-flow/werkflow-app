@@ -1,11 +1,5 @@
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { normalizeJobPlannedTime, type JobPriority } from '@/lib/jobs/types';
-
-export const PRIORITY_CLASSES: Record<JobPriority, string> = {
-  niedrig: 'bg-secondary text-secondary-foreground',
-  mittel: 'bg-info-soft text-info-soft-foreground',
-  hoch: 'bg-destructive-soft text-destructive-soft-foreground',
-};
+import { normalizeJobPlannedTime } from '@/lib/jobs/types';
 
 export function formatPlannedTime(plannedTime: string | null): string {
   return normalizeJobPlannedTime(plannedTime) ?? '—';

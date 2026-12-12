@@ -20,8 +20,8 @@ import {
   getJobStatusLabel,
   getProjectStatusClass,
   getProjectStatusLabel,
-} from '../status-classes';
-import { PRIORITY_CLASSES } from '../job-detail/job-detail-format';
+  PRIORITY_CLASSES,
+} from '@/components/auftraege/status-classes';
 
 export type AuftraegeTableColumnId = AuftraegeColumnId | 'selection' | 'actions';
 

@@ -1,3 +1,8 @@
+import {
+  REQUEST_STATUS_CLASSES,
+  REQUEST_URGENCY_CLASSES,
+  REQUEST_ALERT_CLASSES,
+} from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
 import {
   REQUEST_STATUS_LABELS,
@@ -8,20 +13,6 @@ import {
 
 // Quiet, semantic badges: status stays neutral except the two states that
 // carry meaning at a glance (converted or attached = done-green, emergency = red).
-const STATUS_CLASSES: Record<RequestStatus, string> = {
-  offen: 'bg-accent text-accent-foreground',
-  in_klaerung: 'bg-warning-soft text-warning-soft-foreground',
-  umgewandelt: 'bg-success-soft text-success-soft-foreground',
-  geschlossen: 'bg-muted text-muted-foreground',
-  hinzugefuegt: 'bg-success-soft text-success-soft-foreground',
-};
-
-const URGENCY_CLASSES: Record<RequestUrgency, string> = {
-  niedrig: 'bg-muted text-muted-foreground',
-  normal: 'bg-accent text-accent-foreground',
-  hoch: 'bg-warning-soft text-warning-soft-foreground',
-  notfall: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
-};
 
 function RequestPill({ tone, label }: { tone: string; label: string }) {
   return (
@@ -34,21 +25,16 @@ function RequestPill({ tone, label }: { tone: string; label: string }) {
 }
 
 export function RequestStatusBadge({ status }: { status: RequestStatus }) {
-  return <RequestPill tone={STATUS_CLASSES[status]} label={REQUEST_STATUS_LABELS[status]} />;
+  return <RequestPill tone={REQUEST_STATUS_CLASSES[status]} label={REQUEST_STATUS_LABELS[status]} />;
 }
 
 /** An open request whose promised callback has passed. */
 export function CallbackOverdueBadge() {
-  return (
-    <RequestPill
-      tone="bg-destructive/10 text-destructive dark:bg-destructive/20"
-      label="Rückruf überfällig"
-    />
-  );
+  return <RequestPill tone={REQUEST_ALERT_CLASSES} label="Rückruf überfällig" />;
 }
 
 export function RequestUrgencyBadge({ urgency }: { urgency: RequestUrgency }) {
-  return <RequestPill tone={URGENCY_CLASSES[urgency]} label={REQUEST_URGENCY_LABELS[urgency]} />;
+  return <RequestPill tone={REQUEST_URGENCY_CLASSES[urgency]} label={REQUEST_URGENCY_LABELS[urgency]} />;
 }
 
 /**

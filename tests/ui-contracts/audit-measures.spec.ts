@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
 import { trackLabNetwork } from '../audit/support/lab-network';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
@@ -10,7 +11,9 @@ import { trackLabNetwork } from '../audit/support/lab-network';
 // depend on a product screen staying broken.
 
 const SHELL = (body: string) => `<!doctype html><html lang="de"><head><title>Probe</title>
-<style>body{margin:0;font:16px sans-serif} *{box-sizing:border-box}
+<style>:root{--primary:rgb(200,80,20);--primary-hover:rgb(190,70,10);--primary-active:rgb(180,60,0)}
+.bg-primary,[class~="!bg-primary"],[class~="bg-primary!"]{background:var(--primary)}
+body{margin:0;font:16px sans-serif} *{box-sizing:border-box}
 [role=dialog],[role=alertdialog]{position:fixed;left:20px;top:20px;width:300px;background:#fff;color:#111}</style></head>
 <body><main><h1>Probe</h1><div data-page-body style="width:360px;overflow:hidden">${body}</div></main></body></html>`;
 
@@ -209,4 +212,106 @@ test('the dialog measure rejects nested Cards and allows sibling Cards', async (
     '<div role="dialog" aria-label="Probe" style="height:100px"><div data-slot="card">Objekt</div><div data-slot="card">Objekt</div></div>',
   );
   await expectDialogFits(page.getByRole('dialog'), 'sibling dialog cards');
+});
+
+test('primary actions count each view and each dialog separately and exempt only the clock dock', async ({
+  page,
+}, testInfo) => {
+  const primary = '<button class="bg-primary">Speichern</button>';
+  expect(
+    primaryView(
+      {
+        id: 'probe',
+        role: 'admin',
+        route: '/anfragen/[requestId]',
+        view: { kind: 'dialog', opener: 'requests.edit' },
+        state: 'loading',
+        widths: [1280],
+        schemes: ['light'],
+      },
+      'main',
+    ),
+  ).toBe('/anfragen/[requestId]:page::ready');
+  const ordersMain = primaryView(
+    {
+      id: 'orders',
+      role: 'admin',
+      route: '/inventar',
+      view: { kind: 'dialog', opener: 'inventory.order-create' },
+      widths: [1280],
+      schemes: ['light'],
+    },
+    'main',
+    { tab: 'orders' },
+  );
+  expect(ordersMain).toBe('/inventar:tab:orders:ready');
+  await show(page, primary + primary);
+  await expect(
+    expectPrimaryActions(page, 'admin:/inventar:page::ready:1280:light', testInfo),
+  ).rejects.toThrow('keep one filled primary');
+  await show(page, primary + primary + primary + '<div role="dialog">' + primary + '</div>');
+  await expectPrimaryActions(
+    page,
+    'admin:/inventar:dialog:inventory.order-create:ready:1280:light',
+    testInfo,
+    { mainIdentity: `admin:${ordersMain}:1280:light` },
+  );
+  await show(
+    page,
+    primary +
+      '<style>@media(min-width:640px){.sm-transparent{background:transparent}}</style><button class="bg-primary sm-transparent">Abbrechen</button><div style="opacity:0">' +
+      primary +
+      '</div>',
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expectPrimaryActions(page, 'probe', testInfo);
+  await show(page, primary + '<button style="background:var(--primary-hover)">Weiter</button>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(page, primary + primary + primary + '<div role="dialog">' + primary + '</div>');
+  await expectPrimaryActions(
+    page,
+    'admin:/anfragen/[requestId]:dialog:requests.new-dialog:ready:1280:light',
+    testInfo,
+  );
+  await show(
+    page,
+    primary +
+      '<style>.interactive{transition:background-color .2s}.interactive:hover{background:color-mix(in oklab,var(--primary) 90%,transparent)}.interactive:active{background:color-mix(in oklab,var(--primary) 80%,transparent)}</style><button class="bg-primary interactive">Weiter</button>',
+  );
+  await page.getByRole('button', { name: 'Weiter', exact: true }).hover();
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await page.mouse.down();
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await page.mouse.up();
+  await show(page, primary + primary);
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(
+    page,
+    primary + '<div data-clock-fab>' + primary + primary + '</div><div role="dialog">' + primary + '</div>',
+  );
+  await expectPrimaryActions(page, 'probe', testInfo);
+  await show(
+    page,
+    primary +
+      '<button role="checkbox" aria-checked="true" class="bg-primary"></button>' +
+      '<button role="switch" aria-checked="true" class="bg-primary">Umschalten</button>' +
+      '<button role="tab" aria-selected="true" class="bg-primary">Ansicht</button>' +
+      '<button role="radio" aria-checked="true" class="bg-primary">Auswahl</button>' +
+      '<button role="combobox" aria-expanded="false" class="bg-primary">Eintrag</button>' +
+      '<button aria-pressed="true" class="bg-primary">Markieren</button>',
+  );
+  await expectPrimaryActions(page, 'probe', testInfo);
+  await show(page, primary + '<div role="dialog">' + primary + primary + '</div>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(
+    page,
+    primary +
+      '<button class="!bg-primary" hidden>Versteckt</button><button class="bg-secondary">Abbrechen</button>',
+  );
+  await expectPrimaryActions(page, 'probe', testInfo);
+  await show(page, primary + '<a href="#" class="bg-primary!">Anlegen</a>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await show(page, primary + '<button style="background-color:rgb(200,80,20)">Anlegen</button>');
+  await page.evaluate(() => document.documentElement.style.setProperty('--primary', 'rgb(200,80,20)'));
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
 });
