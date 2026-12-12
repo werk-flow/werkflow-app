@@ -196,3 +196,57 @@ test('a desktop probe neither drags nor commits its press', async ({ page }) => 
   expect(await interactionRoot(page).getAttribute('data-dragged')).toBeNull();
   expect(await interactionRoot(page).getAttribute('data-committed')).toBeNull();
 });
+
+test('a focusable reading region is not a clickable action', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>div {width:200px;height:100px;background:white;outline:none}</style><div role="region" tabindex="0" aria-label="Kalenderansicht">Kalender</div>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
+test('a plain click surface still needs press feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>div {width:100px;height:44px;background:white}</style><div onclick="void 0">Auftrag öffnen</div>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([expect.stringContaining('press|')]);
+});
+
+test('an ARIA option still needs press feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>div {width:100px;height:44px;background:white;outline:none}</style><div role="option">Auswahl</div>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([expect.stringContaining('press|')]);
+});
+
+test('offscreen feedback cannot pass as a visible first-frame change', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white;border:0;outline:none} [role=dialog] {position:fixed;left:200vw;top:0;width:100px;height:100px;background:black}</style><button onpointerdown="document.getElementById('feedback').hidden=false">Öffnen</button><div id="feedback" role="dialog" hidden>Inhalt</div><script>document.addEventListener('keydown', event => {if(event.key==='Escape') document.getElementById('feedback').hidden=true})</script>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([expect.stringContaining('press|')]);
+});
+
+for (const menu of [
+  { action: 'Bearbeiten', reachable: true },
+  { action: 'Löschen', reachable: false },
+])
+  test(`a menu opened on touch release supplies only its ${menu.action} action`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white} .hidden-action {opacity:0} section:hover .hidden-action {opacity:1}</style><section id="row"><button id="hidden" class="hidden-action">Bearbeiten</button><button id="trigger" aria-haspopup="menu" aria-expanded="false" onpointerdown="this.style.background='black';document.getElementById('hidden').style.opacity='0'" onclick="this.setAttribute('aria-expanded','true');document.getElementById('row').setAttribute('aria-hidden','true');document.getElementById('menu').hidden=false">Aktionen</button></section><div role="menu" id="menu" aria-labelledby="trigger" hidden><div role="menuitem">${menu.action}</div></div><script>document.addEventListener('keydown', event=>{if(event.key==='Escape'){document.getElementById('menu').hidden=true;document.getElementById('row').removeAttribute('aria-hidden');document.getElementById('trigger').setAttribute('aria-expanded','false')}})</script>`,
+    );
+    const breaches = await measureInteractions(page, identity);
+    expect(breaches.filter((key) => key.startsWith('touch-path|'))).toHaveLength(menu.reachable ? 0 : 1);
+  });
+
+test('an asynchronously selected tab finishes restoring its original selection', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} [aria-selected=true] {background:black;color:white}</style><button role="tab" aria-selected="true" onmousedown="requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{this.setAttribute('aria-selected','true');this.nextElementSibling.setAttribute('aria-selected','false')})))))">Tag</button><button role="tab" aria-selected="false" onmousedown="this.setAttribute('aria-selected','true');this.previousElementSibling.setAttribute('aria-selected','false')">Woche</button>`,
+  );
+  await measureInteractions(page, { ...identity, width: 1280 });
+  await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toHaveAttribute('aria-selected', 'true');
+});

@@ -13,15 +13,17 @@ export const interactionRules = {
       },
       create(context) {
         return {
-          VariableDeclarator(node) {
-            if (node.init?.type !== 'CallExpression') return;
-            const callee = node.init.callee;
+          CallExpression(node) {
+            const callee = node.callee;
             const identifier =
               callee.type === 'Identifier'
                 ? callee
                 : callee.type === 'MemberExpression' &&
                     callee.object.type === 'Identifier' &&
-                    callee.property.name === 'lazy'
+                    (callee.property.name === 'lazy' ||
+                      (callee.computed &&
+                        callee.property.type === 'Literal' &&
+                        callee.property.value === 'lazy'))
                   ? callee.object
                   : null;
             if (!identifier) return;
@@ -34,8 +36,14 @@ export const interactionRules = {
               (source === 'react' &&
                 (callee.type === 'MemberExpression' || imported.node.imported?.name === 'lazy'));
             if (!isLoader) return;
-            const name = node.id.type === 'Identifier' ? node.id.name : '';
-            const download = node.init.arguments[0];
+            let declaration = node.parent;
+            while (declaration?.type === 'CallExpression' || declaration?.type === 'ChainExpression')
+              declaration = declaration.parent;
+            const name =
+              declaration.type === 'VariableDeclarator' && declaration.id.type === 'Identifier'
+                ? declaration.id.name
+                : '';
+            const download = node.arguments[0];
             if (
               !/dialog|modal|sheet/i.test(name) &&
               !(

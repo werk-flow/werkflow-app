@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { ElementHandle, Locator } from '@playwright/test';
 import { z } from '../../zod';
 
 const targetSchema = z
@@ -8,6 +8,7 @@ const targetSchema = z
     smallText: z.boolean(),
     hidden: z.boolean(),
     hoverReveal: z.boolean(),
+    menuTrigger: z.boolean(),
     name: z.string(),
     owner: z.string().min(1),
   })
@@ -126,7 +127,7 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
   const revealsOnHover = (element: Element): boolean =>
     [...hoverSelectors].some((selector) => element.matches(selector));
   const selector =
-    'button, a[href], input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"]), [data-slot="list-row"]';
+    'button, a[href], input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="option"], [role="link"], [role="treeitem"], [role="spinbutton"], [role="scrollbar"], [contenteditable="true"], [data-slot="list-row"]';
   return Array.from(root.querySelectorAll('*')).flatMap((element) => {
     if (!(element instanceof HTMLElement || element instanceof SVGElement)) return [];
     if (!element.matches(selector) && !hasClick(element)) return [];
@@ -164,6 +165,7 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
         smallText: textInput && parseFloat(style.fontSize) < 16,
         hidden,
         hoverReveal,
+        menuTrigger: element.getAttribute('aria-haspopup') === 'menu',
         owner: pathOf(owner, document.body, true),
         name: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim(),
       },
@@ -172,15 +174,32 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
 }
 
 // Playwright serializes one callback, so the trusted browser steps travel together.
-const targetScript = `(() => {
-${[pathOf, hasClick, reveals, visit, findHoverSelectors, collectInteractionTargets].map((step) => step.toString()).join('\n')}
+function browserSteps(steps: readonly { toString(): string }[], call: string): string {
+  return `(() => {
+${steps.map((step) => step.toString()).join('\n')}
 const root = Reflect.get(globalThis, Symbol.for(${JSON.stringify(ROOT_SLOT)}));
 if (!(root instanceof Element) || !root.isConnected) throw new Error('The interaction capture root was detached');
-return collectInteractionTargets(root);
+return ${call}(root);
 })()`;
+}
+const targetScript = browserSteps(
+  [pathOf, hasClick, reveals, visit, findHoverSelectors, collectInteractionTargets],
+  'collectInteractionTargets',
+);
 
 /** Read only the capture's root, then validate the browser boundary once. */
 export async function interactionTargets(scope: Locator): Promise<InteractionTarget[]> {
+  return readInteractionRoot(scope, async (handle) => {
+    const result: unknown = await handle.evaluate(targetScript);
+    return targetsSchema.parse(result);
+  });
+}
+
+/** The one root slot belongs only to a sequential capture read. */
+async function readInteractionRoot<T>(
+  scope: Locator,
+  read: (handle: ElementHandle<HTMLElement | SVGElement>) => Promise<T>,
+): Promise<T> {
   const handle = await scope.elementHandle();
   if (!handle) throw new Error('The interaction capture root is missing');
   let installed = false;
@@ -191,8 +210,7 @@ export async function interactionTargets(scope: Locator): Promise<InteractionTar
       return Reflect.set(globalThis, slot, root);
     }, ROOT_SLOT);
     if (!installed) throw new Error('Interaction reads on one page must run sequentially');
-    const result: unknown = await handle.evaluate(targetScript);
-    return targetsSchema.parse(result);
+    return await read(handle);
   } finally {
     try {
       if (installed)
@@ -203,80 +221,159 @@ export async function interactionTargets(scope: Locator): Promise<InteractionTar
   }
 }
 
-/** Arms before the input arrives and samples inside its very next animation frame. */
-export function armInteractionProbe(element: Element): { before: string; next: Promise<string> } {
-  const feedbackSelector =
-    '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], [data-slot="spinner"], [data-slot="skeleton"]';
-  function visibleBox(node: Element): boolean {
+/** One browser read replaces separate visibility, scroll and bounding-box round trips. */
+export function stageInteraction(elements: Element[]): { x: number; y: number } | null {
+  if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
+  const element = elements[0];
+  if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
+    return null;
+  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  const box = element.getBoundingClientRect();
+  return box.width && box.height ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+}
+
+/** The hit and existing layers are read together after hover has settled. */
+export function prepareInteraction(
+  element: Element,
+  input: { x: number; y: number; layers: string },
+): { hit: boolean; layers: number; menus: number } {
+  const layers = Array.from(document.querySelectorAll(input.layers)).filter((node) => {
     const box = node.getBoundingClientRect();
-    if (!box.width || !box.height) return false;
-    for (let ancestor: Element | null = node; ancestor; ancestor = ancestor.parentElement) {
-      const style = getComputedStyle(ancestor);
-      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)
-        return false;
-    }
-    return true;
+    return box.width && box.height && getComputedStyle(node).visibility !== 'hidden';
+  });
+  return {
+    hit: element.contains(document.elementFromPoint(input.x, input.y)),
+    layers: layers.length,
+    menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
+  };
+}
+
+function visibleBox(node: Element): boolean {
+  const box = node.getBoundingClientRect();
+  if (!box.width || !box.height) return false;
+  if (box.bottom <= 0 || box.top >= innerHeight || box.right <= 0 || box.left >= innerWidth) return false;
+  for (let ancestor: Element | null = node; ancestor; ancestor = ancestor.parentElement) {
+    const style = getComputedStyle(ancestor);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)
+      return false;
   }
-  const initialFeedback = new Set(Array.from(document.querySelectorAll(feedbackSelector)).filter(visibleBox));
-  function paint(): string {
-    const nodes = [element, ...element.querySelectorAll('*')];
-    const paint = nodes.flatMap((node) => {
-      if (!visibleBox(node)) return [];
-      const rect = node.getBoundingClientRect();
-      const style = getComputedStyle(node);
-      const text = Array.from(node.childNodes)
-        .filter((child) => child.nodeType === Node.TEXT_NODE)
-        .map((child) => child.textContent)
-        .join('')
-        .trim();
-      const hasBorder = [
-        style.borderTopWidth,
-        style.borderRightWidth,
-        style.borderBottomWidth,
-        style.borderLeftWidth,
-      ].some((width) => parseFloat(width) > 0);
-      const hasOutline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+  return true;
+}
+
+function interactionPaint(
+  element: Element,
+  initialFeedback: ReadonlySet<Element>,
+  feedbackSelector: string,
+): string {
+  const nodes = [element, ...element.querySelectorAll('*')];
+  const paint = nodes.flatMap((node) => {
+    if (!visibleBox(node)) return [];
+    const rect = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const text = Array.from(node.childNodes)
+      .filter((child) => child.nodeType === Node.TEXT_NODE)
+      .map((child) => child.textContent)
+      .join('')
+      .trim();
+    const hasBorder = [
+      style.borderTopWidth,
+      style.borderRightWidth,
+      style.borderBottomWidth,
+      style.borderLeftWidth,
+    ].some((width) => parseFloat(width) > 0);
+    const hasOutline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+    return [
+      [
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        text,
+        text ? style.color : '',
+        style.backgroundColor,
+        style.backgroundImage,
+        hasBorder ? style.borderColor : '',
+        style.boxShadow,
+        hasOutline ? style.outlineColor : '',
+        hasOutline ? style.outlineWidth : '',
+        style.opacity,
+        style.transform === 'none' ? '' : style.transform,
+        node instanceof SVGElement ? style.fill : '',
+        node instanceof SVGElement ? style.stroke : '',
+      ].join('|'),
+    ];
+  });
+  const layers = Array.from(document.querySelectorAll(feedbackSelector))
+    .filter((node) => !initialFeedback.has(node) && visibleBox(node))
+    .map((node) => {
+      const box = node.getBoundingClientRect();
       return [
-        [
-          rect.x,
-          rect.y,
-          rect.width,
-          rect.height,
-          text,
-          text ? style.color : '',
-          style.backgroundColor,
-          style.backgroundImage,
-          hasBorder ? style.borderColor : '',
-          style.boxShadow,
-          hasOutline ? style.outlineColor : '',
-          hasOutline ? style.outlineWidth : '',
-          style.opacity,
-          style.transform === 'none' ? '' : style.transform,
-          node instanceof SVGElement ? style.fill : '',
-          node instanceof SVGElement ? style.stroke : '',
-        ].join('|'),
+        node.getAttribute('role') ?? node.getAttribute('data-slot'),
+        box.x,
+        box.y,
+        box.width,
+        box.height,
       ];
     });
-    const layers = Array.from(document.querySelectorAll(feedbackSelector))
-      .filter((node) => !initialFeedback.has(node) && visibleBox(node))
-      .map((node) => {
-        const box = node.getBoundingClientRect();
-        return [
-          node.getAttribute('role') ?? node.getAttribute('data-slot'),
-          box.x,
-          box.y,
-          box.width,
-          box.height,
-        ];
-      });
-    return JSON.stringify({ paint, layers });
-  }
-  const before = paint();
+  return JSON.stringify({ paint, layers });
+}
+
+type InteractionProbe = {
+  before: string;
+  next: Promise<string>;
+  cancelMouse: () => void;
+  cleanup: () => void;
+};
+
+function createInteractionProbe(element: Element): InteractionProbe {
+  const feedbackSelector =
+    '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], [data-slot="spinner"], [data-slot="skeleton"]';
+  const initialFeedback = new Set(Array.from(document.querySelectorAll(feedbackSelector)).filter(visibleBox));
+  const before = interactionPaint(element, initialFeedback, feedbackSelector);
+  let pressed: PointerEvent | undefined;
+  let sample: (() => void) | undefined;
+  const onDown = (event: Event) => {
+    if (event instanceof PointerEvent) pressed = event;
+    requestAnimationFrame(() => sample?.());
+  };
   const next = new Promise<string>((resolve) => {
-    document.addEventListener('pointerdown', () => requestAnimationFrame(() => resolve(paint())), {
-      capture: true,
-      once: true,
-    });
+    sample = () => resolve(interactionPaint(element, initialFeedback, feedbackSelector));
+    document.addEventListener('pointerdown', onDown, { capture: true, once: true });
   });
-  return { before, next };
+  const cancelClick = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  return {
+    before,
+    next,
+    cancelMouse: () => {
+      document.addEventListener('click', cancelClick, true);
+      if (!pressed) return;
+      element.dispatchEvent(
+        new PointerEvent('pointercancel', {
+          pointerId: pressed.pointerId,
+          pointerType: pressed.pointerType,
+          isPrimary: pressed.isPrimary,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      if (element.hasPointerCapture(pressed.pointerId)) element.releasePointerCapture(pressed.pointerId);
+    },
+    cleanup: () => {
+      document.removeEventListener('click', cancelClick, true);
+      document.removeEventListener('pointerdown', onDown, true);
+    },
+  };
+}
+
+const probeScript = browserSteps(
+  [visibleBox, interactionPaint, createInteractionProbe],
+  'createInteractionProbe',
+);
+
+/** Arms before the input arrives and samples inside its very next animation frame. */
+export function armInteractionProbe(scope: Locator) {
+  return readInteractionRoot(scope, (handle) => handle.evaluateHandle<InteractionProbe>(probeScript));
 }

@@ -10,6 +10,9 @@ test('lazy dialogs use the shared shell, including renamed loader imports', asyn
     "import { lazy as deferred } from 'react'; const EditDialog = deferred(() => import('./edit'));",
     "import * as React from 'react'; const EditDialog = React.lazy(() => import('./edit'));",
     "import dynamic from 'next/dynamic'; const Overlay = dynamic(() => import('./edit-dialog'));",
+    "import dynamic from 'next/dynamic'; export default dynamic(() => import('./edit-dialog'));",
+    "import React, { lazy } from 'react'; const EditDialog = React.memo(lazy(() => import('./edit')));",
+    "import * as React from 'react'; const EditDialog = React['lazy'](() => import('./edit'));",
   ]) {
     const results = await linter.lintText(source, { filePath: 'components/probe.tsx' });
     expect(
