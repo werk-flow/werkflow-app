@@ -8,6 +8,7 @@ import {
 } from '../../../golden/support/db/work';
 import type { TestWorld } from '../../../golden/support/world';
 import { acceptanceSet } from '../acceptance-sets';
+import { jobDispatchSection } from '../../../golden/support/steps/dispatch';
 import { prepareLayoutDetails } from '../layout-fixtures';
 import { surfaceFixture } from '../surface-fixtures';
 
@@ -47,7 +48,7 @@ acceptanceSet({
       destination: dispatchedJob,
       state: 'loading',
       act: async (scope) => {
-        const region = scope.getByTestId('job-dispatch-section');
+        const region = jobDispatchSection(scope.page());
         await expect(region).toHaveAttribute('aria-busy', 'true');
         await expect(region.getByRole('heading', { name: 'Mein Einsatz', exact: true })).toBeVisible();
         await expect(region.locator('[data-slot="skeleton"]').first()).toBeVisible();
@@ -64,9 +65,7 @@ acceptanceSet({
       destination: dispatchedJob,
       act: async (scope) => {
         await expect(
-          scope
-            .getByTestId('job-dispatch-section')
-            .getByRole('button', { name: 'Einsatz bestätigen', exact: true }),
+          jobDispatchSection(scope.page()).getByRole('button', { name: 'Einsatz bestätigen', exact: true }),
         ).toBeVisible();
       },
       reveal: 'Material & Inventar',

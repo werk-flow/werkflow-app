@@ -1,3 +1,4 @@
+// check:changed scans lib/testing/interaction-audit/baseline.json
 // check:changed scans lib/ui/contrast-baseline.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts

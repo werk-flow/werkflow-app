@@ -104,6 +104,8 @@ function inventoryCaptures(): CaptureSpec[] {
           const id = `${base}-dialog-${dialog.opener.replace('.', '-')}`;
           const view = { kind: 'dialog', opener: dialog.opener } as const;
           const shared = { role: target.role, route: target.route, ...both };
+          if (dialog.opener === 'customers.loading')
+            return { id: stateCaptureId(id, 'loading'), view, state: 'loading', ...shared };
           if (!OVER_FAILED_PAGE.has(dialog.opener)) return { id, view, ...shared };
           return {
             id: stateCaptureId(id, 'error'),

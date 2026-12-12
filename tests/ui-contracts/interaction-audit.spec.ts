@@ -1,7 +1,7 @@
 // Rule test: interaction enforcement measures rendered feedback and phone controls.
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { expect, test } from '@playwright/test';
-import { interactionRoot, measureInteractions } from '../audit/support/interaction-audit';
+import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 
 const identity = { role: 'employee', id: 'contract', width: 375, scheme: 'light' };
 

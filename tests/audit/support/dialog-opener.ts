@@ -10,6 +10,8 @@ import type { SurfaceContext } from './surface-fixtures';
  * tests/golden/support/steps/.
  */
 export type DialogOpener = {
+  /** A dismissible download shell, intentionally held in its loading state. */
+  loading?: true;
   /**
    * Brings the trigger on screen from the loaded page and returns it: a header
    * button, a row menu item after opening its menu, a button inside a parent

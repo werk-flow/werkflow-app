@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDialogFits } from '../audit/support/layout-measure';
-import { measureInteractions } from '../audit/support/interaction-audit';
+import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
 
 test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();

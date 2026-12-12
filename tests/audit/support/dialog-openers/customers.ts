@@ -69,6 +69,19 @@ const globalSearchOpener: DialogOpener = {
 };
 
 export const CUSTOMERS_OPENERS = {
+  'customers.loading': {
+    loading: true,
+    trigger: async ({ page }) => {
+      // Hold the first dialog chunk; the next document load cancels the request.
+      await page.route(
+        '**/_next/static/chunks/*.js',
+        (route) => (route.request().resourceType() === 'script' ? Promise.resolve() : route.fallback()),
+        { times: 1 },
+      );
+      return addCustomerButton(page);
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Formular wird geladen', exact: true }),
+  },
   'customers.search-office': globalSearchOpener,
   'customers.search-field': globalSearchOpener,
   // The office review of an open access proposal: the „Zugang prüfen“ task in

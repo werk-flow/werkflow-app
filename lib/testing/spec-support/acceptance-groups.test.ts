@@ -54,10 +54,13 @@ function executionInputs(spec: string): Set<string> {
   expect(GRAPH.get(spec)?.includes(UNKNOWN_IMPORT_DEPENDENCY), `${spec} imports an unresolved module`).toBe(
     false,
   );
-  for (const file of reached)
+  for (const file of reached) {
+    // JSON imports are terminal data inputs, not parsed source modules.
+    if (file.endsWith('.json')) continue;
     expect(GRAPH.get(file)?.includes(UNKNOWN_IMPORT_DEPENDENCY), `${file} imports an unresolved module`).toBe(
       false,
     );
+  }
   return reached;
 }
 
