@@ -30,8 +30,13 @@ export type ShellSettlePlan = {
  * idle away for good, until another request of the main frame. A settled shell
  * sends none, so the capture waited 60 s (werk-flow/werkflow-planning#757).
  */
-export function shellSettlePlan(view: 'page' | 'tab' | 'dialog' | 'framed-page'): ShellSettlePlan {
-  if (view === 'framed-page') return { beforeOpen: null, whenReady: 'live-markers' };
+export function shellSettlePlan(
+  view: 'page' | 'tab' | 'dialog' | 'framed-page',
+  route?: string,
+): ShellSettlePlan {
+  // Acceptance pages carry a route rather than the reference runner's explicit framed-page kind.
+  if (view === 'framed-page' || (view === 'page' && route === '/einstellungen/dokumente'))
+    return { beforeOpen: null, whenReady: 'live-markers' };
   return view === 'dialog'
     ? { beforeOpen: 'network-idle', whenReady: 'live-markers' }
     : { beforeOpen: null, whenReady: 'network-idle' };

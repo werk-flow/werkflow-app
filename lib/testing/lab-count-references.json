@@ -629,8 +629,8 @@
         },
         "route:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1234, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 17871, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1090, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 17300, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -817,6 +817,24 @@
           "fromDigest": "a85a5531c186713490c285d344aa6640fcea14033c031ea7f203d388984768a2",
           "toDigest": "e59e0a248fa1e4dbd09b94e61cdfdf1ea1929ea5c35485dd1c665100daed5891",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 1234, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 17871, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 1090, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 17300, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-13T003051008Z-16d0f7"],
+          "reason": "one fewer shared app-shell chunk per client reference after the status-class move; cold start loads one script fewer"
         }
       ]
     },

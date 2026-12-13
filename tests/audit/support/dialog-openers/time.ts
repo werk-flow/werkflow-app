@@ -246,10 +246,12 @@ export const TIME_OPENERS = {
     layer: manualEntryDialog,
   },
   'time.correction': {
+    mainView: { tab: 'history' },
     trigger: historyAddTime,
     layer: timeCorrectionDialog,
   },
   'field.time-correction': {
+    mainView: { tab: 'history' },
     trigger: historyCorrectOwnEntry,
     layer: timeCorrectionDialog,
   },
@@ -347,6 +349,7 @@ export const TIME_OPENERS = {
     layer: (page) => ownSicknessDialog(page, 'report'),
   },
   'field.withdraw-submission': {
+    mainView: { tab: 'history' },
     trigger: async (context) => {
       await seedEmployeeApprovals(context);
       await context.page.reload();
