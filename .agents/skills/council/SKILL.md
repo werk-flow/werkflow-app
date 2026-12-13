@@ -21,7 +21,7 @@ Write the set-up into the climb's issue or brief, and get the owner's yes on it:
 - **Evidence:** how closeness to the goal is shown. Prefer a measurement (job-minutes, lab counts, timings, failure rates). Where none exists, such as UI and UX, name the rubric and the captures the council judges.
 - **Pass score:** the overall score out of 10 that every member must give, for example 9.
 - **Scope:** what may change and what stays out. Name the hard limits, such as "no lower coverage" or "no new paid service".
-- **Members:** the default is one Claude Opus and one GPT Sol at their newest versions. The owner may name others.
+- **Members:** one Claude member, the newest `claude-opus-*`, and one GPT member, always `gpt-6.1-sol` with `reasoningEffort: "high"`. Only the owner names other members, for one climb.
 - **Round budget:** at most 4 rounds unless the owner sets another number.
 
 Only the owner changes the goal, the pass score, the scope or the budget, and only between rounds. A member never adds a goal.
@@ -30,7 +30,7 @@ Only the owner changes the goal, the pass score, the scope or the budget, and on
 
 Convene after a substantial batch of changes has landed, never for every small PR. Before a round, fix the known issues, answer open PR comments and run the relevant checks, so the council reviews the current state.
 
-1. Call `orchestrator_capabilities`. Pick the newest `claude-opus-*` model of the Claude provider and the newest `gpt-*-sol` model of the Codex provider, unless the owner named members. A missing member is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)); never substitute another model.
+1. Call `orchestrator_capabilities`. Pick the newest `claude-opus-*` model of the Claude provider and `gpt-6.1-sol` of the Codex provider, unless the owner named other members for this climb. Never pick another Sol version by yourself. A missing member is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)); never substitute another model.
 2. Start every member at once with `delegate_task`: `role: "review"`, `mode: "async"`, `isolation: "worktree"`, `reasoningEffort: "high"`, and `clientRequestId: "council-<climb>-r<round>-<member>"`. Members never read each other's work.
 3. Start fresh members every round. Give each the brief below, the previous round's reviews and the ledger, so it checks the old findings before it looks for new ones.
 4. Do not edit what a member reads while it reviews. End your turn and wait for the completion notices. Do not poll.

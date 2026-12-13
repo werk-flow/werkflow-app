@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 59, "tolerance": 1 },
+        "requests": { "reference": 53, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17546, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 108373, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17486, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 106249, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7349, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 25989, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -552,6 +552,14 @@
           "reason": "Keyboard-only focus (werk-flow/werkflow-app#982) removed the pointer focus ring utilities from rows, links and controls, so the HTML carries fewer class names and the stylesheet fewer ring rules; backend reads unchanged, no missing rows"
         },
         {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 59, "tolerance": 1 },
+          "to": { "reference": 53, "tolerance": 1 },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": null
+        },
+        {
           "kind": "floor-accept",
           "target": "route:/auftraege",
           "from": {
@@ -562,12 +570,30 @@
           },
           "to": {
             "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 7349, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-            "decodedBytes": { "reference": 25989, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
             "rows": null
           },
-          "runKeys": ["2026-12-12T133143058Z-6cb800"],
-          "reason": "Lead approved the decoded reference fall from 26508 to 25989 bytes. The cold-start RSC refresh was aborted; both completed work-list HTML documents and the completed F3 RSC response contain the expected seeded work-list entry. All five field journeys pass and no gated budget rises."
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 108373, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17486, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 106249, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the cold-start document inlines an RSC payload that names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -820,8 +846,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15515, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 46296, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 44522, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -973,6 +999,24 @@
           "fromDigest": "aae44ad46c9b694f007e5f09e05a706b81166d6f6af848a00737d325d6caaad2",
           "toDigest": "3dc135b139617f8637dc56fe4d2717fc540f932725c10c3f1dae3edc00f4b13a",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15515, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 46296, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44522, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -1001,8 +1045,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 16650, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 48788, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 47015, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1117,6 +1161,24 @@
           "fromDigest": "0d5f0a916673aea8009551d6fdd6c146222f3f7954fc94e69318371b82747ab6",
           "toDigest": "80f1ad09944dd1621dcf9f85f0662737021f371e62a13951696e6dbee3316936",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16650, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 48788, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 47015, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -1146,8 +1208,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 8469, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 22010, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 20436, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -1377,6 +1439,24 @@
           "fromDigest": "3fcf7815e92f90b025a46697601384c7ee0d62dca9cc9552581b8c3bdca9c7bd",
           "toDigest": "c325abbd57428815cf12565d656b53523e45bd994ae2d1e45302f7a5f46f2867",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8469, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 22010, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 20436, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -1505,8 +1585,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 8465, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 22009, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 8076, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 20435, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -1762,6 +1842,24 @@
           "fromDigest": "6bfa1480d7d32a5684360ee2f450592781f5752a71db05e9caf1832e7feeb73c",
           "toDigest": "9fa6f0628a2a8148c011fca9dcfbb12bbea38dbf3c5ecb0691d90494c7d450ea",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8465, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 22009, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8076, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 20435, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T051945199Z-e575e8"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -1780,7 +1878,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 49, "tolerance": 1 },
+        "requests": { "reference": 45, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -1827,8 +1925,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14337, "tolerance": { "relative": 0.9874, "absolute": 512 } },
-          "decodedBytes": { "reference": 74475, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14033, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+          "decodedBytes": { "reference": 72550, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2254,6 +2352,32 @@
           },
           "runKeys": ["2026-12-11T201748994Z-6358cb"],
           "reason": "Keyboard-only focus (werk-flow/werkflow-app#982) removed the pointer focus ring utilities from rows, links and controls, so the HTML carries fewer class names and the stylesheet fewer ring rules; backend reads unchanged, no missing rows"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 49, "tolerance": 1 },
+          "to": { "reference": 45, "tolerance": 1 },
+          "runKeys": ["2026-12-12T050853383Z-777f7c"],
+          "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14337, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+            "decodedBytes": { "reference": 74475, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14033, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+            "decodedBytes": { "reference": 72550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T050853383Z-777f7c"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -2307,8 +2431,8 @@
         },
         "route:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6466, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 14925, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2578,6 +2702,24 @@
           "fromDigest": "6c03d2ad1f413ee819bdbd1208f6f4944ebfeea262a42bb4fed9a218ec7dd565",
           "toDigest": "7b1b16f3f7f0796a1fc7d12882a775e2e0c58635e27699341e02c4944c5a3576",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6529, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 15727, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6466, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 14925, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T050853383Z-777f7c"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -2865,8 +3007,8 @@
       "payloads": {
         "action:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14773, "tolerance": { "relative": 0.0193, "absolute": 512 } },
-          "decodedBytes": { "reference": 74410, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14312, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+          "decodedBytes": { "reference": 72491, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/attention-counts": {
@@ -3010,6 +3152,24 @@
           "fromDigest": "e7647ca92db8a09218bb8f699b6ad7b9436121be30e426b6b81f91f8be4edc4c",
           "toDigest": "f094c914b12d2f863da0fde4303f54e4c16678cc54ea312f49638b1582ebffa3",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14773, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+            "decodedBytes": { "reference": 74410, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14312, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+            "decodedBytes": { "reference": 72491, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-12T050853383Z-777f7c"],
+          "reason": "Turbopack minChunkSize 70,000 with 40,000 component chunks merges the app shell and route chunks (werk-flow/werkflow-planning#848); the route payload names fewer chunk paths, same rendered rows, compared Boat to Boat against main f3c5d8efa"
         }
       ]
     },
@@ -3889,7 +4049,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 3, "tolerance": 0 },
+        "requests": { "reference": 2, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -4145,6 +4305,14 @@
           "fromDigest": "85883b81346c248c99d89df77bd0708278889d41821a3a9f4e7928c30b144845",
           "toDigest": "5f9d333347e4c5bed120c6d6d20626ac9db951d300492a49580ed0a4beaed12d",
           "reason": "This step's trigger loads no document (documents stays 0), so the recorder's added wait never runs and the step measures the same work."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 3, "tolerance": 0 },
+          "to": { "reference": 2, "tolerance": 0 },
+          "runKeys": ["2026-12-12T050853383Z-777f7c"],
+          "reason": null
         }
       ]
     }

@@ -173,7 +173,8 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # The plan's selected component areas, in the shards it packs them into (at most two).
+  # The plan's selected component areas, in the shards it packs them into (COMPONENT_SHARD_SECONDS in
+  # lib/testing/selection/ci-plan.ts sizes them to end inside this timeout on a slow runner).
   components:
     name: Component contracts ${{ matrix.shard }}
     needs: plan

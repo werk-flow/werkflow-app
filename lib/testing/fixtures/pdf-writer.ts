@@ -1,8 +1,10 @@
-// A minimal PDF writer for the structure probe's self-test: text in
-// Helvetica, WinAnsi encoded, at given positions, over an optional JPEG
-// filling the page as a scan. It renders only the synthetic documents in lib/testing/fixtures/document-structure.ts.
+// A minimal PDF writer for synthetic documents: text in Helvetica, WinAnsi
+// encoded, at given positions, over an optional JPEG filling the page as a
+// scan. It renders the structure probe's self-test documents
+// (lib/testing/fixtures/document-structure.ts) and the made-up replica
+// documents (lib/testing/fixtures/document-replica/).
 
-type PdfText = { x: number; y: number; size: number; text: string };
+export type PdfText = { x: number; y: number; size: number; text: string };
 
 type PdfScan = { jpeg: Buffer; pixelWidth: number; pixelHeight: number };
 
@@ -16,16 +18,23 @@ const WIN_ANSI_EXTRAS: Readonly<Record<string, number>> = {
   '”': 0x94,
 };
 
+/** The Windows-1252 bytes of `text`: Latin-1 and the extras above; any other character becomes `?`. */
+export function winAnsiBytes(text: string): Buffer {
+  return Buffer.from(
+    [...text.normalize('NFC')].map((character) => {
+      const code = WIN_ANSI_EXTRAS[character] ?? character.codePointAt(0) ?? 0x3f;
+      return code <= 0xff ? code : 0x3f;
+    }),
+  );
+}
+
 function pdfString(text: string): string {
   let encoded = '';
-  for (const character of text.normalize('NFC')) {
-    const code = WIN_ANSI_EXTRAS[character] ?? character.codePointAt(0) ?? 0x3f;
-    const byte = code <= 0xff ? code : 0x3f;
+  for (const byte of winAnsiBytes(text))
     encoded +=
       byte === 0x28 || byte === 0x29 || byte === 0x5c
         ? `\\${String.fromCharCode(byte)}`
         : String.fromCharCode(byte);
-  }
   return `(${encoded})`;
 }
 
