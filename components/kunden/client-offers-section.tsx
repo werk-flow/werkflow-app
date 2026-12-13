@@ -26,7 +26,8 @@ export function ClientOffersSection({ clientId, offers }: { clientId: string; of
         <EmptyState
           icon={FileText}
           title="Keine Angebote"
-          description="Für diesen Kunden gibt es noch kein Angebot."
+          reason="Für diesen Kunden gibt es noch kein Angebot."
+          nextStep="Ein Angebot legst du unter Angebote an und wählst dort diesen Kunden."
         />
       ) : (
         <>

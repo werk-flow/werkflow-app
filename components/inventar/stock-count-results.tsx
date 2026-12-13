@@ -181,7 +181,8 @@ export function CountReview({
         <EmptyState
           size="compact"
           title="Keine Differenzen."
-          description="Jede gezählte Menge stimmt mit dem Bestand. Die Buchung schließt die Zählung ohne Korrektur."
+          reason="Jede gezählte Menge stimmt mit dem Bestand."
+          nextStep="Die Buchung schließt die Zählung ohne Korrektur."
         />
       ) : (
         <>
@@ -261,7 +262,8 @@ export function BookedCount({ count }: { count: StockCount }) {
         <EmptyState
           size="compact"
           title="Keine Differenzen."
-          description="Der Bestand stimmte mit der Zählung."
+          reason="Der Bestand stimmte mit der Zählung."
+          done
         />
       ) : (
         <DifferenceList differences={differences} />

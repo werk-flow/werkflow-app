@@ -135,7 +135,12 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
         save={save}
       />
       {requirements.length === 0 ? (
-        <EmptyState size="compact" title="Keine Qualifikationen geplant." />
+        <EmptyState
+          size="compact"
+          title="Keine Qualifikationen geplant."
+          reason="Für dieses Projekt ist noch keine Rolle geplant."
+          nextStep="Wähle oben, welche Qualifikationen das Projekt braucht."
+        />
       ) : (
         requirements.map((requirement) => (
           <ProjectRequirementRow

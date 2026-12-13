@@ -39,8 +39,9 @@ interface EmbeddedAuftraegeSectionProps {
   hideProjectCreation?: boolean;
   /** Hide project rows without a listed job. */
   hideEmptyProjects?: boolean;
-  emptyTitle?: string;
-  emptyDescription?: string;
+  emptyTitle: string;
+  /** Why the list is empty, as `EmptyState`'s reason. */
+  emptyReason: string;
   visibleColumns: AuftraegeColumnId[];
 }
 
@@ -129,8 +130,8 @@ export function EmbeddedAuftraegeSection({
   readOnlyClient,
   hideProjectCreation,
   hideEmptyProjects = false,
-  emptyTitle = 'Keine Aufträge',
-  emptyDescription = 'Es sind keine Aufträge vorhanden.',
+  emptyTitle,
+  emptyReason,
   visibleColumns,
 }: EmbeddedAuftraegeSectionProps) {
   const listState = useEmbeddedAuftraegeListState();
@@ -166,8 +167,8 @@ export function EmbeddedAuftraegeSection({
         <EmptyState
           icon={Briefcase}
           title={emptyTitle}
-          description={emptyDescription}
-          action={isAdminOrManager ? createButton : undefined}
+          reason={emptyReason}
+          {...(createButton ? { action: createButton } : { nextStep: 'Aufträge legt das Büro an.' })}
           className="rounded-lg border border-dashed bg-card"
         />
         {createDialogs}

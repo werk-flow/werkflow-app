@@ -6,7 +6,12 @@ import { ChevronRight } from 'lucide-react';
 import { PlainButton } from '@/components/ui/plain-button';
 import { FilterBar } from '@/components/auftraege/list/filter-bar';
 import { UnifiedAuftraegeTable } from '@/components/auftraege/list/unified-auftraege-table';
-import { UNIFIED_STATUS_LABELS } from '@/lib/jobs/unified-list';
+import {
+  EMPTY_FILTER_STATE,
+  UNIFIED_STATUS_LABELS,
+  countActiveFilters,
+  type FilterState,
+} from '@/lib/jobs/unified-list';
 import { resolveAuftraegeSortColumn, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { cn } from '@/lib/utils';
@@ -24,6 +29,11 @@ const ACTIVE_FILTER_OPTIONS: { value: ActiveStatusFilter; label: string }[] = [
   { value: 'in_progress', label: UNIFIED_STATUS_LABELS.in_progress },
   { value: 'interrupted', label: UNIFIED_STATUS_LABELS.interrupted },
 ];
+
+/** Whether a section's search or filters narrow it, so its empty state offers their reset. */
+function narrows(search: string, filters: FilterState): boolean {
+  return search !== '' || countActiveFilters(filters) > 0;
+}
 
 function EmbeddedAuftraegeCollapsibleSection({
   title,
@@ -164,6 +174,16 @@ function EmbeddedAuftraegeActiveSection({
         <UnifiedAuftraegeTable
           {...tableProps}
           entries={entries.filteredActive}
+          resetFilters={
+            listState.activeStatusFilter !== 'alle' ||
+            narrows(listState.activeSearch, listState.activeFilters)
+              ? () => {
+                  listState.setActiveStatusFilter('alle');
+                  listState.setActiveSearch('');
+                  listState.setActiveFilters(EMPTY_FILTER_STATE);
+                }
+              : undefined
+          }
           sortColumn={resolveAuftraegeSortColumn(listState.activeSortCol, tableProps.visibleColumns)}
           sortDirection={listState.activeSortDir}
           onSort={sortHandlers.handleActiveSort}
@@ -202,6 +222,14 @@ function EmbeddedAuftraegeCollapsibleSections({
           <UnifiedAuftraegeTable
             {...tableProps}
             entries={entries.filteredParked}
+            resetFilters={
+              narrows(listState.parkplatzSearch, listState.parkplatzFilters)
+                ? () => {
+                    listState.setParkplatzSearch('');
+                    listState.setParkplatzFilters(EMPTY_FILTER_STATE);
+                  }
+                : undefined
+            }
             sortColumn={resolveAuftraegeSortColumn(listState.parkplatzSortCol, visibleColumns)}
             sortDirection={listState.parkplatzSortDir}
             onSort={sortHandlers.handleParkplatzSort}
@@ -227,6 +255,14 @@ function EmbeddedAuftraegeCollapsibleSections({
           <UnifiedAuftraegeTable
             {...tableProps}
             entries={entries.filteredArchived}
+            resetFilters={
+              narrows(listState.archiveSearch, listState.archiveFilters)
+                ? () => {
+                    listState.setArchiveSearch('');
+                    listState.setArchiveFilters(EMPTY_FILTER_STATE);
+                  }
+                : undefined
+            }
             sortColumn={resolveAuftraegeSortColumn(listState.archiveSortCol, visibleColumns)}
             sortDirection={listState.archiveSortDir}
             onSort={sortHandlers.handleArchiveSort}

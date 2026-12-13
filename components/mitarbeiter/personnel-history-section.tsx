@@ -149,7 +149,13 @@ export function PersonnelHistorySection({ events, actorNames }: PersonnelHistory
         </RegionLoadError>
       ) : null}
       {events.length === 0 ? (
-        <EmptyState size="compact" className="py-3" title="Noch keine Änderungen festgehalten." />
+        <EmptyState
+          size="compact"
+          className="py-3"
+          title="Noch keine Änderungen festgehalten."
+          reason="An dieser Personalakte hat sich seit dem Anlegen nichts geändert."
+          nextStep="Jede Änderung erscheint hier mit Zeit und Person."
+        />
       ) : (
         <ul className="grid gap-2">
           {events.map((event) => {

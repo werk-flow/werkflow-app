@@ -268,7 +268,8 @@ export function InvitationsTable({ rows }: InvitationsTableProps) {
       <EmptyState
         icon={Mail}
         title="Noch keine Einladungen"
-        description="Lade jemanden über „Mitarbeiter einladen“ ein. Offene Einladungen erscheinen hier."
+        reason="Gerade wartet keine Einladung auf eine Antwort."
+        nextStep="Lade jemanden über „Mitarbeiter einladen“ ein; offene Einladungen erscheinen hier."
       />
     );
   }

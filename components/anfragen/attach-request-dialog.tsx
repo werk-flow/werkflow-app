@@ -201,12 +201,15 @@ function WorkTargetPicker({
             (searchedQuery ? (
               <EmptyState
                 title="Keine offene Arbeit gefunden"
-                description="Prüf die Schreibweise oder leere die Suche."
+                reason="Zu deiner Suche passt keine offene Arbeit dieses Kunden."
+                resetLabel="Suche leeren"
+                onReset={() => setSearch('')}
               />
             ) : (
               <EmptyState
                 title="Noch keine offene Arbeit bei diesem Kunden"
-                description="Wandle die Anfrage stattdessen in neue Arbeit um."
+                reason="Für diesen Kunden läuft gerade kein Auftrag und kein Projekt."
+                nextStep="Wandle die Anfrage stattdessen in neue Arbeit um."
               />
             ))}
           {hasMore && (

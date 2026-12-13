@@ -73,7 +73,10 @@ export function runProbe(input: string, output: string, extract: Extractor = ext
   const outcomes = documents.map(({ file, kind }, index): DocumentOutcome => {
     const id = `doc-${String(index + 1).padStart(3, '0')}`;
     const extraction = extract(file, kind);
-    if (!extraction.ok) return { id, status: 'failed', step: extraction.step, exitCode: extraction.exitCode };
+    if (!extraction.ok) {
+      const { step, exitCode, failure } = extraction;
+      return { id, status: 'failed', step, exitCode, ...(failure === undefined ? {} : { failure }) };
+    }
     const structure = analyzeDocument(extraction.document);
     const files = [
       { file: 'structure.json', text: structureJson(id, structure) },

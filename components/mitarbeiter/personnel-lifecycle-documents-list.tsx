@@ -50,7 +50,12 @@ export function PersonnelLifecycleDocumentsList({
         ) : null}
       </div>
       {data.documents.length === 0 ? (
-        <EmptyState size="compact" title="Keine geschützten Personalunterlagen vorhanden." />
+        <EmptyState
+          size="compact"
+          title="Keine geschützten Personalunterlagen vorhanden."
+          reason="Zu dieser Person ist noch keine Unterlage abgelegt."
+          nextStep={canManage ? 'Lade eine über „Datei“ hoch.' : 'Unterlagen legt das Büro ab.'}
+        />
       ) : (
         <ul className="divide-y rounded-md border">
           {data.documents.map((document) => (

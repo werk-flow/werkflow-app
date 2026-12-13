@@ -27,8 +27,8 @@ import { useClosedTimePeriods } from './use-closed-time-periods';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { EntryHistoryFilters } from './entry-history-filters';
 import { OwnEntryChanges } from './own-entry-changes';
-import { STATUS_LABELS, getEntryTypeLabel } from './entry-history-labels';
-import { historyRange, useHistoryDates } from './entry-history-range';
+import { STATUS_LABELS, getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
+import { historyRange, useHistoryFilters } from './entry-history-range';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
 import { EntryHistoryActivities } from './entry-history-activities';
 import {
@@ -80,13 +80,6 @@ function EntryHistoryHeaderRow() {
       ))}
     </TableRow>
   );
-}
-
-function getEntryHistoryDisplayName(entry: EntryWithProfile): string {
-  if (entry.firstName || entry.lastName) {
-    return `${entry.firstName || ''} ${entry.lastName || ''}`.trim();
-  }
-  return 'Unbekannt';
 }
 
 async function readEntryHistory(
@@ -296,16 +289,19 @@ function EntryHistoryResults(props: EntryHistoryRowsProps) {
 type EntryHistoryFoundProps = Omit<EntryHistoryRowsProps, 'entries'> & {
   layout: HistoryLayout;
   data: EntryHistoryData;
+  /** Back to the default range, every status and every person. */
+  onResetFilters: () => void;
 };
 
 /** The found time in the viewer's layout, or that the range holds none. */
-function EntryHistoryFound({ layout, data, ...actionProps }: EntryHistoryFoundProps) {
+function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: EntryHistoryFoundProps) {
   if (layout === 'entries' ? data.entries.length === 0 : data.days.length === 0) {
     return (
       <EmptyState
         icon={Clock}
         title="Keine Einträge gefunden"
-        description="Für den ausgewählten Zeitraum gibt es keine Einträge. Wähle einen anderen Zeitraum."
+        reason="Im gewählten Zeitraum passt kein Eintrag zu den Filtern."
+        onReset={onResetFilters}
       />
     );
   }
@@ -330,6 +326,7 @@ type EntryHistoryRegionProps = Omit<EntryHistoryRowsProps, 'entries'> & {
   /** The last read failed: the rows stay, marked stale and inert below its retry. */
   isStale: boolean;
   members: MemberListEntry[];
+  onResetFilters: () => void;
 };
 
 /** Results: a failed refresh keeps the last rows, marked stale and inert below its retry. */
@@ -339,6 +336,7 @@ function EntryHistoryRegion({
   view,
   isStale,
   members,
+  onResetFilters,
   ...actionProps
 }: EntryHistoryRegionProps) {
   const loadError = (
@@ -349,7 +347,9 @@ function EntryHistoryRegion({
     <EmptyState
       icon={Clock}
       title="Zeitraum wählen"
-      description="Wähle ein Von- und ein Bis-Datum, um die Einträge zu sehen."
+      reason="Ohne Von- und Bis-Datum zeigt die Liste keine Einträge."
+      resetLabel="Standardzeitraum zeigen"
+      onReset={onResetFilters}
     />
   ) : view.isLoading ? (
     <EntryHistorySkeleton layout={layout} />
@@ -357,7 +357,7 @@ function EntryHistoryRegion({
     loadError
   ) : (
     <StaleRegion stale={isStale} onRetry={view.replace} className="space-y-4">
-      <EntryHistoryFound layout={layout} data={view.data} {...actionProps} />
+      <EntryHistoryFound layout={layout} data={view.data} onResetFilters={onResetFilters} {...actionProps} />
       <OwnEntryChanges events={view.data.ownChanges} members={members} />
     </StaleRegion>
   );
@@ -416,10 +416,8 @@ export function EntryHistory({
   showOwnEntryChanges = false,
 }: EntryHistoryProps) {
   const hydrated = useHydrated();
-  // Filters
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [memberFilter, setMemberFilter] = useState<string>('all');
-  const { dateFrom, setDateFrom, dateTo, setDateTo } = useHistoryDates();
+  const filters = useHistoryFilters();
+  const { dateFrom, dateTo, statusFilter, memberFilter } = filters;
   const hasRange = dateFrom !== undefined && dateTo !== undefined;
   const [correction, setCorrection] = useState<HistoryCorrection | undefined>(undefined);
   // The corrected row (or the toolbar for an added time) shows the settle
@@ -450,14 +448,14 @@ export function EntryHistory({
       {/* Filters */}
       <EntryHistoryFilters
         dateFrom={dateFrom}
-        setDateFrom={setDateFrom}
+        setDateFrom={filters.setDateFrom}
         dateTo={dateTo}
-        setDateTo={setDateTo}
+        setDateTo={filters.setDateTo}
         members={members}
         memberFilter={memberFilter}
-        setMemberFilter={setMemberFilter}
+        setMemberFilter={filters.setMemberFilter}
         statusFilter={statusFilter}
-        setStatusFilter={setStatusFilter}
+        setStatusFilter={filters.setStatusFilter}
         onRefresh={view.replace}
         hydrated={hydrated}
         onAddTime={addsTimeHere ? () => setCorrection({ entry: null, timeOnly: false }) : undefined}
@@ -470,6 +468,7 @@ export function EntryHistory({
         view={view}
         isStale={view.isStale}
         members={members}
+        onResetFilters={filters.resetFilters}
         settling={settling}
         hydrated={hydrated}
         setCorrectionEntry={(entry, timeOnly) => setCorrection({ entry, timeOnly })}

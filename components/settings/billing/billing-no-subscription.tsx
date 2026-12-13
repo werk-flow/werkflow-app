@@ -10,7 +10,7 @@ export function BillingNoSubscription() {
     <EmptyState
       icon={CreditCard}
       title="Noch kein Abo"
-      description="Deine Organisation nutzt WerkFlow ohne Abo. Wenn du ein Abo abschließt, findest du hier deine Rechnungen, die nächste Zahlung und die Kündigung."
+      reason="Deine Organisation nutzt WerkFlow ohne Abo. Mit einem Abo findest du hier deine Rechnungen, die nächste Zahlung und die Kündigung."
       action={
         <Button asChild>
           <Link href="/upgrade">Abo abschließen</Link>

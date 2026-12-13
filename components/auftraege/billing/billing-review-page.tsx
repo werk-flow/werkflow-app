@@ -56,7 +56,7 @@ export function BillingReviewPage({
         ) : (
           <EmptyState
             title="Noch kein Auftragsumfang"
-            description="Abgerechnet wird, was aus einem angenommenen Angebot übernommen oder als Abrechnungsgrundlage erfasst ist."
+            reason="Abgerechnet wird, was aus einem angenommenen Angebot übernommen oder als Abrechnungsgrundlage erfasst ist. Für diese Arbeit gibt es beides noch nicht."
             action={<TextLink href={review.work.href}>Zurück zur Arbeit</TextLink>}
           />
         )}

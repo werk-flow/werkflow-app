@@ -65,6 +65,8 @@ export function useMaintenanceBilling(
     rows,
     page,
     settled,
+    /** A search narrows the list, so an empty one means "no match". */
+    searched: search !== '',
     busy: navigation.busy,
     changeState: (value: string) =>
       navigation.navigate({ billingState: value === 'settled' ? 'settled' : null, billingPage: null }),

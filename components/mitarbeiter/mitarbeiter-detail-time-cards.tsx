@@ -16,7 +16,13 @@ import { StaleRegion } from '@/components/shared/stale-region';
 
 function NoWeekData() {
   return (
-    <EmptyState size="compact" className="py-4 text-center text-xs" title="Keine Daten für diese Woche" />
+    <EmptyState
+      size="compact"
+      className="py-4 text-center text-xs"
+      title="Keine Daten für diese Woche"
+      reason="In dieser Woche ist keine Zeit erfasst."
+      nextStep="Gestempelte Zeiten erscheinen hier sofort."
+    />
   );
 }
 

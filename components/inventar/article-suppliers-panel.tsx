@@ -68,7 +68,8 @@ export function ArticleSuppliersPanel({
         <EmptyState
           size="compact"
           title="Noch kein Lieferant hinterlegt."
-          description="Füge den Lieferanten mit seiner Artikelnummer und Packungsgröße hinzu."
+          reason="Niemand weiß hier, bei wem es diesen Artikel gibt."
+          nextStep="Füge den Lieferanten mit seiner Artikelnummer und Packungsgröße hinzu."
         />
       ) : (
         <SupplierReferenceList

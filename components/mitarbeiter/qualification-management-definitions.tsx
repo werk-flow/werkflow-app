@@ -221,6 +221,8 @@ export function QualificationManagementDefinitionList({
           size="compact"
           className="p-4"
           title="Noch keine Fähigkeiten oder Zertifizierungen angelegt."
+          reason="Mit ihnen planst du, wer welche Arbeit machen darf."
+          nextStep="Lege oben die erste an."
         />
       ) : (
         activeCapabilities.map((capability) => (

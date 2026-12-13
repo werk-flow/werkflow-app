@@ -59,7 +59,7 @@ Dokumente werden aus der zentralen Dokumentenablage verknüpft. Es entsteht kein
 Verknüpfen
 Hochladen
 Noch keine Dokumente vorhanden.
-Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
+Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
 Servicehistorie
 Strukturierte Änderungen und exakte Bezüge, neueste zuerst.
 Anlage erfasst
@@ -77,6 +77,7 @@ VA-21-448812 · Vaillant
 Verknüpfte Arbeit
 Verknüpfen
 Noch kein Auftrag oder Projekt verknüpft.
+An dieser Anlage lief noch keine Arbeit in WerkFlow. Verbinde Arbeit über „Verknüpfen“.
 Herkunftsnachweis verknüpfen
 Archivieren
 Nicht eingestempelt

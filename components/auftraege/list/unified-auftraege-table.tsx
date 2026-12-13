@@ -23,8 +23,8 @@ const NO_ROW_FEEDBACK: AuftraegeRowFeedback = {
 };
 
 interface UnifiedAuftraegeTableProps {
-  /** A search or filter is active, so an empty list means "no match", not "nothing yet". */
-  isFiltered?: boolean | undefined;
+  /** Set while a search or filter is active: an empty list then means "no match", and this clears it. */
+  resetFilters?: (() => void) | undefined;
   pagedChildren?: boolean | undefined;
   projectAssignmentMap?: Record<string, string[]> | undefined;
   entries: UnifiedListEntry[];
@@ -151,7 +151,7 @@ function UnifiedAuftraegeDesktopTable({
 }
 
 export function UnifiedAuftraegeTable({
-  isFiltered = false,
+  resetFilters,
   pagedChildren = false,
   projectAssignmentMap = {},
   entries,
@@ -188,7 +188,7 @@ export function UnifiedAuftraegeTable({
   if (entries.length === 0) {
     return (
       <UnifiedAuftraegeEmptyState
-        isFiltered={isFiltered}
+        resetFilters={resetFilters}
         isArchive={isArchive}
         isAdminOrManager={isAdminOrManager}
       />

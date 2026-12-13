@@ -138,6 +138,26 @@ describe('structure probe output', () => {
     expect(structureOf('doc-002').fields.map((field) => field.label)).not.toContain('Holz');
   });
 
+  test('an ImageMagick failure carries its class, never its message, into the outcome and summary.md', () => {
+    const failed = join(workspace, 'imagemagick', 'struktur');
+    const failedResult = runProbe(join(workspace, 'dokumente'), failed, () => ({
+      ok: false,
+      step: 'imagemagick',
+      exitCode: 1,
+      failure: 'resource limit',
+    }));
+    expect(failedResult.outcomes[0]).toEqual({
+      id: 'doc-001',
+      status: 'failed',
+      step: 'imagemagick',
+      exitCode: 1,
+      failure: 'resource limit',
+    });
+    expect(readFileSync(join(failed, 'summary.md'), 'utf8')).toContain(
+      '| doc-001 | – | – | – | – | – | – | imagemagick failed (exit 1, resource limit) |',
+    );
+  });
+
   test('an output folder below missing folders is created, its index beside it', () => {
     const nested = join(workspace, 'neu', 'tiefer', 'struktur');
     const nestedResult = runProbe(join(workspace, 'dokumente'), nested, () => ({

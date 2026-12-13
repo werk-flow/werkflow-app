@@ -53,7 +53,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Inline-editable detail fields | `MetadataSection` (`components/shared/`) |
 | Feedback | `Banner` through `useBanner()`, `UrlFlashBanner` after a redirect, `ErrorText` inline |
 | Failed region | `SectionError`; a server-loaded region `RegionLoadError` (`components/shared/`); a whole page `app/(app)/error.tsx` |
-| Empty list or region | `EmptyState`; `size="compact"` inside a card section |
+| Empty list or region | `EmptyState` with `reason` and one of `action`, `nextStep`, `onReset`, `done`; `size="compact"` inside a card section |
 | Sideways scroll | `ScrollRegion` (`calendar`, `tab-strip`, `area-nav`, `table`) |
 | In-page tabs | `Tabs`; `panels={false}` without `TabsContent` |
 | Edit of recorded time in a closed month | `useClosedTimePeriods` with `isEntryInClosedPeriod` |

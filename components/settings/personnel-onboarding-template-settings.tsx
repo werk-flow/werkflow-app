@@ -158,7 +158,14 @@ function OnboardingTemplateList({ templates }: { templates: PersonnelOnboardingT
     return <RegionLoadError>Die Onboardingvorlagen konnten nicht geladen werden.</RegionLoadError>;
   }
   if (templates.length === 0) {
-    return <EmptyState size="compact" title="Noch keine Vorlage eingerichtet." />;
+    return (
+      <EmptyState
+        size="compact"
+        title="Noch keine Vorlage eingerichtet."
+        reason="WerkFlow legt keine Standardvorlage an."
+        nextStep="Richte über „Vorlage“ die erste für neue Mitarbeiter ein."
+      />
+    );
   }
   return (
     <ul className="divide-y rounded-md border">

@@ -2,7 +2,6 @@
 
 import { History } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SkeletonColumn } from '@/components/ui/skeleton-table';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -216,18 +215,15 @@ function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: ()
     <EmptyState
       icon={History}
       title="Keine Bewegungen gefunden"
-      description="Zu dieser Suche und diesen Filtern gibt es keine Bewegung."
-      action={
-        <Button variant="outline" onClick={onReset}>
-          Filter zurücksetzen
-        </Button>
-      }
+      reason="Zu Suche und Filtern passt keine Bewegung."
+      onReset={onReset}
     />
   ) : (
     <EmptyState
       icon={History}
       title="Noch keine Bewegungen"
-      description="Zugänge, Entnahmen, Verbrauch und Rückgaben erscheinen hier, sobald Material gebucht wird."
+      reason="Es wurde noch kein Material gebucht."
+      nextStep="Zugänge, Entnahmen, Verbrauch und Rückgaben erscheinen hier mit der ersten Buchung."
     />
   );
 }

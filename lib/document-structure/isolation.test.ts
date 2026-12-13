@@ -141,6 +141,15 @@ const HONEST_STUB = `#!/bin/sh
 printf '%s\\n' "$MAGICK_TEMPORARY_PATH" "$TMPDIR" "$(pwd -P)" "$(stat -c %a .)"
 `;
 
+// Passes the check of its temporary folder, then fails a page as ImageMagick
+// does when the page outgrows its memory, its message quoting a made-up name.
+const FAILING_STUB = HONEST_STUB.replace(
+  '#!/bin/sh\n',
+  `#!/bin/sh
+case "$*" in *jpeg:-*) echo "magick: cache resources exhausted \\\`Erika Musterfrau' @ error/cache.c/OpenPixelCache/3996." >&2; exit 1;; esac
+`,
+);
+
 function withStubImageMagick(body: (stub: string) => string, run: (stub: string) => void) {
   const stub = temporaryDirectory('structure-probe-stub-');
   for (const name of ['magick', 'convert']) {
@@ -181,6 +190,17 @@ if (hasTmpfsDevShm) {
           return temporary;
         });
         expect(new Set(folders).size).toBe(3);
+      },
+    );
+  });
+
+  test('a failing ImageMagick call yields only the class of its error, never its message', () => {
+    withStubImageMagick(
+      () => FAILING_STUB,
+      () => {
+        const result = runBinary('magick', ['jpeg:-', 'png:-'], Buffer.from('page'));
+        expect(result).toEqual({ ok: false, exitCode: 1, failure: 'resource limit' });
+        expect(JSON.stringify(result)).not.toContain('Musterfrau');
       },
     );
   });
