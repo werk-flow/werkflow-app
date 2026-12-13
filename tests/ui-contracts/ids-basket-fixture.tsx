@@ -184,8 +184,14 @@ export function IdsBasketOmdContractFixture() {
   const [basket, setBasket] = useState(LOOKUP_BASKET);
   useEffect(() => {
     window.uiContractIdsBasketRefresh = () => setBasket(LOOKED_UP_BASKET);
+    window.uiContractIdsBasketLoginRead = (status) =>
+      setBasket({
+        ...LOOKUP_BASKET,
+        omdLookup: status === 'failed' ? { status } : { status, articles: 1 },
+      });
     return () => {
       window.uiContractIdsBasketRefresh = undefined;
+      window.uiContractIdsBasketLoginRead = undefined;
     };
   }, []);
   return (

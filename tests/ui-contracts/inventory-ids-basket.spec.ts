@@ -139,3 +139,26 @@ test('the takeover is sent while the wholesaler lookup still waits for its answe
   ).toBeVisible();
   await expect(lookUp).toHaveAttribute('aria-busy', 'true');
 });
+
+test('an open lookup preview outlasts a page read whose login read fails', async ({ page }) => {
+  await openContractFixture(page, 'ids-basket-omd', { stylesheet: true });
+  const lookup = page.getByRole('region', { name: 'Unbekannte Artikelnummern' });
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+  });
+  await lookup.getByRole('button', { name: 'Beim Großhandel nachschlagen', exact: true }).click();
+  const confirm = lookup.getByRole('button', { name: 'In den Katalog übernehmen', exact: true });
+  await expect(confirm).toBeVisible();
+
+  await page.evaluate(() => window.uiContractIdsBasketLoginRead?.('failed'));
+  await expect(lookup.getByText('Großhandelszugang nicht lesbar', { exact: true })).toBeVisible();
+  await expect(lookup.getByRole('button', { name: 'Erneut laden', exact: true })).toBeVisible();
+  // The preview, its draft and the cursor stay: the office can still confirm without asking again.
+  await expect(confirm).toBeEnabled();
+  await expect(lookup.getByText('Kupferrohr 18 mm für Testanlagen', { exact: true })).toBeVisible();
+
+  await page.evaluate(() => window.uiContractIdsBasketLoginRead?.('offered'));
+  await expect(lookup.getByText('Großhandelszugang nicht lesbar', { exact: true })).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  expect(await page.evaluate(() => window.uiContractOmd.lookups.length)).toBe(1);
+});

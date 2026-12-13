@@ -321,9 +321,7 @@ function TakeoverForm({ basket }: { basket: IdsBasketDetail }) {
         Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert
         aus dem Shop.
       </p>
-      {basket.omdLookup.status !== 'none' && (
-        <IdsBasketOmdLookup basketId={basket.id} lookup={basket.omdLookup} disabled={isPending} />
-      )}
+      <IdsBasketOmdLookup basketId={basket.id} lookup={basket.omdLookup} disabled={isPending} />
       <ul className="space-y-3" aria-label="Positionen des Warenkorbs">
         {basket.lines.map((view) => (
           <BasketLine

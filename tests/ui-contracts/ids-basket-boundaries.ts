@@ -24,6 +24,8 @@ declare global {
   interface Window {
     /** The fixture's read of the basket after a refresh; set by the OMD lookup fixture. */
     uiContractIdsBasketRefresh?: (() => void) | undefined;
+    /** Renders the lookup basket again as a page read with this login read would. */
+    uiContractIdsBasketLoginRead?: ((status: 'offered' | 'failed') => void) | undefined;
   }
 }
 

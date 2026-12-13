@@ -181,10 +181,59 @@ function LookupAnswer({ shown }: { shown: Shown }) {
 
 const REGION_LABEL = 'Unbekannte Artikelnummern';
 
+/** „Beim Großhandel nachschlagen“, or „Verwerfen“ and „In den Katalog übernehmen“ beside an open preview. */
+function LookupActions({
+  lookup,
+  disabled,
+}: {
+  lookup: ReturnType<typeof useBasketLookup>;
+  disabled: boolean;
+}) {
+  const { shown, isPending, lookUp, confirm, discard } = lookup;
+  const preview = shown?.preview ?? null;
+  return (
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      {preview ? (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disabled || isPending}
+            onClick={() => discard(preview)}
+          >
+            Verwerfen
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            pending={isPending}
+            disabled={disabled || isPending}
+            onClick={() => void confirm(preview)}
+          >
+            In den Katalog übernehmen
+          </Button>
+        </>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          pending={isPending}
+          disabled={disabled || isPending}
+          onClick={() => void lookUp()}
+        >
+          Beim Großhandel nachschlagen
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /**
  * The lookup on a received basket's page, offered only where it can work:
  * article numbers match nothing and a login of a wholesaler with OMD is
- * stored. A failed read of the login fails this region alone.
+ * stored. A failed read of the login fails this region alone. The lookup's
+ * state lives here, whatever a later page read says, so an open preview and
+ * the cursor outlast a refresh whose login read fails.
  */
 export function IdsBasketOmdLookup({
   basketId,
@@ -192,71 +241,28 @@ export function IdsBasketOmdLookup({
   disabled,
 }: {
   basketId: string;
-  lookup: Exclude<IdsBasketDetail['omdLookup'], { status: 'none' }>;
+  lookup: IdsBasketDetail['omdLookup'];
   /** While the takeover runs. */
   disabled: boolean;
 }) {
-  if (lookup.status === 'failed') {
-    return (
-      <section aria-label={REGION_LABEL}>
+  const state = useBasketLookup(basketId);
+  const { shown, error } = state;
+  if (lookup.status === 'none' && !shown) return null;
+  return (
+    <section className="space-y-3 border-y py-3" aria-label={REGION_LABEL}>
+      {lookup.status === 'failed' && (
         <RegionLoadError title="Großhandelszugang nicht lesbar">
           Ob du Positionen beim Großhandel nachschlagen kannst, ist gerade nicht lesbar. Die Bestellung kannst
           du trotzdem übernehmen.
         </RegionLoadError>
-      </section>
-    );
-  }
-  return <OfferedLookup basketId={basketId} articles={lookup.articles} disabled={disabled} />;
-}
-
-function OfferedLookup({
-  basketId,
-  articles,
-  disabled,
-}: {
-  basketId: string;
-  articles: number;
-  disabled: boolean;
-}) {
-  const { shown, error, isPending, lookUp, confirm, discard } = useBasketLookup(basketId);
-  const preview = shown?.preview ?? null;
-  return (
-    <section className="space-y-3 border-y py-3" aria-label={REGION_LABEL}>
-      <p className="text-sm text-muted-foreground">{introText(articles)}</p>
+      )}
+      {lookup.status === 'offered' && (
+        <p className="text-sm text-muted-foreground">{introText(lookup.articles)}</p>
+      )}
       {shown && <LookupAnswer shown={shown} />}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        {preview ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={disabled || isPending}
-              onClick={() => discard(preview)}
-            >
-              Verwerfen
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              pending={isPending}
-              disabled={disabled || isPending}
-              onClick={() => void confirm(preview)}
-            >
-              In den Katalog übernehmen
-            </Button>
-          </>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            pending={isPending}
-            disabled={disabled || isPending}
-            onClick={() => void lookUp()}
-          >
-            Beim Großhandel nachschlagen
-          </Button>
-        )}
-      </div>
+      {(lookup.status === 'offered' || shown?.preview != null) && (
+        <LookupActions lookup={state} disabled={disabled} />
+      )}
       <ErrorText>{error}</ErrorText>
     </section>
   );
