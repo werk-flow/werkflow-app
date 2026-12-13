@@ -140,10 +140,11 @@ export type IdsBasketDetail = {
   orderId: string | null;
   lines: IdsBasketLineView[];
   /**
-   * The article numbers „Beim Großhandel nachschlagen“ would ask for; 0 where it
-   * is not offered: no such line, or no stored login of a wholesaler with OMD.
+   * „Beim Großhandel nachschlagen“: offered with the article numbers it would
+   * ask for; none without such a line or a stored login of a wholesaler with
+   * OMD; failed when the login could not be read.
    */
-  omdLookupArticles: number;
+  omdLookup: { status: 'offered'; articles: number } | { status: 'none' } | { status: 'failed' };
 };
 
 /** A basket waiting for the office, as „Bestellungen“ lists it. */

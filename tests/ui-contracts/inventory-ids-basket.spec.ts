@@ -95,10 +95,12 @@ test('a basket line nothing matches is looked up at the wholesaler: a refusal is
   await expect(lookup.getByText('Kupferrohr 18 mm für Testanlagen', { exact: true })).toBeVisible();
   await expect(lookup.getByText('Nettopreis 123,45 € je 100 Meter', { exact: true })).toBeVisible();
   await expect(lookup.getByText('Den Artikel gibt es beim Großhandel nicht.', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.uiContractOmd.baskets)).toEqual([
-    '944c0000-0000-4000-8000-000000000001',
-    '944c0000-0000-4000-8000-000000000001',
-  ]);
+  await expect(
+    lookup.getByText(
+      'Noch 2 Artikelnummern sind nicht abgefragt. „Beim Großhandel nachschlagen“ fragt sie als Nächstes ab.',
+      { exact: true },
+    ),
+  ).toBeVisible();
 
   await lookup.getByRole('button', { name: 'In den Katalog übernehmen', exact: true }).click();
   await expect(
@@ -109,4 +111,31 @@ test('a basket line nothing matches is looked up at the wholesaler: a refusal is
   await expect(second).toHaveText(/Kupferrohr 18 mm für Testanlagen \(aus dem Großhandelskatalog\)/);
   await expect(first).toHaveText(/Nicht übernehmen/);
   await expect(lookup).toHaveCount(0);
+  // The refused first press asked from the start; the answered one named where the next part starts.
+  expect(await page.evaluate(() => window.uiContractOmd.lookups)).toEqual([
+    { basketId: '944c0000-0000-4000-8000-000000000001', after: null },
+    { basketId: '944c0000-0000-4000-8000-000000000001', after: null },
+  ]);
+});
+
+test('the takeover is sent while the wholesaler lookup still waits for its answer', async ({ page }) => {
+  await openContractFixture(page, 'ids-basket-omd', { stylesheet: true });
+  const main = page.getByRole('main');
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+    window.uiContractOmd.held = true;
+  });
+  const lookUp = main.getByRole('button', { name: 'Beim Großhandel nachschlagen', exact: true });
+  await lookUp.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractOmd.release !== null)).toBe(true);
+
+  const second = page.getByRole('combobox', { name: 'Übernahme von Position 2', exact: true });
+  await second.click();
+  await page.getByRole('option', { name: 'Ohne Artikel übernehmen', exact: true }).click();
+  await main.getByRole('button', { name: 'Bestellung übernehmen', exact: true }).click();
+  // The takeover's answer (the stand-in database's line refusal) arrives while the lookup is held.
+  await expect(
+    main.getByText('Bei einer Position passt die Einheit nicht zum Artikel.', { exact: true }),
+  ).toBeVisible();
+  await expect(lookUp).toHaveAttribute('aria-busy', 'true');
 });

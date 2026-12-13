@@ -125,7 +125,7 @@ const BASKET: IdsBasketDetail = {
   receivedAt: '2026-12-10T08:00:00.000Z',
   orderId: null,
   lines: LINES,
-  omdLookupArticles: 0,
+  omdLookup: { status: 'none' },
 };
 
 export function IdsBasketContractFixture() {
@@ -157,7 +157,7 @@ const [REFERENCE_LINE] = LINES;
 const LOOKUP_BASKET: IdsBasketDetail = {
   ...BASKET,
   lines: REFERENCE_LINE ? [REFERENCE_LINE, UNKNOWN_LINE] : [UNKNOWN_LINE],
-  omdLookupArticles: 1,
+  omdLookup: { status: 'offered', articles: 1 },
 };
 const LOOKED_UP_BASKET: IdsBasketDetail = {
   ...LOOKUP_BASKET,
@@ -177,7 +177,7 @@ const LOOKED_UP_BASKET: IdsBasketDetail = {
         }
       : view,
   ),
-  omdLookupArticles: 0,
+  omdLookup: { status: 'none' },
 };
 
 export function IdsBasketOmdContractFixture() {

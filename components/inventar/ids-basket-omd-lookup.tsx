@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -10,10 +11,11 @@ import { ListRow } from '@/components/ui/list-row';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import { lookUpIdsBasketArticles } from '@/lib/inventory/omd-actions';
 import type { OmdBasketLookup } from '@/lib/inventory/omd-schemas';
 import { getInventoryUnitLabel } from '@/lib/inventory/types';
+import type { IdsBasketDetail } from '@/lib/ids/basket-schemas';
 import type { WholesalerImportResult } from '@/lib/inventory/wholesaler-import-schemas';
+import { requestBasketLookup } from './ids-basket-omd-request';
 import { RevealedImportRows } from './inventory-import-outcomes';
 import { abandonOmdDraft } from './omd-draft';
 import {
@@ -30,7 +32,7 @@ import {
 // „Beim Großhandel nachschlagen“ on a received IDS basket
 // (werk-flow/werkflow-planning#961): the server asks the basket's wholesaler
 // for the lines that match no article and no catalog row and stages the
-// answers; C21c's preview shows them, and „In den Katalog übernehmen“ writes
+// answers, 25 article numbers per press; C21c's preview shows them, and „In den Katalog übernehmen“ writes
 // the catalog rows, which the lines then propose. The takeover never waits on
 // it, and the office's decisions on the lines stay.
 
@@ -47,6 +49,7 @@ type Shown = {
   preview: OmdPreview | null;
   refused: OmdBasketLookup['refused'];
   stopped: OmdBasketLookup['stopped'];
+  next: OmdBasketLookup['next'];
 };
 
 /** „2 Positionen passen …“, the sentence above the button. */
@@ -76,6 +79,8 @@ function useBasketLookup(basketId: string) {
   const { showBanner } = useBanner();
   const [shown, setShown] = useState<Shown | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Where the next press starts: after the last article number asked, so a refused one never blocks the rest.
+  const [after, setAfter] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
 
   const lookUp = () =>
@@ -83,19 +88,20 @@ function useBasketLookup(basketId: string) {
       setError(null);
       if (shown?.preview) abandonOmdDraft(shown.preview.importId);
       setShown(null);
-      const looked = await lookUpIdsBasketArticles(basketId).catch(() => null);
+      const looked = await requestBasketLookup(basketId, after);
       if (!looked?.success) {
         setError(looked ? describeFailure(looked, LOOKUP_MESSAGES, FETCH_FAILED) : FETCH_FAILED);
         return;
       }
-      const { importId, found, surcharged, refused, stopped } = looked.lookup;
+      const { importId, found, surcharged, refused, stopped, next } = looked.lookup;
+      setAfter(next?.after ?? null);
       if (importId === null) {
-        setShown({ found, preview: null, refused, stopped });
+        setShown({ found, preview: null, refused, stopped, next });
         return;
       }
-      const next = await previewOmdBatch(importId, { surcharged, refused, stopped });
-      if ('error' in next) setError(next.error);
-      else setShown({ found, preview: next.preview, refused, stopped });
+      const previewed = await previewOmdBatch(importId, { surcharged, refused, stopped });
+      if ('error' in previewed) setError(previewed.error);
+      else setShown({ found, preview: previewed.preview, refused, stopped, next });
     });
 
   const confirm = (preview: OmdPreview) =>
@@ -141,6 +147,17 @@ function FoundArticles({ found }: { found: OmdBasketLookup['found'] }) {
   );
 }
 
+/** „Noch 3 Artikelnummern …“: the numbers after this part, which the next press asks for. */
+function RemainingNote({ next }: { next: OmdBasketLookup['next'] }) {
+  if (!next) return null;
+  const numbers = next.remaining === 1 ? '1 Artikelnummer ist' : `${next.remaining} Artikelnummern sind`;
+  return (
+    <p className="text-sm text-muted-foreground">
+      Noch {numbers} nicht abgefragt. „Beim Großhandel nachschlagen“ fragt sie als Nächstes ab.
+    </p>
+  );
+}
+
 /** The wholesaler's answer: found articles with the preview, or the refusals alone. */
 function LookupAnswer({ shown }: { shown: Shown }) {
   if (!shown.preview) {
@@ -149,6 +166,7 @@ function LookupAnswer({ shown }: { shown: Shown }) {
         <p className="text-sm">Der Großhandel hat keine dieser Artikelnummern gefunden.</p>
         <OmdStopNote stopped={shown.stopped} />
         <OmdRefusedArticles refused={shown.refused} />
+        <RemainingNote next={shown.next} />
       </>
     );
   }
@@ -156,29 +174,54 @@ function LookupAnswer({ shown }: { shown: Shown }) {
     <>
       <FoundArticles found={shown.found} />
       <OmdPreviewView preview={shown.preview} />
+      <RemainingNote next={shown.next} />
     </>
   );
 }
 
+const REGION_LABEL = 'Unbekannte Artikelnummern';
+
 /**
  * The lookup on a received basket's page, offered only where it can work:
- * `articles` article numbers match nothing and a login of a wholesaler with
- * OMD is stored.
+ * article numbers match nothing and a login of a wholesaler with OMD is
+ * stored. A failed read of the login fails this region alone.
  */
 export function IdsBasketOmdLookup({
+  basketId,
+  lookup,
+  disabled,
+}: {
+  basketId: string;
+  lookup: Exclude<IdsBasketDetail['omdLookup'], { status: 'none' }>;
+  /** While the takeover runs. */
+  disabled: boolean;
+}) {
+  if (lookup.status === 'failed') {
+    return (
+      <section aria-label={REGION_LABEL}>
+        <RegionLoadError title="Großhandelszugang nicht lesbar">
+          Ob du Positionen beim Großhandel nachschlagen kannst, ist gerade nicht lesbar. Die Bestellung kannst
+          du trotzdem übernehmen.
+        </RegionLoadError>
+      </section>
+    );
+  }
+  return <OfferedLookup basketId={basketId} articles={lookup.articles} disabled={disabled} />;
+}
+
+function OfferedLookup({
   basketId,
   articles,
   disabled,
 }: {
   basketId: string;
   articles: number;
-  /** While the takeover runs. */
   disabled: boolean;
 }) {
   const { shown, error, isPending, lookUp, confirm, discard } = useBasketLookup(basketId);
   const preview = shown?.preview ?? null;
   return (
-    <section className="space-y-3 border-y py-3" aria-label="Unbekannte Artikelnummern">
+    <section className="space-y-3 border-y py-3" aria-label={REGION_LABEL}>
       <p className="text-sm text-muted-foreground">{introText(articles)}</p>
       {shown && <LookupAnswer shown={shown} />}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -274,7 +274,7 @@ export async function readIdsBasketTakeover(
     logError('readIdsBasketTakeover: unexpected basket shape');
     return { success: false, error: 'load_failed' };
   }
-  const detail: Omit<IdsBasketDetail, 'lines' | 'omdLookupArticles'> = {
+  const detail: Omit<IdsBasketDetail, 'lines' | 'omdLookup'> = {
     id: row.id,
     state,
     supplierName: row.supplier.name,
@@ -286,7 +286,8 @@ export async function readIdsBasketTakeover(
     orderId: row.order_id,
   };
   // A closed basket shows its outcome, not its lines.
-  if (state !== 'empfangen') return { success: true, basket: { ...detail, lines: [], omdLookupArticles: 0 } };
+  if (state !== 'empfangen')
+    return { success: true, basket: { ...detail, lines: [], omdLookup: { status: 'none' } } };
 
   const read = await readLineViews(auth.context, admin, row, lines.data);
   if (!read) return { success: false, error: 'load_failed' };
@@ -295,10 +296,14 @@ export async function readIdsBasketTakeover(
 
 /**
  * Whether the supplier's stored login belongs to an offered wholesaler with
- * OMD, as the lookup opens it (lib/inventory/omd-actions.ts). A failed read
- * offers no lookup and leaves the takeover alone.
+ * OMD, as the lookup opens it (lib/inventory/omd-access.ts); null when the
+ * read fails, which fails only the lookup's region.
  */
-async function omdLoginStored(admin: AdminClient, orgId: string, supplierId: string): Promise<boolean> {
+async function omdLoginStored(
+  admin: AdminClient,
+  orgId: string,
+  supplierId: string,
+): Promise<boolean | null> {
   const { data, error } = await admin
     .from('inventory_supplier_connections')
     .select('wholesaler_key')
@@ -307,7 +312,7 @@ async function omdLoginStored(admin: AdminClient, orgId: string, supplierId: str
     .maybeSingle();
   if (error) {
     logError('readIdsBasketTakeover: connection read failed', error);
-    return false;
+    return null;
   }
   return data !== null && (findKnownWholesaler(data.wholesaler_key)?.omd ?? null) !== null;
 }
@@ -321,7 +326,7 @@ async function readLineViews(
   admin: AdminClient,
   basket: { supplier_id: string; wholesaler_key: string },
   lines: readonly StoredBasketLine[],
-): Promise<Pick<IdsBasketDetail, 'lines' | 'omdLookupArticles'> | null> {
+): Promise<Pick<IdsBasketDetail, 'lines' | 'omdLookup'> | null> {
   const matchesOf = await readLineMatches(admin, context.orgId, basket.supplier_id, lines);
   if (!matchesOf) return null;
   const reading = idsNetPriceReading(basket.wholesaler_key);
@@ -358,7 +363,12 @@ async function readLineViews(
   const priceById = new Map(prices.prices.map((price) => [price.articleId, price]));
   return {
     lines: drafts.map((draft) => ({ ...draft, comparison: comparisonOf(draft, priceById) })),
-    omdLookupArticles: omdOffered ? lookup.length : 0,
+    omdLookup:
+      omdOffered === null
+        ? { status: 'failed' }
+        : omdOffered
+          ? { status: 'offered', articles: lookup.length }
+          : { status: 'none' },
   };
 }
 

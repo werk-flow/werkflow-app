@@ -1,8 +1,8 @@
 import type { ActionResult } from '@/lib/action-result';
 import type { OmdBasketLookup, OmdPartOutcome, OmdRefreshPartInput } from '@/lib/inventory/omd-schemas';
 
-// The OMD price fetch asks a wholesaler from the server only; no contract
-// reaches one. Every fetch is refused here, unless a test lets the stand
+// The OMD price fetch and the basket lookup ask a wholesaler from the server
+// only; no contract reaches one. Every fetch is refused here, unless a test lets the stand
 // answer: then each article is staged in a draft batch, whose preview and
 // confirm are the wholesaler import's stand-ins (./wholesaler-import-boundaries.tsx).
 
@@ -14,8 +14,8 @@ type OmdContract = {
   release: (() => void) | null;
   /** Each part's input, in the order the dialog asked. */
   parts: OmdRefreshPartInput[];
-  /** The baskets the lookup was asked for, in order. */
-  baskets: string[];
+  /** Each basket lookup the page posted, in order. */
+  lookups: { basketId: string; after: string | null }[];
 };
 
 declare global {
@@ -25,7 +25,7 @@ declare global {
 }
 
 export function initializeOmdBoundary(): void {
-  window.uiContractOmd = { answers: false, held: false, release: null, parts: [], baskets: [] };
+  window.uiContractOmd = { answers: false, held: false, release: null, parts: [], lookups: [] };
 }
 
 const refused = { success: false, error: 'connection_unavailable' } as const;
@@ -46,12 +46,17 @@ export async function fetchOmdArticlePrice(): Promise<
   return contract.answers ? { success: true, importId: 'omd-article', surcharged: [] } : refused;
 }
 
-/** The basket's one unknown line is found; a second article the wholesaler does not know. */
-export async function lookUpIdsBasketArticles(
+/**
+ * The basket lookup's route (components/inventar/ids-basket-omd-request.ts):
+ * the basket's unknown line is found, another article the wholesaler does not
+ * know, and two article numbers are left for the next part.
+ */
+export async function requestBasketLookup(
   basketId: string,
-): Promise<ActionResult<{ lookup: OmdBasketLookup }>> {
+  after: string | null,
+): Promise<ActionResult<{ lookup: OmdBasketLookup }> | null> {
   const contract = window.uiContractOmd;
-  contract.baskets.push(basketId);
+  contract.lookups.push({ basketId, after });
   await whileHeld(contract);
   if (!contract.answers) return refused;
   return {
@@ -71,6 +76,7 @@ export async function lookUpIdsBasketArticles(
       surcharged: [],
       refused: [{ articleNumber: 'NR-1899', reason: 'Den Artikel gibt es beim Großhandel nicht.' }],
       stopped: null,
+      next: { after: 'NR-1899', remaining: 2 },
     },
   };
 }

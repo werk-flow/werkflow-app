@@ -33,7 +33,8 @@ export const omdRefreshPartInputSchema = z.object({
 export type OmdRefreshPartInput = z.infer<typeof omdRefreshPartInputSchema>;
 
 /** Why a refresh stopped before its last article; the articles after it stay unchanged. */
-export type OmdStop = 'access_denied' | 'throttled' | 'timeout';
+const OMD_STOPS = ['access_denied', 'throttled', 'timeout'] as const;
+export type OmdStop = (typeof OMD_STOPS)[number];
 
 /** The article numbers a part asked for, by what came back. */
 export type OmdPartOutcome = {
@@ -52,23 +53,31 @@ export type OmdPartOutcome = {
   timeouts: number;
 };
 
-/** A basket lookup's answers: the staged articles and the refused ones (werk-flow/werkflow-planning#961). */
-export type OmdBasketLookup = {
+/** The next part of a basket lookup: after the last article number the previous part asked for, or from the start. */
+export const omdBasketLookupInputSchema = z.object({ after: boundedText(200).nullable() });
+
+/** A basket lookup's answers (werk-flow/werkflow-planning#961), as its route sends them. */
+export const omdBasketLookupSchema = z.object({
   /** The draft batch with the found articles; null when the wholesaler found none. */
-  importId: string | null;
+  importId: uuidSchema.nullable(),
   /** What „In den Katalog übernehmen“ writes as the supplier's catalog rows. */
-  found: {
-    articleNumber: string;
-    name: string;
-    unit: string;
-    priceKind: 'net' | 'list';
-    priceQuantity: number;
-    priceCents: number;
-  }[];
-  surcharged: string[];
-  refused: OmdPartOutcome['refused'];
-  stopped: OmdStop | null;
-};
+  found: z.array(
+    z.object({
+      articleNumber: z.string(),
+      name: z.string(),
+      unit: z.string(),
+      priceKind: z.enum(['net', 'list']),
+      priceQuantity: z.number().int(),
+      priceCents: z.number().int(),
+    }),
+  ),
+  surcharged: z.array(z.string()),
+  refused: z.array(z.object({ articleNumber: z.string(), reason: z.string() })),
+  stopped: z.enum(OMD_STOPS).nullable(),
+  /** Where the next part starts, and how many article numbers it has left; null after the last part. */
+  next: z.object({ after: z.string(), remaining: z.number().int() }).nullable(),
+});
+export type OmdBasketLookup = z.infer<typeof omdBasketLookupSchema>;
 
 const UNREADABLE = 'Die Antwort des Großhandels ist nicht lesbar.';
 const NOT_SET_UP = 'Dieser Großhandel ist für Preisabfragen nicht eingerichtet.';
