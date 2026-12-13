@@ -160,6 +160,8 @@ export async function writeCapture(
   requestedWidth: number,
   scheme: 'light' | 'dark',
   scope: Locator,
+  /** The width's last scheme; an earlier one keeps an open phone drawer for the next. */
+  lastScheme = true,
 ): Promise<void> {
   if (capture.view === 'dialog' && !scope)
     throw new Error('A dialog interaction audit requires its open layer');
@@ -193,6 +195,7 @@ export async function writeCapture(
     page,
     { role: capture.role, id: capture.id, width: renderedWidth, scheme },
     capture.view === 'dialog' ? scope : undefined,
+    lastScheme,
   );
 }
 
@@ -257,7 +260,8 @@ async function captureState(
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
           await prove();
-          await writeCapture(page, testInfo, set, identity, route, width, scheme, scope);
+          const last = scheme === capture.schemes.at(-1);
+          await writeCapture(page, testInfo, set, identity, route, width, scheme, scope, last);
         }
       });
   } finally {
@@ -357,7 +361,8 @@ export async function captureAcceptance(
         await expectReady(page, scope, view.kind);
         // A clocked-in capture shows the running clock, or it proves nothing about it.
         if (clockedIn) await expect(runningClockLauncher(page)).toBeVisible();
-        await writeCapture(page, testInfo, set, identity, destination.route, width, scheme, scope);
+        const last = scheme === capture.schemes.at(-1);
+        await writeCapture(page, testInfo, set, identity, destination.route, width, scheme, scope, last);
       }
       if (view.kind === 'dialog') await page.emulateMedia({ colorScheme: 'light' });
     }

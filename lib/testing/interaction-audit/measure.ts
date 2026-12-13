@@ -21,6 +21,7 @@ type ProbeContext = {
   menuPaths: Set<string>;
   hiddenActions: InteractionTarget[];
   needsTouchPaths: boolean;
+  dismissDrawer: boolean;
 };
 
 /** Settle cosmetic hover/release paint before arming, never the measured press. */
@@ -63,6 +64,8 @@ export async function measureInteractions(
   page: Page,
   identity: AuditIdentity,
   scope?: Locator,
+  /** False keeps an open phone drawer for the capture's next scheme; its dismissal closes it. */
+  dismissDrawer = true,
 ): Promise<string[]> {
   const body = interactionRoot(page);
   const root = scope ?? body;
@@ -105,6 +108,7 @@ export async function measureInteractions(
         menuPaths,
         hiddenActions,
         needsTouchPaths,
+        dismissDrawer,
       },
       targets,
     );
@@ -158,7 +162,7 @@ async function probeTargets(context: ProbeContext, targets: InteractionTarget[])
         continue;
       }
     }
-    if (!target.action) continue;
+    if (!target.action || (target.probeOrder === 2 && !context.dismissDrawer)) continue;
     await pressVisibleAction(context, target, control);
   }
 }
@@ -198,7 +202,7 @@ async function pressVisibleAction(
     return;
   }
   const view = page.url();
-  const depth = await historyDepth(page);
+  const entry = await historyEntry(page);
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
   const busy =
     selectedTabs.length && (await control.getAttribute('role')) === 'tab' ? await busyCount(page) : null;
@@ -216,8 +220,8 @@ async function pressVisibleAction(
   if (addedLayer) await closeProbeLayer(page);
   // A press can push another view in place (a chat on pointer-down); the next control and
   // the capture's later widths and schemes belong to the captured view. A replaced query (a tab)
-  // added no entry to go back to; the tab restore below owns it.
-  if ((await historyDepth(page)) > depth) await returnToView(page, view);
+  // keeps its history entry, so there is nothing to go back to; the tab restore below owns it.
+  if ((await historyEntry(page)) !== entry) await returnToView(page, view);
   if (busy !== null) await settleTo(page, busy);
   for (const tab of selectedTabs)
     if ((await tab.getAttribute('aria-selected')) === 'false') {
@@ -230,7 +234,12 @@ async function pressVisibleAction(
     }
 }
 
-const historyDepth = (page: Page): Promise<number> => page.evaluate(() => history.length);
+/**
+ * The current history entry's key: a push adds an entry with a new key, a replace keeps it.
+ * history.length cannot tell: the browser caps it at 50 entries, so a push in a long run adds none.
+ */
+const historyEntry = (page: Page): Promise<string | undefined> =>
+  page.evaluate(() => navigation.currentEntry?.key);
 
 /** The app's busy signals in the document; a capture can deliberately hold some of them. */
 const busyCount = (page: Page): Promise<number> =>

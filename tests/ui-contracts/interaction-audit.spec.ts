@@ -340,6 +340,23 @@ test('a press that opens another view in place returns to the captured view', as
   await expect(page.getByRole('status')).toHaveText('Chat 1');
 });
 
+test('a press that opens another view returns even when the history is full', async ({ page }) => {
+  await page.route('https://audit.test/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<style>a {display:block;width:100px;height:44px;background:white}</style><p id="view" role="status">Chat 1</p><a href="/chat-2" onpointerdown="this.style.background='black';history.pushState(null,'','/chat-2');view.textContent='Chat 2'">Chat 2</a><script>addEventListener('popstate',()=>{view.textContent=location.pathname==='/chat-2'?'Chat 2':'Chat 1'})</script>`,
+    }),
+  );
+  await page.goto('https://audit.test/chat-1');
+  // A long acceptance run reaches the browser's 50-entry history cap, where a push adds no length.
+  await page.evaluate(() => {
+    for (let entry = 0; entry < 60; entry += 1) history.pushState(null, '', '/chat-1');
+  });
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  await expect(page).toHaveURL('https://audit.test/chat-1');
+  await expect(page.getByRole('status')).toHaveText('Chat 1');
+});
+
 test('a tab press that replaces the query keeps the captured view', async ({ page }) => {
   await page.route('https://audit.test/**', (route) =>
     route.fulfill({
@@ -378,6 +395,15 @@ test('an open phone drawer owns the available controls and its dismiss surface i
     `<style>button {width:100px;height:44px;background:white} [data-slot=mobile-drawer-overlay] {position:fixed;inset:0;background:black;z-index:1} aside {position:fixed;left:0;top:0;width:280px;height:100%;background:white;z-index:2}</style><button onpointerdown="this.style.background='black'">Seitenaktion</button><div data-slot="mobile-drawer-overlay" onclick="void 0" onpointerdown="document.querySelector('aside').remove();this.remove()"></div><aside data-slot="mobile-drawer-content"><button onpointerdown="this.style.background='black'">Menüaktion</button></aside>`,
   );
   expect(await measureInteractions(page, identity)).toEqual([]);
+});
+
+test("a scheme before the width's last keeps the open phone drawer for the next one", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} [data-slot=mobile-drawer-overlay] {position:fixed;inset:0;background:black;z-index:1} aside {position:fixed;left:0;top:0;width:280px;height:100%;background:white;z-index:2}</style><div data-slot="mobile-drawer-overlay" onclick="void 0" onpointerdown="document.querySelector('aside').remove();this.remove()"></div><aside data-slot="mobile-drawer-content" aria-label="Menü"><button onpointerdown="this.style.background='black'">Menüaktion</button></aside>`,
+  );
+  expect(await measureInteractions(page, identity, undefined, false)).toEqual([]);
+  await expect(page.getByRole('complementary', { name: 'Menü' })).toBeVisible();
 });
 
 test('an exposed control edge remains a real press target when its center is covered', async ({ page }) => {

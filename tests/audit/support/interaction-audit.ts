@@ -12,8 +12,9 @@ export async function expectInteractionFeedback(
   page: Page,
   identity: AuditIdentity,
   scope?: Locator,
+  dismissDrawer = true,
 ): Promise<void> {
-  const breaches = await measureInteractions(page, identity, scope);
+  const breaches = await measureInteractions(page, identity, scope, dismissDrawer);
   const directory = resolve(runDirectory(currentRunKey()), 'interaction-audit');
   mkdirSync(directory, { recursive: true });
   appendFileSync(resolve(directory, 'breaches.ndjson'), `${JSON.stringify({ identity, breaches })}\n`);
