@@ -37,7 +37,8 @@ const BOARD_COPY = {
   seriesMark: 'Serientermin',
   horizon: 'Horizont',
   search: 'Plantafel durchsuchen',
-  filter: /^Filter/,
+  // The toolbar's trigger is „Filter“ or „Filter, <n> aktiv“; an empty board's „Filter zurücksetzen“ is another button.
+  filter: /^Filter(?:$|, )/,
   conflictsOnly: 'Nur Konflikte',
   compact: /Kompakt anzeigen/,
   comfortable: /Komfortabel anzeigen/,

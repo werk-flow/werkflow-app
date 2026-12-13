@@ -969,7 +969,8 @@ export function visibleSortButton(
 
 /** The section's button that opens the desktop filter panel. */
 export function workListFilterToggle(section: Locator): Locator {
-  return section.getByRole('button', { name: WORK_LIST_COPY.filter });
+  // „Filter“ with its active count, never an empty list's „Filter zurücksetzen“.
+  return section.getByRole('button', { name: new RegExp(`^${WORK_LIST_COPY.filter}(?:\\s*\\d+)?$`) });
 }
 
 /** The open desktop filter panel of the section. */

@@ -58,6 +58,13 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/testing/interaction-audit/baseline.json',
     extract: { kind: 'json', path: [] },
   },
+  ...['pills', 'darkColors'].map(
+    (kind): ShrinkOnlyList => ({
+      id: `UI status styles ${kind}`,
+      file: 'eslint-rules/ui-status-style-ratchet.json',
+      extract: { kind: 'json', path: [kind] },
+    }),
+  ),
   { id: 'contrast pairs', file: 'lib/ui/contrast-baseline.json', extract: { kind: 'json', path: [] } },
   ...['boxes', 'headings', 'nestedCards'].map(
     (kind): ShrinkOnlyList => ({
@@ -66,6 +73,16 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
       extract: { kind: 'json', path: [kind] },
     }),
   ),
+  {
+    id: 'filled primary actions',
+    file: 'lib/ui/primary-actions-baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
+    id: 'domain status mappings',
+    file: 'lib/ui/status-map-baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
   variable(
     'reviewed-set action gaps',
     'lib/conventions/reviewed-set-actions.test.ts',

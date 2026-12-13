@@ -1,7 +1,5 @@
 'use client';
-
 import { ChevronRight } from 'lucide-react';
-
 import { Badge } from '@/components/ui/badge';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
@@ -26,8 +24,8 @@ import {
   getJobStatusLabel,
   getProjectStatusClass,
   getProjectStatusLabel,
-} from '../status-classes';
-import { PRIORITY_CLASSES } from '../job-detail/job-detail-format';
+  PRIORITY_CLASSES,
+} from '@/components/auftraege/status-classes';
 import { TrafficLight } from '../project-detail/project-detail-status';
 
 /** What a row hands to its `JobActionsMenu`. */

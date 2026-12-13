@@ -298,6 +298,7 @@ export const PEOPLE_OPENERS = {
   },
   // memberRow is the table row, or the card on a phone, with the same actions menu.
   'people.invite-cancel': {
+    mainView: { tab: 'invitations' },
     trigger: async (context) => {
       const { page, world } = context;
       await surfaceFixture(world, 'people.pending-invite', () =>
@@ -316,6 +317,7 @@ export const PEOPLE_OPENERS = {
     returnFocus: ({ page, world }) => memberRowActionsButton(memberRow(page, inviteEmail(world, 'pending'))),
   },
   'people.invite-delete': {
+    mainView: { tab: 'invitations' },
     trigger: async (context) => {
       const { page, world } = context;
       await surfaceFixture(world, 'people.cancelled-invite', () =>
@@ -357,6 +359,7 @@ export const PEOPLE_OPENERS = {
     returnFocus: ({ page, world }) => memberRowActionsButton(memberRow(page, employeeName(world))),
   },
   'people.team-dissolve': {
+    mainView: { tab: 'teams' },
     trigger: async (context) => {
       const { page, world } = context;
       await surfaceFixture(world, 'people.team', () =>
