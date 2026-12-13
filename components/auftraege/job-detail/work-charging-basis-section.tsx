@@ -102,7 +102,13 @@ export function WorkChargingBasisSection({
             reason="Ohne angenommenes Angebot sagt sie, wonach diese Arbeit abgerechnet wird."
             nextStep="Erfasse sie, bevor du abrechnest."
           />
-          <Button type="button" size="sm" disabled={!hydrated} onClick={() => setOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!hydrated}
+            onClick={() => setOpen(true)}
+          >
             <Plus className="size-4" />
             Abrechnungsgrundlage erfassen
           </Button>
