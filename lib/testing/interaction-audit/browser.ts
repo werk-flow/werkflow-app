@@ -279,7 +279,7 @@ async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Prom
 export function interactionGeometry(
   elements: Element[],
   input?: { x: number; y: number; layers: string },
-): { point: { x: number; y: number } | null; layers: number; menus: number } {
+): { point: { x: number; y: number } | null; rendered: boolean; layers: number; menus: number } {
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
   const layers = input
@@ -288,13 +288,15 @@ export function interactionGeometry(
         return box.width && box.height && getComputedStyle(node).visibility !== 'hidden';
       })
     : [];
-  const result = {
+  const hidden = {
     point: null,
+    rendered: false,
     layers: layers.length,
     menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
   };
   if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
-    return result;
+    return hidden;
+  const result = { ...hidden, rendered: true };
   const controls: unknown = Reflect.get(globalThis, Symbol.for('werkflow.interaction-audit-controls'));
   const ownsHit = (point: { x: number; y: number }): boolean => {
     for (let hit = document.elementFromPoint(point.x, point.y); hit; hit = hit.parentElement) {

@@ -170,9 +170,10 @@ async function pressVisibleAction(
 ): Promise<void> {
   const { page, session, identity, selectedTabs, breaches, key, needsTouchPaths, touchPaths, menuPaths } =
     context;
-  const { point } = await control.evaluateAll(interactionGeometry);
+  const { point, rendered } = await control.evaluateAll(interactionGeometry);
   if (!point) {
-    breaches.push(key('press', target));
+    // A control the app removed on its own (an auto-dismissed banner) has nothing left to press.
+    if (rendered) breaches.push(key('press', target));
     return;
   }
   if (identity.width !== 375) {
