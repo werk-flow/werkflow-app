@@ -6,7 +6,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 export const IDS_BASKET_BREADCRUMBS = [{ label: 'Bestellungen', href: '/inventar?tab=orders' }];
 
 // Mirrors `IdsBasketTakeover`: the basket's facts, then one card per line
-// with its decision, then the two actions.
+// (its header, shop price, an optional shop note, the choice and the article
+// field), then the two actions.
 export function IdsBasketContentSkeleton() {
   return (
     <div className="space-y-6">
@@ -19,17 +20,30 @@ export function IdsBasketContentSkeleton() {
         ))}
       </div>
       <div className="space-y-4">
-        <Skeleton className="h-6 w-28" />
-        <Skeleton className="h-5 w-full max-w-xl" />
+        <Skeleton className="h-5 w-28" />
+        <div>
+          <Skeleton className="h-5 w-full max-w-3xl" />
+          <Skeleton className="h-5 w-full xl:hidden" />
+          <Skeleton className="h-5 w-2/3 sm:hidden" />
+        </div>
         <div className="space-y-3">
-          {Array.from({ length: 3 }, (_, index) => (
+          {[true, false].map((hasNote, index) => (
             <Card key={index} className="gap-3 p-3 sm:p-4">
-              <div className="flex justify-between gap-3">
-                <Skeleton className="h-5 w-56 max-w-full" />
+              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-3">
+                <div>
+                  <Skeleton className="h-5 w-56 max-w-full" />
+                  <Skeleton className="h-4 w-32" />
+                </div>
                 <Skeleton className="h-5 w-16" />
               </div>
-              <Skeleton className="h-4 w-64 max-w-full" />
-              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-4 w-36" />
+              {hasNote && <Skeleton className="h-4 w-64 max-w-full" />}
+              {[0, 1].map((field) => (
+                <div key={field} className="grid gap-2">
+                  <Skeleton className="h-3.5 w-40" />
+                  <Skeleton className="h-9 w-full" />
+                </div>
+              ))}
             </Card>
           ))}
         </div>
