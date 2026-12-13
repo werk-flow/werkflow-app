@@ -53,6 +53,16 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
+  {
+    id: 'skeleton geometry route exclusions',
+    file: 'lib/testing/skeleton-geometry/excluded-routes.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
+    id: 'skeleton geometry breaches',
+    file: 'lib/testing/skeleton-geometry/baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
   ...['pills', 'darkColors'].map(
     (kind): ShrinkOnlyList => ({
       id: `UI status styles ${kind}`,
