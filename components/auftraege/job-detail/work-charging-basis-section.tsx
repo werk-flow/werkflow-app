@@ -95,24 +95,7 @@ export function WorkChargingBasisSection({
           superseded={order === 'present' || order === 'project'}
         />
       ) : (
-        <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
-          <EmptyState
-            size="compact"
-            title="Keine Abrechnungsgrundlage erfasst."
-            reason="Ohne angenommenes Angebot sagt sie, wonach diese Arbeit abgerechnet wird."
-            nextStep="Erfasse sie, bevor du abrechnest."
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!hydrated}
-            onClick={() => setOpen(true)}
-          >
-            <Plus className="size-4" />
-            Abrechnungsgrundlage erfassen
-          </Button>
-        </div>
+        <NoChargingBasis disabled={!hydrated} onRecord={() => setOpen(true)} />
       )}
       {open && (
         <WorkChargingBasisDialog
@@ -230,6 +213,24 @@ export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
           ? `Nach Kundenkondition Version ${condition.version}, gültig ab ${formatGermanDate(condition.validFrom)}`
           : 'Ohne Kundenkondition: Listenpreise'}
       </p>
+    </div>
+  );
+}
+
+/** No charging basis yet: the section says why it matters, and recording one is a section action. */
+function NoChargingBasis({ disabled, onRecord }: { disabled: boolean; onRecord: () => void }) {
+  return (
+    <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
+      <EmptyState
+        size="compact"
+        title="Keine Abrechnungsgrundlage erfasst."
+        reason="Ohne angenommenes Angebot sagt sie, wonach diese Arbeit abgerechnet wird."
+        nextStep="Erfasse sie, bevor du abrechnest."
+      />
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onRecord}>
+        <Plus className="size-4" />
+        Abrechnungsgrundlage erfassen
+      </Button>
     </div>
   );
 }
