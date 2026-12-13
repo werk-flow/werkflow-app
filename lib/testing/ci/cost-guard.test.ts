@@ -10,6 +10,7 @@ import { lockfileChange, packageJsonChange } from '../selection/dependency-chang
 import { ciPlan, type CiGroup } from '../selection/ci-plan';
 import { fastTierPlan } from '../selection/fast-tier';
 import { readGroupDurations } from '../selection/group-durations';
+import limit from '../selection/ci-cost-limit.json';
 import { integrationCost } from '../selection/integration-cost';
 import { getTestGroups } from '../selection/test-groups';
 import { verifyIntegrationCost } from './cost-guard';
@@ -19,6 +20,7 @@ const root = resolve(import.meta.dir, '../../..');
 const repository = 'werk-flow/werkflow-app';
 const realGroups = getTestGroups(root);
 const durations = readGroupDurations(root);
+const limitText = `limit ${(limit.seconds / 60).toFixed(2)}`;
 const forbidGitHub = (): never => {
   throw new Error('This verdict needs no GitHub request.');
 };
@@ -86,7 +88,7 @@ test.each([
   const plan = replay([file], changes);
   expect(plan.exemption?.kind).toBe(kind);
   const line = verifyIntegrationCost({ ...plan, repository, pull: forbidGitHub, read: forbidGitHub });
-  expect(line).toContain('limit 118.35');
+  expect(line).toContain(limitText);
   expect(line).toContain(file);
 });
 
@@ -108,7 +110,7 @@ test.each([
   const plan = replay([file], changes);
   expect(plan.exemption).toBeUndefined();
   expect(() => verifyIntegrationCost({ ...plan, repository, pull: () => 860, read: metadata('') })).toThrow(
-    'limit 118.35',
+    limitText,
   );
 });
 
@@ -147,7 +149,7 @@ test('an unreadable Git diff explains the full selection', () => {
 function broadScopes() {
   const changed = 'lib/jobs/read.ts';
   const groups = Array.from(
-    { length: 76 },
+    { length: Math.floor(limit.seconds / durations.defaultSeconds) + 1 },
     (_, index): CiGroup => ({
       id: `audit:scope:${index}`,
       kind: 'audit',
@@ -189,7 +191,7 @@ test('broad scopes over the limit name their costly groups and require a stated 
   expect(plan.exemption).toBeUndefined();
   const verdict = (read: GitHubRead): string =>
     verifyIntegrationCost({ ...plan, repository, pull: () => 860, read });
-  expect(() => verdict(metadata(''))).toThrow('limit 118.35');
+  expect(() => verdict(metadata(''))).toThrow(limitText);
   expect(() => verdict(metadata(''))).toThrow(
     /Largest selected groups:[\s\S]*scope:[\s\S]*lib\/jobs\/read.ts/,
   );
@@ -245,7 +247,7 @@ test('the queue replans each squash against its own parent, even when the combin
       }),
     ),
   );
-  expect(replay(files, {}, groups).cost.seconds).toBeGreaterThan(7101);
+  expect(replay(files, {}, groups).cost.seconds).toBeGreaterThan(limit.seconds);
   const entries = commits.map((oid, index) => ({
     headCommit: { oid },
     pullRequest: { number: 860 + index, labels: { totalCount: 0, nodes: [] } },
