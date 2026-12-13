@@ -35,6 +35,20 @@ export function proposeBasketLine(matches: IdsLineMatches): IdsBasketProposal {
 }
 
 /**
+ * The article numbers „Beim Großhandel nachschlagen“ asks the wholesaler for:
+ * each line proposing „Artikel wählen“ whose number is not blank, once, in
+ * line order. A line with an article or a catalog row is never asked for.
+ */
+export function lookupArticleNumbers(
+  lines: readonly { line: Pick<StoredBasketLine, 'articleNumber'>; proposal: IdsBasketProposal }[],
+): string[] {
+  const numbers = lines.flatMap(({ line, proposal }) =>
+    proposal.choice === 'item' && line.articleNumber.trim() !== '' ? [line.articleNumber] : [],
+  );
+  return [...new Set(numbers)];
+}
+
+/**
  * „Nicht übernehmen“ for a line the shop could not resolve and for an
  * alternative or as-needed line; otherwise the proposal.
  */
