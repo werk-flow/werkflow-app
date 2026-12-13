@@ -84,6 +84,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       'same-origin JSON guard; verified cookie identity and current membership of the organization the body names; the release gate, the per-person turn limits, the thread author check and the budget reservation in the database functions before any model step; private no-store responses',
     mustCall: ['verifySameOriginJsonRequest', 'resolveActionContextFor', 'startAiTurn'],
   },
+  'app/api/inventar/warenkoerbe/[basketId]/nachschlagen/route.ts': {
+    authorization:
+      "same-origin JSON guard; verified cookie identity, the active organization and the Admin or Büro role before any read; the basket read inside the caller's organization, empfangen only, and the article numbers from its stored lines, never from the body; the supplier's stored login opened for this request only; private no-store responses carrying only a code",
+    mustCall: ['verifySameOriginJsonRequest', 'resolveManagerContext', 'lookUpBasketArticles'],
+  },
   'app/api/redeem-invite/route.ts': {
     authorization:
       'same-origin JSON guard before any cookie is written; getUser() on the caller session, where a check that cannot complete answers 503; the redemption limit; the RPC binds the invite to that user',

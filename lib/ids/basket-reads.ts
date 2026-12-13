@@ -11,11 +11,16 @@ import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { idsNetPriceReading } from '@/lib/wholesaler-access/known-wholesalers';
+import { findKnownWholesaler, idsNetPriceReading } from '@/lib/wholesaler-access/known-wholesalers';
 import { z } from '@/lib/zod';
 import { articlePriceForQuantity, priceDifferencePermille, shopLinePrice } from './basket-price';
 import { idsIntegerDigits } from './ids-decimal';
-import { initialBasketChoice, proposeBasketLine, type IdsLineMatches } from './basket-proposals';
+import {
+  initialBasketChoice,
+  lookupArticleNumbers,
+  proposeBasketLine,
+  type IdsLineMatches,
+} from './basket-proposals';
 import {
   storedBasketHeaderSchema,
   storedBasketLineSchema,
@@ -269,7 +274,7 @@ export async function readIdsBasketTakeover(
     logError('readIdsBasketTakeover: unexpected basket shape');
     return { success: false, error: 'load_failed' };
   }
-  const detail: Omit<IdsBasketDetail, 'lines'> = {
+  const detail: Omit<IdsBasketDetail, 'lines' | 'omdLookup'> = {
     id: row.id,
     state,
     supplierName: row.supplier.name,
@@ -281,20 +286,47 @@ export async function readIdsBasketTakeover(
     orderId: row.order_id,
   };
   // A closed basket shows its outcome, not its lines.
-  if (state !== 'empfangen') return { success: true, basket: { ...detail, lines: [] } };
+  if (state !== 'empfangen')
+    return { success: true, basket: { ...detail, lines: [], omdLookup: { status: 'none' } } };
 
-  const views = await readLineViews(auth.context, admin, row, lines.data);
-  if (!views) return { success: false, error: 'load_failed' };
-  return { success: true, basket: { ...detail, lines: views } };
+  const read = await readLineViews(auth.context, admin, row, lines.data);
+  if (!read) return { success: false, error: 'load_failed' };
+  return { success: true, basket: { ...detail, ...read } };
 }
 
-/** Each stored line with its proposal, unit, shop price and the article's price beside it; null when a read fails. */
+/**
+ * Whether the supplier's stored login belongs to an offered wholesaler with
+ * OMD, as the lookup opens it (lib/inventory/omd-access.ts); null when the
+ * read fails, which fails only the lookup's region.
+ */
+async function omdLoginStored(
+  admin: AdminClient,
+  orgId: string,
+  supplierId: string,
+): Promise<boolean | null> {
+  const { data, error } = await admin
+    .from('inventory_supplier_connections')
+    .select('wholesaler_key')
+    .eq('organization_id', orgId)
+    .eq('supplier_id', supplierId)
+    .maybeSingle();
+  if (error) {
+    logError('readIdsBasketTakeover: connection read failed', error);
+    return null;
+  }
+  return data !== null && (findKnownWholesaler(data.wholesaler_key)?.omd ?? null) !== null;
+}
+
+/**
+ * Each stored line with its proposal, unit, shop price and the article's price
+ * beside it, and the lines the OMD lookup would ask for; null when a read fails.
+ */
 async function readLineViews(
   context: ActionContext,
   admin: AdminClient,
   basket: { supplier_id: string; wholesaler_key: string },
   lines: readonly StoredBasketLine[],
-): Promise<IdsBasketLineView[] | null> {
+): Promise<Pick<IdsBasketDetail, 'lines' | 'omdLookup'> | null> {
   const matchesOf = await readLineMatches(admin, context.orgId, basket.supplier_id, lines);
   if (!matchesOf) return null;
   const reading = idsNetPriceReading(basket.wholesaler_key);
@@ -322,8 +354,58 @@ async function readLineViews(
       ),
     ),
   ];
-  const prices = await readArticlePricesAs(context, articleIds, formatBerlinLocalDate(new Date()));
+  const lookup = lookupArticleNumbers(drafts);
+  const [prices, omdOffered] = await Promise.all([
+    readArticlePricesAs(context, articleIds, formatBerlinLocalDate(new Date())),
+    lookup.length > 0 ? omdLoginStored(admin, context.orgId, basket.supplier_id) : false,
+  ]);
   if (!prices.success) return null;
   const priceById = new Map(prices.prices.map((price) => [price.articleId, price]));
-  return drafts.map((draft) => ({ ...draft, comparison: comparisonOf(draft, priceById) }));
+  return {
+    lines: drafts.map((draft) => ({ ...draft, comparison: comparisonOf(draft, priceById) })),
+    omdLookup:
+      omdOffered === null
+        ? { status: 'failed' }
+        : omdOffered
+          ? { status: 'offered', articles: lookup.length }
+          : { status: 'none' },
+  };
+}
+
+/**
+ * What „Beim Großhandel nachschlagen“ asks for, read from the stored basket
+ * alone: a received basket of the caller's organization, its supplier, and
+ * the article numbers of its lines that match no article and no catalog row.
+ */
+export async function readIdsBasketLookup(
+  context: ActionContext,
+  basketId: string,
+): Promise<ActionResult<{ supplierId: string; articleNumbers: string[] }>> {
+  const admin = createSupabaseAdminClient();
+  const { data: row, error } = await admin
+    .from('inventory_ids_baskets')
+    .select('state, supplier_id, lines')
+    .eq('organization_id', context.orgId)
+    .eq('id', basketId)
+    .maybeSingle();
+  if (error) {
+    logError('readIdsBasketLookup: read failed', error);
+    return { success: false, error: 'load_failed' };
+  }
+  const state = row ? toIdsBasketState(row.state) : null;
+  if (!row || state === null || state === 'offen' || state === 'fehlgeschlagen')
+    return { success: false, error: 'basket_not_found' };
+  if (state !== 'empfangen') return { success: false, error: 'basket_closed' };
+  const lines = z.array(storedBasketLineSchema).safeParse(row.lines);
+  if (!lines.success) {
+    logError('readIdsBasketLookup: unexpected basket shape');
+    return { success: false, error: 'load_failed' };
+  }
+  const matchesOf = await readLineMatches(admin, context.orgId, row.supplier_id, lines.data);
+  if (!matchesOf) return { success: false, error: 'load_failed' };
+  const articleNumbers = lookupArticleNumbers(
+    lines.data.map((line) => ({ line, proposal: proposeBasketLine(matchesOf(line)) })),
+  );
+  if (articleNumbers.length === 0) return { success: false, error: 'nothing_to_look_up' };
+  return { success: true, supplierId: row.supplier_id, articleNumbers };
 }

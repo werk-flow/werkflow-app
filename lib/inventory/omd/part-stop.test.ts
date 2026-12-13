@@ -41,3 +41,8 @@ test('a refused login or a brake stops after its group and keeps the refused ans
     expect(braked.answers.map((entry) => entry.articleNumber)).toContain('NR-2');
   }
 });
+
+test('a refused login outranks a brake earlier in its group', async () => {
+  const both = await part(['NR-1', 'NR-2', 'NR-3'], 0, { 'NR-1': 'throttled', 'NR-2': 'access_denied' });
+  expect(both.stopped).toBe('access_denied');
+});

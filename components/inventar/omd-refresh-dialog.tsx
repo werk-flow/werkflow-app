@@ -44,7 +44,8 @@ import { abandonOmdDraft } from './omd-draft';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
 // Prices from a wholesaler's Open Masterdata service (werk-flow/werkflow-planning#770):
-// one article from its „Preise“ tab, or one wholesaler's own articles in parts.
+// one article from its „Preise“ tab, or one wholesaler's own articles in parts;
+// a received basket's lookup (ids-basket-omd-lookup.tsx) reuses the preview.
 // The server stages each answer in a draft batch; the existing wholesaler
 // preview and confirm show and write the price changes. Nothing changes
 // before „Übernehmen“.
@@ -52,7 +53,7 @@ import { WholesalerPriceChanges } from './wholesaler-price-changes';
 type Refused = OmdPartOutcome['refused'];
 
 /** A fetched batch as the office checks it before „Übernehmen“. */
-type OmdPreview = {
+export type OmdPreview = {
   importId: string;
   /** The unit codes of the staged answers; OMD names standard units, so each maps to itself. */
   units: string[];
@@ -62,7 +63,7 @@ type OmdPreview = {
   stopped: OmdStop | null;
 };
 
-const FAILURE_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+export const OMD_FAILURE_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   ...OMD_FAILURE_REASONS,
   not_connected:
     'Für diesen Großhändler ist kein Zugang für Preisabfragen eingerichtet. Ein Admin richtet ihn in den Einstellungen ein.',
@@ -71,7 +72,7 @@ const FAILURE_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   supplier_not_found: 'Diesen Lieferanten gibt es nicht mehr. Wähle einen anderen.',
   import_not_found: 'Diese Abfrage gilt nicht mehr. Hol die Preise noch einmal.',
 };
-const FETCH_FAILED =
+export const FETCH_FAILED =
   'Die Preise konnten nicht abgefragt werden. Es wurde nichts geändert. Versuch es noch einmal.';
 const CONFIRM_FAILED = 'Die Preise konnten nicht übernommen werden. Versuch es noch einmal.';
 const STOP_MESSAGES: Readonly<Record<OmdStop, string>> = {
@@ -81,7 +82,7 @@ const STOP_MESSAGES: Readonly<Record<OmdStop, string>> = {
 };
 
 function omdFailureText(result: ActionFailure | null, fallback: string): string {
-  return result ? describeFailure(result.error, FAILURE_MESSAGES, fallback) : fallback;
+  return result ? describeFailure(result.error, OMD_FAILURE_MESSAGES, fallback) : fallback;
 }
 
 function unitMapping(units: readonly string[]): Record<string, InventoryUnitCode | null> {
@@ -89,7 +90,7 @@ function unitMapping(units: readonly string[]): Record<string, InventoryUnitCode
 }
 
 /** Ends the staging of a fetched batch and prices the own articles; drops the batch on a failure. */
-async function previewOmdBatch(
+export async function previewOmdBatch(
   importId: string,
   extras: Pick<OmdPreview, 'surcharged' | 'refused' | 'stopped'>,
 ): Promise<{ preview: OmdPreview } | { error: string }> {
@@ -115,7 +116,7 @@ async function previewOmdBatch(
 
 /** Writes the shown changes. Prices or references another session changed since the preview
  *  price the articles again for the office to check. */
-async function confirmBatch(
+export async function confirmBatch(
   preview: OmdPreview,
 ): Promise<{ result: WholesalerImportResult } | { preview: OmdPreview; error: string } | { error: string }> {
   const confirmed = await confirmWholesalerImport({
@@ -138,16 +139,41 @@ async function confirmBatch(
   };
 }
 
+/** Why a fetch stopped before its last article. */
+export function OmdStopNote({ stopped }: { stopped: OmdStop | null }) {
+  if (!stopped) return null;
+  return (
+    <p className="text-sm text-warning-text">
+      {STOP_MESSAGES[stopped]} Die weiteren Artikel wurden nicht abgefragt; ihre Preise bleiben unverändert.
+    </p>
+  );
+}
+
+/** The articles a fetch asked for and the wholesaler refused, each with its reason. */
+export function OmdRefusedArticles({ refused }: { refused: Refused }) {
+  if (refused.length === 0) return null;
+  return (
+    <section aria-label="Nicht abgefragte Artikel" className="space-y-3">
+      <p className="text-sm font-medium">Artikel ohne neuen Preis</p>
+      <RevealedImportRows
+        rows={refused}
+        rowKey={(row) => row.articleNumber}
+        renderRow={(row) => (
+          <ListRow variant="plain" rowId={`omd-refused-${row.articleNumber}`}>
+            <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
+            <p className="text-sm text-destructive">{row.reason}</p>
+          </ListRow>
+        )}
+      />
+    </section>
+  );
+}
+
 /** The price changes of a fetched batch, the surcharge notes and the refused articles. */
-function OmdPreviewView({ preview }: { preview: OmdPreview }) {
+export function OmdPreviewView({ preview }: { preview: OmdPreview }) {
   return (
     <>
-      {preview.stopped && (
-        <p className="text-sm text-warning-text">
-          {STOP_MESSAGES[preview.stopped]} Die weiteren Artikel wurden nicht abgefragt; ihre Preise bleiben
-          unverändert.
-        </p>
-      )}
+      <OmdStopNote stopped={preview.stopped} />
       <WholesalerPriceChanges
         prices={preview.prices}
         origin="omd"
@@ -163,21 +189,7 @@ function OmdPreviewView({ preview }: { preview: OmdPreview }) {
           Enthält Metallzuschlag laut Großhandel: {preview.surcharged.join(', ')}
         </p>
       )}
-      {preview.refused.length > 0 && (
-        <section aria-label="Nicht abgefragte Artikel" className="space-y-3">
-          <p className="text-sm font-medium">Artikel ohne neuen Preis</p>
-          <RevealedImportRows
-            rows={preview.refused}
-            rowKey={(row) => row.articleNumber}
-            renderRow={(row) => (
-              <ListRow variant="plain" rowId={`omd-refused-${row.articleNumber}`}>
-                <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
-                <p className="text-sm text-destructive">{row.reason}</p>
-              </ListRow>
-            )}
-          />
-        </section>
-      )}
+      <OmdRefusedArticles refused={preview.refused} />
     </>
   );
 }

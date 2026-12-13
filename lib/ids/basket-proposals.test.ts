@@ -3,6 +3,7 @@ import {
   articleFitsUnit,
   initialBasketChoice,
   keptBasketChoice,
+  lookupArticleNumbers,
   offersBasketChoice,
   proposeBasketLine,
   unitMismatchMessage,
@@ -129,5 +130,33 @@ describe('the choices a line offers', () => {
     expect(keptBasketChoice(refreshed, 'without_article')).toBe('reference');
     expect(keptBasketChoice(refreshed, 'item')).toBe('item');
     expect(keptBasketChoice(refreshed, 'skip')).toBe('skip');
+  });
+});
+
+describe('the wholesaler lookup asks only for the lines nothing matches', () => {
+  const item = { choice: 'item' } as const;
+  test('a line with a reference, an EAN article or a catalog row is not asked for', () => {
+    expect(
+      lookupArticleNumbers([
+        { line: line({ articleNumber: 'NR-1' }), proposal: { choice: 'reference', article: copper } },
+        { line: line({ articleNumber: 'NR-2' }), proposal: { choice: 'gtin', article: clamp } },
+        {
+          line: line({ articleNumber: 'NR-3' }),
+          proposal: { choice: 'catalog', catalogArticle: catalogRow },
+        },
+        { line: line({ articleNumber: 'NR-4' }), proposal: item },
+      ]),
+    ).toEqual(['NR-4']);
+  });
+
+  test('a blank article number is not asked for, and a repeated one once, as stored', () => {
+    expect(
+      lookupArticleNumbers([
+        { line: line({ articleNumber: ' ' }), proposal: item },
+        { line: line({ articleNumber: 'NR-5 ' }), proposal: item },
+        { line: line({ articleNumber: 'NR-6' }), proposal: item },
+        { line: line({ articleNumber: 'NR-5 ' }), proposal: item },
+      ]),
+    ).toEqual(['NR-5 ', 'NR-6']);
   });
 });

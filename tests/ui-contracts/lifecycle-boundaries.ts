@@ -91,6 +91,7 @@ declare global {
       | 'omd-refresh'
       | 'ids-shop'
       | 'ids-basket-takeover'
+      | 'ids-basket-omd'
       | 'supplier-catalog'
       | 'inventory-movements'
       | 'leistungen'

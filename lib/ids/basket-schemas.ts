@@ -139,6 +139,12 @@ export type IdsBasketDetail = {
   /** The order a taken-over basket became. */
   orderId: string | null;
   lines: IdsBasketLineView[];
+  /**
+   * „Beim Großhandel nachschlagen“: offered with the article numbers it would
+   * ask for; none without such a line or a stored login of a wholesaler with
+   * OMD; failed when the login could not be read.
+   */
+  omdLookup: { status: 'offered'; articles: number } | { status: 'none' } | { status: 'failed' };
 };
 
 /** A basket waiting for the office, as „Bestellungen“ lists it. */
