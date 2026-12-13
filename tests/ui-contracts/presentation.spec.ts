@@ -86,9 +86,13 @@ test(
         lines: Math.round(span.getBoundingClientRect().height / lineHeight),
         clamped: span.scrollHeight > span.clientHeight,
         overflowsLink: span.getBoundingClientRect().right > element.getBoundingClientRect().right + 0.5,
+        // A long unbreakable token must break inside the title, never widen the link past it.
+        overflowsTitle:
+          element.getBoundingClientRect().right >
+          (element.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
       };
     });
-    expect(text).toEqual({ lines: 2, clamped: true, overflowsLink: false });
+    expect(text).toEqual({ lines: 2, clamped: true, overflowsLink: false, overflowsTitle: false });
   },
 );
 

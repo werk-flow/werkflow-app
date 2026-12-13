@@ -4,8 +4,11 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import { ActiveWorkIndicator } from './unified-auftraege-display';
 
-/** A card title's link; its click opens the record and never reaches the card. */
-const CARD_TITLE_LINK_CLASS = cn('rounded-sm hover:underline focus-control', PRESS_FEEDBACK_CLASS);
+/**
+ * A card title's link; its click opens the record and never reaches the card. As a field
+ * worker's flex box it would grow to its longest word, so it stops at the title's width.
+ */
+const CARD_TITLE_LINK_CLASS = cn('max-w-full rounded-sm hover:underline focus-control', PRESS_FEEDBACK_CLASS);
 
 /**
  * A job or project card's title: up to two lines, then an ellipsis; the full

@@ -101,6 +101,9 @@ export function InteractionRegistryFixture() {
         </Field>
         <ListRow interactive onClick={() => undefined} className="mt-3">
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="max-w-[55%] shrink-0 truncate font-mono text-xs text-muted-foreground">
+              AUF-2026-000412-Heizungsanlage-Untergeschoss
+            </span>
             <RecordCardTitle
               title="Wartung Heizkreisverteiler Untergeschoss Heizungsraumzuleitungserneuerungsarbeiten mit Druckprüfung"
               href="#auftrag"
