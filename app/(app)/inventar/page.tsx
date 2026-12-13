@@ -11,6 +11,7 @@ import { readEmployeeInventoryStock } from '@/lib/inventory/employee-stock-read'
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { getInventoryMovementHistory, getInventoryOverview } from '@/lib/inventory/catalog-actions';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+import { readWaitingIdsBaskets } from '@/lib/ids/basket-reads';
 import { readPurchaseOrderPage } from '@/lib/inventory/order-reads';
 import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import type { InventoryMovementPage } from '@/lib/inventory/types';
@@ -48,10 +49,11 @@ export default async function InventoryPage({
   const params = await searchParams;
   // The movement history and the orders are read only for their own tab, beside the overview.
   const query = inventoryPageQuerySchema.parse(params);
-  const [result, historyResult, ordersResult] = await Promise.all([
+  const [result, historyResult, ordersResult, waitingBaskets] = await Promise.all([
     getInventoryOverview(params),
     query.tab === 'movements' ? getInventoryMovementHistory(params) : null,
     query.tab === 'orders' ? readPurchaseOrderPage(query, query.page) : null,
+    query.tab === 'orders' ? readWaitingIdsBaskets(auth.context) : null,
   ]);
 
   if (!result.success) {
@@ -85,5 +87,12 @@ export default async function InventoryPage({
       : { status: 'failed' }
     : null;
 
-  return <InventoryContent overview={result.overview} history={history} orders={orders} />;
+  return (
+    <InventoryContent
+      overview={result.overview}
+      history={history}
+      orders={orders}
+      waitingBaskets={waitingBaskets}
+    />
+  );
 }

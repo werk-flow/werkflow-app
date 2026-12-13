@@ -74,7 +74,8 @@ type OrderTargetRow = {
   location: { id: string; name: string } | null;
 };
 
-function toTarget(row: OrderTargetRow): PurchaseOrderTargetLabel | null {
+/** The label and link of an order's or a basket's job, project or Lager. */
+export function toTarget(row: OrderTargetRow): PurchaseOrderTargetLabel | null {
   if (row.job) {
     const { id, job_number: number, title } = row.job;
     return {

@@ -4182,6 +4182,8 @@ export type Database = {
       };
       inventory_ids_baskets: {
         Row: {
+          closed_at: string | null;
+          closed_by: string | null;
           expires_at: string;
           failure: string | null;
           header: Json | null;
@@ -4192,6 +4194,7 @@ export type Database = {
           location_id: string | null;
           opened_at: string;
           opened_by: string;
+          order_id: string | null;
           organization_id: string;
           project_id: string | null;
           received_at: string | null;
@@ -4203,6 +4206,8 @@ export type Database = {
           wholesaler_key: string;
         };
         Insert: {
+          closed_at?: string | null;
+          closed_by?: string | null;
           expires_at: string;
           failure?: string | null;
           header?: Json | null;
@@ -4213,6 +4218,7 @@ export type Database = {
           location_id?: string | null;
           opened_at?: string;
           opened_by: string;
+          order_id?: string | null;
           organization_id: string;
           project_id?: string | null;
           received_at?: string | null;
@@ -4224,6 +4230,8 @@ export type Database = {
           wholesaler_key: string;
         };
         Update: {
+          closed_at?: string | null;
+          closed_by?: string | null;
           expires_at?: string;
           failure?: string | null;
           header?: Json | null;
@@ -4234,6 +4242,7 @@ export type Database = {
           location_id?: string | null;
           opened_at?: string;
           opened_by?: string;
+          order_id?: string | null;
           organization_id?: string;
           project_id?: string | null;
           received_at?: string | null;
@@ -4257,6 +4266,13 @@ export type Database = {
             columns: ["location_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "inventory_locations";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_ids_baskets_order_fkey";
+            columns: ["order_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_purchase_orders";
             referencedColumns: ["id", "organization_id"];
           },
           {
@@ -22838,6 +22854,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      discard_ids_basket: {
+        Args: {
+          p_actor_id: string;
+          p_basket_id: string;
+          p_organization_id: string;
+        };
+        Returns: undefined;
+      };
       discard_inventory_stock_count: {
         Args: {
           p_actor_id: string;
@@ -27552,6 +27576,17 @@ export type Database = {
           p_organization_id: string;
           p_reason: string;
           p_request_hash: string;
+        };
+        Returns: string;
+      };
+      take_over_ids_basket: {
+        Args: {
+          p_actor_id: string;
+          p_basket_id: string;
+          p_decisions: Json;
+          p_net_price: string;
+          p_organization_id: string;
+          p_unit_codes: Json;
         };
         Returns: string;
       };

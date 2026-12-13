@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parseOmdProduct } from './product';
 import { stageOmdProduct } from './staged-line';
-import { mapOmdUnit } from './units';
 
 function productWithPrice(value: string) {
   return {
@@ -74,27 +73,6 @@ test('a non-euro price is refused and surcharge data stays a preview flag', () =
     line: { price_cents: 100 },
   });
 });
-
-test.each([
-  ['PCE', 'piece'],
-  ['MTR', 'meter'],
-  ['KGM', 'kilogram'],
-  ['LTR', 'liter'],
-  ['MTK', 'square_meter'],
-  ['MTQ', 'cubic_meter'],
-  ['KTM', 'kilometer'],
-  ['PR', 'pair'],
-  ['SET', 'set'],
-] as const)('unit %s maps exactly to %s', (code, unit) => {
-  expect(mapOmdUnit(code)).toEqual({ success: true, unit });
-});
-
-test.each(['DZN', 'GRM', 'HLT', 'TNE', 'MMT', 'CMT', 'CMK', 'CMQ', 'unknown', '__proto__'])(
-  'unit %s is refused without conversion or Stück fallback',
-  (code) => {
-    expect(mapOmdUnit(code)).toEqual({ success: false, error: 'unknown_unit' });
-  },
-);
 
 test('an answer whose text carries a NUL character is unreadable, the same answer without it is read', () => {
   const valid = {

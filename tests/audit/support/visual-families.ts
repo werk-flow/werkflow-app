@@ -230,6 +230,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Bestellung',
   },
   {
+    id: 'warenkorb',
+    role: 'admin',
+    covers: ['/inventar/warenkoerbe/[basketId]'],
+    route: async (_details, page, world) =>
+      (await detailDestination('/inventar/warenkoerbe/[basketId]', page, world, '')).route,
+    heading: 'Warenkorb',
+  },
+  {
     id: 'angebote',
     role: 'admin',
     covers: ['/angebote'],

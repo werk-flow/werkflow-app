@@ -298,6 +298,7 @@ async function NestedJobDetailData({
       isAdminOrManager={isAdminOrManager}
       currentUserId={user.id}
       billingParties={jobResult.billingParties}
+      waitingIdsBaskets={jobResult.waitingIdsBaskets}
       {...kiPanelProps(activeOrgId, user.id, membership.role, { kind: 'auftrag', id: job.id })}
       {...regions}
     />

@@ -15,6 +15,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
+import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import type {
   InventoryLocation,
@@ -59,6 +60,8 @@ const InventoryMovementsView = dynamic(
 /** The orders tab's page (null on every other tab) and its „Bestellung anlegen“. */
 type OrdersTabState = {
   orders: PurchaseOrderPage | null;
+  /** The received IDS baskets waiting above the orders; null on every other tab. */
+  waitingBaskets: IdsWaitingBaskets | null;
   onCreate: () => void;
   /** The create dialog's module is still downloading. */
   createPending: boolean;
@@ -86,9 +89,11 @@ type InventoryContentProps = {
   history: InventoryMovementPage | null;
   /** The orders' page; null on every other tab. */
   orders: PurchaseOrderPage | null;
+  /** The received IDS baskets waiting for the office; null on every other tab. */
+  waitingBaskets: IdsWaitingBaskets | null;
 };
 
-export function InventoryContent({ overview, history, orders }: InventoryContentProps) {
+export function InventoryContent({ overview, history, orders, waitingBaskets }: InventoryContentProps) {
   const navigation = useListNavigation();
   const query = overview.page.query;
   const filters = useInventoryFilters(query, navigation);
@@ -108,8 +113,6 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
       return item ? [item] : [];
     });
   }, [overview.items, overview.page.ids]);
-  const filteredItems = pageItems;
-  const plannedItems = pageItems;
 
   return (
     <PageShell>
@@ -124,6 +127,7 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
             omdOffered={overview.omdOffered}
             onCreateLocation={editing.location.openCreate}
             onCreateItem={editing.item.openCreate}
+            createItemIsPrimary={query.tab !== 'orders'}
           />
         }
       />
@@ -134,12 +138,17 @@ export function InventoryContent({ overview, history, orders }: InventoryContent
         <InventoryTabs
           overview={overview}
           history={history}
-          ordersTab={{ orders, onCreate: () => setOrderDialogOpen(true), createPending: orderDialogWaiting }}
+          ordersTab={{
+            orders,
+            waitingBaskets,
+            onCreate: () => setOrderDialogOpen(true),
+            createPending: orderDialogWaiting,
+          }}
           navigation={navigation}
           filters={filters}
           editing={editing}
-          filteredItems={filteredItems}
-          plannedItems={plannedItems}
+          filteredItems={pageItems}
+          plannedItems={pageItems}
         />
         {query.tab !== 'movements' && query.tab !== 'orders' && (
           <ListPagination
@@ -178,6 +187,7 @@ function InventoryHeaderActions({
   omdOffered,
   onCreateLocation,
   onCreateItem,
+  createItemIsPrimary,
 }: {
   onImport: () => void;
   onWholesalerImport: () => void;
@@ -185,6 +195,8 @@ function InventoryHeaderActions({
   omdOffered: boolean;
   onCreateLocation: () => void;
   onCreateItem: () => void;
+  /** „Bestellungen“ has its own primary, „Bestellung anlegen“. */
+  createItemIsPrimary: boolean;
 }) {
   return (
     <>
@@ -201,7 +213,7 @@ function InventoryHeaderActions({
         <Warehouse className="size-4" />
         Lager anlegen
       </Button>
-      <Button className="gap-2" onClick={onCreateItem}>
+      <Button variant={createItemIsPrimary ? 'default' : 'outline'} className="gap-2" onClick={onCreateItem}>
         <Plus className="size-4" />
         Artikel anlegen
       </Button>
@@ -269,13 +281,7 @@ function InventoryTabs({
 
       <TabsContent value="orders" className="mt-4">
         {ordersTab.orders && (
-          <OrdersTab
-            orders={ordersTab.orders}
-            overview={overview}
-            navigation={navigation}
-            onCreate={ordersTab.onCreate}
-            createPending={ordersTab.createPending}
-          />
+          <OrdersTab tab={ordersTab} orders={ordersTab.orders} overview={overview} navigation={navigation} />
         )}
       </TabsContent>
 
@@ -323,27 +329,26 @@ function InventoryTabList({
 }
 
 function OrdersTab({
+  tab,
   orders,
   overview,
   navigation,
-  onCreate,
-  createPending,
 }: {
+  tab: OrdersTabState;
   orders: PurchaseOrderPage;
   overview: InventoryOverview;
   navigation: ReturnType<typeof useListNavigation>;
-  onCreate: () => void;
-  createPending: boolean;
 }) {
   return (
     <PurchaseOrderListView
       orders={orders}
+      waitingBaskets={tab.waitingBaskets ?? { status: 'loaded', baskets: [] }}
       filter={overview.page.query}
       suppliers={overview.suppliers}
       page={overview.page.query.page}
       navigation={navigation}
-      onCreate={onCreate}
-      createPending={createPending}
+      onCreate={tab.onCreate}
+      createPending={tab.createPending}
       shopAction={<IdsShopAction locations={overview.locations} />}
     />
   );

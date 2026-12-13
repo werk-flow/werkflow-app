@@ -205,6 +205,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
               path: join(import.meta.dir, 'stock-count-boundaries.ts'),
             }));
+            // The basket takeover answers through its contract's stand-ins: a line refusal, an inert router and realtime.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/lib\/ids\/basket-actions|@\/hooks\/use-realtime-router-refresh|next\/navigation)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('ids-basket-takeover.tsx'))
+                  return { path: join(import.meta.dir, 'ids-basket-boundaries.ts') };
+              },
+            );
             // The goods receipt contract books nothing: it pins the client's validation focus.
             builder.onResolve({ filter: /^@\/lib\/inventory\/goods-receipt-actions$/ }, () => ({
               path: join(import.meta.dir, 'inventory-goods-receipt-boundaries.ts'),
