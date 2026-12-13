@@ -117,11 +117,12 @@ function WorkLeadSummary({
         <EmptyState
           size="compact"
           title="Noch keine Projektleitung."
-          description={
+          reason={
             targetType === 'project'
               ? 'Sie sieht alle Aufträge des Projekts und prüft ihre Regie- und Änderungsnachweise.'
               : 'Sie prüft die Regie- und Änderungsnachweise dieses Auftrags.'
           }
+          nextStep="Benenne sie, damit Nachweise nicht liegen bleiben."
         />
       )}
       {onOpen ? (

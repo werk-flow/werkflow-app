@@ -20,13 +20,16 @@ import { SectionTitle } from '@/components/shared/section-title';
 
 type DialogState = { mode: 'closed' } | { mode: 'add' } | { mode: 'edit'; condition: EmploymentCondition };
 
-function NoConditionsYet() {
+function NoConditionsYet({ canEdit }: { canEdit: boolean }) {
   return (
     <EmptyState
       size="compact"
       className="py-3"
       title="Noch keine Angaben zur Beschäftigung."
-      description="Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen."
+      reason="Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen."
+      nextStep={
+        canEdit ? 'Trag die erste über „Kondition hinzufügen“ ein.' : 'Konditionen trägt das Büro ein.'
+      }
     />
   );
 }
@@ -107,7 +110,7 @@ export function EmploymentConditionsSection({
       </div>
 
       {sorted.length === 0 ? (
-        <NoConditionsYet />
+        <NoConditionsYet canEdit={canEdit} />
       ) : (
         <ul className="grid gap-2">
           {sorted.map((condition) => (

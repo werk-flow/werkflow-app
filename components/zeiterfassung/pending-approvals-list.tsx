@@ -120,7 +120,8 @@ export function PendingApprovalsList({
       <EmptyState
         icon={Check}
         title="Keine ausstehenden Anträge"
-        description="Alle Anträge wurden bearbeitet."
+        reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
+        done
       />
     );
   }

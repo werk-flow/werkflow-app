@@ -43,7 +43,8 @@ function ReportHistory({ history }: { history: readonly SupportReportHistoryEntr
       <EmptyState
         size="compact"
         title="Noch keine Einträge."
-        description="Jede Änderung und jedes Öffnen des Originals steht hier."
+        reason="Seit dem Eingang hat niemand die Meldung geändert oder ihr Original geöffnet."
+        nextStep="Jede Änderung und jedes Öffnen steht hier."
       />
     );
   return (

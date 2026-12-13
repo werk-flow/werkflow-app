@@ -9,8 +9,8 @@ Abgeschlossene Monatswerte und nachvollziehbare Kontobewegungen.
 Dein Zeitkonto wurde noch nicht eröffnet. Die Zeiterfassung funktioniert unverändert weiter.
 Monatsabschlüsse
 Noch keine Monatsabschlüsse
-Sobald das Büro einen Monat vorbereitet, stehen hier deine Monatswerte.
+Das Büro hat noch keinen Monat für dich vorbereitet. Danach stehen hier deine Monatswerte.
 Kontobewegungen
 Noch keine Kontobewegungen
-Korrekturen, Auszahlungen und verfallene Stunden deines Zeitkontos stehen hier.
+Auf deinem Zeitkonto wurde noch nichts korrigiert, ausgezahlt oder gestrichen. Jede solche Buchung erscheint hier.
 Nicht eingestempelt

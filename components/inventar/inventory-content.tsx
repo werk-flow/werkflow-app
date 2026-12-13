@@ -5,14 +5,9 @@ import { useMemo, useState } from 'react';
 import { FileUp, PackageSearch, Plus, Warehouse } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import { PendingRow } from '@/components/ui/pending-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
@@ -21,7 +16,6 @@ import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
-import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import type {
   InventoryLocation,
   InventoryMovementPage,
@@ -31,14 +25,7 @@ import type {
 import { InventoryDialogs } from './inventory-dialogs';
 import { IdsShopAction } from './ids-shop-action';
 import { InventoryFilterBar } from './inventory-filter-bar';
-import type { PendingItemDraft } from './inventory-form-state';
-import {
-  InventoryItemCardBody,
-  InventoryItemCells,
-  ItemActionsMenu,
-  PendingItemCardBody,
-  pendingItemRowCells,
-} from './inventory-item-row-parts';
+import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
 import { OmdRefreshAction } from './omd-refresh-action';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
@@ -251,13 +238,12 @@ function InventoryTabs({
       <InventoryTabList tab={overview.page.query.tab} filters={filters} locations={overview.locations} />
 
       <TabsContent value="all" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
-        <InventoryTable
-          locations={overview.locations}
+        <InventoryItemsTab
+          list="all"
           items={filteredItems}
-          pendingDraft={editing.item.pendingDraft}
-          isBusy={editing.isItemBusy}
-          onEdit={editing.item.openEdit}
-          onAdjust={editing.stock.open}
+          locations={overview.locations}
+          filters={filters}
+          editing={editing}
         />
       </TabsContent>
 
@@ -272,12 +258,12 @@ function InventoryTabs({
       </TabsContent>
 
       <TabsContent value="planned" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
-        <InventoryTable
-          locations={overview.locations}
+        <InventoryItemsTab
+          list="planned"
           items={plannedItems}
-          isBusy={editing.isItemBusy}
-          onEdit={editing.item.openEdit}
-          onAdjust={editing.stock.open}
+          locations={overview.locations}
+          filters={filters}
+          editing={editing}
         />
       </TabsContent>
 
@@ -360,135 +346,5 @@ function OrdersTab({
       createPending={createPending}
       shopAction={<IdsShopAction locations={overview.locations} />}
     />
-  );
-}
-
-const PENDING_ITEM_LABEL = 'Artikel wird angelegt';
-
-type InventoryRowActions = {
-  locations: InventoryLocation[];
-  /** The row whose dialog edit is still settling shows an inline indicator. */
-  isBusy: (itemId: string) => boolean;
-  onEdit: (item: InventoryOverviewItem) => void;
-  onAdjust: (item: InventoryOverviewItem) => void;
-};
-
-type InventoryTableRows = InventoryRowActions & {
-  rows: Array<InventoryOverviewItem | PendingItemDraft>;
-};
-
-function InventoryTable({
-  items,
-  pendingDraft = null,
-  isBusy,
-  onEdit,
-  onAdjust,
-  locations,
-}: InventoryRowActions & {
-  items: InventoryOverviewItem[];
-  pendingDraft?: PendingItemDraft | null;
-}) {
-  const rows = withPendingDraft(items, pendingDraft);
-
-  return (
-    <>
-      <InventoryItemCards
-        rows={rows}
-        locations={locations}
-        isBusy={isBusy}
-        onEdit={onEdit}
-        onAdjust={onAdjust}
-      />
-      <InventoryItemsDesktopTable
-        rows={rows}
-        locations={locations}
-        isBusy={isBusy}
-        onEdit={onEdit}
-        onAdjust={onAdjust}
-      />
-    </>
-  );
-}
-
-function InventoryItemCards({ rows, isBusy, onEdit, onAdjust, locations }: InventoryTableRows) {
-  return (
-    <div className="space-y-2 md:hidden">
-      {rows.length === 0 ? (
-        <EmptyState
-          title="Keine Artikel gefunden"
-          description="Ändere die Suche oder die Filter, oder lege über „Artikel anlegen“ einen Artikel an."
-        />
-      ) : (
-        rows.map((item) =>
-          isServerRow(item) ? (
-            <ListRow key={item.id} className="items-start">
-              <InventoryItemCardBody locations={locations} item={item} busy={isBusy(item.id)} />
-              <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
-            </ListRow>
-          ) : (
-            <ListRow
-              key="pending-item"
-              unconfirmed
-              role="status"
-              aria-label={PENDING_ITEM_LABEL}
-              className="items-start opacity-70"
-            >
-              <PendingItemCardBody item={item} label={PENDING_ITEM_LABEL} />
-            </ListRow>
-          ),
-        )
-      )}
-    </div>
-  );
-}
-
-function InventoryItemsDesktopTable({ rows, isBusy, onEdit, onAdjust, locations }: InventoryTableRows) {
-  return (
-    <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {INVENTORY_ITEM_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className}>
-                {column.header}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={INVENTORY_ITEM_COLUMNS.length}>
-                <EmptyState
-                  title="Keine Artikel gefunden"
-                  description="Ändere die Suche oder die Filter, oder lege über „Artikel anlegen“ einen Artikel an."
-                />
-              </TableCell>
-            </TableRow>
-          ) : (
-            rows.map((item) =>
-              isServerRow(item) ? (
-                <TableRow key={item.id}>
-                  <InventoryItemCells
-                    item={item}
-                    locations={locations}
-                    busy={isBusy(item.id)}
-                    onEdit={onEdit}
-                    onAdjust={onAdjust}
-                  />
-                </TableRow>
-              ) : (
-                <PendingRow
-                  key="pending-item"
-                  columns={INVENTORY_ITEM_COLUMNS}
-                  label={PENDING_ITEM_LABEL}
-                  cells={pendingItemRowCells(item)}
-                />
-              ),
-            )
-          )}
-        </TableBody>
-      </Table>
-    </div>
   );
 }

@@ -1,4 +1,4 @@
-// The Verlauf's date range: the chosen dates and the window they span.
+// The Verlauf's filters: status, person, the chosen dates and the window they span.
 import { useState } from 'react';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { parseIsoLocalDate } from '@/lib/utils';
@@ -13,16 +13,40 @@ export function historyRange(dateFrom: Date, dateTo: Date): { from: string; to: 
 }
 
 /**
- * The chosen dates. The default range starts from the Berlin business date,
- * which the server render and the browser agree on; the runtime's local date
- * would differ around midnight and the date fields would not hydrate.
+ * The Verlauf's filters: status, person and the chosen dates. The default range
+ * starts from the Berlin business date, which the server render and the browser
+ * agree on; the runtime's local date would differ around midnight and the date
+ * fields would not hydrate.
  */
-export function useHistoryDates() {
-  const [dateFrom, setDateFrom] = useState<Date | undefined>(() =>
-    parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), -30)),
-  );
-  const [dateTo, setDateTo] = useState<Date | undefined>(() =>
-    parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), 14)),
-  );
-  return { dateFrom, setDateFrom, dateTo, setDateTo };
+export function useHistoryFilters() {
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [memberFilter, setMemberFilter] = useState<string>('all');
+  const [dateFrom, setDateFrom] = useState<Date | undefined>(defaultFrom);
+  const [dateTo, setDateTo] = useState<Date | undefined>(defaultTo);
+  /** Back to every status, every person and the default range: the last 30 days and the next 14. */
+  function resetFilters(): void {
+    setStatusFilter('all');
+    setMemberFilter('all');
+    setDateFrom(defaultFrom());
+    setDateTo(defaultTo());
+  }
+  return {
+    statusFilter,
+    setStatusFilter,
+    memberFilter,
+    setMemberFilter,
+    dateFrom,
+    setDateFrom,
+    dateTo,
+    setDateTo,
+    resetFilters,
+  };
+}
+
+function defaultFrom(): Date | undefined {
+  return parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), -30));
+}
+
+function defaultTo(): Date | undefined {
+  return parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), 14));
 }

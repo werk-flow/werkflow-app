@@ -85,6 +85,26 @@ export function StockCountView({ count }: { count: StockCount }) {
   );
 }
 
+/** No line yet, so the first count sets the opening stock; or a search without a match. */
+function CountLinesEmpty({ hasLines, onClearSearch }: { hasLines: boolean; onClearSearch: () => void }) {
+  return hasLines ? (
+    <EmptyState
+      size="compact"
+      title="Keine Artikel gefunden."
+      reason="Zu deiner Suche passt kein Artikel dieser Zählung."
+      resetLabel="Suche leeren"
+      onReset={onClearSearch}
+    />
+  ) : (
+    <EmptyState
+      size="compact"
+      title="Noch keine Artikel in diesem Lager."
+      reason="Die erste Zählung ist der Anfangsbestand."
+      nextStep="Füge die Artikel hinzu, die du hier zählst."
+    />
+  );
+}
+
 function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (revision: number) => void }) {
   const settle = useSettleOnChange(count);
   const busy = useBusyIds();
@@ -134,14 +154,8 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
       <CountToolbar count={count} search={search} onSearch={setSearch} />
       {/* Enter in a quantity field checks the differences, as the button does. */}
       <form onSubmit={startReview} className="space-y-4" aria-label="Gezählte Mengen">
-        {lines.length === 0 ? (
-          <EmptyState
-            size="compact"
-            title="Noch keine Artikel in diesem Lager."
-            description="Füge die Artikel hinzu, die du hier zählst. Die erste Zählung ist der Anfangsbestand."
-          />
-        ) : shown.length === 0 ? (
-          <EmptyState size="compact" title="Keine Artikel gefunden." description="Ändere die Suche." />
+        {shown.length === 0 ? (
+          <CountLinesEmpty hasLines={lines.length > 0} onClearSearch={() => setSearch('')} />
         ) : (
           <ul className="divide-y rounded-lg border">
             {shown.map((line) => (

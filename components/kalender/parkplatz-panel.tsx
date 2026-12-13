@@ -274,7 +274,8 @@ export function ParkplatzPanel({
           <EmptyState
             icon={ParkingSquare}
             title="Noch keine geparkten Aufträge"
-            description="Ziehe Aufträge hierher, um sie zu parken."
+            reason="Geparkt ist, was du bewusst noch nicht einplanst."
+            nextStep="Ziehe Aufträge hierher, um sie zu parken."
           />
         ) : (
           jobs.map((job) => (

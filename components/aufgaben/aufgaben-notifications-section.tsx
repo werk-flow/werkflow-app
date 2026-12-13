@@ -88,7 +88,12 @@ export function AufgabenNotificationsSection({
       </div>
 
       {notifications.length === 0 ? (
-        <EmptyState size="compact" title="Keine Benachrichtigungen." />
+        <EmptyState
+          size="compact"
+          title="Keine Benachrichtigungen."
+          reason="Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort."
+          done
+        />
       ) : (
         <Card className="gap-0 divide-y py-0">
           {notifications.map((notification) => (

@@ -71,7 +71,8 @@ function dayContent(stored: StoredToday): ReactElement {
     <EmptyState
       icon={CalendarClock}
       title="Keine Einsätze heute"
-      description="Heute ist nichts für dich geplant."
+      reason="Heute ist nichts für dich geplant."
+      nextStep="Erwartest du einen Einsatz, frag im Büro nach."
     />
   ) : (
     <ul className="space-y-3" aria-label="Deine Einsätze heute">
@@ -104,7 +105,7 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
       <EmptyState
         icon={CalendarClock}
         title="Keine Einsätze mehr auf diesem Gerät"
-        description="Der Tag, den dein Gerät gespeichert hatte, ist vorbei. Lade die Seite neu, um deine Einsätze von heute zu holen."
+        reason="Der Tag, den dein Gerät gespeichert hatte, ist vorbei."
         action={reloadAction('Neu laden')}
       />
     );
@@ -113,7 +114,8 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
       <EmptyState
         icon={WifiOff}
         title="Keine Einsätze auf diesem Gerät"
-        description="Sobald du wieder Netz hast, erscheinen deine Einsätze von heute hier."
+        reason="Du bist offline, und dein Gerät hat den heutigen Tag noch nicht gespeichert."
+        nextStep="Sobald du wieder Netz hast, erscheinen deine Einsätze hier."
       />
     );
   if (settled && waited)
@@ -121,7 +123,7 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
       <EmptyState
         icon={CalendarClock}
         title="Keine Einsätze auf diesem Gerät"
-        description="Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden."
+        reason="Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden."
         action={reloadAction('Für offline neu laden')}
       />
     );

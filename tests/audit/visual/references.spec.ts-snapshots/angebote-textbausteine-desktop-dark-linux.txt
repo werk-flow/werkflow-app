@@ -34,5 +34,5 @@ Alle Verwendungen
 0
 Textbausteine
 Noch keine Textbausteine
-Lege wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen über „Textbaustein anlegen“ an.
+Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen. Lege den ersten über „Textbaustein anlegen“ an.
 Nicht eingestempelt

@@ -219,7 +219,15 @@ export function PackagesContent({
         </p>
       </div>
       {visibleEntries.length === 0 ? (
-        <PackagesEmpty hasAnyPackage={hasAnyPackage} query={query} />
+        <PackagesEmpty
+          hasAnyPackage={hasAnyPackage}
+          query={query}
+          onReset={() => {
+            setSearch('');
+            setView('aktiv');
+            navigation.navigate({ q: null, ansicht: null, page: null });
+          }}
+        />
       ) : (
         <>
           <PackagesCards entries={visibleEntries} actions={actions} isOptimistic={writes.list.isOptimistic} />
@@ -241,25 +249,37 @@ export function PackagesContent({
   );
 }
 
-function PackagesEmpty({ hasAnyPackage, query }: { hasAnyPackage: boolean; query: LeistungListQuery }) {
+function PackagesEmpty({
+  hasAnyPackage,
+  query,
+  onReset,
+}: {
+  hasAnyPackage: boolean;
+  query: LeistungListQuery;
+  onReset: () => void;
+}) {
   if (!hasAnyPackage) {
     return (
       <EmptyState
         icon={Package}
         title="Noch keine Leistungspakete"
-        description="Fasse wiederkehrende Leistungen, Artikel und Pauschalen, zum Beispiel für eine Heizungswartung, über „Leistungspaket anlegen“ zusammen."
+        reason="Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung."
+        nextStep="Lege das erste über „Leistungspaket anlegen“ an."
       />
     );
   }
+  const archiveOnly = query.view === 'archiviert' && !query.search;
   return (
     <EmptyState
       icon={Package}
       title="Keine Leistungspakete gefunden"
-      description={
-        query.view === 'archiviert' && !query.search
-          ? 'Es gibt kein archiviertes Leistungspaket.'
-          : 'Zu der Suche gibt es kein Leistungspaket. Ändere die Suche oder die Ansicht.'
+      reason={
+        archiveOnly
+          ? 'Du hast noch kein Leistungspaket archiviert.'
+          : 'Zu Suche und Ansicht passt kein Leistungspaket.'
       }
+      resetLabel={archiveOnly ? 'Aktive Pakete zeigen' : undefined}
+      onReset={onReset}
     />
   );
 }

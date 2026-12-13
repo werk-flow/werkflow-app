@@ -145,7 +145,8 @@ function EquipmentHistory({
         <EmptyState
           size="compact"
           title="Noch kein Verlauf."
-          description="Erledigte Wartungsbesuche und ein Austausch dieser Anlage erscheinen hier."
+          reason="An dieser Anlage ist noch kein Wartungsbesuch und kein Austausch erledigt."
+          nextStep="Beides erscheint hier, sobald es abgeschlossen ist."
         />
       ) : (
         <>
@@ -230,7 +231,12 @@ function VisitEntry({ visit }: { visit: FieldHistoryVisit }): ReactElement {
         </ul>
       )}
       {visit.defects.length === 0 && visit.measurements.length === 0 && visit.openFindings.length === 0 && (
-        <EmptyState size="compact" title="Keine Mängel oder Messungen im Nachweis." />
+        <EmptyState
+          size="compact"
+          title="Keine Mängel oder Messungen im Nachweis."
+          reason="Bei diesem Besuch wurde nichts beanstandet und nichts gemessen."
+          done
+        />
       )}
     </div>
   );

@@ -1,10 +1,13 @@
 Menü öffnen
 Aufgaben
 Offene Aufgaben
-Keine offenen Aufgaben.
+Alles erledigt.
+Keine Aufgabe wartet auf dich; neue erscheinen hier sofort.
 Benachrichtigungen
 Keine Benachrichtigungen.
+Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort.
 Meine Anträge
 Zur Zeiterfassung
 Keine eigenen Urlaubsanträge.
+Du hast noch keinen Urlaub beantragt. Das machst du in der Zeiterfassung.
 Nicht eingestempelt

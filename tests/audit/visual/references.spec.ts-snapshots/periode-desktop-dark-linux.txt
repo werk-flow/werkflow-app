@@ -43,6 +43,7 @@ Schlusssaldo
 Sollquelle
 Prüfhinweise
 Keine Prüfhinweise.
+Die Prüfung hat in diesem Monat nichts gefunden.
 Periodenabschluss
 Monat abschließen
 Lohnexport

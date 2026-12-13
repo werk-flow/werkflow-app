@@ -15,14 +15,15 @@ import {
 } from '@/lib/testing/fixtures/document-structure';
 import { writePdf } from '@/lib/testing/fixtures/pdf-writer';
 import { filesUnder, runProbe } from '../../lib/document-structure/probe';
-import type { DocumentOutcome } from '../../lib/document-structure/render';
+import { failedDocumentText, type DocumentOutcome } from '../../lib/document-structure/render';
 import { describeToolchain } from '../../lib/document-structure/toolchain';
 import { isAllowedWord } from '../../lib/document-structure/redact';
 
 // The probe on real binaries: the synthetic documents as PDFs, as a scanned
-// PDF and as photos (one turned by its EXIF tag, six turned 90°, 180° or
-// 270° in their pixels with and without a tag, one word on its side, one dim),
-// probed into a fresh temporary folder that is removed afterwards.
+// PDF and as photos (one turned by its EXIF tag, one of 109 MP, six turned
+// 90°, 180° or 270° in their pixels with and without a tag, one word on its
+// side, one dim), probed into a fresh temporary folder that is removed
+// afterwards.
 
 /** A check on one synthetic document carries, when it fails, what the probe measured for it. */
 type SelfTestCheck = { name: string; ok: boolean; measured?: string };
@@ -47,7 +48,7 @@ export function selfTestToolchain(): string[] {
 /** What the probe made of one synthetic document: per OCR page how it was turned and lit, then its words and type. */
 function measured(outcome: DocumentOutcome | undefined): string {
   if (outcome === undefined) return 'not probed';
-  if (outcome.status === 'failed') return `${outcome.step} failed (exit ${outcome.exitCode ?? '?'})`;
+  if (outcome.status === 'failed') return failedDocumentText(outcome);
   if (outcome.status === 'withheld') return 'withheld';
   const { structure } = outcome;
   const pages = (structure.ocr?.pages ?? []).map(
@@ -178,6 +179,24 @@ function writeInputs(input: string): { expected: Map<string, string>; rotations:
   writeFileSync(join(input, 'foto-exif.jpg'), withExifOrientation(turned, 6));
   expected.set('foto-exif.jpg', 'angebot');
   rotations.set('foto-exif.jpg', 0);
+  // A colour photo of 109 MP, as a 108 MP phone camera takes, turned by its
+  // EXIF tag: read in full, it outgrows the 1 GiB memory limit of Debian's
+  // and Ubuntu's ImageMagick policy. Coloured, noised and turned while small.
+  const large = convertImage(raster('angebot', 300), [
+    '+level-colors',
+    'rgb(40,40,70),rgb(245,238,220)',
+    ...noise,
+    '-rotate',
+    '-90',
+    '-resize',
+    '354%',
+    '-quality',
+    '85',
+    'jpeg:-',
+  ]);
+  writeFileSync(join(input, 'foto-gross.jpg'), withExifOrientation(large, 6));
+  expected.set('foto-gross.jpg', 'angebot');
+  rotations.set('foto-gross.jpg', 0);
   // Turned in its pixels, as a phone held sideways over a page on the desk
   // takes it: once without EXIF, once with a tag that says „upright“.
   const shot = phoneShot(raster('ausschreibung', 300), false);
