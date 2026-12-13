@@ -113,8 +113,6 @@ export function InventoryContent({ overview, history, orders, waitingBaskets }: 
       return item ? [item] : [];
     });
   }, [overview.items, overview.page.ids]);
-  const filteredItems = pageItems;
-  const plannedItems = pageItems;
 
   return (
     <PageShell>
@@ -129,6 +127,7 @@ export function InventoryContent({ overview, history, orders, waitingBaskets }: 
             omdOffered={overview.omdOffered}
             onCreateLocation={editing.location.openCreate}
             onCreateItem={editing.item.openCreate}
+            createItemIsPrimary={query.tab !== 'orders'}
           />
         }
       />
@@ -148,8 +147,8 @@ export function InventoryContent({ overview, history, orders, waitingBaskets }: 
           navigation={navigation}
           filters={filters}
           editing={editing}
-          filteredItems={filteredItems}
-          plannedItems={plannedItems}
+          filteredItems={pageItems}
+          plannedItems={pageItems}
         />
         {query.tab !== 'movements' && query.tab !== 'orders' && (
           <ListPagination
@@ -188,6 +187,7 @@ function InventoryHeaderActions({
   omdOffered,
   onCreateLocation,
   onCreateItem,
+  createItemIsPrimary,
 }: {
   onImport: () => void;
   onWholesalerImport: () => void;
@@ -195,6 +195,8 @@ function InventoryHeaderActions({
   omdOffered: boolean;
   onCreateLocation: () => void;
   onCreateItem: () => void;
+  /** „Bestellungen“ has its own primary, „Bestellung anlegen“. */
+  createItemIsPrimary: boolean;
 }) {
   return (
     <>
@@ -211,7 +213,7 @@ function InventoryHeaderActions({
         <Warehouse className="size-4" />
         Lager anlegen
       </Button>
-      <Button className="gap-2" onClick={onCreateItem}>
+      <Button variant={createItemIsPrimary ? 'default' : 'outline'} className="gap-2" onClick={onCreateItem}>
         <Plus className="size-4" />
         Artikel anlegen
       </Button>
