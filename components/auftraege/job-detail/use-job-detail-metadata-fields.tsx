@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  PRIORITY_CLASSES,
+  getJobStatusClass,
+  getJobStatusLabel,
+} from '@/components/auftraege/status-classes';
 import { useCallback, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { TextLink } from '@/components/ui/text-link';
@@ -19,8 +24,7 @@ import type { AssignmentApproval } from '@/lib/qualifications/types';
 import { useQualificationWarningConfirmation } from '../shared/qualification-warning-dialog';
 import { isPlanningWarning } from '../forms/planning-warning-result';
 import { usePlanningApprovalRetry } from '../forms/use-planning-approval-retry';
-import { getJobStatusClass, getJobStatusLabel } from '../status-classes';
-import { PRIORITY_CLASSES, formatDurationOrDash, formatPlannedTime } from './job-detail-format';
+import { formatDurationOrDash, formatPlannedTime } from './job-detail-format';
 import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
 
 type JobDetailFieldContext = {

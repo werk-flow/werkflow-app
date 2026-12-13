@@ -27,7 +27,8 @@ const LIBRARY = {
   uploadFiles: 'Dateien hochladen',
   newFolder: 'Neuer Ordner',
   searchLabel: 'Dokumente suchen',
-  filterToggle: 'Filter',
+  // „Filter“ with its active count, never an empty library's „Filter zurücksetzen“.
+  filterToggle: /^Filter(?:\s*\d+)?$/,
   linkFilter: 'Verknüpfung filtern',
   categoryFilter: 'Kategorie filtern',
   trash: 'Papierkorb',

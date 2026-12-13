@@ -4,6 +4,7 @@
 
 import { relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import statusStyleBaseline from './ui-status-style-ratchet.json' with { type: 'json' };
 import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
@@ -1852,7 +1853,7 @@ const PADDING = /^p[xytrblse]?-(?!0$)/;
 const HEADING_STYLE =
   /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
 function utilityOf(token) {
-  return token.split(':').at(-1).replace(/^!|!$/g, '');
+  return (token.match(/(?:[^:[\]()]|\[[^\]]*\]|\([^)]*\))+$/)?.[0] ?? token).replace(/^!|!$/g, '');
 }
 function hasRadius(token) {
   return /^rounded(?:-|$)/.test(token) && !/(?:^|-)(?:none|0)$/.test(token);
@@ -1870,7 +1871,12 @@ function compositionFingerprint(kind, node, sourceCode) {
 
 // Keep each legacy occurrence addressable when unrelated lines move. Identical
 // recipes have separate ordinals, so copying an allowed box still fails.
-function compositionRule(kind, message, matches) {
+function compositionRule(
+  kind,
+  message,
+  matches,
+  { baseline = compositionBaseline, fingerprint = compositionFingerprint, visitor = 'JSXElement' } = {},
+) {
   return {
     meta: {
       type: 'problem',
@@ -1883,15 +1889,16 @@ function compositionRule(kind, message, matches) {
       const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/');
       const occurrences = new Map();
       return {
-        JSXElement(node) {
+        [visitor](node) {
           if (!matches(node, context, file)) return;
-          const fingerprint = compositionFingerprint(kind, node, context.sourceCode);
-          const hash = createHash('sha256').update(fingerprint).digest('hex').slice(0, 16);
-          const occurrence = (occurrences.get(hash) ?? 0) + 1;
-          occurrences.set(hash, occurrence);
-          const key = `${file}:${hash}:${occurrence}`;
-          if (context.options[0]?.baseline !== false && compositionBaseline[kind].includes(key)) return;
-          context.report({ node: node.openingElement, messageId: 'composition', data: { key } });
+          for (const recipe of [fingerprint(kind, node, context.sourceCode)].flat()) {
+            const hash = createHash('sha256').update(recipe).digest('hex').slice(0, 16);
+            const occurrence = (occurrences.get(hash) ?? 0) + 1;
+            occurrences.set(hash, occurrence);
+            const key = `${file}:${hash}:${occurrence}`;
+            if (context.options[0]?.baseline !== false && baseline[kind].includes(key)) continue;
+            context.report({ node: node.openingElement ?? node, messageId: 'composition', data: { key } });
+          }
         },
       };
     },
@@ -2003,6 +2010,109 @@ const noNestedCardRule = compositionRule(
   },
 );
 
+const PILL_TYPE = /^text-(?:xs|sm)(?:\/[^ ]+)?$/;
+const PILL_PADDING = /^p[xse]?-(?!0$)/;
+const noHandBuiltStatusPillRule = compositionRule(
+  'pills',
+  'Render a status with Badge and its color from the status map; do not hand-build a pill.',
+  (node, context, file) => {
+    if (file.startsWith('components/ui/')) return false;
+    const tag = node.openingElement.name;
+    const nextLink =
+      tag.type === 'JSXIdentifier' &&
+      variableOf(tag, context.sourceCode)?.defs.some(
+        (definition) => definition.type === 'ImportBinding' && definition.parent.source.value === 'next/link',
+      );
+    if (
+      !nextLink &&
+      !['span', 'div', 'p', 'small', 'strong', 'label', 'a', 'li', 'Link'].includes(jsxElementName(node))
+    )
+      return false;
+    return classRecipes(node, context.sourceCode).some((recipe) => {
+      const utilities = recipe.map(utilityOf);
+      return (
+        utilities.includes('rounded-full') &&
+        utilities.some((value) => PILL_PADDING.test(value)) &&
+        utilities.some((value) => PILL_TYPE.test(value))
+      );
+    });
+  },
+  {
+    baseline: statusStyleBaseline,
+    fingerprint: (_kind, node, sourceCode) =>
+      [
+        ...new Set(
+          compositionTokens(node, sourceCode).filter((token) => {
+            const utility = utilityOf(token);
+            return utility === 'rounded-full' || PILL_PADDING.test(utility) || PILL_TYPE.test(utility);
+          }),
+        ),
+      ]
+        .sort()
+        .join(' '),
+  },
+);
+
+// Utility values with a layout, typography, image or stroke-width meaning.
+// Everything else in these color-capable families must come from theme tokens.
+const NON_COLOR_VALUES = {
+  bg: /^(?:none|auto|fixed|local|scroll|cover|contain|repeat(?:-.+)?|no-repeat|(?:top|bottom|center|left|right)(?:-(?:top|bottom|center|left|right))?|(?:clip|origin|blend|linear|radial|conic|gradient|position|size|image|opacity)-.+)$/,
+  text: /^(?:xs|sm|base|lg|xl|[2-9]xl|left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)(?:\/[^ ]+)?$/,
+  border:
+    /^(?:[xytrblse](?:-\d+)?|solid|dashed|dotted|double|hidden|none|collapse|separate|spacing-.+|opacity-.+)$/,
+  divide: /^(?:[xy](?:-.+)?|solid|dashed|dotted|double|none|reverse|opacity-.+)$/,
+  ring: /^(?:inset|opacity-.+)$/,
+  outline: /^(?:none|hidden|solid|dashed|dotted|double|offset-.+)$/,
+  decoration: /^(?:auto|solid|double|dotted|dashed|wavy|from-font)$/,
+  shadow: /^(?:none|inner|xs|sm|md|lg|xl|[2-9]xl)$/,
+  'inset-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
+  'drop-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
+  'text-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
+};
+/** @internal The status-map check shares the lint utility grammar. */
+export function isColorUtility(token) {
+  const utility = utilityOf(token);
+  if (
+    /^\[(?:color|background(?:-color)?|(?:border(?:-[a-z]+)*|outline|text-decoration|column-rule|caret|accent)-color|fill|stroke|stop-color|flood-color|lighting-color):/.test(
+      utility,
+    )
+  )
+    return true;
+  const match =
+    /^(bg|text-shadow|text|border|divide|ring-offset|inset-ring|ring|outline|decoration|fill|stroke|caret|accent|from|via|to|inset-shadow|drop-shadow|shadow)-(.+)$/.exec(
+      utility,
+    );
+  if (!match) return false;
+  const [, family, value] = match;
+  if (/^\d+(?:\.\d+)?(?:%|px)?$/.test(value) || NON_COLOR_VALUES[family]?.test(value)) return false;
+  if (family === 'text' && /^(?:shadow|decoration|opacity)-/.test(value)) return false;
+  if (value.startsWith('(')) return !/^\((?:length|position|size|image):/.test(value);
+  if (value.startsWith('['))
+    return !/^\[(?:(?:length|position|size|image):|url\(|(?:linear|radial|conic)-gradient\(|[0-9.-]+(?:px|rem|em|%|_)|(?:calc|min|max|clamp)\()/.test(
+      value,
+    );
+  return true;
+}
+function darkColorTokens(node) {
+  return [
+    ...new Set(
+      collectStringLiterals(node)
+        .flatMap((part) => part.split(/\s+/))
+        .filter((token) => /(?:^|:)dark:/.test(token.replace(/^!/, '')) && isColorUtility(token)),
+    ),
+  ];
+}
+const noDarkColorClassesRule = compositionRule(
+  'darkColors',
+  'Let theme tokens choose the color. Remove dark: color classes.',
+  () => true,
+  {
+    baseline: statusStyleBaseline,
+    visitor: 'Literal, TemplateLiteral',
+    fingerprint: (_kind, node) => darkColorTokens(node),
+  },
+);
+
 // Pointer focus on a field can also match :focus-visible. The registry owns
 // its quiet border and the keyboard indicators of controls and surfaces.
 const noPointerFocusRingRule = {
@@ -2041,6 +2151,8 @@ const noPointerFocusRingRule = {
 
 export const uiRules = {
   rules: {
+    'no-hand-built-status-pill': noHandBuiltStatusPillRule,
+    'no-dark-color-classes': noDarkColorClassesRule,
     'no-pointer-focus-ring': noPointerFocusRingRule,
     'no-hand-built-box': noHandBuiltBoxRule,
     'no-raw-heading-classes': noRawHeadingClassesRule,
