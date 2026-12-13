@@ -20,7 +20,8 @@ import type { FieldDispatchState } from '@/lib/dispatch/field-state';
 import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
-import { SectionTitle } from '@/components/shared/section-title';
+import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
+import { skeletonProps } from '@/components/ui/skeleton';
 
 type JobDispatchSectionProps = {
   jobId: string;
@@ -124,7 +125,12 @@ async function acknowledgeDispatchCard({
   await refresh();
 }
 
-/** The same region frame for its ready, failed and loading states. */
+const DISPATCH_TITLE = 'Mein Einsatz';
+
+/**
+ * The same region frame for its ready, failed and loading states. The loading title is host
+ * markup with a placeholder icon, so a pending first read mounts no component of its own.
+ */
 function jobDispatchFrame(children: ReactNode, loading = false) {
   return (
     <section
@@ -133,9 +139,16 @@ function jobDispatchFrame(children: ReactNode, loading = false) {
       aria-busy={loading || undefined}
       data-testid="job-dispatch-section"
     >
-      <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-4">
-        Mein Einsatz
-      </SectionTitle>
+      {loading ? (
+        <h3 id="job-dispatch-heading" {...sectionTitleProps('mb-4')}>
+          <span {...skeletonProps('size-4')} />
+          {DISPATCH_TITLE}
+        </h3>
+      ) : (
+        <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-4">
+          {DISPATCH_TITLE}
+        </SectionTitle>
+      )}
       {children}
     </section>
   );

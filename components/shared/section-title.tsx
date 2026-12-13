@@ -2,6 +2,16 @@ import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
 
+/** The title's frame on static host markup, without another component boundary. */
+export function sectionTitleProps(className?: string) {
+  return {
+    className: cn(
+      'flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground',
+      className,
+    ),
+  };
+}
+
 /**
  * The title of a card or section on a detail page („PROFIL“, „DOKUMENTE &
  * BILDER“): small, uppercase and muted, with an optional leading icon. One
@@ -23,13 +33,7 @@ export function SectionTitle({
   children: ReactNode;
 }) {
   return (
-    <Heading
-      id={id}
-      className={cn(
-        'flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground',
-        className,
-      )}
-    >
+    <Heading id={id} {...sectionTitleProps(className)}>
       {icon}
       {children}
     </Heading>
