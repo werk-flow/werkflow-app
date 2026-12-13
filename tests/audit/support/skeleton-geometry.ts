@@ -56,6 +56,7 @@ export async function captureSkeletonGeometry(
               context.route,
               width,
               scheme,
+              context.page.locator('[data-page-body]').first(),
             );
           },
           () => {
