@@ -1,12 +1,12 @@
 {
-  "seconds": 7101,
+  "seconds": 7879,
   "measurement": {
-    "date": "2026-12-03",
+    "date": "2026-12-13",
     "percentile": 95,
     "mergedPullRequests": 80,
     "firstMergedAt": "2026-11-27T18:03:30Z",
     "lastMergedAt": "2026-12-03T15:26:38Z",
-    "plannerCommit": "bcaa7446f5a794615ad4e2b8d941c74911433f7a",
+    "plannerCommit": "2690cc8c2eb354278f6e2ccbb6159c796d977529",
     "recompute": "bun scripts/replay-integration-cost.ts"
   }
 }
