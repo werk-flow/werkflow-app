@@ -2,6 +2,7 @@
 
 import { ShoppingBasket } from 'lucide-react';
 
+import { IDS_BASKET_RETURN_CLASSES } from '@/components/auftraege/status-classes';
 import { Badge } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { TextLink } from '@/components/ui/text-link';
@@ -41,7 +42,7 @@ export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }
                   <p className="min-w-0 text-sm font-medium wrap-anywhere">
                     <TextLink href={basketHref(basket.id)}>Warenkorb von {basket.supplierName}</TextLink>
                   </p>
-                  <Badge variant={basket.returnKind === 'bestellt' ? 'success' : 'secondary'}>
+                  <Badge variant="secondary" className={IDS_BASKET_RETURN_CLASSES[basket.returnKind]}>
                     {basket.returnKind === 'bestellt' ? 'Im Shop bestellt' : 'Nur Warenkorb'}
                   </Badge>
                 </div>

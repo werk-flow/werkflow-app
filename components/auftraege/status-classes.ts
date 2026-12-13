@@ -1,3 +1,4 @@
+import type { IdsBasketDetail } from '@/lib/ids/basket-schemas';
 import type { RequestStatus, RequestUrgency } from '@/lib/requests/types';
 import {
   JOB_STATUS_LABELS,
@@ -44,6 +45,12 @@ export const WORK_EXECUTION_CLASSES: Record<WorkExecutionState, string> = {
   execution_complete: DONE,
   handed_over: DONE,
   cancelled: CANCELLED,
+};
+
+/** A received shop basket: already ordered in the shop, or only a basket the office still orders. */
+export const IDS_BASKET_RETURN_CLASSES: Record<IdsBasketDetail['returnKind'], string> = {
+  bestellt: DONE,
+  warenkorb: NOT_STARTED,
 };
 
 export const REQUEST_STATUS_CLASSES: Record<RequestStatus, string> = {
