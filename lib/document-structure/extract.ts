@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { imageMagick, runBinary, type BinaryResult } from './binaries';
 import { isTextPage, parseBboxLayout, parseOsd, parseTesseractTsv } from './extractor-output';
+import type { ImageMagickFailure } from './imagemagick-failure';
 import { readUpright, type Rotation } from './orientation';
+import { uprightArguments } from './page-size';
 import type { ExtractedDocument, Page } from './types';
 
 // Reads one document's words with their positions through the local
@@ -10,14 +12,21 @@ import type { ExtractedDocument, Page } from './types';
 
 type ExtractionStep = 'read' | 'format' | 'pdftotext' | 'pdftoppm' | 'imagemagick' | 'tesseract';
 
-export type Extraction =
-  | { ok: true; document: ExtractedDocument }
-  | { ok: false; step: ExtractionStep; exitCode: number | null };
+type ExtractionFailure = {
+  ok: false;
+  step: ExtractionStep;
+  exitCode: number | null;
+  failure?: ImageMagickFailure;
+};
 
-type PageResult = { ok: true; page: Page } | { ok: false; step: ExtractionStep; exitCode: number | null };
+export type Extraction = { ok: true; document: ExtractedDocument } | ExtractionFailure;
 
-const extractionFailure = (step: ExtractionStep, result: Extract<BinaryResult, { ok: false }>) =>
-  ({ ok: false, step, exitCode: result.exitCode }) as const;
+type PageResult = { ok: true; page: Page } | ExtractionFailure;
+
+const extractionFailure = (
+  step: ExtractionStep,
+  { exitCode, failure }: Extract<BinaryResult, { ok: false }>,
+): ExtractionFailure => ({ ok: false, step, exitCode, ...(failure === undefined ? {} : { failure }) });
 
 // The file's own bytes decide its format, never its name. Every binary gets
 // those bytes on stdin, never the path: no file name shows in the process list,
@@ -112,7 +121,8 @@ function ocrPage(source: { bytes: Buffer; format: 'png' | 'jpeg' }, pageNumber: 
   const magick = imageMagick();
   const transform = (args: readonly string[], image: Buffer) =>
     runBinary(magick, [...MEMORY_ONLY, ...args], image);
-  const upright = transform([`${source.format}:-`, '-auto-orient', 'png:-'], source.bytes);
+  // Shrunk to at most 16 MP as it is read (page-size.ts); every later step works on that.
+  const upright = transform(uprightArguments(source), source.bytes);
   if (!upright.ok) return extractionFailure('imagemagick', upright);
   // A page with too little text has no orientation; OSD then fails.
   const osd = runBinary('tesseract', ['stdin', 'stdout', '--psm', '0'], upright.stdout);
