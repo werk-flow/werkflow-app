@@ -36,18 +36,26 @@ function foundArticles(answers: Answers): OmdBasketLookup['found'] {
 }
 
 /**
- * One part: at most 25 of the sorted article numbers after `after`, and where
- * the next part starts. Past the last number, it starts over, so a refused
- * number is asked again only after every other one.
+ * One part: at most 25 of the sorted article numbers after `after`. Past the
+ * last number, it starts over, so a refused number is asked again only after
+ * every other one.
  */
 function lookupPart(numbers: readonly string[], after: string | null) {
   const sorted = numbers.toSorted();
   const later = sorted.filter((number) => after === null || number > after);
   const pending = later.length > 0 ? later : sorted;
-  const asked = pending.slice(0, OMD_REFRESH_PART_ARTICLES);
-  const last = asked.at(-1);
-  const remaining = pending.length - asked.length;
-  return { asked, next: last !== undefined && remaining > 0 ? { after: last, remaining } : null };
+  return { pending, asked: pending.slice(0, OMD_REFRESH_PART_ARTICLES) };
+}
+
+/**
+ * Where the next press starts: after the last number actually asked, which a
+ * stopped part leaves before its planned end. Null once nothing is left.
+ */
+function continuation(pending: readonly string[], answers: Answers): OmdBasketLookup['next'] {
+  const last = answers.at(-1)?.articleNumber;
+  if (last === undefined) return null;
+  const remaining = pending.length - (pending.indexOf(last) + 1);
+  return remaining > 0 ? { after: last, remaining } : null;
 }
 
 /**
@@ -64,7 +72,7 @@ export async function lookUpBasketArticles(
 ): Promise<ActionResult<{ lookup: OmdBasketLookup }>> {
   const basket = await readIdsBasketLookup(context, basketId);
   if (!basket.success) return basket;
-  const { asked, next } = lookupPart(basket.articleNumbers, after);
+  const { pending, asked } = lookupPart(basket.articleNumbers, after);
   const access = await openOmdAccess(context, basket.supplierId);
   if (!access.success) return access;
   const { answers, stopped } = await fetchInGroups(asked, 0, (articleNumber) =>
@@ -80,8 +88,7 @@ export async function lookUpBasketArticles(
       answer.success ? [] : [{ articleNumber, reason: OMD_FAILURE_REASONS[answer.error] }],
     ),
     stopped,
-    // A stopped part leaves its later numbers unasked; the next press starts over.
-    next: stopped ? null : next,
+    next: continuation(pending, answers),
   };
   // Nothing found opens no batch, so no draft waits for a confirm that writes nothing.
   if (outcome.found.length === 0) return { success: true, lookup: { ...outcome, importId: null } };

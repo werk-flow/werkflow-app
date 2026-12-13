@@ -102,6 +102,14 @@ test('a basket line nothing matches is looked up at the wholesaler: a refusal is
     ),
   ).toBeVisible();
 
+  // „Verwerfen“ drops this preview; the next press asks after the last number this one asked.
+  await lookup.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await page.evaluate(() => {
+    window.uiContractOmd.held = false;
+  });
+  await lookUp.click();
+  await expect(lookup.getByText('Kupferrohr 18 mm für Testanlagen', { exact: true })).toBeVisible();
+
   await lookup.getByRole('button', { name: 'In den Katalog übernehmen', exact: true }).click();
   await expect(
     page
@@ -111,10 +119,12 @@ test('a basket line nothing matches is looked up at the wholesaler: a refusal is
   await expect(second).toHaveText(/Kupferrohr 18 mm für Testanlagen \(aus dem Großhandelskatalog\)/);
   await expect(first).toHaveText(/Nicht übernehmen/);
   await expect(lookup).toHaveCount(0);
-  // The refused first press asked from the start; the answered one named where the next part starts.
+  // The refused first press and its retry asked from the start; the press after the answered one
+  // continued where that answer said the next part starts.
   expect(await page.evaluate(() => window.uiContractOmd.lookups)).toEqual([
     { basketId: '944c0000-0000-4000-8000-000000000001', after: null },
     { basketId: '944c0000-0000-4000-8000-000000000001', after: null },
+    { basketId: '944c0000-0000-4000-8000-000000000001', after: 'NR-1899' },
   ]);
 });
 

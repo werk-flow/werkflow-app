@@ -9,6 +9,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
 import type { KnownWholesaler } from '@/lib/wholesaler-access/known-wholesalers';
 import { openWholesalerLogin } from '@/lib/wholesaler-access/connection-open';
 import { z } from '@/lib/zod';
@@ -180,7 +181,12 @@ export async function openOmdBatch(
     }),
   );
   if (error) return refusal(error, 'save_failed', 'openOmdBatch: open failed');
-  return { success: true, importId: data };
+  const importId = uuidSchema.safeParse(data);
+  if (!importId.success) {
+    logError('openOmdBatch: unexpected batch id');
+    return { success: false, error: 'save_failed' };
+  }
+  return { success: true, importId: importId.data };
 }
 
 export async function stageLines(

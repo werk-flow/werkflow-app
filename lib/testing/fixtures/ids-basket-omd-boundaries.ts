@@ -282,9 +282,17 @@ try {
   await lookUp(longBasketId, 'A-26');
   assert.equal(askedSince(beforeThird).length, 25);
 
-  // A basket whose unknown lines the wholesaler refuses opens no batch, so no draft waits for a confirm.
+  // A part the wholesaler brakes continues after the last number it asked, not after its planned end.
   const own = tableRows(world, 'inventory_ids_baskets').find((row) => row.id === ownBasketId);
   assert.ok(own);
+  own.lines = ['status-429', 'x-1', 'x-2', 'x-3', 'x-4', 'x-5'].map(line);
+  const beforeBrake = standIn.requests.length;
+  const braked = await lookUp(ownBasketId);
+  assert.equal(braked.status, 200);
+  assert.deepEqual(askedSince(beforeBrake).toSorted(), ['status-429', 'x-1', 'x-2', 'x-3']);
+  assert.deepEqual(nextPart(braked.body), { after: 'x-3', remaining: 2 });
+
+  // A basket whose unknown lines the wholesaler refuses opens no batch, so no draft waits for a confirm.
   own.lines = ['NR-KAT', 'status-404'].map(line);
   world.rpcCalls.length = 0;
   assert.deepEqual(await lookUp(ownBasketId), {

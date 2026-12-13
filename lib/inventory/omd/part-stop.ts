@@ -50,7 +50,13 @@ export async function fetchInGroups<A extends Answer>(
     for (const entry of fetched) {
       const verdict = stopAfterAnswer(entry.answer.success ? null : entry.answer.error, timeoutsInARow);
       timeoutsInARow = verdict.timeoutsInARow;
-      stopped ??= verdict.stop;
+      // A refused login outranks a brake or a timeout in the same group: nothing may be staged after it.
+      stopped =
+        stopped === 'access_denied'
+          ? stopped
+          : verdict.stop === 'access_denied'
+            ? verdict.stop
+            : (stopped ?? verdict.stop);
       answers.push(entry);
     }
     if (stopped) return { answers, stopped, timeoutsInARow };

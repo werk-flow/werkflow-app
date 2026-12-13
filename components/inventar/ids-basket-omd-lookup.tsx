@@ -83,25 +83,30 @@ function useBasketLookup(basketId: string) {
   const [after, setAfter] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
 
+  // A new answer replaces the shown one only once it is ready: the old preview's draft is
+  // abandoned then, and the cursor moves on, so a failed step keeps both and a retry asks again.
+  const replaceShown = (next: Shown) => {
+    if (shown?.preview) abandonOmdDraft(shown.preview.importId);
+    setShown(next);
+    setAfter(next.next?.after ?? null);
+  };
+
   const lookUp = () =>
     run(async () => {
       setError(null);
-      if (shown?.preview) abandonOmdDraft(shown.preview.importId);
-      setShown(null);
       const looked = await requestBasketLookup(basketId, after);
       if (!looked?.success) {
         setError(looked ? describeFailure(looked, LOOKUP_MESSAGES, FETCH_FAILED) : FETCH_FAILED);
         return;
       }
       const { importId, found, surcharged, refused, stopped, next } = looked.lookup;
-      setAfter(next?.after ?? null);
       if (importId === null) {
-        setShown({ found, preview: null, refused, stopped, next });
+        replaceShown({ found, preview: null, refused, stopped, next });
         return;
       }
       const previewed = await previewOmdBatch(importId, { surcharged, refused, stopped });
       if ('error' in previewed) setError(previewed.error);
-      else setShown({ found, preview: previewed.preview, refused, stopped, next });
+      else replaceShown({ found, preview: previewed.preview, refused, stopped, next });
     });
 
   const confirm = (preview: OmdPreview) =>
