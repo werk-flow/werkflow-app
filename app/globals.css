@@ -78,9 +78,12 @@
       .field-worker-action-space {
         @apply pr-14;
       }
-      /* A 44 px target keeps the checkbox's 16 px mark, 14 px in from each edge, and the caller's checked palette. */
+      /*
+       * A 44 px target keeps the checkbox's 16 px mark, 14 px in from each edge, and the caller's checked
+       * palette; the margin keeps the mark's 16 px footprint, so its label stays beside it.
+       */
       .field-checkbox-target {
-        @apply bg-clip-content p-5.5;
+        @apply -mx-3.5 bg-clip-content p-5.5;
         border-width: 0;
         box-shadow: none;
         &::before {
