@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { chargingInputsSchema, resolveChargingPricing } from '../../../../lib/orders/charging-basis';
+import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { readOfferWork, seedConvertedOffer } from './offer-conversions';
@@ -303,6 +305,65 @@ export async function seedExtraRates(world: TestWorld): Promise<void> {
       prices: [{ validFrom: '2026-01-01', salePriceCents: rate.cents, costRateCents: null }],
     });
   }
+}
+
+/**
+ * Agrees the Nachtrag `extraId` „nach Aufwand“ and releases it, as Büro: the
+ * rates of today, resolved by the server's rule from the database's inputs.
+ */
+async function agreeAndReleaseTimeAndMaterial(world: TestWorld, extraId: string): Promise<void> {
+  const admin = createAdminClient();
+  const versionOf = async () =>
+    (
+      await admin
+        .from('order_extras')
+        .select('version')
+        .eq('organization_id', world.orgId)
+        .eq('id', extraId)
+        .single()
+        .throwOnError()
+    ).data.version;
+  const { data: inputs } = await admin
+    .rpc('get_order_extra_rate_inputs', { p_organization_id: world.orgId, p_extra_id: extraId })
+    .throwOnError();
+  await admin
+    .rpc('agree_order_extra_time_and_material', {
+      p_organization_id: world.orgId,
+      p_actor_id: world.users.buero.id,
+      p_extra_id: extraId,
+      p_expected_version: await versionOf(),
+      p_attempt_key: randomUUID(),
+      p_pricing: toJson(resolveChargingPricing(chargingInputsSchema.parse(inputs))),
+    })
+    .throwOnError();
+  await admin
+    .rpc(
+      'decide_order_extra',
+      rpcArgs('decide_order_extra', {
+        p_organization_id: world.orgId,
+        p_actor_id: world.users.buero.id,
+        p_extra_id: extraId,
+        p_expected_version: await versionOf(),
+        p_attempt_key: randomUUID(),
+        p_step: 'released',
+        p_reason: null,
+        p_amount_cents: null,
+      }),
+    )
+    .throwOnError();
+}
+
+/** Seeds a job titled `<title> <runId>` whose Nachtrag is agreed „nach Aufwand“ and released; answers its number. */
+export async function seedTimeAndMaterialExtra(world: TestWorld, title: string): Promise<string> {
+  await seedExtraRates(world);
+  const offerId = await seedConvertedOffer(world, title);
+  const work = await readOfferWork(world, offerId);
+  if (!work) throw new Error('The converted offer has no work.');
+  await agreeAndReleaseTimeAndMaterial(
+    world,
+    await submitChangeNachweis(world, work.workId, 'Absperrung Heizkreis 2'),
+  );
+  return work.number;
 }
 
 export type PersistedOrderExtra = Persisted<{
