@@ -416,6 +416,7 @@ function listed(lists: Record<string, readonly string[]>, table: ExportTable, co
 const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, string>>>> = {
   inventory_goods_receipt_lines: { order_line_id: 'Bestellposition (ID)' },
   inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
+  inventory_ids_baskets: { order_id: 'Bestellung (ID)' },
   inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
 };
 

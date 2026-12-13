@@ -26,6 +26,8 @@ const EXISTING_REVIEWED_SET_GAPS: Readonly<Record<string, string>> = {
 const REVIEWED_ACTION_EXEMPTIONS: Readonly<Record<string, string>> = {
   'lib/ai/files/actions.ts::discardAiFile':
     'Discards one immutable upload by the shown file id through discardUploadedAiFile; no current-set expansion.',
+  'lib/ids/basket-actions.ts::discardIdsBasket':
+    "Discards exactly the shown basket id; a received basket's lines never change, and discard_ids_basket refuses one no longer empfangen.",
   'lib/inventory/catalog-actions.ts::removeArticleSupplier':
     'Removes exactly the shown supplier-reference id, not a mutable set of references.',
   'lib/org/calendar-actions.ts::removeClosureDay':

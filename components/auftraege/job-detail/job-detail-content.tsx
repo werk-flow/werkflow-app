@@ -17,6 +17,7 @@ import type { JobTimeParticipant, TimeEntry } from '@/lib/time-tracking/types';
 import { isJobTimeEventRelevant, JOB_TIME_LIVE_TABLES } from '@/lib/time-tracking/job-time-live-tables';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { RealtimeTable } from '@/lib/realtime/tables';
 import {
   getJobDisplayTitle,
   type JobWithDetails,
@@ -37,6 +38,7 @@ import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
 import { useJobDetailTimeSummary } from './use-job-detail-time-summary';
+import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
 function useJobDetailLiveJob(job: JobWithDetails) {
@@ -92,8 +94,32 @@ function useJobDetailTimeEntries(jobId: string) {
   };
 }
 
+const JOB_DETAIL_TABLES = [
+  'billing_review_signals',
+  'work_artifacts',
+  'jobs',
+  'projects',
+  'job_assignments',
+  'job_instruction_items',
+  // The office sees a worker fulfil evidence without a reload.
+  'job_instruction_item_evidence_fulfillments',
+  'work_handover_packages',
+  'job_material_lines',
+  'inventory_stock_levels',
+  'inventory_movements',
+  'inventory_items',
+  'inventory_locations',
+] as const satisfies readonly RealtimeTable[];
+
+// The office's waiting baskets: a basket received, taken over or discarded in another session moves the
+// organization's inventory signal.
+const OFFICE_JOB_DETAIL_TABLES = [
+  ...JOB_DETAIL_TABLES,
+  'inventory_page_signals',
+] as const satisfies readonly RealtimeTable[];
+
 /** Realtime route refresh for the page, with the two refs that hold it back. */
-function useJobDetailRefreshGate() {
+function useJobDetailRefreshGate(isAdminOrManager: boolean) {
   const isDeletingRef = useRef(false);
   // Suppresses route refreshes while a delete or a URL-changing project move
   // is mid-flight — a refresh landing then would remount a page that is
@@ -102,22 +128,7 @@ function useJobDetailRefreshGate() {
   const suppressRefreshRef = useRef(false);
 
   useRealtimeRouterRefresh({
-    tables: [
-      'billing_review_signals',
-      'work_artifacts',
-      'jobs',
-      'projects',
-      'job_assignments',
-      'job_instruction_items',
-      // The office sees a worker fulfil evidence without a reload.
-      'job_instruction_item_evidence_fulfillments',
-      'work_handover_packages',
-      'job_material_lines',
-      'inventory_stock_levels',
-      'inventory_movements',
-      'inventory_items',
-      'inventory_locations',
-    ],
+    tables: isAdminOrManager ? OFFICE_JOB_DETAIL_TABLES : JOB_DETAIL_TABLES,
     eventFilter: () => !isDeletingRef.current && !suppressRefreshRef.current,
   });
 
@@ -137,6 +148,8 @@ interface JobDetailContentProps {
   materialLines: JobMaterialLine[] | null;
   inventoryItems: InventoryPickerOption[] | null;
   inventoryLocations: InventoryLocation[] | null;
+  /** The office's alone: received IDS baskets for this job, waiting for a takeover. */
+  waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   currentUserId: string;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   handoverWorkspace: WorkHandoverWorkspace | 'not_reviewer' | null;
@@ -182,7 +195,7 @@ function useJobDetailContentView({
   const { timeEntries, timeParticipants, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
     liveJob.id,
   );
-  const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate();
+  const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate(isAdminOrManager);
   const timeSummary = useJobDetailTimeSummary({
     jobId: liveJob.id,
     assignments: liveJob.assignments,
@@ -255,6 +268,7 @@ function JobDetailContentColumns({
         materialLines={content.materialLines}
         inventoryItems={content.inventoryItems}
         inventoryLocations={content.inventoryLocations}
+        waitingIdsBaskets={content.waitingIdsBaskets}
         isLoadingTime={view.isLoadingTime}
         isTimeStale={view.isTimeStale}
         retryTime={view.retryTime}

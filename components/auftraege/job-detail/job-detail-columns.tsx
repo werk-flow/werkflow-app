@@ -33,6 +33,7 @@ import { JobDetailAssigneesCard } from './job-detail-assignees-card';
 import { JobDetailTimeCard } from './job-detail-time-card';
 import type { JobDetailTimeSummary } from './use-job-detail-time-summary';
 import { formatBerlinDateTime } from '@/lib/utils';
+import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 type JobDetailMainColumnProps = {
   liveJob: JobWithDetails;
@@ -267,6 +268,7 @@ type JobDetailSideColumnProps = {
   materialLines: JobMaterialLine[] | null;
   inventoryItems: InventoryPickerOption[] | null;
   inventoryLocations: InventoryLocation[] | null;
+  waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   isLoadingTime: boolean;
   isTimeStale: boolean;
   retryTime: () => Promise<void>;
@@ -285,6 +287,7 @@ export function JobDetailSideColumn({
   materialLines,
   inventoryItems,
   inventoryLocations,
+  waitingIdsBaskets,
   isLoadingTime,
   isTimeStale,
   retryTime,
@@ -328,6 +331,7 @@ export function JobDetailSideColumn({
           locations={inventoryLocations}
           isAdminOrManager={isAdminOrManager}
           workCancelled={liveJob.executionState === 'cancelled'}
+          waitingIdsBaskets={waitingIdsBaskets}
         />
       ) : (
         <RegionLoadError>Material und Inventar konnten nicht geladen werden.</RegionLoadError>

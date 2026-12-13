@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@werkflow/database-types';
 
 import {
   readCompleteRows,
@@ -6,7 +8,9 @@ import {
   ID_BATCH_SIZE,
   readAllRows,
   readInBatches,
+  inFilterLength,
   ROW_PAGE_SIZE,
+  TEXT_BATCH_LENGTH,
 } from './query-batches';
 
 test("ids are deduplicated and chunked below the gateway's query-string limit", async () => {
@@ -25,6 +29,82 @@ test("ids are deduplicated and chunked below the gateway's query-string limit", 
   await readInBatches([], read);
   expect(chunks).toHaveLength(3);
   await expect(readInBatches(['a'], read, 0)).rejects.toThrow();
+});
+
+test('free text is batched by its encoded length, so 100 article numbers of 100 characters never form one long query', async () => {
+  const values = Array.from(
+    { length: 100 },
+    (_, index) => `${String(index).padStart(3, '0')}/Ä,(${'x'.repeat(93)}`,
+  );
+  const batches: string[][] = [];
+  const result = await readInBatches(
+    [...values, values[0] ?? ''],
+    async (batch) => {
+      batches.push([...batch]);
+      return { data: [...batch], error: null };
+    },
+    'text',
+  );
+
+  expect(result.data).toEqual(values);
+  expect(batches.length).toBeGreaterThan(1);
+  for (const batch of batches) {
+    expect(batch.reduce((length, value) => length + inFilterLength(value), 0)).toBeLessThanOrEqual(
+      TEXT_BATCH_LENGTH,
+    );
+  }
+});
+
+test('a free-text batch stays within its budget as postgrest-js serializes the in filter', async () => {
+  const urls: URL[] = [];
+  const request: typeof fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
+      urls.push(new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url));
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+    { preconnect: () => {} },
+  );
+  const client = createClient<Database, 'public'>('http://127.0.0.1:54321', 'isolated-test-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: request },
+  });
+  // Parentheses are one character each in encodeURIComponent and three in URLSearchParams.
+  const values = Array.from(
+    { length: 100 },
+    (_, index) => `${String(index).padStart(3, '0')}${'('.repeat(97)}`,
+  );
+
+  const result = await readInBatches(
+    values,
+    (batch) => client.from('inventory_item_suppliers').select('id').in('supplier_article_number', batch),
+    'text',
+  );
+
+  expect(result.error).toBeNull();
+  expect(urls.length).toBeGreaterThan(1);
+  for (const url of urls) {
+    const filter = url.search
+      .slice(1)
+      .split('&')
+      .find((part) => part.startsWith('supplier_article_number='));
+    expect(filter?.slice('supplier_article_number='.length).length).toBeLessThanOrEqual(
+      TEXT_BATCH_LENGTH + 'in.%28%29'.length,
+    );
+  }
+});
+
+test('free text with a quote or backslash comes alone, since an in list does not escape it', async () => {
+  const batches: string[][] = [];
+  await readInBatches(
+    ['NR-1', 'A,"B', 'NR-2', 'C\\D'],
+    async (batch) => {
+      batches.push([...batch]);
+      return { data: [], error: null };
+    },
+    'text',
+  );
+
+  expect(batches).toEqual([['A,"B'], ['C\\D'], ['NR-1', 'NR-2']]);
 });
 
 test('batched reads concatenate rows and keep the first error', async () => {

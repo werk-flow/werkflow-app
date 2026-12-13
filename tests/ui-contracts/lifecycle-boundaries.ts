@@ -89,6 +89,7 @@ declare global {
       | 'wholesaler-import'
       | 'omd-refresh'
       | 'ids-shop'
+      | 'ids-basket-takeover'
       | 'supplier-catalog'
       | 'inventory-movements'
       | 'leistungen'

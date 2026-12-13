@@ -279,6 +279,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       originRequest={originRequestLink(originRequest)}
       requestEntries={requestEntriesResult?.success ? requestEntriesResult.entries : undefined}
       billingParties={result.billingParties}
+      waitingIdsBaskets={result.waitingIdsBaskets}
       lifecycleSnapshot={lifecycleResult?.success ? lifecycleResult.snapshot : null}
       handoverWorkspace={handoverWorkspace}
       ordersSection={jobOrdersSection(job.id, result, ordersResult, chargingResult, skontoResult)}
