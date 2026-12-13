@@ -64,15 +64,21 @@ export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceCo
   return (
     <>
       {plans.length === 0 ? (
-        <EmptyState
-          icon={ClipboardList}
-          title={total === 0 ? 'Noch keine Wartungspläne zugeordnet' : 'Keine Wartungspläne auf dieser Seite'}
-          description={
-            total === 0
-              ? 'Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu.'
-              : 'Gehe auf eine vorherige Seite.'
-          }
-        />
+        total === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title="Noch keine Wartungspläne zugeordnet"
+            reason="Ohne Plan entstehen aus diesem Vertrag keine Fälligkeiten."
+            nextStep="Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu."
+          />
+        ) : (
+          <EmptyState
+            icon={ClipboardList}
+            title="Keine Wartungspläne auf dieser Seite"
+            reason="Die Pläne dieses Vertrags stehen auf den vorigen Seiten."
+            nextStep="Blättere zurück."
+          />
+        )
       ) : (
         <ContractPlanGroups plans={plans} today={today} />
       )}

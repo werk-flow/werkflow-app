@@ -16,7 +16,7 @@ kevin.schmid@haustechnik-kraemer.de
 Dashboard
 Deine Einsätze heute
 Keine Einsätze heute
-Heute ist nichts für dich geplant.
+Heute ist nichts für dich geplant. Erwartest du einen Einsatz, frag im Büro nach.
 Zeiterfassung
 Du bist nicht eingestempelt.
 Heute gearbeitet:

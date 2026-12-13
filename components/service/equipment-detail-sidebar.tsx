@@ -48,7 +48,13 @@ function EquipmentIdentifiersSection({ item }: { item: EquipmentDetail }): React
           ))}
         </dl>
       ) : (
-        <EmptyState size="compact" className="mt-2" title="Keine Kennung erfasst." />
+        <EmptyState
+          size="compact"
+          className="mt-2"
+          title="Keine Kennung erfasst."
+          reason="Seriennummer, Zählernummer oder ein anderes Kennzeichen fehlt noch."
+          nextStep="Trag sie über „Bearbeiten“ ein, damit die Anlage vor Ort eindeutig ist."
+        />
       )}
     </section>
   );
@@ -158,7 +164,13 @@ function EquipmentWorkLinksSection({
           ))}
         </div>
       ) : (
-        <EmptyState size="compact" className="mt-2" title="Noch kein Auftrag oder Projekt verknüpft." />
+        <EmptyState
+          size="compact"
+          className="mt-2"
+          title="Noch kein Auftrag oder Projekt verknüpft."
+          reason="An dieser Anlage lief noch keine Arbeit in WerkFlow."
+          nextStep="Verbinde Arbeit über „Verknüpfen“."
+        />
       )}
     </section>
   );

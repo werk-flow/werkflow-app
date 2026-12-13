@@ -203,6 +203,19 @@ function ClosureDayForm({
   );
 }
 
+function NoClosureDays({ canEdit }: { canEdit: boolean }): React.JSX.Element {
+  return (
+    <EmptyState
+      size="compact"
+      title="Keine Betriebsruhe-Tage eingetragen."
+      reason="Der Betrieb arbeitet an jedem Werktag außer den Feiertagen."
+      nextStep={
+        canEdit ? 'Trag Betriebsferien und Brückentage unten ein.' : 'Betriebsferien trägt der Admin ein.'
+      }
+    />
+  );
+}
+
 export function ClosureDaysCard({
   closureDays,
   canEditClosureDays,
@@ -252,7 +265,7 @@ export function ClosureDaysCard({
       <ClosureDaysHeader />
       <CardContent className="space-y-4 pb-6">
         {closureDays.length === 0 ? (
-          <EmptyState size="compact" title="Keine Betriebsruhe-Tage eingetragen." />
+          <NoClosureDays canEdit={canEditClosureDays} />
         ) : (
           <ClosureDayList
             closureDays={closureDays}

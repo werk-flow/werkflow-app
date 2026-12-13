@@ -142,7 +142,12 @@ export function WholesalerPriceChanges({
         />
       )}
       {applied.length === 0 ? (
-        <EmptyState size="compact" title="Kein Preis eines eigenen Artikels ändert sich." />
+        <EmptyState
+          size="compact"
+          title="Kein Preis eines eigenen Artikels ändert sich."
+          reason="Die neue Preisliste betrifft keinen Artikel aus deinem Inventar."
+          done
+        />
       ) : (
         <RevealedImportRows
           rows={applied}

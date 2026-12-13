@@ -1,6 +1,6 @@
 {
-  "source": "Browser groups: the median of the Full run shards of CI runs 43113042595, 43317419417, 43513524525, 43604773741 and 43621930415 (2026-11-11 to 2026-11-14). Component areas: the sum of their specs in a local full contract run on 2026-11-19.",
-  "defaultSeconds": 97,
+  "source": "Browser groups: the median of the Full run shards of CI runs 43113042595, 43317419417, 43513524525, 43604773741 and 43621930415 (2026-11-11 to 2026-11-14). Component areas: the median of the Component contracts shards of the five newest full runs on GitHub's runners, 48747724580, 48807743911, 48820944620, 48934298896 and 48995349790 (2026-12-11 to 2026-12-12), from their ci-result artifacts.",
+  "defaultSeconds": 101,
   "groups": {
     "audit:lab:field": 94,
     "audit:lab:office": 137,
@@ -112,14 +112,14 @@
     "golden:p1-23": 19,
     "golden:p1-24": 19,
     "golden:p1-24a": 36,
-    "ui:contracts:calendar": 84,
-    "ui:contracts:customers": 22,
-    "ui:contracts:inventory": 130,
-    "ui:contracts:organization": 30,
-    "ui:contracts:report-redraw": 4,
-    "ui:contracts:reports": 74,
-    "ui:contracts:shell": 125,
-    "ui:contracts:time": 106,
-    "ui:contracts:work": 149
+    "ui:contracts:calendar": 131,
+    "ui:contracts:customers": 101,
+    "ui:contracts:inventory": 298,
+    "ui:contracts:organization": 157,
+    "ui:contracts:report-redraw": 13,
+    "ui:contracts:reports": 63,
+    "ui:contracts:shell": 240,
+    "ui:contracts:time": 237,
+    "ui:contracts:work": 320
   }
 }

@@ -47,7 +47,7 @@ A dialog opens with focus on its first control; one that starts later to protect
 
 1. The data side follows [realtime and caching](../../../docs/technical/realtime-and-caching.md). Define the columns once; the table header and the skeleton both read them.
 2. Render `SortableTableHead` and `TableRow interactive` on the desktop, and the same rows as `ListRow` cards below the tablet breakpoint, with every column's information.
-3. Render `EmptyState` with the reason and the next step: „Noch keine …“ for an empty source, „Keine … gefunden“ with a filter reset for a search without a match. An empty Aufgaben list reads as done.
+3. Render `EmptyState` with a `reason` and exactly one next step; its type refuses anything else. `action` is a control the role may use, `nextStep` a sentence for a role that cannot act here, `onReset` the filter reset of a search without a match (title „Keine … gefunden“), and `done` a list that is empty because the work is done, such as Aufgaben. An empty source reads „Noch keine …“.
 4. Page with `ListPagination` and `parseListPage`.
 5. Run `bun run test:unit lib/ui/row-contracts.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/empty-state-copy.test.ts lib/ui/list-pagination-render.test.tsx`. Look at the list at 375 px.
 

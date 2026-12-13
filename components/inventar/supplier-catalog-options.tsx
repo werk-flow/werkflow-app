@@ -88,6 +88,8 @@ function CatalogMatches({ catalog }: { catalog: SupplierCatalogPicker }) {
             size="compact"
             className="px-3 py-4 text-center"
             title="Kein Katalogartikel gefunden."
+            reason="Kein angebundener Großhändler führt einen Artikel zu dieser Suche."
+            nextStep="Prüfe die Schreibweise oder suche nach der Artikelnummer."
           />
         )
       )}

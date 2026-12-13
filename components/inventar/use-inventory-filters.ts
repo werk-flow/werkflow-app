@@ -25,6 +25,10 @@ export type InventoryFilters = {
   changeToDate: (value: string) => void;
   /** Clears the history's search and filters at once. */
   resetHistoryFilters: () => void;
+  /** Whether a search or filter narrows the item views. */
+  itemsFiltered: boolean;
+  /** Clears the item views' search and filters at once. */
+  resetItemFilters: () => void;
 };
 
 type Query = InventoryOverview['page']['query'];
@@ -47,6 +51,8 @@ function filterValues(query: Query): FilterValues {
 
 /** The history's filters at their defaults; the item views' type and stock stay. */
 const HISTORY_RESET = { search: '', location: 'all', kind: 'all', person: 'all', from: '', to: '' } as const;
+/** The item views' filters at their defaults. */
+const ITEMS_RESET = { search: '', type: 'all', stock: 'all', location: 'all' } as const;
 
 /**
  * The filter inputs of the inventory list and its movement history. The URL
@@ -92,6 +98,12 @@ export function useInventoryFilters(
     resetHistoryFilters: () => {
       setValues((previous) => ({ ...previous, ...HISTORY_RESET }));
       navigation.navigate({ ...HISTORY_RESET, page: 1 });
+    },
+    itemsFiltered:
+      values.search !== '' || values.type !== 'all' || values.stock !== 'all' || values.location !== 'all',
+    resetItemFilters: () => {
+      setValues((previous) => ({ ...previous, ...ITEMS_RESET }));
+      navigation.navigate({ ...ITEMS_RESET, page: 1 });
     },
   };
 }

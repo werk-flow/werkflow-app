@@ -10,6 +10,7 @@ import { ClipboardList, Plus } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
 import { isLeadSignal, withLeadSignal } from '@/lib/projects/work-lead-signal';
 import type { OrganizationDocument } from '@/lib/documents/types';
@@ -93,7 +94,7 @@ export function WorkArtifactsSection({
     >
       <WorkArtifactsSectionHeader readOnly={readOnly} isManager={isManager} onCreate={open.create} />
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
-        <WorkArtifactList artifacts={artifacts} onSelect={open.select} />
+        <WorkArtifactList artifacts={artifacts} readOnly={readOnly} onSelect={open.select} />
       </StaleRegion>
       {view.isRefreshing && (
         <p className="mt-2 text-xs text-muted-foreground">Arbeitsnachweise werden aktualisiert…</p>
@@ -239,6 +240,8 @@ function WorkArtifactsSectionHeader({
   isManager: boolean;
   onCreate: () => void;
 }) {
+  // A click on server HTML is lost: the dialog opens only once React owns the button.
+  const hydrated = useHydrated();
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
@@ -248,7 +251,13 @@ function WorkArtifactsSectionHeader({
         </p>
       </div>
       {!readOnly && (
-        <Button size="sm" variant={isManager ? 'default' : 'outline'} className="min-h-11" onClick={onCreate}>
+        <Button
+          size="sm"
+          variant={isManager ? 'default' : 'outline'}
+          className="min-h-11"
+          disabled={!hydrated}
+          onClick={onCreate}
+        >
           <Plus className="size-4" />
           Neu
         </Button>
@@ -259,13 +268,26 @@ function WorkArtifactsSectionHeader({
 
 function WorkArtifactList({
   artifacts,
+  readOnly,
   onSelect,
 }: {
   artifacts: WorkArtifactSummary[];
+  readOnly: boolean;
   onSelect: (artifactId: string) => void;
 }) {
+  const hydrated = useHydrated();
   return artifacts.length === 0 ? (
-    <EmptyState size="compact" className="mt-4" title="Noch keine Arbeitsnachweise erfasst." />
+    <EmptyState
+      size="compact"
+      className="mt-4"
+      title="Noch keine Arbeitsnachweise erfasst."
+      reason="Vor Ort hat noch niemand einen Nachweis angelegt."
+      nextStep={
+        readOnly
+          ? 'Nachweise vom Einsatz erscheinen hier, sobald sie erfasst sind.'
+          : 'Halte Bericht, Aufmaß oder Mangel über „Neu“ fest.'
+      }
+    />
   ) : (
     <div className="mt-4 divide-y rounded-md border">
       {artifacts.map((artifact) => (
@@ -273,6 +295,7 @@ function WorkArtifactList({
           key={artifact.id}
           type="button"
           data-artifact-id={artifact.id}
+          disabled={!hydrated}
           onClick={() => onSelect(artifact.id)}
           className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/40"
         >

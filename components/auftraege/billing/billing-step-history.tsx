@@ -25,7 +25,14 @@ export function StepHistory({
   return (
     <section aria-labelledby="billing-steps-title" className="space-y-3">
       <SectionTitle id="billing-steps-title">Abrechnungsschritte</SectionTitle>
-      {steps.length === 0 && <EmptyState size="compact" title="Noch kein Abrechnungsschritt gespeichert." />}
+      {steps.length === 0 && (
+        <EmptyState
+          size="compact"
+          title="Noch kein Abrechnungsschritt gespeichert."
+          reason="Von dieser Arbeit ist noch nichts abgerechnet."
+          nextStep="Jeder gespeicherte Schritt erscheint hier; aus ihm erstellst du die Rechnung."
+        />
+      )}
       {[...steps].reverse().map((step) => (
         <div key={step.id} className="space-y-2 rounded-lg border bg-card p-4 text-sm shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-2">

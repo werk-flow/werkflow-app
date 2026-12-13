@@ -21,11 +21,13 @@ import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 const EMPTY_SENDS = {
   open: {
     title: 'Noch kein Versand.',
-    description: 'Sende die Rechnung per E-Mail oder vermerke, dass sie per Post rausging.',
+    reason: 'Die Rechnung ging noch nicht raus.',
+    nextStep: 'Sende sie per E-Mail oder vermerke, dass sie per Post rausging.',
   },
   cancelled: {
     title: 'Nicht versendet.',
-    description: 'Die Rechnung ist storniert und wird nicht mehr versendet.',
+    reason: 'Die Rechnung wurde storniert, bevor sie rausging.',
+    nextStep: 'Sie wird nicht mehr versendet.',
   },
 };
 

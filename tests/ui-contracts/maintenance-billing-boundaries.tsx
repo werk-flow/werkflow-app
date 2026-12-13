@@ -124,14 +124,20 @@ function BillingReaderFixture() {
   });
   if (failedWorkspace)
     return (
-      <MaintenanceTabsShell tab={tab} onTabChange={setTab} totals={null} billing={view}>
+      <MaintenanceTabsShell
+        tab={tab}
+        onTabChange={setTab}
+        totals={null}
+        billing={view}
+        onClearSearch={() => undefined}
+      >
         <MaintenanceWorkspaceFailure />
       </MaintenanceTabsShell>
     );
   return (
     <>
       <Button onClick={() => void view.live.refresh()}>Abrechnung aktualisieren</Button>
-      <MaintenanceBilling view={view} />
+      <MaintenanceBilling view={view} onClearSearch={() => undefined} />
     </>
   );
 }

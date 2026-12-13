@@ -47,7 +47,12 @@ function OriginalAttachments({
   const [error, setError] = useState<string | null>(null);
   if (attachments.length === 0)
     return (
-      <EmptyState size="compact" title="Keine Anhänge gesendet." description="Die Meldung kam ohne Datei." />
+      <EmptyState
+        size="compact"
+        title="Keine Anhänge gesendet."
+        reason="Die Meldung kam ohne Datei."
+        nextStep="Brauchst du einen Screenshot, frag in deiner Antwort danach."
+      />
     );
 
   const open = (fileId: string): void => {

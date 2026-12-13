@@ -195,7 +195,8 @@ function ServiceReportPage({
         <EmptyState
           icon={ClipboardCheck}
           title="Noch keine abgeschlossenen Wartungsbesuche"
-          description="Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Servicebericht."
+          reason="Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch."
+          nextStep="Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht."
         />
       ) : (
         <div className="@container/maintenance space-y-3">

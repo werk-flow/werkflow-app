@@ -55,6 +55,24 @@ type PressNotices = { failed: ShownFailure[]; unfiled: Array<{ id: string; clien
 
 const NO_NOTICES: PressNotices = { failed: [], unfiled: [] };
 
+const NO_UNREMARKABLE = (
+  <EmptyState
+    size="compact"
+    title="Keine unauffällige Rechnung wartet."
+    reason="Jede wartende Rechnung hat einen Hinweis."
+    nextStep="Prüfe sie unten einzeln."
+  />
+);
+
+const NO_UNUSUAL = (
+  <EmptyState
+    size="compact"
+    title="Keine auffällige Rechnung wartet."
+    reason="Keine wartende Rechnung hat einen Hinweis."
+    done
+  />
+);
+
 /**
  * The Admin's release list: the unremarkable drafts, released together with
  * one press, and the unusual ones, each with why it stands out, to open and
@@ -86,7 +104,8 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
       <EmptyState
         icon={Stamp}
         title="Keine Rechnung wartet auf Freigabe"
-        description="Sobald das Büro eine Rechnung zur Freigabe vorlegt, steht sie hier."
+        reason="Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier."
+        done
       />
     );
   }
@@ -111,11 +130,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
             />
           )}
         </div>
-        {unremarkable.length === 0 ? (
-          <EmptyState size="compact" title="Keine unauffällige Rechnung wartet." />
-        ) : (
-          <QueueRows entries={unremarkable} />
-        )}
+        {unremarkable.length === 0 ? NO_UNREMARKABLE : <QueueRows entries={unremarkable} />}
       </section>
       <section className="space-y-3" aria-labelledby="freigabe-auffaellig">
         <div className="space-y-1">
@@ -126,11 +141,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
             Öffne jede einzeln und gib sie frei oder mit einem Hinweis zurück.
           </p>
         </div>
-        {unusual.length === 0 ? (
-          <EmptyState size="compact" title="Keine auffällige Rechnung wartet." />
-        ) : (
-          <QueueRows entries={unusual} />
-        )}
+        {unusual.length === 0 ? NO_UNUSUAL : <QueueRows entries={unusual} />}
       </section>
     </div>
   );

@@ -70,7 +70,8 @@ export function TimeAccountPeriodList({ periods }: { periods: AccountPeriod[] })
     return (
       <EmptyState
         title="Noch keine Monatsabschlüsse"
-        description="Sobald das Büro einen Monat vorbereitet, stehen hier deine Monatswerte."
+        reason="Das Büro hat noch keinen Monat für dich vorbereitet."
+        nextStep="Danach stehen hier deine Monatswerte."
       />
     );
   return (
@@ -129,7 +130,8 @@ export function TimeAccountEventList({ events }: { events: AccountEvent[] }): Re
     return (
       <EmptyState
         title="Noch keine Kontobewegungen"
-        description="Korrekturen, Auszahlungen und verfallene Stunden deines Zeitkontos stehen hier."
+        reason="Auf deinem Zeitkonto wurde noch nichts korrigiert, ausgezahlt oder gestrichen."
+        nextStep="Jede solche Buchung erscheint hier."
       />
     );
   return (

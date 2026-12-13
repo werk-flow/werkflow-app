@@ -58,9 +58,11 @@ Werkzeugverfügbarkeit nicht bewertet.
 Blocker & Parkplatz
 Blocker hinzufügen
 Keine offenen Blocker.
+Nichts hält diese Arbeit gerade auf.
 Voraussetzungen
 Voraussetzung hinzufügen
 Keine zusätzlichen Voraussetzungen.
+Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.
 Abschlussprüfungen und Verlauf
 Übergabe an das Büro
 Noch kein Übergabepaket
@@ -73,10 +75,9 @@ Gastherme warten und Abgasmessung
 Beschreibung
 Keine Beschreibung
 Status
-Nicht begonnen
 Keinem Projekt zugeordnet
 Projektleitung
 Noch keine Projektleitung.
-Sie prüft die Regie- und Änderungsnachweise dieses Auftrags.
+Sie prüft die Regie- und Änderungsnachweise dieses Auftrags. Benenne sie, damit Nachweise nicht liegen bleiben.
 Projektleitung benennen
 Nicht eingestempelt

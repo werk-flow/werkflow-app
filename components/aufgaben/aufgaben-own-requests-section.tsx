@@ -24,7 +24,12 @@ export function AufgabenOwnRequestsSection({
       </div>
 
       {ownRequests.length === 0 ? (
-        <EmptyState size="compact" title="Keine eigenen Urlaubsanträge." />
+        <EmptyState
+          size="compact"
+          title="Keine eigenen Urlaubsanträge."
+          reason="Du hast noch keinen Urlaub beantragt."
+          nextStep="Das machst du in der Zeiterfassung."
+        />
       ) : (
         <Card className="gap-0 divide-y py-0" data-testid="attention-own-requests">
           {ownRequests.map((request) => (

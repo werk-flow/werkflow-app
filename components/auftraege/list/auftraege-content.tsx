@@ -43,7 +43,7 @@ interface AuftraegeContentProps {
 
 type AuftraegeSectionTableSharedProps = Omit<
   ComponentProps<typeof AuftraegeSectionTable>,
-  'section' | 'paginationLabel' | 'rawEntries' | 'query' | 'statusFilter' | 'isArchive'
+  'section' | 'paginationLabel' | 'rawEntries' | 'query' | 'statusFilter' | 'onResetFilters' | 'isArchive'
 >;
 
 /** The search, filters and sort of the three sections, in the URL for a paged list. */
@@ -114,6 +114,10 @@ function AuftraegeActiveSection({
           rawEntries={rawActive}
           query={query}
           statusFilter={activeStatusFilter}
+          onResetFilters={() => {
+            query.resetFilters();
+            onStatusFilterChange('alle');
+          }}
           {...sectionTableProps}
         />
       </div>
@@ -161,6 +165,7 @@ function AuftraegeSecondarySection({
         paginationLabel={title}
         rawEntries={rawEntries}
         query={query}
+        onResetFilters={query.resetFilters}
         isArchive={isArchive}
         {...sectionTableProps}
       />

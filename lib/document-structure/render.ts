@@ -1,4 +1,5 @@
 import type { DocumentStructure } from './analyze';
+import type { ImageMagickFailure } from './imagemagick-failure';
 import type { WithheldFinding } from './withheld';
 
 // The files the owner reviews and copies: structure.json and redacted.txt per
@@ -7,8 +8,14 @@ import type { WithheldFinding } from './withheld';
 
 export type DocumentOutcome =
   | { id: string; status: 'ok'; structure: DocumentStructure }
-  | { id: string; status: 'failed'; step: string; exitCode: number | null }
+  | { id: string; status: 'failed'; step: string; exitCode: number | null; failure?: ImageMagickFailure }
   | { id: string; status: 'withheld'; findings: WithheldFinding[] };
+
+/** A failed document as the console and summary.md name it: the step, its exit code and, for ImageMagick, the class of its error. */
+export function failedDocumentText(outcome: Extract<DocumentOutcome, { status: 'failed' }>): string {
+  const exit = `exit ${outcome.exitCode ?? '?'}`;
+  return `${outcome.step} failed (${outcome.failure === undefined ? exit : `${exit}, ${outcome.failure}`})`;
+}
 
 // An integer stays as it is: multiplied by 1000 above 2^53 / 1000 it would lose digits.
 const roundedInSafeRange = (value: number) =>
@@ -49,7 +56,7 @@ const structurePercent = (share: number) => `${Math.round(share * 100)} %`;
 
 function documentRow(outcome: DocumentOutcome): string {
   if (outcome.status === 'failed')
-    return `| ${outcome.id} | – | – | – | – | – | – | ${outcome.step} failed (exit ${outcome.exitCode ?? '?'}) |`;
+    return `| ${outcome.id} | – | – | – | – | – | – | ${failedDocumentText(outcome)} |`;
   if (outcome.status === 'withheld')
     return `| ${outcome.id} | – | – | – | – | – | – | withheld: self-check found ${withheldKinds(outcome.findings)} |`;
   const { structure } = outcome;
