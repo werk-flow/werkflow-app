@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { decideOutputFolder, type OutputDecision } from '../../lib/export-profile/output-safety';
 import { indexPathFor, runProbe } from '../../lib/document-structure/probe';
-import { withheldKinds } from '../../lib/document-structure/render';
+import { failedDocumentText, withheldKinds } from '../../lib/document-structure/render';
 import { runSelfTest, selfTestToolchain } from './structure-probe-self-test';
 
 // Reads the layout of a folder of customer documents (PDFs, phone photos)
@@ -79,8 +79,7 @@ function probe(input: string, output: string): number {
   const result = runProbe(input, decision.folder);
   const count = (status: string) => result.outcomes.filter((outcome) => outcome.status === status).length;
   for (const outcome of result.outcomes) {
-    if (outcome.status === 'failed')
-      console.log(`  ${outcome.id}: ${outcome.step} failed (exit ${outcome.exitCode ?? '?'})`);
+    if (outcome.status === 'failed') console.log(`  ${outcome.id}: ${failedDocumentText(outcome)}`);
     if (outcome.status === 'withheld') {
       console.log(`  ${outcome.id}: withheld, the self-check found ${withheldKinds(outcome.findings)}`);
       // A shape holds only A for a letter, 9 for a digit and punctuation: safe to relay.
