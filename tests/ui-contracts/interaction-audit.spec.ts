@@ -115,6 +115,18 @@ test('measuring controls below the fold restores the captured scroll position', 
   await expect(page.getByRole('main')).toHaveJSProperty('scrollTop', 0);
 });
 
+test('a probe layer that still shrinks the page while it closes cannot clamp the captured scroll', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>main { height: 500px; overflow: auto; } #space { height: 1000px; } button { width: 100px; height: 44px; }</style><main><div id="space"></div><button onpointerdown="document.getElementById('menu').hidden=false; this.style.background='black'">Aktionen</button></main><div id="menu" role="menu" hidden>Aktionen</div><script>document.addEventListener('keydown', (event) => { if (event.key !== 'Escape') return; document.getElementById('menu').hidden = true; const space = document.getElementById('space'); space.style.height = '0'; setTimeout(() => { space.style.height = ''; }, 300); });</script>`,
+  );
+  await page.getByRole('main').evaluate((main) => main.scrollTo({ top: 300 }));
+  await measureInteractions(page, identity);
+  await expect(page.getByRole('main')).toHaveJSProperty('scrollTop', 300);
+});
+
 test('a menu opened by the probe closes while the captured page keeps loading', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.setContent(
@@ -122,6 +134,20 @@ test('a menu opened by the probe closes while the captured page keeps loading', 
   );
   await measureInteractions(page, identity);
   await expect(page.getByRole('menu')).toBeHidden();
+});
+
+test('a menu that returns focus to its trigger on close leaves no focus for the next capture', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button { width: 100px; height: 44px; }</style><button id="trigger" onpointerdown="document.getElementById('menu').hidden=false; this.style.background='black'">Aktionen</button><div id="menu" role="menu" hidden>Aktionen</div><script>document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { document.getElementById('menu').hidden = true; document.getElementById('trigger').focus(); } });</script>`,
+  );
+  await measureInteractions(page, identity);
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+    'the captured page had no focused control, so its next scheme shows no keyboard ring',
+  ).toBe(true);
 });
 
 test('generated control paths stay within the body root', async ({ page }) => {

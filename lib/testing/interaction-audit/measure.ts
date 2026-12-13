@@ -59,6 +59,33 @@ async function rememberView(page: Page) {
   return { scroll, focus };
 }
 
+/** Puts back the remembered scroll and focus, so the next scheme's capture shows the view as captured. */
+async function restoreView({ scroll, focus }: Awaited<ReturnType<typeof rememberView>>): Promise<void> {
+  // A closing probe layer can still shrink a scroller and clamp its position; it holds once the layout returns.
+  await expect
+    .poll(
+      () =>
+        scroll.evaluate(
+          (positions) =>
+            positions.filter(({ element, top, left }) => {
+              element.scrollTop = top;
+              element.scrollLeft = left;
+              return element.isConnected && (element.scrollTop !== top || element.scrollLeft !== left);
+            }).length,
+        ),
+      { message: 'the interaction audit restores the captured scroll positions' },
+    )
+    .toBe(0);
+  await scroll.dispose();
+  await focus.evaluate((element) => {
+    if (element instanceof HTMLElement && element.isConnected) element.focus({ preventScroll: true });
+    // The body takes no focus: a trigger a closed probe layer refocused would show its keyboard ring next.
+    if (document.activeElement !== element && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+  });
+  await focus.dispose();
+}
+
 /** Measures press feedback before cancellation; touch menus then prove their alternative actions. */
 export async function measureInteractions(
   page: Page,
@@ -76,7 +103,7 @@ export async function measureInteractions(
       ? [kind, target.decision].join('|')
       : [kind, identity.role, identity.id, identity.width, identity.scheme, target.path].join('|');
   const view = page.url();
-  const { scroll, focus } = await rememberView(page);
+  const captured = await rememberView(page);
   await page.mouse.move(-1, -1);
   await prepareFrames(page);
   const targets = await interactionTargets(root);
@@ -120,17 +147,7 @@ export async function measureInteractions(
   } finally {
     for (const tab of selectedTabs) await tab.dispose();
     await session.detach();
-    await scroll.evaluate((positions) => {
-      for (const { element, top, left } of positions) {
-        element.scrollTop = top;
-        element.scrollLeft = left;
-      }
-    });
-    await scroll.dispose();
-    await focus.evaluate((element) => {
-      if (element instanceof HTMLElement && element.isConnected) element.focus({ preventScroll: true });
-    });
-    await focus.dispose();
+    await restoreView(captured);
   }
   for (const action of hiddenActions)
     if (!action.name || !touchPaths.has(`${action.owner}|${action.name}`))
