@@ -238,8 +238,16 @@ async function pressVisibleAction(
  * The current history entry's key: a push adds an entry with a new key, a replace keeps it.
  * history.length cannot tell: the browser caps it at 50 entries, so a push in a long run adds none.
  */
-const historyEntry = (page: Page): Promise<string | undefined> =>
-  page.evaluate(() => navigation.currentEntry?.key);
+const historyEntry = (page: Page): Promise<string | null> =>
+  page.evaluate(() => {
+    // Next's TypeScript DOM library predates the Navigation API, so the entry is read untyped.
+    // An inline document (about:blank) has no entry; a press there can only push one.
+    const navigation: unknown = Reflect.get(globalThis, 'navigation');
+    const entry: unknown =
+      typeof navigation === 'object' && navigation ? Reflect.get(navigation, 'currentEntry') : null;
+    const key: unknown = typeof entry === 'object' && entry ? Reflect.get(entry, 'key') : null;
+    return typeof key === 'string' ? key : null;
+  });
 
 /** The app's busy signals in the document; a capture can deliberately hold some of them. */
 const busyCount = (page: Page): Promise<number> =>
