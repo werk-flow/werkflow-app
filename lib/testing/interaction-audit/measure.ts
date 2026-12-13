@@ -1,6 +1,7 @@
 import { expect, type CDPSession, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import { armInteractionProbe, interactionTargets, interactionGeometry } from './browser';
 import { nextFrames } from '../../../tests/audit/support/layout-measure';
+import { BUSY_SIGNAL_SELECTOR, ROUTE_REFRESH_SIGNAL } from '../spec-support/busy-signals';
 
 const OPEN_LAYERS =
   ':is([role=dialog], [role=alertdialog], [role=menu], [role=listbox]):not([data-state=closed])';
@@ -197,10 +198,12 @@ async function pressVisibleAction(
   }
   const view = page.url();
   const depth = await historyDepth(page);
-  const { before, after, changedTabs } = await pressControl(session, control, {
+  // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
+  const busy =
+    selectedTabs.length && (await control.getAttribute('role')) === 'tab' ? await busyCount(page) : null;
+  const { before, after } = await pressControl(session, control, {
     ...prepared.point,
     phone: identity.width === 375,
-    tabs: selectedTabs,
   });
   if (before === after) breaches.push(key('press', target));
   const addedLayer = (await page.locator(OPEN_LAYERS).filter({ visible: true }).count()) > prepared.layers;
@@ -214,9 +217,11 @@ async function pressVisibleAction(
   // the capture's later widths and schemes belong to the captured view. A replaced query (a tab)
   // added no entry to go back to; the tab restore below owns it.
   if ((await historyDepth(page)) > depth) await returnToView(page, view);
-  for (const [index, tab] of selectedTabs.entries())
-    if (changedTabs[index]) {
+  if (busy !== null) await settleTo(page, busy);
+  for (const tab of selectedTabs)
+    if ((await tab.getAttribute('aria-selected')) === 'false') {
       await tab.click();
+      if (busy !== null) await settleTo(page, busy);
       await prepareFrames(page);
       await expect
         .poll(() => tab.getAttribute('aria-selected'), { message: 'the captured tab is restored' })
@@ -225,6 +230,20 @@ async function pressVisibleAction(
 }
 
 const historyDepth = (page: Page): Promise<number> => page.evaluate(() => history.length);
+
+/** The app's busy signals in the document; a capture can deliberately hold some of them. */
+const busyCount = (page: Page): Promise<number> =>
+  page.evaluate(
+    ({ selector, refresh }) =>
+      document.querySelectorAll(selector).length + Number(document.documentElement.hasAttribute(refresh)),
+    { selector: BUSY_SIGNAL_SELECTOR, refresh: ROUTE_REFRESH_SIGNAL },
+  );
+
+async function settleTo(page: Page, busy: number): Promise<void> {
+  await expect
+    .poll(() => busyCount(page), { message: "a tab press's read lands before the captured tab returns" })
+    .toBeLessThanOrEqual(busy);
+}
 
 async function returnToView(page: Page, view: string): Promise<void> {
   await page.goBack({ waitUntil: 'commit' });
@@ -272,7 +291,7 @@ export function interactionRoot(page: Page): Locator {
 async function pressControl(
   session: CDPSession,
   control: Locator,
-  input: { x: number; y: number; phone: boolean; tabs: ElementHandle<Node>[] },
+  input: { x: number; y: number; phone: boolean },
 ) {
   const probe = await armInteractionProbe(control);
   try {
@@ -294,15 +313,9 @@ async function pressControl(
       async (state, saved) => {
         const after = await state.next;
         if (!saved.phone) state.cancelMouse();
-        return {
-          before: state.before,
-          after,
-          changedTabs: saved.tabs.map(
-            (tab) => tab instanceof Element && tab.getAttribute('aria-selected') === 'false',
-          ),
-        };
+        return { before: state.before, after };
       },
-      { phone: input.phone, tabs: input.tabs },
+      { phone: input.phone },
     );
     if (input.phone) await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
     else

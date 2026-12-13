@@ -353,6 +353,15 @@ test('a tab press that replaces the query keeps the captured view', async ({ pag
   await expect(page.getByRole('tab', { name: 'Alle' })).toHaveAttribute('aria-selected', 'true');
 });
 
+test('a tab whose selection waits for a server read is restored once the read lands', async ({ page }) => {
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black}</style><div role="tablist"><button role="tab" aria-selected="true" onmousedown="select(this)">Alle</button><button role="tab" aria-selected="false" onmousedown="select(this)">Bewegungen</button></div><section id="panel" aria-label="Liste">Liste</section><script>function select(tab){panel.setAttribute('aria-busy','true');setTimeout(()=>{for(const other of document.querySelectorAll('[role=tab]'))other.setAttribute('aria-selected',String(other===tab));panel.removeAttribute('aria-busy')},100)}</script>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  await expect(page.getByRole('region', { name: 'Liste' })).not.toHaveAttribute('aria-busy');
+  await expect(page.getByRole('tab', { name: 'Alle' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('an open phone drawer owns the available controls and its dismiss surface is pressed last', async ({
   page,
 }) => {
