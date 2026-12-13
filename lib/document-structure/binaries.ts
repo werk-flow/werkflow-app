@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, mkdtempSync, rmSync, statSync, statfsSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
+import { imageMagickFailure, type ImageMagickFailure } from './imagemagick-failure';
 
 // The only way the structure probe starts a process. It runs a binary from
 // this exact list, found on PATH, without a shell; bytes go in and out
-// through pipes. Its stderr is discarded: a tool's message can quote a file
-// name or document text.
+// through pipes. A tool's message can quote a file name or document text, so
+// stderr is discarded; ImageMagick's is read only for the class of its error
+// (imagemagick-failure.ts), and none of it is kept.
 
 const PROBE_BINARIES = ['pdftotext', 'pdftoppm', 'convert', 'magick', 'tesseract'] as const;
 
@@ -13,7 +15,9 @@ type ProbeBinary = (typeof PROBE_BINARIES)[number];
 
 type ImageMagickBinary = Extract<ProbeBinary, 'convert' | 'magick'>;
 
-export type BinaryResult = { ok: true; stdout: Buffer } | { ok: false; exitCode: number | null };
+export type BinaryResult =
+  | { ok: true; stdout: Buffer }
+  | { ok: false; exitCode: number | null; failure?: ImageMagickFailure };
 
 function isProbeBinary(name: string): name is ProbeBinary {
   return PROBE_BINARIES.some((binary) => binary === name);
@@ -30,7 +34,7 @@ function spawn(
 ): BinaryResult {
   const result = spawnSync(command, args, {
     input: stdin ?? Buffer.alloc(0),
-    stdio: ['pipe', 'pipe', 'ignore'],
+    stdio: ['pipe', 'pipe', folder === undefined ? 'ignore' : 'pipe'],
     maxBuffer: 512 * 1024 * 1024,
     shell: false,
     ...(folder === undefined
@@ -40,8 +44,14 @@ function spawn(
           env: { ...process.env, MAGICK_TEMPORARY_PATH: folder.temporary, TMPDIR: folder.temporary },
         }),
   });
-  if (result.error !== undefined || result.status !== 0) return { ok: false, exitCode: result.status };
-  return { ok: true, stdout: result.stdout };
+  if (result.error === undefined && result.status === 0) return { ok: true, stdout: result.stdout };
+  // A call that never ran, or overflowed its pipe, has no error of its own.
+  if (folder === undefined || result.error !== undefined) return { ok: false, exitCode: result.status };
+  return {
+    ok: false,
+    exitCode: result.status,
+    failure: imageMagickFailure(result.stderr.toString('utf8'), result.signal),
+  };
 }
 
 // ImageMagick copies every image it reads from a pipe to a temporary file,
