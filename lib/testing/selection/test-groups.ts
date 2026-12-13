@@ -6,6 +6,7 @@ import { scenariosForFiles } from '../measured-scenarios';
 import { changeTrigger, type ChangeTrigger } from './change-triggers';
 import { componentAreaGroups } from './component-areas';
 import * as sql from './sql-file-lists';
+import { SKELETON_AUDIT_DEFINITIONS } from './skeleton-groups';
 export interface TestGroup {
   readonly id: string;
   readonly kind: 'golden' | 'audit' | 'ui' | 'unit' | 'sql' | 'canary' | 'static';
@@ -291,6 +292,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['layout:service', 'layout/surfaces-service.spec.ts', ['service']],
   ['layout:field', 'layout/surfaces-field.spec.ts', ['time', 'work', 'personnel', 'planning', 'attention']],
   ['layout:field-time', 'layout/surfaces-field-time.spec.ts', ['time', 'personnel']],
+  ...SKELETON_AUDIT_DEFINITIONS,
   // The screens outside the app shell with their own sessions (standalone-route-inventory.ts).
   ['layout:standalone', 'layout/standalone-screens.spec.ts', ['standalone']],
   ['visual', 'visual/references.spec.ts', ['*']],

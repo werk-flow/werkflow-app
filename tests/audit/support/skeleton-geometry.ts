@@ -1,0 +1,125 @@
+import { skeletonGeometryExcluded } from '../../../lib/testing/skeleton-geometry/exclusions';
+import { SKELETON_EVIDENCE_DIRECTORY } from '../../../lib/testing/skeleton-geometry/comparison';
+import { resolve } from 'node:path';
+import { writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
+import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
+import { currentRunKey } from '../../golden/support/run-state';
+import { expect, type TestInfo } from '@playwright/test';
+import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
+import {
+  frameBreaches,
+  skeletonFrameBreaches,
+  type LoadingFrame,
+} from '../../../lib/testing/skeleton-geometry/geometry';
+import type { CaptureSpec } from './acceptance-rounds';
+import type { SurfaceContext } from './surface-fixtures';
+import { loadingGeometryJourney } from './acceptance-states';
+import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
+import { expectReady, writeCapture } from './acceptance-captures';
+
+/** A role, route, tab and viewport cannot borrow another view's exceptions. */
+export async function captureSkeletonGeometry(
+  context: SurfaceContext,
+  testInfo: TestInfo,
+  set: string,
+  capture: CaptureSpec,
+): Promise<void> {
+  // Keep the inventoried case registered, but collect no geometry for an excluded route.
+  if (skeletonGeometryExcluded(capture.route)) return;
+  const accepted: readonly string[] = baseline;
+  const view = capture.view;
+  if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
+  for (const width of capture.widths) {
+    for (const scheme of capture.schemes) {
+      await context.page.emulateMedia({ colorScheme: scheme });
+      const phases = new Map<'loading' | 'ready', LoadingFrame>();
+      let missingFrame = false;
+      try {
+        await loadingGeometryJourney(
+          context,
+          view,
+          width,
+          async (phase) => {
+            if (phase === 'ready') await expectReady(context.page, context.page.getByRole('main'), view.kind);
+            phases.set(phase, await readSkeletonGeometry(context.page));
+            await writeCapture(
+              context.page,
+              testInfo,
+              set,
+              {
+                id: `${capture.id}${phase === 'loading' ? '-loading' : ''}`,
+                role: capture.role,
+                view: view.kind,
+                // Geometry rounds measure frames; the acceptance rounds own the one-primary limit.
+                primaryView: null,
+              },
+              context.route,
+              width,
+              scheme,
+            );
+          },
+          () => {
+            missingFrame = true;
+          },
+        );
+        expect(new URL(context.page.url()).pathname).toBe(context.route);
+        const frames = await stopSkeletonGeometry(context.page);
+        const loading = phases.get('loading');
+        const ready = phases.get('ready');
+        if (!loading || !ready) throw new Error(`The journey missed a ${scheme} capture phase.`);
+        const problems = [
+          ...(missingFrame ? ['loading:missing-page-skeleton'] : []),
+          ...[
+            ...new Set([
+              ...(missingFrame ? [] : frameBreaches(loading, ready)),
+              ...skeletonFrameBreaches(frames, ready),
+            ]),
+          ].map((part) => `geometry:${part}`),
+          ...(view.kind === 'tab' && frames.some((frame) => frame.skeletons.header || !frame.headerRetained)
+            ? ['tab:page-header-skeleton']
+            : []),
+        ];
+        const prefix = `${capture.role}|${capture.route}|${view.kind === 'tab' ? `tab:${view.value}` : 'page'}|${width}|${scheme}|`;
+        const breaches = problems.map((problem) => `${prefix}${problem}`);
+        await writeMeasurement(testInfo, `${capture.id}-${width}-${scheme}.json`, {
+          key: prefix,
+          breaches,
+          missingFrame,
+          loading,
+          ready,
+          frames,
+        });
+        expect
+          .soft(
+            breaches.filter((breach) => !accepted.includes(breach)),
+            'Frame parts move at most 8 CSS px; every page shows a skeleton; tabs keep their header',
+          )
+          .toEqual([]);
+      } finally {
+        await context.page.evaluate(() => window.__skeletonGeometry?.stop());
+      }
+    }
+  }
+}
+
+/** Passed runs retain these measurements too, so stability checks compare known as well as unknown keys. */
+async function writeMeasurement(
+  testInfo: TestInfo,
+  file: string,
+  measurement: {
+    key: string;
+    breaches: string[];
+    missingFrame: boolean;
+    loading: LoadingFrame;
+    ready: LoadingFrame;
+    frames: LoadingFrame[];
+  },
+): Promise<void> {
+  const run = browserRunPaths(resolve(__dirname, '../../..'), currentRunKey());
+  const path = resolve(run.directory, SKELETON_EVIDENCE_DIRECTORY, file);
+  writeJsonAtomically(path, { key: measurement.key, breaches: measurement.breaches });
+  await testInfo.attach('skeleton-geometry.json', {
+    body: JSON.stringify(measurement),
+    contentType: 'application/json',
+  });
+}
