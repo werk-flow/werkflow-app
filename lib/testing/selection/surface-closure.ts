@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { SURFACE_GROUPS, surfaceTests } from './surface-groups';
+import { SKELETON_ROUND_PARTS } from '../skeleton-geometry/rounds';
+import { SURFACE_GROUPS, surfaceTests, surfaceTargets } from './surface-groups';
 
 /**
  * The product files each layout sweep `audit:layout:<area>` renders, so a change plan selects
@@ -64,14 +65,21 @@ export function renderedSurfaceFiles(
   for (const reached of closures.values())
     for (const file of reached) sweepsOf.set(file, (sweepsOf.get(file) ?? 0) + 1);
   return new Map(
-    [...closures].map(([group, reached]) => {
+    [...closures].flatMap(([group, reached]) => {
       const own = new Set(roots.get(group));
+      const rendered = [...reached]
+        .filter((file) => own.has(file) || (sweepsOf.get(file) ?? 0) <= SHARED_SURFACE_LIMIT)
+        .sort();
+      const area = SURFACE_GROUPS.find((area) => group === `audit:layout:${area}`);
       return [
-        group,
-        [...reached]
-          .filter((file) => own.has(file) || (sweepsOf.get(file) ?? 0) <= SHARED_SURFACE_LIMIT)
-          .sort(),
-      ];
+        [group, rendered],
+        ...(area && surfaceTargets(area).length
+          ? Array.from({ length: SKELETON_ROUND_PARTS[area] ?? 1 }, (_, part): [string, string[]] => [
+              `audit:layout:skeletons:${area}${part ? `-${part + 1}` : ''}`,
+              rendered,
+            ])
+          : []),
+      ] satisfies [string, string[]][];
     }),
   );
 }

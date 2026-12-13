@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { MEASURED_VISIT_TITLE } from './performance-profile';
 import { realtimeSubscribed } from '../../golden/support/live';
 import { createRolePage } from '../../golden/support/sessions';
+import { openRolePage } from '../../golden/support/streamed-content';
 import { LIVE_READ_PENDING_ATTRIBUTE, ROUTE_REFRESH_ATTRIBUTE } from '../../../lib/ui/route-refresh-signal';
 export { realtimeSubscribed };
 
@@ -31,7 +32,7 @@ export async function settleLiveShell(page: Page): Promise<void> {
 export async function createPerformancePage(
   input: Parameters<typeof createRolePage>[0],
 ): Promise<{ page: Page; dispose: () => Promise<void> }> {
-  const warmup = await createRolePage(input);
+  const warmup = await openRolePage(input);
   try {
     await warmup.page.goto('/auftraege');
     await expect(
@@ -105,7 +106,9 @@ export function firstMonthGridDay(page: Page): Locator {
 }
 
 function usableList(page: Page, name: string): Locator {
-  return page.locator(`[data-usable-content-name="${name}"][data-usable-content="ready"]`);
+  return page
+    .locator(`[data-usable-content-name="${name}"][data-usable-content="ready"]`)
+    .filter({ visible: true });
 }
 
 export function loadingList(page: Page, name: string): Locator {
