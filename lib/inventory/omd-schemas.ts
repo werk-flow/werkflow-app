@@ -52,6 +52,24 @@ export type OmdPartOutcome = {
   timeouts: number;
 };
 
+/** A basket lookup's answers: the staged articles and the refused ones (werk-flow/werkflow-planning#961). */
+export type OmdBasketLookup = {
+  /** The draft batch with the found articles; null when the wholesaler found none. */
+  importId: string | null;
+  /** What „In den Katalog übernehmen“ writes as the supplier's catalog rows. */
+  found: {
+    articleNumber: string;
+    name: string;
+    unit: string;
+    priceKind: 'net' | 'list';
+    priceQuantity: number;
+    priceCents: number;
+  }[];
+  surcharged: string[];
+  refused: OmdPartOutcome['refused'];
+  stopped: OmdStop | null;
+};
+
 const UNREADABLE = 'Die Antwort des Großhandels ist nicht lesbar.';
 const NOT_SET_UP = 'Dieser Großhandel ist für Preisabfragen nicht eingerichtet.';
 

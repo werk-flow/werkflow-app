@@ -4,7 +4,8 @@ import type { ActionResult } from '@/lib/action-result';
 // The takeover screen's actions, router and realtime as this contract's
 // stand-ins: input the real action's schema refuses is invalid; otherwise the
 // database refuses the takeover at basket line 1, the way take_over_ids_basket
-// names a line whose article no longer fits its unit.
+// names a line whose article no longer fits its unit. A refresh reads the
+// basket the fixture names as the server's next answer.
 
 export async function takeOverIdsBasket(
   input: unknown,
@@ -19,8 +20,24 @@ export async function discardIdsBasket(): Promise<ActionResult> {
   return { success: false, error: 'basket_closed' };
 }
 
+declare global {
+  interface Window {
+    /** The fixture's read of the basket after a refresh; set by the OMD lookup fixture. */
+    uiContractIdsBasketRefresh?: (() => void) | undefined;
+  }
+}
+
 export function useRouter() {
-  return { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
+  return {
+    refresh() {
+      window.uiContractIdsBasketRefresh?.();
+    },
+    push() {},
+    replace() {},
+    back() {},
+    forward() {},
+    prefetch() {},
+  };
 }
 
 export function useRealtimeRouterRefresh(): void {}

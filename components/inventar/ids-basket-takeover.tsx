@@ -19,6 +19,7 @@ import type { IdsBasketDecision, IdsBasketDetail, IdsBasketLineView } from '@/li
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlinDateTime, formatGermanDate } from '@/lib/utils';
 import { articleId, BasketLine, choiceId, type LineDecision } from './ids-basket-line';
+import { IdsBasketOmdLookup } from './ids-basket-omd-lookup';
 
 // The office's review of a received IDS basket (werk-flow/werkflow-planning#944,
 // design sections 4 and 7): one decision per line, proposed by the server, and
@@ -320,6 +321,9 @@ function TakeoverForm({ basket }: { basket: IdsBasketDetail }) {
         Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert
         aus dem Shop.
       </p>
+      {basket.omdLookupArticles > 0 && (
+        <IdsBasketOmdLookup basketId={basket.id} articles={basket.omdLookupArticles} disabled={isPending} />
+      )}
       <ul className="space-y-3" aria-label="Positionen des Warenkorbs">
         {basket.lines.map((view) => (
           <BasketLine

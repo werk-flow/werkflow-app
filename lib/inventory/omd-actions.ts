@@ -5,11 +5,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { ActionResult } from '@/lib/action-result';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
+import { readIdsBasketLookup } from '@/lib/ids/basket-reads';
 import type { ActionContext } from '@/lib/org/action-context';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
 import type { KnownWholesaler } from '@/lib/wholesaler-access/known-wholesalers';
 import { openWholesalerLogin } from '@/lib/wholesaler-access/connection-open';
 import { z } from '@/lib/zod';
@@ -22,13 +24,15 @@ import {
   omdRefreshInputSchema,
   omdRefreshPartInputSchema,
   type OmdArticleInput,
+  type OmdBasketLookup,
   type OmdPartOutcome,
   type OmdRefreshInput,
   type OmdRefreshPartInput,
 } from './omd-schemas';
 import type { StagedImportLine } from './wholesaler-import-schemas';
 
-// The OMD price fetch's Server Actions (werk-flow/werkflow-planning#770).
+// The OMD price fetch's Server Actions (werk-flow/werkflow-planning#770), and
+// a received basket's lookup of its unknown lines (#961).
 // Only Admin and Büro fetch, under the organization's stored login
 // (lib/wholesaler-access/connection-open.ts), from the server's known
 // wholesaler addresses only. Each answer becomes a line of a draft
@@ -414,4 +418,63 @@ export async function fetchOmdPriceRefreshPart(
       timeouts: timeoutsInARow,
     }),
   };
+}
+
+/** The found articles of a basket lookup, as „In den Katalog übernehmen“ writes them. */
+function foundArticles(
+  answers: readonly { articleNumber: string; answer: ArticleAnswer }[],
+): OmdBasketLookup['found'] {
+  return answers.flatMap(({ articleNumber, answer }) => {
+    if (!answer.success) return [];
+    const { line } = answer;
+    // A staged article line always carries its unit and price (stagedImportLineSchema).
+    if (!line.unit_text || !line.price_kind || !line.price_quantity || line.price_cents === null) return [];
+    return [
+      {
+        articleNumber,
+        name: [line.name ?? '', line.name_addition ?? ''].join(' ').trim(),
+        unit: line.unit_text,
+        priceKind: line.price_kind,
+        priceQuantity: line.price_quantity,
+        priceCents: line.price_cents,
+      },
+    ];
+  });
+}
+
+/**
+ * „Beim Großhandel nachschlagen“ on a received IDS basket
+ * (werk-flow/werkflow-planning#961): asks the basket's wholesaler for the
+ * stored lines that match no article and no catalog row, at most one part of
+ * 25, and stages the answers in one new draft OMD batch, whose confirm writes
+ * the catalog rows the lines then propose. The browser names only the basket.
+ * A refused article is a line of the outcome; a refused login stages nothing.
+ */
+export async function lookUpIdsBasketArticles(
+  rawBasketId: string,
+): Promise<ActionResult<{ lookup: OmdBasketLookup }>> {
+  const basketId = uuidSchema.safeParse(rawBasketId);
+  if (!basketId.success) return { success: false, error: 'invalid_input' };
+  const auth = await resolveManagerContext();
+  if (!auth.success) return auth;
+  const { context } = auth;
+
+  const basket = await readIdsBasketLookup(context, basketId.data);
+  if (!basket.success) return basket;
+  const access = await openOmdAccess(context, basket.supplierId);
+  if (!access.success) return access;
+  const { answers, stopped } = await fetchInGroups(
+    basket.articleNumbers.slice(0, OMD_REFRESH_PART_ARTICLES),
+    0,
+    (articleNumber) => fetchArticle(access.access, articleNumber),
+  );
+  if (stopped === 'access_denied') return { success: false, error: 'access_denied' };
+  const lines = answers.map((entry, index) => stagedLine(entry.articleNumber, entry.answer, index));
+  const { surcharged, refused } = partOutcome([], answers, { next: null, stopped, timeouts: 0 });
+  const outcome = { found: foundArticles(answers), surcharged, refused, stopped };
+  // Nothing found opens no batch, so no draft waits for a confirm that writes nothing.
+  if (outcome.found.length === 0) return { success: true, lookup: { ...outcome, importId: null } };
+  const opened = await openOmdBatch(context, basket.supplierId, access.access.supplierName, lines);
+  if (!opened.success) return opened;
+  return { success: true, lookup: { ...outcome, importId: opened.importId } };
 }
