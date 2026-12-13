@@ -67,15 +67,25 @@ export function InvoicesContent({
         {isAdmin && waitingCount > 0 && <WaitingForRelease count={waitingCount} />}
       </div>
       {entries.length === 0 ? (
-        <EmptyState
-          icon={ReceiptText}
-          title={hasAnyInvoice ? 'Keine Rechnungen gefunden' : 'Noch keine Rechnungen'}
-          description={
-            hasAnyInvoice
-              ? 'Zu der Suche gibt es keine Rechnung. Ändere die Suche oder den Status.'
-              : 'Erstelle deine erste Rechnung über „Rechnung erstellen“.'
-          }
-        />
+        hasAnyInvoice ? (
+          <EmptyState
+            icon={ReceiptText}
+            title="Keine Rechnungen gefunden"
+            reason="Zu Suche und Status passt keine Rechnung."
+            onReset={() => {
+              setSearch('');
+              setStatus(ALL_STATUSES);
+              navigation.navigate({ q: null, status: null, page: null });
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={ReceiptText}
+            title="Noch keine Rechnungen"
+            reason="Deine Organisation hat noch keine Rechnung geschrieben."
+            nextStep="Erstelle die erste über „Rechnung erstellen“."
+          />
+        )
       ) : (
         <>
           <InvoicesCards entries={entries} />

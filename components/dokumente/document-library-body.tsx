@@ -9,7 +9,11 @@ import type {
   OrganizationDocument,
 } from '@/lib/documents/types';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
-import { DocumentLibraryMobileList, type DocumentLibraryRowActions } from './document-library-mobile-list';
+import {
+  DocumentLibraryMobileList,
+  type DocumentLibraryEmpty,
+  type DocumentLibraryRowActions,
+} from './document-library-mobile-list';
 import { DocumentLibraryTable } from './document-library-table';
 import { DocumentWorkContextView } from './document-work-context-view';
 import type { DocumentLibraryDropTargets } from './use-document-library-drop-targets';
@@ -20,7 +24,7 @@ type DocumentLibraryBodyProps = {
   pendingView: DocumentLibraryView | null;
   isWorkView: boolean;
   isTrashView: boolean;
-  searchQuery: string;
+  empty: DocumentLibraryEmpty;
   folders: DocumentFolder[];
   documents: OrganizationDocument[];
   jobs: Job[];
@@ -44,6 +48,7 @@ type DocumentLibraryBodyProps = {
 export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
   const { pendingView, isWorkView, documents, jobs, projects, clients, employees, isItemBusy, rowActions } =
     props;
+  const { empty } = props;
   if (pendingView !== null) {
     return (
       <DokumenteTabContentSkeleton
@@ -64,6 +69,7 @@ export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
     return (
       <DocumentWorkContextView
         documents={documents}
+        onResetFilters={empty.onReset}
         jobs={jobs}
         projects={projects}
         clients={clients}
@@ -92,7 +98,7 @@ type DocumentLibraryBrowseContentProps = Omit<
 /** Folder and file browsing: mobile cards, folder pagination and the desktop table. */
 function DocumentLibraryBrowseContent({
   isTrashView,
-  searchQuery,
+  empty,
   folders,
   documents,
   folderPage,
@@ -115,7 +121,7 @@ function DocumentLibraryBrowseContent({
         selectedFolderIds={selection.selectedFolderIds}
         selectedDocumentIds={selection.selectedDocumentIds}
         isTrashView={isTrashView}
-        searchQuery={searchQuery}
+        empty={empty}
         isItemBusy={isItemBusy}
         rowActions={rowActions}
         onToggleFolderSelection={selection.toggleFolderSelection}
@@ -137,7 +143,7 @@ function DocumentLibraryBrowseContent({
         selectedFolderIds={selection.selectedFolderIds}
         selectedDocumentIds={selection.selectedDocumentIds}
         isTrashView={isTrashView}
-        searchQuery={searchQuery}
+        empty={empty}
         isPending={false}
         isItemPending={isItemBusy}
         {...rowActions}

@@ -43,7 +43,13 @@ export function QualificationManagementRecordList({
       <h2 className="text-sm font-semibold">Aktuelle Einträge</h2>
       <div className="divide-y rounded-lg border">
         {recordList.items.length === 0 ? (
-          <EmptyState size="compact" className="p-4" title="Noch keine Einträge zugeordnet." />
+          <EmptyState
+            size="compact"
+            className="p-4"
+            title="Noch keine Einträge zugeordnet."
+            reason="Noch hat niemand eine Fähigkeit oder Zertifizierung zugeordnet bekommen."
+            nextStep="Ordne sie oben einer Person zu."
+          />
         ) : (
           recordList.items.map(({ item: record, isOptimistic }) => {
             const definition = definitionById.get(record.capabilityId);

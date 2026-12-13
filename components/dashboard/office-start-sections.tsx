@@ -46,8 +46,9 @@ export function OfficeStartView({
       {nothingOpen && (
         <EmptyState
           size="compact"
-          title="Keine offenen Aufgaben."
-          description="Nichts offen. Neue Aufgaben erscheinen hier sofort."
+          title="Alles erledigt."
+          reason="Keine Aufgabe ist offen; neue erscheinen hier sofort."
+          done
         />
       )}
       <AttentionRegion attention={attention} sections={sections} />

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -24,12 +25,18 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
         {stock.placeTotal === 0 ? (
           <EmptyState
             title="Noch keine Lager"
-            description="Im Büro kann ein Lager oder Fahrzeug angelegt werden."
+            reason="Deine Organisation hat noch kein Lager und kein Fahrzeug angelegt."
+            nextStep="Das Büro legt sie an; danach siehst du hier ihre Bestände."
           />
         ) : stock.places.length === 0 ? (
           <EmptyState
             title="Keine Lager gefunden"
-            description="Wechsle die Seite, um weitere Lager zu sehen."
+            reason="Auf dieser Seite steht kein Lager mehr."
+            action={
+              <Button variant="outline" onClick={() => navigation.navigate({ stock_places_page: null })}>
+                Zur ersten Seite
+              </Button>
+            }
           />
         ) : (
           stock.places.map((location) => (
@@ -70,12 +77,21 @@ function EmployeeLocationStock({
     <section className="min-w-0 rounded-lg border bg-card p-4 shadow-xs" aria-label={location.name}>
       <h2 className="mb-3 font-semibold wrap-anywhere">{location.name}</h2>
       {rows.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title={
-            location.total ? 'Auf dieser Seite gibt es keine Artikel.' : 'Keine Artikel in diesem Lager.'
-          }
-        />
+        location.total ? (
+          <EmptyState
+            size="compact"
+            title="Keine Artikel auf dieser Seite."
+            reason="Die Artikel dieses Lagers stehen auf den vorigen Seiten."
+            nextStep="Blättere zurück."
+          />
+        ) : (
+          <EmptyState
+            size="compact"
+            title="Keine Artikel in diesem Lager."
+            reason="Hier ist gerade nichts eingelagert."
+            nextStep="Bringst du Material her, buche es im Büro ein."
+          />
+        )
       ) : (
         <div className="divide-y" aria-busy={navigation.busy} inert={navigation.busy}>
           {rows.map((row) => (

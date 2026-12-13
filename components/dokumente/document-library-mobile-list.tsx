@@ -181,7 +181,7 @@ type DocumentLibraryMobileListProps = {
   selectedFolderIds: Set<string>;
   selectedDocumentIds: Set<string>;
   isTrashView: boolean;
-  searchQuery: string;
+  empty: DocumentLibraryEmpty;
   isItemBusy: (itemId: string) => boolean;
   rowActions: DocumentLibraryRowActions;
   onToggleFolderSelection: (folderId: string) => void;
@@ -195,7 +195,7 @@ export function DocumentLibraryMobileList({
   selectedFolderIds,
   selectedDocumentIds,
   isTrashView,
-  searchQuery,
+  empty,
   isItemBusy,
   rowActions,
   onToggleFolderSelection,
@@ -226,23 +226,37 @@ export function DocumentLibraryMobileList({
         />
       ))}
 
-      {folders.length === 0 && documents.length === 0 && (
-        <DocumentLibraryEmptyState searchQuery={searchQuery} />
-      )}
+      {folders.length === 0 && documents.length === 0 && <DocumentLibraryEmptyState {...empty} />}
     </div>
   );
 }
 
+/** Which empty the library shows; `onReset` is set while a search or filter narrows the list. */
+export type DocumentLibraryEmpty = { trash: boolean; inFolder: boolean; onReset: (() => void) | null };
+
 /** The library's empty state on every viewport: an empty source, or a search without a match. */
-export function DocumentLibraryEmptyState({ searchQuery }: { searchQuery: string }): ReactElement {
+export function DocumentLibraryEmptyState({ trash, inFolder, onReset }: DocumentLibraryEmpty): ReactElement {
+  if (onReset)
+    return (
+      <EmptyState
+        title="Keine Dokumente gefunden"
+        reason="Zu Suche und Filtern passt kein Dokument."
+        onReset={onReset}
+      />
+    );
+  if (trash)
+    return (
+      <EmptyState
+        title="Keine Dokumente im Papierkorb"
+        reason="Gelöschte Dokumente landen hier, bevor sie endgültig verschwinden."
+        nextStep="Von hier stellst du sie wieder her."
+      />
+    );
   return (
     <EmptyState
-      title={searchQuery ? 'Keine Dokumente gefunden' : 'Noch keine Dokumente'}
-      description={
-        searchQuery
-          ? 'Zu deiner Suche gibt es kein Dokument. Ändere die Suche oder die Filter.'
-          : 'Lade Dateien über „Hochladen oder Erstellen“ hoch oder ziehe sie in dieses Fenster.'
-      }
+      title="Noch keine Dokumente"
+      reason={inFolder ? 'In diesem Ordner liegt noch keine Datei.' : 'In der Ablage liegt noch keine Datei.'}
+      nextStep="Lade Dateien über „Hochladen oder Erstellen“ hoch oder ziehe sie in dieses Fenster."
     />
   );
 }

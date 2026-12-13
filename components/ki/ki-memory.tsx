@@ -298,7 +298,8 @@ function MemoryContent({
           <EmptyState
             icon={BookmarkCheck}
             title="Noch keine Notiz"
-            description="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
+            reason="Du hast dir noch nichts merken lassen."
+            nextStep="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
           />
         )}
         <NoteEditor note={note} onSave={save} copy={PERSON_NOTE} />

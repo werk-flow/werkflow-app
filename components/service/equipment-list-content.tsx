@@ -307,23 +307,56 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
         query={query}
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ page })}
+        onChangeFilters={changeFilters}
       />
     </div>
   );
 }
 
-function EquipmentEmptyState({ hasAnyEquipment }: { hasAnyEquipment: boolean }): ReactElement {
+/** Why the page is empty: no equipment at all, a search or category, or only archived equipment while it is hidden. */
+function EquipmentEmptyState({
+  hasAnyEquipment,
+  total,
+  query,
+  onChangeFilters,
+}: {
+  hasAnyEquipment: boolean;
+  total: number;
+  query: EquipmentListFilters;
+  onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
+}): ReactElement {
+  // `total` 0, not only an empty page: a page past the end of active equipment is no archive case.
+  if (
+    hasAnyEquipment &&
+    total === 0 &&
+    !query.includeArchived &&
+    query.search === '' &&
+    query.category === 'all'
+  ) {
+    return (
+      <EmptyState
+        icon={Wrench}
+        title="Keine aktiven Anlagen"
+        reason="Alle Anlagen sind archiviert."
+        onReset={() => onChangeFilters({ includeArchived: true })}
+        resetLabel="Archivierte anzeigen"
+      />
+    );
+  }
   return hasAnyEquipment ? (
     <EmptyState
       icon={Wrench}
       title="Keine Anlagen gefunden"
-      description="Zu Suche und Filtern gibt es keine Anlage. Ändere die Suche oder blende archivierte Anlagen ein."
+      reason={`Zu Suche und Filtern passt keine Anlage.${query.includeArchived ? '' : ' Archivierte Anlagen sind ausgeblendet.'}`}
+      // The archive scope stays: it is a view the user chose, and clearing it could empty the list again.
+      onReset={() => onChangeFilters({ search: '', category: 'all' })}
     />
   ) : (
     <EmptyState
       icon={Wrench}
       title="Noch keine Anlagen"
-      description="Erfasse die erste installierte Anlage über „Anlage erfassen“."
+      reason="Hier stehen die bei deinen Kunden eingebauten Heizungen, Wärmepumpen und Geräte."
+      nextStep="Erfasse die erste über „Anlage erfassen“."
     />
   );
 }
@@ -333,6 +366,7 @@ type EquipmentListResultsProps = {
   query: EquipmentListQuery;
   busy: boolean;
   onPageChange: (page: number) => void;
+  onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
 };
 
 /** One committed page: its live read, the pending creations and the page controls. */
@@ -341,6 +375,7 @@ function EquipmentListResults({
   query,
   busy,
   onPageChange,
+  onChangeFilters,
 }: EquipmentListResultsProps): ReactElement {
   const { activeOrgId } = useOrganization();
   // Reads over GET, outside the Server Action queue, through the reader of the
@@ -392,7 +427,12 @@ function EquipmentListResults({
         </SectionError>
       )}
       {page.equipment.length === 0 && visiblePending.length === 0 ? (
-        <EquipmentEmptyState hasAnyEquipment={page.hasAnyEquipment} />
+        <EquipmentEmptyState
+          hasAnyEquipment={page.hasAnyEquipment}
+          total={page.total}
+          query={query}
+          onChangeFilters={onChangeFilters}
+        />
       ) : (
         <>
           <EquipmentCards filtered={page.equipment} visiblePending={visiblePending} />

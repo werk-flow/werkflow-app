@@ -50,7 +50,8 @@ export function OwnerStartView({ attention }: { attention: OfficeStartRead<Owner
         <EmptyState
           size="compact"
           title="Keine offenen Entscheidungen."
-          description="Nichts wartet auf dich. Neue Ausnahmen erscheinen hier sofort."
+          reason="Nichts wartet auf dich; neue Ausnahmen erscheinen hier sofort."
+          done
         />
       )}
       <ExceptionRegion attention={attention} sections={sections} />

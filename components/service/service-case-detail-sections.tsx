@@ -134,7 +134,13 @@ export function ServiceCaseRelationsSection({
           ))}
         </div>
       ) : (
-        <EmptyState size="compact" className="mt-3" title="Noch keine verwandten Servicefälle." />
+        <EmptyState
+          size="compact"
+          className="mt-3"
+          title="Noch keine verwandten Servicefälle."
+          reason="Dieser Fall steht für sich."
+          nextStep="Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“."
+        />
       )}
     </section>
   );
@@ -186,7 +192,13 @@ function ServiceCaseEquipmentCard({ item }: { item: ServiceCaseSidebarItem }): R
           ))}
         </div>
       ) : (
-        <EmptyState size="compact" className="mt-2" title="Noch keine Anlage zugeordnet." />
+        <EmptyState
+          size="compact"
+          className="mt-2"
+          title="Noch keine Anlage zugeordnet."
+          reason="Beim Erfassen wurde keine Anlage gewählt."
+          nextStep="Ordne sie über „Bearbeiten“ zu, damit der Verlauf der Anlage vollständig bleibt."
+        />
       )}
     </section>
   );

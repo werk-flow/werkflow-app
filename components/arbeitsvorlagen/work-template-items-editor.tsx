@@ -58,6 +58,19 @@ function withPredecessors(
   };
 }
 
+function NoItems({ editable }: { editable: boolean }) {
+  return (
+    <EmptyState
+      size="compact"
+      title="Noch keine Aufgaben oder Checklistenpunkte."
+      reason="Diese Version enthält keine Einträge."
+      nextStep={
+        editable ? 'Füge den ersten über „Eintrag“ hinzu.' : 'Für Einträge legst du eine neue Version an.'
+      }
+    />
+  );
+}
+
 export function ItemsEditor({
   draft,
   editable,
@@ -113,9 +126,7 @@ export function ItemsEditor({
           </Button>
         )}
       </div>
-      {draft.items.length === 0 && (
-        <EmptyState size="compact" title="Noch keine Aufgaben oder Checklistenpunkte." />
-      )}
+      {draft.items.length === 0 && <NoItems editable={editable} />}
       {draft.items.map((item, index) => (
         <WorkTemplateItemCard
           key={item.id}

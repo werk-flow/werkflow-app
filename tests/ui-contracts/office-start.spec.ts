@@ -70,9 +70,9 @@ test('the due maintenance follows the jobs past their last visit, as in Aufgaben
 });
 
 test('with nothing open the office start says so, but only while its read is current', async ({ page }) => {
-  await expect(page.getByTestId('office-start-empty').getByText('Keine offenen Aufgaben.')).toBeVisible();
+  await expect(page.getByTestId('office-start-empty').getByText('Alles erledigt.')).toBeVisible();
   await expect(
-    page.getByTestId('office-start-attention-stale-empty').getByText('Keine offenen Aufgaben.'),
+    page.getByTestId('office-start-attention-stale-empty').getByText('Alles erledigt.'),
   ).toHaveCount(0);
 });
 
@@ -84,7 +84,7 @@ test('a failed Aufgaben read shows its retry; a loading one its placeholder', as
   await expect(failed.getByRole('button', { name: 'Erneut laden' })).toHaveCount(1);
   const loading = page.getByTestId('office-start-attention-loading');
   await expect(loading.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
-  await expect(loading.getByText('Keine offenen Aufgaben.')).toHaveCount(0);
+  await expect(loading.getByText('Alles erledigt.')).toHaveCount(0);
 });
 
 test('a stale read keeps its last tasks, due maintenance included, marked stale with one retry', async ({

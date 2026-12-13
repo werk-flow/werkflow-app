@@ -39,8 +39,8 @@ Verträge
 Abrechnung
 0
 Keine offenen Wartungsfälligkeiten
-Aktiviere einen Wartungsplan, damit Fälligkeiten für die nächsten 18 Monate erzeugt werden.
+Fälligkeiten entstehen nur aus aktiven Wartungsplänen. Aktiviere unter „Pläne“ einen Wartungsplan; dann entstehen die Fälligkeiten der nächsten 18 Monate.
 Abgeschlossene Wartungsbesuche
 Noch keine abgeschlossenen Wartungsbesuche
-Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Servicebericht.
+Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch. Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht.
 Nicht eingestempelt

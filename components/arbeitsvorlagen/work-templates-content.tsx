@@ -123,6 +123,11 @@ export function WorkTemplatesContent({
           filtered={filtered}
           isBusy={busy.isBusy}
           onCreate={() => setCreateOpen(true)}
+          onResetFilters={() => {
+            setSearch('');
+            setTargetFilter('all');
+            setStatusFilter('active');
+          }}
           onOpen={openEditor}
           onChangeArchive={changeArchive}
         />
@@ -231,6 +236,7 @@ function WorkTemplateList({
   filtered,
   isBusy,
   onCreate,
+  onResetFilters,
   onOpen,
   onChangeArchive,
 }: {
@@ -238,6 +244,7 @@ function WorkTemplateList({
   filtered: OptimisticListItem<WorkTemplateSummary>[];
   isBusy: (templateId: string) => boolean;
   onCreate: () => void;
+  onResetFilters: () => void;
   onOpen: (templateId: string) => void;
   onChangeArchive: (template: WorkTemplateSummary) => void;
 }) {
@@ -246,7 +253,7 @@ function WorkTemplateList({
       <EmptyState
         icon={ClipboardList}
         title="Noch keine Arbeitsvorlagen"
-        description="Lege eine Vorlage für einen wiederkehrenden Auftrag oder ein Projekt an. WerkFlow bringt keine fertigen Standardvorlagen mit."
+        reason="WerkFlow bringt keine fertigen Standardvorlagen mit. Eine Vorlage spart dir bei wiederkehrenden Aufträgen und Projekten das Abtippen."
         action={
           <Button onClick={onCreate}>
             <Plus className="size-4" />
@@ -260,7 +267,8 @@ function WorkTemplateList({
       <EmptyState
         icon={ClipboardList}
         title="Keine Arbeitsvorlagen gefunden"
-        description="Keine Arbeitsvorlage passt zu Suche und Filtern."
+        reason="Zu Suche und Filtern passt keine Arbeitsvorlage."
+        onReset={onResetFilters}
       />
     );
   return (

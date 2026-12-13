@@ -1,6 +1,7 @@
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { parseListPage } from '@/lib/ui/list-pagination';
@@ -28,6 +29,13 @@ function InventoryFilterControls(): React.JSX.Element {
       <Button onClick={() => filters.changeType('tool')}>Werkzeug filtern</Button>
       <output aria-label="Artikeltyp">{filters.typeFilter}</output>
       <output aria-label="Angezeigte Artikelsuche">{searchParams.get('search') ?? ''}</output>
+      {filters.itemsFiltered && (
+        <EmptyState
+          title="Keine Artikel gefunden"
+          reason="Zu Suche und Filtern passt kein Artikel."
+          onReset={filters.resetItemFilters}
+        />
+      )}
     </section>
   );
 }

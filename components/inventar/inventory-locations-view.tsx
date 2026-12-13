@@ -41,7 +41,8 @@ export function LocationsView({
       <EmptyState
         icon={Warehouse}
         title="Noch keine Lager"
-        description="Lege das erste Lager an, um Bestand einem Ort zuzuordnen."
+        reason="Ohne Lager weiß WerkFlow nicht, wo dein Bestand liegt."
+        nextStep="Lege das erste über „Lager anlegen“ an, auch ein Fahrzeug zählt."
       />
     );
   }
@@ -97,6 +98,15 @@ function placeStockText(
   return `${text} · ${formatInventoryQuantity(reserved, unit, 3)} reserviert · ${formatInventoryQuantity(onHand - reserved, unit, 3)} verfügbar`;
 }
 
+const NO_ITEMS = (
+  <EmptyState
+    size="compact"
+    title="Keine Artikel in diesem Lager."
+    reason="Hier ist nichts eingelagert."
+    nextStep="Bestand buchst du am Artikel über „Bestand ändern“."
+  />
+);
+
 /** One Lager with its item count and a preview of the items stored there. */
 function LocationCard({
   location,
@@ -143,7 +153,7 @@ function LocationCard({
         <span className="font-medium tabular-nums">{itemCount.toLocaleString('de-DE')}</span>
       </div>
       {itemCount === 0 ? (
-        <EmptyState size="compact" title="Keine Artikel in diesem Lager." />
+        NO_ITEMS
       ) : (
         <div className="divide-y rounded-md border">
           {previewItems.map((item) => {

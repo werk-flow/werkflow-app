@@ -28,13 +28,25 @@ export function JobPickerLoadingRows() {
   );
 }
 
-function JobPickerEmptyState({ searchQuery }: { searchQuery: string }) {
+function JobPickerEmptyState({
+  searchQuery,
+  onClearSearch,
+}: {
+  searchQuery: string;
+  onClearSearch: () => void;
+}) {
   return searchQuery ? (
-    <EmptyState title="Keine Aufträge gefunden" description="Prüfe die Schreibweise oder leere die Suche." />
+    <EmptyState
+      title="Keine Aufträge gefunden"
+      reason="Zu deiner Suche passt kein Auftrag."
+      resetLabel="Suche leeren"
+      onReset={onClearSearch}
+    />
   ) : (
     <EmptyState
       title="Noch keine Aufträge verfügbar"
-      description="Sobald dir ein Auftrag zur Verfügung steht, kannst du ihn hier wählen."
+      reason="Dir ist gerade kein Auftrag zugeteilt."
+      nextStep="Wähle oben „Ohne Auftrag“."
     />
   );
 }
@@ -48,6 +60,7 @@ type JobPickerOptionListProps = {
   loadFailed: boolean;
   onRetry: () => void;
   searchQuery: string;
+  onClearSearch: () => void;
   /** Shows the next page of matches; absent when none follow. */
   onLoadMore: (() => void) | undefined;
 };
@@ -61,6 +74,7 @@ export function JobPickerOptionList({
   loadFailed,
   onRetry,
   searchQuery,
+  onClearSearch,
   onLoadMore,
 }: JobPickerOptionListProps) {
   return (
@@ -112,6 +126,7 @@ export function JobPickerOptionList({
         loadFailed={loadFailed}
         onRetry={onRetry}
         searchQuery={searchQuery}
+        onClearSearch={onClearSearch}
         onLoadMore={onLoadMore}
       />
     </div>
@@ -139,10 +154,11 @@ function JobPickerListStatus({
   loadFailed,
   onRetry,
   searchQuery,
+  onClearSearch,
   onLoadMore,
 }: Pick<
   JobPickerOptionListProps,
-  'filteredJobs' | 'isLoading' | 'loadFailed' | 'onRetry' | 'searchQuery' | 'onLoadMore'
+  'filteredJobs' | 'isLoading' | 'loadFailed' | 'onRetry' | 'searchQuery' | 'onClearSearch' | 'onLoadMore'
 >) {
   return (
     <>
@@ -151,7 +167,7 @@ function JobPickerListStatus({
           Aufträge konnten nicht geladen werden.
         </SectionError>
       ) : filteredJobs.length === 0 && !isLoading ? (
-        <JobPickerEmptyState searchQuery={searchQuery} />
+        <JobPickerEmptyState searchQuery={searchQuery} onClearSearch={onClearSearch} />
       ) : null}
       {onLoadMore && !loadFailed ? (
         <Button

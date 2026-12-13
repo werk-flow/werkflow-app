@@ -38,7 +38,8 @@ export function NoWholesalers() {
   return (
     <EmptyState
       title="Noch keine Großhändler verfügbar"
-      description="WerkFlow schaltet Großhändler einzeln frei. Sobald deiner dabei ist, richtest du hier den Zugang ein."
+      reason="WerkFlow schaltet Großhändler einzeln frei, und für deine Organisation ist noch keiner dabei."
+      nextStep="Sobald deiner dabei ist, richtest du hier den Zugang ein."
     />
   );
 }

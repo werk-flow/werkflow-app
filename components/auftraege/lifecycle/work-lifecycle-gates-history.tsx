@@ -28,7 +28,12 @@ export function WorkLifecycleGatesAndHistory({ snapshot }: { snapshot: WorkLifec
         </div>
         <div className="space-y-2">
           {snapshot.history.length === 0 ? (
-            <EmptyState size="compact" title="Noch keine Änderung protokolliert." />
+            <EmptyState
+              size="compact"
+              title="Noch keine Änderung protokolliert."
+              reason="Der Status dieser Arbeit hat sich seit dem Anlegen nicht geändert."
+              nextStep="Jeder Wechsel erscheint hier mit Zeit und Person."
+            />
           ) : (
             snapshot.history.map((event) => (
               <div key={event.id} className="border-l-2 pl-3 text-sm">
