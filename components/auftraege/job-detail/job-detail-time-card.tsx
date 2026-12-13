@@ -213,7 +213,8 @@ export function JobDetailTimeCard({
         <EmptyState
           size="compact"
           title="Noch keine Arbeitszeiten für diesen Auftrag erfasst."
-          description="Sobald ein Mitarbeiter auf diesen Auftrag arbeitet, erscheinen die Summen und Einträge hier automatisch."
+          reason="Bisher hat niemand Zeit auf diesen Auftrag gestempelt."
+          nextStep="Sobald jemand daran arbeitet, erscheinen Summen und Einträge hier von selbst."
         />
       ) : (
         <StaleRegion stale={isTimeStale} onRetry={retryTime} className="space-y-4">

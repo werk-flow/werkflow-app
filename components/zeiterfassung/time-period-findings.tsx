@@ -276,7 +276,12 @@ export function TimePeriodFindings({
       </h3>
       <div className="space-y-2">
         {groups.length === 0 ? (
-          <EmptyState size="compact" title="Keine Prüfhinweise." />
+          <EmptyState
+            size="compact"
+            title="Keine Prüfhinweise."
+            reason="Die Prüfung hat in diesem Monat nichts gefunden."
+            done
+          />
         ) : (
           groups.map((group) => (
             <FindingGroupCard

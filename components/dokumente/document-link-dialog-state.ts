@@ -376,6 +376,12 @@ export function useDocumentLinkDialogState({
   );
   const isDirty = changeCount > 0;
 
+  /** The typed search, passed on to the active target's server search. */
+  function changeSearch(value: string): void {
+    setSearchQuery(value);
+    activeSearch?.onSearchChange(value);
+  }
+
   function handleTargetTypeChange(nextTargetType: LinkTargetType) {
     setTargetType(nextTargetType);
     setSearchQuery('');
@@ -410,7 +416,7 @@ export function useDocumentLinkDialogState({
     targets,
     targetType,
     searchQuery,
-    setSearchQuery,
+    changeSearch,
     saveError,
     linked,
     selected,

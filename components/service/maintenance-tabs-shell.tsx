@@ -19,12 +19,14 @@ export function MaintenanceTabsShell({
   onTabChange,
   totals,
   billing,
+  onClearSearch,
   children,
 }: {
   tab: MaintenanceTab;
   onTabChange: (tab: MaintenanceTab) => void;
   totals: MaintenanceWorkspace['totals'] | null;
   billing: BillingView;
+  onClearSearch: () => void;
   children: ReactNode;
 }) {
   return (
@@ -51,7 +53,7 @@ export function MaintenanceTabsShell({
         </TabsTrigger>
       </TabsList>
       <TabsContent value="billing" className="space-y-3">
-        <MaintenanceBilling view={billing} />
+        <MaintenanceBilling view={billing} onClearSearch={onClearSearch} />
       </TabsContent>
       {children}
     </Tabs>

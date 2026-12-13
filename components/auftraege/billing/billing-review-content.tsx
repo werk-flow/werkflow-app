@@ -21,11 +21,9 @@ import {
   festpreisAmountCents,
   festpreisKey,
   festpreisOpenCents,
-  heldBalance,
   initialRowForm,
   openOf,
   overReviewed,
-  parseCorrectionForm,
   parseStepForm,
   quantityLabel,
   rowAmountCents,
@@ -47,6 +45,7 @@ import {
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fields';
+import { CorrectionForm } from './billing-correction-form';
 import { StepHistory } from './billing-step-history';
 import { ChargingBasisNote, FestpreisRow } from './festpreis-row';
 
@@ -274,7 +273,12 @@ function SourceSections({
           {order.sources.length ? (
             order.sources.map(row)
           ) : (
-            <EmptyState size="compact" title="Keine Position mit Menge im Angebot." />
+            <EmptyState
+              size="compact"
+              title="Keine Position mit Menge im Angebot."
+              reason="Das Angebot enthält hier nur Titel und Texte."
+              nextStep="Aus diesem Abschnitt rechnest du nichts ab."
+            />
           )}
         </section>
       ))}
@@ -284,7 +288,12 @@ function SourceSections({
           {change.sources.length ? (
             change.sources.map(row)
           ) : (
-            <EmptyState size="compact" title="Keine Position mit Menge im Nachtrag." />
+            <EmptyState
+              size="compact"
+              title="Keine Position mit Menge im Nachtrag."
+              reason="Der Nachtrag enthält nur Titel und Texte."
+              nextStep="Aus diesem Abschnitt rechnest du nichts ab."
+            />
           )}
         </section>
       ))}
@@ -293,7 +302,12 @@ function SourceSections({
         {review.material.length ? (
           review.material.map(row)
         ) : (
-          <EmptyState size="compact" title="Noch kein Material verbraucht." />
+          <EmptyState
+            size="compact"
+            title="Noch kein Material verbraucht."
+            reason="Für diese Arbeit ist keine Entnahme gebucht."
+            nextStep="Gebuchtes Material erscheint hier."
+          />
         )}
       </section>
       <section aria-labelledby="billing-time-title" className="space-y-3">
@@ -301,7 +315,12 @@ function SourceSections({
         {review.time.length ? (
           review.time.map(row)
         ) : (
-          <EmptyState size="compact" title="Noch keine freigegebene Zeit." />
+          <EmptyState
+            size="compact"
+            title="Noch keine freigegebene Zeit."
+            reason="Für diese Arbeit ist keine Arbeits- oder Fahrtzeit freigegeben."
+            nextStep="Freigegebene Zeiten erscheinen hier."
+          />
         )}
       </section>
     </>
@@ -380,85 +399,6 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
   );
 }
 
-function CorrectionForm({
-  steps,
-  step,
-  stepSave,
-  onClose,
-}: {
-  steps: readonly BillingStep[];
-  step: BillingStep;
-  stepSave: StepSave;
-  onClose: () => void;
-}) {
-  // Only what a position still holds after earlier corrections can be handed back.
-  const held = step.positions
-    .map((position) => ({ position, thousandths: heldBalance(steps, step, position).thousandths }))
-    .filter((entry) => entry.thousandths !== 0);
-  const [handBack, setHandBack] = useState<Record<string, string>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const { save, isPending, error, setError } = stepSave;
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const parsed = parseCorrectionForm(steps, step, handBack);
-    const first = held[0]?.position;
-    const fieldErrors: Record<string, string> = parsed.ok
-      ? parsed.value.length === 0 && first
-        ? { [rowFieldId(first.id, 'quantity')]: 'Gib an, was du zurücknimmst.' }
-        : {}
-      : parsed.errors;
-    setErrors(fieldErrors);
-    if (focusFirstInvalidField(fieldErrors) || !parsed.ok) return;
-    setError(null);
-    void save({ positions: [], correction: { stepId: step.id, handBack: parsed.value } });
-  };
-  return (
-    <form onSubmit={submit} noValidate className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
-      <SectionTitle>{`Korrektur zu Schritt ${step.number}`}</SectionTitle>
-      <p className="text-sm text-muted-foreground">
-        Die Korrektur ist ein neuer Schritt. Was du zurücknimmst, ist danach wieder offen.
-      </p>
-      {held.length === 0 && <EmptyState size="compact" title="Keine Position mehr zum Zurücknehmen." />}
-      {held.map(({ position, thousandths }) => (
-        <div key={position.id} className="grid gap-2 border-t pt-3 text-sm sm:grid-cols-2 sm:items-end">
-          <p className="wrap-anywhere">
-            <span className="font-medium">
-              {[position.name, position.detail].filter(Boolean).join(' · ')}
-            </span>
-            <span className="block text-muted-foreground">
-              {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandths, position.unitLabel)}`}
-            </span>
-          </p>
-          <Field
-            label={`Zurücknehmen (${position.unitLabel})`}
-            htmlFor={rowFieldId(position.id, 'quantity')}
-            error={errors[rowFieldId(position.id, 'quantity')]}
-          >
-            <Input
-              id={rowFieldId(position.id, 'quantity')}
-              inputMode="decimal"
-              value={handBack[position.id] ?? ''}
-              disabled={isPending}
-              onChange={(event) =>
-                setHandBack((current) => ({ ...current, [position.id]: event.target.value }))
-              }
-            />
-          </Field>
-        </div>
-      ))}
-      <ErrorText>{error}</ErrorText>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-          Abbrechen
-        </Button>
-        <Button type="submit" pending={isPending} disabled={isPending}>
-          Korrektur speichern
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 /** „Abrechnung prüfen“: a new step or correction, and the saved steps with their kept costs. */
 export function BillingReviewContent({ review }: { review: BillingReview }) {
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
@@ -472,12 +412,15 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
   return (
     <div className="space-y-8">
       {correcting ? (
-        <CorrectionForm
-          steps={review.steps}
-          step={correcting}
-          stepSave={stepSave}
-          onClose={() => setCorrecting(null)}
-        />
+        // The box stays with the step list it belongs to; the form inside only lays out its fields.
+        <div className="rounded-lg border bg-card p-4 shadow-xs">
+          <CorrectionForm
+            steps={review.steps}
+            step={correcting}
+            stepSave={stepSave}
+            onClose={() => setCorrecting(null)}
+          />
+        </div>
       ) : review.orders.length || review.chargingBasis ? (
         <StepForm key={savedSteps} review={review} stepSave={stepSave} />
       ) : (

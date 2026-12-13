@@ -68,7 +68,12 @@ export function InvoiceLinesFields({
         <EmptyState
           size="compact"
           title="Noch keine Positionen"
-          description="Füge die erste Position über „Position hinzufügen“ hinzu."
+          reason="Die Rechnung ist noch leer."
+          nextStep={
+            issued
+              ? 'Eine ausgestellte Rechnung änderst du nicht mehr.'
+              : 'Füge die erste über „Position hinzufügen“ hinzu.'
+          }
         />
       ) : (
         <ol className="divide-y rounded-lg border">

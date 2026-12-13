@@ -426,7 +426,8 @@ function OfferSectionList({
         <EmptyState
           size="compact"
           title="Noch keine Positionen."
-          description="Lege den ersten Titel an, zum Beispiel „Heizung“, und füge ihm Positionen hinzu."
+          reason="Das Angebot ist noch leer."
+          nextStep="Lege den ersten Titel an, zum Beispiel „Heizung“, und füge ihm Positionen hinzu."
         />
       ) : (
         <ol className="space-y-4">

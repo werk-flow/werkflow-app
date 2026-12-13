@@ -53,6 +53,8 @@ export function ProjectDetailTimeSummaryCard({
           size="compact"
           className="py-4 text-center"
           title="Noch keine Arbeitszeiten für dieses Projekt erfasst."
+          reason="Auf die Aufträge dieses Projekts hat noch niemand Zeit gestempelt."
+          nextStep="Summen erscheinen hier, sobald jemand daran arbeitet."
         />
       ) : (
         <StaleRegion stale={timeStale} onRetry={onRetry} className="space-y-4">

@@ -11,6 +11,7 @@ Onboardingvorlagen
 Wiederverwendbare Ausgangspunkte. Es gibt keine automatisch angelegte Standardvorlage.
 Vorlage
 Noch keine Vorlage eingerichtet.
+WerkFlow legt keine Standardvorlage an. Richte über „Vorlage“ die erste für neue Mitarbeiter ein.
 Meine Verantwortlichkeiten und Vertretungen
 Hier siehst du Freigaben und Vertretungen, die dich betreffen.
 Zeitfreigaben
@@ -19,5 +20,4 @@ Standard: Admin
 Urlaubsfreigaben
 Aktuell verantwortlich
 Standard: Admin
-Arbeitsnachweise freigeben
 Nicht eingestempelt

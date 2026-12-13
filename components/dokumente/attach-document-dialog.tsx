@@ -227,6 +227,30 @@ function AttachableDocumentRows({ documents, selectedDocumentIds, onToggle }: At
   );
 }
 
+function NoAttachableDocuments({
+  searched,
+  onClearSearch,
+}: {
+  searched: boolean;
+  onClearSearch: () => void;
+}) {
+  const title = 'Keine verknüpfbaren Dokumente gefunden';
+  return searched ? (
+    <EmptyState
+      title={title}
+      reason="Zu deiner Suche passt kein Dokument, das hier noch nicht verknüpft ist."
+      resetLabel="Suche leeren"
+      onReset={onClearSearch}
+    />
+  ) : (
+    <EmptyState
+      title={title}
+      reason="Jedes Dokument der Ablage ist hier schon verknüpft, oder die Ablage ist leer."
+      nextStep="Lade die Datei stattdessen direkt hoch."
+    />
+  );
+}
+
 export function AttachDocumentDialog({
   open,
   onOpenChange,
@@ -262,7 +286,10 @@ export function AttachDocumentDialog({
             {dialog.listFailure ? (
               <SectionError className="m-3" failure={dialog.listFailure} />
             ) : dialog.documents.length === 0 ? (
-              <EmptyState title="Keine verknüpfbaren Dokumente gefunden" />
+              <NoAttachableDocuments
+                searched={dialog.searchQuery !== ''}
+                onClearSearch={() => dialog.setSearchQuery('')}
+              />
             ) : (
               <AttachableDocumentRows
                 documents={dialog.documents}

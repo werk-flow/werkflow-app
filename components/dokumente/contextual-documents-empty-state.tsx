@@ -23,7 +23,8 @@ export function ContextualDocumentsEmptyState({
     <EmptyState
       size="compact"
       title="Noch keine Dokumente vorhanden."
-      description={
+      reason="Hier hat noch niemand eine Datei abgelegt."
+      nextStep={
         canUpload
           ? canAttach
             ? 'Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.'

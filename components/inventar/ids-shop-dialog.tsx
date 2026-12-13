@@ -102,16 +102,14 @@ function NoConnection({ isAdmin, onClose }: { isAdmin: boolean; onClose: () => v
         <EmptyState
           icon={Store}
           title="Kein Großhandelszugang eingerichtet"
-          description={
-            isAdmin ? (
-              <>
-                Richte unter <TextLink href={SETTINGS_PATH}>Einstellungen → Großhändler</TextLink> den Zugang
-                zu deinem Großhändler ein, dann öffnest du hier seinen Shop.
-              </>
-            ) : (
-              'Ein Admin richtet den Zugang zu deinem Großhändler unter Einstellungen → Großhändler ein.'
-            )
-          }
+          reason="Ohne gespeicherten Login öffnet sich hier kein Shop."
+          // Only an Admin manages wholesaler logins; Büro learns who does.
+          {...(isAdmin
+            ? { action: <TextLink href={SETTINGS_PATH}>Einstellungen → Großhändler</TextLink> }
+            : {
+                nextStep:
+                  'Ein Admin richtet den Zugang zu deinem Großhändler unter Einstellungen → Großhändler ein.',
+              })}
         />
       </DialogBody>
       <DialogFooter>

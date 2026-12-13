@@ -144,7 +144,14 @@ export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
         Offene Aufgaben
       </h2>
 
-      {tasks.length === 0 && <EmptyState size="compact" title="Keine offenen Aufgaben." />}
+      {tasks.length === 0 && (
+        <EmptyState
+          size="compact"
+          title="Alles erledigt."
+          reason="Keine Aufgabe wartet auf dich; neue erscheinen hier sofort."
+          done
+        />
+      )}
 
       {groupAttentionTasks(tasks).map((section) => (
         <TaskGroup key={section.key} section={section} />

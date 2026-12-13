@@ -105,7 +105,11 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
   return (
     <div className="max-h-80 overflow-y-auto rounded-md border">
       {rows.length === 0 ? (
-        <EmptyState title="Keine Dateien ausgewählt" />
+        <EmptyState
+          title="Keine Dateien ausgewählt"
+          reason="Keine der gewählten Dateien lässt sich hochladen."
+          nextStep="Schließe das Fenster und wähle andere Dateien."
+        />
       ) : (
         <ul aria-label="Dateien" className="divide-y">
           {rows.map((row) => {

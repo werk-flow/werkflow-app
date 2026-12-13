@@ -91,7 +91,13 @@ function EvidenceList({
       {pendingShown && <EvidenceRow evidence={pendingShown} pending />}
     </div>
   ) : serviceCase.jobId ? (
-    <EmptyState size="compact" className="mt-3" title="Noch kein Arbeitsnachweis verknüpft." />
+    <EmptyState
+      size="compact"
+      className="mt-3"
+      title="Noch kein Arbeitsnachweis verknüpft."
+      reason="Der Fall zeigt noch keinen Nachweis aus seinem Auftrag."
+      nextStep="Wähle über „Verknüpfen“ die Version, die zu diesem Fall gehört."
+    />
   ) : (
     <p className="mt-3 text-sm text-muted-foreground">Ordne zuerst einen Auftrag zu.</p>
   );

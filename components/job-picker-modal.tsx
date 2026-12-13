@@ -231,6 +231,7 @@ export function JobPickerModal({
             selectedJobId={picker.selectedJobId}
             setSelectedJobId={picker.setSelectedJobId}
             searchQuery={picker.request.query}
+            onClearSearch={() => picker.setSearchQuery('')}
             onLoadMore={picker.onLoadMore}
           />
 
@@ -259,6 +260,7 @@ function JobPickerResults({
   selectedJobId,
   setSelectedJobId,
   searchQuery,
+  onClearSearch,
   onLoadMore,
 }: {
   isLoading: boolean;
@@ -270,6 +272,7 @@ function JobPickerResults({
   selectedJobId: string | null;
   setSelectedJobId: (jobId: string | null) => void;
   searchQuery: string;
+  onClearSearch: () => void;
   onLoadMore: (() => void) | undefined;
 }) {
   return (
@@ -286,6 +289,7 @@ function JobPickerResults({
             loadFailed={loadFailed}
             onRetry={() => void onRefresh()}
             searchQuery={searchQuery}
+            onClearSearch={onClearSearch}
             onLoadMore={onLoadMore}
           />
         </StaleRegion>

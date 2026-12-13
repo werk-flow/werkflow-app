@@ -21,13 +21,18 @@ import { SectionTitle } from '@/components/shared/section-title';
 
 type DialogState = { mode: 'closed' } | { mode: 'add' } | { mode: 'edit'; schedule: WorkSchedule };
 
-function NoScheduleYet() {
+function NoScheduleYet({ canEdit }: { canEdit: boolean }) {
   return (
     <EmptyState
       size="compact"
       className="py-3"
       title="Kein Arbeitszeitmodell hinterlegt."
-      description="Ohne Wochenplan gilt für Zeitziele das Standardziel von 8 Stunden pro Tag, Montag bis Freitag – sichtbar als Hinweis, nicht als echte Vorgabe."
+      reason="Ohne Wochenplan gilt für Zeitziele das Standardziel von 8 Stunden pro Tag, Montag bis Freitag – sichtbar als Hinweis, nicht als echte Vorgabe."
+      nextStep={
+        canEdit
+          ? 'Trag den echten Plan über „Wochenplan hinzufügen“ ein.'
+          : 'Den Wochenplan trägt das Büro ein.'
+      }
     />
   );
 }
@@ -129,7 +134,7 @@ export function WorkScheduleSection({ recordId, schedules, conditions, canEdit }
       </div>
 
       {sorted.length === 0 ? (
-        <NoScheduleYet />
+        <NoScheduleYet canEdit={canEdit} />
       ) : (
         <ul className="grid gap-2">
           {sorted.map((schedule) => (

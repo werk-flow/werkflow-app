@@ -67,15 +67,25 @@ export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage 
         </div>
       </div>
       {entries.length === 0 ? (
-        <EmptyState
-          icon={FileText}
-          title={hasAnyOffer ? 'Keine Angebote gefunden' : 'Noch keine Angebote'}
-          description={
-            hasAnyOffer
-              ? 'Zu der Suche gibt es kein Angebot. Ändere die Suche oder den Status.'
-              : 'Lege dein erstes Angebot über „Angebot anlegen“ an.'
-          }
-        />
+        hasAnyOffer ? (
+          <EmptyState
+            icon={FileText}
+            title="Keine Angebote gefunden"
+            reason="Zu Suche, Status und Kunde passt kein Angebot."
+            onReset={() => {
+              setSearch('');
+              setStatus(ALL_STATUSES);
+              navigation.navigate({ q: null, status: null, kunde: null, page: null });
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={FileText}
+            title="Noch keine Angebote"
+            reason="Deine Organisation hat noch kein Angebot geschrieben."
+            nextStep="Lege das erste über „Angebot anlegen“ an."
+          />
+        )
       ) : (
         <>
           <OffersCards entries={entries} className="md:hidden" />

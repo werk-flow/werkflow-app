@@ -17,23 +17,30 @@ Mitarbeiter (
 )
 Mo
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 Di
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 Mi
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 Do
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 Fr
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 Sa
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 So
 01.01.
-Keine Termine
+Keine Termine.
+Der Tag ist frei.
 Nicht eingestempelt

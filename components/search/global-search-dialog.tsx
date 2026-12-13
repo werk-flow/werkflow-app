@@ -135,7 +135,8 @@ function ResultGroups({
       <EmptyState
         icon={SearchX}
         title="Keine Treffer gefunden"
-        description="Prüfe die Schreibweise oder suche nach einer Nummer, Telefonnummer oder Straße."
+        reason="Zu deiner Suche passt nichts, was du sehen darfst."
+        nextStep="Prüfe die Schreibweise oder suche nach einer Nummer, Telefonnummer oder Straße."
       />
     );
   const retryOf = (source: SearchSource) => () =>
@@ -216,7 +217,8 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
           <EmptyState
             size="compact"
             title={`Gib mindestens ${GLOBAL_SEARCH_MIN_LENGTH} Zeichen ein.`}
-            description={
+            reason="Kürzere Begriffe passen auf zu vieles."
+            nextStep={
               fieldWorker
                 ? 'Du findest deine Aufträge, Projekte und ihre Anlagen.'
                 : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen, Wartungsverträge und Dokumente.'

@@ -43,7 +43,8 @@ export function OwnProblemReportList({ reports }: { reports: readonly OwnProblem
       <EmptyState
         icon={MessageSquareWarning}
         title="Noch keine Meldungen"
-        description="Wenn etwas nicht funktioniert, tippe auf „Problem melden“. Hier siehst du dann den Stand und die Antwort vom Support."
+        reason="Du hast noch kein Problem gemeldet."
+        nextStep="Wenn etwas nicht funktioniert, tippe auf „Problem melden“. Hier siehst du dann den Stand und die Antwort vom Support."
       />
     );
   }

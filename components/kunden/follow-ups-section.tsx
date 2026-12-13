@@ -52,7 +52,12 @@ export function FollowUpsSection({
       </div>
 
       {openFollowUps.length === 0 ? (
-        <EmptyState size="compact" title="Keine offenen Nachfassaktionen." />
+        <EmptyState
+          size="compact"
+          title="Keine offenen Nachfassaktionen."
+          reason="Bei diesem Kunden ist gerade nichts nachzufassen."
+          done
+        />
       ) : (
         <div className="divide-y rounded-lg border bg-card" data-testid="customer-follow-ups">
           {openFollowUps.map((followUp) => (

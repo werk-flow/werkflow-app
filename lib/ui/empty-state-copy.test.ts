@@ -8,11 +8,20 @@ import ts from 'typescript';
 // says „Noch keine …“, a search or filter without a match says „Keine …
 // gefunden“. The Arbeitsvorlagen list opened with a call to action as its
 // title instead (rendered review of 2026-10-02). A prompt that asks for an
-// input before anything can show is a named exception.
+// input before anything can show is a named exception. A `done` state says
+// the work is done, such as „Alles erledigt.“, and never „Noch kein …“: an
+// empty Aufgaben list read as missing data (E17 ledger N18).
 
 const root = resolve(import.meta.dir, '../..');
 const PROMPT_TITLES = new Set(['Zeitraum wählen']);
 const CANON_TITLE = /^(Noch kein|Kein)/;
+const MISSING_DATA_TITLE = /^Noch kein/;
+
+function hasAttribute(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement, name: string): boolean {
+  return node.attributes.properties.some(
+    (attribute) => ts.isJsxAttribute(attribute) && attribute.name.getText() === name,
+  );
+}
 
 const productSources = [...new Bun.Glob('{app,components}/**/*.tsx').scanSync({ cwd: root, dot: true })]
   .map((file) => file.replaceAll('\\', '/'))
@@ -32,14 +41,17 @@ test('a literal EmptyState title follows the two canon patterns', () => {
         (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
         node.tagName.getText() === 'EmptyState'
       ) {
+        const done = hasAttribute(node, 'done');
         for (const attribute of node.attributes.properties) {
           if (!ts.isJsxAttribute(attribute) || attribute.name.getText() !== 'title') continue;
           // `title={'…'}` is the same literal as `title="…"`.
           const initializer = attribute.initializer;
           const value = initializer && ts.isJsxExpression(initializer) ? initializer.expression : initializer;
           if (!value || !(ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value))) continue;
-          if (!CANON_TITLE.test(value.text) && !PROMPT_TITLES.has(value.text))
-            offenders.push(`${file}: ${value.text}`);
+          const fits = done
+            ? !MISSING_DATA_TITLE.test(value.text)
+            : CANON_TITLE.test(value.text) || PROMPT_TITLES.has(value.text);
+          if (!fits) offenders.push(`${file}: ${value.text}`);
         }
       }
       ts.forEachChild(node, visit);
