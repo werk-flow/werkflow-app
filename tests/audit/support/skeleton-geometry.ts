@@ -16,7 +16,6 @@ import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { expectReady, writeCapture } from './acceptance-captures';
-import { primaryView } from './primary-actions';
 
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
@@ -51,8 +50,8 @@ export async function captureSkeletonGeometry(
                 id: `${capture.id}${phase === 'loading' ? '-loading' : ''}`,
                 role: capture.role,
                 view: view.kind,
-                // The one-primary limit holds in the loading frame too, under its acceptance identity.
-                primaryView: primaryView(phase === 'loading' ? { ...capture, state: 'loading' } : capture),
+                // Geometry rounds measure frames; the acceptance rounds own the one-primary limit.
+                primaryView: null,
               },
               context.route,
               width,

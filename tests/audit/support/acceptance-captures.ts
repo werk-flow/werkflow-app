@@ -158,7 +158,8 @@ export async function expectReady(
 
 type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & {
   id: string;
-  primaryView: string;
+  /** The one-primary identity (primary-actions.ts); null for a capture that measures no actions. */
+  primaryView: string | null;
   mainPrimaryView?: string;
 };
 
@@ -190,17 +191,18 @@ export async function writeCapture(
       );
     expect(active, 'the declared underlying tab remains active behind the dialog').toContain(mainTab);
   }
-  await expectPrimaryActions(
-    page,
-    `${capture.role}:${capture.primaryView}:${renderedWidth}:${scheme}`,
-    testInfo,
-    {
-      soft: true,
-      ...(capture.mainPrimaryView
-        ? { mainIdentity: `${capture.role}:${capture.mainPrimaryView}:${renderedWidth}:${scheme}` }
-        : {}),
-    },
-  );
+  if (capture.primaryView !== null)
+    await expectPrimaryActions(
+      page,
+      `${capture.role}:${capture.primaryView}:${renderedWidth}:${scheme}`,
+      testInfo,
+      {
+        soft: true,
+        ...(capture.mainPrimaryView
+          ? { mainIdentity: `${capture.role}:${capture.mainPrimaryView}:${renderedWidth}:${scheme}` }
+          : {}),
+      },
+    );
   const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),
