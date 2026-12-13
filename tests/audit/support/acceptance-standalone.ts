@@ -23,7 +23,12 @@ export async function captureStandalone(
   const screen = standaloneScreen(capture.screen);
   const { context, page, path } = await openStandaloneScreen({ ...input, screen });
   try {
-    const identity = { id: capture.id, role: screen.session, view: 'standalone' } as const;
+    const identity = {
+      id: capture.id,
+      role: screen.session,
+      view: 'standalone',
+      primaryView: `${capture.screen}:${capture.query ?? ''}:${capture.loadingFrom ? 'loading' : 'ready'}`,
+    } as const;
     // A capture may open the screen at another address of the same route, such as other filters.
     const target = standaloneTarget(path, capture.query);
     const { address } = target;

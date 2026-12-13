@@ -24,6 +24,7 @@ import { withState, type OpenedView } from './acceptance-states';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
+import { expectPrimaryActions, primaryView } from './primary-actions';
 import { shellSettlePlan } from './acceptance-settle-plan';
 import { settleShell } from './settle-shell';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
@@ -130,7 +131,10 @@ export async function expectReady(
   // The shell's live reads land after the page body, some without a skeleton (the nav's badge counts).
   // An open dialog waits on Realtime readiness and the markers, never on the page's network idle (shellSettlePlan).
   const framed = view !== 'dialog' && (await scope.locator('iframe').filter({ visible: true }).count()) > 0;
-  await settleShell(page, shellSettlePlan(framed ? 'framed-page' : view).whenReady);
+  await settleShell(
+    page,
+    shellSettlePlan(framed ? 'framed-page' : view, new URL(page.url()).pathname).whenReady,
+  );
   // A dialog may belong to a save the page holds open (the planning warning of a
   // move), so a dialog capture settles its layer, as the layout audit does: its
   // own ready state, such as the preview's PDF skeleton replaced by its frame.
@@ -152,7 +156,11 @@ export async function expectReady(
   });
 }
 
-type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & { id: string };
+type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & {
+  id: string;
+  primaryView: string;
+  mainPrimaryView?: string;
+};
 
 /** Writes the image of the screen as it is and its index entry; the caller proved the screen ready. */
 export async function writeCapture(
@@ -170,6 +178,29 @@ export async function writeCapture(
   const file = `${set}/${capture.id}-${renderedWidth}-${scheme}.png`;
   const path = resolve(acceptanceDirectory(), file);
   mkdirSync(resolve(path, '..'), { recursive: true });
+  const mainTab = capture.mainPrimaryView?.match(/:tab:([^:]+):/)?.[1];
+  if (capture.view === 'dialog' && mainTab) {
+    const active = await page
+      .locator('main [data-slot="tabs-trigger"][data-state="active"]')
+      .filter({ visible: true })
+      .evaluateAll((tabs) =>
+        tabs
+          .filter((tab) => !tab.closest('[role="dialog"], [role="alertdialog"]'))
+          .map((tab) => tab.getAttribute('data-value')),
+      );
+    expect(active, 'the declared underlying tab remains active behind the dialog').toContain(mainTab);
+  }
+  await expectPrimaryActions(
+    page,
+    `${capture.role}:${capture.primaryView}:${renderedWidth}:${scheme}`,
+    testInfo,
+    {
+      soft: true,
+      ...(capture.mainPrimaryView
+        ? { mainIdentity: `${capture.role}:${capture.mainPrimaryView}:${renderedWidth}:${scheme}` }
+        : {}),
+    },
+  );
   const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),
@@ -238,7 +269,13 @@ async function captureState(
         : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
-  const identity = { id: capture.id, role: capture.role, view: capture.view.kind };
+  const identity = {
+    id: capture.id,
+    role: capture.role,
+    view: capture.view.kind,
+    primaryView: primaryView(capture),
+    mainPrimaryView: primaryView(capture, 'main', view.kind === 'dialog' ? view.opener.mainView : undefined),
+  };
   try {
     for (const width of capture.widths)
       await withState(context, view, plan, width, async (prove, scope) => {
@@ -336,7 +373,17 @@ export async function captureAcceptance(
       }
       if (sources.act) await sources.act(scope, world);
       await revealCapture(scope, capture.reveal);
-      const identity = { id: capture.id, role: capture.role, view: view.kind };
+      const identity = {
+        id: capture.id,
+        role: capture.role,
+        view: view.kind,
+        primaryView: primaryView(capture),
+        mainPrimaryView: primaryView(
+          capture,
+          'main',
+          view.kind === 'dialog' ? view.opener.mainView : undefined,
+        ),
+      };
       for (const scheme of capture.schemes) {
         await page.emulateMedia({ colorScheme: scheme });
         await expectReady(page, scope, view.kind);

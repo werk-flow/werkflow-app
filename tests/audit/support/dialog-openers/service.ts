@@ -532,6 +532,7 @@ export const SERVICE_OPENERS = {
     prepareLayer: async (layer, page) => chooseUnresolvedWithReturn(page, layer),
   },
   'service.plan-action': {
+    mainView: { tab: 'plans' },
     trigger: async (context) => {
       await openSeededMaintenance(context, 'plans');
       return maintenancePlanCardAction(
@@ -543,6 +544,7 @@ export const SERVICE_OPENERS = {
     layer: (page) => maintenancePlanActionDialog(page, 'pause'),
   },
   'service.plan-contract': {
+    mainView: { tab: 'plans' },
     trigger: async (context) => {
       await openSeededMaintenance(context, 'plans');
       return maintenancePlanCardAction(
@@ -554,6 +556,7 @@ export const SERVICE_OPENERS = {
     layer: (page) => maintenancePlanActionDialog(page, 'contract'),
   },
   'service.coverage-follow-up': {
+    mainView: { tab: 'coverages' },
     trigger: async (context) => {
       await openSeededMaintenance(context, 'coverages');
       const row = maintenanceCoverageRow(context.page, serviceAuditNames(context.world).coverageReference);
@@ -562,6 +565,7 @@ export const SERVICE_OPENERS = {
     layer: (page) => serviceDialog(page, 'followUp'),
   },
   'service.coverage-documents': {
+    mainView: { tab: 'coverages' },
     trigger: async (context) => {
       await openSeededMaintenance(context, 'coverages');
       const row = maintenanceCoverageRow(context.page, serviceAuditNames(context.world).coverageReference);
@@ -571,14 +575,17 @@ export const SERVICE_OPENERS = {
     layer: maintenanceCoverageDocumentsLayer,
   },
   'service.billing-sykasoft': {
+    mainView: { tab: 'billing' },
     trigger: (context) => billingAction(context, 'In Sykasoft abgerechnet'),
     layer: (page) => page.getByRole('dialog'),
   },
   'service.billing-exempt': {
+    mainView: { tab: 'billing' },
     trigger: (context) => billingAction(context, 'Nicht abrechnen'),
     layer: (page) => page.getByRole('dialog'),
   },
   'service.billing-reverse': {
+    mainView: { tab: 'billing' },
     trigger: (context) => billingAction(context, 'Zurücknehmen'),
     layer: (page) => page.getByRole('dialog'),
   },

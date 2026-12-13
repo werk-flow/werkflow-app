@@ -19,3 +19,10 @@ test('a page or a tab holds no dialog frame and settles the shell, network idle 
 test('a page with the Musterangebot frame waits on live markers, never page-wide network idle', () => {
   expect(shellSettlePlan('framed-page')).toEqual({ beforeOpen: null, whenReady: 'live-markers' });
 });
+
+test('ordinary page captures recognize the document-settings PDF frame from their route', () => {
+  expect(shellSettlePlan('page', '/einstellungen/dokumente')).toEqual({
+    beforeOpen: null,
+    whenReady: 'live-markers',
+  });
+});
