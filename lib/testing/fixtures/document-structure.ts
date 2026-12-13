@@ -1,5 +1,5 @@
 import type { DocumentType } from '@/lib/document-structure/analyze';
-import type { PdfPage } from '@/lib/document-structure/pdf-writer';
+import type { PdfPage } from '@/lib/testing/fixtures/pdf-writer';
 
 // Synthetic SHK documents for the structure probe's tests and self-test: a
 // made-up company („Haustechnik Sonnenberg GmbH“) and made-up people,
