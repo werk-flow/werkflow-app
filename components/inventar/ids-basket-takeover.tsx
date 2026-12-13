@@ -161,13 +161,13 @@ export function IdsBasketTakeover({ basket }: { basket: IdsBasketDetail }) {
       ) : basket.state === 'uebernommen' && basket.orderId ? (
         <EmptyState
           title="Kein Warenkorb mehr offen"
-          description="Er ist schon übernommen. Seine Positionen stehen in der Bestellung."
+          reason="Er ist schon übernommen. Seine Positionen stehen in der Bestellung."
           action={<TextLink href={`/inventar/bestellungen/${basket.orderId}`}>Bestellung öffnen</TextLink>}
         />
       ) : (
         <EmptyState
           title="Kein Warenkorb mehr offen"
-          description="Er wurde verworfen, ohne Bestellung. Öffne den Shop erneut, wenn du doch bestellen willst."
+          reason="Er wurde verworfen, ohne Bestellung. Öffne den Shop erneut, wenn du doch bestellen willst."
           action={<TextLink href="/inventar?tab=orders">Zu den Bestellungen</TextLink>}
         />
       )}

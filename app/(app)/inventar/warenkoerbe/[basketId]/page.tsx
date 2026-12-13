@@ -27,7 +27,7 @@ async function IdsBasketData({ basketId }: { basketId: string }) {
     return (
       <EmptyState
         title="Kein Warenkorb gefunden"
-        description="Diesen Warenkorb gibt es in deiner Organisation nicht. Empfangene Warenkörbe stehen bei den Bestellungen."
+        reason="Diesen Warenkorb gibt es in deiner Organisation nicht. Empfangene Warenkörbe stehen bei den Bestellungen."
         action={<TextLink href="/inventar?tab=orders">Zu den Bestellungen</TextLink>}
       />
     );
