@@ -21,8 +21,14 @@ type ProbeContext = {
   menuPaths: Set<string>;
   hiddenActions: InteractionTarget[];
   needsTouchPaths: boolean;
-  dismissDrawer: boolean;
 };
+
+/**
+ * The app shell's controls a worker has pressed, by role, width, scheme and control state. Every
+ * page repeats the same sidebar, header and clock dock; pressing them on each capture cost the
+ * acceptance groups most of their time and found nothing a first press had not.
+ */
+const pressedShell = new Set<string>();
 
 /** Settle cosmetic hover/release paint before arming, never the measured press. */
 async function prepareFrames(page: Page): Promise<void> {
@@ -91,17 +97,23 @@ export async function measureInteractions(
   page: Page,
   identity: AuditIdentity,
   scope?: Locator,
-  /** False keeps an open phone drawer for the capture's next scheme; its dismissal closes it. */
-  dismissDrawer = true,
 ): Promise<string[]> {
   const body = interactionRoot(page);
   const root = scope ?? body;
   const session = await page.context().newCDPSession(page);
   const breaches: string[] = [];
-  const key = (kind: string, target: { path: string; decision: string | null }) =>
+  // A shell control's key names no capture: whichever capture presses it first reports it.
+  const key = (kind: string, target: { path: string; decision: string | null; shell: string | null }) =>
     target.decision
       ? [kind, target.decision].join('|')
-      : [kind, identity.role, identity.id, identity.width, identity.scheme, target.path].join('|');
+      : [
+          kind,
+          identity.role,
+          target.shell === null ? identity.id : 'app-shell',
+          identity.width,
+          identity.scheme,
+          target.path,
+        ].join('|');
   const view = page.url();
   const captured = await rememberView(page);
   await page.mouse.move(-1, -1);
@@ -135,7 +147,6 @@ export async function measureInteractions(
         menuPaths,
         hiddenActions,
         needsTouchPaths,
-        dismissDrawer,
       },
       targets,
     );
@@ -162,6 +173,11 @@ export async function measureInteractions(
 async function probeTargets(context: ProbeContext, targets: InteractionTarget[]): Promise<void> {
   const { page, root, identity, breaches, key, hiddenActions } = context;
   for (const target of targets) {
+    if (target.shell !== null) {
+      const pressed = [identity.role, identity.width, identity.scheme, target.path, target.name, target.shell];
+      if (pressedShell.has(pressed.join('|'))) continue;
+      pressedShell.add(pressed.join('|'));
+    }
     const control = root.locator(target.path);
     if (identity.width === 375) {
       if (identity.role === 'employee' && target.small && !target.hidden)
@@ -179,7 +195,7 @@ async function probeTargets(context: ProbeContext, targets: InteractionTarget[])
         continue;
       }
     }
-    if (!target.action || (target.probeOrder === 2 && !context.dismissDrawer)) continue;
+    if (!target.action) continue;
     await pressVisibleAction(context, target, control);
   }
 }

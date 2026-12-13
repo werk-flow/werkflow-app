@@ -50,6 +50,7 @@ export async function captureStandalone(
           width,
           scheme,
           interactionRoot(page),
+          scheme === capture.schemes.at(-1),
         );
       }
     };

@@ -110,6 +110,7 @@ async function captureTransferState(
         width,
         scheme,
         scope,
+        scheme === 'dark',
       );
     }
   }
@@ -143,6 +144,7 @@ async function captureEmployeeStock(
         width,
         scheme,
         scope,
+        scheme === 'dark',
       );
     }
   }

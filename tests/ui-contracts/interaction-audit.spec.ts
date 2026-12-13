@@ -423,13 +423,35 @@ test('an open phone drawer owns the available controls and its dismiss surface i
   expect(await measureInteractions(page, identity)).toEqual([]);
 });
 
-test("a scheme before the width's last keeps the open phone drawer for the next one", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+const COUNTED_PRESS = "onpointerdown=\"this.dataset.presses=Number(this.dataset.presses ?? 0)+1\"";
+
+test('the app shell is pressed once per role, width, scheme and state, the page on every capture', async ({
+  page,
+}) => {
+  const first = { role: 'shell-once', id: 'first', width: 1280, scheme: 'light' };
   await page.setContent(
-    `<style>button {width:100px;height:44px;background:white} [data-slot=mobile-drawer-overlay] {position:fixed;inset:0;background:black;z-index:1} aside {position:fixed;left:0;top:0;width:280px;height:100%;background:white;z-index:2}</style><div data-slot="mobile-drawer-overlay" onclick="void 0" onpointerdown="document.querySelector('aside').remove();this.remove()"></div><aside data-slot="mobile-drawer-content" aria-label="Menü"><button onpointerdown="this.style.background='black'">Menüaktion</button></aside>`,
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black}</style><nav data-app-shell><button aria-current="page" ${COUNTED_PRESS}>Aufträge</button></nav><button id="page" ${COUNTED_PRESS}>Speichern</button>`,
   );
-  expect(await measureInteractions(page, identity, undefined, false)).toEqual([]);
-  await expect(page.getByRole('complementary', { name: 'Menü' })).toBeVisible();
+  const shell = page.getByRole('button', { name: 'Aufträge' });
+  const own = page.getByRole('button', { name: 'Speichern' });
+  expect(await measureInteractions(page, first)).toEqual([]);
+  expect(await measureInteractions(page, { ...first, id: 'second' })).toEqual([]);
+  await expect(shell).toHaveAttribute('data-presses', '1');
+  await expect(own).toHaveAttribute('data-presses', '2');
+  await shell.evaluate((element) => element.removeAttribute('aria-current'));
+  expect(await measureInteractions(page, { ...first, id: 'third' })).toEqual([]);
+  await expect(shell).toHaveAttribute('data-presses', '2');
+  expect(await measureInteractions(page, { ...first, id: 'fourth', scheme: 'dark' })).toEqual([]);
+  await expect(shell).toHaveAttribute('data-presses', '3');
+});
+
+test('a shell breach names the app shell, not the capture that pressed it first', async ({ page }) => {
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><nav data-app-shell><button>Aufträge</button></nav>`,
+  );
+  expect(await measureInteractions(page, { role: 'shell-key', id: 'first', width: 1280, scheme: 'light' })).toEqual([
+    expect.stringMatching(/^press\|shell-key\|app-shell\|1280\|light\|/),
+  ]);
 });
 
 test('an exposed control edge remains a real press target when its center is covered', async ({ page }) => {

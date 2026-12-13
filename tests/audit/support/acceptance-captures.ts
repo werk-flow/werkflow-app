@@ -175,8 +175,11 @@ export async function writeCapture(
   scheme: 'light' | 'dark',
   /** The audited region; null for a geometry capture, whose page the acceptance rounds audit. */
   scope: Locator | null,
-  /** The width's last scheme; an earlier one keeps an open phone drawer for the next. */
-  lastScheme = true,
+  /**
+   * Only the width's last scheme presses the controls: light and dark paint the same registry press
+   * recipes, which the component contracts press in both schemes (tests/ui-contracts/presentation.spec.ts).
+   */
+  lastScheme: boolean,
 ): Promise<void> {
   if (capture.view === 'dialog' && !scope)
     throw new Error('A dialog interaction audit requires its open layer');
@@ -231,12 +234,11 @@ export async function writeCapture(
   ]);
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
   // Probing a held loading frame would press its controls and move the frame the round measures next.
-  if (!scope) return;
+  if (!scope || !lastScheme) return;
   await expectInteractionFeedback(
     page,
     { role: capture.role, id: capture.id, width: renderedWidth, scheme },
     capture.view === 'dialog' ? scope : undefined,
-    lastScheme,
   );
 }
 

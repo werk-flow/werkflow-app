@@ -328,8 +328,10 @@ function DynamicSidebarContent({
 // Desktop sidebar
 function DesktopSidebar() {
   return (
+    // `data-app-shell` marks the chrome every page repeats; the interaction audit presses it once per state.
     <aside
       aria-label="Seitenleiste"
+      data-app-shell=""
       className="hidden md:flex h-full w-64 shrink-0 flex-col border-r bg-card"
     >
       <DynamicSidebarContent search />
@@ -344,7 +346,7 @@ function MobileHeader() {
   return (
     // Two equal sides keep the logo centered. The layout reuses classes every
     // page's stylesheet already carries, so the header adds no utility to it.
-    <header className="flex md:hidden items-center border-b bg-card px-4 py-2 sticky top-0 z-30">
+    <header data-app-shell="" className="flex md:hidden items-center border-b bg-card px-4 py-2 sticky top-0 z-30">
       <div className="flex flex-1">
         <Button variant="ghost" size="icon" onClick={() => setIsOpen(!isOpen)} className="-ml-1 size-11">
           <Menu className="h-5 w-5" />

@@ -17,6 +17,8 @@ const targetSchema = z
     menuTrigger: z.boolean(),
     name: z.string(),
     owner: z.string().min(1),
+    /** The state of an app shell control (`data-app-shell`), which every page repeats; null on the page's own. */
+    shell: z.string().nullable(),
   })
   .strict();
 type InteractionTarget = z.infer<typeof targetSchema>;
@@ -219,6 +221,11 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
           menuTrigger: element.getAttribute('aria-haspopup') === 'menu',
           owner: pathOf(owner, document.body, true),
           name: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim(),
+          shell: element.closest('[data-app-shell]')
+            ? ['aria-current', 'aria-expanded', 'aria-selected', 'aria-pressed', 'aria-checked', 'data-state']
+                .map((attribute) => element.getAttribute(attribute) ?? '')
+                .join(',')
+            : null,
         },
       ];
     })
