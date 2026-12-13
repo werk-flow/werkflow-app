@@ -62,7 +62,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
     const lab = await openLabSession({ browser, baseURL, world, profileStep: 'lab.office.cold-start' });
     try {
       await recordLabStep(lab, 'lab.office.cold-start', {
-        trigger: () => lab.page.goto('/auftraege'),
+        navigateTo: '/auftraege',
         usable: jobListReady(lab.page),
         rows: () => usableListCount(lab.page, 'auftraege'),
       });

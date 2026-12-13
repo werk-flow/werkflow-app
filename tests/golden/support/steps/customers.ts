@@ -157,7 +157,7 @@ export function inlineCustomerCreateButton(page: Page): Locator {
 }
 
 export function customerSearchField(page: Page): Locator {
-  return page.getByLabel(CUSTOMER_COPY.search);
+  return page.getByLabel(CUSTOMER_COPY.search).filter({ visible: true });
 }
 
 /** The pagination navigation of the customer list. */

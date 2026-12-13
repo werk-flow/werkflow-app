@@ -27,7 +27,7 @@ export function jobListEntry(page: Page, title: string): Locator {
 
 /** The job list once its rows are read. */
 export function jobListReady(page: Page): Locator {
-  return usableContentTarget(page, 'auftraege').locator;
+  return usableContentTarget(page, 'auftraege').locator.filter({ visible: true });
 }
 
 /** The office job detail once its content is read. */
