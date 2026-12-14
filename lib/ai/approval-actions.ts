@@ -33,6 +33,8 @@ export async function decideKiChanges(input: {
   threadId: string;
   approvalIds: string[];
   decision: 'approve' | 'deny';
+  /** What the person corrected on a card that lets them, by approval. */
+  corrections?: Record<string, unknown>;
 }): Promise<DecideKiChangesResult> {
   const parsed = aiApprovalDecisionSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input', rows: [] };

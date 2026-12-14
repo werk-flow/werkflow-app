@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { buildExportPart, signExportDownload, startExport } from './build';
 import { PART_FAILURE_REASONS, type OrganizationExportFailureCode } from './messages';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The organization export's actions (werk-flow/werkflow-planning#287). Only an
 // Admin of the active organization starts an export, builds its parts and
@@ -50,7 +51,7 @@ async function resolveAdmin(): Promise<
 > {
   const resolved = await resolveActionContext();
   if (!resolved.success) return resolved;
-  if (resolved.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(resolved.context.role)) return { success: false, error: 'not_authorized' };
   return resolved;
 }
 

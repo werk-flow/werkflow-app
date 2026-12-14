@@ -101,6 +101,7 @@ export const RATE_LIMIT_SQL_FILES: readonly string[] = [
   'ai_tool_items.sql',
   'ai_thread_files.sql',
   'ai_approvals.sql',
+  'ai_goods_receipt.sql',
   'ai_drafts.sql',
   'ai_memories.sql',
   'ai_organization_memory.sql',

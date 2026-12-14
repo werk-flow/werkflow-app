@@ -39,6 +39,7 @@ import {
   type ReaderContext,
   type TimeAccountRead,
 } from './read-support';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SupabaseAdmin = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -516,7 +517,7 @@ const EMPTY_TIME_ACCOUNT_SETTINGS: Omit<TimeAccountSettingsData, 'suggestedStart
 
 export async function getTimeAccountSettings(): Promise<TimeAccountRead<TimeAccountSettingsData>> {
   const context = await requireAuth();
-  if (context.role !== 'admin' && context.role !== 'buero')
+  if (!canDoOfficeWork(context.role))
     return {
       success: true,
       data: { ...EMPTY_TIME_ACCOUNT_SETTINGS, suggestedStartDate: getBusinessTodayIso() },

@@ -80,6 +80,7 @@ const ROLE_TOOLS = {
     'plan_zeigen',
     'positionen_entwerfen',
     'preise_lesen',
+    'wareneingang_vorschlagen',
   ],
 } as const;
 for (const role of ['employee', 'admin'] as const) {

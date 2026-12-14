@@ -23,6 +23,7 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationResponsibility, ResponsibilityPerson } from './types';
 import { delegationWindowState, revokedOnOf } from './delegation-window';
 import type { SubstituteAbsenceSpan } from './substitute-absence';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /**
  * The resolution state without the server-only access metadata, as test
@@ -411,7 +412,7 @@ export async function getResponsibilitySettingsData(): Promise<
   const actionTime = getSkewGuardedActionTime(state.configurations);
   const currentEmployeeRecordId =
     state.members.find((member) => member.userId === userId)?.employeeRecordId ?? null;
-  const isManager = role === 'admin' || role === 'buero';
+  const isManager = canDoOfficeWork(role);
   // A window removed before its first day never took effect; its row and event stay as history.
   const listedDelegations = delegations.filter(
     (delegation) => delegationWindowState(delegation, businessDate) !== 'removed',

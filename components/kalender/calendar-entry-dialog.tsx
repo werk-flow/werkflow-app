@@ -15,6 +15,7 @@ import type { OrgMemberOption } from '@/components/auftraege/shared/employee-mul
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { CalendarEntryDraft } from './calendar-entry-draft';
 import { PlanningEntryForm } from './planning-entry-form';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 interface CalendarEntryDialogProps {
   open: boolean;
@@ -275,7 +276,7 @@ export function CalendarEntryDialog(props: CalendarEntryDialogProps) {
     onDraftChange,
   } = props;
   const { activeOrg, activeOrgId } = useOrganization();
-  const isAdminOrManager = activeOrg?.role === 'admin' || activeOrg?.role === 'buero';
+  const isAdminOrManager = activeOrg ? canDoOfficeWork(activeOrg.role) : false;
   const initialTab = lockEntryMode || !isAdminOrManager ? 'entry' : 'planning';
   const [activeTab, setActiveTab] = useState<string>(initialTab);
   // The running save of the active tab's form keeps the dialog open until it answers.

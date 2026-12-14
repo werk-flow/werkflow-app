@@ -4,6 +4,7 @@ import { AuftraegeColumnSettingsForm } from '@/components/settings/auftraege-col
 import { getCachedOrganizationUserPreferences } from '@/lib/data/cached';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export default async function JobsProjectsSettingsPage() {
   const { userId, membership } = await readSettingsSectionMembership('auftraege-projekte');
@@ -25,7 +26,7 @@ export default async function JobsProjectsSettingsPage() {
         initialVisibleColumns={preferences.visibleColumns}
         organizationName={membership.name}
       />
-      {membership.role === 'admin' && (
+      {canAdminister(membership.role) && (
         <MaintenanceSettings organizationId={membership.orgId} userId={userId} />
       )}
     </div>

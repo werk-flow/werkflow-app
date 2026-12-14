@@ -7,8 +7,9 @@ import {
   readWholesalerConnectionSettings,
 } from '@/lib/wholesaler-access/connection-read';
 import { hasWholesalerAccessKey } from '@/lib/wholesaler-access/secret-box';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // Admin and Büro open this section; an employee goes to their profile
 // (lib/settings/sections.ts). Admin edits the logins, Büro sees only whether
@@ -19,10 +20,10 @@ export default async function GrosshaendlerSettingsPage() {
     userId,
     orgId: membership.orgId,
     role: membership.role,
-    isManagerOrAbove: isManagerRole(membership.role),
+    isManagerOrAbove: canDoOfficeWork(membership.role),
   };
   // A save or removal in another session reads the route again; the signal carries no login data.
-  if (membership.role !== 'admin') {
+  if (!canAdminister(membership.role)) {
     const flags = await readWholesalerAccessFlags(context).catch(() => null);
     if (!flags) return <LoadError />;
     return (

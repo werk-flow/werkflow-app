@@ -26,6 +26,7 @@ import { toTimeEntry } from '@/lib/time-tracking/types';
 import { getTimeEntries } from '@/lib/time-tracking/entry-read-actions';
 import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionHistoryResult, TimeCorrectionListResult } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // The Server Actions that read time corrections: the approval queue, the
 // history, the form options and the provisional summary. The provisional
@@ -254,7 +255,7 @@ export async function getProvisionalTimeSummary(rawInput: {
   const caller = await getMembershipRole(input.organizationId);
   if (!caller.success) return caller;
   const role = caller.role;
-  if (role === 'employee' && input.userId !== user.id) {
+  if (!canDoOfficeWork(role) && input.userId !== user.id) {
     return { success: false, error: 'not_authorized' };
   }
   const [result, submissions] = await Promise.all([

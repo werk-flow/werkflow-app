@@ -16,6 +16,7 @@ import {
 import type { WerkflowBillingFailureCode } from '@/lib/werkflow-billing/billing-messages';
 import { resolveStripeGateway, type StripeGateway } from '@/lib/werkflow-billing/stripe';
 import type { StripeBillingOutlook } from '@/lib/werkflow-billing/stripe-subscriptions';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The billing page's reads (werk-flow/werkflow-planning#252). WerkFlow's
 // invoices and subscription are the organization Admin's business only: each
@@ -37,7 +38,7 @@ export async function resolveBillingAdmin(
 ): Promise<BillingResult<{ context: ActionContext }>> {
   const caller = await resolveActionContextFor(organizationId);
   if (!caller.success) return caller;
-  if (caller.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(caller.context.role)) return { success: false, error: 'not_authorized' };
   return caller;
 }
 

@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { parseRequestListQuery } from '@/lib/requests/list-page';
 import { readRequestPage } from '@/lib/requests/list-page-server';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
@@ -72,7 +72,7 @@ export default async function AnfragenPage({
   }
 
   const activeOrgId = membership.orgId;
-  if (!isManagerRole(membership.role)) {
+  if (!canDoOfficeWork(membership.role)) {
     redirect('/dashboard');
   }
 

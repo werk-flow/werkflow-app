@@ -11,6 +11,7 @@ import { strandedResponsibilityOf } from '@/lib/responsibilities/types';
 import { bueroMayManage, type OrgRole } from '@/lib/roles';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { StrandedResponsibilityFailure } from './actions';
+import { canAdminister } from '@/lib/org/can-administer';
 
 /**
  * The refusal of removing `memberId` from the caller's organization, or null
@@ -40,7 +41,7 @@ export async function memberTargetRefusal(
   }
 
   // Cannot remove the admin
-  if (targetRole === 'admin') {
+  if (canAdminister(targetRole)) {
     return { success: false, error: 'cannot_remove_admin' };
   }
 

@@ -8,6 +8,7 @@ import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { WeeklyNumbers } from './format';
+import { canAdminister } from '@/lib/org/can-administer';
 
 /** The weeks the admin compares side by side. */
 const WEEK_COUNT = 12;
@@ -50,7 +51,7 @@ type WeeklyNumbersResult =
 export async function readWeeklyOutcomeNumbers(): Promise<WeeklyNumbersResult> {
   const caller = await resolveActionContext();
   if (!caller.success) return caller;
-  if (caller.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(caller.context.role)) return { success: false, error: 'not_authorized' };
 
   const { data, error } = await createSupabaseAdminClient().rpc('read_weekly_outcome_numbers', {
     p_organization_id: caller.context.orgId,

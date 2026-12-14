@@ -12,6 +12,7 @@ import { getResponsibilitiesStrandedByEmployeeRemoval } from '@/lib/responsibili
 import { getMemberActionErrorMessage, getResponsibilityRemovalBlockMessage } from '@/lib/members/errors';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { untilPageLeaves, usePendingTask, useServerAction } from '@/hooks/use-server-action';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const ADMIN_ASSIGNABLE_ROLES: OrgRole[] = ['buero', 'employee'];
 
@@ -54,8 +55,8 @@ export function useMitarbeiterDetailMemberActions({
   const isOwnRow = member.userId === currentUserId;
   const canManage =
     !isOwnRow &&
-    member.role !== 'admin' &&
-    (currentUserRole === 'admin' || (currentUserRole === 'buero' && bueroMayManage(member.role)));
+    !canAdminister(member.role) &&
+    (canAdminister(currentUserRole) || (currentUserRole === 'buero' && bueroMayManage(member.role)));
 
   const removalBlockedMessage = useMemo(() => {
     if (personnelLoadFailed) return REMOVAL_CHECK_FAILED_MESSAGE;
@@ -67,13 +68,13 @@ export function useMitarbeiterDetailMemberActions({
   }, [personnel, personnelLoadFailed, responsibilitySettings]);
 
   const availableRoles = useMemo(() => {
-    const assignable = currentUserRole === 'admin' ? ADMIN_ASSIGNABLE_ROLES : BUERO_ASSIGNABLE_ROLES;
+    const assignable = canAdminister(currentUserRole) ? ADMIN_ASSIGNABLE_ROLES : BUERO_ASSIGNABLE_ROLES;
     return assignable.filter((r) => r !== member.role);
   }, [currentUserRole, member.role]);
 
   const roleOptions = useMemo(() => {
     if (!canManage) return undefined;
-    const assignable = currentUserRole === 'admin' ? ADMIN_ASSIGNABLE_ROLES : BUERO_ASSIGNABLE_ROLES;
+    const assignable = canAdminister(currentUserRole) ? ADMIN_ASSIGNABLE_ROLES : BUERO_ASSIGNABLE_ROLES;
     return assignable.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
   }, [canManage, currentUserRole]);
 

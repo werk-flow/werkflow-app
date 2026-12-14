@@ -22,7 +22,7 @@ const TOOLING = [
   'packages/domain/src/fixtures/**',
   'lib/docs/**',
   'lib/conventions/**',
-  'lib/ui/{action-prechecks,dialog-discovery}.ts',
+  'lib/ui/{action-prechecks,dialog-discovery,role-prechecks}.ts',
   'lib/security/supabase-project-checks.ts',
   // Read by scripts/inspect-production.ts and scripts/sync-dev-auth-from-prod.ts only.
   'lib/security/production-inspection.ts',

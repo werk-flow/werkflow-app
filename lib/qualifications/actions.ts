@@ -27,6 +27,7 @@ import { logError } from '@/lib/logging';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // Boundary schemas: types, ids and bounds. The date and name rules below keep
 // their own error codes for the forms.
@@ -517,7 +518,7 @@ export async function setApprenticeWarningEnabled(enabledInput: boolean): Promis
   const enabled = parsedEnabled.data;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  if (auth.context.role !== 'admin') {
+  if (!canAdminister(auth.context.role)) {
     return { success: false, error: 'not_authorized' };
   }
   // One call saves the setting, creating the row on first use, and records

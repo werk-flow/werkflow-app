@@ -30,6 +30,7 @@ import {
 } from '@/lib/org/schemas';
 import type { OrganizationDeletionScope } from '@/lib/org/types';
 import { getRoleLabel } from '@/lib/roles';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const ERROR_MESSAGES = {
   org_not_found: 'Die Organisation konnte nicht gefunden werden.',
@@ -219,7 +220,7 @@ export function OrganizationSettingsForm({
   const router = useRouter();
   const { showBanner } = useBanner();
   const { run: runSave, isPending: isSaving } = useServerAction(updateOrganizationSettings);
-  const canEdit = initialOrganization.role === 'admin';
+  const canEdit = canAdminister(initialOrganization.role);
 
   const form = useForm<OrganizationSettingsValues>({
     resolver: zodResolver(organizationSettingsSchema),

@@ -11,7 +11,8 @@ import { RELEASE_QUEUE_CAP, RELEASE_QUEUE_OVERFLOW, readReleaseQueue } from '@/l
 import type { ReleaseQueueEntry } from '@/lib/invoices/batch-release';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // „Alle unauffälligen freigeben“ issues up to BATCH_RELEASE_MAX invoices in one action, each rendered,
 // checked and filed (lib/invoices/batch-release.ts); Next reads the limit as a literal.
@@ -52,8 +53,8 @@ async function ReleaseQueueData({ organizationId }: { organizationId: string }) 
 /** The Admin's release list; Büro reads its waiting invoices in the list's „Zur Freigabe“ filter. */
 export default async function InvoiceReleasePage() {
   const { membership } = await resolvePageMembership();
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
-  if (membership.role !== 'admin') redirect('/rechnungen?status=zur_freigabe');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
+  if (!canAdminister(membership.role)) redirect('/rechnungen?status=zur_freigabe');
   return (
     <PageShell>
       <PageHeader

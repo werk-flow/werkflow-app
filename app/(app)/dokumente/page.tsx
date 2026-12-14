@@ -16,7 +16,7 @@ import { getDocumentDetails } from '@/lib/documents/actions';
 import { getDocumentFolderOptions } from '@/lib/documents/folder-actions';
 import { getDocumentLibrary } from '@/lib/documents/library-actions';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type {
   DocumentLibraryCategoryFilter,
   DocumentLibraryLinkFilter,
@@ -199,7 +199,7 @@ export default async function DokumentePage({ searchParams }: DokumentePageProps
     );
   }
 
-  if (!isManagerRole(membership.role)) {
+  if (!canDoOfficeWork(membership.role)) {
     redirect('/dashboard');
   }
 

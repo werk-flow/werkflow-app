@@ -23,6 +23,7 @@ import {
   timeTrackingSettingsSchema,
   type TimeTrackingSettingsValues,
 } from '@/lib/time-tracking/break-rule-form';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const ERROR_MESSAGES = {
   org_not_found: 'Die aktive Organisation konnte nicht gefunden werden.',
@@ -241,7 +242,7 @@ export function TimeTrackingSettingsForm(props: TimeTrackingSettingsFormProps) {
 function TimeTrackingRulesCard({ initialSettings, role }: TimeTrackingSettingsFormProps) {
   const { showBanner } = useBanner();
   const { run: runSave, isPending: isSaving } = useServerAction(updateTimeTrackingSettings);
-  const canEdit = role === 'admin';
+  const canEdit = canAdminister(role);
   const form = useForm<TimeTrackingSettingsFormInput, undefined, TimeTrackingSettingsFormOutput>({
     resolver: zodResolver(timeTrackingSettingsSchema),
     defaultValues: initialSettings,

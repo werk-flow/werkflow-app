@@ -5,10 +5,11 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type { AiSubject } from '@/lib/ai/subject';
-import type { AiToolControl } from '@/lib/ai/thread-types';
+import type { AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { OrgRole } from '@/lib/roles';
+import type { Json } from '@werkflow/database-types';
 import type { z } from '@/lib/zod';
 
 // The one way to give WerkFlow KI a tool (B2 of werk-flow/werkflow-planning#20,
@@ -38,19 +39,40 @@ type AiToolDataClass =
  */
 export type AiToolResult =
   | { status: 'ok'; value: ToolValue }
-  | { status: 'confirm'; card: AiApprovalProposal }
+  | {
+      status: 'confirm';
+      card: AiApprovalProposal;
+      /** What the approval binds instead of the input, for a tool with an `approval` binding. */
+      bound?: Json;
+    }
   | { status: 'refused' | 'failed'; message?: string };
 
 /**
  * What a confirm tool's card shows (B7): a title and the validated values,
  * each as the person reads it, never model prose; a note's change shows its
- * removed and added lines as a diff (`memory`). The change waits for the
- * person's approval (lib/ai/approvals.ts).
+ * removed and added lines as a diff (`memory`); a goods receipt adds its
+ * lines, which the person may correct (`goods_receipt`). The change waits for
+ * the person's approval (lib/ai/approvals.ts).
  */
 export type AiApprovalProposal = {
   title: string;
   fields: { label: string; value: string; change?: 'added' | 'removed' }[];
-  kind?: 'memory';
+  kind?: 'memory' | 'goods_receipt';
+  receipt?: AiReceiptCard;
+};
+
+/**
+ * A confirm tool whose approval binds the records `execute` resolved, not the
+ * model's input, and which the person may correct on the card. The database
+ * function gets `{ arguments, correction }` and checks the correction again.
+ */
+type AiApprovalBinding = {
+  /** The arguments the approval binds: `execute`'s `bound`, parsed again before every decision. */
+  input: z.ZodType;
+  /** What the card lets the person change, parsed from the decision. */
+  correction: z.ZodType;
+  /** Whether a parsed correction changes only what the card lets the person change. */
+  fits: (bound: unknown, correction: unknown) => boolean;
 };
 
 /** Ledgers one model call of a tool at its usage and outcome; false when the ledger could not take it. */
@@ -131,6 +153,8 @@ type AiToolSpec<Name extends string, Input> = {
   dataClasses: readonly AiToolDataClass[];
   /** A memory write is removed for the rest of a turn that read untrusted text (B10). */
   writesMemory: boolean;
+  /** A confirm tool whose approval binds what it resolved, and which the person corrects on its card. */
+  approval?: AiApprovalBinding;
   /** Runs the page's own reader with the caller's context; never with an id the model names as identity. */
   execute: (input: Input, ctx: ActionContext, run: AiToolRun) => Promise<AiToolResult>;
   /**

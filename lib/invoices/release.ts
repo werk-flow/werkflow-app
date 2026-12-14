@@ -1,5 +1,6 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // „Rechnungen brauchen Freigabe“: while an organization has it on, Büro
 // submits a draft and only an Admin issues it („Freigeben“) or returns it
@@ -60,7 +61,7 @@ export function draftActionOf(
   role: 'admin' | 'buero',
   release: Pick<InvoiceRelease, 'required' | 'submission'>,
 ): DraftAction {
-  if (release.submission) return role === 'admin' ? 'release' : 'waiting';
+  if (release.submission) return canAdminister(role) ? 'release' : 'waiting';
   return issuesInvoices(role, release.required) ? 'issue' : 'submit';
 }
 

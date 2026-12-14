@@ -11,6 +11,7 @@ import type { ParsedDocumentUploadTarget } from './action-schemas';
 import { opensThroughAssignedEquipment } from './equipment-access';
 import { earlyDeletionRefusal } from './retention';
 import { toDocumentCategory, type DocumentFolderRow, type DocumentLinkRow, type DocumentRow } from './types';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The authorization layer of the document Server Actions: the caller's
 // context, the per-target access checks and the per-document check that also
@@ -339,7 +340,7 @@ async function authorizeProtectedDocument(
   protectedDocument: ProtectedDocumentRecord,
   options: { protectedVersionNumber?: number },
 ): Promise<AuthorizedDocument> {
-  if (context.role === 'admin') {
+  if (canAdminister(context.role)) {
     return {
       success: true,
       document: row,
@@ -598,7 +599,7 @@ export async function getDeletedDocumentForManager(
   }
 
   // An Admin-only personnel document comes back only through an Admin, as restore_document refuses.
-  if (context.role !== 'admin') {
+  if (!canAdminister(context.role)) {
     const { data: protectedDocument, error: protectedError } = await loggedRead(
       'getDeletedDocumentForManager: personnel_documents read failed',
       context.admin

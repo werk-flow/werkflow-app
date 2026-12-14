@@ -13,6 +13,7 @@ import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalon
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 
 import { SubscribeButton } from './subscribe-button';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export const metadata: Metadata = {
   title: 'Abo abschließen - WerkFlow',
@@ -32,7 +33,7 @@ async function subscriptionTarget(userId: string): Promise<{ id: string; name: s
     if (caller.error === 'not_authenticated' || caller.error === 'no_active_org') redirect('/dashboard');
     throw new Error(caller.error);
   }
-  if (caller.context.role !== 'admin') redirect('/dashboard');
+  if (!canAdminister(caller.context.role)) redirect('/dashboard');
   const { orgId } = caller.context;
   // One Stripe ended after a failed first debit no longer runs: its Admin subscribes again here.
   if ((await readOrganizationSubscription(orgId))?.runsSubscription) redirect('/dashboard');

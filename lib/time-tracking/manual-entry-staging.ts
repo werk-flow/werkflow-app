@@ -10,6 +10,8 @@ import { determineApprovalStatus, hasOpenSession } from './helpers';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { toTimeEntries, type AddManualEntryResult, type TimeEntry, type TimeEntryType } from './types';
 import { validateManualEntries, validateManualEntryJobOwnership } from './validation';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The checks addManualEntry (entry-write-actions.ts) runs on an authorized
 // submission before it inserts: the day's rules, the job, the approval status
@@ -124,7 +126,7 @@ export async function stageManualEntries(
 
   // Validate the new entries
   const validationResult = validateManualEntries(timeEntries, entries, {
-    allowFutureTimestamps: callerRole === 'admin',
+    allowFutureTimestamps: canAdminister(callerRole),
   });
   if (!validationResult.valid) return { refusal: { success: false, ...validationResult.failure } };
 
@@ -137,7 +139,7 @@ export async function stageManualEntries(
   // An employee's manual entry covers today only: own time of an earlier day
   // goes in as a Zeitkorrektur, whose reason the approver reads. The office
   // keeps entering earlier days for the people it manages.
-  if (callerRole === 'employee' && entries.some((entry) => isBeforeBerlinToday(entry.timestamp))) {
+  if (!canDoOfficeWork(callerRole) && entries.some((entry) => isBeforeBerlinToday(entry.timestamp))) {
     return { refusal: { success: false, error: 'past_day_needs_reason' } };
   }
 

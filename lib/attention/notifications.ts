@@ -17,6 +17,7 @@ import { loadCertificationExpiryNotifications } from '@/lib/qualifications/serve
 import { isNotificationUnread } from './resolution';
 import { readOwnEmployeeRecord } from './own-record';
 import type { AttentionNotification } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 export type SicknessNoticeRow = Pick<
   Tables<'sickness_reports'>,
@@ -135,7 +136,7 @@ export async function readPersonNames(
 export async function deriveCertificationExpiryNotifications(
   context: ActionContext,
 ): Promise<{ notifications: AttentionNotification[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return { notifications: [], failed: false };
   }
   const admin = createSupabaseAdminClient();
@@ -231,7 +232,7 @@ export async function refuseSicknessReportMarker(
   }
   if (!report) return { success: false, error: 'request_not_found' };
 
-  const isManager = context.role === 'admin' || context.role === 'buero';
+  const isManager = canDoOfficeWork(context.role);
   if (isManager) return null;
   const { data: record, error: recordError } = await readOwnEmployeeRecord(context);
   if (recordError) {
@@ -250,7 +251,7 @@ export async function refuseCertificationMarker(
   context: ActionContext,
   sourceId: string,
 ): Promise<ActionFailure | null> {
-  const isManager = context.role === 'admin' || context.role === 'buero';
+  const isManager = canDoOfficeWork(context.role);
   if (!isManager) return { success: false, error: 'not_authorized' };
   const { data: certification, error: certificationError } = await admin
     .from('employee_capabilities')

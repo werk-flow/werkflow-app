@@ -138,7 +138,7 @@ Bind pending state to the awaited call (`useServerAction`, `usePendingTask`, `us
 - A failed write shows at the point of action. `console.error` alone, an empty `.catch` and `void mutation()` hide it. Reset a pending flag in `finally`.
 - A failed read shows its retry (`SectionError failure`, a select's `loadFailure`), never an empty list or a bare string.
 - Error copy says what happened, why if known, and what to do next, in German, without backend internals. One failure gets one surface.
-- Offer an action only after its pre-check in `lib/ui/action-prechecks.ts`. A forbidden action is not offered.
+- Offer an action only after its pre-check: the role predicate in `lib/ui/role-prechecks.ts`, the object or state rule in `lib/ui/action-prechecks.ts`. A forbidden action is not offered.
 
 ## Copy
 
