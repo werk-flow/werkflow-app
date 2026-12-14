@@ -107,7 +107,8 @@ function negatesRule(node: ts.Expression, rule: RolePrecheck, module: string, fa
 }
 
 const LEAVING_CALLS = new Set(['redirect', 'notFound', 'forbidden', 'unauthorized']);
-const FAILURE = /success:\s*false|\berror:/;
+/** A returned failure: a failed result, an error, or a refusal code handed to a local helper (`fail('not_authorized')`). */
+const FAILURE = /success:\s*false|\berror:|'(?:not_authorized|forbidden)'/;
 
 /**
  * Whether the branch refuses on every path: one of its own statements throws,
