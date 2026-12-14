@@ -1,3 +1,4 @@
+import { expectInteractionFeedback } from './interaction-audit';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -172,7 +173,16 @@ export async function writeCapture(
   route: string,
   requestedWidth: number,
   scheme: 'light' | 'dark',
+  /** The audited region; null for a geometry capture, whose page the acceptance rounds audit. */
+  scope: Locator | null,
+  /**
+   * Only the width's last scheme presses the controls: light and dark paint the same registry press
+   * recipes, which the component contracts press in both schemes (tests/ui-contracts/presentation.spec.ts).
+   */
+  lastScheme: boolean,
 ): Promise<void> {
+  if (capture.view === 'dialog' && !scope)
+    throw new Error('A dialog interaction audit requires its open layer');
   // The image names the width it was rendered at, which an opener's own viewport may override.
   const viewport = page.viewportSize();
   const renderedWidth = viewport?.width ?? requestedWidth;
@@ -223,6 +233,13 @@ export async function writeCapture(
     },
   ]);
   await testInfo.attach(file, { body: image, contentType: 'image/png' });
+  // Probing a held loading frame would press its controls and move the frame the round measures next.
+  if (!scope || !lastScheme) return;
+  await expectInteractionFeedback(
+    page,
+    { role: capture.role, id: capture.id, width: renderedWidth, scheme },
+    capture.view === 'dialog' ? scope : undefined,
+  );
 }
 
 /**
@@ -260,6 +277,7 @@ async function captureState(
   capture: CaptureSpec & { state: CaptureState },
   view: OpenedView,
   route: string,
+  act: CaptureSources['act'],
 ): Promise<void> {
   const { page, world, businessDate, testInfo } = input;
   const plan = stateCapturePlan(
@@ -268,7 +286,9 @@ async function captureState(
       ? 'dialog-over-failed-page'
       : capture.view.kind === 'page' && capture.view.serverError
         ? 'server-error-page'
-        : capture.view.kind,
+        : capture.view.kind === 'page' && capture.view.clientLoading
+          ? 'client-loading-page'
+          : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
   const identity = {
@@ -281,6 +301,7 @@ async function captureState(
   try {
     for (const width of capture.widths)
       await withState(context, view, plan, width, async (prove, scope) => {
+        if (act) await act(scope, world);
         if (capture.reveal) {
           await prove();
           await revealCapture(scope, capture.reveal, 'if-shown');
@@ -288,7 +309,8 @@ async function captureState(
         for (const scheme of capture.schemes) {
           await page.emulateMedia({ colorScheme: scheme });
           await prove();
-          await writeCapture(page, testInfo, set, identity, route, width, scheme);
+          const last = scheme === capture.schemes.at(-1);
+          await writeCapture(page, testInfo, set, identity, route, width, scheme, scope, last);
         }
       });
   } finally {
@@ -335,7 +357,14 @@ export async function captureAcceptance(
     ? await sources.destination(world)
     : await surfaceDestination(capture.route, page, world, businessDate);
   if (capture.state) {
-    await captureState(input, set, { ...capture, state: capture.state }, view, destination.route);
+    await captureState(
+      input,
+      set,
+      { ...capture, state: capture.state },
+      view,
+      destination.route,
+      sources.act,
+    );
     return;
   }
   const context = { page, role: capture.role, world, businessDate, route: destination.route };
@@ -391,7 +420,8 @@ export async function captureAcceptance(
         await expectReady(page, scope, view.kind);
         // A clocked-in capture shows the running clock, or it proves nothing about it.
         if (clockedIn) await expect(runningClockLauncher(page)).toBeVisible();
-        await writeCapture(page, testInfo, set, identity, destination.route, width, scheme);
+        const last = scheme === capture.schemes.at(-1);
+        await writeCapture(page, testInfo, set, identity, destination.route, width, scheme, scope, last);
       }
       if (view.kind === 'dialog') await page.emulateMedia({ colorScheme: 'light' });
     }

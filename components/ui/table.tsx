@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { ROW_ACTIONS_GUARD } from '@/components/ui/list-row';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
@@ -57,8 +59,14 @@ TableFooter.displayName = 'TableFooter';
 // loading placeholder can never promise more or less than the loaded row.
 export type TableRowInteractive = boolean | 'select';
 
-export const TABLE_ROW_INTERACTIVE_CLASS = 'cursor-pointer transition-colors hover:bg-accent/50';
-export const TABLE_ROW_SELECT_CLASS = 'group cursor-default transition-colors hover:bg-accent/50';
+export const TABLE_ROW_INTERACTIVE_CLASS = cn(
+  'cursor-pointer transition-colors hover:bg-accent/50',
+  PRESS_FEEDBACK_CLASS,
+);
+export const TABLE_ROW_SELECT_CLASS = cn(
+  'group cursor-default transition-colors hover:bg-accent/50',
+  PRESS_FEEDBACK_CLASS,
+);
 
 export function tableRowClassName(interactive: TableRowInteractive | undefined, className?: string): string {
   return cn(
@@ -84,6 +92,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
     <tr
       ref={ref}
       data-row-id={rowId}
+      data-press-feedback={interactive && !skeleton ? '' : undefined}
       data-skeleton={skeleton ? '' : undefined}
       aria-hidden={skeleton ? true : undefined}
       className={tableRowClassName(interactive, className)}
@@ -108,19 +117,34 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
 );
 TableHead.displayName = 'TableHead';
 
+const TABLE_CELL_CLASS =
+  'p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]';
+
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => (
-    <td
-      ref={ref}
-      className={cn(
-        'p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
-      {...props}
-    />
-  ),
+  ({ className, ...props }, ref) => <td ref={ref} className={cn(TABLE_CELL_CLASS, className)} {...props} />,
 );
 TableCell.displayName = 'TableCell';
+
+/**
+ * The cell of an interactive row's own controls (its menu, its expand toggle).
+ * Only the controls keep a click from also opening the row; the cell's padding
+ * stays the row, so a press there does what the row's pressed paint promises.
+ */
+function TableActionsCell({
+  className,
+  children,
+}: {
+  className?: string | undefined;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <td className={cn(TABLE_CELL_CLASS, className)}>
+      <div {...ROW_ACTIONS_GUARD} className="inline-flex align-middle">
+        {children}
+      </div>
+    </td>
+  );
+}
 
 const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(
   ({ className, ...props }, ref) => (
@@ -129,4 +153,14 @@ const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttribu
 );
 TableCaption.displayName = 'TableCaption';
 
-export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption };
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableActionsCell,
+  TableCaption,
+};

@@ -19,7 +19,13 @@ export type CaptureState = 'loading' | 'error';
  * A dialog over a failed page opens only over a region its server render could
  * not load in the test world (acceptance-rounds.ts, `overFailedPage`).
  */
-export type StateView = 'page' | 'server-error-page' | 'tab' | 'dialog' | 'dialog-over-failed-page';
+export type StateView =
+  | 'page'
+  | 'client-loading-page'
+  | 'server-error-page'
+  | 'tab'
+  | 'dialog'
+  | 'dialog-over-failed-page';
 
 export type StatePlan = {
   /** The client reads, and for a page's loading state its navigation too. */
@@ -46,6 +52,10 @@ export const FAILED_REGION_SELECTOR = '[data-slot="section-error"]:visible, [dat
 export const SKELETON_SELECTOR = '[data-slot="skeleton"]:visible';
 
 export function stateCapturePlan(state: CaptureState, view: StateView): StatePlan {
+  if (view === 'client-loading-page') {
+    if (state !== 'loading') throw new Error('A client-loading page is captured only while loading.');
+    return { intercepts: ['reads'], response: 'hold', reach: 'page-load', shows: 'skeleton' };
+  }
   if (view === 'server-error-page') {
     if (state !== 'error') throw new Error('A server-error fixture is captured only in its error state.');
     return { intercepts: [], response: 'abort', reach: 'page-load', shows: 'failed-region' };

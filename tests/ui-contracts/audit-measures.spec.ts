@@ -232,6 +232,18 @@ test('primary actions count each view and each dialog separately and exempt only
       'main',
     ),
   ).toBe('/anfragen/[requestId]:page::ready');
+  // A page whose client reads are held still shows its server-rendered actions: the ready view's ceiling.
+  expect(
+    primaryView({
+      id: 'client-loading',
+      role: 'admin',
+      route: '/auftraege/[jobNumber]',
+      view: { kind: 'page', clientLoading: true },
+      state: 'loading',
+      widths: [1280],
+      schemes: ['light'],
+    }),
+  ).toBe('/auftraege/[jobNumber]:page::ready');
   const ordersMain = primaryView(
     {
       id: 'orders',

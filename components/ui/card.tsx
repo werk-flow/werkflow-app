@@ -3,6 +3,17 @@ import * as React from 'react';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
+/** The same frame on a native link or a static card, without another component boundary. */
+export function cardProps(className?: string) {
+  return {
+    'data-slot': 'card',
+    className: cn(
+      'focus-surface bg-card text-card-foreground flex flex-col gap-6 rounded-lg border py-6 shadow-xs',
+      className,
+    ),
+  };
+}
+
 function Card({
   className,
   unconfirmed,
@@ -11,17 +22,7 @@ function Card({
   /** The card shows an optimistic layer's content, not yet an authoritative read (lib/ui/unconfirmed.ts). */
   unconfirmed?: boolean | undefined;
 }) {
-  return (
-    <div
-      data-slot="card"
-      className={cn(
-        'focus-surface bg-card text-card-foreground flex flex-col gap-6 rounded-lg border py-6 shadow-xs',
-        className,
-      )}
-      {...props}
-      {...unconfirmedMarker(unconfirmed)}
-    />
-  );
+  return <div {...cardProps(className)} {...props} {...unconfirmedMarker(unconfirmed)} />;
 }
 
 function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {

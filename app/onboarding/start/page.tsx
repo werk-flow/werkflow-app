@@ -1,3 +1,5 @@
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -5,7 +7,7 @@ import { Suspense } from 'react';
 import { Building2, Users } from 'lucide-react';
 
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardDescription, CardHeader } from '@/components/ui/card';
+import { cardProps, CardDescription, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DeleteAccountButton } from '@/components/onboarding/delete-account-button';
 import { UrlFlashBanner } from '@/components/ui/banner';
@@ -39,8 +41,13 @@ export default async function OnboardingStartPage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         {/* Create Organization Option */}
-        <Card className="relative h-full overflow-hidden transition-colors hover:bg-muted/50">
-          <Link href="/upgrade" aria-label="Organisation erstellen" className="absolute inset-0 z-10" />
+        <Link
+          href="/upgrade"
+          aria-label="Organisation erstellen"
+          {...cardProps(
+            cn('relative h-full overflow-hidden transition-colors hover:bg-muted/50', PRESS_FEEDBACK_CLASS),
+          )}
+        >
           <CardHeader className="flex flex-col h-full space-y-4">
             <div className="flex size-12 items-center justify-center rounded-lg bg-muted">
               <Building2 className="size-6 text-muted-foreground" aria-hidden="true" />
@@ -56,15 +63,16 @@ export default async function OnboardingStartPage() {
               <span>Admin werden</span>
             </Button>
           </CardHeader>
-        </Card>
+        </Link>
 
         {/* Join Organization Option */}
-        <Card className="relative h-full overflow-hidden transition-colors hover:bg-muted/50">
-          <Link
-            href="/onboarding/join-organization"
-            aria-label="Organisation beitreten"
-            className="absolute inset-0 z-10"
-          />
+        <Link
+          href="/onboarding/join-organization"
+          aria-label="Organisation beitreten"
+          {...cardProps(
+            cn('relative h-full overflow-hidden transition-colors hover:bg-muted/50', PRESS_FEEDBACK_CLASS),
+          )}
+        >
           <CardHeader className="flex flex-col h-full space-y-4">
             <div className="flex size-12 items-center justify-center rounded-lg bg-muted">
               <Users className="size-6 text-muted-foreground" aria-hidden="true" />
@@ -79,7 +87,7 @@ export default async function OnboardingStartPage() {
               <span>Beitreten</span>
             </Button>
           </CardHeader>
-        </Card>
+        </Link>
       </div>
 
       <p className="text-center text-sm text-muted-foreground">

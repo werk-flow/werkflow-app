@@ -54,6 +54,11 @@ const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
+    id: 'interaction audit breaches',
+    file: 'lib/testing/interaction-audit/baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'skeleton geometry route exclusions',
     file: 'lib/testing/skeleton-geometry/excluded-routes.json',
     extract: { kind: 'json', path: [] },

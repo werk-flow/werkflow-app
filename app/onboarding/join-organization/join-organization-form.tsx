@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -88,7 +91,10 @@ export function JoinOrganizationForm({
       <div className="text-center">
         <Link
           href="/onboarding/start"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className={cn(
+            'inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
+            PRESS_FEEDBACK_CLASS,
+          )}
         >
           <ArrowLeft className="size-4" />
           Zurück

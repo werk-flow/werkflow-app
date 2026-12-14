@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import { Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -24,7 +27,7 @@ export function InvoiceFacts({ invoice }: { invoice: InvoiceDetail }) {
         <dd className="wrap-anywhere">
           <Link
             href={`/kunden/${invoice.client.id}`}
-            className="font-medium text-primary-text hover:underline"
+            className={cn('font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
           >
             {invoice.client.name}
           </Link>
@@ -41,7 +44,10 @@ export function InvoiceFacts({ invoice }: { invoice: InvoiceDetail }) {
         <dt className="text-muted-foreground">Abrechnen für</dt>
         <dd className="wrap-anywhere">
           {invoice.work ? (
-            <Link href={invoice.work.href} className="font-medium text-primary-text hover:underline">
+            <Link
+              href={invoice.work.href}
+              className={cn('font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
+            >
               {invoice.work.label}
             </Link>
           ) : (

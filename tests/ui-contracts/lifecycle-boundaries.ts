@@ -17,6 +17,7 @@ declare global {
     uiContractFixture:
       | 'planning-options'
       | 'presentation'
+      | 'interaction-registry'
       | 'focus'
       | 'default'
       | 'dialog-pending'

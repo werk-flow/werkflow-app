@@ -1,3 +1,5 @@
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -239,7 +241,10 @@ function OfferPageHeader({
     <div className="space-y-2">
       <Link
         href="/angebote"
-        className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-control"
+        className={cn(
+          'inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-control',
+          PRESS_FEEDBACK_CLASS,
+        )}
       >
         <ArrowLeft className="size-4" />
         Alle Angebote

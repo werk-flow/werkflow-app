@@ -67,6 +67,15 @@ test('a dialog over a failed page forces no failure and proves the one behind it
   expect(() => stateCapturePlan('loading', 'dialog-over-failed-page')).toThrow();
 });
 
+test('a client-loading page keeps its server content and holds only its client reads', () => {
+  const plan = stateCapturePlan('loading', 'client-loading-page');
+  expect(plan).toEqual({ intercepts: ['reads'], response: 'hold', reach: 'page-load', shows: 'skeleton' });
+  expect(interceptsRequest(plan, BACKGROUND_READ, TARGET)).toBe('reads');
+  expect(interceptsRequest(plan, NAVIGATION, TARGET)).toBeNull();
+  expect(interceptsRequest(plan, PREFETCH, TARGET)).toBeNull();
+  expect(() => stateCapturePlan('error', 'client-loading-page')).toThrow();
+});
+
 test('every inventory dialog over a failed page is captured in its error state', () => {
   const dialogs = INVENTORY_ROUNDS.flatMap((round) => round.captures).filter(
     (capture) => capture.view.kind === 'dialog' && capture.view.overFailedPage,

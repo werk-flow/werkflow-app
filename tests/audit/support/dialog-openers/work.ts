@@ -203,6 +203,20 @@ async function orderExtraStepButton({ page, world }: SurfaceContext, name: strin
 }
 
 export const WORK_OPENERS = {
+  'work.loading': {
+    loading: true,
+    trigger: async ({ page }) => {
+      // Hold the first dialog chunk; the next document load cancels the request.
+      await page.route(
+        '**/_next/static/chunks/*.js',
+        (route) => (route.request().resourceType() === 'script' ? Promise.resolve() : route.fallback()),
+        { times: 1 },
+      );
+      return workCreateButton(page);
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Formular wird geladen', exact: true }),
+  },
+
   'work.order-extra-price': {
     trigger: (context) => orderExtraStepButton(context, 'Preis erfassen'),
     layer: (page) => page.getByRole('dialog', { name: 'Preis erfassen', exact: true }),

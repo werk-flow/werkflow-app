@@ -2,6 +2,8 @@
 
 import { PlainButton } from '@/components/ui/plain-button';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 interface EntityLinkCardProps {
   title: string;
@@ -44,7 +46,10 @@ export function EntityLinkCard({
   return (
     <Link
       href={href}
-      className="block rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-accent/30"
+      className={cn(
+        'block rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-accent/30',
+        PRESS_FEEDBACK_CLASS,
+      )}
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5 shrink-0 text-muted-foreground">{icon}</div>

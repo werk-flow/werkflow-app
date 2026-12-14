@@ -1,3 +1,4 @@
+// check:changed scans lib/testing/interaction-audit/baseline.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
 // check:changed scans lib/ui/contrast-baseline.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.

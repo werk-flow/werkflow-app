@@ -40,6 +40,9 @@ export type DialogInventoryEntry =
   | { skip: DialogSkipReason; note: string };
 
 export const DIALOG_INVENTORY = {
+  'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
+    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.loading' }],
+  },
   "components/clock-fab.tsx#ClockFAB|{isClockedIn ? 'Laufende Zeiterfassung' : 'Zeiterfassung starten'}": {
     audits: [
       { route: '/dashboard', role: 'employee', opener: 'field.clock' },

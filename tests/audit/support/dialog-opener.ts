@@ -11,6 +11,8 @@ import type { SurfaceContext } from './surface-fixtures';
  * tests/golden/support/steps/.
  */
 export type DialogOpener = {
+  /** A dismissible download shell, intentionally held in its loading state. */
+  loading?: true;
   /** The main view left behind when this opener navigates or switches tabs. */
   mainView?: { route?: InventoriedRoute; tab?: string };
   /**

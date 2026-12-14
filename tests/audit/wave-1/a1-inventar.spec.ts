@@ -1,3 +1,4 @@
+import { interactionRoot } from '../../../lib/testing/interaction-audit/measure';
 import {
   bookStockTransfer,
   openStockTransfer,
@@ -5,7 +6,7 @@ import {
   transferHistoryEntry,
   TRANSFER_TOTAL_UNCHANGED,
 } from '../../golden/support/steps/inventory-transfer';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { settled } from '../../golden/support/steps/interaction';
 import { writeCapture, settleAcceptanceEntries } from '../support/acceptance-captures';
 import { expect, test } from '../support/fixtures';
@@ -87,6 +88,7 @@ async function captureTransferState(
   testInfo: TestInfo,
   phase: 'before' | 'dialog' | 'history',
   itemName: string,
+  scope: Locator,
 ): Promise<void> {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
@@ -107,6 +109,8 @@ async function captureTransferState(
         '/inventar',
         width,
         scheme,
+        scope,
+        scheme === 'dark',
       );
     }
   }
@@ -119,6 +123,7 @@ async function captureEmployeeStock(
   page: Page,
   testInfo: TestInfo,
   phase: 'lager' | 'dialog',
+  scope: Locator,
 ): Promise<void> {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
@@ -138,6 +143,8 @@ async function captureEmployeeStock(
         '/inventar',
         width,
         scheme,
+        scope,
+        scheme === 'dark',
       );
     }
   }
@@ -494,14 +501,20 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     );
     await bueroPage.goto('/inventar');
     await adminPage.goto('/inventar');
-    await captureTransferState(adminPage, testInfo, 'before', world.inventory.itemName);
+    await captureTransferState(
+      adminPage,
+      testInfo,
+      'before',
+      world.inventory.itemName,
+      interactionRoot(adminPage),
+    );
     const dialog = await openStockTransfer(adminPage, world.inventory.itemName);
     await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
     await selectFromSearchable(adminPage, transferField(dialog, 'to'), targetName);
     await transferField(dialog, 'quantity').fill('0,001');
     await transferField(dialog, 'note').fill('Fahrzeug nachfüllen');
     await expect(dialog).toContainText(TRANSFER_TOTAL_UNCHANGED);
-    await captureTransferState(adminPage, testInfo, 'dialog', world.inventory.itemName);
+    await captureTransferState(adminPage, testInfo, 'dialog', world.inventory.itemName, dialog);
     await bookStockTransfer(adminPage, dialog);
     const sourceAfter = await getInventoryLedgerState(
       world.orgId,
@@ -523,7 +536,13 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       hasText: INVENTORY_MOVEMENT_TYPE_LABELS.transfer_out,
     });
     await expect(rows).toHaveCount(2);
-    await captureTransferState(adminPage, testInfo, 'history', world.inventory.itemName);
+    await captureTransferState(
+      adminPage,
+      testInfo,
+      'history',
+      world.inventory.itemName,
+      interactionRoot(adminPage),
+    );
     for (const row of await rows.all()) {
       await expect(row).toContainText(world.inventory.locationName);
       await expect(row).toContainText(targetName);
@@ -562,14 +581,14 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await bueroPage.goto('/inventar?tab=locations');
     const source = inventoryLocationCard(employeePage, world.inventory.locationName);
     await expect(source).toContainText(world.inventory.itemName);
-    await captureEmployeeStock(employeePage, testInfo, 'lager');
+    await captureEmployeeStock(employeePage, testInfo, 'lager', interactionRoot(employeePage));
     const dialog = await openStockTransfer(employeePage, world.inventory.itemName);
     await selectFromSearchable(employeePage, transferField(dialog, 'from'), world.inventory.locationName);
     await expect(transferField(dialog, 'from')).toContainText(world.inventory.locationName);
     await selectFromSearchable(employeePage, transferField(dialog, 'to'), targetName);
     await transferField(dialog, 'quantity').fill('0,001');
     await transferField(dialog, 'note').fill('Fahrzeug auffüllen');
-    await captureEmployeeStock(employeePage, testInfo, 'dialog');
+    await captureEmployeeStock(employeePage, testInfo, 'dialog', dialog);
     await bookStockTransfer(employeePage, dialog);
     const targetStock = await getInventoryLedgerState(world.orgId, world.inventory.itemId, target.id);
     expect(targetStock.quantityOnHand).toBe(0.001);

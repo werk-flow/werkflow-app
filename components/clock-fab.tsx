@@ -230,6 +230,7 @@ export function ClockFAB() {
       <div
         ref={publishDockHeight}
         data-clock-fab=""
+        data-app-shell=""
         data-clock-state={confirmedClockState({
           isShown: state !== null && !statusError,
           isPending: unconfirmed,

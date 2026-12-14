@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
-import { TableCell } from '@/components/ui/table';
+import { TableActionsCell, TableCell } from '@/components/ui/table';
 import {
   JOB_PRIORITY_LABELS,
   getJobDisplayTitle,
@@ -79,7 +79,7 @@ function JobRowMenuCell({
   onJobDeleteRequested,
 }: JobRowMenuCellProps) {
   return (
-    <TableCell onClick={(e) => e.stopPropagation()}>
+    <TableActionsCell>
       <JobActionsMenu
         job={job}
         detailHref={detailHref}
@@ -90,7 +90,7 @@ function JobRowMenuCell({
         onJobDeleted={onJobDeleted}
         onDeleteRequested={onJobDeleteRequested}
       />
-    </TableCell>
+    </TableActionsCell>
   );
 }
 
@@ -193,7 +193,7 @@ function ProjectRowToggleCell({
   onToggle,
 }: Pick<UnifiedAuftraegeProjectRowCellsProps, 'isExpanded' | 'onToggle'>) {
   return (
-    <TableCell className="w-[36px] pr-0" onClick={(e) => e.stopPropagation()}>
+    <TableActionsCell className="w-[36px] pr-0">
       <PlainButton
         onClick={onToggle}
         className="flex size-6 items-center justify-center rounded-sm hover:bg-accent"
@@ -207,7 +207,7 @@ function ProjectRowToggleCell({
           )}
         />
       </PlainButton>
-    </TableCell>
+    </TableActionsCell>
   );
 }
 
@@ -312,7 +312,7 @@ export function UnifiedAuftraegeProjectRowCells({
         </TableCell>
       )}
       {isAdminOrManager && (
-        <TableCell onClick={(e) => e.stopPropagation()}>
+        <TableActionsCell>
           <ProjectActionsMenu
             project={project}
             detailHref={projectHref}
@@ -322,7 +322,7 @@ export function UnifiedAuftraegeProjectRowCells({
             onProjectDeleted={onProjectDeleted}
             onDeleteRequested={onProjectDeleteRequested}
           />
-        </TableCell>
+        </TableActionsCell>
       )}
     </>
   );

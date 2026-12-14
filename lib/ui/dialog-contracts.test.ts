@@ -8,6 +8,11 @@ type DialogException = { kind: ExceptionKind; reason: string };
 // Exact owners/titles make additions and changed responsibilities require review.
 // Search, upload, override and multi-operation dialogs must not acquire an accidental default action.
 const exceptions: Record<string, DialogException> = {
+  'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
+    kind: 'widget',
+    reason:
+      'The dismissible shell contains only skeletons while the lazy form downloads; there is nothing to submit.',
+  },
   "components/clock-fab.tsx#ClockFAB|{isClockedIn ? 'Laufende Zeiterfassung' : 'Zeiterfassung starten'}": {
     kind: 'command',
     reason:

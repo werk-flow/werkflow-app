@@ -220,7 +220,8 @@ describe('row interaction and mobile-table contracts', () => {
           if (click) findDestination(click);
           const links: string[] = [];
           function findLink(child: ts.Node): void {
-            if (isOpening(child) && ['Link', 'a'].includes(child.tagName.getText())) {
+            // `Link`, `a`, or a component that renders the link from its `href` (RecordCardTitle).
+            if (isOpening(child)) {
               const href = attribute(child, 'href')?.initializer;
               if (href)
                 links.push(ts.isJsxExpression(href) ? (href.expression?.getText() ?? '') : href.getText());

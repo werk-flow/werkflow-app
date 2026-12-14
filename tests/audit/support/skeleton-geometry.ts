@@ -56,6 +56,9 @@ export async function captureSkeletonGeometry(
               context.route,
               width,
               scheme,
+              // The acceptance rounds own the interaction audit of these pages, as they own the one-primary limit.
+              null,
+              scheme === capture.schemes.at(-1),
             );
           },
           () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import dynamic from 'next/dynamic';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,9 +10,8 @@ import type { OrgRole } from '@/lib/roles';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { formatBerlin, formatBerlinTime, toLocalDateString } from '@/lib/utils';
 
-const EntryDetailsDialog = dynamic(
-  () => import('@/components/kalender/entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
-  { ssr: false, loading: () => null },
+const { Dialog: EntryDetailsDialog } = lazyDialog(() =>
+  import('@/components/kalender/entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
 );
 
 function formatWeekdayDate(dateStr: string): string {

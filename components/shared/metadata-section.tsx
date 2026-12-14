@@ -306,7 +306,7 @@ function MetadataFieldRow({
             onClick={onStartEditing}
             aria-label={`${field.label} bearbeiten`}
             disabled={isPending}
-            className="shrink-0 rounded p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
+            className="shrink-0 rounded p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100"
           >
             <Pencil className="size-3" />
           </PlainButton>

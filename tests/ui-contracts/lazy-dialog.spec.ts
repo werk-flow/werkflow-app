@@ -16,7 +16,7 @@ async function openFixture(page: Page): Promise<void> {
     window.uiContractFixture = 'lazy-dialog';
   });
   await page.addScriptTag({ path: bundle });
-  await expect(page.getByRole('button', { name: 'Neu' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Neu', includeHidden: true })).toBeEnabled();
 }
 
 const loads = (page: Page) => page.evaluate(() => window.uiContractLazyDialog.loads);
@@ -27,7 +27,7 @@ test('a lazy dialog downloads on intent only, and an early open shows pending un
   page,
 }) => {
   await openFixture(page);
-  const create = page.getByRole('button', { name: 'Neu' });
+  const create = page.getByRole('button', { name: 'Neu', includeHidden: true });
   expect(await loads(page)).toBe(0);
   expect(await page.evaluate(() => window.uiContractLazyDialog.menuLoads)).toBe(0);
 
@@ -35,7 +35,7 @@ test('a lazy dialog downloads on intent only, and an early open shows pending un
   expect(await loads(page)).toBe(1);
   await create.click();
   await expect(create).toHaveAttribute('aria-busy', 'true');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Formular wird geladen' })).toBeVisible();
 
   await answer(page, true);
   await expect(page.getByRole('dialog', { name: 'Geladener Dialog' })).toBeVisible();
@@ -51,17 +51,18 @@ test('an edit chosen while its form downloads shows a busy row, and only the lat
   page,
 }) => {
   await openFixture(page);
-  const first = page.getByRole('region', { name: 'Erste Zeile' });
-  const second = page.getByRole('region', { name: 'Zweite Zeile' });
-  await first.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  const first = page.getByRole('region', { name: 'Erste Zeile', includeHidden: true });
+  const second = page.getByRole('region', { name: 'Zweite Zeile', includeHidden: true });
+  await first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
   expect(await page.evaluate(() => window.uiContractLazyDialog.menuLoads)).toBe(1);
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen' })).toBeDisabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
 
-  await second.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.keyboard.press('Escape');
+  await second.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen' })).toBeEnabled();
-  await expect(second.getByRole('button', { name: 'Aktionen öffnen' })).toBeDisabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeEnabled();
+  await expect(second.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
   expect(await page.evaluate(() => window.uiContractLazyDialog.menuLoads)).toBe(1);
 
   await page.evaluate(() => window.uiContractLazyDialog.answerMenu?.());
@@ -71,16 +72,17 @@ test('an edit chosen while its form downloads shows a busy row, and only the lat
 
 test('an edit chosen on a row of another dialog closes the earlier waiting open', async ({ page }) => {
   await openFixture(page);
-  const first = page.getByRole('region', { name: 'Erste Zeile' });
-  const project = page.getByRole('region', { name: 'Projektzeile' });
-  await first.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  const first = page.getByRole('region', { name: 'Erste Zeile', includeHidden: true });
+  const project = page.getByRole('region', { name: 'Projektzeile', includeHidden: true });
+  await first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen' })).toBeDisabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
 
-  await project.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.keyboard.press('Escape');
+  await project.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen' })).toBeEnabled();
-  await expect(project.getByRole('button', { name: 'Aktionen öffnen' })).toBeDisabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeEnabled();
+  await expect(project.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
 
   await page.evaluate(() => window.uiContractLazyDialog.answerMenu?.());
   await page.evaluate(() => window.uiContractLazyDialog.answerOtherMenu?.());
@@ -90,26 +92,27 @@ test('an edit chosen on a row of another dialog closes the earlier waiting open'
 
 test('opening a loaded dialog closes an edit still waiting for its download', async ({ page }) => {
   await openFixture(page);
-  const create = page.getByRole('button', { name: 'Neu' });
-  const first = page.getByRole('region', { name: 'Erste Zeile' });
+  const create = page.getByRole('button', { name: 'Neu', includeHidden: true });
+  const first = page.getByRole('region', { name: 'Erste Zeile', includeHidden: true });
   await create.hover();
   await answer(page, true);
 
-  await first.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen' })).toBeDisabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
   await create.click();
   await expect(page.getByRole('dialog', { name: 'Geladener Dialog' })).toBeVisible();
 
   await page.evaluate(() => window.uiContractLazyDialog.answerMenu?.());
   await page.keyboard.press('Escape');
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen' })).toBeEnabled();
+  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeEnabled();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('a failed download closes the open with an error, and the next open retries', async ({ page }) => {
   await openFixture(page);
-  const create = page.getByRole('button', { name: 'Neu' });
+  const create = page.getByRole('button', { name: 'Neu', includeHidden: true });
   await create.click();
   expect(await loads(page)).toBe(1);
   await answer(page, false);

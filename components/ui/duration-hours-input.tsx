@@ -4,6 +4,11 @@ import * as React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { useFieldContext } from '@/components/ui/field';
 
+import { plainButtonClassName } from '@/components/ui/plain-button';
+import {
+  FIELD_WORKER_TARGET_CLASS,
+  FIELD_WORKER_AUTO_HEIGHT_CLASS,
+} from '@/components/ui/field-worker-targets';
 import { cn } from '@/lib/utils';
 import { formatMinutesAsHoursInput, parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import { sanitizeDecimalInput } from '@/lib/ui/decimal';
@@ -28,7 +33,10 @@ function DurationStepButtons({
         onClick={() => adjustByMinutes(-30)}
         disabled={disabled}
         aria-label="Dauer um 30 Minuten verringern"
-        className="flex h-full w-8 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none"
+        className={plainButtonClassName(
+          'flex h-full w-8 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none',
+          'surface',
+        )}
       >
         <Minus className="size-3.5" />
       </button>
@@ -37,7 +45,10 @@ function DurationStepButtons({
         onClick={() => adjustByMinutes(30)}
         disabled={disabled}
         aria-label="Dauer um 30 Minuten erhöhen"
-        className="flex h-full w-8 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none"
+        className={plainButtonClassName(
+          'flex h-full w-8 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none',
+          'surface',
+        )}
       >
         <Plus className="size-3.5" />
       </button>
@@ -75,6 +86,8 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
           'flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow]',
           'has-[:focus-visible]:border-[var(--focus-indicator)]',
           'dark:bg-input/30',
+          FIELD_WORKER_TARGET_CLASS,
+          FIELD_WORKER_AUTO_HEIGHT_CLASS,
           disabled && 'cursor-not-allowed opacity-50',
           className,
         )}
@@ -110,7 +123,10 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
             onKeyDown?.(e);
           }}
           disabled={disabled}
-          className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+          className={cn(
+            'h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-muted-foreground md:text-sm',
+            FIELD_WORKER_TARGET_CLASS,
+          )}
         />
 
         <span className="border-l px-2 text-xs font-medium text-muted-foreground">Std.</span>

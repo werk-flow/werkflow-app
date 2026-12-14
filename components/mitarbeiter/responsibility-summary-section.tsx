@@ -1,3 +1,5 @@
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 
@@ -38,7 +40,7 @@ export function ResponsibilitySummarySection({
         </div>
         <Link
           href="/einstellungen/mitarbeiter"
-          className="text-sm font-medium text-primary-text hover:underline"
+          className={cn('text-sm font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
         >
           Einstellungen öffnen
         </Link>

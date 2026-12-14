@@ -1,3 +1,6 @@
+import { armInteractionProbe } from '../../lib/testing/interaction-audit/browser';
+import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
+import { nextFrames } from '../audit/support/layout-measure';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
@@ -643,3 +646,50 @@ test('a screenshot whose first registration commits while its retry uploads anew
   expect(state.tickets).toEqual(['screenshot', 'screenshot']);
   expect(state.registered).toEqual(['screenshot']);
 });
+
+for (const pointer of ['mouse', 'touch']) {
+  test(`the phone drawer backdrop answers on ${pointer} down without clicking through`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openReportFixture(page);
+    await page.getByRole('button', { name: 'Speichern', exact: true }).evaluate((button) => {
+      Object.assign(button.style, {
+        position: 'fixed',
+        right: '0px',
+        top: '380px',
+        width: '50px',
+        height: '50px',
+      });
+      button.addEventListener('click', () => document.body.setAttribute('data-background-clicked', 'true'));
+    });
+    await page.getByRole('button', { name: 'Menü öffnen', exact: true }).click();
+    await nextFrames(page);
+    const overlay = interactionRoot(page).locator('[data-slot="mobile-drawer-overlay"]');
+    const probe = await armInteractionProbe(overlay);
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Emulation.setTouchEmulationEnabled', { enabled: pointer === 'touch' });
+      if (pointer === 'touch')
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: 350, y: 400 }],
+        });
+      else {
+        await page.mouse.move(350, 400);
+        await page.mouse.down();
+      }
+      const changed = await probe.evaluate(async (state) => state.before !== (await state.next));
+      if (pointer === 'touch')
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      else await page.mouse.up();
+      await nextFrames(page);
+      expect(changed).toBe(true);
+      await expect(overlay).toHaveCount(0);
+      expect(await interactionRoot(page).getAttribute('data-background-clicked')).toBeNull();
+    } finally {
+      await probe.evaluate((state) => state.cleanup());
+      await probe.dispose();
+      await session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await session.detach();
+    }
+  });
+}

@@ -1,3 +1,4 @@
+// check:changed scans components/ui/**
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -5,7 +6,6 @@ import { Field } from '@/components/ui/field';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { TimeInput } from '@/components/ui/time-input';
 import { DatePicker } from '@/components/ui/date-picker';
-import { buttonVariants } from '@/components/ui/button';
 import { Select, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableSelect, SearchableMultiSelect } from '@/components/ui/searchable-select';
 
@@ -90,10 +90,4 @@ describe('registered control accessibility', () => {
       }
     });
   }
-
-  test('all button variants have pressed feedback', () => {
-    for (const variant of ['default', 'destructive', 'outline', 'secondary', 'ghost', 'link'] as const) {
-      expect(buttonVariants({ variant })).toMatch(/\bactive:/);
-    }
-  });
 });

@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import Link from 'next/link';
 import {
   Archive,
@@ -67,7 +70,10 @@ function ClientSiteEquipmentLinks({ siteId, equipment }: { siteId: string; equip
             <Link
               key={item.id}
               href={`/service/anlagen/${encodeURIComponent(item.equipmentNumber)}`}
-              className="rounded-md border px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50"
+              className={cn(
+                'rounded-md border px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50',
+                PRESS_FEEDBACK_CLASS,
+              )}
             >
               <span className="font-medium">{item.name}</span>
               <span className="ml-1 text-muted-foreground">· {EQUIPMENT_STATE_LABELS[item.state]}</span>

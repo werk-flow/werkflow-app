@@ -1,5 +1,7 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { memo } from 'react';
@@ -160,6 +162,7 @@ const SettingsNavLink = memo(function SettingsNavLink({
       href={getSettingsHref(section.slug)}
       className={cn(
         'flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
+        PRESS_FEEDBACK_CLASS,
         isActive
           ? 'bg-accent text-accent-foreground'
           : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',

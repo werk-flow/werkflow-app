@@ -250,8 +250,11 @@ async function measureDialog(dialog: Locator): Promise<DialogReport> {
     const box = layer.getBoundingClientRect();
     const visible = (element: Element): boolean => {
       const rect = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden';
+      return (
+        rect.width > 1 &&
+        rect.height > 1 &&
+        element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      );
     };
     const all = [layer, ...Array.from(layer.querySelectorAll<HTMLElement>('*'))];
     const insideOwnRegion = (element: Element): boolean => {

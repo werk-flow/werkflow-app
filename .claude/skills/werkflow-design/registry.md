@@ -26,7 +26,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Destructive confirmation | `AlertDialog`, root `pending`; `AlertDialogBody` scrolls a long confirmation between header and footer; without it the footer sticks to the bottom; a failed confirm shows in `AlertDialogFooter error` |
 | Sheet, menu, popover | `Sheet`, `DropdownMenu`, `ContextMenu`, `Popover`. A `DropdownMenu` item that opens a dialog needs no focus handling: the menu leaves focus in the dialog, which returns it to the trigger on close |
 | Row menu that survives an optimistic replace or a Realtime remount | `RowActionsMenu` |
-| Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens) |
+| Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens); an interactive row's menu or toggle sits in `TableActionsCell` |
 | Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`); its menu or checkbox sits in `ListRowActions` |
 | Form per person in a list | `Table` with a `ListRow` card on phones; the controls join the form through the `form` attribute (`components/zeiterfassung/time-account-person-table.tsx`) |
 | List skeleton | `SkeletonTable`, `SkeletonRows`, `SkeletonList` fed by the list's columns; `hiddenHeader` for a column without a title |

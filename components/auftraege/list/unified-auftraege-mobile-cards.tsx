@@ -1,8 +1,7 @@
 'use client';
 
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 
 import { PlainButton } from '@/components/ui/plain-button';
@@ -25,7 +24,8 @@ import {
   UnifiedAuftraegeProjectCardSummary,
 } from './unified-auftraege-card-summaries';
 import { UnifiedAuftraegeChildPagination } from './unified-auftraege-desktop-rows';
-import { ActiveWorkIndicator, SETTLING_LABEL, SettlingIndicator } from './unified-auftraege-display';
+import { RecordCardTitle } from './record-card-title';
+import { SETTLING_LABEL, SettlingIndicator } from './unified-auftraege-display';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
 import type {
   UnifiedAuftraegeJobMenuProps,
@@ -33,33 +33,6 @@ import type {
 } from './unified-auftraege-row-cells';
 import { JOB_ROW_CONTENT_CHECKS, PROJECT_ROW_CONTENT_CHECKS } from './unified-auftraege-row-memo';
 import { useUnifiedAuftraegeProjectEntry } from './use-unified-auftraege-project-entry';
-
-/** A card title's link; its click opens the record and never reaches the card. */
-const CARD_TITLE_LINK_CLASS = 'rounded-sm hover:underline focus-control ';
-
-/**
- * A card's title: up to two lines, then an ellipsis; the full text stays in
- * its tooltip. The dot for running work sits beside the title, so the
- * ellipsis never hides it.
- */
-function RecordCardTitle({
-  title,
-  active,
-  children,
-}: {
-  title: string;
-  active: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-medium" title={title}>
-        {children}
-      </p>
-      {active && <ActiveWorkIndicator />}
-    </>
-  );
-}
 
 type JobCardProps = UnifiedAuftraegeJobMenuProps & {
   job: Job;
@@ -115,19 +88,12 @@ const JobCard = memo(function JobCard({
               {job.jobNumber}
             </span>
           )}
-          <RecordCardTitle title={getJobDisplayTitle(job)} active={Boolean(isActive)}>
-            {isPending ? (
-              getJobDisplayTitle(job)
-            ) : (
-              <Link
-                href={detailHref}
-                className={CARD_TITLE_LINK_CLASS}
-                onClick={(event) => event.stopPropagation()}
-              >
-                {getJobDisplayTitle(job)}
-              </Link>
-            )}
-          </RecordCardTitle>
+          <RecordCardTitle
+            title={getJobDisplayTitle(job)}
+            href={detailHref}
+            pending={isPending}
+            active={Boolean(isActive)}
+          />
         </div>
         <UnifiedAuftraegeJobCardSummary
           job={job}
@@ -226,19 +192,12 @@ function ProjectCardBody({
             {project.projectNumber}
           </span>
         )}
-        <RecordCardTitle title={getProjectDisplayTitle(project)} active={entry.hasActiveWork}>
-          {isPending ? (
-            getProjectDisplayTitle(project)
-          ) : (
-            <Link
-              href={projectHref}
-              className={CARD_TITLE_LINK_CLASS}
-              onClick={(event) => event.stopPropagation()}
-            >
-              {getProjectDisplayTitle(project)}
-            </Link>
-          )}
-        </RecordCardTitle>
+        <RecordCardTitle
+          title={getProjectDisplayTitle(project)}
+          href={projectHref}
+          pending={isPending}
+          active={entry.hasActiveWork}
+        />
       </div>
       <UnifiedAuftraegeProjectCardSummary
         project={project}

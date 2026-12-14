@@ -14,8 +14,15 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, CheckCircle, Info, X } from 'lucide-react';
 
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+
+/** One document controller shares the existing root feedback client entry. */
+export function PressFeedback() {
+  usePressFeedback();
+  return null;
+}
 
 /**
  * The one feedback banner (feedback canon in the werkflow-design skill).

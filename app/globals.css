@@ -12,6 +12,92 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 
+/* A press wins over hover/selected recipes and never paints a disabled action. */
+@utility press-feedback {
+  --press-default-bg: color-mix(in oklab, var(--accent) 70%, transparent);
+  &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
+    background-color: var(--press-bg, var(--press-default-bg));
+    color: var(--press-fg, var(--accent-foreground));
+    transition: none;
+  }
+  &[data-variant='destructive'] {
+    --press-fg: var(--destructive);
+  }
+}
+
+@utility press-primary {
+  --press-fg: var(--primary-foreground);
+  --press-bg: color-mix(in oklab, var(--primary) 80%, transparent);
+}
+
+@utility press-destructive {
+  --press-bg: var(--destructive-active);
+  --press-fg: var(--destructive-foreground);
+}
+
+@utility press-secondary {
+  --press-fg: var(--secondary-foreground);
+  --press-bg: color-mix(in oklab, var(--secondary) 70%, transparent);
+}
+
+@utility press-outline {
+  @variant dark {
+    --press-bg: color-mix(in oklab, var(--input) 70%, transparent);
+  }
+}
+
+@utility press-link {
+  --press-bg: transparent;
+  --press-fg: var(--primary-text-active);
+}
+
+/*
+ * Employee phone targets reach portals too, so the field worker's shell marks the body. One
+ * media block and one body selector hold them all: each utility of its own repeated both.
+ */
+@layer utilities {
+  @variant max-sm {
+    body:has([data-field-worker]) {
+      /* Row links take both the target size and the link layout. */
+      :is(.field-worker-target, .field-worker-row-links a[href]) {
+        @apply min-h-11 min-w-11;
+      }
+      :is(.field-worker-link, .field-worker-row-links a[href]) {
+        @apply inline-flex items-center;
+      }
+      .field-worker-auto-height {
+        @apply h-auto;
+      }
+      .field-worker-calendar {
+        --cell-size: --spacing(11);
+      }
+      .field-worker-day-heading {
+        gap: 0;
+        @apply px-0.5;
+      }
+      .field-worker-action-space {
+        @apply pr-14;
+      }
+      /*
+       * A 44 px target keeps the checkbox's 16 px mark, 14 px in from each edge, and the caller's checked
+       * palette; the margin keeps the mark's 16 px footprint, so its label stays beside it.
+       */
+      .field-checkbox-target {
+        @apply -mx-3.5 bg-clip-content p-5.5;
+        border-width: 0;
+        box-shadow: none;
+        &::before {
+          @apply pointer-events-none absolute inset-3.5 bg-inherit;
+          border: 1px solid;
+          border-color: inherit;
+          content: '';
+          border-radius: inherit;
+        }
+      }
+    }
+  }
+}
+
 :root {
   --background: #fafafb;
   --foreground: #1a1523;

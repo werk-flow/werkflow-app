@@ -40,7 +40,7 @@ export async function openLayerAt(
   await expect(layer, 'Enter on the trigger opens the dialog').toBeVisible();
   await options.onOpened?.(layer);
   await opener.prepareLayer?.(layer, page);
-  if (options.settleLayer ?? true) await settled(layer);
+  if (options.settleLayer ?? !opener.loading) await settled(layer);
   if (plan.narrowTo) await page.setViewportSize(plan.narrowTo);
   return { trigger, layer };
 }

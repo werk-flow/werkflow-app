@@ -4,7 +4,7 @@ import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable
 import { Badge } from '@/components/ui/badge';
 import { ListRow, ListRowActions } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TEXT_BLOCK_KIND_LABELS, type TextBlockListEntry } from '@/lib/price-catalog/text-blocks';
 import { TEXT_BLOCK_COLUMNS } from './textbausteine-columns';
 
@@ -42,14 +42,14 @@ export function TextBlocksTable({ entries, actions, isOptimistic }: TextBlockLis
               <TableCell className="max-w-0">
                 <p className="line-clamp-2 text-sm text-muted-foreground">{entry.body}</p>
               </TableCell>
-              <TableCell onClick={(event) => event.stopPropagation()}>
+              <TableActionsCell className="text-right">
                 <ArchivableRowMenu
                   busy={actions.isBusy(entry.id)}
                   archived={entry.archived}
                   onEdit={() => actions.onEdit(entry)}
                   onSetArchived={(archived) => actions.onSetArchived(entry, archived)}
                 />
-              </TableCell>
+              </TableActionsCell>
             </TableRow>
           ))}
         </TableBody>

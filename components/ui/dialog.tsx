@@ -1,5 +1,7 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { XIcon } from 'lucide-react';
@@ -247,7 +249,10 @@ const DialogContent = React.forwardRef<
           <DialogPrimitive.Close
             data-slot="dialog-close"
             disabled={pending}
-            className="absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8"
+            className={cn(
+              'absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8',
+              PRESS_FEEDBACK_CLASS,
+            )}
           >
             <XIcon className="size-4" />
             <span className="sr-only">Schließen</span>

@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow, ListRowActions } from '@/components/ui/list-row';
-import { TableCell, TableRow } from '@/components/ui/table';
+import { TableActionsCell, TableCell, TableRow } from '@/components/ui/table';
 import { DOCUMENT_CATEGORY_LABELS, type OrganizationDocument } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
 import {
@@ -129,14 +129,14 @@ export function DocumentInlineRow({
           </TableCell>
           <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">Datei</TableCell>
           <TableCell className="text-sm text-muted-foreground">{formatDate(document.updatedAt)}</TableCell>
-          <TableCell className="w-[52px]" onClick={(event) => event.stopPropagation()}>
+          <TableActionsCell className="w-[52px]">
             <DocumentActionsMenu
               document={document}
               isTrashView={false}
               disabled={isPending}
               handlers={handlers}
             />
-          </TableCell>
+          </TableActionsCell>
         </TableRow>
       </ContextMenuTrigger>
       <DocumentContextMenuContent document={document} isTrashView={false} handlers={handlers} />

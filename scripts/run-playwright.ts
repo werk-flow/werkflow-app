@@ -38,6 +38,7 @@ import {
   PLAYWRIGHT_SUITES,
   PLAYWRIGHT_TARGETS,
   RUNNABLE_LANES,
+  retainPerformanceTrace,
   defaultTargetForSuite,
   evaluateFocusedIterationRerun,
   focusedIterationAttemptsSinceLastPass,
@@ -116,8 +117,7 @@ async function main(signal: AbortSignal): Promise<number> {
   else delete process.env.WERKFLOW_FRESH_FOR_RUN_KEY;
   // Baseline validation runs after Playwright exits. Keep traces even when its
   // assertions pass, otherwise a later comparison failure loses its diagnosis.
-  process.env.WERKFLOW_RETAIN_PERFORMANCE_TRACE =
-    lane === 'diagnostic' || Boolean(group?.timing.requiredScenarios?.length) ? '1' : '0';
+  process.env.WERKFLOW_RETAIN_PERFORMANCE_TRACE = retainPerformanceTrace(lane, group?.timing) ? '1' : '0';
   const reuseRunKey = argumentsByName['--reuse-run'] ?? null;
   const targetArgument = argumentsByName['--target'] ?? null;
   const requestedTarget = PLAYWRIGHT_TARGETS.find((candidate) => candidate === targetArgument);

@@ -1,6 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { useBanner } from '@/components/ui/banner';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
 import type { CalendarJob } from '@/lib/jobs/types';
@@ -20,9 +20,8 @@ import type { CalendarAddEntry, CalendarOverlays } from './use-calendar-overlays
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { ParkFlowState } from './use-park-flow';
 
-const EntryDetailsDialog = dynamic(
-  () => import('./entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
-  { ssr: false, loading: () => null },
+const { Dialog: EntryDetailsDialog } = lazyDialog(() =>
+  import('./entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
 );
 
 type ShowBanner = ReturnType<typeof useBanner>['showBanner'];

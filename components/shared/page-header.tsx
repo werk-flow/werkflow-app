@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 
 export interface PageBreadcrumb {
   label: string;
@@ -36,12 +39,19 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav
           aria-label="Pfad"
-          className="mb-2 flex min-w-0 items-center gap-1.5 overflow-hidden text-sm text-muted-foreground"
+          // The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place.
+          className="-mx-4 mb-2 flex min-w-0 items-center gap-1.5 overflow-hidden px-4 text-sm text-muted-foreground"
         >
           {backHref ? (
             <Link
               href={backHref}
-              className="flex shrink-0 items-center gap-1 transition-colors hover:text-foreground"
+              // The padding widens the hit area past 44 px and the margin takes it back out of the layout,
+              // so the arrow keeps its place beside the crumb that follows.
+              className={cn(
+                '-mx-4 flex shrink-0 items-center gap-1 px-4 transition-colors hover:text-foreground',
+                PRESS_FEEDBACK_CLASS,
+                FIELD_WORKER_TARGET_CLASS,
+              )}
             >
               <ArrowLeft className="size-4" />
               <span className="sr-only sm:not-sr-only">{breadcrumbs[0]?.label}</span>
@@ -58,7 +68,14 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
                 }
               />
               {crumb.href ? (
-                <Link href={crumb.href} className="truncate transition-colors hover:text-foreground">
+                <Link
+                  href={crumb.href}
+                  className={cn(
+                    'inline-flex items-center truncate transition-colors hover:text-foreground',
+                    PRESS_FEEDBACK_CLASS,
+                    FIELD_WORKER_TARGET_CLASS,
+                  )}
+                >
                   {crumb.label}
                 </Link>
               ) : (

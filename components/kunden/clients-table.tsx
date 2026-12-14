@@ -1,5 +1,8 @@
 'use client';
 
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRouter } from 'next/navigation';
@@ -7,7 +10,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { Building2 } from 'lucide-react';
 
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow, ListRowActions } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
@@ -95,7 +98,10 @@ function ClientCard({
         <div className="flex items-center gap-2">
           <Link
             href={`/kunden/${client.id}`}
-            className="min-w-0 truncate rounded-sm text-sm font-medium hover:underline focus-control"
+            className={cn(
+              'min-w-0 truncate rounded-sm text-sm font-medium hover:underline focus-control',
+              PRESS_FEEDBACK_CLASS,
+            )}
             onClick={(event) => event.stopPropagation()}
           >
             {client.name}
@@ -152,9 +158,9 @@ function ClientTableRow({
       </TableCell>
       <TableCell>{client.email || '—'}</TableCell>
       <TableCell>{client.phone || '—'}</TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()}>
+      <TableActionsCell>
         <ClientActionsMenu client={client} isBusy={isBusy} actions={actions} />
-      </TableCell>
+      </TableActionsCell>
     </TableRow>
   );
 }
