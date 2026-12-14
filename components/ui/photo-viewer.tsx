@@ -120,7 +120,10 @@ function useZoomGestures(onSwipeDown: () => void) {
     // offsetWidth and offsetHeight are the laid-out size, which the zoom transform leaves alone.
     const image = element?.querySelector('img');
     return element && image
-      ? { frame: element.getBoundingClientRect(), image: { width: image.offsetWidth, height: image.offsetHeight } }
+      ? {
+          frame: element.getBoundingClientRect(),
+          image: { width: image.offsetWidth, height: image.offsetHeight },
+        }
       : undefined;
   };
 
