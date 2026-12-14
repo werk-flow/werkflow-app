@@ -40,6 +40,8 @@ export const ROLE_PRECHECKS: readonly RolePrecheck[] = [
     exempt: {
       [BILLING_REVIEW]: BILLING_REVIEW_REASON,
       'components/rechnungen/invoice-from-step-button.tsx': BILLING_REVIEW_REASON,
+      'components/settings/ki-organization-memory.tsx':
+        'Renders only on the managersOnly Organisation settings section: readSettingsSectionMembership sends employees to their profile first.',
     },
   },
   {

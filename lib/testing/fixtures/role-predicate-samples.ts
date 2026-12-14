@@ -41,6 +41,12 @@ export const ROLE_PREDICATE_SAMPLES: readonly RolePredicateSample[] = [
     exportName: 'cancelDispatch',
     args: [SOME_ID, 'Der Kunde hat abgesagt.'],
   },
+  {
+    rule: 'office-work',
+    module: 'lib/ai/memory/actions.ts',
+    exportName: 'decideOrganizationMemoryProposal',
+    args: [{ organizationId: ORGANIZATION_A, proposalId: SOME_ID, approve: true }],
+  },
   // administration: canAdminister.
   {
     rule: 'administration',

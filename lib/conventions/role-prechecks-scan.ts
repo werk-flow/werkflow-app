@@ -70,32 +70,40 @@ function moduleFacts(path: string, text: string): ModuleFacts {
   return { source, imports, functions };
 }
 
-/** The alternatives of a condition: `a || b || c` is three, anything else one. */
-function alternatives(node: ts.Expression): ts.Expression[] {
+/** The operands of `operator` in a condition: `a || b || c` is three, anything else one. */
+function operands(node: ts.Expression, operator: ts.SyntaxKind): ts.Expression[] {
   const inner = unwrap(node);
-  if (ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.BarBarToken)
-    return [...alternatives(inner.left), ...alternatives(inner.right)];
+  if (ts.isBinaryExpression(inner) && inner.operatorToken.kind === operator)
+    return [...operands(inner.left, operator), ...operands(inner.right, operator)];
   return [inner];
 }
 
 /**
- * Whether `node` is the rule's predicate being false: `!predicate(…)`, `!x.field` or `!field`.
+ * Whether `node` is the rule's predicate: `predicate(…)`, `x.field` or `field`.
  * The call resolves through the module's imports, so an alias still counts and a
  * same-named local function does not.
  */
-function negatesRule(node: ts.Expression, rule: RolePrecheck, module: string, facts: ModuleFacts): boolean {
-  if (!ts.isPrefixUnaryExpression(node) || node.operator !== ts.SyntaxKind.ExclamationToken) return false;
-  const operand = unwrap(node.operand);
-  if (ts.isCallExpression(operand) && ts.isIdentifier(operand.expression)) {
-    const local = operand.expression.text;
+function isRule(node: ts.Expression, rule: RolePrecheck, module: string, facts: ModuleFacts): boolean {
+  const inner = unwrap(node);
+  if (ts.isCallExpression(inner) && ts.isIdentifier(inner.expression)) {
+    const local = inner.expression.text;
     const callee = facts.imports.get(local) ?? { module, name: local };
     return (
       callee.module === withoutExtension(rule.predicate.module) && callee.name === rule.predicate.exportName
     );
   }
   if (rule.contextField === null) return false;
-  if (ts.isPropertyAccessExpression(operand)) return operand.name.text === rule.contextField;
-  return ts.isIdentifier(operand) && operand.text === rule.contextField;
+  if (ts.isPropertyAccessExpression(inner)) return inner.name.text === rule.contextField;
+  return ts.isIdentifier(inner) && inner.text === rule.contextField;
+}
+
+/** Whether `node` is the rule's predicate being false: `!predicate(…)`, `!x.field` or `!field`. */
+function negatesRule(node: ts.Expression, rule: RolePrecheck, module: string, facts: ModuleFacts): boolean {
+  return (
+    ts.isPrefixUnaryExpression(node) &&
+    node.operator === ts.SyntaxKind.ExclamationToken &&
+    isRule(node.operand, rule, module, facts)
+  );
 }
 
 const LEAVING_CALLS = new Set(['redirect', 'notFound', 'forbidden', 'unauthorized']);
@@ -121,6 +129,26 @@ function refuses(statement: ts.IfStatement, source: ts.SourceFile): boolean {
   });
 }
 
+/**
+ * Whether a returned `condition ? value : failure` refuses by the rule: it is
+ * `if (!condition) return failure`, so each `&&` operand of the condition
+ * being the rule's predicate refuses by it.
+ */
+function refusesByChoice(
+  choice: ts.ConditionalExpression,
+  rule: RolePrecheck,
+  module: string,
+  facts: ModuleFacts,
+): boolean {
+  return (
+    FAILURE.test(choice.whenFalse.getText(facts.source)) &&
+    !FAILURE.test(choice.whenTrue.getText(facts.source)) &&
+    operands(choice.condition, ts.SyntaxKind.AmpersandAmpersandToken).some((operand) =>
+      isRule(operand, rule, module, facts),
+    )
+  );
+}
+
 const SHORT_CIRCUIT = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
   ts.SyntaxKind.BarBarToken,
@@ -137,8 +165,13 @@ const SHORT_CIRCUIT = new Set([
  * unconditionally (docs/technical/security.md), so a refusal inside another
  * branch, or in a helper called only on one, guards no action.
  */
-function unconditionalSteps(body: ts.Node): { ifs: ts.IfStatement[]; calls: Set<string> } {
+function unconditionalSteps(body: ts.Node): {
+  ifs: ts.IfStatement[];
+  choices: ts.ConditionalExpression[];
+  calls: Set<string>;
+} {
   const ifs: ts.IfStatement[] = [];
+  const choices: ts.ConditionalExpression[] = [];
   const calls = new Set<string>();
   const expression = (node: ts.Node): void => {
     if (ts.isFunctionLike(node)) return;
@@ -155,6 +188,14 @@ function unconditionalSteps(body: ts.Node): { ifs: ts.IfStatement[]; calls: Set<
       ifs.push(node);
       expression(node.expression);
     } else if (
+      ts.isReturnStatement(node) &&
+      node.expression &&
+      ts.isConditionalExpression(unwrap(node.expression))
+    ) {
+      const choice = unwrap(node.expression);
+      if (ts.isConditionalExpression(choice)) choices.push(choice);
+      expression(node.expression);
+    } else if (
       ts.isIterationStatement(node, false) ||
       ts.isSwitchStatement(node) ||
       ts.isLabeledStatement(node) ||
@@ -165,8 +206,12 @@ function unconditionalSteps(body: ts.Node): { ifs: ts.IfStatement[]; calls: Set<
     else expression(node);
   };
   if (ts.isBlock(body)) statement(body);
-  else expression(body);
-  return { ifs, calls };
+  else {
+    const choice = ts.isExpression(body) ? unwrap(body) : body;
+    if (ts.isConditionalExpression(choice)) choices.push(choice);
+    expression(body);
+  }
+  return { ifs, choices, calls };
 }
 
 function ifStatements(node: ts.Node): ts.IfStatement[] {
@@ -226,12 +271,16 @@ class ReachIndex {
         if (!refuses(statement, entry.facts.source)) continue;
         for (const rule of this.table) {
           if (
-            alternatives(statement.expression).some((option) =>
+            operands(statement.expression, ts.SyntaxKind.BarBarToken).some((option) =>
               negatesRule(option, rule, module, entry.facts),
             )
           )
             found.add(rule.rule);
         }
+      }
+      for (const choice of entry.choices) {
+        for (const rule of this.table)
+          if (refusesByChoice(choice, rule, module, entry.facts)) found.add(rule.rule);
       }
     }
     this.direct.set(key, found);
