@@ -1,4 +1,107 @@
 {
   "reason": "A carry-over entry re-keys one lab reference to a new measurement digest when the measured code changed without changing what it counts; each entry names its own reason.",
-  "entries": []
+  "entries": [
+    {
+      "stepId": "lab.field.cold-start",
+      "fromDigest": "edfd7b366b9475dda96397ddd57f22eb1cfa7b321fa8f4c7701ad155052e8892",
+      "toDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.job-open",
+      "fromDigest": "40bdb8092d5215ca09a831d2cd400d0b9344073b6c1ba1131c24e8b2ce1abdf5",
+      "toDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.checklist-tick",
+      "fromDigest": "30ac23115108e9bf467de304a62873288f98dc74df976b5b0f72434282e02c9e",
+      "toDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.evidence-add",
+      "fromDigest": "3fca3af1fdcb197415d72dae8b1f9f89ef8bb072cc009571244209fa4ff33a2a",
+      "toDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.clock-in",
+      "fromDigest": "e60782cc9f9a84ff7cddeccc6b66140f6c8ff8fa0d6aaf31481ffdd92aea6e9e",
+      "toDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.idle-clocked-in",
+      "fromDigest": "2e4ce891cdea8daa5fee17d95253bbf13c92155bcbc8839ceb01600362bd6861",
+      "toDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.clock-out",
+      "fromDigest": "44bb83be70e2cb76eb95b13479e0cef1eb12b64d06bf7e76f1223f4c85ef2df1",
+      "toDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.cold-start",
+      "fromDigest": "edce9e21a511b034d68e776ca78242f1345feb5c66ba1d786a87e9065e77658a",
+      "toDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.job-open",
+      "fromDigest": "d4ed0f1e4483cbe5ed12d2b14e7cc49288b3a5c6642ac973ca15789dd52a1094",
+      "toDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.job-back",
+      "fromDigest": "9dcbf65299b9a37fdbf1d14845787e1ae330db09e8bc1c1ec1c630476d18c559",
+      "toDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.customer-find",
+      "fromDigest": "5a7b1b7671aad95f0d64a297fee037d20dc31147dc3cecac7d99348119605aa6",
+      "toDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.job-create",
+      "fromDigest": "07d75d2f0d58fee9688927e371ce4eacd4203b7ed593b7124cd6062309a3f8e7",
+      "toDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.entry-open",
+      "fromDigest": "f3212ef5b5157e448847d1364ce58b163cb157f4bd3e55cd58c55c7edc699fc1",
+      "toDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.visit-move",
+      "fromDigest": "31523e92c2235821c656a00849a0846c64cd74d03b554aa186f3e9bb5ba91e2e",
+      "toDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.time-approve",
+      "fromDigest": "9b5d68ff54ca39e3fb3a69ab211818a1ce3be39a3dc618c10f90cb93c5ff1cab",
+      "toDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.admin.tasks-open",
+      "fromDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
+      "toDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    },
+    {
+      "stepId": "lab.admin.settings-open",
+      "fromDigest": "59842f141eddc076db87602efdc95469f40f6dfe97e7c12919bbfcec7015e4d5",
+      "toDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
+      "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+    }
+  ]
 }
