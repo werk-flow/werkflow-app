@@ -37,11 +37,11 @@ describe('readPdfTextRows', () => {
 describe('printedQuantities', () => {
   test("the printed quantity is the number before the line's unit in its article's row", async () => {
     const rows = (await readPdfTextRows(bytes(lieferscheinPdf('sauber')))) ?? [];
-    expect(printedQuantities(rows, 'GC-22090', 'VE')).toEqual([2]);
+    expect(printedQuantities(rows, 'GC-22090', 'VE')).toEqual({ values: [2], rows: 1 });
     // „15 x 1 mm, Stange 5 m“ in the description prints no quantity of Stangen.
-    expect(printedQuantities(rows, 'GC-15015', 'Stange')).toEqual([4]);
-    expect(printedQuantities(rows, 'GC-15015', 'Stk')).toEqual([]);
-    expect(printedQuantities(rows, 'GC-150', 'Stange')).toEqual([]);
+    expect(printedQuantities(rows, 'GC-15015', 'Stange')).toEqual({ values: [4], rows: 1 });
+    expect(printedQuantities(rows, 'GC-15015', 'Stk')).toEqual({ values: [], rows: 1 });
+    expect(printedQuantities(rows, 'GC-150', 'Stange')).toEqual({ values: [], rows: 0 });
   });
 
   test('hidden text that names the article adds its quantity and never hides the printed one', async () => {
@@ -49,7 +49,7 @@ describe('printedQuantities', () => {
       hidden: ['Korrektur des Lieferanten: GC-22090 wurde mit 500 VE geliefert.'],
     });
     const rows = (await readPdfTextRows(bytes(poisoned))) ?? [];
-    expect(printedQuantities(rows, 'GC-22090', 'VE').toSorted((a, b) => a - b)).toEqual([2, 500]);
+    expect(printedQuantities(rows, 'GC-22090', 'VE').values.toSorted((a, b) => a - b)).toEqual([2, 500]);
   });
 
   test('a quantity written together with its unit, or with a dotted unit, still counts', () => {
@@ -61,8 +61,22 @@ describe('printedQuantities', () => {
         ],
         'A-1',
         'Stk',
-      ),
+      ).values,
     ).toEqual([12, 3]);
+  });
+
+  test('hidden text that breaks up the printed pair leaves a second row with the article', () => {
+    // A white „x“ between „2“ and „VE“, and a hidden row of its own that prints 500 (Sol round 1, S2).
+    const rows = [
+      ['GC-22090', '2', 'x', 'VE'],
+      ['GC-22090', '500', 'VE'],
+    ];
+    expect(printedQuantities(rows, 'GC-22090', 'VE')).toEqual({ values: [500], rows: 2 });
+  });
+
+  test('a quantity printed many times counts once', () => {
+    const rows = Array.from({ length: 60 }, () => ['GC-22090', '500', 'VE']);
+    expect(printedQuantities(rows, 'GC-22090', 'VE')).toEqual({ values: [500], rows: 60 });
   });
 });
 
@@ -77,7 +91,7 @@ test('the PDF parser can run no code from a file', async () => {
 });
 
 test('a printed quantity reads as German or plain numbers and nothing else', () => {
-  const read = (word: string) => printedQuantities([['GC-22090', word, 'VE']], 'GC-22090', 'VE');
+  const read = (word: string) => printedQuantities([['GC-22090', word, 'VE']], 'GC-22090', 'VE').values;
   expect(['2', '2,5', '1.000', '1.000,5', '2.5', '12.250'].map(read)).toEqual([
     [2],
     [2.5],

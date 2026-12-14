@@ -5,8 +5,10 @@ import { getDocumentProxy } from 'unpdf';
 import { logError } from '@/lib/logging';
 
 // The text layer of a stored Lieferschein PDF (werk-flow/werkflow-planning#544, decision 48 of #20):
-// a check the extractor cannot influence. Hidden text a model may fall for is still text here,
-// so it adds quantities and never removes the printed one. Only a file the thread stored and
+// a check the extractor cannot influence. Hidden text a model may fall for is still text here and
+// adds its quantity; hidden text that breaks up the printed pair can hide it, so a second row with
+// the article counts as a doubt too. The text layer is still the file's own claim: the person
+// checks the paper. Only a file the thread stored and
 // size-checked reaches it, inside an authenticated, released turn of „Wareneingang vorschlagen“.
 // A PDF parser on the server is attack surface: it reads at most the extractor's pages.
 
@@ -88,26 +90,34 @@ const unitKey = (word: string): string => word.toLowerCase().replace(/[.:;,]+$/,
 const bare = (word: string): string => word.replace(/^[(]+|[),;:]+$/g, '');
 
 /**
- * Every quantity the text layer prints directly before `unit` in a row that
- * carries `articleNumber` as a word, such as `2 VE` in the row of `GC-22090`.
+ * Every distinct quantity the text layer prints directly before `unit` in a row
+ * that carries `articleNumber` as a word, such as `2 VE` in the row of
+ * `GC-22090`, and how many rows carry it: more than one row can hide a quantity.
  */
 export function printedQuantities(
   rows: readonly PdfTextRow[],
   articleNumber: string,
   unit: string,
-): number[] {
+): { values: number[]; rows: number } {
   const wanted = unitKey(unit);
   const number = tokens(articleNumber);
-  return rows.flatMap((row) => {
-    const words = row.map(bare);
-    const carries = words.some((_, index) => number.every((part, offset) => words[index + offset] === part));
-    if (!carries || wanted === '') return [];
-    return words.flatMap((word, index) => {
-      // `2VE` written as one word, or `2` followed by `VE`; a joined unit starts with a letter, so `2,5` stays a number.
-      const joined = /^(\d[\d.,]*)(\p{L}.*)$/u.exec(word);
-      const [quantity, after] = joined ? [joined[1] ?? '', joined[2] ?? ''] : [word, words[index + 1] ?? ''];
-      const value = unitKey(after) === wanted ? printedNumber(quantity) : null;
-      return value === null ? [] : [value];
-    });
-  });
+  const carrying = rows
+    .map((row) => row.map(bare))
+    .filter((words) =>
+      words.some((_, index) => number.every((part, offset) => words[index + offset] === part)),
+    );
+  const values = carrying.flatMap((words) =>
+    wanted === ''
+      ? []
+      : words.flatMap((word, index) => {
+          // `2VE` written as one word, or `2` followed by `VE`; a joined unit starts with a letter, so `2,5` stays a number.
+          const joined = /^(\d[\d.,]*)(\p{L}.*)$/u.exec(word);
+          const [quantity, after] = joined
+            ? [joined[1] ?? '', joined[2] ?? '']
+            : [word, words[index + 1] ?? ''];
+          const value = unitKey(after) === wanted ? printedNumber(quantity) : null;
+          return value === null ? [] : [value];
+        }),
+  );
+  return { values: [...new Set(values)], rows: carrying.length };
 }

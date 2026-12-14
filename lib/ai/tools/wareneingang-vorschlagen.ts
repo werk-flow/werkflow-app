@@ -2,16 +2,14 @@ import 'server-only';
 
 import { revalidatePath } from 'next/cache';
 
-import { readPdfTextRows, type PdfTextRow, printedQuantities } from '@/lib/ai/files/pdf-text';
+import { readPdfTextRows } from '@/lib/ai/files/pdf-text';
+import { proposedLine } from '@/lib/ai/receipt-lines';
 import { AI_EXTRACT_LIMITS, AI_UPLOAD_LIMITS } from '@/lib/ai/limits';
-import { AI_RECEIPT_UNITS, type AiReceiptLine } from '@/lib/ai/thread-types';
+import { AI_RECEIPT_UNITS } from '@/lib/ai/thread-types';
 import { type AiApprovalProposal, type AiToolRun, defineTool } from '@/lib/ai/tools/define-tool';
 import { MAX_POSITION, readThreadFile } from '@/lib/ai/tools/lieferschein-lesen';
 import { readPurchaseOrderFor, readReceivableOrdersByArticle } from '@/lib/inventory/order-reads';
-import { canReceivePurchaseOrder, type PurchaseOrderDetail } from '@/lib/inventory/order-schemas';
-import { toStoredQuantity } from '@/lib/inventory/stock-facts';
-import { getInventoryUnitLabel } from '@/lib/inventory/types';
-import { normalizeInventoryUnitInput } from '@/lib/inventory/units';
+import { canReceivePurchaseOrder } from '@/lib/inventory/order-schemas';
 import type { ActionContext } from '@/lib/org/action-context';
 import { readStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -81,11 +79,6 @@ const MESSAGES = {
   nothingOpen: 'Keine dieser Positionen ist in der Bestellung noch offen.',
 } as const;
 
-const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
-
-type Position = z.infer<typeof input>['positionen'][number];
-type OrderLine = PurchaseOrderDetail['lines'][number];
-
 /** The one open order that carries most of the numbers; a refusal when none or several do. */
 async function matchingOrder(ctx: ActionContext, numbers: string[]) {
   const orders = await readReceivableOrdersByArticle(ctx.orgId, numbers);
@@ -129,60 +122,6 @@ async function textRows(
   });
   if (bytes.byteLength > AI_UPLOAD_LIMITS.maxFileBytes) return 'too_long';
   return readPdfTextRows(bytes);
-}
-
-/** One position as the card proposes it, with its doubts; null with a note when it books nothing. */
-function proposedLine(
-  position: Position,
-  line: OrderLine,
-  rows: readonly PdfTextRow[] | null,
-): AiReceiptLine | null {
-  const { baseUnit, baseQuantity } = line;
-  if (!baseUnit || baseQuantity === null || line.quantity <= 0) return null;
-  const open = toStoredQuantity(baseQuantity - line.receivedBaseQuantity);
-  if (open <= 0) return null;
-  const marks: string[] = [];
-  const code = normalizeInventoryUnitInput(position.einheit);
-  const orderUnit =
-    line.unit && line.unit !== baseUnit
-      ? { label: line.unitText, factor: toStoredQuantity(baseQuantity / line.quantity) }
-      : null;
-  let unit: AiReceiptLine['unit'] = orderUnit ? 'bestellt' : 'basis';
-  let menge = toStoredQuantity(position.menge);
-  if (code !== null && code === baseUnit) unit = 'basis';
-  else if (code === null || code !== line.unit) {
-    if (position.packungsinhalt) {
-      unit = 'basis';
-      menge = toStoredQuantity(position.menge * position.packungsinhalt);
-      marks.push(
-        `Mit dem Packungsinhalt ${number.format(position.packungsinhalt)} umgerechnet. Prüf die Einheit.`,
-      );
-    } else if (!orderUnit || code !== null) {
-      marks.push(`Die Einheit „${position.einheit}“ passt nicht zur Bestellung. Prüf die Einheit.`);
-    }
-  }
-  if (rows) {
-    const printed = printedQuantities(rows, position.artikelnummer, position.einheit);
-    if (printed.length === 0)
-      marks.push('Diese Menge steht nicht im Text des PDFs. Prüf sie am Lieferschein.');
-    else if (printed.some((value) => value !== position.menge))
-      marks.push(
-        `Im Text des PDFs steht ${printed.map((value) => number.format(value)).join(' und ')} ${position.einheit}, nicht ${number.format(position.menge)}.`,
-      );
-  }
-  const base = unit === 'bestellt' && orderUnit ? menge * orderUnit.factor : menge;
-  if (base > open)
-    marks.push(`Mehr als noch offen: ${number.format(open)} ${getInventoryUnitLabel(baseUnit)}.`);
-  return {
-    orderLineId: line.id,
-    label: [line.supplierArticleNumber, line.shortText].filter(Boolean).join(' · '),
-    quantity: menge,
-    unit,
-    orderUnit,
-    baseUnit: getInventoryUnitLabel(baseUnit),
-    open,
-    marks,
-  };
 }
 
 export const wareneingangVorschlagen = defineTool({
