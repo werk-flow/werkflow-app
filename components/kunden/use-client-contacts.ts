@@ -79,7 +79,11 @@ export function useClientContacts({
 }): ClientContactsState {
   const router = useRouter();
   const { settleRow } = rowTasks;
-  const contactList = useOptimisticList({ items: contacts, getId: getRelationId, placement: CONTACT_PLACEMENT });
+  const contactList = useOptimisticList({
+    items: contacts,
+    getId: getRelationId,
+    placement: CONTACT_PLACEMENT,
+  });
   const waitForContacts = useSettleOnChange(contacts);
   const { showBanner } = useBanner();
   const [contactDialog, setContactDialog] = useState<ContactDialogState | null>(null);

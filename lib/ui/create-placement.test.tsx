@@ -56,7 +56,7 @@ type Orders = { shell: string[]; committed: string[]; refreshed: string[] };
 /** The ids in shown order: after the insert, after the commit, and once the server's next list arrived. */
 function shownOrders<Item>(placement: InsertPlacement<Item>, flow: CreateFlow<Item>): Orders {
   const orders: Orders = { shell: [], committed: [], refreshed: [] };
-  function Flow() {
+  function Flow({ record }: { record: (step: keyof Orders, ids: string[]) => void }) {
     const [step, setStep] = useState<'insert' | 'shell' | 'committed' | 'refreshed'>('insert');
     const list = useOptimisticList({
       items: step === 'refreshed' ? flow.after : flow.before,
@@ -68,18 +68,24 @@ function shownOrders<Item>(placement: InsertPlacement<Item>, flow: CreateFlow<It
       list.insert(flow.getId(flow.draft), flow.draft);
       setStep('shell');
     } else if (step === 'shell') {
-      orders.shell = ids;
+      record('shell', ids);
       list.commit(flow.getId(flow.draft), flow.confirmed);
       setStep('committed');
     } else if (step === 'committed') {
-      orders.committed = ids;
+      record('committed', ids);
       setStep('refreshed');
     } else {
-      orders.refreshed = ids;
+      record('refreshed', ids);
     }
     return null;
   }
-  renderToStaticMarkup(<Flow />);
+  renderToStaticMarkup(
+    <Flow
+      record={(step, ids) => {
+        orders[step] = ids;
+      }}
+    />,
+  );
   return orders;
 }
 
@@ -115,14 +121,17 @@ describe('useOptimisticList placement', () => {
   test('a confirmed insert keeps its place before a later pending insert', () => {
     for (const newest of ['first', 'last'] as const) {
       const orders: string[][] = [];
-      function TwoInserts() {
+      function TwoInserts({ record }: { record: (step: number, ids: string[]) => void }) {
         const [step, setStep] = useState(0);
         const list = useOptimisticList({
           items: rows,
           getId: byId,
           placement: { strategy: 'creation-order', newest },
         });
-        orders[step] = list.items.map((row) => row.item.id);
+        record(
+          step,
+          list.items.map((row) => row.item.id),
+        );
         if (step === 0) {
           list.insert('temp-1', { id: 'temp-1', name: 'Eiche' });
           list.insert('temp-2', { id: 'temp-2', name: 'Fichte' });
@@ -133,7 +142,13 @@ describe('useOptimisticList placement', () => {
         }
         return null;
       }
-      renderToStaticMarkup(<TwoInserts />);
+      renderToStaticMarkup(
+        <TwoInserts
+          record={(step, ids) => {
+            orders[step] = ids;
+          }}
+        />,
+      );
       const expected = newest === 'last' ? ['a', 'b', 'temp-1', 'temp-2'] : ['temp-2', 'temp-1', 'a', 'b'];
       expect(orders[1]).toEqual(expected);
       expect(orders[2]).toEqual(expected.map((id) => (id === 'temp-1' ? 'real-1' : id)));
@@ -295,7 +310,7 @@ describe('a create lands in place', () => {
       issuer: null,
       renewalDueDate: null,
       confirmationStatus: 'confirmed',
-      evidenceState: 'none',
+      evidenceState: 'not_required',
       operationalNote: null,
       supersedesId: null,
       supersededAt: null,

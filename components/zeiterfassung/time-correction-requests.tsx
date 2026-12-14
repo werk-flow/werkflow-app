@@ -153,6 +153,20 @@ const NO_CORRECTIONS = (
   />
 );
 
+/**
+ * In the approval list a decided request leaves at once. The overlay expires
+ * when the authoritative read no longer lists the request and rolls back
+ * when the server refuses. The history list keeps the card and its spinner.
+ */
+function useCorrectionOverlay(mode: TimeCorrectionRequestsProps['mode'], data: CorrectionList | undefined) {
+  const visibleRequests = useMemo(() => visibleCorrectionRequests(mode, data), [mode, data]);
+  return useOptimisticList({
+    items: visibleRequests,
+    getId: getCorrectionRequestId,
+    placement: { strategy: 'no-inserts' },
+  });
+}
+
 export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionRequestsProps) {
   const [comments, setComments] = useState<Record<string, string>>({});
   // Row-scoped pending for the actions that keep their card (history view,
@@ -167,15 +181,7 @@ export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionR
     read: ({ signal }) => readCorrectionList(organizationId, mode, page, signal),
     resetKey: `${organizationId}:${mode}:${page}`,
   });
-  const visibleRequests = useMemo(() => visibleCorrectionRequests(mode, view.data), [mode, view.data]);
-  // In the approval list a decided request leaves at once. The overlay expires
-  // when the authoritative read no longer lists the request and rolls back
-  // when the server refuses. The history list keeps the card and its spinner.
-  const list = useOptimisticList({
-    items: visibleRequests,
-    getId: getCorrectionRequestId,
-    placement: { strategy: 'no-inserts' },
-  });
+  const list = useCorrectionOverlay(mode, view.data);
   const requests = list.items.map((row) => row.item);
   const leavesOnDecision = mode === 'approvals';
   const selectedRequests = requests.filter((request) => selected.has(request.id));

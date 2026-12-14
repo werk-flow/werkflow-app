@@ -182,7 +182,11 @@ export function useWorkTemplateEditorOptions({
   // confirms it. Capabilities overlay the server-provided catalog. `optionBusy` is keyed by the
   // temporary id the line holds until the server confirms, so the line's indicator clears with the id swap.
   const [createdInventoryItems, setCreatedInventoryItems] = useState<CreatedInventoryItem[]>([]);
-  const capabilityOptions = useOptimisticList({ items: capabilities, getId, placement: CAPABILITY_OPTION_PLACEMENT });
+  const capabilityOptions = useOptimisticList({
+    items: capabilities,
+    getId,
+    placement: CAPABILITY_OPTION_PLACEMENT,
+  });
   const optionBusy = useBusyIds();
   const capabilityItemOptions = useMemo(
     () => capabilityOptions.items.map((entry) => entry.item),
