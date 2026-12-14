@@ -189,12 +189,13 @@ test('repeated handled failures keep one assigned issue open until the watcher c
 
 // ops/ci-alert.py in werkflow-planning dispatches only these titles; the production watcher writes
 // its own alerts in prod-watch.yml, so a choice no caller raises is gone.
-test('the production alert workflow offers exactly the titles the release check and the Boat key check raise', () => {
+test('the production alert workflow offers exactly the titles the release, Boat key and agent login checks raise', () => {
   const workflow = readWorkflow('production-alert.yml');
   expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'title', 'options')).toEqual([
     'CI alert: release',
     'CI alert: release (proof)',
     'Owner action: Boat key',
+    'Owner action: agent login',
   ]);
   const text = readFileSync(join(repositoryRoot, workflowsFolder(), 'production-alert.yml'), 'utf8');
   expect(text).toContain('alert-issue.sh "$ACTION" "$TITLE" "$NOTE"');
