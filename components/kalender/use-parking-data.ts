@@ -70,7 +70,10 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
  * P1-12: Parkplatz context (reason/responsible/next review) for managers.
  * The state is null until the first successful load so the panel can
  * distinguish "still loading" from "loaded, no context recorded"; the ref
- * gives event handlers the map of the latest completed read.
+ * gives event handlers the map of the latest completed read. The calendar's
+ * live view of parking blockers reads through `readParkingContexts`: with
+ * `onlyEvents`, a result that lands while the user drags or types is not
+ * applied, and the live view reads once after the hold.
  */
 export function useParkingContexts({
   isScopeActive,
@@ -81,23 +84,28 @@ export function useParkingContexts({
   const [parkingContexts, setParkingContexts] = useState<Map<string, JobParkingContext> | null>(null);
   const parkingContextsRef = useRef<Map<string, JobParkingContext> | null>(null);
   const parkingContextsRequestIdRef = useRef(0);
-  const fetchParkingContexts = useCallback(async (): Promise<boolean> => {
-    const requestId = ++parkingContextsRequestIdRef.current;
-    if (!isScopeActive() || !isAdminOrManager) return false;
-    const result = await readInBackground('job-parking-contexts', {});
-    if (!isScopeActive() || parkingContextsRequestIdRef.current !== requestId) return false;
-    if (!result.success) {
-      reportReadFailure();
-      return false;
-    }
-    const next = new Map(result.contexts.map((context) => [context.jobId, context]));
-    parkingContextsRef.current = next;
-    setParkingContexts(next);
-    return true;
-  }, [isAdminOrManager, reportReadFailure, isScopeActive]);
+  const readParkingContexts = useCallback(
+    async (onlyEvents: boolean): Promise<boolean> => {
+      const requestId = ++parkingContextsRequestIdRef.current;
+      if (!isScopeActive() || !isAdminOrManager) return false;
+      const result = await readInBackground('job-parking-contexts', {});
+      if (!isScopeActive() || parkingContextsRequestIdRef.current !== requestId) return false;
+      if (!result.success) {
+        reportReadFailure();
+        return false;
+      }
+      if (onlyEvents && liveUpdatesHeld()) return true;
+      const next = new Map(result.contexts.map((context) => [context.jobId, context]));
+      parkingContextsRef.current = next;
+      setParkingContexts(next);
+      return true;
+    },
+    [isAdminOrManager, reportReadFailure, isScopeActive],
+  );
+  const fetchParkingContexts = useCallback(() => readParkingContexts(false), [readParkingContexts]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the read sets state only after its awaited response, never synchronously
     void fetchParkingContexts();
   }, [fetchParkingContexts, organizationId]);
-  return { parkingContexts, parkingContextsRef, fetchParkingContexts };
+  return { parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts };
 }
