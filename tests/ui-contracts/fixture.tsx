@@ -27,6 +27,7 @@ import { ClockContractFixture } from './clock-boundaries';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
+import { SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
 import {
   CalendarBoardContractFixture,
@@ -862,6 +863,8 @@ createRoot(root).render(
     <BreakRuleWeekFixture />
   ) : window.uiContractFixture === 'sidebar' ? (
     <SidebarContractFixture />
+  ) : window.uiContractFixture === 'sidebar-fit' ? (
+    <SidebarFitContractFixture />
   ) : window.uiContractFixture === 'lazy-dialog' ? (
     <LazyDialogContractFixture />
   ) : window.uiContractFixture === 'organization' ? (
