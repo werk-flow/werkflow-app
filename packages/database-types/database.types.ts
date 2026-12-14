@@ -4120,6 +4120,56 @@ export type Database = {
           },
         ];
       };
+      inventory_goods_receipt_originals: {
+        Row: {
+          created_at: string;
+          document_id: string;
+          organization_id: string;
+          receipt_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          document_id: string;
+          organization_id: string;
+          receipt_id: string;
+        };
+        Update: {
+          created_at?: string;
+          document_id?: string;
+          organization_id?: string;
+          receipt_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_goods_receipt_origin_document_id_organization_id_fkey";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_origin_document_id_organization_id_fkey";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ordinary_documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_origina_receipt_id_organization_id_fkey";
+            columns: ["receipt_id", "organization_id"];
+            isOneToOne: true;
+            referencedRelation: "inventory_goods_receipts";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "inventory_goods_receipt_originals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory_goods_receipts: {
         Row: {
           created_at: string;

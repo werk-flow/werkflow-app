@@ -1,17 +1,26 @@
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
+
 import { revalidatePath } from 'next/cache';
 
 import { readPdfTextRows } from '@/lib/ai/files/pdf-text';
 import { proposedLine } from '@/lib/ai/receipt-lines';
 import { AI_EXTRACT_LIMITS, AI_UPLOAD_LIMITS } from '@/lib/ai/limits';
 import { AI_RECEIPT_UNITS } from '@/lib/ai/thread-types';
-import { type AiApprovalProposal, type AiToolRun, defineTool } from '@/lib/ai/tools/define-tool';
+import {
+  type AiApprovalProposal,
+  type AiApprovalStage,
+  type AiToolRun,
+  defineTool,
+} from '@/lib/ai/tools/define-tool';
+import { buildDocumentStoragePath } from '@/lib/documents/storage-path';
+import { logError } from '@/lib/logging';
 import { MAX_POSITION, readThreadFile } from '@/lib/ai/tools/lieferschein-lesen';
 import { readPurchaseOrderFor, readReceivableOrdersByArticle } from '@/lib/inventory/order-reads';
 import { canReceivePurchaseOrder } from '@/lib/inventory/order-schemas';
 import type { ActionContext } from '@/lib/org/action-context';
-import { readStorageObject } from '@/lib/storage/r2';
+import { copyStorageObject, discardStorageObjects, readStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -124,6 +133,56 @@ async function textRows(
   return readPdfTextRows(bytes);
 }
 
+/**
+ * Copies the approved receipt's Lieferschein to a new document's folder before the decision, which
+ * files the copy as the receipt's original in its transaction (KI-18b). The key is queued for the
+ * storage purge first, as an invoice original's is: unless a document row names it by then, the
+ * purge deletes it after eight days, so a decision that never commits leaves no copy behind.
+ * Null when the file is gone or the copy failed: the booking then refuses.
+ */
+async function stageOriginal(ctx: ActionContext, boundValue: unknown): Promise<AiApprovalStage | null> {
+  const parsed = bound.safeParse(boundValue);
+  if (!parsed.success) return null;
+  const admin = createSupabaseAdminClient();
+  const file = await admin
+    .from('ai_thread_files')
+    .select('storage_path, file_name, mime_type')
+    .eq('organization_id', ctx.orgId)
+    .eq('user_id', ctx.userId)
+    .eq('id', parsed.data.dateiId)
+    .maybeSingle();
+  if (file.error || !file.data) {
+    if (file.error) logError('wareneingangVorschlagen: original file read failed', file.error);
+    return null;
+  }
+  const documentId = randomUUID();
+  const path = buildDocumentStoragePath({
+    organizationId: ctx.orgId,
+    documentId,
+    fileName: file.data.file_name,
+  });
+  const queued = await admin.rpc('queue_storage_purge', { p_organization_id: ctx.orgId, p_paths: [path] });
+  if (queued.error) {
+    logError('wareneingangVorschlagen: original not queued', queued.error);
+    return null;
+  }
+  try {
+    await copyStorageObject({
+      organizationId: ctx.orgId,
+      sourcePath: file.data.storage_path,
+      targetPath: path,
+      contentType: file.data.mime_type,
+    });
+  } catch (error) {
+    logError('wareneingangVorschlagen: original not copied', error);
+    return null;
+  }
+  return {
+    staged: { documentId, storagePath: path },
+    unstage: () => discardStorageObjects({ organizationId: ctx.orgId, paths: [path] }),
+  };
+}
+
 export const wareneingangVorschlagen = defineTool({
   name: 'wareneingang_vorschlagen',
   label: 'Wareneingang vorschlagen',
@@ -151,6 +210,7 @@ export const wareneingangVorschlagen = defineTool({
         )
       );
     },
+    stage: stageOriginal,
   },
   async execute(values, ctx, run) {
     const numbers = values.positionen.map((position) => position.artikelnummer);
