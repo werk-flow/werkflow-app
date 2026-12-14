@@ -15,7 +15,10 @@ function normalizePhone(text: string): NormalizedInput {
   const value = text
     .replace(/\(0\)/g, ' ')
     .replace(/[^\d+]+/g, ' ')
+    .trim()
+    // Only a leading plus is the international prefix: „(+49)“ keeps it, a stray one inside goes.
     .replace(/(?!^)\+/g, '')
+    .replace(/ {2,}/g, ' ')
     .trim();
   const digits = value.replace(/\D/g, '').length;
   if (value === '' || digits >= 5) return { value };

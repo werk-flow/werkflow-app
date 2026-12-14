@@ -72,6 +72,50 @@ test('a swipe down closes the viewer; a short drag does not', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Foto 1 öffnen' })).toBeFocused();
 });
 
+test('a zoomed panorama dragged far down stays in view', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const { dialog, frame, center } = await openViewer(page);
+  const finger = { ...center, id: 1 };
+  for (let tap = 0; tap < 2; tap += 1) {
+    await touch(cdp, 'touchStart', [finger]);
+    await touch(cdp, 'touchEnd', []);
+  }
+  await expect(frame).toHaveAttribute('data-zoomed', 'true');
+  const top = center.y - 300;
+  await touch(cdp, 'touchStart', [{ x: center.x, y: top, id: 1 }]);
+  for (const down of [180, 360, 540]) await touch(cdp, 'touchMove', [{ x: center.x, y: top + down, id: 1 }]);
+  await touch(cdp, 'touchEnd', []);
+  // The strip is shorter than the screen even zoomed, so it has no room to slide up or down.
+  await expect
+    .poll(async () => {
+      const box = await dialog.getByRole('img', { name: 'Foto 1' }).boundingBox();
+      return box ? Math.round(box.y + box.height / 2 - center.y) : null;
+    })
+    .toBe(0);
+});
+
+test('a swipe that turns into a pinch does not close the viewer', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const { dialog, center } = await openViewer(page);
+  await touch(cdp, 'touchStart', [{ ...center, id: 1 }]);
+  for (const down of [60, 120, 180])
+    await touch(cdp, 'touchMove', [{ x: center.x, y: center.y + down, id: 1 }]);
+  const low = center.y + 180;
+  await touch(cdp, 'touchStart', [
+    { x: center.x, y: low, id: 1 },
+    { x: center.x + 120, y: low, id: 2 },
+  ]);
+  await touch(cdp, 'touchMove', [
+    { x: center.x, y: low, id: 1 },
+    { x: center.x + 60, y: low, id: 2 },
+  ]);
+  // The second finger lifts, then the first, without moving again.
+  await touch(cdp, 'touchMove', [{ x: center.x, y: low, id: 1 }]);
+  await touch(cdp, 'touchEnd', []);
+  await expect(dialog.getByRole('img', { name: 'Foto 1' })).toHaveCSS('opacity', '1');
+  await expect(dialog).toBeVisible();
+});
+
 test('a double click zooms with a mouse', async ({ page }) => {
   const { frame } = await openViewer(page);
   await frame.dblclick();

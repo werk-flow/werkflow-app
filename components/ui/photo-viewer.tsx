@@ -32,11 +32,18 @@ function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** Keeps the zoomed image covering its frame: it never slides further than its overhang. */
-function clampView(view: View, frame: DOMRect | undefined): View {
-  if (view.scale <= 1 || !frame) return REST;
-  const limitX = ((view.scale - 1) * frame.width) / 2;
-  const limitY = ((view.scale - 1) * frame.height) / 2;
+/** The frame on screen and the image's laid-out size inside it, before any zoom. */
+type Bounds = { frame: DOMRect; image: { width: number; height: number } };
+
+/**
+ * Keeps the zoomed image in its frame: along an axis where it overhangs, it
+ * slides no further than its overhang; where it fits, it stays centered.
+ */
+function clampView(view: View, bounds: Bounds | undefined): View {
+  if (view.scale <= 1 || !bounds) return REST;
+  const { frame, image } = bounds;
+  const limitX = Math.max(0, (image.width * view.scale - frame.width) / 2);
+  const limitY = Math.max(0, (image.height * view.scale - frame.height) / 2);
   return {
     scale: view.scale,
     x: Math.max(-limitX, Math.min(limitX, view.x)),
@@ -45,12 +52,13 @@ function clampView(view: View, frame: DOMRect | undefined): View {
 }
 
 /** Zooms to `TAP_SCALE` with the tapped point held in place, or back to the whole image. */
-function toggledView(view: View, at: Point, frame: DOMRect | undefined): View {
-  if (view.scale > 1 || !frame) return REST;
+function toggledView(view: View, at: Point, bounds: Bounds | undefined): View {
+  if (view.scale > 1 || !bounds) return REST;
+  const { frame } = bounds;
   const fromCenter = { x: at.x - frame.left - frame.width / 2, y: at.y - frame.top - frame.height / 2 };
   return clampView(
     { scale: TAP_SCALE, x: fromCenter.x * (1 - TAP_SCALE), y: fromCenter.y * (1 - TAP_SCALE) },
-    frame,
+    bounds,
   );
 }
 
@@ -67,7 +75,7 @@ function stepOf(
   gesture: Exclude<Gesture, null>,
   fingers: readonly Point[],
   at: Point,
-  frame: DOMRect | undefined,
+  bounds: Bounds | undefined,
 ): { view: View } | { swipeY: number } | null {
   if (gesture.kind === 'pinch') {
     const [first, second] = fingers;
@@ -82,7 +90,7 @@ function stepOf(
   return {
     view: clampView(
       { scale: startView.scale, x: startView.x + at.x - start.x, y: startView.y + at.y - start.y },
-      frame,
+      bounds,
     ),
   };
 }
@@ -107,13 +115,22 @@ function useZoomGestures(onSwipeDown: () => void) {
   const [view, setView] = useState<View>(REST);
   const [swipeY, setSwipeY] = useState(0);
   const [moving, setMoving] = useState(false);
-  const frame = () => frameRef.current?.getBoundingClientRect();
+  const frame = (): Bounds | undefined => {
+    const element = frameRef.current;
+    // offsetWidth and offsetHeight are the laid-out size, which the zoom transform leaves alone.
+    const image = element?.querySelector('img');
+    return element && image
+      ? { frame: element.getBoundingClientRect(), image: { width: image.offsetWidth, height: image.offsetHeight } }
+      : undefined;
+  };
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
     lastPointerType.current = event.pointerType;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.current.size === 1) moved.current = false;
+    // A second finger turns a swipe into a pinch: the pulled-down distance goes back.
+    else setSwipeY(0);
     setMoving(true);
     gesture.current = gestureOf([...pointers.current.values()], view);
   }
@@ -136,9 +153,9 @@ function useZoomGestures(onSwipeDown: () => void) {
     setView(settled);
     // One finger of a pinch lifts: the other pans on from here.
     gesture.current = gestureOf([...pointers.current.values()], settled);
+    setSwipeY(0);
     if (pointers.current.size > 0) return;
     setMoving(false);
-    setSwipeY(0);
     if (event.type === 'pointercancel') return;
     if (ended?.kind === 'swipe' && swipeY > SWIPE_CLOSE_PX) return onSwipeDown();
     if (moved.current || event.pointerType === 'mouse') return;

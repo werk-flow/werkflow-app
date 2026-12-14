@@ -6,6 +6,8 @@ describe('forgiving input normalizes what people type when they leave the field'
   test('a phone number keeps its digits and a leading plus, with single spaces between groups', () => {
     expect(normalizeInput('phone', ' 0171/123-45.67 ')).toEqual({ value: '0171 123 45 67' });
     expect(normalizeInput('phone', '+49 (0)171 1234567')).toEqual({ value: '+49 171 1234567' });
+    expect(normalizeInput('phone', ' +49 171 1234567 ')).toEqual({ value: '+49 171 1234567' });
+    expect(normalizeInput('phone', '(+49) 171 1234567')).toEqual({ value: '+49 171 1234567' });
     expect(normalizeInput('phone', '')).toEqual({ value: '' });
     expect(normalizeInput('phone', '12').invalid).toBe(
       'Die Telefonnummer ist zu kurz. Prüf sie bitte noch mal.',
