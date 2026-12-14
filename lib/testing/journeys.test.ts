@@ -5,10 +5,12 @@ import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import coverageMap from './selection/coverage-map.json';
+import journeyClicks from './journey-clicks.json';
 import { JOURNEYS } from './journeys';
 import { LAB_STEPS, LAB_SPEC_DIRECTORY } from './lab-steps';
 import { MEASURED_SCENARIOS } from './measured-scenarios';
 import { measuredTestSource } from './measured-test-source';
+import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from './publication/shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const SLUG = /^[a-z]+(\.[a-z]+(-[a-z]+)*)+$/;
@@ -85,4 +87,43 @@ test('a save step budgets one route render, and the idle step budgets no work at
     return [];
   });
   expect(wrong).toEqual([]);
+});
+
+test('every journey has one click reference, a count of at least one click', () => {
+  const ids = JOURNEYS.map((journey) => journey.id);
+  const references = Object.entries(journeyClicks);
+  expect(references.map(([id]) => id).toSorted()).toEqual(ids.toSorted());
+  expect(references.filter(([, clicks]) => !Number.isInteger(clicks) || clicks < 1)).toEqual([]);
+});
+
+test("every journey's clicks are counted by the lab test that records its steps", () => {
+  const uncounted = JOURNEYS.flatMap((journey) => {
+    const step = LAB_STEPS.find((candidate) => candidate.id === journey.labSteps[0]);
+    if (!step) return [`${journey.id}: no lab step`];
+    const measured = measuredTestSource(
+      step.file,
+      readFileSync(resolve(repositoryRoot, step.file), 'utf8'),
+      step.id,
+    );
+    // The measured source spaces every token.
+    const compact = measured.replace(/\s+/g, '');
+    return compact.includes(`countJourneyClicks(lab.page,'${journey.id}')`) &&
+      compact.includes('clicks.finish()')
+      ? []
+      : [`${journey.id}: ${step.file} counts no clicks in the test of ${step.id}`];
+  });
+  expect(uncounted).toEqual([]);
+});
+
+test('a click reference may only fall: a raised or new one is refused by the publication gate', () => {
+  const list = SHRINK_ONLY_LISTS.find((entry) => entry.file === 'lib/testing/journey-clicks.json');
+  if (!list) throw new Error('The click references must stay registered with the publication gate.');
+  const base = listEntries(list, JSON.stringify({ 'office.job.open': 3 }));
+  const raised = listEntries(list, JSON.stringify({ 'office.job.open': 4 }));
+  const added = listEntries(list, JSON.stringify({ 'office.job.open': 3, 'office.planted.open': 1 }));
+  const lowered = listEntries(list, JSON.stringify({ 'office.job.open': 2 }));
+  if (!base || !raised || !added || !lowered) throw new Error('The click references must read as a list.');
+  expect(growthProblems(list, base, raised)).toEqual([expect.stringContaining('raised "office.job.open"')]);
+  expect(growthProblems(list, base, added)).toEqual([expect.stringContaining('office.planted.open')]);
+  expect(growthProblems(list, base, lowered)).toEqual([]);
 });

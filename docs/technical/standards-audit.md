@@ -45,6 +45,8 @@ The rubric scores what no check can: whether a screen is clear, coherent and fit
 
 **Color.** Every scorer's brief says it: a gray, colorless result is a failure, and it scores 4 or less on Color & contrast.
 
+**Task flow.** The lab test of each daily journey (`lib/testing/journeys.ts`) counts its clicks from the start screen it opens to the usable result (`lib/testing/journey-clicks.ts`): each pointer press, each browser back, and each text field the user must click into before typing. Typing and keys count nothing, and the navigation to the start screen stays out. `lib/testing/journey-clicks.json` holds the references, a [shrink-only list](testing.md#grow-a-shrink-only-list): a count above its reference fails, and a count below it fails until the pull request lowers the entry. The same probe fails a dead end, a screen whose only way forward is back. It reads the topmost open dialog, else `main`, on the usable result and whenever the user leaves by a back control or the browser's back. A back control is a breadcrumb link, a dialog's close control, or a control named „Zurück“, „Schließen“ or „Abbrechen“.
+
 **Pass.** Provisional: a mean of 8 or more from each scorer, with no criterion under 6. After the first three council rounds the owner decides between this and every criterion at 8 or more. Scores go into the wave's record in `werkflow-planning`, one row per criterion, with a line of reason for each score under 8.
 
 ### Captures
