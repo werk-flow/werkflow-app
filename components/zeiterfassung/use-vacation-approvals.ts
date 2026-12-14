@@ -66,6 +66,10 @@ function vacationDecisionFailure(error: string): string {
   return describeFailure(error, DECISION_ERROR_MESSAGES, 'Die Entscheidung konnte nicht gespeichert werden.');
 }
 
+function approvalFailure(error: string): string {
+  return describeFailure(error, DECISION_ERROR_MESSAGES, 'Die Freigabe konnte nicht gespeichert werden.');
+}
+
 function reasonDecisionConfirmation(mode: 'reject' | 'cancel', item: ApproverVacationRequest): string {
   return mode === 'reject'
     ? `Der Urlaubsantrag von ${item.personName} wurde abgelehnt.`
@@ -114,15 +118,7 @@ export function useVacationApprovalDecisions({
         // One failure, one surface: the section-level error survives the follow-up
         // refetch even when the acted-on card disappears (the section deliberately
         // stays mounted while an actionError is set).
-        pendingList.revert(
-          requestId,
-          describeFailure(
-            result.error,
-            DECISION_ERROR_MESSAGES,
-            'Die Freigabe konnte nicht gespeichert werden.',
-          ),
-          setActionError,
-        );
+        pendingList.revert(requestId, approvalFailure(result.error), setActionError);
       }
       await refetch();
     });

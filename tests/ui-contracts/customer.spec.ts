@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { visibleText } from '../golden/support/steps/shared';
 
 const CURRENT_ROW = {
   id: '10000000-0000-4000-8000-000000000003',
@@ -162,7 +163,9 @@ test('customer live refresh preserves page scope, retained rows and failure reco
   await page.getByRole('button', { name: 'Weiteren Entwurf einfügen' }).click();
   await page.getByRole('button', { name: 'Fehlgeschlagenen Entwurf entfernen' }).click();
   // The revert says why the row left (realtime-and-caching.md, "Feedback and stability").
-  await expect(page.getByText('Kunde „Noch nicht gespeichert“ konnte nicht angelegt werden.')).toBeVisible();
+  await expect(
+    visibleText(page, 'Kunde „Noch nicht gespeichert“ konnte nicht angelegt werden.', true),
+  ).toBeVisible();
   await expect.poll(() => requests.length).toBe(7);
   await requestAt(6).fulfill({ json: { clients: [row], total: 62 } });
   await expect(
