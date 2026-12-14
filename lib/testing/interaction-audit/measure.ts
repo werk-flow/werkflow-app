@@ -1,12 +1,28 @@
 import { expect, type CDPSession, type ElementHandle, type Locator, type Page } from '@playwright/test';
-import { armInteractionProbe, interactionTargets, interactionGeometry } from './browser';
+import {
+  armPress,
+  busyCount,
+  historyEntry,
+  holdCapturedTabs,
+  interactionGeometry,
+  interactionTargets,
+  releaseCapturedTabs,
+  releasePress,
+  samplePress,
+} from './browser';
 import { nextFrames } from '../../../tests/audit/support/layout-measure';
-import { BUSY_SIGNAL_SELECTOR, ROUTE_REFRESH_SIGNAL } from '../spec-support/busy-signals';
 
 const OPEN_LAYERS =
   ':is([role=dialog], [role=alertdialog], [role=menu], [role=listbox]):not([data-state=closed])';
 
-type AuditIdentity = { role: string; id: string; width: number; scheme: string };
+type AuditIdentity = {
+  role: string;
+  id: string;
+  width: number;
+  scheme: string;
+  /** The route whose captures share their page controls; without it every capture presses them all. */
+  route?: string;
+};
 
 type InteractionTarget = Awaited<ReturnType<typeof interactionTargets>>[number];
 type ProbeContext = {
@@ -21,6 +37,8 @@ type ProbeContext = {
   menuPaths: Set<string>;
   hiddenActions: InteractionTarget[];
   needsTouchPaths: boolean;
+  /** The route whose page controls one press covers; null for a dialog capture or one that needs touch paths. */
+  route: string | null;
 };
 
 /**
@@ -30,22 +48,17 @@ type ProbeContext = {
  */
 const pressedShell = new Set<string>();
 
+/**
+ * The page controls a worker has pressed, by role, width, scheme, route path, position, name, state
+ * and classes. A route's tab and filter captures repeat most of its controls; the first capture that
+ * presses one reports it. A control in an open layer or a dialog capture, and every control of a phone
+ * capture that collects touch paths from its presses, is pressed every time.
+ */
+const pressedPage = new Set<string>();
+
 /** Settle cosmetic hover/release paint before arming, never the measured press. */
 async function prepareFrames(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    // Reading current animations flushes the hover style update.
-    for (const animation of document.getAnimations()) {
-      if (
-        animation instanceof CSSTransition &&
-        /^(color|background-color|border.*color|outline-color|box-shadow|opacity)$/.test(
-          animation.transitionProperty,
-        ) &&
-        Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))
-      )
-        animation.finish();
-    }
-  });
-  await nextFrames(page);
+  await nextFrames(page, { finishColorTransitions: true });
 }
 
 /** Preserve the capture while probing controls below its fold. */
@@ -103,13 +116,13 @@ export async function measureInteractions(
   const session = await page.context().newCDPSession(page);
   const breaches: string[] = [];
   // A shell control's key names no capture: whichever capture presses it first reports it.
-  const key = (kind: string, target: { path: string; decision: string | null; shell: string | null }) =>
+  const key = (kind: string, target: { path: string; decision: string | null; shell: boolean }) =>
     target.decision
       ? [kind, target.decision].join('|')
       : [
           kind,
           identity.role,
-          target.shell === null ? identity.id : 'app-shell',
+          target.shell ? 'app-shell' : identity.id,
           identity.width,
           identity.scheme,
           target.path,
@@ -134,6 +147,7 @@ export async function measureInteractions(
     targets.filter((target) => target.menuTrigger && !target.hidden).map((target) => target.path),
   );
   try {
+    await holdCapturedTabs(page, selectedTabs);
     await probeTargets(
       {
         page,
@@ -147,6 +161,8 @@ export async function measureInteractions(
         menuPaths,
         hiddenActions,
         needsTouchPaths,
+        // A phone capture with hover-only actions collects their touch paths from what its presses open.
+        route: scope || needsTouchPaths ? null : (identity.route ?? null),
       },
       targets,
     );
@@ -156,6 +172,7 @@ export async function measureInteractions(
     )
       await collectTouchMenus(page, root, session, { touchPaths, menuPaths });
   } finally {
+    await releaseCapturedTabs(page);
     for (const tab of selectedTabs) await tab.dispose();
     await session.detach();
     await restoreView(captured);
@@ -173,14 +190,14 @@ export async function measureInteractions(
 async function probeTargets(context: ProbeContext, targets: InteractionTarget[]): Promise<void> {
   const { page, root, identity, breaches, key, hiddenActions } = context;
   for (const target of targets) {
-    if (target.shell !== null) {
+    if (target.shell) {
       const pressed = [
         identity.role,
         identity.width,
         identity.scheme,
         target.path,
         target.name,
-        target.shell,
+        target.state,
       ];
       if (pressedShell.has(pressed.join('|'))) continue;
       pressedShell.add(pressed.join('|'));
@@ -203,66 +220,78 @@ async function probeTargets(context: ProbeContext, targets: InteractionTarget[])
       }
     }
     if (!target.action) continue;
-    await pressVisibleAction(context, target, control);
+    const once =
+      !target.shell && context.route !== null && !target.path.includes('[data-state="open"]')
+        ? [
+            identity.role,
+            identity.width,
+            identity.scheme,
+            context.route,
+            target.path,
+            target.name,
+            target.state,
+          ].join('|')
+        : null;
+    if (once !== null && pressedPage.has(once)) continue;
+    if ((await pressVisibleAction(context, target, control)) && once !== null) pressedPage.add(once);
   }
 }
 
+/** Presses the control and returns whether it was measured; a control the app removed was not. */
 async function pressVisibleAction(
   context: ProbeContext,
   target: InteractionTarget,
   control: Locator,
-): Promise<void> {
+): Promise<boolean> {
   const { page, session, identity, selectedTabs, breaches, key, needsTouchPaths, touchPaths, menuPaths } =
     context;
+  const phone = identity.width === 375;
   const { point, rendered } = await control.evaluateAll(interactionGeometry);
   if (!point) {
     // A control the app removed on its own (an auto-dismissed banner) has nothing left to press.
     if (rendered) breaches.push(key('press', target));
-    return;
+    return rendered;
   }
-  if (identity.width !== 375) {
+  if (!phone) {
     await page.mouse.move(point.x, point.y);
     await prepareFrames(page);
   }
-  let prepared = await control.evaluateAll(interactionGeometry, { ...point, layers: OPEN_LAYERS });
-  if (!prepared.point && identity.width !== 375) {
+  let armed = await armPress(control, { ...point, layers: OPEN_LAYERS });
+  if (!armed.point && !phone) {
     // Hover can reveal a nested action over the first point. Find the row's exposed surface.
     const alternative = await control.evaluateAll(interactionGeometry);
     if (alternative.point) {
       await page.mouse.move(alternative.point.x, alternative.point.y);
       await prepareFrames(page);
-      prepared = await control.evaluateAll(interactionGeometry, {
-        ...alternative.point,
-        layers: OPEN_LAYERS,
-      });
+      armed = await armPress(control, { ...alternative.point, layers: OPEN_LAYERS });
     }
   }
-  if (!prepared.point) {
+  const pressPoint = armed.point;
+  if (!pressPoint) {
     breaches.push(key('press', target));
-    return;
+    return true;
   }
   const view = page.url();
-  const entry = await historyEntry(page);
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
-  const busy =
-    selectedTabs.length && (await control.getAttribute('role')) === 'tab' ? await busyCount(page) : null;
-  const { before, after } = await pressControl(session, control, {
-    ...prepared.point,
-    phone: identity.width === 375,
-  });
+  const busy = selectedTabs.length && armed.tab ? armed.busy : null;
+  const { before, after, released } = await pressControl(page, session, { ...pressPoint, phone });
   if (before === after) breaches.push(key('press', target));
-  const addedLayer = (await page.locator(OPEN_LAYERS).filter({ visible: true }).count()) > prepared.layers;
+  const addedLayer = released.layers > armed.layers;
   if (needsTouchPaths && addedLayer) {
     for (const action of await interactionTargets(interactionRoot(page)))
       if (!action.hidden && action.name) touchPaths.add(`${action.owner}|${action.name}`);
-    if ((await page.getByRole('menu').count()) > prepared.menus) menuPaths.add(target.path);
+    if ((await page.getByRole('menu').count()) > armed.menus) menuPaths.add(target.path);
   }
   if (addedLayer) await closeProbeLayer(page);
   // A press can push another view in place (a chat on pointer-down); the next control and
   // the capture's later widths and schemes belong to the captured view. A replaced query (a tab)
   // keeps its history entry, so there is nothing to go back to; the tab restore below owns it.
-  if ((await historyEntry(page)) !== entry) await returnToView(page, view);
+  // Closing a layer can move the history itself, so the entry is read again after it.
+  const pushed = (addedLayer ? await historyEntry(page) : released.history) !== armed.history;
+  if (pushed) await returnToView(page, view);
   if (busy !== null) await settleTo(page, busy);
+  // The release read the captured tabs; only a step after it can deselect one again.
+  if (!released.tabLost && !addedLayer && !pushed && busy === null) return true;
   for (const tab of selectedTabs)
     if ((await tab.getAttribute('aria-selected')) === 'false') {
       await tab.click();
@@ -272,30 +301,8 @@ async function pressVisibleAction(
         .poll(() => tab.getAttribute('aria-selected'), { message: 'the captured tab is restored' })
         .toBe('true');
     }
+  return true;
 }
-
-/**
- * The current history entry's key: a push adds an entry with a new key, a replace keeps it.
- * history.length cannot tell: the browser caps it at 50 entries, so a push in a long run adds none.
- */
-const historyEntry = (page: Page): Promise<string | null> =>
-  page.evaluate(() => {
-    // Next's TypeScript DOM library predates the Navigation API, so the entry is read untyped.
-    // An inline document (about:blank) has no entry; a press there can only push one.
-    const navigation: unknown = Reflect.get(globalThis, 'navigation');
-    const entry: unknown =
-      typeof navigation === 'object' && navigation ? Reflect.get(navigation, 'currentEntry') : null;
-    const key: unknown = typeof entry === 'object' && entry ? Reflect.get(entry, 'key') : null;
-    return typeof key === 'string' ? key : null;
-  });
-
-/** The app's busy signals in the document; a capture can deliberately hold some of them. */
-const busyCount = (page: Page): Promise<number> =>
-  page.evaluate(
-    ({ selector, refresh }) =>
-      document.querySelectorAll(selector).length + Number(document.documentElement.hasAttribute(refresh)),
-    { selector: BUSY_SIGNAL_SELECTOR, refresh: ROUTE_REFRESH_SIGNAL },
-  );
 
 async function settleTo(page: Page, busy: number): Promise<void> {
   await expect
@@ -347,11 +354,12 @@ export function interactionRoot(page: Page): Locator {
 
 /** Sample before release; cancellation never moves a held pointer or commits a click. */
 async function pressControl(
+  page: Page,
   session: CDPSession,
-  control: Locator,
   input: { x: number; y: number; phone: boolean },
 ) {
-  const probe = await armInteractionProbe(control);
+  let sample: Awaited<ReturnType<typeof samplePress>> | undefined;
+  let released: Awaited<ReturnType<typeof releasePress>> | undefined;
   try {
     if (input.phone)
       await session.send('Input.dispatchTouchEvent', {
@@ -367,14 +375,7 @@ async function pressControl(
         buttons: 1,
         clickCount: 1,
       });
-    const result = await probe.evaluate(
-      async (state, saved) => {
-        const after = await state.next;
-        if (!saved.phone) state.cancelMouse();
-        return { before: state.before, after };
-      },
-      { phone: input.phone },
-    );
+    sample = await samplePress(page, { cancelMouse: !input.phone });
     if (input.phone) await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
     else
       await session.send('Input.dispatchMouseEvent', {
@@ -385,11 +386,12 @@ async function pressControl(
         buttons: 0,
         clickCount: 0,
       });
-    return result;
   } finally {
-    await probe.evaluate((state) => state.cleanup());
-    await probe.dispose();
+    // The probe's listeners leave the page even when the press failed.
+    released = await releasePress(page, OPEN_LAYERS);
   }
+  if (!sample) throw new Error('The press probe returned no sample');
+  return { ...sample, released };
 }
 
 /** A touch menu can open on release; no hover event or business action is sent. */
@@ -404,15 +406,15 @@ async function collectTouchMenus(
     const { point } = await trigger.evaluateAll(interactionGeometry);
     if (!point) continue;
     if ((await trigger.isDisabled()) || (await trigger.getAttribute('aria-expanded')) === 'true') continue;
-    const prepared = await trigger.evaluateAll(interactionGeometry, { ...point, layers: OPEN_LAYERS });
-    if (!prepared.point) continue;
+    const layers = page.locator(OPEN_LAYERS).filter({ visible: true });
+    const before = await layers.count();
+    if (!(await trigger.evaluateAll(interactionGeometry, point)).point) continue;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await prepareFrames(page);
     for (const action of await interactionTargets(interactionRoot(page)))
       if (!action.hidden && action.name) result.touchPaths.add(`${action.owner}|${action.name}`);
-    if ((await page.locator(OPEN_LAYERS).filter({ visible: true }).count()) > prepared.layers)
-      await closeProbeLayer(page);
+    if ((await layers.count()) > before) await closeProbeLayer(page);
   }
 }
 

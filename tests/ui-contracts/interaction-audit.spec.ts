@@ -445,6 +445,48 @@ test('the app shell is pressed once per role, width, scheme and state, the page 
   await expect(shell).toHaveAttribute('data-presses', '3');
 });
 
+test('a route presses a page control once per role, width, scheme, position, name, state and classes', async ({
+  page,
+}) => {
+  const first = { role: 'page-once', id: 'first', width: 1280, scheme: 'light', route: '/auftraege' };
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black} .plain:active {background:white}</style><main><button ${COUNTED_PRESS}>Speichern</button><button class="plain">Löschen</button></main><div data-slot="popover-content" data-state="open"><button ${COUNTED_PRESS}>Übernehmen</button></div>`,
+  );
+  const own = page.getByRole('button', { name: 'Speichern' });
+  const layer = page.getByRole('button', { name: 'Übernehmen' });
+  // The route's first capture reports a press without feedback; its tab captures share that press.
+  expect(await measureInteractions(page, first)).toEqual([
+    expect.stringMatching(/^press\|page-once\|first\|/),
+  ]);
+  expect(await measureInteractions(page, { ...first, id: 'tab' })).toEqual([]);
+  await expect(own).toHaveAttribute('data-presses', '1');
+  await expect(layer).toHaveAttribute('data-presses', '2');
+  await own.evaluate((element) => element.classList.add('selected'));
+  expect(await measureInteractions(page, { ...first, id: 'selected' })).toEqual([]);
+  await expect(own).toHaveAttribute('data-presses', '2');
+  expect(await measureInteractions(page, { ...first, id: 'other-route', route: '/kunden' })).toEqual([
+    expect.stringMatching(/^press\|page-once\|other-route\|/),
+  ]);
+  await expect(own).toHaveAttribute('data-presses', '3');
+  for (const id of ['dialog', 'dialog-again'])
+    expect(await measureInteractions(page, { ...first, id }, page.getByRole('main'))).toEqual([
+      expect.stringMatching(/^press\|page-once\|dialog/),
+    ]);
+  await expect(own).toHaveAttribute('data-presses', '5');
+});
+
+test('a phone capture that needs touch paths presses its route controls every time', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} .hidden-action {opacity:0} section:hover .hidden-action {opacity:1}</style><main id="panel"><section><button class="hidden-action">Bearbeiten</button><button id="trigger" onpointerdown="document.getElementById('panel').setAttribute('aria-hidden','true'); document.getElementById('menu').hidden=false; this.style.background='black'">Aktionen</button></section></main><div role="menu" id="menu" aria-labelledby="trigger" hidden><div role="menuitem">Bearbeiten</div></div><script>document.addEventListener('keydown', (event) => {if(event.key === 'Escape') {document.getElementById('menu').hidden=true; document.getElementById('panel').removeAttribute('aria-hidden');}})</script>`,
+  );
+  // The menu the trigger's press opens is the hidden action's only touch path, on every capture.
+  for (const id of ['first', 'tab'])
+    expect(
+      await measureInteractions(page, { ...identity, role: 'touch-once', id, route: '/aufgaben' }),
+    ).toEqual([]);
+});
+
 test('a shell breach names the app shell, not the capture that pressed it first', async ({ page }) => {
   await page.setContent(
     `<style>button {width:100px;height:44px;background:white}</style><nav data-app-shell><button>Aufträge</button></nav>`,

@@ -1,5 +1,6 @@
-import type { Locator, Page } from '@playwright/test';
+import type { ElementHandle, Locator, Page } from '@playwright/test';
 import { z } from '../../zod';
+import { BUSY_SIGNAL_SELECTOR, ROUTE_REFRESH_SIGNAL } from '../spec-support/busy-signals';
 
 const targetSchema = z
   .object({
@@ -17,13 +18,19 @@ const targetSchema = z
     menuTrigger: z.boolean(),
     name: z.string(),
     owner: z.string().min(1),
-    /** The state of an app shell control (`data-app-shell`), which every page repeats; null on the page's own. */
-    shell: z.string().nullable(),
+    /** An app shell control (`data-app-shell`), which every page repeats. */
+    shell: z.boolean(),
+    /** What can change the control's press paint between captures of one view: its state and classes. */
+    state: z.string(),
   })
   .strict();
 type InteractionTarget = z.infer<typeof targetSchema>;
 const targetsSchema = z.array(targetSchema);
 const ROOT_SLOT = 'werkflow.interaction-audit-root';
+/** The armed press probe; one press at a time holds it between its round trips. */
+const PROBE_SLOT = 'werkflow.interaction-audit-probe';
+/** The tabs a capture showed selected, which a press must leave selected or restore. */
+const TABS_SLOT = 'werkflow.interaction-audit-tabs';
 
 function pathOf(element: Element, within: Element, identity = false): string {
   const surfaceSlots = new Set([
@@ -146,10 +153,17 @@ function isInteractionControl(element: HTMLElement | SVGElement): boolean {
   );
 }
 
-/** The state of an app shell control, which every page repeats; null on the page's own controls. */
-function shellState(element: Element): string | null {
-  if (!element.closest('[data-app-shell]')) return null;
-  return ['aria-current', 'aria-expanded', 'aria-selected', 'aria-pressed', 'aria-checked', 'data-state']
+/** The control's state and classes, which decide its press paint in one view. */
+function controlState(element: Element): string {
+  return [
+    'aria-current',
+    'aria-expanded',
+    'aria-selected',
+    'aria-pressed',
+    'aria-checked',
+    'data-state',
+    'class',
+  ]
     .map((attribute) => element.getAttribute(attribute) ?? '')
     .join(',');
 }
@@ -229,20 +243,32 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
           menuTrigger: element.getAttribute('aria-haspopup') === 'menu',
           owner: pathOf(owner, document.body, true),
           name: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim(),
-          shell: shellState(element),
+          shell: element.closest('[data-app-shell]') !== null,
+          state: controlState(element),
         },
       ];
     })
     .sort((left, right) => left.probeOrder - right.probeOrder);
 }
 
-// Playwright serializes one callback, so the trusted browser steps travel together.
-function browserSteps(steps: readonly { toString(): string }[], call: string): string {
-  return `(() => {
-${steps.map((step) => step.toString()).join('\n')}
-const root = Reflect.get(globalThis, Symbol.for(${JSON.stringify(ROOT_SLOT)}));
-if (!(root instanceof Element) || !root.isConnected) throw new Error('The interaction capture root was detached');
-return ${call}(root);
+/**
+ * Playwright serializes one callback, so the trusted browser steps travel together. A step on the
+ * capture's root takes it from the root slot, which it empties; its input travels as JSON.
+ */
+function browserSteps(
+  steps: readonly { toString(): string }[],
+  call: string,
+  { root }: { root: boolean } = { root: true },
+): (input?: unknown) => string {
+  const source = steps.map((step) => step.toString()).join('\n');
+  const slot = `Symbol.for(${JSON.stringify(ROOT_SLOT)})`;
+  const takeRoot = `const root = Reflect.get(globalThis, ${slot});
+Reflect.deleteProperty(globalThis, ${slot});
+if (!(root instanceof Element) || !root.isConnected) throw new Error('The interaction capture root was detached');`;
+  return (input) => `(() => {
+${source}
+${root ? takeRoot : ''}
+return ${call}(${[...(root ? ['root'] : []), JSON.stringify(input ?? null)].join(', ')});
 })()`;
 }
 const targetScript = browserSteps(
@@ -254,7 +280,7 @@ const targetScript = browserSteps(
     findHoverSelectors,
     visibleDrawer,
     isInteractionControl,
-    shellState,
+    controlState,
     collectInteractionTargets,
   ],
   'collectInteractionTargets',
@@ -263,49 +289,38 @@ const targetScript = browserSteps(
 /** Read only the capture's root, then validate the browser boundary once. */
 export async function interactionTargets(scope: Locator): Promise<InteractionTarget[]> {
   return readInteractionRoot(scope, async (page) => {
-    const result: unknown = await page.evaluate(targetScript);
+    const result: unknown = await page.evaluate(targetScript());
     return targetsSchema.parse(result);
   });
 }
 
-/** The one root slot belongs only to a sequential capture read. */
+/** The one root slot belongs only to a sequential capture read, whose step empties it. */
 async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Promise<T>): Promise<T> {
   const page = scope.page();
-  let installed = false;
+  const installed = await scope.evaluateAll((roots, key) => {
+    if (roots.length !== 1) throw new Error('An interaction capture must have exactly one root');
+    const slot = Symbol.for(key);
+    if (Reflect.has(globalThis, slot)) return false;
+    return Reflect.set(globalThis, slot, roots[0]);
+  }, ROOT_SLOT);
+  if (!installed) throw new Error('Interaction reads on one page must run sequentially');
   try {
-    installed = await scope.evaluateAll((roots, key) => {
-      if (roots.length !== 1) throw new Error('An interaction capture must have exactly one root');
-      const slot = Symbol.for(key);
-      if (Reflect.has(globalThis, slot)) return false;
-      return Reflect.set(globalThis, slot, roots[0]);
-    }, ROOT_SLOT);
-    if (!installed) throw new Error('Interaction reads on one page must run sequentially');
     return await read(page);
-  } finally {
-    if (installed)
-      await page.evaluate((key) => Reflect.deleteProperty(globalThis, Symbol.for(key)), ROOT_SLOT);
+  } catch (error) {
+    // A step that failed before it took the root leaves it behind.
+    await page.evaluate((key) => Reflect.deleteProperty(globalThis, Symbol.for(key)), ROOT_SLOT);
+    throw error;
   }
 }
 
 /** Stage a control or recheck its own hit surface after hover has settled. */
 export function interactionGeometry(
   elements: Element[],
-  input?: { x: number; y: number; layers: string },
-): { point: { x: number; y: number } | null; rendered: boolean; layers: number; menus: number } {
+  input?: { x: number; y: number },
+): { point: { x: number; y: number } | null; rendered: boolean } {
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
-  const layers = input
-    ? Array.from(document.querySelectorAll(input.layers)).filter((node) => {
-        const box = node.getBoundingClientRect();
-        return box.width && box.height && getComputedStyle(node).visibility !== 'hidden';
-      })
-    : [];
-  const hidden = {
-    point: null,
-    rendered: false,
-    layers: layers.length,
-    menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
-  };
+  const hidden = { point: null, rendered: false };
   if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
     return hidden;
   const result = { ...hidden, rendered: true };
@@ -469,12 +484,183 @@ function createInteractionProbe(element: Element): InteractionProbe {
   };
 }
 
-const probeScript = browserSteps(
-  [visibleBox, interactionPaint, createInteractionProbe],
-  'createInteractionProbe',
-);
+/** The open layers a person sees: a dialog, menu or listbox with a box that is not hidden. */
+function openLayers(selector: string): Element[] {
+  return Array.from(document.querySelectorAll(selector)).filter((node) => {
+    const box = node.getBoundingClientRect();
+    return box.width && box.height && getComputedStyle(node).visibility !== 'hidden';
+  });
+}
 
-/** Arms before the input arrives and samples inside its very next animation frame. */
-export function armInteractionProbe(scope: Locator) {
-  return readInteractionRoot(scope, (page) => page.evaluateHandle<InteractionProbe>(probeScript));
+/**
+ * The current history entry's key: a push adds an entry with a new key, a replace keeps it.
+ * history.length cannot tell: the browser caps it at 50 entries, so a push in a long run adds none.
+ */
+function historyKey(): string | null {
+  // Next's TypeScript DOM library predates the Navigation API, so the entry is read untyped.
+  // An inline document (about:blank) has no entry; a press there can only push one.
+  const navigation: unknown = Reflect.get(globalThis, 'navigation');
+  const entry: unknown =
+    typeof navigation === 'object' && navigation ? Reflect.get(navigation, 'currentEntry') : null;
+  const key: unknown = typeof entry === 'object' && entry ? Reflect.get(entry, 'key') : null;
+  return typeof key === 'string' ? key : null;
+}
+
+type BusySignals = { busy: string; refresh: string };
+type PressInput = { x: number; y: number; layers: string; probe: string } & BusySignals;
+
+/** The app's busy signals in the document; a capture can deliberately hold some of them. */
+function busySignals({ busy, refresh }: BusySignals): number {
+  return document.querySelectorAll(busy).length + Number(document.documentElement.hasAttribute(refresh));
+}
+
+/**
+ * Rechecks the control's own hit point after hover has settled, records what the press may change
+ * (open layers, the history entry, the app's busy signals), and arms the probe on a hit, so the
+ * press needs no further round trip before its input.
+ */
+function armHeldPress(control: Element, input: PressInput) {
+  const { point } = interactionGeometry([control], input);
+  const layers = openLayers(input.layers);
+  const armed = {
+    point,
+    layers: layers.length,
+    menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
+    history: historyKey(),
+    tab: control.getAttribute('role') === 'tab',
+    busy: busySignals(input),
+  };
+  if (!point) return armed;
+  const slot = Symbol.for(input.probe);
+  if (Reflect.has(globalThis, slot)) throw new Error('A press probe is already armed on this page');
+  Reflect.set(globalThis, slot, createInteractionProbe(control));
+  return armed;
+}
+
+function isInteractionProbe(value: unknown): value is InteractionProbe {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'before' in value &&
+    'next' in value &&
+    'cancelMouse' in value &&
+    'cleanup' in value
+  );
+}
+
+function heldProbe(key: string): InteractionProbe {
+  const probe: unknown = Reflect.get(globalThis, Symbol.for(key));
+  if (!isInteractionProbe(probe)) throw new Error('No press probe is armed on this page');
+  return probe;
+}
+
+/** Waits for the frame after the press arrived; a mouse press then cancels its drag and click. */
+async function sampleHeldPress(input: { probe: string; cancelMouse: boolean }) {
+  const probe = heldProbe(input.probe);
+  const after = await probe.next;
+  if (input.cancelMouse) probe.cancelMouse();
+  return { before: probe.before, after };
+}
+
+/** Removes the probe's listeners after the release, and reads what the press left open or changed. */
+function releaseHeldPress(input: { probe: string; layers: string; tabs: string }) {
+  heldProbe(input.probe).cleanup();
+  Reflect.deleteProperty(globalThis, Symbol.for(input.probe));
+  const tabs: unknown = Reflect.get(globalThis, Symbol.for(input.tabs));
+  return {
+    layers: openLayers(input.layers).length,
+    history: historyKey(),
+    tabLost:
+      Array.isArray(tabs) &&
+      tabs.some((tab) => tab instanceof Element && tab.getAttribute('aria-selected') === 'false'),
+  };
+}
+
+const armScript = browserSteps(
+  [
+    visibleBox,
+    interactionPaint,
+    createInteractionProbe,
+    interactionGeometry,
+    openLayers,
+    historyKey,
+    busySignals,
+    armHeldPress,
+  ],
+  'armHeldPress',
+);
+const sampleScript = browserSteps([isInteractionProbe, heldProbe, sampleHeldPress], 'sampleHeldPress', {
+  root: false,
+});
+const releaseScript = browserSteps(
+  [isInteractionProbe, heldProbe, openLayers, historyKey, releaseHeldPress],
+  'releaseHeldPress',
+  { root: false },
+);
+const historyScript = browserSteps([historyKey], 'historyKey', { root: false });
+const busyScript = browserSteps([busySignals], 'busySignals', { root: false });
+const BUSY_SIGNALS: BusySignals = { busy: BUSY_SIGNAL_SELECTOR, refresh: ROUTE_REFRESH_SIGNAL };
+
+const pointSchema = z.object({ x: z.number(), y: z.number() }).strict();
+const armedSchema = z
+  .object({
+    point: pointSchema.nullable(),
+    layers: z.number().int().min(0),
+    menus: z.number().int().min(0),
+    history: z.string().nullable(),
+    tab: z.boolean(),
+    busy: z.number().int().min(0),
+  })
+  .strict();
+const sampleSchema = z.object({ before: z.string(), after: z.string() }).strict();
+const releasedSchema = z
+  .object({ layers: z.number().int().min(0), history: z.string().nullable(), tabLost: z.boolean() })
+  .strict();
+
+/**
+ * Arms the probe on the control at a point it owns, before the input arrives; it then samples inside
+ * the input's very next animation frame. Without a point the probe stays unarmed.
+ */
+export async function armPress(
+  control: Locator,
+  input: { x: number; y: number; layers: string },
+): Promise<z.infer<typeof armedSchema>> {
+  return readInteractionRoot(control, async (page) => {
+    const result: unknown = await page.evaluate(armScript({ ...input, ...BUSY_SIGNALS, probe: PROBE_SLOT }));
+    return armedSchema.parse(result);
+  });
+}
+
+/** The armed control's paint before the press and in the frame after it arrived. */
+export async function samplePress(page: Page, { cancelMouse }: { cancelMouse: boolean }) {
+  const result: unknown = await page.evaluate(sampleScript({ probe: PROBE_SLOT, cancelMouse }));
+  return sampleSchema.parse(result);
+}
+
+/** Disarms the probe after the release: the open layers, the history entry and a lost captured tab. */
+export async function releasePress(page: Page, layers: string) {
+  const result: unknown = await page.evaluate(releaseScript({ probe: PROBE_SLOT, layers, tabs: TABS_SLOT }));
+  return releasedSchema.parse(result);
+}
+
+export async function busyCount(page: Page): Promise<number> {
+  const result: unknown = await page.evaluate(busyScript(BUSY_SIGNALS));
+  return z.number().int().min(0).parse(result);
+}
+
+export async function historyEntry(page: Page): Promise<string | null> {
+  const result: unknown = await page.evaluate(historyScript());
+  return z.string().nullable().parse(result);
+}
+
+/** Holds the capture's selected tabs, so a press's release can tell at once whether one was lost. */
+export async function holdCapturedTabs(page: Page, tabs: readonly ElementHandle<Node>[]): Promise<void> {
+  await page.evaluate(({ key, held }) => Reflect.set(globalThis, Symbol.for(key), held), {
+    key: TABS_SLOT,
+    held: [...tabs],
+  });
+}
+
+export async function releaseCapturedTabs(page: Page): Promise<void> {
+  await page.evaluate((key) => Reflect.deleteProperty(globalThis, Symbol.for(key)), TABS_SLOT);
 }
