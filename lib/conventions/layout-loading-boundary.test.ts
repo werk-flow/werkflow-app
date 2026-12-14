@@ -62,48 +62,42 @@ function localFunction(source: ts.SourceFile, name: string): ts.FunctionLikeDecl
   return null;
 }
 
-/** The module's default export as a function, declared inline or named by `export default Name`. */
-function defaultExport(source: ts.SourceFile): Component | null {
-  for (const statement of source.statements) {
-    if (
-      ts.isFunctionDeclaration(statement) &&
-      hasModifier(statement, ts.SyntaxKind.DefaultKeyword) &&
-      statement.body
-    )
-      return { file: source.fileName, name: statement.name?.text ?? 'default', node: statement };
-    if (ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression)) {
-      const node = localFunction(source, statement.expression.text);
-      if (node) return { file: source.fileName, name: statement.expression.text, node };
-    }
-  }
-  return null;
-}
-
 /**
- * The component `name` exported by `file`: declared there, or re-exported from another product
- * module. Null for a client module, a package or anything that is no function.
+ * The component `name` (or `default`) that `file` exports: declared there as a function or a
+ * `const` function, or passed on from an import or a re-export. Null for a client module, a
+ * package or anything that is no function.
  */
 function exportedComponent(file: string, name: string, host: SourceHost, depth = 0): Component | null {
   const text = host(file);
-  if (text === null || depth > 4) return null;
+  if (text === null || depth > 8) return null;
   const source = parseProductSource(file, text);
   if (isClientModule(source)) return null;
-  if (name === 'default') return defaultExport(source);
-  const node = localFunction(source, name);
-  if (node) return { file, name, node };
   for (const statement of source.statements) {
-    if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier) continue;
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (name === 'default' && ts.isFunctionDeclaration(statement) && statement.body) {
+      if (hasModifier(statement, ts.SyntaxKind.DefaultKeyword))
+        return { file, name: statement.name?.text ?? 'default', node: statement };
+    }
+    if (name === 'default' && ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      const expression = statement.expression;
+      if (ts.isArrowFunction(expression) || ts.isFunctionExpression(expression))
+        return { file, name: 'default', node: expression };
+      return ts.isIdentifier(expression) ? componentOf(source, expression.text, host, depth + 1) : null;
+    }
+    if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
     const binding = namedBindings(statement).find((candidate) => candidate.local === name);
     if (!binding) continue;
+    if (!statement.moduleSpecifier) return componentOf(source, binding.exported, host, depth + 1);
+    if (!ts.isStringLiteral(statement.moduleSpecifier)) return null;
     const target = resolveProductModule(file, statement.moduleSpecifier.text, host);
     return target === null ? null : exportedComponent(target, binding.exported, host, depth + 1);
   }
-  return null;
+  if (name === 'default') return null;
+  const node = localFunction(source, name);
+  return node ? { file, name, node } : null;
 }
 
-/** The component a JSX tag in `source` names, in the same module or imported from a product module. */
-function componentOf(source: ts.SourceFile, tag: string, host: SourceHost): Component | null {
+/** The component a name in `source` stands for, declared there or imported from a product module. */
+function componentOf(source: ts.SourceFile, tag: string, host: SourceHost, depth = 0): Component | null {
   const local = localFunction(source, tag);
   if (local) return { file: source.fileName, name: tag, node: local };
   for (const statement of source.statements) {
@@ -116,7 +110,7 @@ function componentOf(source: ts.SourceFile, tag: string, host: SourceHost): Comp
         : namedBindings(statement).find((binding) => binding.local === tag)?.exported;
     if (imported === undefined) continue;
     const target = resolveProductModule(source.fileName, statement.moduleSpecifier.text, host);
-    return target === null ? null : exportedComponent(target, imported, host);
+    return target === null ? null : exportedComponent(target, imported, host, depth + 1);
   }
   return null;
 }
@@ -152,9 +146,7 @@ const lineOf = (component: Component, source: ts.SourceFile): number =>
 
 /** Every async component the layout renders outside a `<Suspense>`, the layout itself included. */
 function blockingComponents(layout: string, host: SourceHost): string[] {
-  const text = host(layout);
-  if (text === null) return [];
-  const root = defaultExport(parseProductSource(layout, text));
+  const root = exportedComponent(layout, 'default', host);
   if (!root) return [];
   const found: string[] = [];
   const seen = new Set<string>();
@@ -214,6 +206,14 @@ describe('no layout awaits a read above a loading.tsx', () => {
       'export default DLayout;',
     ].join('\n'),
     'components/client-tabs.tsx': "'use client';\nexport async function ClientTabs() { return null; }",
+    'app/e/layout.tsx': 'export default async ({ children }) => { await read(); return children; };',
+    'app/f/layout.tsx': "import Shared from '@/components/shared-layout';\nexport default Shared;",
+    'app/g/layout.tsx': "export { default } from '@/components/shared-layout';",
+    'app/h/layout.tsx': "export { SharedLayout as default } from '@/components/shared-layout';",
+    'components/shared-layout.tsx': [
+      'export async function SharedLayout({ children }) { await read(); return children; }',
+      'export default SharedLayout;',
+    ].join('\n'),
   };
   const host: SourceHost = (file) => files[file] ?? null;
 
@@ -227,6 +227,16 @@ describe('no layout awaits a read above a loading.tsx', () => {
     expect(blockingComponents('app/d/layout.tsx', host)).toEqual([
       'app/d/layout.tsx: Slow (app/d/layout.tsx:3) is async',
     ]);
+  });
+
+  test('probes: an async default arrow, and a default imported, re-exported or renamed, are reported', () => {
+    expect(blockingComponents('app/e/layout.tsx', host)).toEqual([
+      'app/e/layout.tsx: default (app/e/layout.tsx:1) is async',
+    ]);
+    for (const layout of ['app/f/layout.tsx', 'app/g/layout.tsx', 'app/h/layout.tsx'])
+      expect(blockingComponents(layout, host)).toEqual([
+        `${layout}: SharedLayout (components/shared-layout.tsx:1) is async`,
+      ]);
   });
 
   test('probes: an async component inside a Suspense, and a client module, are not reported', () => {

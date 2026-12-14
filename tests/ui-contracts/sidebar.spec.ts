@@ -45,6 +45,41 @@ test('sidebar warms only an intended destination and never reenables automatic p
 // renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
 // sidebar a member of a released organization gets.
 
+/**
+ * How far, in px, the sidebar hides any of its parts: a part reaching below the window, or a
+ * scrolling part whose content is taller than its box. 0 when everything shows at once.
+ */
+function sidebarOverflow(aside: Element): number {
+  let overflow = 0;
+  for (const part of [aside, ...Array.from(aside.querySelectorAll('*'))]) {
+    overflow = Math.max(overflow, part.getBoundingClientRect().bottom - window.innerHeight);
+    const { overflowY } = getComputedStyle(part);
+    if (overflowY === 'auto' || overflowY === 'scroll')
+      overflow = Math.max(overflow, part.scrollHeight - part.clientHeight);
+  }
+  return Math.ceil(overflow);
+}
+
+test('the fit measure catches a sidebar that scrolls its links and one that runs off the window', async ({
+  page,
+}) => {
+  assertWorkspaceTestLock();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const links = (count: number): string =>
+    Array.from(
+      { length: count },
+      (_, index) => `<a href="/${index}" style="display:block;height:32px">Link</a>`,
+    ).join('');
+  const sidebar = (nav: string): string =>
+    `<body style="margin:0"><aside style="display:flex;flex-direction:column;height:100dvh;overflow:hidden">${nav}<div style="height:80px">Profil</div></aside></body>`;
+  await page.setContent(sidebar(`<nav style="flex:1;min-height:0;overflow-y:auto">${links(30)}</nav>`));
+  expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBeGreaterThan(0);
+  await page.setContent(sidebar(`<nav style="flex:1">${links(30)}</nav>`));
+  expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBeGreaterThan(0);
+  await page.setContent(sidebar(`<nav style="flex:1">${links(3)}</nav>`));
+  expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBe(0);
+});
+
 for (const role of Constants.public.Enums.org_role) {
   const breach = breaches.includes(role);
   test(`the ${role} sidebar ${breach ? 'is a known overflow' : 'fits'} at 1280 × 800`, async ({ page }) => {
@@ -58,13 +93,7 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(sidebar.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link')).toHaveCount(
       navItemsFor(role).length + 1,
     );
-    // How far the sidebar's content reaches below the window: its last part is the profile card.
-    const overflow = await sidebar.evaluate((aside) =>
-      Math.ceil(
-        Math.max(...Array.from(aside.children, (part) => part.getBoundingClientRect().bottom)) -
-          window.innerHeight,
-      ),
-    );
+    const overflow = await sidebar.evaluate(sidebarOverflow);
     if (breach)
       expect(
         overflow,
