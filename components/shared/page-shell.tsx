@@ -28,6 +28,8 @@ export function PageShell({ className, children }: { className?: string; childre
  * becomes a focusable region for the keyboard (`usePageBodyKeyboardScroll`,
  * run once by the app shell: a client component here would add its client
  * reference to every route payload).
+ * From the tablet width up the body reserves the scrollbar's width, so a page
+ * that starts to scroll does not shift sideways; phones overlay theirs.
  */
 export function PageBody({
   className,
@@ -42,7 +44,7 @@ export function PageBody({
     <div
       data-page-body=""
       className={cn(
-        'min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 [scrollbar-gutter:stable] sm:p-6',
+        'min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 sm:[scrollbar-gutter:stable]',
         // Shown only while the body is its own focusable region (usePageBodyKeyboardScroll).
         'focus-surface',
         className,
