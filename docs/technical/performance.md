@@ -11,7 +11,7 @@ Most cost sits in data loading: which reads a route render runs, how many render
 A journey is a step one role repeats many times a day, measured from the user's action to the usable result.
 
 1. Take the step from a feature spec and its catalog flows. Add it to `JOURNEYS` in `lib/testing/journeys.ts` with its role, start action, usable result and catalog flow ids. Wrong turn: a journey that starts when a component mounts. The span starts at the click, the tap or the navigation.
-2. Add a lab step: a row in `LAB_STEPS` in `lib/testing/lab-steps.ts` with its absolute budgets (such as one route render for a save), and one test in the role's spec under `tests/audit/lab/` that calls `recordLabStep` with that id. Locators and setup go to `tests/audit/support/lab-journeys.ts`.
+2. Add a lab step: a row in `LAB_STEPS` in `lib/testing/lab-steps.ts` with its absolute budgets (such as one route render for a save), and one test in the role's spec under `tests/audit/lab/` that calls `recordLabStep` with that id and [counts its clicks](standards-audit.md#design-rubric). Locators and setup go to `tests/audit/support/lab-journeys.ts`.
 3. Add a wall-clock scenario only when the usable result has a target kind in `tests/golden/support/browser-observation.ts` and the measured protocol knows the spec. Both are frozen digest inputs, so a new spec file gets lab steps only. Wrong turn: a journey with only a wall-clock scenario. Noise hides a regression of a few requests; a count does not.
 4. Run the group five times on one build (`bun run test:verify --group audit:lab:<name> --fresh`), then `bun scripts/lab-counts.ts calibrate --runs <five run keys> --reason "<basis>"`. It keeps only metrics that stayed within tolerance. Switch the step to `comparison: 'required'`.
 
