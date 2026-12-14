@@ -8,11 +8,13 @@ import {
   isCallee,
   isImmediatelyInvoked,
   moduleImports,
+  OPTIMISTIC_OWNER_HOOKS,
   parsedSources,
   PENDING_FLAG_SETTER,
   PENDING_SUBJECT_SETTER,
   sourceOf,
 } from './server-action-feedback-scan';
+import pendingOnlyWrites from './pending-only-writes.json';
 import { isReadAction, staleReviewedReads } from './server-action-reads';
 
 // Tier 2 for immediate feedback (AGENTS.md "2. Performance and immediate
@@ -38,7 +40,7 @@ import { isReadAction, staleReviewedReads } from './server-action-reads';
 //      test in server-action-feedback.test.ts admits one only from
 //      HAND_PENDING_STATE), a progress banner, or an optimistic `insert`,
 //      `update` or `remove` of a useOptimisticList (bound here, received by
-//      its type, or any object this module also rolls back);
+//      its type, or any object this module also reverts with a message);
 //   3. inside a callback prop (`<ReasonDialog onSubmit={...}>`,
 //      `useForm({ onSubmit })`, `editableConfig.onSave` of a `MetadataField[]`)
 //      that the receiving module calls in an acknowledged place; or
@@ -56,7 +58,26 @@ const OPTIMISTIC_METHODS = new Set(['insert', 'update', 'remove']);
 /** The declared type of an optimistic change that the caller hands over. */
 const RECEIVED_OPTIMISTIC_TYPE = /Optimistic.*\['(insert|update|remove)'\]$/;
 
+/** The declared type of a received runner that applies the change before it calls the action. */
+const RECEIVED_OPTIMISTIC_RUNNER = /\bOptimisticOperation\b/;
+
 const MAX_DEPTH = 4;
+
+/**
+ * Why a write waits for the server's answer (realtime-and-caching.md,
+ * "Feedback and stability"). `baseline` marks a write that should become
+ * optimistic: the UI overhaul's screen waves empty it.
+ */
+const PENDING_REASONS: ReadonlySet<string> = new Set([
+  'money',
+  'recorded-time',
+  'irreversible',
+  'server-only-check',
+  'baseline',
+]);
+
+/** `file::action` -> where the write shows that it waits, and why it waits. Shrink-only. */
+const PENDING_ONLY_WRITES: Readonly<Record<string, { pending: string; reason: string }>> = pendingOnlyWrites;
 
 /** "file::actionName" -> why this write needs no owner hook in this file. */
 const REVIEWED_USES: Readonly<Record<string, string>> = {
@@ -83,8 +104,20 @@ function isValueReference(node: ts.Identifier): boolean {
   return true;
 }
 
+/** What a write shows in its first frame: the result itself, or a pending state until the answer. */
+type Feedback = 'optimistic' | 'pending';
+
+/** The stronger of two findings: an optimistic change anywhere on the path makes the write optimistic. */
+function stronger(a: Feedback | null, b: Feedback | null): Feedback | null {
+  return a === 'optimistic' || b === 'optimistic' ? 'optimistic' : (a ?? b);
+}
+
+const hookFeedback = (hook: string): Feedback =>
+  OPTIMISTIC_OWNER_HOOKS.has(hook) ? 'optimistic' : 'pending';
+
 type Owners = {
-  bound: Set<string>;
+  /** Local name -> the owner hook whose result it holds. */
+  bound: Map<string, string>;
   optimisticObjects: Set<string>;
   optimisticFunctions: Set<string>;
   optimisticChannels: Set<string>;
@@ -102,7 +135,7 @@ function ownerHookName(initializer: ts.Expression | undefined): string | null {
 /** Names bound to an owner hook's result, and the optimistic overlays and changes of this module. */
 function collectOwners(source: ts.SourceFile): Owners {
   const owners: Owners = {
-    bound: new Set(),
+    bound: new Map(),
     optimisticObjects: new Set(),
     optimisticFunctions: new Set(),
     optimisticChannels: new Set(),
@@ -130,10 +163,10 @@ function collectOwners(source: ts.SourceFile): Owners {
         if (ts.isIdentifier(node.name)) owners.optimisticObjects.add(node.name.text);
         else if (ts.isObjectBindingPattern(node.name)) bindOptimistic(node.name);
       } else if (hook !== null) {
-        if (ts.isIdentifier(node.name)) owners.bound.add(node.name.text);
+        if (ts.isIdentifier(node.name)) owners.bound.set(node.name.text, hook);
         else if (ts.isObjectBindingPattern(node.name))
           for (const element of node.name.elements)
-            if (ts.isIdentifier(element.name)) owners.bound.add(element.name.text);
+            if (ts.isIdentifier(element.name)) owners.bound.set(element.name.text, hook);
       } else if (
         initializer &&
         ts.isIdentifier(initializer) &&
@@ -143,12 +176,13 @@ function collectOwners(source: ts.SourceFile): Owners {
         bindOptimistic(node.name);
       }
     }
-    // `list.rollback(id)` marks `list` as an optimistic overlay, received or bound.
+    // `list.revert(ids, revertMessage, show)` marks `list` as an optimistic overlay, received or bound.
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
-      node.expression.name.text === 'rollback'
+      node.expression.name.text === 'revert' &&
+      node.arguments.length === 3
     )
       owners.optimisticObjects.add(node.expression.expression.text);
     if (
@@ -158,27 +192,37 @@ function collectOwners(source: ts.SourceFile): Owners {
       RECEIVED_OPTIMISTIC_TYPE.test(node.type.getText(source))
     )
       owners.optimisticFunctions.add(node.name.text);
+    // `run: (operation: OptimisticOperation) => ...`: the calendar's useOptimisticRun runner, received.
+    if (
+      (ts.isPropertySignature(node) || ts.isParameter(node)) &&
+      node.type &&
+      ts.isIdentifier(node.name) &&
+      RUNNER_NAME.test(node.name.text) &&
+      RECEIVED_OPTIMISTIC_RUNNER.test(node.type.getText(source))
+    )
+      owners.bound.set(node.name.text, 'useOptimisticRun');
     ts.forEachChild(node, visit);
   }
   visit(source);
   return owners;
 }
 
-/** Names of functions in client code that invoke a parameter in an acknowledged place. */
-const wrapperNames = new Set<string>();
+/** Functions in client code that invoke a parameter in an acknowledged place, with what that place shows. */
+const wrapperNames = new Map<string, Feedback>();
 
-function isOwnerCall(call: ts.CallExpression, owners: Owners): boolean {
+/** What an owner call shows for the work it is given; null when the call is no owner. */
+function ownerCallFeedback(call: ts.CallExpression, owners: Owners): Feedback | null {
   const callee = call.expression;
-  if (ts.isIdentifier(callee))
-    return (
-      callee.text in FEEDBACK_OWNER_HOOKS ||
-      owners.bound.has(callee.text) ||
-      RUNNER_NAME.test(callee.text) ||
-      wrapperNames.has(callee.text)
-    );
-  if (!ts.isPropertyAccessExpression(callee)) return false;
-  if (RUNNER_NAME.test(callee.name.text) || wrapperNames.has(callee.name.text)) return true;
-  return ts.isIdentifier(callee.expression) && owners.bound.has(callee.expression.text);
+  if (ts.isIdentifier(callee)) {
+    if (callee.text in FEEDBACK_OWNER_HOOKS) return hookFeedback(callee.text);
+    const hook = owners.bound.get(callee.text);
+    if (hook !== undefined) return hookFeedback(hook);
+    return wrapperNames.get(callee.text) ?? (RUNNER_NAME.test(callee.text) ? 'pending' : null);
+  }
+  if (!ts.isPropertyAccessExpression(callee)) return null;
+  const hook = ts.isIdentifier(callee.expression) ? owners.bound.get(callee.expression.text) : undefined;
+  if (hook !== undefined) return hookFeedback(hook);
+  return wrapperNames.get(callee.name.text) ?? (RUNNER_NAME.test(callee.name.text) ? 'pending' : null);
 }
 
 function isProgressBanner(call: ts.CallExpression): boolean {
@@ -214,27 +258,29 @@ function isChannelInsert(call: ts.CallExpression, owners: Owners): boolean {
   );
 }
 
-/** A pending flag raised, a progress banner, or an optimistic change applied. */
-function isFirstFrameChange(call: ts.CallExpression, owners: Owners): boolean {
+/** An optimistic change applied, or a pending flag raised or a progress banner shown; null for any other call. */
+function firstFrameChange(call: ts.CallExpression, owners: Owners): Feedback | null {
   const callee = call.expression;
-  if (isProgressBanner(call) || isChannelInsert(call, owners)) return true;
+  if (isChannelInsert(call, owners)) return 'optimistic';
+  if (isProgressBanner(call)) return 'pending';
   if (ts.isIdentifier(callee)) {
-    if (owners.optimisticFunctions.has(callee.text)) return true;
+    if (owners.optimisticFunctions.has(callee.text)) return 'optimistic';
     const [value] = call.arguments;
-    if (value === undefined) return false;
-    if (value.kind === ts.SyntaxKind.TrueKeyword) return PENDING_FLAG_SETTER.test(callee.text);
-    return (
-      PENDING_SUBJECT_SETTER.test(callee.text) &&
+    if (value === undefined) return null;
+    if (value.kind === ts.SyntaxKind.TrueKeyword)
+      return PENDING_FLAG_SETTER.test(callee.text) ? 'pending' : null;
+    return PENDING_SUBJECT_SETTER.test(callee.text) &&
       value.kind !== ts.SyntaxKind.FalseKeyword &&
       value.kind !== ts.SyntaxKind.NullKeyword
-    );
+      ? 'pending'
+      : null;
   }
-  return (
-    ts.isPropertyAccessExpression(callee) &&
+  return ts.isPropertyAccessExpression(callee) &&
     ts.isIdentifier(callee.expression) &&
     owners.optimisticObjects.has(callee.expression.text) &&
     OPTIMISTIC_METHODS.has(callee.name.text)
-  );
+    ? 'optimistic'
+    : null;
 }
 
 /** The name a function is reachable under: its declaration, its `const`, or its `useCallback` `const`. */
@@ -292,12 +338,13 @@ function analysisOf(file: string): Analysis {
 /** "module#exportName" -> the client modules that import it, with the local name. */
 const importers = new Map<string, { file: string; local: string }[]>();
 
-function precededByFirstFrameChange(use: ts.Node, body: ts.Node, analysis: Analysis): boolean {
+/** The strongest first-frame change earlier in `body` than the use. */
+function firstFrameChangeBefore(use: ts.Node, body: ts.Node, analysis: Analysis): Feedback | null {
   const usePosition = use.getStart(analysis.source);
-  let found = false;
+  let found: Feedback | null = null;
   function visit(node: ts.Node): void {
-    if (found || node.getStart(analysis.source) >= usePosition) return;
-    if (ts.isCallExpression(node) && isFirstFrameChange(node, analysis.owners)) found = true;
+    if (found === 'optimistic' || node.getStart(analysis.source) >= usePosition) return;
+    if (ts.isCallExpression(node)) found = stronger(found, firstFrameChange(node, analysis.owners));
     ts.forEachChild(node, visit);
   }
   visit(body);
@@ -360,12 +407,26 @@ function callbackProps(node: ts.Node, analysis: Analysis): { module: string; pro
   });
 }
 
-/** True when the receiving module calls its `prop` callback in an acknowledged place. */
-function ownsCallbackProp(module: string, prop: string, depth: number): boolean {
+/** What the receiving module shows where it calls its `prop` callback. */
+function callbackPropFeedback(module: string, prop: string, depth: number): Feedback | null {
   const analysis = analysisOf(module);
-  return (analysis.identifiers.get(prop) ?? []).some(
-    (reference) => isCallee(reference) && isAcknowledged(reference, analysis, depth + 1),
+  return strongestOf(
+    (analysis.identifiers.get(prop) ?? []).filter(isCallee).map((reference) => ({ reference, analysis })),
+    depth + 1,
   );
+}
+
+/** The strongest feedback over several uses, stopping at the first optimistic one. */
+function strongestOf(
+  uses: readonly { reference: ts.Node; analysis: Analysis }[],
+  depth: number,
+): Feedback | null {
+  let found: Feedback | null = null;
+  for (const { reference, analysis } of uses) {
+    found = stronger(found, feedbackOf(reference, analysis, depth));
+    if (found === 'optimistic') return found;
+  }
+  return found;
 }
 
 /** Where else a named function, or the `const` that stores its result, is used. */
@@ -397,41 +458,37 @@ function storedResult(reference: ts.Node): ts.Identifier | null {
     : null;
 }
 
-function isAcknowledged(use: ts.Node, analysis: Analysis, depth = 0): boolean {
-  if (depth > MAX_DEPTH) return false;
+/**
+ * What the use shows in its first frame: optimistic when an optimistic change
+ * acknowledges it anywhere on its path, pending when only a pending state does,
+ * null when nothing does.
+ */
+function feedbackOf(use: ts.Node, analysis: Analysis, depth = 0): Feedback | null {
+  if (depth > MAX_DEPTH) return null;
+  let found: Feedback | null = null;
   if (depth > 0) {
     const stored = storedResult(use);
-    if (
-      stored &&
-      usesOf(stored, analysis).some((next) => isAcknowledged(next.reference, next.analysis, depth + 1))
-    )
-      return true;
+    if (stored) found = strongestOf(usesOf(stored, analysis), depth + 1);
   }
   let isInnermostFunction = true;
   for (
     let child: ts.Node = use, current = use.parent;
-    !ts.isSourceFile(current);
+    found !== 'optimistic' && !ts.isSourceFile(current);
     child = current, current = current.parent
   ) {
-    if (
-      ts.isCallExpression(current) &&
-      current.arguments.some((argument) => argument === child) &&
-      isOwnerCall(current, analysis.owners)
-    )
-      return true;
-    if (callbackProps(current, analysis).some(({ module, prop }) => ownsCallbackProp(module, prop, depth)))
-      return true;
+    if (ts.isCallExpression(current) && current.arguments.some((argument) => argument === child))
+      found = stronger(found, ownerCallFeedback(current, analysis.owners));
+    for (const { module, prop } of callbackProps(current, analysis))
+      found = stronger(found, callbackPropFeedback(module, prop, depth));
     if (!ts.isFunctionLike(current)) continue;
     const body = 'body' in current ? current.body : undefined;
-    if (isInnermostFunction && body && precededByFirstFrameChange(use, body, analysis)) return true;
+    if (isInnermostFunction && body) found = stronger(found, firstFrameChangeBefore(use, body, analysis));
     // `void (async () => { await save(); })()` runs in the frame of the function around it.
     isInnermostFunction = isImmediatelyInvoked(current);
     const name = functionName(current);
-    if (name === null) continue;
-    if (usesOf(name, analysis).some((next) => isAcknowledged(next.reference, next.analysis, depth + 1)))
-      return true;
+    if (name !== null) found = stronger(found, strongestOf(usesOf(name, analysis), depth + 1));
   }
-  return false;
+  return found;
 }
 
 /** Functions that invoke a parameter in an acknowledged place; their names become owner calls. */
@@ -443,8 +500,8 @@ function discoverWrappers(modules: readonly string[]): void {
       function visit(node: ts.Node): void {
         if (ts.isFunctionLike(node) && node.parameters.length > 0) {
           const name = functionName(node);
-          if (name && !wrapperNames.has(name.text) && invokesParameterInOwner(node, analysis))
-            wrapperNames.add(name.text);
+          const feedback = name && !wrapperNames.has(name.text) ? parameterFeedback(node, analysis) : null;
+          if (name && feedback) wrapperNames.set(name.text, feedback);
         }
         ts.forEachChild(node, visit);
       }
@@ -454,24 +511,33 @@ function discoverWrappers(modules: readonly string[]): void {
   }
 }
 
-function invokesParameterInOwner(fn: ts.SignatureDeclaration, analysis: Analysis): boolean {
-  return fn.parameters.some((parameter) => {
-    if (!ts.isIdentifier(parameter.name)) return false;
+/** What the function shows where it invokes a parameter; null when it invokes none in an acknowledged place. */
+function parameterFeedback(fn: ts.SignatureDeclaration, analysis: Analysis): Feedback | null {
+  let found: Feedback | null = null;
+  for (const parameter of fn.parameters) {
+    if (!ts.isIdentifier(parameter.name)) continue;
     const parameterName = parameter.name;
     // A callback parameter: invoked here, or handed on when its declared type is a function.
     const isCallback = parameter.type !== undefined && ts.isFunctionTypeNode(parameter.type);
-    return (analysis.identifiers.get(parameterName.text) ?? []).some(
+    const invocations = (analysis.identifiers.get(parameterName.text) ?? []).filter(
       (reference) =>
         reference !== parameterName &&
         reference.pos >= fn.pos &&
         reference.end <= fn.end &&
-        (isCallee(reference) || (isCallback && ts.isCallExpression(reference.parent))) &&
-        isAcknowledged(reference, analysis, MAX_DEPTH),
+        (isCallee(reference) || (isCallback && ts.isCallExpression(reference.parent))),
     );
-  });
+    found = stronger(
+      found,
+      strongestOf(
+        invocations.map((reference) => ({ reference, analysis })),
+        MAX_DEPTH,
+      ),
+    );
+  }
+  return found;
 }
 
-type Use = { key: string; location: string; call: boolean; write: boolean; acknowledged: boolean };
+type Use = { key: string; location: string; call: boolean; write: boolean; feedback: Feedback | null };
 
 function serverActionUses(file: string): Use[] {
   const actions = actionImports(file);
@@ -489,14 +555,53 @@ function serverActionUses(file: string): Use[] {
         location: `${file}:${line} ${imported}`,
         call: isCallee(reference),
         write,
-        acknowledged: write && isAcknowledged(reference, analysis),
+        feedback: write ? feedbackOf(reference, analysis) : null,
       });
     }
   }
   return uses;
 }
 
-test('every Server Action write in client code shows feedback in its first frame', () => {
+/** Where a pending write shows that it waits: in its dialog, or inline on the page. */
+type PendingClass = 'dialog' | 'inline';
+
+/** A module that renders or drives a dialog: its path, or a value import, names a dialog or sheet. */
+const DIALOG_MODULE = /(dialog|sheet)[\w-]*\.tsx?$/;
+
+function isDialogModule(file: string): boolean {
+  return DIALOG_MODULE.test(file) || moduleImports(file).some(({ module }) => DIALOG_MODULE.test(module));
+}
+
+/**
+ * Each write's first-frame class by `file::action`: optimistic when every use
+ * shows the change itself; otherwise pending, in a dialog when the module of
+ * a pending use is a dialog module. A REVIEWED_USES write is left out.
+ */
+function classifyWrites(
+  uses: readonly Use[],
+  reviewed: Readonly<Record<string, string>>,
+): Map<string, 'optimistic' | PendingClass> {
+  const classes = new Map<string, 'optimistic' | PendingClass>();
+  for (const use of uses) {
+    if (!use.write || reviewed[use.key] !== undefined) continue;
+    const current = classes.get(use.key);
+    if (use.feedback === 'optimistic') {
+      if (current === undefined) classes.set(use.key, 'optimistic');
+      continue;
+    }
+    const file = use.key.slice(0, use.key.indexOf('::'));
+    const pendingClass: PendingClass = isDialogModule(file) ? 'dialog' : 'inline';
+    if (current === undefined || current === 'optimistic' || pendingClass === 'dialog')
+      classes.set(use.key, pendingClass);
+  }
+  return classes;
+}
+
+let scanned: Use[] | undefined;
+
+/** Every Server Action use in client code, classified; the scan runs once per test file. */
+function scanClientCode(): Use[] {
+  if (scanned) return scanned;
   const modules = findClientModules();
   for (const file of modules) {
     for (const { local, imported, module } of moduleImports(file)) {
@@ -505,8 +610,12 @@ test('every Server Action write in client code shows feedback in its first frame
     }
   }
   discoverWrappers(modules);
-  const uses = modules.flatMap(serverActionUses);
-  const findings = uses.filter((use) => use.write && !use.acknowledged);
+  scanned = modules.flatMap(serverActionUses);
+  return scanned;
+}
+
+test('every Server Action write in client code shows feedback in its first frame', () => {
+  const findings = scanClientCode().filter((use) => use.write && use.feedback === null);
   const findingKeys = new Set(findings.map((use) => use.key));
   expect(
     findings.filter((use) => REVIEWED_USES[use.key] === undefined).map((use) => use.location),
@@ -518,21 +627,61 @@ test('every Server Action write in client code shows feedback in its first frame
   ).toEqual([]);
 });
 
-/** The unacknowledged writes of a fixture client module that imports `updateJob` and `getJobDetails`. */
-function fixtureFindings(name: string, body: string): string[] {
+test('every pending-only write is on the pending-only list with its reason', () => {
+  const classes = classifyWrites(scanClientCode(), REVIEWED_USES);
+  const pending = Object.fromEntries(
+    [...classes].filter((entry): entry is [string, PendingClass] => entry[1] !== 'optimistic'),
+  );
+  const listed = Object.fromEntries(
+    Object.entries(PENDING_ONLY_WRITES).map(([key, entry]) => [key, entry.pending]),
+  );
+  expect(
+    Object.keys(pending).filter((key) => !(key in listed)),
+    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with its reason, which needs the owner\'s growth label.',
+  ).toEqual([]);
+  expect(
+    Object.keys(listed).filter((key) => !(key in pending)),
+    'These pending-only-writes.json entries are optimistic now or gone: remove them.',
+  ).toEqual([]);
+  expect(
+    Object.keys(listed).filter((key) => key in pending && listed[key] !== pending[key]),
+    'The recorded pending class (dialog or inline) differs from the scan: update it.',
+  ).toEqual([]);
+  expect(
+    Object.entries(PENDING_ONLY_WRITES)
+      .filter(([, entry]) => !PENDING_REASONS.has(entry.reason))
+      .map(([key]) => key),
+    `Give each entry one of these reasons: ${[...PENDING_REASONS].join(', ')}.`,
+  ).toEqual([]);
+});
+
+/** The Server Action uses of a fixture client module that imports `updateJob` and `getJobDetails`. */
+function fixtureUses(name: string, body: string, extraImports: readonly string[] = []): Use[] {
   const file = `components/fixtures/${name}.tsx`;
   const header = [
     "'use client';",
     "import { useState } from 'react';",
     "import { useServerAction } from '@/hooks/use-server-action';",
     "import { useBusyIds } from '@/hooks/use-busy-id';",
+    "import { useOptimisticList } from '@/hooks/use-optimistic-list';",
     "import { getJobDetails, updateJob } from '@/lib/jobs/actions';",
     "import type { createJob } from '@/lib/jobs/actions';",
+    ...extraImports,
   ].join('\n');
   parsedSources.set(file, parseProductSource(file, `${header}\n${body}`));
-  return serverActionUses(file)
-    .filter((use) => use.write && !use.acknowledged)
+  return serverActionUses(file);
+}
+
+/** The unacknowledged writes of a fixture client module. */
+function fixtureFindings(name: string, body: string): string[] {
+  return fixtureUses(name, body)
+    .filter((use) => use.write && use.feedback === null)
     .map((use) => use.key);
+}
+
+/** The first-frame class of each write of a fixture client module. */
+function fixtureClasses(name: string, body: string, extraImports: readonly string[] = []): string[] {
+  return [...classifyWrites(fixtureUses(name, body, extraImports), {}).values()];
 }
 
 test('the scan accepts owner hooks and earlier pending flags and rejects a bare await', () => {
@@ -564,4 +713,33 @@ test('the scan accepts owner hooks and earlier pending flags and rejects a bare 
   const renamed = `import { getArchivedJob } from '@/lib/jobs/actions';\nexport const run = () => getArchivedJob();`;
   expect(fixtureFindings('renamed', renamed)).toEqual(['components/fixtures/renamed.tsx::getArchivedJob']);
   expect(staleReviewedReads(), 'Remove these stale REVIEWED_READS entries.').toEqual([]);
+});
+
+test('the scan tells optimistic writes from pending ones, and a dialog from inline', () => {
+  const list = `const list = useOptimisticList({ items: [], getId: (row: { id: string }) => row.id, revertMessage: () => '' });`;
+  const save = `export function Save() { const [isSaving, setIsSaving] = useState(false); ${list}`;
+  expect(
+    fixtureClasses(
+      'optimistic',
+      `${save} return async () => { list.update('j', { id: 'j' }); await updateJob('j', {}); }; }`,
+    ),
+  ).toEqual(['optimistic']);
+  expect(
+    fixtureClasses(
+      'inline',
+      `${save} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`,
+    ),
+  ).toEqual(['inline']);
+  expect(
+    fixtureClasses('in-dialog', `${save} return useServerAction(() => updateJob('j', {})); }`, [
+      "import { Dialog } from '@/components/ui/dialog';",
+    ]),
+  ).toEqual(['dialog']);
+  // One pending use makes the write pending, however many uses are optimistic.
+  expect(
+    fixtureClasses(
+      'mixed',
+      `export function A() { ${list} return async () => { list.remove('j'); await updateJob('j', {}); }; } export function B() { return useServerAction(() => updateJob('j', {})); }`,
+    ),
+  ).toEqual(['inline']);
 });

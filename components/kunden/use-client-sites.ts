@@ -134,8 +134,9 @@ export function useClientSites({
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
-        siteList.rollback(echoId);
-        setSiteDialog({ siteId, draft, error: clientRelationErrorMessage(result.error) });
+        siteList.revert(echoId, clientRelationErrorMessage(result.error), (error) =>
+          setSiteDialog({ siteId, draft, error }),
+        );
         return;
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });

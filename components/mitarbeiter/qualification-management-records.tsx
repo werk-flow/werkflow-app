@@ -206,6 +206,8 @@ function renewRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSet
   setGrantError(null);
 }
 
+const CONFIRMATION_FAILED = 'Die Bestätigung konnte nicht geändert werden.';
+
 type RecordConfirmationToggle = Pick<
   QualificationManagementRecordActionsProps,
   'record' | 'recordList' | 'runAction' | 'settleRecord'
@@ -236,11 +238,9 @@ async function toggleRecordConfirmation({
         operationalNote: record.operationalNote,
       });
       if (!result.success) {
-        recordList.rollback(record.id);
-        showBanner({
-          variant: 'error',
-          message: 'Die Bestätigung konnte nicht geändert werden.',
-        });
+        recordList.revert(record.id, CONFIRMATION_FAILED, (message) =>
+          showBanner({ variant: 'error', message }),
+        );
         return;
       }
       showBanner({
@@ -249,11 +249,9 @@ async function toggleRecordConfirmation({
       });
       settleRecord(record.id);
     } catch {
-      recordList.rollback(record.id);
-      showBanner({
-        variant: 'error',
-        message: 'Die Bestätigung konnte nicht geändert werden.',
-      });
+      recordList.revert(record.id, CONFIRMATION_FAILED, (message) =>
+        showBanner({ variant: 'error', message }),
+      );
     }
   });
 }

@@ -18,14 +18,12 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
-import type { ActionResult } from '@/lib/action-result';
 import type { SaveTextBlockInput } from '@/lib/price-catalog/action-schemas';
 import {
   MAX_TEXT_BLOCK_CHARACTERS,
   parseTextBlockForm,
   TEXT_BLOCK_BODY_FIELD,
-  TEXT_BLOCK_FAILURE_MESSAGES,
+  TEXT_BLOCK_SAVE_FAILED,
   TEXT_BLOCK_KIND_LABELS,
   TEXT_BLOCK_KINDS,
   TEXT_BLOCK_NAME_FIELD,
@@ -35,8 +33,6 @@ import {
   type TextBlockListEntry,
 } from '@/lib/price-catalog/text-blocks';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-
-const SAVE_FAILED = TEXT_BLOCK_FAILURE_MESSAGES.save_failed ?? '';
 
 /** What the dialog saves; the list adds the organization that rendered it. */
 export type TextBlockSave = Omit<SaveTextBlockInput, 'organizationId'>;
@@ -50,7 +46,7 @@ export type TextBlockSave = Omit<SaveTextBlockInput, 'organizationId'>;
 function useTextBlockSubmit(
   entry: TextBlockListEntry | null,
   kind: TextBlockKind,
-  onSave: (input: TextBlockSave) => Promise<ActionResult>,
+  onSave: (input: TextBlockSave) => Promise<string | null>,
   onClose: () => void,
 ) {
   const [form, setFormText] = useState<TextBlockForm>(() => textBlockFormOf(entry, kind));
@@ -74,16 +70,15 @@ function useTextBlockSubmit(
     }
     void run(async () => {
       setError(null);
-      const result = await onSave({
+      // A refused save names its reason here; the list has taken its row back.
+      const refusal = await onSave({
         textBlockId: entry?.id ?? null,
         expectedVersion: baseVersion,
         attemptKey,
         ...parsed.value,
-      }).catch(() => null);
-      if (!result?.success) {
-        setError(
-          result ? describeFailure(result.error, TEXT_BLOCK_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED,
-        );
+      }).catch(() => TEXT_BLOCK_SAVE_FAILED);
+      if (refusal !== null) {
+        setError(refusal);
         return;
       }
       onClose();
@@ -104,7 +99,8 @@ export function TextBlockDialog({
   /** What a new one is for: the list's chosen kind, else the opening. */
   kind: TextBlockKind;
   onClose: () => void;
-  onSave: (input: TextBlockSave) => Promise<ActionResult>;
+  /** Saves and answers null, or the sentence of the refusal. */
+  onSave: (input: TextBlockSave) => Promise<string | null>;
 }) {
   const { form, setForm, errors, error, pending, submit } = useTextBlockSubmit(entry, kind, onSave, onClose);
   return (

@@ -24,6 +24,13 @@ export const FEEDBACK_OWNER_HOOKS: Readonly<Record<string, string>> = {
   useTimeAccountForm: 'binds the form submit to useServerAction',
 };
 
+/** The FEEDBACK_OWNER_HOOKS hooks that show the result itself before the answer; the others show it pending. */
+export const OPTIMISTIC_OWNER_HOOKS: ReadonlySet<string> = new Set([
+  'useOptimisticRun',
+  'useCalendarMutations',
+  'useOptimisticList',
+]);
+
 /** A setter of a pending flag, called with `true`: `setIsSaving`, `setIsBatchWorking`. */
 export const PENDING_FLAG_SETTER = /^set\w*(Pending|Busy|ing)\w*$/;
 

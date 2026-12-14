@@ -38,13 +38,13 @@ async function trashDocumentsAndFolders({
   documentsToDelete: OrganizationDocument[];
   foldersToDelete: DocumentFolder[];
 }): Promise<void> {
-  const { mutateDocuments, runMutation, showFeedback, waitForDocuments } = mutations;
+  const { documentList, mutateDocuments, runMutation, showFeedback, waitForDocuments } = mutations;
   const itemCount = documentsToDelete.length + foldersToDelete.length;
   const selectedItemLabel = itemCount === 1 ? '1 Eintrag' : `${itemCount} Einträge`;
   // Several revalidating actions: an earlier one's render can land before the wait.
   const since = waitForDocuments.markChange();
-  const { failedCount: failedDocumentCount } = await mutateDocuments(documentsToDelete, deleteDocument);
-  let failedCount = failedDocumentCount;
+  const { failedIds } = await mutateDocuments(documentsToDelete, deleteDocument);
+  let failedCount = failedIds.length;
   for (const folder of foldersToDelete) {
     const succeeded = await runMutation(folder.id, () => deleteDocumentFolder(folder.id));
     if (!succeeded) failedCount++;
@@ -52,9 +52,10 @@ async function trashDocumentsAndFolders({
 
   if (failedCount > 0) {
     const failedItemLabel = failedCount === 1 ? '1 Eintrag' : `${failedCount} Einträge`;
-    showFeedback(
-      'error',
+    documentList.revert(
+      failedIds,
       `${failedItemLabel} ${failedCount === 1 ? 'konnte' : 'konnten'} nicht gelöscht werden.`,
+      (message) => showFeedback('error', message),
     );
   } else {
     showFeedback(

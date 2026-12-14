@@ -13,7 +13,7 @@ import type { DocumentLibrarySelection } from './use-document-library-selection'
 
 type PointerDropTarget = { kind: 'folder'; folderId: string | null } | { kind: 'trash' } | null;
 
-/** Moves the rows one by one; a failed document move brings its row back. */
+/** Moves the rows one by one; the failed document moves bring their rows back with the message. */
 async function moveItemsIntoFolder({
   mutations,
   documentsToMove,
@@ -26,6 +26,7 @@ async function moveItemsIntoFolder({
   targetFolderId: string | null;
 }): Promise<void> {
   const { documentList, runMutation, showFeedback } = mutations;
+  const failedDocumentIds: string[] = [];
   let failedCount = 0;
 
   for (const document of documentsToMove) {
@@ -37,7 +38,7 @@ async function moveItemsIntoFolder({
     );
     if (succeeded) continue;
     failedCount++;
-    documentList.rollback(document.id);
+    failedDocumentIds.push(document.id);
   }
 
   for (const folder of foldersToMove) {
@@ -51,11 +52,12 @@ async function moveItemsIntoFolder({
   }
 
   if (failedCount > 0) {
-    showFeedback(
-      'error',
+    documentList.revert(
+      failedDocumentIds,
       failedCount === 1
         ? '1 Eintrag konnte nicht verschoben werden.'
         : `${failedCount} Einträge konnten nicht verschoben werden.`,
+      (message) => showFeedback('error', message),
     );
   } else {
     showFeedback('success', 'Auswahl wurde verschoben.');

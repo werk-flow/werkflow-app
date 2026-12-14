@@ -117,8 +117,9 @@ export function useClientContacts({
 
       if (!result.success) {
         // The dialog returns with the entered values and the reason.
-        contactList.rollback(echoId);
-        setContactDialog({ contactId, draft, error: clientRelationErrorMessage(result.error) });
+        contactList.revert(echoId, clientRelationErrorMessage(result.error), (error) =>
+          setContactDialog({ contactId, draft, error }),
+        );
         return;
       }
       showBanner({

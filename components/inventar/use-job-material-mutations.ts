@@ -228,12 +228,11 @@ async function saveDialogRows(
     if (!result.success) {
       // The refused row and the rows behind it leave the list and come
       // back in the dialog with the reason; saved rows stay.
-      for (const echo of echoes.slice(rowIndex)) if (echo) lines.rollback(echo.id);
-      setDialog({
-        ...dialog,
-        rows: dialog.rows.slice(rowIndex),
-        error: getActionErrorMessage(result.error, mode),
-      });
+      lines.revert(
+        echoes.slice(rowIndex).flatMap((echo) => (echo ? [echo.id] : [])),
+        getActionErrorMessage(result.error, mode),
+        (error) => setDialog({ ...dialog, rows: dialog.rows.slice(rowIndex), error }),
+      );
       return rowIndex > 0 ? { lineIds: [], since } : null;
     }
     const echo = echoes[rowIndex];
@@ -347,11 +346,9 @@ export function useJobMaterialMutations({
     void (async () => {
       const result = await deleteJobMaterialLine(lineId).catch(() => null);
       if (!result?.success) {
-        lines.rollback(lineId);
-        showBanner({
-          variant: 'error',
-          message: getActionErrorMessage(result?.error ?? 'delete_failed', 'edit'),
-        });
+        lines.revert(lineId, getActionErrorMessage(result?.error ?? 'delete_failed', 'edit'), (message) =>
+          showBanner({ variant: 'error', message }),
+        );
         return;
       }
       showBanner({

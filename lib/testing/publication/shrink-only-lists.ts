@@ -89,6 +89,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
   },
   {
+    id: 'pending-only writes',
+    file: 'lib/conventions/pending-only-writes.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'domain status mappings',
     file: 'lib/ui/status-map-baseline.json',
     extract: { kind: 'json', path: [] },

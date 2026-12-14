@@ -118,23 +118,22 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
       .catch(() => false);
   }
 
-  // Drops the rows at once, runs the mutation per document, and restores the
-  // rows whose mutation failed. Used for trash and restore in both directions.
+  // Drops the rows at once and runs the mutation per document. The caller
+  // reverts the failed rows with the batch's message. Used for trash and
+  // restore in both directions.
   async function mutateDocuments(
     documentsToMutate: OrganizationDocument[],
     mutation: (documentId: string) => Promise<DocumentMutationResult>,
-  ): Promise<{ failedCount: number }> {
+  ): Promise<{ failedIds: string[] }> {
     for (const document of documentsToMutate) {
       documentList.remove(document.id);
     }
-    let failedCount = 0;
+    const failedIds: string[] = [];
     for (const document of documentsToMutate) {
       const succeeded = await runMutation(document.id, () => mutation(document.id));
-      if (succeeded) continue;
-      failedCount++;
-      documentList.rollback(document.id);
+      if (!succeeded) failedIds.push(document.id);
     }
-    return { failedCount };
+    return { failedIds };
   }
 
   // Trash and restore undo each other through the success banner.
@@ -147,9 +146,12 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
     return runDocumentMutationFlow(async () => {
       const total = documentsToMutate.length;
       const since = waitForDocuments.markChange();
-      const { failedCount } = await mutateDocuments(documentsToMutate, mutation);
+      const { failedIds } = await mutateDocuments(documentsToMutate, mutation);
+      const failedCount = failedIds.length;
       if (failedCount > 0) {
-        showFeedback('error', sentences.failure(failedCount, total));
+        documentList.revert(failedIds, sentences.failure(failedCount, total), (message) =>
+          showFeedback('error', message),
+        );
       } else {
         showUndoBanner(sentences.success(total), undo);
       }

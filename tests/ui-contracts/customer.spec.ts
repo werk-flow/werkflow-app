@@ -161,6 +161,8 @@ test('customer live refresh preserves page scope, retained rows and failure reco
   await expect.poll(() => requests.length).toBe(6);
   await page.getByRole('button', { name: 'Weiteren Entwurf einfügen' }).click();
   await page.getByRole('button', { name: 'Fehlgeschlagenen Entwurf entfernen' }).click();
+  // The revert says why the row left (realtime-and-caching.md, "Feedback and stability").
+  await expect(page.getByText('Kunde „Noch nicht gespeichert“ konnte nicht angelegt werden.')).toBeVisible();
   await expect.poll(() => requests.length).toBe(7);
   await requestAt(6).fulfill({ json: { clients: [row], total: 62 } });
   await expect(
