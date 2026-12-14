@@ -19,6 +19,9 @@ create table public.inventory_goods_receipt_originals (
   foreign key (receipt_id, organization_id) references public.inventory_goods_receipts (id, organization_id),
   foreign key (document_id, organization_id) references public.documents (id, organization_id)
 );
+-- The organization's key leads no other index: its deletion finds the rows through this one.
+create index inventory_goods_receipt_originals_organization_id_idx
+  on public.inventory_goods_receipt_originals (organization_id);
 create trigger guard_inventory_goods_receipt_originals_append_only
 before update or delete on public.inventory_goods_receipt_originals
 for each row execute function app_private.guard_inventory_ledger_append_only();
@@ -31,8 +34,11 @@ grant select on table public.inventory_goods_receipt_originals to service_role;
 -- filed document and records it as the receipt's original. p_staged is
 -- {documentId, storagePath}: a new document id and the key the server copied
 -- the thread file to, inside that document's folder. The thread file must
--- still be the actor's. Refusals: receipt_original_missing, then those of
--- public.file_document; every one fails the booking with it.
+-- still be the actor's, a document manager. The document is inserted filed, with the
+-- `filed` audit entry public.file_document writes: decide_ai_card is a definer entry, and
+-- file_document's lock step stays executable by service_role for the library's own filing
+-- (security_boundaries.sql, condition (a)). Refusals: receipt_original_missing, and
+-- not_authorized, which refuses the whole decision; every other one fails the booking.
 create function app_private.file_goods_receipt_original(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -52,7 +58,11 @@ declare
   v_name text;
   v_counter integer := 1;
   v_constraint text;
+  v_filed public.documents;
 begin
+  if not app_private.is_document_manager(p_organization_id, p_actor_id) then
+    raise exception 'not_authorized';
+  end if;
   if pg_catalog.jsonb_typeof(p_staged) is distinct from 'object'
     or (p_staged ->> 'documentId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     raise exception 'receipt_original_missing';
@@ -80,12 +90,14 @@ begin
     begin
       insert into public.documents (
         id, organization_id, folder_id, storage_bucket, storage_path, original_file_name, display_name,
-        category, mime_type, size_bytes, uploaded_by, retention_class, metadata
+        category, mime_type, size_bytes, uploaded_by, retention_class, metadata, filed_at, filed_by
       ) values (
         v_document_id, p_organization_id, null, 'organization-documents', v_path, v_file.file_name, v_name,
         'other', v_file.mime_type, v_file.size_bytes, p_actor_id, 'ten_years',
-        pg_catalog.jsonb_build_object('goodsReceiptId', p_receipt_id, 'aiThreadFileId', v_file.id)
-      );
+        pg_catalog.jsonb_build_object('goodsReceiptId', p_receipt_id, 'aiThreadFileId', v_file.id),
+        pg_catalog.now(), p_actor_id
+      )
+      returning * into v_filed;
       exit;
     exception when unique_violation then
       get stacked diagnostics v_constraint = constraint_name;
@@ -107,7 +119,16 @@ begin
     pg_catalog.jsonb_build_object('source', 'ai_goods_receipt', 'goodsReceiptId', p_receipt_id,
       'storagePath', v_path, 'jobId', p_order.job_id, 'projectId', p_order.project_id)
   );
-  perform public.file_document(p_actor_id, p_organization_id, v_document_id);
+  insert into public.document_audit_events (
+    organization_id, document_id, folder_id, actor_id, event_type, event_payload
+  ) values (
+    p_organization_id, v_document_id, null, p_actor_id, 'filed',
+    pg_catalog.jsonb_build_object(
+      'documentDate', v_filed.document_date, 'retentionClass', v_filed.retention_class,
+      'retentionEndsOn', v_filed.retention_ends_on, 'versionNumber', v_filed.current_version_number,
+      'storagePath', v_filed.storage_path
+    )
+  );
   insert into public.inventory_goods_receipt_originals (receipt_id, organization_id, document_id)
   values (p_receipt_id, p_organization_id, v_document_id);
 end;

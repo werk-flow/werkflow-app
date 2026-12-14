@@ -209,6 +209,17 @@ begin
     or exists (select 1 from public.document_links where organization_id = v_org) then
     raise exception 'The booked receipt has no filed original, or more than one';
   end if;
+  -- Its history reads as the library's: uploaded, then filed by the person, with the retention it keeps.
+  if (select array_agg(event.event_type::text order by event.created_at, event.event_type)
+      from public.document_audit_events event
+      where event.document_id = 'a1180000-0000-4000-8000-0000000000d1' and event.actor_id = v_author)
+      is distinct from array['filed', 'uploaded']
+    or not exists (select 1 from public.document_audit_events event
+      where event.document_id = 'a1180000-0000-4000-8000-0000000000d1' and event.event_type = 'filed'
+        and event.event_payload ->> 'retentionClass' = 'ten_years'
+        and event.event_payload ->> 'retentionEndsOn' is not null) then
+    raise exception 'The original lacks its uploaded or filed history entry';
+  end if;
   -- The decided card shows the booked 2 fittings, not the proposed 500; the unchanged pipe stays as proposed.
   if (select body #> '{approval,receipt,lines}' from public.ai_thread_items
       where organization_id = v_org and idempotency_key = 'card:tool:1')
