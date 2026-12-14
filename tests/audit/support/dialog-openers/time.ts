@@ -24,6 +24,10 @@ import {
   deviceDraftDeleteButton,
   deviceDraftDeleteConfirmation,
   leaveDraftOnDevice,
+  openPhotoButton,
+  photoButton,
+  photoViewer,
+  takeSyntheticPhoto,
 } from '../offline-drafts';
 import {
   enlargeScreenshotButton,
@@ -405,6 +409,18 @@ export const TIME_OPENERS = {
   'field.artifact': {
     trigger: async ({ page }) => newWorkArtifactButton(page, { exact: true }),
     layer: workArtifactCreateDialog,
+  },
+  'field.artifact-photo': {
+    trigger: async ({ page }) => {
+      // A photo taken into a new report, held on this device until the draft is sent.
+      await newWorkArtifactButton(page, { exact: true }).click();
+      const dialog = workArtifactCreateDialog(page);
+      await expect(photoButton(dialog)).toBeVisible();
+      await takeSyntheticPhoto(dialog, 1);
+      return openPhotoButton(dialog, 1);
+    },
+    layer: (page) => photoViewer(page, 1),
+    parents: (page) => [workArtifactCreateDialog(page)],
   },
   'field.artifact-draft-delete': {
     trigger: async ({ page }) => {

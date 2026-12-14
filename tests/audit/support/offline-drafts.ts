@@ -59,6 +59,16 @@ export async function takeSyntheticPhoto(dialog: Locator, position: number): Pro
   await expect(dialog.getByRole('img', { name: `Foto ${position}`, exact: true })).toBeVisible();
 }
 
+/** The button on a photo's tile that opens it full screen (components/ui/photo-viewer.tsx). */
+export function openPhotoButton(dialog: Locator, position: number): Locator {
+  return dialog.getByRole('button', { name: `Foto ${position} öffnen`, exact: true });
+}
+
+/** The full-screen viewer of one photo. */
+export function photoViewer(page: Page, position: number): Locator {
+  return page.getByRole('dialog', { name: `Foto ${position}`, exact: true });
+}
+
 /** The banner that says the draft stayed on the device because there is no signal. */
 export function savedOnDeviceBanner(page: Page): Locator {
   return page.getByRole('alert').filter({ hasText: DRAFT_COPY.savedOnDevice });

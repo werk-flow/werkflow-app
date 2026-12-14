@@ -98,6 +98,10 @@ const exceptions: Record<string, DialogException> = {
   },
   "components/dokumente/document-viewer-dialog.tsx#DocumentViewerDialog|{document?.displayName ?? 'Dokument'}":
     { kind: 'browser', reason: 'Document viewer owns its media viewport and download controls.' },
+  'components/ui/photo-viewer.tsx#PhotoViewer|{title}': {
+    kind: 'browser',
+    reason: 'Photo viewer shows one image with zoom and swipe gestures; it edits nothing.',
+  },
   'components/kalender/dispatch-issue-dialog.tsx#DispatchIssueDialog|Einsatz senden': {
     kind: 'command',
     reason: 'Dispatch and readiness overrides require explicit confirmation.',

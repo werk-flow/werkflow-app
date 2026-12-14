@@ -9,13 +9,9 @@ test('a number column shows zero as zero and a missing value as a dash named „
   page,
 }) => {
   const table = page.getByRole('table');
-  await expect(
-    table
-      .getByRole('row', { name: /Heizung/ })
-      .getByRole('cell')
-      .nth(1),
-  ).toHaveText('0');
-  const missing = table.getByRole('row', { name: /Bad/ }).getByRole('cell').nth(1);
+  const zero = table.getByRole('row', { name: /Heizung/ }).getByRole('cell', { name: '0', exact: true });
+  await expect(zero).toBeVisible();
+  const missing = table.getByRole('row', { name: /Bad/ }).getByRole('cell', { name: /keine Angabe/ });
   await expect(missing).toHaveText('–keine Angabe');
   await expect(missing.locator('[aria-hidden="true"]')).toHaveText('–');
 });

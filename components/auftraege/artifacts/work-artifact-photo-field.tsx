@@ -50,15 +50,16 @@ function PhotoTile({
         </span>
       ) : (
         shown && (
-          <PlainButton
-            aria-label={`Foto ${position} öffnen`}
-            className="size-full"
-            focusAppearance="surface"
-            onClick={() => setViewing(true)}
-          >
+          <>
             {/* eslint-disable-next-line @next/next/no-img-element -- an object URL of bytes on this device; next/image cannot load it */}
-            <img src={shown} alt="" className="size-full object-cover" />
-          </PlainButton>
+            <img src={shown} alt={`Foto ${position}`} className="size-full object-cover" />
+            <PlainButton
+              aria-label={`Foto ${position} öffnen`}
+              className="absolute inset-0"
+              focusAppearance="surface"
+              onClick={() => setViewing(true)}
+            />
+          </>
         )
       )}
       <PhotoViewer
