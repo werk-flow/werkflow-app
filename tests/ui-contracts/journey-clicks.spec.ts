@@ -114,3 +114,16 @@ for (const forward of [false, true]) {
     });
   });
 }
+
+test('a field the browser autofocused on a new document needs no click', async ({ page }) => {
+  await serve(page, {
+    '/start': `<main><a href="/next">Weiter</a></main>`,
+    '/next': `<main><input aria-label="Titel" autofocus><button>Speichern</button></main>`,
+  });
+  await page.goto(`${ORIGIN}/start`);
+  const tally = await startJourneyTally(page);
+  await page.getByRole('link', { name: 'Weiter' }).click();
+  await expect(page.getByLabel('Titel')).toBeFocused();
+  await page.getByLabel('Titel').fill('Heizung');
+  expect(await tally.read()).toEqual({ presses: 1, fields: 0, backs: 0, deadEnds: [] });
+});

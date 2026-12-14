@@ -199,7 +199,9 @@ function installCounting({ key, control }: ProbeInput): void {
   window.addEventListener(
     'focusin',
     (event) => {
-      if (event.target) userFocused.set(event.target, appFocusDepth > 0 || inputWindow);
+      // The browser focuses an `autofocus` field itself, past the wrapped `focus`.
+      const autofocus = event.target instanceof Element && event.target.hasAttribute('autofocus');
+      if (event.target) userFocused.set(event.target, appFocusDepth > 0 || inputWindow || autofocus);
     },
     capture,
   );
