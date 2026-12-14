@@ -189,13 +189,14 @@ async function persistGrant({
           supersedesId,
         });
     if (!result.success) {
-      recordList.rollback(draft.id);
-      setGrantError(
+      recordList.revert(
+        draft.id,
         describeFailure(
           result.error,
           { overlap: 'Der Zeitraum überschneidet sich mit einem bestehenden Eintrag.' },
           'Der Eintrag konnte nicht gespeichert werden.',
         ),
+        setGrantError,
       );
       return;
     }
@@ -208,8 +209,7 @@ async function persistGrant({
     });
     settleRecord(savedId);
   } catch {
-    recordList.rollback(draft.id);
-    setGrantError('Der Eintrag konnte nicht gespeichert werden.');
+    recordList.revert(draft.id, 'Der Eintrag konnte nicht gespeichert werden.', setGrantError);
   }
 }
 

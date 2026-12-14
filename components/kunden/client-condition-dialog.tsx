@@ -109,13 +109,7 @@ function PriceRow({
           placeholder="0,00"
         />
       </Field>
-      <Button
-        type="button"
-        size="icon"
-        variant="ghost"
-        onClick={onRemove}
-        aria-label="Eigenen Preis entfernen"
-      >
+      <Button type="button" size="icon" label="Eigenen Preis entfernen" variant="ghost" onClick={onRemove}>
         <Trash2 className="size-4" />
       </Button>
     </li>

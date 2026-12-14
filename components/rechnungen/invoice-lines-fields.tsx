@@ -140,8 +140,8 @@ function InvoiceLineFields({
             type="button"
             variant="ghost"
             size="icon"
+            label={`Position ${index + 1} entfernen`}
             className="mt-6 shrink-0"
-            aria-label={`Position ${index + 1} entfernen`}
             onClick={onRemove}
             disabled={disabled}
           >

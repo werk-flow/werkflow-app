@@ -44,7 +44,8 @@ type BillingDialogProps = {
   target: BillingTarget;
   onClose: () => void;
   onSaving: () => void;
-  onFailed: () => void;
+  /** A refused or lost save: the list takes its row back and the dialog shows why. */
+  onFailed: (revertMessage: string, show: (message: string) => void) => void;
   onDenied: () => void;
   onSaved: () => void;
 };
@@ -82,8 +83,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
           onDenied();
           return;
         }
-        onFailed();
-        setError(
+        onFailed(
           describeFailure(
             result,
             {
@@ -93,6 +93,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
             },
             'Die Entscheidung konnte nicht gespeichert werden. Versuche es erneut.',
           ),
+          setError,
         );
         return;
       }
@@ -102,8 +103,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
         onDenied();
         return;
       }
-      onFailed();
-      setError('Die Antwort ist ausgeblieben. Versuche es erneut.');
+      onFailed('Die Antwort ist ausgeblieben. Versuche es erneut.', setError);
     }
   });
   const errors =

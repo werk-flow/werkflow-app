@@ -22,11 +22,11 @@ export const LEISTUNG_COLUMNS: readonly SkeletonColumn[] = [
     numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-20" />,
   },
-  { id: 'tax', header: 'MwSt.', className: 'w-[80px]', skeleton: <Skeleton className="h-4 w-10" /> },
+  { id: 'tax', header: 'MwSt.', className: 'w-20', skeleton: <Skeleton className="h-4 w-10" /> },
   {
     id: 'actions',
     header: hiddenHeader('Aktionen'),
-    className: 'w-[56px]',
+    className: 'w-14',
     skeleton: <Skeleton className="h-8 w-8" />,
   },
 ];

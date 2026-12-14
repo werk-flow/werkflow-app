@@ -12,20 +12,23 @@ import {
 import { z } from '../lib/zod';
 
 // The `Plan` job of .github/workflows/date-lookahead.yml: which dates this run looks at, as one matrix.
-// SHARDS and SQL are the outputs of scripts/ci-plan.ts --full; OPEN_ALERT is the body of the open alert
-// issue, if any; ASKED_DATE narrows the run to one date. It writes `legs`, and `browser` when a leg
-// serves the app, to $GITHUB_OUTPUT. It runs on a GitHub-hosted runner: it reads the runner agent's
-// journal to learn how far a leg may shift its clock.
+// SHARDS, COMPONENT_SHARDS and SQL are the outputs of scripts/ci-plan.ts --full; OPEN_ALERT is the
+// body of the open alert issue, if any; ASKED_DATE narrows the run to one date. It writes `legs`,
+// and `browser` when a leg serves the app, to $GITHUB_OUTPUT. It runs on a GitHub-hosted runner: it
+// reads the runner agent's journal to learn how far a leg may shift its clock.
 const input = z
   .object({
     SHARDS: z.string(),
+    COMPONENT_SHARDS: z.string(),
     SQL: z.string().min(1),
     OPEN_ALERT: z.string().default(''),
     ASKED_DATE: z.union([z.literal(''), z.iso.date()]).default(''),
     GITHUB_OUTPUT: z.string().min(1),
   })
   .parse(process.env);
-const shards = z.array(z.object({ shard: z.number(), groups: z.string() })).parse(JSON.parse(input.SHARDS));
+const shardsSchema = z.array(z.object({ shard: z.number(), groups: z.string() }));
+const shards = shardsSchema.parse(JSON.parse(input.SHARDS));
+const components = shardsSchema.min(1).parse(JSON.parse(input.COMPONENT_SHARDS));
 
 function certificateExpiry(host: string): Date {
   const chain = execFileSync('openssl', ['s_client', '-connect', `${host}:443`, '-servername', host], {
@@ -68,7 +71,7 @@ const days = input.ASKED_DATE
       failedLookaheadDates(input.OPEN_ALERT, 'Browser'),
       failedLookaheadDates(input.OPEN_ALERT, 'Suite'),
     );
-const legs = lookaheadLegs(days, { sql: input.SQL, shards, certificateExpiry: expiry });
+const legs = lookaheadLegs(days, { sql: input.SQL, components, shards, certificateExpiry: expiry });
 for (const leg of legs) console.info(`  ${leg.name} at ${leg.instant}`);
 for (const day of days.filter((day) => day.browser && !browserLegFits(day, expiry)))
   console.info(

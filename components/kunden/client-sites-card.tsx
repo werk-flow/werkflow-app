@@ -232,8 +232,8 @@ function ClientSiteRow({
             <Button
               variant="ghost"
               size="icon"
+              label="Einsatzort bearbeiten"
               className="size-8 text-muted-foreground"
-              title="Einsatzort bearbeiten"
               disabled={isPendingRow(site.id)}
               onClick={() => onEditSite(site)}
             >
@@ -243,8 +243,8 @@ function ClientSiteRow({
             <Button
               variant="ghost"
               size="icon"
+              label="Einsatzort archivieren"
               className="size-8 text-muted-foreground"
-              title="Einsatzort archivieren"
               disabled={isPendingRow(site.id)}
               onClick={() => onToggleSiteActive(site)}
             >
@@ -298,8 +298,8 @@ function ClientSiteArchivedList({
               <Button
                 variant="ghost"
                 size="icon"
+                label="Einsatzort wiederherstellen"
                 className="size-7 text-muted-foreground"
-                title="Einsatzort wiederherstellen"
                 disabled={isPendingRow(site.id)}
                 onClick={() => onToggleSiteActive(site)}
               >

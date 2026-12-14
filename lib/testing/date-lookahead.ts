@@ -58,11 +58,12 @@ function nextYearEndAfter(day: string): string {
 
 /**
  * The dates whose suite or browser legs the open alert names, from the job list of
- * .github/scripts/alert-issue.sh: `- <date> <label> / Browser <shard>: <steps>`.
+ * .github/scripts/alert-issue.sh: `- <date> <label> / Browser <shard>: <steps>`. A failed component
+ * leg (`/ Components <shard>`) counts as a failed suite date: it runs no browser either.
  */
 export function failedLookaheadDates(alertBody: string, leg: 'Suite' | 'Browser'): string[] {
   const pattern = new RegExp(
-    `^- (\\d{4}-\\d{2}-\\d{2}) .+ / ${leg}${leg === 'Browser' ? ' \\d+' : ''}:`,
+    `^- (\\d{4}-\\d{2}-\\d{2}) .+ / ${leg === 'Browser' ? 'Browser \\d+' : '(?:Suite|Components \\d+)'}:`,
     'gm',
   );
   return [...alertBody.matchAll(pattern)].flatMap((match) => match[1] ?? []);
@@ -125,10 +126,20 @@ export function browserLegFits(day: LookaheadDay, certificateExpiry: Date): bool
   return Date.parse(day.instant) + BROWSER_LEG_MARGIN_MS <= certificateExpiry.getTime();
 }
 
-/** Every day's suite leg and, on a browser day the runner can hold, one leg per shard of the full run. */
+/**
+ * Every day's suite leg (unit and SQL), one leg per component shard of the full run, and, on a
+ * browser day the runner can hold, one leg per browser shard. The component contracts take CI's
+ * own shards, each sized to end well inside a job's timeout (`COMPONENT_SHARD_SECONDS`): in the
+ * suite leg they took it to its 45-minute timeout (#1018).
+ */
 export function lookaheadLegs(
   days: readonly LookaheadDay[],
-  input: { sql: string; shards: readonly LookaheadShard[]; certificateExpiry: Date },
+  input: {
+    sql: string;
+    components: readonly LookaheadShard[];
+    shards: readonly LookaheadShard[];
+    certificateExpiry: Date;
+  },
 ): LookaheadLeg[] {
   return days.flatMap((day) => {
     const name = `${day.date} ${day.label}`;
@@ -138,9 +149,16 @@ export function lookaheadLegs(
         name: `${name} / Suite`,
         slug: `${slug}-suite`,
         instant: day.instant,
-        groups: `unit:all,ui:contracts,${input.sql}`,
+        groups: `unit:all,${input.sql}`,
         browser: false,
       },
+      ...input.components.map(({ shard, groups }) => ({
+        name: `${name} / Components ${shard}`,
+        slug: `${slug}-components-${shard}`,
+        instant: day.instant,
+        groups,
+        browser: false,
+      })),
       ...(day.browser && browserLegFits(day, input.certificateExpiry) ? input.shards : []).map(
         ({ shard, groups }) => ({
           name: `${name} / Browser ${shard}`,

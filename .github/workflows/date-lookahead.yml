@@ -5,11 +5,13 @@ run-name: ${{ github.ref == 'refs/heads/main' && inputs.scheduled && inputs.slot
 # The suite on the dates still to come, so a test that fails on a date alone surfaces weeks before
 # that date arrives (docs/technical/recovery-and-incidents.md, "Monitoring"). Each leg moves its own
 # runner's kernel clock (.github/scripts/shift-clock.sh), which shifts the app, Chromium and the
-# Supabase stack together. It only reports: nothing reads this workflow, so it gates no pull request
-# and no release. A red run on main opens or updates the issue "CI alert: date look-ahead"; a failed
-# job's name carries the date, and the next green run closes the issue. Started by hand, `date` runs
-# one date, to reproduce a failure; that run reports nothing. Window suites run at 1, 2, 3, 7 and
-# 14 days out, keeping the first and last checks with fewer repeats. Other legs keep their cadence.
+# Supabase stack together. A date runs unit and SQL in its suite leg and the component contracts in
+# CI's component shards, each well inside the leg's timeout. It only reports: nothing reads this
+# workflow, so it gates no pull request and no release. A red run on main opens or updates the
+# issue "CI alert: date look-ahead"; a failed job's name carries the date, and the next green run
+# closes the issue. Started by hand, `date` runs one date, to reproduce a failure; that run reports
+# nothing. Window suites run at 1, 2, 3, 7 and 14 days out, keeping the first and last checks with
+# fewer repeats. Other legs keep their cadence.
 # The ci-alert timer dispatches the whole plan at 05:15 UTC with scheduled=true.
 on:
   workflow_dispatch:
@@ -69,6 +71,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TITLE: "CI alert: date look-ahead${{ inputs.alert_proof && ' (proof)' || '' }}"
           SHARDS: ${{ steps.groups.outputs.shards }}
+          COMPONENT_SHARDS: ${{ steps.groups.outputs.component_shards }}
           SQL: ${{ steps.groups.outputs.sql }}
           ASKED_DATE: ${{ inputs.date }}
         run: |

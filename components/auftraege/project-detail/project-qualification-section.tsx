@@ -284,8 +284,8 @@ function ProjectRequirementRow({
           type="button"
           variant="ghost"
           size="icon"
+          label={`${capabilityName} entfernen`}
           disabled={anyBusy}
-          aria-label={`${capabilityName} entfernen`}
           onClick={() =>
             void save(
               requirement.id,

@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOptionalBanner } from '@/components/ui/banner';
 import { ownWrites } from '@/lib/realtime/own-writes';
+import { DEFAULT_WAIT_LINE, startWaitLine } from '@/lib/ui/wait-ladder';
 
 /**
  * Shared pending gate for a surface with several server-action flows: `run`
@@ -11,11 +13,11 @@ import { ownWrites } from '@/lib/realtime/own-writes';
  * separate `useTransition`s this replaces; double-submit protection comes
  * from the buttons the flag disables.
  */
-export function usePendingTask(): {
+export function usePendingTask(options: { waitLine?: string } = {}): {
   run: (task: () => Promise<void>) => Promise<void>;
   isPending: boolean;
 } {
-  const { run, isPending } = useServerAction(async (task: () => Promise<void>) => task());
+  const { run, isPending } = useServerAction(async (task: () => Promise<void>) => task(), options);
   return { run, isPending };
 }
 
@@ -54,10 +56,18 @@ export type ServerActionPhase = 'idle' | 'pending' | 'settling';
  * until the settle read finishes, and the landing surface shows that window
  * with an inline indicator instead of a skeleton.
  * A settle failure never rejects `run`; the live view owns that error.
+ *
+ * The wait ladder (lib/ui/wait-ladder.ts): a run still going after five
+ * seconds shows `waitLine` as a progress banner, unless a progress banner
+ * already says what is happening; the answer removes it at once.
  */
 export function useServerAction<Args extends readonly unknown[], Result>(
   action: (...args: Args) => Promise<Result>,
-  options: { settle?: (result: Result) => Promise<unknown> } = {},
+  options: {
+    settle?: (result: Result) => Promise<unknown>;
+    /** What is happening, in German, for a run past five seconds. */
+    waitLine?: string;
+  } = {},
 ): {
   run: (...args: Args) => Promise<Result>;
   isPending: boolean;
@@ -69,25 +79,45 @@ export function useServerAction<Args extends readonly unknown[], Result>(
   const mountedRef = useRef(true);
   const actionRef = useRef(action);
   const settleRef = useRef(options.settle);
+  const waitLineRef = useRef(options.waitLine ?? DEFAULT_WAIT_LINE);
+  // A ref, so `run` keeps one identity for the hook's whole life.
+  const bannerRef = useRef(useOptionalBanner());
+  const waitLinesRef = useRef(new Set<() => void>());
 
   useEffect(() => {
     actionRef.current = action;
     settleRef.current = options.settle;
+    waitLineRef.current = options.waitLine ?? DEFAULT_WAIT_LINE;
   });
 
   useEffect(() => {
     mountedRef.current = true;
+    // The Set is created once and never replaced; the cleanup ends its lines.
+    const waitLines = waitLinesRef.current;
     return () => {
       mountedRef.current = false;
+      for (const end of waitLines) end();
+      waitLines.clear();
     };
   }, []);
 
   const run = useCallback(async (...args: Args): Promise<Result> => {
     setPendingCount((count) => count + 1);
+    const endWaitLine = startWaitLine(
+      () =>
+        bannerRef.current?.showBannerHandle({
+          variant: 'progress',
+          message: waitLineRef.current,
+          yieldsToProgress: true,
+        }).dispose ?? (() => undefined),
+    );
+    waitLinesRef.current.add(endWaitLine);
     let result: Result;
     try {
       result = await ownWrites.track(actionRef.current(...args));
     } finally {
+      waitLinesRef.current.delete(endWaitLine);
+      endWaitLine();
       if (mountedRef.current) {
         setPendingCount((count) => count - 1);
       }

@@ -3,6 +3,7 @@
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { useBusyIds } from '@/hooks/use-busy-id';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import {
   resubmitTimeCorrection,
   reviewTimeCorrection,
@@ -19,7 +20,7 @@ const CORRECTION_REVIEW_MESSAGES: Readonly<Partial<Record<string, string>>> = {
 
 type TimeCorrectionRequestActionsInput = {
   view: { invalidate: () => void; refresh: () => Promise<void> };
-  list: { remove: (id: string) => void; rollback: (id: string) => void };
+  list: Pick<OptimisticList<unknown>, 'remove' | 'revert'>;
   busy: Pick<ReturnType<typeof useBusyIds>, 'run'>;
   comments: Record<string, string>;
   selectedRequests: TimeCorrectionRequest[];
@@ -71,11 +72,11 @@ async function reviewRequest(
       operationId: crypto.randomUUID(),
     }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      list.rollback(request.id);
-      showBanner({
-        variant: 'error',
-        message: describeCorrectionFailure(result.error, 'Die Entscheidung konnte nicht gespeichert werden.'),
-      });
+      list.revert(
+        request.id,
+        describeCorrectionFailure(result.error, 'Die Entscheidung konnte nicht gespeichert werden.'),
+        (message) => showBanner({ variant: 'error', message }),
+      );
       // A refusal often means the request changed elsewhere; read it again.
       await refresh();
       return;
@@ -164,8 +165,11 @@ async function reviewSelection(
     comment: batchComment,
   }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
   if (!result.success) {
-    for (const request of batch) list.rollback(request.id);
-    showBanner({ variant: 'error', message: 'Kein Antrag wurde geändert. Die Liste wurde neu geladen.' });
+    list.revert(
+      batch.map((request) => request.id),
+      'Kein Antrag wurde geändert. Die Liste wurde neu geladen.',
+      (message) => showBanner({ variant: 'error', message }),
+    );
     await view.refresh();
     return;
   }

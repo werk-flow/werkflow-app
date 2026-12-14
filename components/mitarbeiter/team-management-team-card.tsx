@@ -145,10 +145,10 @@ function TeamManagementCardMembers({
             <Button
               variant="ghost"
               size="icon"
-              className="size-7"
-              aria-label={`${
+              label={`${
                 employeeById.get(membership.employeeRecordId)?.displayName ?? 'Teammitglied'
               } zum Tagesende aus ${team.name} entfernen`}
+              className="size-7"
               disabled={anyBusy || isPendingMember}
               onClick={() => handleEndMembership(membership)}
             >

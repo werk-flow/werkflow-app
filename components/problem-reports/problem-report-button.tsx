@@ -31,8 +31,8 @@ export const ProblemReportButton = memo(function ProblemReportButton({
       <Button
         variant="ghost"
         size="icon"
+        label="Problem melden"
         className="size-11"
-        aria-label="Problem melden"
         pending={preparing}
         onClick={start}
       >

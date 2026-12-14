@@ -64,8 +64,8 @@ function DependencyRowActions({
       <Button
         type="button"
         size="icon"
+        label="Voraussetzung entfernen"
         variant="ghost"
-        aria-label="Voraussetzung entfernen"
         disabled={rowBusy.isBusy(dependency.id)}
         {...openDialog({ type: 'remove-dependency', dependency })}
       >

@@ -6,6 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import type { OrgMember } from './members-table';
 import { getRoleLabel } from '@/lib/roles';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { updateMemberRole } from '@/lib/members/actions';
 import type { OrgRole } from '@/lib/roles';
@@ -17,7 +18,7 @@ type MitarbeiterTabsRoleChangeInput = {
   /** The server list; the busy mark holds until it changes. */
   initialMembers: OrgMember[];
   updateMember: (id: string, next: OrgMember) => void;
-  rollbackMember: (id: string) => void;
+  revertMember: OptimisticList<OrgMember>['revert'];
 };
 
 // Role change: the row flips at once and stays marked until the refreshed
@@ -28,7 +29,7 @@ export function useMitarbeiterTabsRoleChange({
   members,
   initialMembers,
   updateMember,
-  rollbackMember,
+  revertMember,
 }: MitarbeiterTabsRoleChangeInput) {
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -44,8 +45,15 @@ export function useMitarbeiterTabsRoleChange({
       return runBusy(memberId, async () => {
         const result = await updateMemberRole(memberId, newRole).catch(() => null);
         if (!result || !result.success) {
-          rollbackMember(memberId);
-          return `Die Rolle von ${displayName} konnte nicht geändert werden: ${getMemberActionErrorMessage(result)}`;
+          let refusal: string | null = null;
+          revertMember(
+            memberId,
+            `Die Rolle von ${displayName} konnte nicht geändert werden: ${getMemberActionErrorMessage(result)}`,
+            (message) => {
+              refusal = message;
+            },
+          );
+          return refusal;
         }
         showBanner({
           variant: 'success',
@@ -56,7 +64,7 @@ export function useMitarbeiterTabsRoleChange({
         return null;
       });
     },
-    [members, updateMember, rollbackMember, runBusy, router, showBanner, waitForMembers],
+    [members, updateMember, revertMember, runBusy, router, showBanner, waitForMembers],
   );
 
   return { handleRoleChange, busyIds };

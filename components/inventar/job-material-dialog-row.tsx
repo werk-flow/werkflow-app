@@ -59,9 +59,15 @@ export function MaterialDialogRowCard({
           </p>
         </div>
         {canRemove && (
-          <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" onClick={onRemove}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            label="Position entfernen"
+            className="size-7 shrink-0"
+            onClick={onRemove}
+          >
             <X className="size-3.5" />
-            <span className="sr-only">Position entfernen</span>
           </Button>
         )}
       </div>

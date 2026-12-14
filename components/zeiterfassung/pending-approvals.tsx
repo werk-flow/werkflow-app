@@ -12,7 +12,7 @@ import type { OrgRole } from '@/lib/roles';
 import { useBanner } from '@/components/ui/banner';
 import type { ActionResult } from '@/lib/action-result';
 import { describeBatchRefusal, describeFailure } from '@werkflow/copy/action-messages';
-import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { useOptimisticList, type OptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
 import { PendingApprovalsHeader, type ConfirmedSessions } from './pending-approvals-header';
 import { combinePendingApprovalItems, PendingApprovalsList } from './pending-approvals-list';
@@ -105,7 +105,7 @@ async function readPendingApprovalData(
   }
 }
 
-type ReviewList = { remove: (id: string) => void; rollback: (id: string) => void };
+type ReviewList = Pick<OptimisticList<unknown>, 'remove' | 'revert'>;
 
 type PendingApprovalReviewsInput = {
   view: LiveViewState<PendingApprovalData>;
@@ -139,8 +139,10 @@ function pendingApprovalReviews({
     if (result.success) {
       showBanner({ variant: 'success', message: confirmation });
     } else {
-      for (const id of ids) list.rollback(id);
-      refusal = describeRefusal(result.error);
+      // The caller shows the refusal where the review started: above the list or in the confirmation.
+      list.revert(ids, describeRefusal(result.error), (message) => {
+        refusal = message;
+      });
     }
     // Read again: another session may have decided items meanwhile.
     await view.refresh();
@@ -189,10 +191,10 @@ function PendingApprovalsActionError({ message, onDismiss }: { message: string; 
       <ErrorText>{message}</ErrorText>
       <Button
         variant="ghost"
-        size="sm"
+        size="icon-sm"
+        label="Fehlermeldung ausblenden"
         onClick={onDismiss}
-        aria-label="Fehlermeldung ausblenden"
-        className="h-auto p-1 text-destructive hover:text-destructive"
+        className="size-auto p-1 text-destructive hover:text-destructive"
       >
         <X className="h-4 w-4" />
       </Button>

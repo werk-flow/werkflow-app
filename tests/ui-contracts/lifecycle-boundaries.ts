@@ -27,6 +27,7 @@ declare global {
       | 'photo-viewer'
       | 'table-columns'
       | 'approvals'
+      | 'wait-line'
       | 'personnel'
       | 'join-requests'
       | 'member-role'

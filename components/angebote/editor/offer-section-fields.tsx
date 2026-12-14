@@ -54,30 +54,30 @@ export function OrderButtons({
       <Button
         type="button"
         size="icon"
+        label={`${label} nach oben`}
         variant="ghost"
         disabled={disabled || index === 0}
         onClick={() => onMove(-1)}
-        aria-label={`${label} nach oben`}
       >
         <ArrowUp className="size-4" />
       </Button>
       <Button
         type="button"
         size="icon"
+        label={`${label} nach unten`}
         variant="ghost"
         disabled={disabled || index === count - 1}
         onClick={() => onMove(1)}
-        aria-label={`${label} nach unten`}
       >
         <ArrowDown className="size-4" />
       </Button>
       <Button
         type="button"
         size="icon"
+        label={`${label} entfernen`}
         variant="ghost"
         disabled={disabled}
         onClick={onRemove}
-        aria-label={`${label} entfernen`}
       >
         <Trash2 className="size-4" />
       </Button>

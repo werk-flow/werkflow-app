@@ -138,8 +138,8 @@ function ClientContactRow({
             <Button
               variant="ghost"
               size="icon"
+              label="Ansprechpartner bearbeiten"
               className="size-8 text-muted-foreground"
-              title="Ansprechpartner bearbeiten"
               disabled={isPendingRow(contact.id)}
               onClick={() => onEditContact(contact)}
             >
@@ -149,8 +149,8 @@ function ClientContactRow({
             <Button
               variant="ghost"
               size="icon"
+              label="Ansprechpartner archivieren"
               className="size-8 text-muted-foreground"
-              title="Ansprechpartner archivieren"
               disabled={isPendingRow(contact.id)}
               onClick={() => onToggleContactActive(contact)}
             >
@@ -251,8 +251,8 @@ export function ClientContactsCard({
                   <Button
                     variant="ghost"
                     size="icon"
+                    label="Ansprechpartner wiederherstellen"
                     className="size-7 text-muted-foreground"
-                    title="Ansprechpartner wiederherstellen"
                     disabled={isPendingRow(contact.id)}
                     onClick={() => onToggleContactActive(contact)}
                   >

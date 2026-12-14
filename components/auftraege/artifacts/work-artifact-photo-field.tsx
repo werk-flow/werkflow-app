@@ -71,8 +71,8 @@ function PhotoTile({
       <Button
         type="button"
         size="icon-sm"
+        label={`Foto ${position} entfernen`}
         variant="secondary"
-        aria-label={`Foto ${position} entfernen`}
         className="absolute top-1 right-1"
         onClick={onRemove}
       >

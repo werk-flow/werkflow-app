@@ -111,7 +111,7 @@ export function PersonnelRecordsSection({ entries, profileNames }: PersonnelReco
               <TableHead className="w-[130px]">Personalnummer</TableHead>
               <TableHead className="w-[140px]">Status</TableHead>
               <TableHead className="w-[140px]">Zugang</TableHead>
-              <TableHead className="w-[160px]">Beschäftigungsart</TableHead>
+              <TableHead className="w-40">Beschäftigungsart</TableHead>
               <TableHead className="w-[120px]">Eintritt</TableHead>
               <TableHead className="w-[120px]">Austritt</TableHead>
             </TableRow>

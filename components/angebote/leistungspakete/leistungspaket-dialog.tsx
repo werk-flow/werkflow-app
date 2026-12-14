@@ -18,14 +18,12 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
-import type { ActionResult } from '@/lib/action-result';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import type { SavePackageInput } from '@/lib/price-catalog/action-schemas';
 import {
   emptyPackageLine,
   PACKAGE_ADD_LINE_FIELD,
-  PACKAGE_FAILURE_MESSAGES,
+  PACKAGE_SAVE_FAILED,
   PACKAGE_NAME_FIELD,
   packageFormOf,
   parsePackageForm,
@@ -39,8 +37,6 @@ import {
 } from '@/lib/price-catalog/packages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PackageLineFields } from './leistungspaket-line-fields';
-
-const SAVE_FAILED = PACKAGE_FAILURE_MESSAGES.save_failed ?? '';
 
 function knownEntries(entry: PackageListEntry | null): JobEntityOption[] {
   return (entry?.lines ?? []).flatMap((line) =>
@@ -56,7 +52,7 @@ function knownEntries(entry: PackageListEntry | null): JobEntityOption[] {
  */
 function usePackageSubmit(
   entry: PackageListEntry | null,
-  onSave: (input: SavePackageInput) => Promise<ActionResult>,
+  onSave: (input: SavePackageInput) => Promise<string | null>,
   onClose: () => void,
 ) {
   const [form, setFormText] = useState<PackageForm>(() => packageFormOf(entry));
@@ -84,14 +80,15 @@ function usePackageSubmit(
     }
     void run(async () => {
       setError(null);
-      const result = await onSave({
+      // A refused save names its reason here; the list has taken its row back.
+      const refusal = await onSave({
         packageId: entry?.id ?? null,
         expectedVersion: baseVersion,
         attemptKey,
         ...parsed.value,
-      }).catch(() => null);
-      if (!result?.success) {
-        setError(result ? describeFailure(result.error, PACKAGE_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
+      }).catch(() => PACKAGE_SAVE_FAILED);
+      if (refusal !== null) {
+        setError(refusal);
         return;
       }
       onClose();
@@ -122,7 +119,8 @@ export function PackageDialog({
   /** The Paket to edit; none creates a new one. */
   entry: PackageListEntry | null;
   onClose: () => void;
-  onSave: (input: SavePackageInput) => Promise<ActionResult>;
+  /** Saves and answers null, or the sentence of the refusal. */
+  onSave: (input: SavePackageInput) => Promise<string | null>;
 }) {
   const { form, setForm, baseVersion, known, errors, error, pending, submit } = usePackageSubmit(
     entry,

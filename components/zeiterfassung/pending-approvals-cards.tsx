@@ -131,9 +131,8 @@ function SessionRequestActions({
       <Button
         variant="outline"
         size="icon"
+        label="Bearbeiten"
         onClick={onEdit}
-        title="Bearbeiten"
-        aria-label="Bearbeiten"
         className="h-8 w-8 text-muted-foreground hover:text-foreground"
       >
         <Pencil className="h-4 w-4" />
@@ -141,9 +140,9 @@ function SessionRequestActions({
       <Button
         variant="outline"
         size="icon"
+        label="Genehmigen"
         onClick={onApprove}
         title="Genehmigen - Eintrag bleibt erhalten"
-        aria-label="Genehmigen"
         className="h-8 w-8 text-success-text hover:bg-success-soft"
       >
         <Check className="h-4 w-4" />
@@ -151,9 +150,9 @@ function SessionRequestActions({
       <Button
         variant="outline"
         size="icon"
+        label="Ablehnen"
         onClick={onReject}
         title="Ablehnen - Eintrag wird entfernt"
-        aria-label="Ablehnen"
         className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
       >
         <X className="h-4 w-4" />
@@ -308,8 +307,8 @@ function ChangeRequestActions({
       <Button
         variant="outline"
         size="icon"
+        label="Genehmigen"
         onClick={onApprove}
-        aria-label="Genehmigen"
         title={
           type === 'edit'
             ? 'Genehmigen - Änderung wird bestätigt'
@@ -324,8 +323,8 @@ function ChangeRequestActions({
       <Button
         variant="outline"
         size="icon"
+        label="Ablehnen"
         onClick={onReject}
-        aria-label="Ablehnen"
         title={
           type === 'edit'
             ? 'Ablehnen - Änderung wird rückgängig gemacht'

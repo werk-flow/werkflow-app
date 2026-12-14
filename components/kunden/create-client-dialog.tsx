@@ -92,11 +92,12 @@ async function settleClientCreation(
 ): Promise<void> {
   const result = await createClient(input, true).catch(() => null);
   if (!result || !result.success) {
-    clientCreations.publish({ kind: 'rollback', tempId });
     const reason = describeCreateFailure(result?.error ?? 'unexpected_error');
-    showBanner({
-      variant: 'error',
-      message: `Kunde „${input.name}“ konnte nicht angelegt werden: ${reason}`,
+    clientCreations.publish({
+      kind: 'revert',
+      tempId,
+      revertMessage: `Kunde „${input.name}“ konnte nicht angelegt werden: ${reason}`,
+      show: (message) => showBanner({ variant: 'error', message }),
     });
     return;
   }

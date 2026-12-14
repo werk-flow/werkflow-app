@@ -12,8 +12,17 @@ import { markUnconfirmedLayer } from '@/lib/ui/unconfirmed';
  * Contract:
  * - `insert` shows the draft immediately in its sorted position, flagged
  *   optimistic so the row renders dimmed; `commit(tempId, real)` swaps in the
- *   server row in place; `rollback(tempId)` removes it.
- * - `update` and `remove` snapshot the pre-image, so `rollback(id)` restores it.
+ *   server row in place.
+ * - `update` and `remove` snapshot the pre-image.
+ * - `revert(ids, revertMessage, show)` is the failure path: it puts the rows
+ *   back (an insert leaves, an update or remove restores its pre-image) and
+ *   hands `show` the German sentence that says what went wrong, from the
+ *   server's error code. `show` is the surface where the action happened: the
+ *   error banner, or the dialog or section that reopens. The type allows no
+ *   revert without both (realtime-and-caching.md, "Feedback and stability").
+ * - `discard(id)` drops an entry without a message, after the server answered:
+ *   a commit that hands over to another view, or an entry the list no longer
+ *   shows. Never for a failure.
  * - Self-expiry: an overlay entry drops the moment the server list contains
  *   its id (insert or update) or no longer contains it (remove). A route
  *   refresh or Realtime refetch landing first therefore reconciles by itself,
@@ -137,6 +146,20 @@ function overlayWithSettled<Item>(current: OverlayMap<Item>, id: string): Overla
   return new Map(current).set(id, { ...entry, settled: true });
 }
 
+/** What `useOptimisticList` returns; a module that receives the list names the members it uses. */
+export type OptimisticList<Item> = {
+  items: OptimisticListItem<Item>[];
+  insert: (tempId: string, draft: Item) => void;
+  update: (id: string, next: Item) => void;
+  remove: (id: string) => void;
+  commit: (tempId: string, confirmed: Item) => void;
+  revert: (ids: string | readonly string[], revertMessage: string, show: (message: string) => void) => void;
+  discard: (id: string) => void;
+  settle: (id: string) => void;
+  isOptimistic: (id: string) => boolean;
+  hasPending: boolean;
+};
+
 export function useOptimisticList<Item>({
   items: serverItems,
   getId,
@@ -146,17 +169,7 @@ export function useOptimisticList<Item>({
   getId: (item: Item) => string;
   /** The list's own sort, so a placeholder lands where the real row will. Appends when omitted. */
   compare?: (a: Item, b: Item) => number;
-}): {
-  items: OptimisticListItem<Item>[];
-  insert: (tempId: string, draft: Item) => void;
-  update: (id: string, next: Item) => void;
-  remove: (id: string) => void;
-  commit: (tempId: string, confirmed: Item) => void;
-  rollback: (id: string) => void;
-  settle: (id: string) => void;
-  isOptimistic: (id: string) => boolean;
-  hasPending: boolean;
-} {
+}): OptimisticList<Item> {
   const [overlay, setOverlay] = useState<ReadonlyMap<string, OptimisticOverlayEntry<Item>>>(() => new Map());
   const getIdRef = useRef(getId);
   // The updaters read the list of the latest commit, so their identity stays
@@ -206,7 +219,16 @@ export function useOptimisticList<Item>({
     });
   }, []);
 
-  const rollback = useCallback((id: string) => {
+  const revert = useCallback(
+    (ids: string | readonly string[], revertMessage: string, show: (message: string) => void) => {
+      const reverted = typeof ids === 'string' ? [ids] : ids;
+      setOverlay((current) => reverted.reduce((overlay, id) => overlayWithout(overlay, id), current));
+      show(revertMessage);
+    },
+    [],
+  );
+
+  const discard = useCallback((id: string) => {
     setOverlay((current) => overlayWithout(current, id));
   }, []);
 
@@ -222,7 +244,8 @@ export function useOptimisticList<Item>({
     update,
     remove,
     commit,
-    rollback,
+    revert,
+    discard,
     settle,
     isOptimistic,
     hasPending,

@@ -252,24 +252,22 @@ function OfficeLineActions({
       <Button
         variant="ghost"
         size="icon"
+        label="Position bearbeiten"
         className="size-8 text-muted-foreground"
         onClick={onEdit}
         disabled={isBusy}
-        title="Position bearbeiten"
       >
         <Pencil className="size-3.5" />
-        <span className="sr-only">Position bearbeiten</span>
       </Button>
       <Button
         variant="ghost"
         size="icon"
+        label="Plan entfernen"
         className="size-8 text-muted-foreground hover:text-destructive"
         onClick={onDelete}
         disabled={isBusy}
-        title="Plan entfernen"
       >
         <Trash2 className="size-3.5" />
-        <span className="sr-only">Plan entfernen</span>
       </Button>
     </>
   );

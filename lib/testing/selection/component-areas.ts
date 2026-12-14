@@ -91,6 +91,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'skeleton-geometry',
       'browser-observation',
       'busy-elements',
+      'wait-line',
       'controls',
       'focus',
       'forgiving-field',
