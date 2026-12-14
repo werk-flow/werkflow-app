@@ -38,6 +38,7 @@ import {
   ARTICLE_PRICE_KIND_LABELS,
   unitShortLabelOrStored,
 } from '@/lib/inventory/article-terms-format';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type PriceForm = { kind: ArticlePriceKind; amount: string; priceQuantity: PriceQuantity; validFrom: string };
 type EditPriceForm = (change: Partial<PriceForm>) => void;
@@ -251,7 +252,7 @@ function ArticleNewPriceSection({
           error={errors['article-price-amount']}
         >
           <Input
-            kind="amount"
+            kind={AMOUNT_KIND}
             placeholder="0,00"
             value={form.amount}
             onChange={(event) => edit({ amount: event.target.value })}

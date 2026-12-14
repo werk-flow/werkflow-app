@@ -27,6 +27,7 @@ import { agreeOrderExtraTimeAndMaterial, decideOrderExtra } from '@/lib/orders/e
 import { ratesFrozen, type OfficeExtraStepInput, type OfficeOrderExtra } from '@/lib/orders/extra-types';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 /** The office's step the dialog records: a price, the agreement „nach Aufwand“, a release, a dispute or a decline. */
 export type OrderExtraDialogStep = 'price' | 'time_and_material' | 'released' | 'disputed' | 'declined';
@@ -183,7 +184,7 @@ function OrderExtraFields({
     <>
       <Field label="Betrag netto in €" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
         <Input
-          kind="amount"
+          kind={AMOUNT_KIND}
           value={values.amount}
           onChange={(event) => update({ amount: event.target.value })}
           disabled={isPending}

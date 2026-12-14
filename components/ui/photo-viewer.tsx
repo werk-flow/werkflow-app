@@ -245,17 +245,20 @@ export function ZoomableImage({
 }
 
 type PhotoViewerProps = {
-  /** The image; `null` keeps the viewer closed. */
-  src: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  src: string;
   alt: string;
   title: string;
-  onClose: () => void;
 };
 
-/** A photo full screen over everything else; Escape, the close button and a swipe down close it. */
-export function PhotoViewer({ src, alt, title, onClose }: PhotoViewerProps) {
+/**
+ * A photo full screen over everything else; Escape, the close button and a swipe down close it.
+ * Load it with `lazyDialog` on the opener's intent, so a page that shows photos carries none of it.
+ */
+export function PhotoViewer({ open, onOpenChange, src, alt, title }: PhotoViewerProps) {
   return (
-    <Dialog open={src !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex !h-dvh !max-h-dvh !w-screen flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white sm:!max-w-none sm:rounded-none sm:border-0">
         <DialogHeader className="px-4 py-3">
           <DialogTitle className="truncate text-white">{title}</DialogTitle>
@@ -264,7 +267,7 @@ export function PhotoViewer({ src, alt, title, onClose }: PhotoViewerProps) {
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1">
-          {src && <ZoomableImage src={src} alt={alt} onSwipeDown={onClose} />}
+          <ZoomableImage src={src} alt={alt} onSwipeDown={() => onOpenChange(false)} />
         </div>
       </DialogContent>
     </Dialog>

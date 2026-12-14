@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { RequestEquipmentField } from './request-equipment-field';
 import type { CreateRequestForm } from './use-create-request-form';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 
 interface CreateRequestCustomerFieldsProps {
   form: CreateRequestForm;
@@ -42,7 +43,7 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Telefon" htmlFor="request-caller-phone">
           <Input
-            kind="phone"
+            kind={PHONE_KIND}
             placeholder="+49 123 456789"
             value={callerPhone}
             onChange={(e) => setCallerPhone(e.target.value)}

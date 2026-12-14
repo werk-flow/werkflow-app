@@ -3,6 +3,7 @@
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { EditRequestForm } from './use-edit-request-form';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 
 /** Captured caller data of a request that has no customer yet. */
 export function EditRequestCallerFields({ form }: { form: EditRequestForm }) {
@@ -29,7 +30,7 @@ export function EditRequestCallerFields({ form }: { form: EditRequestForm }) {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Telefon" htmlFor="edit-caller-phone">
           <Input
-            kind="phone"
+            kind={PHONE_KIND}
             value={callerPhone}
             onChange={(e) => setCallerPhone(e.target.value)}
             disabled={isLoading}

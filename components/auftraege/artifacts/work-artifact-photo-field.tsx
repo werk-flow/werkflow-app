@@ -6,9 +6,14 @@ import { Camera, ImageOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { PhotoViewer } from '@/components/ui/photo-viewer';
 import { PlainButton } from '@/components/ui/plain-button';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { DraftPhoto } from '@/lib/field-sync/device/draft-store';
+
+// The full-screen viewer downloads on a tile's intent, not with the Arbeitsnachweis dialog.
+const lazyPhotoViewer = lazyDialog(() =>
+  import('@/components/ui/photo-viewer').then((mod) => mod.PhotoViewer),
+);
 
 /** The photo's own bytes as an image the browser could decode, `failed` when it could not, null while it decodes. */
 function usePhotoPreview(blob: Blob): string | 'failed' | null {
@@ -57,17 +62,23 @@ function PhotoTile({
               aria-label={`Foto ${position} öffnen`}
               className="absolute inset-0"
               focusAppearance="surface"
+              onPointerEnter={lazyPhotoViewer.preload}
+              onPointerDown={lazyPhotoViewer.preload}
+              onFocus={lazyPhotoViewer.preload}
               onClick={() => setViewing(true)}
             />
           </>
         )
       )}
-      <PhotoViewer
-        src={viewing ? shown : null}
-        alt={`Foto ${position}`}
-        title={`Foto ${position}`}
-        onClose={() => setViewing(false)}
-      />
+      {shown && (
+        <lazyPhotoViewer.Dialog
+          open={viewing}
+          onOpenChange={setViewing}
+          src={shown}
+          alt={`Foto ${position}`}
+          title={`Foto ${position}`}
+        />
+      )}
       <Button
         type="button"
         size="icon-sm"

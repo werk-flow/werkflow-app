@@ -6,6 +6,7 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { PositionFigures } from '@/lib/offers/calculation';
 import { markupSentence, withCostOrMarkup, type PositionForm } from '@/lib/offers/content-form';
 import { formatMarginPercent } from './offer-calculation-panel';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 /**
  * Kosten and Aufschlag, office-only: a markup on the cost sets the price,
@@ -39,7 +40,7 @@ export function PositionCostFields({
         error={errors[costId]}
       >
         <Input
-          kind="amount"
+          kind={AMOUNT_KIND}
           value={position.cost}
           onChange={(event) => onChange(withCostOrMarkup(position, { cost: event.target.value }))}
           placeholder="optional"

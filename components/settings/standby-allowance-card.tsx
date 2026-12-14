@@ -26,6 +26,7 @@ import type {
 } from '@/lib/time-accounts/standby-allowance-read';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlinDateTime, formatGermanDate, toLocalDateString } from '@/lib/utils';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 const UNIT_LABELS = { week: 'pro Woche', shift: 'pro Schicht' } as const satisfies Record<
   StandbyAllowanceUnit,
@@ -137,7 +138,7 @@ function StandbyAllowanceFields({
       {unit === 'off' ? null : (
         <Field label="Betrag in Euro" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
           <Input
-            kind="amount"
+            kind={AMOUNT_KIND}
             id={FIELD.amount}
             placeholder="100,00"
             value={amount}

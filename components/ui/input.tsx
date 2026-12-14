@@ -4,14 +4,16 @@ import * as React from 'react';
 
 import { useFieldContext, useRemainingCharacters } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
-import { INPUT_KIND_ATTRIBUTES, normalizeInput, type InputKind } from '@/lib/ui/forgiving-input';
+import type { InputKind } from '@/lib/ui/forgiving-input';
 import { cn } from '@/lib/utils';
 
 type InputProps = React.ComponentProps<'input'> & {
   /**
    * A typed field: the right keyboard and autofill, and when it is left the
    * value is normalized („0171/123-45“ → „0171 123 45“) and a problem shows
-   * in its `Field` (werkflow-design skill, "Forms forgive").
+   * in its `Field` (werkflow-design skill, "Forms forgive"): `PHONE_KIND`,
+   * `IBAN_KIND`, `POSTAL_CODE_KIND` (lib/ui/forgiving-input.ts), `AMOUNT_KIND`
+   * (lib/ui/amount-input.ts).
    */
   kind?: InputKind | undefined;
 };
@@ -47,7 +49,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ) => {
     const field = useFieldContext();
     useRemainingCharacters(props.value, props.maxLength);
-    const kindAttributes = kind === undefined ? undefined : INPUT_KIND_ATTRIBUTES[kind];
+    const kindAttributes = kind?.attributes;
     return (
       <input
         type={type ?? kindAttributes?.type}
@@ -66,19 +68,19 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         ref={ref}
         inputMode={inputMode ?? kindAttributes?.inputMode}
         autoComplete={autoComplete ?? kindAttributes?.autoComplete}
-        autoCapitalize={autoCapitalize ?? (kind === 'iban' ? 'characters' : undefined)}
-        spellCheck={spellCheck ?? (kind === 'iban' ? false : undefined)}
+        autoCapitalize={autoCapitalize ?? kindAttributes?.autoCapitalize}
+        spellCheck={spellCheck ?? kindAttributes?.spellCheck}
         {...props}
         onChange={(event) => {
           onChange?.(event);
           // Once a problem shows, it leaves as soon as the value is right again.
           if (kind !== undefined && field?.controlError) {
-            field.setControlError(normalizeInput(kind, event.target.value).invalid ?? null);
+            field.setControlError(kind.normalize(event.target.value).invalid ?? null);
           }
         }}
         onBlur={(event) => {
           if (kind !== undefined) {
-            const normalized = normalizeInput(kind, event.target.value);
+            const normalized = kind.normalize(event.target.value);
             if (normalized.value !== event.target.value) replaceTypedValue(event.target, normalized.value);
             field?.setControlError(normalized.invalid ?? null);
           }

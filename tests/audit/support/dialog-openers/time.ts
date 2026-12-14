@@ -23,6 +23,8 @@ import { hydratedAndSettled } from '../../../golden/support/steps/interaction';
 import {
   deviceDraftDeleteButton,
   deviceDraftDeleteConfirmation,
+  deviceDraftEditButton,
+  draftHoldsOnePhoto,
   leaveDraftOnDevice,
   openPhotoButton,
   photoButton,
@@ -85,6 +87,9 @@ import {
 } from '../time-outbox';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
+
+/** The one Arbeitsnachweis draft the field openers leave on the device. */
+const DEVICE_DRAFT_TITLE = 'Entwurf nur auf dem Gerät';
 
 // Zeiterfassung for the office and the field worker's own dialogs. Every row
 // these dialogs need belongs to the world's employee and lies away from the
@@ -412,11 +417,14 @@ export const TIME_OPENERS = {
   },
   'field.artifact-photo': {
     trigger: async ({ page }) => {
-      // A photo taken into a new report, held on this device until the draft is sent.
-      await newWorkArtifactButton(page, { exact: true }).click();
+      // The photo of the one draft the audit leaves on this device (field.artifact-draft-delete
+      // finds it by its title), reopened at every width, so no opener adds a second draft.
+      await leaveDraftOnDevice(page, DEVICE_DRAFT_TITLE);
+      const holdsPhoto = await draftHoldsOnePhoto(page, DEVICE_DRAFT_TITLE);
+      await deviceDraftEditButton(page, DEVICE_DRAFT_TITLE).click();
       const dialog = workArtifactCreateDialog(page);
       await expect(photoButton(dialog)).toBeVisible();
-      await takeSyntheticPhoto(dialog, 1);
+      if (!holdsPhoto) await takeSyntheticPhoto(dialog, 1);
       return openPhotoButton(dialog, 1);
     },
     layer: (page) => photoViewer(page, 1),
@@ -425,8 +433,8 @@ export const TIME_OPENERS = {
   'field.artifact-draft-delete': {
     trigger: async ({ page }) => {
       // A draft only this device holds; the audit opens its confirmation at several widths.
-      await leaveDraftOnDevice(page, 'Entwurf nur auf dem Gerät');
-      return deviceDraftDeleteButton(page, 'Entwurf nur auf dem Gerät');
+      await leaveDraftOnDevice(page, DEVICE_DRAFT_TITLE);
+      return deviceDraftDeleteButton(page, DEVICE_DRAFT_TITLE);
     },
     layer: deviceDraftDeleteConfirmation,
   },

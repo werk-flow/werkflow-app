@@ -635,7 +635,7 @@ const tableNumericColumnRule = {
 };
 
 /**
- * A phone field is `Input kind="phone"`: it gets the phone keyboard and, when
+ * A phone field is `Input kind={PHONE_KIND}`: it gets the phone keyboard and, when
  * it is left, a normalized number and a short-number hint
  * (lib/ui/forgiving-input.ts). A hand-set `type="tel"` gets neither.
  */
@@ -645,7 +645,7 @@ const typedInputKindRule = {
     schema: [],
     messages: {
       handBuilt:
-        'A phone field is `Input kind="phone"`, not `type="tel"`: the kind normalizes the number when the field is left and flags one that is too short.',
+        'A phone field is `Input kind={PHONE_KIND}`, not `type="tel"`: the kind normalizes the number when the field is left and flags one that is too short.',
     },
   },
   create(context) {

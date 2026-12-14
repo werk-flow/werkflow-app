@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CLIENT_TYPE_LABELS, type ClientType } from '@/lib/jobs/types';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 
 const CLIENT_TYPE_OPTIONS: { value: ClientType; label: string }[] = [
   { value: 'privat', label: CLIENT_TYPE_LABELS.privat },
@@ -128,7 +129,7 @@ function ClientContactFields({
       </Field>
       <Field label="Telefon" htmlFor={`${idPrefix}-phone`}>
         <Input
-          kind="phone"
+          kind={PHONE_KIND}
           placeholder="+49 123 456789"
           value={values.phone}
           onChange={(e) => onPhoneChange(e.target.value)}

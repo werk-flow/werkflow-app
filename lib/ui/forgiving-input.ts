@@ -1,14 +1,31 @@
-import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
-
 /**
  * Forgiving input (werkflow-design skill, "Forms forgive"; werk-flow/werkflow-planning#923, N13):
  * a typed field accepts what people type, normalizes it when they leave the
- * field and names a problem only then. Each kind returns the text the field
- * shows afterwards, or `invalid` with the German sentence for `Field`.
+ * field and names a problem only then. A kind's `normalize` returns the text
+ * the field shows afterwards, or `invalid` with the German sentence for `Field`.
+ *
+ * A kind is a value its fields import, never a name `Input` looks up: `Input`
+ * sits on every page, and only the pages with a typed field carry its code
+ * (`lab.admin.settings-open`, `lab.field.job-open`). The amount kind lives in
+ * amount-input.ts, so its money parser travels only with amount fields.
  */
-export type InputKind = 'phone' | 'iban' | 'postalCode' | 'amount';
-
 export type NormalizedInput = { value: string; invalid?: string };
+
+export type InputKind = {
+  /**
+   * The keyboard the kind asks the browser for. Autofill stays off: most of
+   * these fields hold a customer's data, where the browser would offer the
+   * user's own; a field for the company's own data names its `autoComplete`.
+   */
+  attributes: {
+    type: 'tel' | 'text';
+    inputMode: 'tel' | 'text' | 'numeric' | 'decimal';
+    autoComplete: 'off';
+    autoCapitalize?: 'characters';
+    spellCheck?: false;
+  };
+  normalize: (text: string) => NormalizedInput;
+};
 
 /** Spaces, dashes, slashes, dots and brackets between digits read as one space; „+49 (0)171“ drops its „(0)“. */
 function normalizePhone(text: string): NormalizedInput {
@@ -54,35 +71,26 @@ function normalizePostalCode(text: string): NormalizedInput {
   return { value, invalid: 'Eine Postleitzahl hat fünf Ziffern.' };
 }
 
-/** Comma or dot, spaces between thousands and a trailing „€“ are fine; the field then reads „1234,50“. */
-function normalizeAmount(text: string): NormalizedInput {
-  const compact = text.replace(/(\d)\s+(?=\d)/g, '$1');
-  // The shape only: each form checks its own bound when it saves.
-  const cents = parseEuroCents(compact, Number.MAX_SAFE_INTEGER);
-  if (cents === undefined)
-    return { value: text.trim(), invalid: 'Gib den Betrag als Zahl ein, etwa 1234,50.' };
-  return { value: centsToEuroInput(cents) };
-}
-
-const NORMALIZERS: Record<InputKind, (text: string) => NormalizedInput> = {
-  phone: normalizePhone,
-  iban: normalizeIban,
-  postalCode: normalizePostalCode,
-  amount: normalizeAmount,
+/** Spaces, dashes, slashes, dots and brackets between digits read as one space. */
+export const PHONE_KIND: InputKind = {
+  attributes: { type: 'tel', inputMode: 'tel', autoComplete: 'off' },
+  normalize: normalizePhone,
 };
 
-export function normalizeInput(kind: InputKind, text: string): NormalizedInput {
-  return NORMALIZERS[kind](text);
-}
+/** Upper case in groups of four, with its check digits verified. */
+export const IBAN_KIND: InputKind = {
+  attributes: {
+    type: 'text',
+    inputMode: 'text',
+    autoComplete: 'off',
+    autoCapitalize: 'characters',
+    spellCheck: false,
+  },
+  normalize: normalizeIban,
+};
 
-/**
- * The keyboard each kind asks the browser for. Autofill stays off: most of
- * these fields hold a customer's data, where the browser would offer the
- * user's own; a field for the company's own data names its `autoComplete`.
- */
-export const INPUT_KIND_ATTRIBUTES = {
-  phone: { type: 'tel', inputMode: 'tel', autoComplete: 'off' },
-  iban: { type: 'text', inputMode: 'text', autoComplete: 'off' },
-  postalCode: { type: 'text', inputMode: 'numeric', autoComplete: 'off' },
-  amount: { type: 'text', inputMode: 'decimal', autoComplete: 'off' },
-} as const satisfies Record<InputKind, { type: string; inputMode: string; autoComplete: string }>;
+/** Five digits. */
+export const POSTAL_CODE_KIND: InputKind = {
+  attributes: { type: 'text', inputMode: 'numeric', autoComplete: 'off' },
+  normalize: normalizePostalCode,
+};

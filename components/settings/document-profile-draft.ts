@@ -1,7 +1,7 @@
 import { COMPANY_TEXT_LIMITS, type CompanyProfileDetails } from '@/lib/company-profile/profile';
 import { stationeryPageShortages, type MarginShortage } from '@/lib/document-rendering/page-geometry';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
-import type { InputKind } from '@/lib/ui/forgiving-input';
+import { IBAN_KIND, PHONE_KIND, POSTAL_CODE_KIND, type InputKind } from '@/lib/ui/forgiving-input';
 
 // The company details form's draft: every field as typed, and its parse into
 // the details the save sends. Numbers stay text while typed, so a half-typed
@@ -28,14 +28,14 @@ export const TEXT_FIELD_SECTIONS: ReadonlyArray<{ title: string; fields: readonl
     fields: [
       { key: 'companyName', label: 'Firma mit Rechtsform', autoComplete: 'organization' },
       { key: 'street', label: 'Straße und Hausnummer', autoComplete: 'address-line1' },
-      { key: 'postalCode', label: 'PLZ', autoComplete: 'postal-code', kind: 'postalCode' },
+      { key: 'postalCode', label: 'PLZ', autoComplete: 'postal-code', kind: POSTAL_CODE_KIND },
       { key: 'city', label: 'Ort', autoComplete: 'address-level2' },
     ],
   },
   {
     title: 'Kontakt',
     fields: [
-      { key: 'phone', label: 'Telefon', autoComplete: 'tel', kind: 'phone' },
+      { key: 'phone', label: 'Telefon', autoComplete: 'tel', kind: PHONE_KIND },
       { key: 'email', label: 'E-Mail', autoComplete: 'email' },
       { key: 'website', label: 'Website', autoComplete: 'url' },
     ],
@@ -62,7 +62,7 @@ export const TEXT_FIELD_SECTIONS: ReadonlyArray<{ title: string; fields: readonl
     title: 'Bankverbindung',
     fields: [
       { key: 'bankName', label: 'Bank' },
-      { key: 'iban', label: 'IBAN', kind: 'iban' },
+      { key: 'iban', label: 'IBAN', kind: IBAN_KIND },
       { key: 'bic', label: 'BIC' },
     ],
   },

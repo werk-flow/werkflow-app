@@ -34,6 +34,7 @@ const DRAFT_COPY = {
   savedOnDevice: /Gerade kein Netz\. Der Entwurf ist auf diesem Gerät gespeichert/,
   photos: 'Fotos',
   delete: 'Löschen',
+  edit: 'Bearbeiten',
   deleteConfirmation: /^Entwurf „.*“ löschen\?$/,
 } as const;
 
@@ -143,6 +144,21 @@ export async function leaveDraftOnDevice(page: Page, title: string): Promise<voi
     await closeWorkArtifactDialog(dialog);
   }
   await expect(draftOnDevice(page, title)).toBeVisible();
+}
+
+/** „Bearbeiten“ of one draft on the device, which opens it in the Arbeitsnachweis dialog again. */
+export function deviceDraftEditButton(page: Page, title: string): Locator {
+  return confirmed(
+    deviceDrafts(page)
+      .getByRole('listitem')
+      .filter({ hasText: title })
+      .getByRole('button', { name: DRAFT_COPY.edit, exact: true }),
+  );
+}
+
+/** Whether the draft's row on the device names one photo („· 1 Foto“). */
+export async function draftHoldsOnePhoto(page: Page, title: string): Promise<boolean> {
+  return /· 1 Foto\b/.test((await draftOnDevice(page, title).textContent()) ?? '');
 }
 
 /** „Löschen“ of one draft on the device. */

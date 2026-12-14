@@ -18,7 +18,7 @@ export function PhotoViewerContractFixture() {
     <main>
       <h1>Komponentenverträge</h1>
       <Button onClick={() => setOpen(true)}>Foto 1 öffnen</Button>
-      <PhotoViewer src={open ? PHOTO : null} alt="Foto 1" title="Foto 1" onClose={() => setOpen(false)} />
+      <PhotoViewer open={open} onOpenChange={setOpen} src={PHOTO} alt="Foto 1" title="Foto 1" />
     </main>
   );
 }

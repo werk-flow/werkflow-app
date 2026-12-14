@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { IBAN_KIND, PHONE_KIND } from '@/lib/ui/forgiving-input';
 
 export function ForgivingFieldContractFixture() {
   const [phone, setPhone] = useState('');
@@ -15,11 +16,11 @@ export function ForgivingFieldContractFixture() {
     <main>
       <h1>Komponentenverträge</h1>
       <Field label="Telefon">
-        <Input kind="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+        <Input kind={PHONE_KIND} value={phone} onChange={(event) => setPhone(event.target.value)} />
       </Field>
       <p data-testid="phone-state">{phone}</p>
       <Field label="IBAN">
-        <Input kind="iban" value={iban} onChange={(event) => setIban(event.target.value)} />
+        <Input kind={IBAN_KIND} value={iban} onChange={(event) => setIban(event.target.value)} />
       </Field>
       <Field label="Notiz">
         <Textarea maxLength={40} value={note} onChange={(event) => setNote(event.target.value)} />

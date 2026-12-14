@@ -40,6 +40,7 @@ import {
 } from '@/lib/price-catalog/customer-conditions';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 const SAVE_FAILED = 'Die Konditionen konnten nicht gespeichert werden. Versuche es erneut.';
 const CONDITION_CHANGED =
@@ -103,7 +104,7 @@ function PriceRow({
       </Field>
       <Field label="Preis netto je Einheit" htmlFor={priceId} required error={errors[priceId]}>
         <Input
-          kind="amount"
+          kind={AMOUNT_KIND}
           value={row.price}
           onChange={(event) => onChange({ ...row, price: event.target.value })}
           placeholder="0,00"

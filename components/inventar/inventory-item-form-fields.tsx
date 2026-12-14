@@ -22,6 +22,7 @@ import { OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
 import { getItemNumberFieldErrors, NONE_VALUE, type ItemFormState } from './inventory-form-state';
 import { LocationSelectWithCreate } from './location-select-with-create';
 import { NEW_SUPPLIER_VALUE, SupplierQuickCreateDialog } from './supplier-quick-create-dialog';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type ItemFieldsProps = {
   form: ItemFormState;
@@ -310,7 +311,7 @@ export function ItemSupplierFields({
             error={numberErrors['inventory-item-purchase-price']}
           >
             <Input
-              kind="amount"
+              kind={AMOUNT_KIND}
               value={form.purchasePrice}
               onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })}
             />
@@ -322,7 +323,7 @@ export function ItemSupplierFields({
             error={numberErrors['inventory-item-sale-price']}
           >
             <Input
-              kind="amount"
+              kind={AMOUNT_KIND}
               value={form.salePrice}
               onChange={(event) => setForm({ ...form, salePrice: event.target.value })}
             />

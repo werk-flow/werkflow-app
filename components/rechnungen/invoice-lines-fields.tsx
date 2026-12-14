@@ -14,6 +14,7 @@ import { INVENTORY_UNITS, OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units'
 import { lineFieldId, type DraftLineForm } from '@/lib/invoices/draft-form';
 import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
 import { InvoiceLineSourceNote } from './invoice-catalog-line';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type LineProps = {
   index: number;
@@ -205,7 +206,7 @@ function LineAmountFields({
         error={errors[lineFieldId(index, 'price')]}
       >
         <Input
-          kind="amount"
+          kind={AMOUNT_KIND}
           value={line.price}
           onChange={(event) => onChange({ ...line, price: event.target.value })}
           placeholder="0,00"
