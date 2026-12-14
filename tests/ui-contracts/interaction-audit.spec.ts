@@ -423,7 +423,7 @@ test('an open phone drawer owns the available controls and its dismiss surface i
   expect(await measureInteractions(page, identity)).toEqual([]);
 });
 
-const COUNTED_PRESS = "onpointerdown=\"this.dataset.presses=Number(this.dataset.presses ?? 0)+1\"";
+const COUNTED_PRESS = 'onpointerdown="this.dataset.presses=Number(this.dataset.presses ?? 0)+1"';
 
 test('the app shell is pressed once per role, width, scheme and state, the page on every capture', async ({
   page,
@@ -449,9 +449,9 @@ test('a shell breach names the app shell, not the capture that pressed it first'
   await page.setContent(
     `<style>button {width:100px;height:44px;background:white}</style><nav data-app-shell><button>Aufträge</button></nav>`,
   );
-  expect(await measureInteractions(page, { role: 'shell-key', id: 'first', width: 1280, scheme: 'light' })).toEqual([
-    expect.stringMatching(/^press\|shell-key\|app-shell\|1280\|light\|/),
-  ]);
+  expect(
+    await measureInteractions(page, { role: 'shell-key', id: 'first', width: 1280, scheme: 'light' }),
+  ).toEqual([expect.stringMatching(/^press\|shell-key\|app-shell\|1280\|light\|/)]);
 });
 
 test('an exposed control edge remains a real press target when its center is covered', async ({ page }) => {

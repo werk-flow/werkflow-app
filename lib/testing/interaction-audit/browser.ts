@@ -146,6 +146,14 @@ function isInteractionControl(element: HTMLElement | SVGElement): boolean {
   );
 }
 
+/** The state of an app shell control, which every page repeats; null on the page's own controls. */
+function shellState(element: Element): string | null {
+  if (!element.closest('[data-app-shell]')) return null;
+  return ['aria-current', 'aria-expanded', 'aria-selected', 'aria-pressed', 'aria-checked', 'data-state']
+    .map((attribute) => element.getAttribute(attribute) ?? '')
+    .join(',');
+}
+
 function collectInteractionTargets(root: Element): InteractionTarget[] {
   const hoverSelectors = findHoverSelectors();
   const revealsOnHover = (element: Element): boolean =>
@@ -221,11 +229,7 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
           menuTrigger: element.getAttribute('aria-haspopup') === 'menu',
           owner: pathOf(owner, document.body, true),
           name: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim(),
-          shell: element.closest('[data-app-shell]')
-            ? ['aria-current', 'aria-expanded', 'aria-selected', 'aria-pressed', 'aria-checked', 'data-state']
-                .map((attribute) => element.getAttribute(attribute) ?? '')
-                .join(',')
-            : null,
+          shell: shellState(element),
         },
       ];
     })
@@ -250,6 +254,7 @@ const targetScript = browserSteps(
     findHoverSelectors,
     visibleDrawer,
     isInteractionControl,
+    shellState,
     collectInteractionTargets,
   ],
   'collectInteractionTargets',

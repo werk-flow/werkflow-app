@@ -174,7 +174,14 @@ async function probeTargets(context: ProbeContext, targets: InteractionTarget[])
   const { page, root, identity, breaches, key, hiddenActions } = context;
   for (const target of targets) {
     if (target.shell !== null) {
-      const pressed = [identity.role, identity.width, identity.scheme, target.path, target.name, target.shell];
+      const pressed = [
+        identity.role,
+        identity.width,
+        identity.scheme,
+        target.path,
+        target.name,
+        target.shell,
+      ];
       if (pressedShell.has(pressed.join('|'))) continue;
       pressedShell.add(pressed.join('|'));
     }
