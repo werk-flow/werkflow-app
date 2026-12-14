@@ -34,6 +34,7 @@ const DRAFT_COPY = {
   savedOnDevice: /Gerade kein Netz\. Der Entwurf ist auf diesem Gerät gespeichert/,
   photos: 'Fotos',
   delete: 'Löschen',
+  edit: 'Bearbeiten',
   deleteConfirmation: /^Entwurf „.*“ löschen\?$/,
 } as const;
 
@@ -57,6 +58,16 @@ export async function takeSyntheticPhoto(dialog: Locator, position: number): Pro
     .getByTestId('artifact-photo-input')
     .setInputFiles({ name: `foto-${position}.png`, mimeType: 'image/png', buffer: SYNTHETIC_PHOTO });
   await expect(dialog.getByRole('img', { name: `Foto ${position}`, exact: true })).toBeVisible();
+}
+
+/** The button on a photo's tile that opens it full screen (components/ui/photo-viewer.tsx). */
+export function openPhotoButton(dialog: Locator, position: number): Locator {
+  return dialog.getByRole('button', { name: `Foto ${position} öffnen`, exact: true });
+}
+
+/** The full-screen viewer of one photo. */
+export function photoViewer(page: Page, position: number): Locator {
+  return page.getByRole('dialog', { name: `Foto ${position}`, exact: true });
 }
 
 /** The banner that says the draft stayed on the device because there is no signal. */
@@ -133,6 +144,29 @@ export async function leaveDraftOnDevice(page: Page, title: string): Promise<voi
     await closeWorkArtifactDialog(dialog);
   }
   await expect(draftOnDevice(page, title)).toBeVisible();
+}
+
+/** „Bearbeiten“ of one draft on the device, which opens it in the Arbeitsnachweis dialog again. */
+function deviceDraftEditButton(page: Page, title: string): Locator {
+  return confirmed(
+    deviceDrafts(page)
+      .getByRole('listitem')
+      .filter({ hasText: title })
+      .getByRole('button', { name: DRAFT_COPY.edit, exact: true }),
+  );
+}
+
+/**
+ * Reopens a draft on the device and leaves it holding one photo: it takes one
+ * only when the draft's row names none yet („· 1 Foto“), so a reopened draft
+ * never gathers a second.
+ */
+export async function reopenDraftWithOnePhoto(page: Page, title: string): Promise<void> {
+  const holdsPhoto = /· 1 Foto\b/.test((await draftOnDevice(page, title).textContent()) ?? '');
+  await deviceDraftEditButton(page, title).click();
+  const dialog = workArtifactCreateDialog(page);
+  await expect(photoButton(dialog)).toBeVisible();
+  if (!holdsPhoto) await takeSyntheticPhoto(dialog, 1);
 }
 
 /** „Löschen“ of one draft on the device. */

@@ -37,7 +37,7 @@ export function PendingRow({
       className="opacity-70"
     >
       {columns.map((column, index) => (
-        <TableCell key={column.id} className={column.className}>
+        <TableCell key={column.id} className={column.className} numeric={column.numeric}>
           <span className="flex items-center gap-2">
             {index === 0 && <InlinePending active label={label} />}
             {cells?.[column.id] ?? column.skeleton ?? <Skeleton className="h-4 w-24" />}

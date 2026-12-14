@@ -1,9 +1,11 @@
 'use client';
 
+import type { ComponentProps } from 'react';
 import { Clock, Lock, Pencil, Undo2 } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { Button } from '@/components/ui/button';
+import { TableActionsCell } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';
@@ -127,5 +129,14 @@ function WithdrawSubmissionButton({
       closesAtOnce
       onConfirm={() => withdraw(entry)}
     />
+  );
+}
+
+/** The row action in the history table's last column, right-aligned under its header. */
+export function EntryHistoryActionCell(props: Omit<ComponentProps<typeof EntryHistoryRowAction>, 'align'>) {
+  return (
+    <TableActionsCell className="text-right">
+      <EntryHistoryRowAction {...props} align="end" />
+    </TableActionsCell>
   );
 }

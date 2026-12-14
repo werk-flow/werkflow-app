@@ -122,10 +122,10 @@ export function LeistungenTable({
                 )}
               </TableCell>
               <TableCell>{LEISTUNG_KIND_LABELS[entry.kind]}</TableCell>
-              <TableCell className="text-right">
+              <TableCell numeric>
                 <SalePrice entry={entry} />
               </TableCell>
-              <TableCell className="text-right tabular-nums text-muted-foreground">
+              <TableCell numeric className="text-muted-foreground">
                 {costRateLabel(entry)}
               </TableCell>
               <TableCell className="tabular-nums">{formatTaxRate(entry.taxRateBasisPoints)}</TableCell>

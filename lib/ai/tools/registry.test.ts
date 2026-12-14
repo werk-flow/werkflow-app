@@ -198,6 +198,10 @@ test('a WerkFlow KI change runs once, only as its approving author, and never de
   await runFixture('ai-approvals');
 });
 
+test("an approved receipt's Lieferschein is copied for the booking to file, and a change that did not run keeps no copy", async () => {
+  await runFixture('ai-receipt-original');
+});
+
 test("an offer draft writes only onto the editor's version, prices only from the reader, answers a repeat once, and sets no price or recipient the offer asks for", async () => {
   await runFixture('ai-offer-draft');
 });

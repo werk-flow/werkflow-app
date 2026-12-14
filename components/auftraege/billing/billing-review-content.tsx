@@ -48,6 +48,7 @@ import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fiel
 import { CorrectionForm } from './billing-correction-form';
 import { StepHistory } from './billing-step-history';
 import { ChargingBasisNote, FestpreisRow } from './festpreis-row';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
@@ -142,8 +143,8 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           error={errors[rowFieldId(key, 'price')]}
         >
           <Input
+            kind={AMOUNT_KIND}
             id={rowFieldId(key, 'price')}
-            inputMode="decimal"
             value={form.price}
             disabled={disabled}
             onChange={(event) => onChange({ ...form, price: event.target.value })}

@@ -64,7 +64,8 @@ export type AiApprovalProposal = {
 /**
  * A confirm tool whose approval binds the records `execute` resolved, not the
  * model's input, and which the person may correct on the card. The database
- * function gets `{ arguments, correction }` and checks the correction again.
+ * function gets `{ arguments, correction }`, with `staged` when the binding stages work, and
+ * checks the correction again.
  */
 type AiApprovalBinding = {
   /** The arguments the approval binds: `execute`'s `bound`, parsed again before every decision. */
@@ -73,7 +74,18 @@ type AiApprovalBinding = {
   correction: z.ZodType;
   /** Whether a parsed correction changes only what the card lets the person change. */
   fits: (bound: unknown, correction: unknown) => boolean;
+  /**
+   * Work an approve needs before its transaction, such as a copy of a file the database registers
+   * in it: the result goes to the database function as `staged`. 'gone' when it can never be
+   * done, such as a removed file: `staged` is null, which the function refuses. 'failed' when it
+   * may work on a retry: the decision is refused and the card keeps waiting. `unstage` removes
+   * the work when the change did not run.
+   */
+  stage?: (ctx: ActionContext, bound: unknown) => Promise<AiApprovalStage | 'gone' | 'failed'>;
 };
+
+/** What a binding staged for one approve, and how to take it back. */
+export type AiApprovalStage = { staged: Json; unstage: () => Promise<void> };
 
 /** Ledgers one model call of a tool at its usage and outcome; false when the ledger could not take it. */
 export type AiModelCallRecord = (

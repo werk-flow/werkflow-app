@@ -190,7 +190,7 @@ function LinesDesktopTable({ lines }: { lines: PurchaseOrderLine[] }) {
         <TableHeader>
           <TableRow>
             {PURCHASE_ORDER_LINE_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                 {column.header}
               </TableHead>
             ))}
@@ -209,12 +209,10 @@ function LinesDesktopTable({ lines }: { lines: PurchaseOrderLine[] }) {
                   </span>
                 )}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatInventoryQuantity(line.quantity, line.unitText, 3)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{baseLabel(line)}</TableCell>
-              <TableCell className="text-right tabular-nums">{receivedLabel(line)}</TableCell>
-              <TableCell className="text-right tabular-nums">{orderLinePriceLabel(line)}</TableCell>
+              <TableCell numeric>{formatInventoryQuantity(line.quantity, line.unitText, 3)}</TableCell>
+              <TableCell numeric>{baseLabel(line)}</TableCell>
+              <TableCell numeric>{receivedLabel(line)}</TableCell>
+              <TableCell numeric>{orderLinePriceLabel(line)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

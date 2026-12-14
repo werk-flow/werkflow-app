@@ -7,10 +7,12 @@ import {
   type AiThreadRow,
   type aiApprovalDecisionSchema,
 } from '@/lib/ai/thread-types';
+import type { AiApprovalStage } from '@/lib/ai/tools/define-tool';
 import { AI_TOOLS } from '@/lib/ai/tools/registry';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isJsonRecord } from '@/lib/supabase/json';
 import type { Json } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 
@@ -140,6 +142,39 @@ function revalidated(card: Card, input: Input): Record<string, Json> | 'invalid'
   return Object.fromEntries(entries);
 }
 
+/**
+ * Stages the work each approved change's tool needs before the transaction, such as the copy of a
+ * file it registers (lib/ai/tools/define-tool.ts); its payload then carries `staged`, null when
+ * the work is gone for good, which its database function refuses. 'failed' when a staging may
+ * work on a retry: the work staged so far is removed, and the decision does not run.
+ */
+async function withStaged(
+  ctx: ActionContext,
+  input: Input,
+  card: Card,
+  changes: Record<string, Json>,
+): Promise<
+  { changes: Record<string, Json>; stages: Array<{ tool: string; stage: AiApprovalStage }> } | 'failed'
+> {
+  const stages: Array<{ tool: string; stage: AiApprovalStage }> = [];
+  const next = { ...changes };
+  for (const [id, payload] of Object.entries(changes)) {
+    const approval = card.approvals.find((entry) => entry.id === id);
+    const tool = AI_TOOLS.find((entry) => entry.name === approval?.tool_name);
+    const stage = tool?.approval?.stage;
+    if (input.decision !== 'approve' || approval?.status !== 'pending' || !stage || !isJsonRecord(payload))
+      continue;
+    const done = await stage(ctx, payload.arguments);
+    if (done === 'failed') {
+      for (const staged of stages) await staged.stage.unstage();
+      return 'failed';
+    }
+    if (done !== 'gone') stages.push({ tool: tool.name, stage: done });
+    next[id] = { ...payload, staged: done === 'gone' ? null : done.staged };
+  }
+  return { changes: next, stages };
+}
+
 /** Applies the decision to the whole card in one transaction (decide_ai_card). */
 async function applyDecision(
   admin: Admin,
@@ -150,14 +185,23 @@ async function applyDecision(
   const changes = revalidated(card, input);
   // A correction the card could not have made changes nothing and leaves the card waiting.
   if (changes === 'invalid') return 'card_changed';
+  const staging = await withStaged(ctx, input, card, changes);
+  // Staging that may work on a retry runs nothing: the card keeps waiting for the next approve.
+  if (staging === 'failed') return 'load_failed';
+  const { changes: payloads, stages } = staging;
   const { data, error } = await admin.rpc('decide_ai_card', {
     p_organization_id: ctx.orgId,
     p_user_id: ctx.userId,
     p_thread_id: input.threadId,
     p_decision: input.decision,
-    p_arguments: changes,
+    p_arguments: payloads,
   });
   const decided = cardSchema.safeParse(data);
+  // Work for a change that certainly did not run goes now; after an unknown outcome it stays, and
+  // the storage purge removes a copy no row names (lib/ai/tools/wareneingang-vorschlagen.ts).
+  if (!error && decided.success)
+    for (const { tool, stage } of stages) if (!decided.data.written.includes(tool)) await stage.unstage();
+  if (error && DECISION_REFUSALS[error.message]) for (const { stage } of stages) await stage.unstage();
   if (!error && decided.success) return decided.data;
   const refusal = error ? DECISION_REFUSALS[error.message] : undefined;
   if (refusal) return refusal;

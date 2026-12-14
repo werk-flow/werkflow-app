@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Download, ExternalLink, FileText, Info, Maximize2, Minimize2 } from 'lucide-react';
 
 import { PdfFrame } from '@/components/shared/pdf-frame';
+import { ZoomableImage } from '@/components/ui/photo-viewer';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
@@ -187,10 +188,12 @@ type DocumentPreviewPaneProps = {
   error: string | null;
   signedUrl: string | null;
   onRetry: () => void;
+  /** A swipe down on an image closes the viewer. */
+  onClose: () => void;
 };
 
 /** The preview of one document: its error, a loading skeleton, the image or PDF, or a hint. */
-function DocumentPreviewPane({ document, error, signedUrl, onRetry }: DocumentPreviewPaneProps) {
+function DocumentPreviewPane({ document, error, signedUrl, onRetry, onClose }: DocumentPreviewPaneProps) {
   if (error) return <DocumentPreviewError error={error} onRetry={onRetry} />;
   if (!signedUrl) {
     return (
@@ -202,14 +205,8 @@ function DocumentPreviewPane({ document, error, signedUrl, onRetry }: DocumentPr
   }
   if (canPreviewImage(document)) {
     return (
-      <div className="flex h-full items-center justify-center overflow-y-auto p-6">
-        {/* Signed private Storage URLs are short-lived, so next/image optimization is not useful here. */}
-        {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed private URL; next/image optimization cannot cache it */}
-        <img
-          src={signedUrl}
-          alt={document.displayName}
-          className="max-h-full max-w-full object-contain shadow-2xl"
-        />
+      <div className="h-full p-6">
+        <ZoomableImage src={signedUrl} alt={document.displayName} onSwipeDown={onClose} />
       </div>
     );
   }
@@ -323,6 +320,7 @@ export function DocumentViewerDialog({ document, open, onOpenChange }: DocumentV
                 error={viewer.error}
                 signedUrl={signedUrl}
                 onRetry={viewer.retryPreview}
+                onClose={() => onOpenChange(false)}
               />
             ) : null}
           </div>

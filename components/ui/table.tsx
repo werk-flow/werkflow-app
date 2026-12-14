@@ -103,26 +103,63 @@ const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
 );
 TableRow.displayName = 'TableRow';
 
-const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => (
-    <th
-      ref={ref}
-      className={cn(
-        'h-10 px-2 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
+/**
+ * A number column (werkflow-design skill, Tables): right-aligned in tabular
+ * figures, so digits line up, and never wrapped or truncated.
+ * `ui/table-numeric-column` refuses the raw classes on a table cell.
+ */
+const NUMERIC_CELL_CLASS = 'text-right tabular-nums whitespace-nowrap';
+
+type CellKind = {
+  /** A number, an amount or a duration: see `NUMERIC_CELL_CLASS`. */
+  numeric?: boolean | undefined;
+};
+
+const TableHead = React.forwardRef<
+  HTMLTableCellElement,
+  React.ThHTMLAttributes<HTMLTableCellElement> & CellKind
+>(({ className, numeric, ...props }, ref) => (
+  <th
+    ref={ref}
+    className={cn(
+      'h-10 px-2 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+      numeric && NUMERIC_CELL_CLASS,
+      className,
+    )}
+    {...props}
+  />
+));
 TableHead.displayName = 'TableHead';
 
 const TABLE_CELL_CLASS =
   'p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]';
 
-const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => <td ref={ref} className={cn(TABLE_CELL_CLASS, className)} {...props} />,
-);
+/**
+ * A missing value: a dash, never an empty cell that reads like loading and
+ * never a zero, which is a value. Screen readers hear „keine Angabe“.
+ */
+function MissingValue(): React.JSX.Element {
+  return (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">keine Angabe</span>
+    </>
+  );
+}
+
+const TableCell = React.forwardRef<
+  HTMLTableCellElement,
+  React.TdHTMLAttributes<HTMLTableCellElement> & CellKind
+>(({ className, numeric, children, ...props }, ref) => (
+  <td ref={ref} className={cn(TABLE_CELL_CLASS, numeric && NUMERIC_CELL_CLASS, className)} {...props}>
+    {/* A number cell without a number is missing, not zero (`0` renders as itself). */}
+    {numeric && (children === null || children === undefined || children === '') ? (
+      <MissingValue />
+    ) : (
+      children
+    )}
+  </td>
+));
 TableCell.displayName = 'TableCell';
 
 /**

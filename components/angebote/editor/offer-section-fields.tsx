@@ -30,6 +30,7 @@ import { PositionCostFields } from './offer-position-cost-fields';
 import { PositionPackageNote, PositionPriceSourceNote } from './offer-price-source-note';
 import { PositionTypeFields } from './offer-position-type-fields';
 import { PositionDescriptionField } from './offer-position-description';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type Errors = Record<string, string | undefined>;
 
@@ -454,8 +455,7 @@ function PositionAmountFields({
         error={errors[fieldId('price')]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind={AMOUNT_KIND}
           value={position.price}
           onChange={(event) => onChange(withTypedPrice(position, event.target.value))}
           placeholder="0,00"

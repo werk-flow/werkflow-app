@@ -13,6 +13,7 @@ import { OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { packageLineFieldId, type PackageLineForm } from '@/lib/price-catalog/package-form';
 import { PACKAGE_LINE_KIND_LABELS } from '@/lib/price-catalog/packages';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 // E1's units; more than nine, so the choice searches.
 const UNIT_OPTIONS = OFFERED_INVENTORY_UNITS.map((unit) => ({ value: unit.code, label: unit.label }));
@@ -156,8 +157,7 @@ function FreeLineFields(props: LineProps) {
         </Field>
         <Field label="Einzelpreis netto" htmlFor={fieldId('price')} required error={errors[fieldId('price')]}>
           <Input
-            inputMode="decimal"
-            autoComplete="off"
+            kind={AMOUNT_KIND}
             value={line.price}
             onChange={(event) => onChange({ ...line, price: event.target.value })}
             placeholder="0,00"

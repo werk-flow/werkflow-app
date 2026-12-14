@@ -28,6 +28,7 @@ import {
   type SiteAccessProposalValues,
 } from '@/lib/site-access-proposals/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 
 // Loaded on the worker's intent through components/shared/lazy-dialog.tsx, so
 // the field work pack's cold start never carries the form (`lab.field.cold-start`).
@@ -168,8 +169,7 @@ function SiteAccessProposalFields({
       </Field>
       <Field label="Telefon" htmlFor={SITE_ACCESS_FIELD_IDS.contactPhone}>
         <Input
-          type="tel"
-          inputMode="tel"
+          kind={PHONE_KIND}
           value={values.contactPhone}
           onChange={(event) => set('contactPhone')(event.target.value)}
           maxLength={SITE_ACCESS_LIMITS.contactPhone}

@@ -24,6 +24,9 @@ import {
   deviceDraftDeleteButton,
   deviceDraftDeleteConfirmation,
   leaveDraftOnDevice,
+  openPhotoButton,
+  photoViewer,
+  reopenDraftWithOnePhoto,
 } from '../offline-drafts';
 import {
   enlargeScreenshotButton,
@@ -81,6 +84,9 @@ import {
 } from '../time-outbox';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { worldName } from '../../../../lib/testing/seed-world-plan';
+
+/** The one Arbeitsnachweis draft the field openers leave on the device. */
+const DEVICE_DRAFT_TITLE = 'Entwurf nur auf dem Gerät';
 
 // Zeiterfassung for the office and the field worker's own dialogs. Every row
 // these dialogs need belongs to the world's employee and lies away from the
@@ -406,11 +412,22 @@ export const TIME_OPENERS = {
     trigger: async ({ page }) => newWorkArtifactButton(page, { exact: true }),
     layer: workArtifactCreateDialog,
   },
+  'field.artifact-photo': {
+    trigger: async ({ page }) => {
+      // The photo of the one draft the audit leaves on this device (field.artifact-draft-delete
+      // finds it by its title), reopened at every width, so no opener adds a second draft.
+      await leaveDraftOnDevice(page, DEVICE_DRAFT_TITLE);
+      await reopenDraftWithOnePhoto(page, DEVICE_DRAFT_TITLE);
+      return openPhotoButton(workArtifactCreateDialog(page), 1);
+    },
+    layer: (page) => photoViewer(page, 1),
+    parents: (page) => [workArtifactCreateDialog(page)],
+  },
   'field.artifact-draft-delete': {
     trigger: async ({ page }) => {
       // A draft only this device holds; the audit opens its confirmation at several widths.
-      await leaveDraftOnDevice(page, 'Entwurf nur auf dem Gerät');
-      return deviceDraftDeleteButton(page, 'Entwurf nur auf dem Gerät');
+      await leaveDraftOnDevice(page, DEVICE_DRAFT_TITLE);
+      return deviceDraftDeleteButton(page, DEVICE_DRAFT_TITLE);
     },
     layer: deviceDraftDeleteConfirmation,
   },

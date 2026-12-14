@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { ClientContact } from '@/lib/clients/types';
 
 import type { SiteDialogState } from './client-relation-drafts';
+import { POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 
 interface ClientSiteDialogProps {
   /** Null while the dialog is closed; the parent keeps the draft. */
@@ -50,7 +51,7 @@ function ClientSiteAddressFields({ siteDialog, onSiteDialogChange }: ClientSiteF
       <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
         <Field label="PLZ" htmlFor="site-postal-code">
           <Input
-            inputMode="numeric"
+            kind={POSTAL_CODE_KIND}
             value={siteDialog.draft.postalCode ?? ''}
             onChange={(e) =>
               onSiteDialogChange({
