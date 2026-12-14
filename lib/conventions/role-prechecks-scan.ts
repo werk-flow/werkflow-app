@@ -357,11 +357,29 @@ class ReachIndex {
   }
 }
 
-/** A page branch that leaves when the server refuses: `if (… 'not_authorized' …) redirect(…)`. */
-function leavesOnRefusal(statement: ts.IfStatement): boolean {
-  if (!statement.expression.getText().includes("'not_authorized'")) return false;
+const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
+
+/** `x === 'not_authorized'` (either side, `==` too): true exactly when the server refused. */
+function isRefusalTest(node: ts.Expression): node is ts.BinaryExpression {
+  return (
+    ts.isBinaryExpression(node) &&
+    EQUALITY.has(node.operatorToken.kind) &&
+    [node.left, node.right].some((side) => {
+      const inner = unwrap(side);
+      return ts.isStringLiteralLike(inner) && inner.text === 'not_authorized';
+    })
+  );
+}
+
+/**
+ * The refusal tests that make a page branch leave: `if (result.error === 'not_authorized') redirect(…)`.
+ * Each test must hold on its own or with `&&` partners for the branch to run, so a
+ * refused read leaves; a negated test (`!== 'not_authorized'`) or a branch that
+ * does not redirect or call `notFound` leaves nothing.
+ */
+function refusalTestsLeaving(statement: ts.IfStatement): ts.BinaryExpression[] {
   const branch = statement.thenStatement;
-  return (ts.isBlock(branch) ? branch.statements : [branch]).some((step) => {
+  const leaves = (ts.isBlock(branch) ? branch.statements : [branch]).some((step) => {
     const value = ts.isExpressionStatement(step) || ts.isReturnStatement(step) ? step.expression : undefined;
     return (
       value !== undefined &&
@@ -370,6 +388,10 @@ function leavesOnRefusal(statement: ts.IfStatement): boolean {
       LEAVING_CALLS.has(value.expression.text)
     );
   });
+  if (!leaves) return [];
+  return operands(statement.expression, ts.SyntaxKind.BarBarToken)
+    .flatMap((option) => operands(option, ts.SyntaxKind.AmpersandAmpersandToken))
+    .filter(isRefusalTest);
 }
 
 function withoutAwait(node: ts.Expression): ts.Expression {
@@ -389,7 +411,7 @@ function promiseAllReads(node: ts.Expression): readonly ts.Expression[] | undefi
 }
 
 /**
- * The functions whose results a page's refusal branch checks: `read` in
+ * The functions whose results a page's leaving refusal test checks: `read` in
  * `const result = await read(); if (result.error === 'not_authorized') redirect(…)`,
  * through destructuring and `Promise.all` positions. A read the page imports
  * but whose result no leaving branch checks exempts nothing.
@@ -418,7 +440,8 @@ function checkedReads(source: ts.SourceFile): Set<string> {
     return found;
   };
   for (const statement of ifStatements(source)) {
-    if (!leavesOnRefusal(statement)) continue;
+    const tests = refusalTestsLeaving(statement);
+    if (tests.length === 0) continue;
     const declared = producers(scopeOf(statement));
     const visit = (node: ts.Node): void => {
       const producer = ts.isIdentifier(node) ? declared.get(node.text) : undefined;
@@ -427,7 +450,7 @@ function checkedReads(source: ts.SourceFile): Set<string> {
         reads.add(call.expression.text);
       ts.forEachChild(node, visit);
     };
-    visit(statement.expression);
+    tests.forEach(visit);
   }
   return reads;
 }
