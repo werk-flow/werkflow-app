@@ -1,7 +1,8 @@
 import { COMPANY_TEXT_LIMITS, type CompanyProfileDetails } from '@/lib/company-profile/profile';
 import { stationeryPageShortages, type MarginShortage } from '@/lib/document-rendering/page-geometry';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
-import { IBAN_KIND, PHONE_KIND, POSTAL_CODE_KIND, type InputKind } from '@/lib/ui/forgiving-input';
+import { IBAN_KIND, PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
+import type { InputKind } from '@/lib/ui/input-kind';
 
 // The company details form's draft: every field as typed, and its parse into
 // the details the save sends. Numbers stay text while typed, so a half-typed

@@ -23,13 +23,10 @@ import { hydratedAndSettled } from '../../../golden/support/steps/interaction';
 import {
   deviceDraftDeleteButton,
   deviceDraftDeleteConfirmation,
-  deviceDraftEditButton,
-  draftHoldsOnePhoto,
   leaveDraftOnDevice,
   openPhotoButton,
-  photoButton,
   photoViewer,
-  takeSyntheticPhoto,
+  reopenDraftWithOnePhoto,
 } from '../offline-drafts';
 import {
   enlargeScreenshotButton,
@@ -420,12 +417,8 @@ export const TIME_OPENERS = {
       // The photo of the one draft the audit leaves on this device (field.artifact-draft-delete
       // finds it by its title), reopened at every width, so no opener adds a second draft.
       await leaveDraftOnDevice(page, DEVICE_DRAFT_TITLE);
-      const holdsPhoto = await draftHoldsOnePhoto(page, DEVICE_DRAFT_TITLE);
-      await deviceDraftEditButton(page, DEVICE_DRAFT_TITLE).click();
-      const dialog = workArtifactCreateDialog(page);
-      await expect(photoButton(dialog)).toBeVisible();
-      if (!holdsPhoto) await takeSyntheticPhoto(dialog, 1);
-      return openPhotoButton(dialog, 1);
+      await reopenDraftWithOnePhoto(page, DEVICE_DRAFT_TITLE);
+      return openPhotoButton(workArtifactCreateDialog(page), 1);
     },
     layer: (page) => photoViewer(page, 1),
     parents: (page) => [workArtifactCreateDialog(page)],

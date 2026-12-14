@@ -1,5 +1,5 @@
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
-import type { InputKind, NormalizedInput } from '@/lib/ui/forgiving-input';
+import { inputKind, type NormalizedInput } from '@/lib/ui/input-kind';
 
 /** Comma or dot, spaces between thousands and a trailing „€“ are fine; the field then reads „1234,50“. */
 function normalizeAmount(text: string): NormalizedInput {
@@ -12,7 +12,4 @@ function normalizeAmount(text: string): NormalizedInput {
 }
 
 /** A euro amount (forgiving-input.ts); its own module, so only amount fields carry the money parser. */
-export const AMOUNT_KIND: InputKind = {
-  attributes: { type: 'text', inputMode: 'decimal', autoComplete: 'off' },
-  normalize: normalizeAmount,
-};
+export const AMOUNT_KIND = inputKind({ type: 'text', inputMode: 'decimal' }, normalizeAmount);

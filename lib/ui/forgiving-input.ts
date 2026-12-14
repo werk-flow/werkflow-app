@@ -1,31 +1,11 @@
-/**
- * Forgiving input (werkflow-design skill, "Forms forgive"; werk-flow/werkflow-planning#923, N13):
- * a typed field accepts what people type, normalizes it when they leave the
- * field and names a problem only then. A kind's `normalize` returns the text
- * the field shows afterwards, or `invalid` with the German sentence for `Field`.
- *
- * A kind is a value its fields import, never a name `Input` looks up: `Input`
- * sits on every page, and only the pages with a typed field carry its code
- * (`lab.admin.settings-open`, `lab.field.job-open`). The amount kind lives in
- * amount-input.ts, so its money parser travels only with amount fields.
- */
-export type NormalizedInput = { value: string; invalid?: string };
+import { inputKind, type NormalizedInput } from '@/lib/ui/input-kind';
 
-export type InputKind = {
-  /**
-   * The keyboard the kind asks the browser for. Autofill stays off: most of
-   * these fields hold a customer's data, where the browser would offer the
-   * user's own; a field for the company's own data names its `autoComplete`.
-   */
-  attributes: {
-    type: 'tel' | 'text';
-    inputMode: 'tel' | 'text' | 'numeric' | 'decimal';
-    autoComplete: 'off';
-    autoCapitalize?: 'characters';
-    spellCheck?: false;
-  };
-  normalize: (text: string) => NormalizedInput;
-};
+/**
+ * The typed fields' normalizers (input-kind.ts): a kind accepts what people
+ * type and returns the text the field shows once it is left, or `invalid` with
+ * the German sentence for `Field`. The amount kind lives in amount-input.ts,
+ * so its money parser travels only with amount fields.
+ */
 
 /** Spaces, dashes, slashes, dots and brackets between digits read as one space; „+49 (0)171“ drops its „(0)“. */
 function normalizePhone(text: string): NormalizedInput {
@@ -72,25 +52,13 @@ function normalizePostalCode(text: string): NormalizedInput {
 }
 
 /** Spaces, dashes, slashes, dots and brackets between digits read as one space. */
-export const PHONE_KIND: InputKind = {
-  attributes: { type: 'tel', inputMode: 'tel', autoComplete: 'off' },
-  normalize: normalizePhone,
-};
+export const PHONE_KIND = inputKind({ type: 'tel', inputMode: 'tel' }, normalizePhone);
 
 /** Upper case in groups of four, with its check digits verified. */
-export const IBAN_KIND: InputKind = {
-  attributes: {
-    type: 'text',
-    inputMode: 'text',
-    autoComplete: 'off',
-    autoCapitalize: 'characters',
-    spellCheck: false,
-  },
-  normalize: normalizeIban,
-};
+export const IBAN_KIND = inputKind(
+  { type: 'text', inputMode: 'text', autoCapitalize: 'characters', spellCheck: false },
+  normalizeIban,
+);
 
 /** Five digits. */
-export const POSTAL_CODE_KIND: InputKind = {
-  attributes: { type: 'text', inputMode: 'numeric', autoComplete: 'off' },
-  normalize: normalizePostalCode,
-};
+export const POSTAL_CODE_KIND = inputKind({ type: 'text', inputMode: 'numeric' }, normalizePostalCode);

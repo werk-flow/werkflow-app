@@ -147,7 +147,7 @@ export async function leaveDraftOnDevice(page: Page, title: string): Promise<voi
 }
 
 /** „Bearbeiten“ of one draft on the device, which opens it in the Arbeitsnachweis dialog again. */
-export function deviceDraftEditButton(page: Page, title: string): Locator {
+function deviceDraftEditButton(page: Page, title: string): Locator {
   return confirmed(
     deviceDrafts(page)
       .getByRole('listitem')
@@ -156,9 +156,17 @@ export function deviceDraftEditButton(page: Page, title: string): Locator {
   );
 }
 
-/** Whether the draft's row on the device names one photo („· 1 Foto“). */
-export async function draftHoldsOnePhoto(page: Page, title: string): Promise<boolean> {
-  return /· 1 Foto\b/.test((await draftOnDevice(page, title).textContent()) ?? '');
+/**
+ * Reopens a draft on the device and leaves it holding one photo: it takes one
+ * only when the draft's row names none yet („· 1 Foto“), so a reopened draft
+ * never gathers a second.
+ */
+export async function reopenDraftWithOnePhoto(page: Page, title: string): Promise<void> {
+  const holdsPhoto = /· 1 Foto\b/.test((await draftOnDevice(page, title).textContent()) ?? '');
+  await deviceDraftEditButton(page, title).click();
+  const dialog = workArtifactCreateDialog(page);
+  await expect(photoButton(dialog)).toBeVisible();
+  if (!holdsPhoto) await takeSyntheticPhoto(dialog, 1);
 }
 
 /** „Löschen“ of one draft on the device. */
