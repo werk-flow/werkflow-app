@@ -12,6 +12,7 @@ import { readAiOrganizationSwitch } from '@/lib/ai/settings';
 import { getAiThreadPage, getAiThreadWindow } from '@/lib/ai/thread-reads';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { canAdminister } from '@/lib/org/can-administer';
 
 type SearchParams = Promise<{ chat?: string | string[] }>;
 
@@ -49,7 +50,7 @@ async function KiData({ searchParams }: { searchParams: SearchParams }) {
     return (
       <Notice>
         {AI_PRODUCT_NAME} ist in deinem Betrieb ausgeschaltet.{' '}
-        {role === 'admin' ? (
+        {canAdminister(role) ? (
           <TextLink href="/einstellungen/organisation">In den Einstellungen einschalten</TextLink>
         ) : (
           'Ein Admin kann sie in den Einstellungen einschalten.'

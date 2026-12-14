@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { redirect } from 'next/navigation';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getJobByNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { getJobDocuments } from '@/lib/documents/actions';
@@ -227,7 +227,7 @@ async function NestedJobDetailData({
   if (!membership) redirect('/auftraege');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = isManagerRole(membership.role);
+  const isAdminOrManager = canDoOfficeWork(membership.role);
   if (!isAdminOrManager) {
     return (
       <FieldWorkPackPage

@@ -24,6 +24,7 @@ import { getMemberActionErrorMessage } from '@/lib/members/errors';
 import { MemberRemoveConfirmDialog } from './member-actions-menu-remove-dialog';
 import { RoleEscalationConfirmDialog, useConfirmedRoleChange } from './role-escalation-confirm-dialog';
 import { loadDocument } from '@/lib/navigation/document-load';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const ADMIN_ASSIGNABLE_ROLES: OrgRole[] = ['buero', 'employee'];
 
@@ -81,14 +82,14 @@ export function MemberActionsMenu({
   const canBueroManage = currentUserRole === 'buero' && bueroMayManage(memberRole);
 
   // Admins can manage anyone except themselves
-  const canAdminManage = currentUserRole === 'admin' && !isOwnRow && memberRole !== 'admin';
+  const canAdminManage = canAdminister(currentUserRole) && !isOwnRow && !canAdminister(memberRole);
 
   // Determine if current user can actually manage this member
   const canActuallyManage = canAdminManage || canBueroManage;
 
   const getAvailableRoles = (): OrgRole[] => {
     if (!canActuallyManage) return [];
-    const assignableRoles = currentUserRole === 'admin' ? ADMIN_ASSIGNABLE_ROLES : BUERO_ASSIGNABLE_ROLES;
+    const assignableRoles = canAdminister(currentUserRole) ? ADMIN_ASSIGNABLE_ROLES : BUERO_ASSIGNABLE_ROLES;
     return assignableRoles.filter((role) => role !== memberRole);
   };
 

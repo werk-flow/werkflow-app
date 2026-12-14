@@ -9,6 +9,7 @@ import { FurtherOrganizationCheckoutButton } from '@/components/organization/fur
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export const metadata: Metadata = {
   title: 'Zahlung abgebrochen - WerkFlow',
@@ -27,7 +28,7 @@ async function furtherOrganizationPayer(userId: string): Promise<string> {
   const reservation = await readOpenReservation(userId);
   // Paid meanwhile, in another tab or before Stripe's back link: name it.
   if (reservation?.holdsSubscription) redirect('/onboarding/create-organization');
-  const admin = (await getCachedMemberships(userId)).find((membership) => membership.role === 'admin');
+  const admin = (await getCachedMemberships(userId)).find((membership) => canAdminister(membership.role));
   if (!reservation || !admin) redirect('/dashboard');
   return admin.orgId;
 }

@@ -15,7 +15,8 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { getProfilesByIds } from '@/lib/members/actions';
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 import { getOrgMembersForUser, type ProfileNamesRead } from '@/lib/members/queries';
 import { logError } from '@/lib/logging';
 import { readPendingJoinRequests } from '@/lib/org/join-requests';
@@ -194,7 +195,7 @@ export default async function MitarbeiterPage() {
 
   const activeOrgId = membership.orgId;
   const currentUserRole = membership.role;
-  if (!isManagerRole(currentUserRole)) {
+  if (!canDoOfficeWork(currentUserRole)) {
     redirect('/dashboard');
   }
 

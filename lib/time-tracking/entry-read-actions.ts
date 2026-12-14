@@ -22,7 +22,7 @@ import {
 import { uuidSchema } from '@/lib/validation/uuid';
 import { loadApprovedCorrectionProjection } from '@/lib/time-corrections/approved-projection';
 import { verifyCurrentMembership } from './action-access';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readTimeEntriesWindow } from './entry-window-read';
 import { readJobsTimeEntries, readJobTimeEntriesFor } from './job-entry-read';
 
@@ -88,7 +88,7 @@ export async function getTimeEntriesForJob(rawJobId: string): Promise<GetTimeEnt
       return { success: false, error: 'not_a_member' };
     }
 
-    if (callerRole !== 'admin' && callerRole !== 'buero') {
+    if (!canDoOfficeWork(callerRole)) {
       const { data: assignment, error: assignmentError } = await readJobAssignmentOfUser(
         job.organization_id,
         jobId,
@@ -106,7 +106,7 @@ export async function getTimeEntriesForJob(rawJobId: string): Promise<GetTimeEnt
         userId: user.id,
         orgId: job.organization_id,
         role: callerRole,
-        isManagerOrAbove: isManagerRole(callerRole),
+        isManagerOrAbove: canDoOfficeWork(callerRole),
       },
       job,
     );
@@ -181,7 +181,7 @@ export async function getTimeEntriesForProjectJobs(
     }
 
     let visibleJobIds = (projectJobs ?? []).map((job) => job.id);
-    if (callerRole === 'employee' && visibleJobIds.length > 0) {
+    if (!canDoOfficeWork(callerRole) && visibleJobIds.length > 0) {
       const { data: assignments, error: assignmentsError } = await readInBatches(visibleJobIds, (batch) =>
         admin
           .from('job_assignments')
@@ -201,7 +201,7 @@ export async function getTimeEntriesForProjectJobs(
       organizationId: project.organization_id,
       jobIds: visibleJobIds,
       userId: user.id,
-      isManager: callerRole === 'admin' || callerRole === 'buero',
+      isManager: canDoOfficeWork(callerRole),
     });
     if (!jobs) return { success: false, error: 'fetch_failed' };
     return { success: true, jobs };
@@ -250,7 +250,7 @@ export async function getTimeEntryAuditEvents(rawParams: {
 
     const callerRole = await verifyCurrentMembership(organizationId);
     if (!callerRole) return { success: false, error: 'not_a_member' };
-    if (!isManagerRole(callerRole)) return { success: false, error: 'not_authorized' };
+    if (!canDoOfficeWork(callerRole)) return { success: false, error: 'not_authorized' };
 
     const admin = createSupabaseAdminClient();
     let query = admin

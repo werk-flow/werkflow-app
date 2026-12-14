@@ -5,6 +5,8 @@ import type {
   ResponsibilityConfigurationMode,
 } from './types';
 import { ORGANIZATION_RESPONSIBILITIES } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export type ResponsibilityMember = {
   employeeRecordId: string;
@@ -164,7 +166,8 @@ function resolveBaseHolders(
 
         if (
           assignment.source === 'role_default' &&
-          (assignment.roleSnapshot === 'admin' || assignment.roleSnapshot === 'buero')
+          assignment.roleSnapshot !== null &&
+          canDoOfficeWork(assignment.roleSnapshot)
         ) {
           return [
             {
@@ -198,7 +201,7 @@ function resolveBaseHolders(
         return [];
       })
     : members.flatMap((member) => {
-        if (!member.active || (member.role !== 'admin' && member.role !== 'buero')) {
+        if (!member.active || !canDoOfficeWork(member.role)) {
           return [];
         }
 
@@ -312,7 +315,7 @@ export function canHolderApproveTarget(
   const source = holder.source.kind === 'delegation' ? holder.source.inheritedSource : holder.source;
 
   if (source.kind === 'direct_assignment') return true;
-  if (source.role === 'admin') return true;
+  if (canAdminister(source.role)) return true;
   return targetRole === 'employee';
 }
 

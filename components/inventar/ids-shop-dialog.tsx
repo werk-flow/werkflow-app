@@ -25,6 +25,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import type { PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { OrderTargetFields, TARGET_REQUIRED } from './order-target-fields';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // „Im Shop bestellen“ (werk-flow/werkflow-planning#904, design section 2 on
 // #736). A native form posts the wholesaler and the target to /api/ids/shop in
@@ -80,7 +81,10 @@ export function IdsShopDialog({
             <Skeleton className="h-9 w-full" />
           </DialogBody>
         ) : connected.length === 0 ? (
-          <NoConnection isAdmin={activeOrg?.role === 'admin'} onClose={() => onOpenChange(false)} />
+          <NoConnection
+            isAdmin={activeOrg ? canAdminister(activeOrg.role) : false}
+            onClose={() => onOpenChange(false)}
+          />
         ) : (
           <ShopForm
             wholesalers={connected}

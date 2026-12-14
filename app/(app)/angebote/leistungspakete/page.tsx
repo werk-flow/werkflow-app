@@ -11,7 +11,7 @@ import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { parseLeistungListQuery } from '@/lib/price-catalog/list-page';
 import { readPackagePage } from '@/lib/price-catalog/package-reads';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -49,7 +49,7 @@ export default async function LeistungspaketePage({
 }) {
   const { membership } = await resolvePageMembership();
   // Free lines carry sale prices, an office fact: a field worker never opens this page.
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
     <PageActionProvider>

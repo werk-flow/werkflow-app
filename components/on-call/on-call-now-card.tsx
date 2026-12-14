@@ -13,7 +13,7 @@ import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isOnCallAt, nextShiftChange, shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallOverview, OnCallShift } from '@/lib/on-call/types';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 import { phoneHref, shiftSpanLabel } from './on-call-labels';
 
@@ -30,7 +30,7 @@ export function OnCallNowCard(): ReactElement | null {
     <OnCallNow
       key={activeOrg.orgId}
       organizationId={activeOrg.orgId}
-      canPlan={isManagerRole(activeOrg.role)}
+      canPlan={canDoOfficeWork(activeOrg.role)}
     />
   );
 }

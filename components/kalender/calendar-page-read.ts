@@ -20,7 +20,8 @@ import {
 import { getCalendarPreferencesForPage } from '@/lib/calendar/preferences-server';
 import type { CalendarPreferences } from '@/lib/calendar/preferences';
 import { logError } from '@/lib/logging';
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { addLocalDays } from '@werkflow/domain/berlin';
@@ -172,7 +173,7 @@ export async function readCalendarPage({
   currentUserRole: OrgRole;
   businessDate: string;
 }): Promise<CalendarPageRead> {
-  const isAdminOrManager = isManagerRole(currentUserRole);
+  const isAdminOrManager = canDoOfficeWork(currentUserRole);
   // The landing view is the user's saved view, else the Plantafel for managers
   // and the day for employees (P1-24a, D1); the prefetch covers its window.
   let preferences: CalendarPreferences;

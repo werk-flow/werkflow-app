@@ -14,6 +14,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { logError } from '@/lib/logging';
 import type { OfficeStartLayoutProps } from './office-start-layout';
 import { OfficeStartView } from './office-start-sections';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The calendar, the pane layout and the owner start load as their own chunks:
 // the field worker's start page shares this route, every clock action's render
@@ -111,7 +112,7 @@ export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallb
         tasks={
           <div className="mx-auto max-w-3xl space-y-6">
             <OnCallNowCard />
-            {activeOrg?.role === 'admin' && <OwnerStartView attention={attention} />}
+            {(activeOrg ? canAdminister(activeOrg.role) : false) && <OwnerStartView attention={attention} />}
             <OfficeStartView attention={attention} />
           </div>
         }

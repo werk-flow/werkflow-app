@@ -9,6 +9,7 @@ import { useSidebar } from '@/components/sidebar/app-shell';
 import { CreateOrgDialog } from './create-org-dialog';
 import { JoinOrgDialog } from './join-org-dialog';
 import { getRoleLabel } from '@/lib/roles';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export function OrganizationSwitcher() {
   const { memberships, activeOrgId, setActiveOrg, isLoading, isSwitchingOrg } = useOrganization();
@@ -17,8 +18,8 @@ export function OrganizationSwitcher() {
   const [isJoinDialogOpen, setIsJoinDialogOpen] = useState(false);
   // A further organization is paid from one the caller administers, the active one first.
   const adminOrganizationId = (
-    memberships.find((membership) => membership.orgId === activeOrgId && membership.role === 'admin') ??
-    memberships.find((membership) => membership.role === 'admin')
+    memberships.find((membership) => membership.orgId === activeOrgId && canAdminister(membership.role)) ??
+    memberships.find((membership) => canAdminister(membership.role))
   )?.orgId;
   const hasAdminMembership = adminOrganizationId !== undefined;
 

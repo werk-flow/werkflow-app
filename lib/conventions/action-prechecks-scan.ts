@@ -15,6 +15,16 @@ export type UnpairedView = {
   readonly actions: readonly string[];
 };
 
+/**
+ * What a view check needs of a row: its predicate, wrappers, actions and the
+ * other ways a view pairs. `fields` are server-computed facts a view may read
+ * instead (`auth.context.isManagerOrAbove`), each computed with the predicate.
+ */
+type ViewPairing = Pick<
+  ActionPrecheck,
+  'kind' | 'predicate' | 'wrappers' | 'actions' | 'screenedReads' | 'props' | 'views' | 'exempt'
+> & { readonly fields?: readonly string[] };
+
 type ImportedName = { readonly module: string; readonly name: string };
 
 type SourceFacts = {
@@ -23,13 +33,22 @@ type SourceFacts = {
   readonly props: ReadonlySet<string>;
   /** Background read kinds the file passes to `readInBackground`. */
   readonly readKinds: ReadonlySet<string>;
+  /** Property names the file reads (`x.name`). */
+  readonly fieldReads: ReadonlySet<string>;
 };
+
+/** Skeletons import layout names (columns, placeholders) and never run an action, so they call no view. */
+const SKELETON_MODULE = /^components\/loading-states\/|-skeleton\.tsx?$|^app\/.*\/loading\.tsx$/;
+
+/** A lazily loaded module counts as imported with every export, so a lazy dialog inherits its loader's check and a lazily loaded action is still offered. */
+const LAZY_IMPORT = '*';
 
 const SOURCE_FILE = /\.tsx?$/;
 const DEFAULT_VIEW_ROOTS: readonly string[] = ['app/', 'components/', 'hooks/'];
 const MINIMUM_REASON_LENGTH = 30;
 
-function withoutExtension(path: string): string {
+/** A repository path without its source extension, as `resolveSpecifier` names a module. */
+export function withoutExtension(path: string): string {
   return path.replace(/\.(tsx?|mjs)$/, '');
 }
 
@@ -62,8 +81,15 @@ function parseSource(path: string, text: string): SourceFacts {
   const imports: ImportedName[] = [];
   const props = new Set<string>();
   const readKinds = new Set<string>();
+  const fieldReads = new Set<string>();
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) collectImport(path, node, imports);
+    if (ts.isPropertyAccessExpression(node)) fieldReads.add(node.name.text);
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [specifier] = node.arguments;
+      const modulePath = specifier && ts.isStringLiteral(specifier) && resolveSpecifier(path, specifier.text);
+      if (modulePath) imports.push({ module: modulePath, name: LAZY_IMPORT });
+    }
     if (ts.isPropertySignature(node) && ts.isIdentifier(node.name)) props.add(node.name.text);
     if (ts.isBindingElement(node)) {
       const name = parameterPropName(node);
@@ -77,24 +103,35 @@ function parseSource(path: string, text: string): SourceFacts {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return { imports, props, readKinds };
+  return { imports, props, readKinds, fieldReads };
 }
 
 function importsExport(facts: SourceFacts, reference: ExportReference): boolean {
   const modulePath = withoutExtension(reference.module);
-  return facts.imports.some((entry) => entry.module === modulePath && entry.name === reference.exportName);
+  return facts.imports.some(
+    (entry) =>
+      entry.module === modulePath && (entry.name === reference.exportName || entry.name === LAZY_IMPORT),
+  );
 }
 
-function definesExport(text: string, name: string): boolean {
+/** Whether the module text exports `name` as a function, constant, class or in an export list. */
+export function definesExport(text: string, name: string): boolean {
   return new RegExp(
     `export\\s+(?:async\\s+)?(?:function\\s*\\*?\\s*|const\\s+|let\\s+|class\\s+)${name}\\b|export\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`,
   ).test(text);
 }
 
+/** Parsed facts by path, kept while the text is unchanged: the unit run scans the tree for several tables. */
+const parsedFacts = new Map<string, { readonly text: string; readonly facts: SourceFacts }>();
+
 function factsOf(repository: RepositoryText): Map<string, SourceFacts> {
   const facts = new Map<string, SourceFacts>();
   for (const [path, text] of repository) {
-    if (SOURCE_FILE.test(path)) facts.set(path, parseSource(path, text));
+    if (!SOURCE_FILE.test(path)) continue;
+    const known = parsedFacts.get(path);
+    const fileFacts = known?.text === text ? known.facts : parseSource(path, text);
+    if (known?.text !== text) parsedFacts.set(path, { text, facts: fileFacts });
+    facts.set(path, fileFacts);
   }
   return facts;
 }
@@ -120,7 +157,7 @@ function importersByModule(facts: ReadonlyMap<string, SourceFacts>): Map<string,
  */
 export function findUnpairedActionViews(
   repository: RepositoryText,
-  table: readonly ActionPrecheck[],
+  table: readonly ViewPairing[],
 ): UnpairedView[] {
   const facts = factsOf(repository);
   const importers = importersByModule(facts);
@@ -131,6 +168,7 @@ export function findUnpairedActionViews(
       path in row.exempt ||
       checks.some((check) => importsExport(fileFacts, check)) ||
       row.props.some((prop) => fileFacts.props.has(prop)) ||
+      (row.fields ?? []).some((field) => fileFacts.fieldReads.has(field)) ||
       row.screenedReads.some((kind) => fileFacts.readKinds.has(kind));
     const memo = new Map<string, boolean>();
     const covered = (path: string, visiting: ReadonlySet<string>): boolean => {
@@ -138,7 +176,9 @@ export function findUnpairedActionViews(
       if (known !== undefined) return known;
       const fileFacts = facts.get(path);
       if (!fileFacts || visiting.has(path)) return false;
-      const callers = importers.get(withoutExtension(path)) ?? [];
+      const callers = (importers.get(withoutExtension(path)) ?? []).filter(
+        (caller) => !SKELETON_MODULE.test(caller),
+      );
       const next = new Set(visiting).add(path);
       const result =
         directlyPaired(path, fileFacts) ||

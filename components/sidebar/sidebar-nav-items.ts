@@ -17,7 +17,9 @@ import {
   BarChart3,
 } from 'lucide-react';
 
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export type NavItem = {
   href: string;
@@ -127,9 +129,10 @@ const navItems: NavItem[] = [
 
 /** The items a member with `role` sees; the office pages refuse the others on the server. */
 export function navItemsFor(role: OrgRole | undefined): NavItem[] {
-  const isManager = role !== undefined && isManagerRole(role);
+  const isManager = role !== undefined && canDoOfficeWork(role);
   return navItems.filter(
-    (item) => (!item.managerOrAbove || isManager) && (!item.adminOnly || role === 'admin'),
+    (item) =>
+      (!item.managerOrAbove || isManager) && (!item.adminOnly || (role !== undefined && canAdminister(role))),
   );
 }
 

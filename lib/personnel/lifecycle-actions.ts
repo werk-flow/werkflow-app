@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ActionFailure } from '@/lib/action-result';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { resolveSelfServiceContext } from '@/lib/org/self-service-context';
@@ -71,6 +71,7 @@ import {
 import { hasOpenAccessBlocker } from './lifecycle-steps';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { accessEndDatesByRecord } from '@/lib/planning/availability';
+import { canAdminister } from '@/lib/org/can-administer';
 
 type TransitionInventory = {
   openWork: OpenWorkJob[];
@@ -117,7 +118,7 @@ async function requireManagerRecord(employeeRecordId: string): Promise<
 > {
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const role = isManagerRole(auth.context.role) ? auth.context.role : null;
+  const role = canDoOfficeWork(auth.context.role) ? auth.context.role : null;
   if (!auth.context.isManagerOrAbove || !role) {
     return { success: false, error: 'not_authorized' };
   }
@@ -198,8 +199,9 @@ export async function getPersonnelLifecycle(
     .eq('employee_record_id', employeeRecordId)
     .eq('organization_id', organizationId)
     .order('updated_at', { ascending: false });
-  const authorizedDocumentsQuery =
-    role === 'admin' ? documentsQuery : documentsQuery.eq('access_class', 'personnel_standard');
+  const authorizedDocumentsQuery = canAdminister(role)
+    ? documentsQuery
+    : documentsQuery.eq('access_class', 'personnel_standard');
   const [access, employment, membership, plans, requirements, documents, templates, inventory] =
     await Promise.all([
       readAccessLifecycle(admin, organizationId, employeeRecordId),
@@ -269,7 +271,7 @@ export async function setPersonnelAccessTransition(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const context = await requireManagerRecord(parsed.data.employeeRecordId);
   if (!context.success) return context;
-  if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(context.role)) return { success: false, error: 'not_authorized' };
   const request = parsed.data;
   const unfit = await refuseUnfitAccessStep(context, request);
   if (unfit) return unfit;
@@ -317,7 +319,7 @@ export async function setPersonnelEmploymentTransition(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const context = await requireManagerRecord(parsed.data.employeeRecordId);
   if (!context.success) return context;
-  if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(context.role)) return { success: false, error: 'not_authorized' };
   const request = parsed.data;
   const unfit = await refuseUnfitEmploymentStep(context, request);
   if (unfit) return unfit;
@@ -419,7 +421,7 @@ async function requirePersonnelUploadActor(request: {
 }): Promise<PersonnelUploadActor | ActionFailure> {
   const manager = await requireManagerRecord(request.employeeRecordId);
   if (manager.success) {
-    if (request.accessClass !== 'personnel_standard' && manager.role !== 'admin') {
+    if (request.accessClass !== 'personnel_standard' && !canAdminister(manager.role)) {
       return { success: false, error: 'not_authorized' };
     }
     const { admin, organizationId, actorId, userId } = manager;
@@ -604,7 +606,7 @@ export async function exportPersonnelLifecycleManifest(
   const employeeRecordId = parsedEmployeeRecordId.data;
   const context = await requireManagerRecord(employeeRecordId);
   if (!context.success) return context;
-  if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(context.role)) return { success: false, error: 'not_authorized' };
   const lifecycle = await getPersonnelLifecycle(employeeRecordId);
   if (!lifecycle.success) return { success: false, error: lifecycle.error };
   return {

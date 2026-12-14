@@ -153,7 +153,13 @@ function useOnboardingTemplateForm() {
   };
 }
 
-function OnboardingTemplateList({ templates }: { templates: PersonnelOnboardingTemplateSummary[] | null }) {
+function OnboardingTemplateList({
+  templates,
+  isAdmin,
+}: {
+  templates: PersonnelOnboardingTemplateSummary[] | null;
+  isAdmin: boolean;
+}) {
   if (templates === null) {
     return <RegionLoadError>Die Onboardingvorlagen konnten nicht geladen werden.</RegionLoadError>;
   }
@@ -163,7 +169,11 @@ function OnboardingTemplateList({ templates }: { templates: PersonnelOnboardingT
         size="compact"
         title="Noch keine Vorlage eingerichtet."
         reason="WerkFlow legt keine Standardvorlage an."
-        nextStep="Richte über „Vorlage“ die erste für neue Mitarbeiter ein."
+        nextStep={
+          isAdmin
+            ? 'Richte über „Vorlage“ die erste für neue Mitarbeiter ein.'
+            : 'Ein Admin richtet die erste für neue Mitarbeiter ein.'
+        }
       />
     );
   }
@@ -191,7 +201,16 @@ function OnboardingTemplateList({ templates }: { templates: PersonnelOnboardingT
   );
 }
 
-function OnboardingTemplatesHeader({ canAdd, onAdd }: { canAdd: boolean; onAdd: () => void }) {
+/** Only Admin publishes a template, so only Admin gets „Vorlage“. */
+function OnboardingTemplatesHeader({
+  isAdmin,
+  canAdd,
+  onAdd,
+}: {
+  isAdmin: boolean;
+  canAdd: boolean;
+  onAdd: () => void;
+}) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -202,9 +221,11 @@ function OnboardingTemplatesHeader({ canAdd, onAdd }: { canAdd: boolean; onAdd: 
           Wiederverwendbare Ausgangspunkte. Es gibt keine automatisch angelegte Standardvorlage.
         </p>
       </div>
-      <Button size="sm" onClick={onAdd} disabled={!canAdd}>
-        <Plus className="size-4" /> Vorlage
-      </Button>
+      {isAdmin ? (
+        <Button size="sm" onClick={onAdd} disabled={!canAdd}>
+          <Plus className="size-4" /> Vorlage
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -253,8 +274,11 @@ function OnboardingTemplateFields({ form }: { form: ReturnType<typeof useOnboard
 
 export function PersonnelOnboardingTemplateSettings({
   templates,
+  isAdmin,
 }: {
   templates: PersonnelOnboardingTemplateSummary[] | null;
+  /** Whether the caller administers the organization (`canAdminister`), the server's rule for publishing. */
+  isAdmin: boolean;
 }) {
   const form = useOnboardingTemplateForm();
   const { open, setOpen, error, isPending, submit, openDialog } = form;
@@ -266,8 +290,8 @@ export function PersonnelOnboardingTemplateSettings({
       className="space-y-4 border-b px-4 py-5 sm:px-6"
       aria-labelledby="onboarding-template-settings-title"
     >
-      <OnboardingTemplatesHeader canAdd={templates !== null} onAdd={openDialog} />
-      <OnboardingTemplateList templates={templates} />
+      <OnboardingTemplatesHeader isAdmin={isAdmin} canAdd={templates !== null} onAdd={openDialog} />
+      <OnboardingTemplateList templates={templates} isAdmin={isAdmin} />
 
       <Dialog open={open} onOpenChange={setOpen} pending={isPending}>
         <DialogContent>

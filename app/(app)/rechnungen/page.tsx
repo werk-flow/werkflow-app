@@ -13,7 +13,8 @@ import { parseInvoiceListQuery } from '@/lib/invoices/list-page';
 import { readInvoicePage } from '@/lib/invoices/reads';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -52,7 +53,7 @@ export default async function InvoicesPage({
 }) {
   const { membership } = await resolvePageMembership();
   // Invoices are office records: a field worker never opens this page.
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
     <PageActionProvider>
@@ -78,7 +79,7 @@ export default async function InvoicesPage({
             <InvoicesData
               organizationId={membership.orgId}
               searchParams={searchParams}
-              isAdmin={membership.role === 'admin'}
+              isAdmin={canAdminister(membership.role)}
             />
           </Suspense>
         </PageBody>

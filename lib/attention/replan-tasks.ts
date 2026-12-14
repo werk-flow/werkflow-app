@@ -17,6 +17,7 @@ import { readPersonNames } from './notifications';
 import { dedupeAttentionItems } from './resolution';
 import type { AttentionTask } from './types';
 import type { AbsenceAffectedVisit } from '@/lib/calendar/absence-visits-types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /**
  * Whether the visit has started, the rule that makes it history the planning
@@ -40,7 +41,7 @@ const LEAVER_WINDOW_END = '9999-12-30';
 export async function deriveVisitReplanTasks(
   context: ActionContext,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') return { tasks: [], failed: false };
+  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
   const admin = createSupabaseAdminClient();
   const today = getBusinessTodayIso();
   // The approver queue's read of the open absences, shared within one request.

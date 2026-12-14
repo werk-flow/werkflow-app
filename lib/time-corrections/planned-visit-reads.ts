@@ -4,7 +4,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { getLocalDayEnd, getLocalDayStart, parseBerlinDateTimeInput } from '@werkflow/domain/berlin';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { resolveActionContextFor } from '@/lib/org/action-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -51,7 +51,7 @@ export async function getPlannedCorrectionVisits(input: {
   }
   const record = records.data[0];
   if (!record) return { success: false, error: 'not_found' };
-  if (record.user_id !== caller.context.userId && !isManagerRole(caller.context.role))
+  if (record.user_id !== caller.context.userId && !canDoOfficeWork(caller.context.role))
     return { success: false, error: 'not_authorized' };
   return readPlannedVisits(admin, organizationId, record.id, localDate);
 }

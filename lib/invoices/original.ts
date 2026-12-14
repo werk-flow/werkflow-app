@@ -34,6 +34,7 @@ import {
 import { issuesInvoices } from './release';
 import { readNextInvoiceNumber } from './settings-reads';
 import { INVOICE_KIND_LABELS, type InvoiceDetail, type InvoiceKind, type InvoiceStatus } from './types';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The original of an issued invoice: the ZUGFeRD PDF/A-3 rendered from the
 // invoice and its issue snapshot, registered once and filed in the ten-year
@@ -197,7 +198,7 @@ export async function issueUnderCheckedNumber<Result extends ActionResult>(
     const issueDate = getBusinessTodayIso();
     const { nextInvoiceNumber, releaseRequired } = await readNextInvoiceNumber(organizationId, numberedFrom);
     // Büro stores no original while only the Admin issues; the database refuses it under the series' lock too.
-    if (!issuesInvoices(caller.role === 'admin' ? 'admin' : 'buero', releaseRequired)) {
+    if (!issuesInvoices(canAdminister(caller.role) ? 'admin' : 'buero', releaseRequired)) {
       return { success: false, error: 'invoice_release_required' };
     }
     if (nextInvoiceNumber === null) {

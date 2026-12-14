@@ -7,6 +7,7 @@ import { countWorkdaysAfter, formatBerlinLocalDate } from '@werkflow/domain/berl
 import type { OrgRole } from '@/lib/roles';
 import { groupAttentionTasks, type AttentionTaskSection } from './task-sections';
 import type { AttentionTask } from './types';
+import { canAdminister } from '@/lib/org/can-administer';
 
 /** The thresholds of the owner start, in Monday-to-Friday days. */
 export const OWNER_EXCEPTION_THRESHOLDS = {
@@ -37,7 +38,7 @@ export function escalatesCallbackToAdmin(
   callbackDueAt: string,
   businessDate: string,
 ): boolean {
-  return viewerRole === 'admin' && isCallbackPastThreshold(callbackDueAt, businessDate);
+  return canAdminister(viewerRole) && isCallbackPastThreshold(callbackDueAt, businessDate);
 }
 
 /** Whether a task of Admin's Aufgaben is an exception for the owner start on a Berlin business date. */

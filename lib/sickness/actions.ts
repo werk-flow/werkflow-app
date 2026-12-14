@@ -20,7 +20,7 @@ import { logError } from '@/lib/logging';
 import { rowWriteResultFor } from '@/lib/supabase/write-refusal';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ActionFailure } from '@/lib/action-result';
 
 // P1-08 sickness actions. A report is a FACT: effective the moment it is
@@ -226,7 +226,7 @@ export async function getSicknessReportsForRecord(
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
     const { orgId, role } = auth.context;
-    if (!isManagerRole(role)) {
+    if (!canDoOfficeWork(role)) {
       return { success: false, error: 'not_authorized' };
     }
 
@@ -341,7 +341,7 @@ export async function recordSicknessForMember(
   try {
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
-    if (!isManagerRole(auth.context.role)) {
+    if (!canDoOfficeWork(auth.context.role)) {
       return { success: false, error: 'not_authorized' };
     }
 
@@ -401,7 +401,7 @@ async function loadReportForMutation(context: ActionContext, reportId: string): 
 
   // Authority: the person themselves or a manager — resolved here, at action
   // time, never from client state.
-  if (!isOwn && !isManagerRole(context.role)) {
+  if (!isOwn && !canDoOfficeWork(context.role)) {
     return { success: false, error: 'not_authorized' };
   }
   return { success: true, report, isOwn };
@@ -575,7 +575,7 @@ export async function setSicknessEvidence(rawInput: {
   try {
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
-    if (!isManagerRole(auth.context.role)) {
+    if (!canDoOfficeWork(auth.context.role)) {
       return { success: false, error: 'not_authorized' };
     }
 
@@ -650,7 +650,7 @@ export async function getSicknessCalendarEntries(
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
     const { userId, orgId, role } = auth.context;
-    const isManager = isManagerRole(role);
+    const isManager = canDoOfficeWork(role);
 
     // Same window contract as the vacation calendar read.
     const window = range === undefined ? defaultCalendarWindow() : parseIsoDateRange(range);

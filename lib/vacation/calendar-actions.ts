@@ -10,7 +10,7 @@ import { toVacationDayPortion, type VacationDayPortion } from './types';
 import { logError } from '@/lib/logging';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { z } from '@/lib/zod';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ActionFailure } from '@/lib/action-result';
 
 // ============================================
@@ -46,7 +46,7 @@ export async function getVacationCalendarEntries(
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
     const { userId, orgId, role } = auth.context;
-    const isManager = isManagerRole(role);
+    const isManager = canDoOfficeWork(role);
 
     // The calendar passes the window it renders, bounded at this boundary.
     // Without one, the default window of one year back and two ahead keeps

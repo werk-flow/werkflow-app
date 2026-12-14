@@ -13,12 +13,13 @@ import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 import { getCachedMemberCount } from '@/lib/data/cached';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatBerlin } from '@/lib/utils';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export default async function OrganizationSettingsPage() {
   const { membership: activeMembership } = await readSettingsSectionMembership('organisation');
 
   const supabase = await createSupabaseServerClient();
-  const isAdmin = activeMembership.role === 'admin';
+  const isAdmin = canAdminister(activeMembership.role);
   // Only an Admin may delete or switch WerkFlow KI, so only an Admin reads either.
   const [{ data: organization, error }, deletionScope, aiSwitch] = await Promise.all([
     supabase

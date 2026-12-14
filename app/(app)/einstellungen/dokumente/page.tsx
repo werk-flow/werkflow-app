@@ -3,7 +3,7 @@ import { DocumentLetterheadFiles } from '@/components/settings/document-letterhe
 import { DocumentSamplePreview } from '@/components/settings/document-sample-preview';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readCompanyProfile } from '@/lib/company-profile/reads';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
@@ -14,7 +14,7 @@ export default async function DokumenteSettingsPage() {
   const { membership } = await readSettingsSectionMembership('dokumente');
   const stored = await readCompanyProfile(createSupabaseAdminClient(), {
     orgId: membership.orgId,
-    isManagerOrAbove: isManagerRole(membership.role),
+    isManagerOrAbove: canDoOfficeWork(membership.role),
   });
   if (!stored.success) {
     return (
