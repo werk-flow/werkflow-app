@@ -9,7 +9,7 @@ Adapted for WerkFlow from mattpocock/skills (MIT).
 
 For a failed test group, [testing](../../../docs/technical/testing.md) owns reruns, repair mode and cleanup. Read it first. Read the owning feature spec before you decide which behavior is wrong.
 
-Application tests run on local Supabase. The canary uses cloud DEV. PROD is read-only. Use the repository wrappers. Never start a competing server, reset or test run.
+Application tests run on local Supabase. The canary uses cloud DEV. Never read PROD data ([work on production](../../../docs/technical/environments.md#work-on-production)). Use the repository wrappers. Never start a competing server, reset or test run.
 
 ## 1. Pin the symptom
 
