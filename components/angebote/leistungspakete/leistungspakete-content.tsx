@@ -15,7 +15,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import type { ActionFailure, ActionResult } from '@/lib/action-result';
+import type { ActionFailure } from '@/lib/action-result';
 import type { SavePackageInput } from '@/lib/price-catalog/action-schemas';
 import {
   leistungListViewSchema,
@@ -23,7 +23,7 @@ import {
   type LeistungListView,
 } from '@/lib/price-catalog/list-page';
 import { savePackage, setPackageArchived } from '@/lib/price-catalog/package-actions';
-import { PACKAGE_FAILURE_MESSAGES } from '@/lib/price-catalog/package-form';
+import { PACKAGE_FAILURE_MESSAGES, PACKAGE_SAVE_FAILED } from '@/lib/price-catalog/package-form';
 import type { PackagePage } from '@/lib/price-catalog/package-reads';
 import type { PackageListEntry } from '@/lib/price-catalog/packages';
 import { PackageDialog } from './leistungspaket-dialog';
@@ -104,7 +104,8 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
   const list = useOptimisticList({ items: entries, getId: (entry) => entry.id });
   const { run: runBusy, isBusy } = useBusyIds();
 
-  const save = async (input: SavePackageInput): Promise<ActionResult> => {
+  /** Saves and answers null, or the refusal's sentence for the dialog after the row went back. */
+  const save = async (input: SavePackageInput): Promise<string | null> => {
     const since = settle.markChange();
     const previous = entries.find((entry) => entry.id === input.packageId);
     if (previous)
@@ -121,8 +122,12 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
       }),
     );
     if (!result.success) {
-      if (previous) list.rollback(previous.id);
-      return result;
+      let refusal = describeFailure(result.error, PACKAGE_FAILURE_MESSAGES, PACKAGE_SAVE_FAILED);
+      if (previous)
+        list.revert(previous.id, refusal, (message) => {
+          refusal = message;
+        });
+      return refusal;
     }
     if (input.packageId) {
       const packageId = input.packageId;
@@ -137,7 +142,7 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
         ? `„${input.name.trim()}“ als Fassung ${String(result.version)} gespeichert.`
         : `Leistungspaket „${input.name.trim()}“ angelegt.`,
     });
-    return result;
+    return null;
   };
 
   const setArchived = (entry: PackageListEntry, archived: boolean): void => {
@@ -147,11 +152,12 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
       else list.remove(entry.id);
       const result = await setPackageArchived({ packageId: entry.id, archived }).catch(() => null);
       if (!result?.success) {
-        list.rollback(entry.id);
         const reason = result
           ? describeFailure(result.error, PACKAGE_FAILURE_MESSAGES, 'Bitte versuche es erneut.')
           : 'Bitte versuche es erneut.';
-        showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
+        list.revert(entry.id, `„${entry.name}“ konnte nicht geändert werden: ${reason}`, (message) =>
+          showBanner({ variant: 'error', message }),
+        );
         return;
       }
       list.settle(entry.id);

@@ -24,6 +24,13 @@ export const FEEDBACK_OWNER_HOOKS: Readonly<Record<string, string>> = {
   useTimeAccountForm: 'binds the form submit to useServerAction',
 };
 
+/** The FEEDBACK_OWNER_HOOKS hooks that show the result itself before the answer; the others show it pending. */
+export const OPTIMISTIC_OWNER_HOOKS: ReadonlySet<string> = new Set([
+  'useOptimisticRun',
+  'useCalendarMutations',
+  'useOptimisticList',
+]);
+
 /** A setter of a pending flag, called with `true`: `setIsSaving`, `setIsBatchWorking`. */
 export const PENDING_FLAG_SETTER = /^set\w*(Pending|Busy|ing)\w*$/;
 
@@ -121,4 +128,28 @@ export function actionImports(file: string): Map<string, ModuleImport> {
       .filter(({ module }) => directive(sourceOf(module)) === 'use server')
       .map((entry) => [entry.local, entry]),
   );
+}
+
+/** What a write shows in its first frame: the result itself, or a pending state until the answer. */
+export type Feedback = 'optimistic' | 'pending';
+
+/** The stronger of two findings on one path: an optimistic change anywhere on it makes the path optimistic. */
+export function stronger(a: Feedback | null, b: Feedback | null): Feedback | null {
+  return a === 'optimistic' || b === 'optimistic' ? 'optimistic' : (a ?? b);
+}
+
+/**
+ * The feedback over alternative paths, each extending `found`. A write is
+ * optimistic only when every path is: one pending or unacknowledged path
+ * keeps an acknowledged write pending. With no acknowledged path it stays
+ * null (the first-frame test asks that some path acknowledges the write).
+ */
+export function acrossPaths(
+  found: Feedback | null,
+  alternatives: readonly (Feedback | null)[],
+): Feedback | null {
+  if (alternatives.length === 0) return found;
+  const paths = alternatives.map((alternative) => stronger(found, alternative));
+  if (paths.every((path) => path === 'optimistic')) return 'optimistic';
+  return paths.some((path) => path !== null) ? 'pending' : null;
 }

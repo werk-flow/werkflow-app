@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   cancelApprovedVacationRequest,
   decideVacationRequest,
@@ -9,6 +9,7 @@ import {
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { useBusyIds } from '@/hooks/use-busy-id';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 
 // The area's own sentences; describeFailure adds the shared ones
 // (invalid_input, period_closed, ...) from lib/action-messages.ts.
@@ -34,10 +35,7 @@ export type VacationReasonDialogState =
   | { mode: 'reject'; item: ApproverVacationRequest }
   | { mode: 'cancel'; item: ApproverVacationRequest };
 
-type VacationApprovalOptimisticList = {
-  remove: (id: string) => void;
-  rollback: (id: string) => void;
-};
+type VacationApprovalOptimisticList = Pick<OptimisticList<unknown>, 'remove' | 'revert'>;
 
 type VacationApprovalDecisionsInput = {
   view: { invalidate: () => void; refresh: () => Promise<void> };
@@ -68,6 +66,10 @@ function vacationDecisionFailure(error: string): string {
   return describeFailure(error, DECISION_ERROR_MESSAGES, 'Die Entscheidung konnte nicht gespeichert werden.');
 }
 
+function approvalFailure(error: string): string {
+  return describeFailure(error, DECISION_ERROR_MESSAGES, 'Die Freigabe konnte nicht gespeichert werden.');
+}
+
 function reasonDecisionConfirmation(mode: 'reject' | 'cancel', item: ApproverVacationRequest): string {
   return mode === 'reject'
     ? `Der Urlaubsantrag von ${item.personName} wurde abgelehnt.`
@@ -92,13 +94,6 @@ export function useVacationApprovalDecisions({
   const [approvedHere, setApprovedHere] = useState<ApproverVacationRequest[]>([]);
   const refetch = view.refresh;
 
-  // One failure, one surface: the section-level error survives the follow-up
-  // refetch even when the acted-on card disappears (the section deliberately
-  // stays mounted while an actionError is set).
-  const reportActionError = useCallback((error: string, fallback: string) => {
-    setActionError(describeFailure(error, DECISION_ERROR_MESSAGES, fallback));
-  }, []);
-
   // The card leaves in the first frame. The confirmation appears only after
   // the server accepted the decision; a refusal brings the card back with the
   // reason.
@@ -120,8 +115,10 @@ export function useVacationApprovalDecisions({
         });
         if (plansWork) setApprovedHere((current) => [...current, item]);
       } else {
-        pendingList.rollback(requestId);
-        reportActionError(result.error, 'Die Freigabe konnte nicht gespeichert werden.');
+        // One failure, one surface: the section-level error survives the follow-up
+        // refetch even when the acted-on card disappears (the section deliberately
+        // stays mounted while an actionError is set).
+        pendingList.revert(requestId, approvalFailure(result.error), setActionError);
       }
       await refetch();
     });

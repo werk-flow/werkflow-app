@@ -152,12 +152,12 @@ function createCapabilityDefinitionOption(
       () => null,
     );
     if (!result?.success || !result.capabilityId) {
-      capabilityOptions.rollback(tempId);
+      capabilityOptions.revert(
+        tempId,
+        `Die Qualifikation „${pendingCapability.name}“ konnte nicht erstellt werden. Bitte versuche es erneut.`,
+        (message) => showBanner({ variant: 'error', message }),
+      );
       resolveOptionId(tempId, '');
-      showBanner({
-        variant: 'error',
-        message: `Die Qualifikation „${pendingCapability.name}“ konnte nicht erstellt werden. Bitte versuche es erneut.`,
-      });
       return;
     }
     const capabilityId = result.capabilityId;

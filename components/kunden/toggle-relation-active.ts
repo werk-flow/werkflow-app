@@ -1,14 +1,11 @@
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import type { ActionResult } from '@/lib/action-result';
 
 import { clientRelationErrorMessage } from './client-relation-drafts';
 import type { RelationRowTasks } from './use-relation-row-tasks';
 
 interface RelationActiveToggle<Row> {
-  list: {
-    update: (id: string, next: Row) => void;
-    rollback: (id: string) => void;
-    settle: (id: string) => void;
-  };
+  list: Pick<OptimisticList<Row>, 'update' | 'revert' | 'settle'>;
   rowTasks: RelationRowTasks;
   waitForRows: () => Promise<void>;
   setSectionError: (error: string | null) => void;
@@ -32,8 +29,7 @@ export function toggleRelationActive<Row extends { id: string; isActive: boolean
       error: 'unexpected_error',
     }));
     if (!result.success) {
-      list.rollback(row.id);
-      setSectionError(clientRelationErrorMessage(result.error));
+      list.revert(row.id, clientRelationErrorMessage(result.error), setSectionError);
       return;
     }
     await rowTasks.settleRow(list, row.id, waitForRows);

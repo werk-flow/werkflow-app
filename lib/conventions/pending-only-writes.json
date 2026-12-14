@@ -1,0 +1,1650 @@
+{
+  "app/(auth)/signup/signup-form.tsx::invalidateProfileCache": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "app/onboarding/create-organization/create-organization-form.tsx::createOrganization": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "app/upgrade/subscribe-button.tsx::startOrganizationCheckout": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "app/upgrade/subscribe-button.tsx::startSubscriptionCheckout": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/anfragen/attach-request-dialog.tsx::attachRequestToWork": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/anfragen/close-request-dialog.tsx::closeClientRequest": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/anfragen/convert-request-to-service-dialog.tsx::createServiceCase": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-convert-request-form.ts::convertRequestToJob": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-convert-request-form.ts::convertRequestToOffer": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-convert-request-form.ts::convertRequestToProject": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-create-request-form.ts::createClientRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-edit-request-form.ts::updateClientRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-request-detail-actions.ts::promoteCallerToClient": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-request-detail-actions.ts::reopenClientRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/anfragen/use-request-detail-actions.ts::updateClientRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/angebote/create-offer-dialog.tsx::createOffer": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/editor/content-save-attempt.ts::saveOfferContent": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/angebote/editor/offer-article-picker.tsx::readOfferArticleLine": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/angebote/editor/offer-article-picker.tsx::readOfferLeistungLine": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/angebote/editor/offer-package-picker.tsx::readOfferPackage": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/angebote/leistungen/leistungen-content.tsx::addLeistungPrice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/angebote/leistungen/leistungen-content.tsx::createLeistung": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/leistungen/leistungen-content.tsx::setLeistungArchived": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/leistungen/leistungen-content.tsx::updateLeistung": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/leistungspakete/leistungspakete-content.tsx::savePackage": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/offer-acceptance-dialog.tsx::acceptOffer": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/angebote/offer-conversion-dialog.tsx::convertOfferToWork": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/offer-decision-reason.tsx::closeOffer": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/offer-decision-reason.tsx::withdrawOfferAcceptance": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/angebote/offer-header-dialog.tsx::updateOffer": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/offer-revision-delivery.tsx::retryOfferRevisionDelivery": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/angebote/offer-revision-delivery.tsx::sendOfferRevisionEmail": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/angebote/offer-revision-start.tsx::startOfferRevision": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/angebote/offer-sending.tsx::sendOffer": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/angebote/textbausteine/textbausteine-content.tsx::saveTextBlock": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/use-apply-work-template.ts::applyWorkTemplate": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/use-work-template-editor.ts::createNextWorkTemplateDraft": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/use-work-template-editor.ts::publishWorkTemplate": {
+    "pending": "inline",
+    "reason": "irreversible"
+  },
+  "components/arbeitsvorlagen/use-work-template-editor.ts::saveWorkTemplateDraft": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/work-templates-content.tsx::createWorkTemplate": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/work-templates-content.tsx::setWorkTemplateArchived": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/aufgaben/use-aufgaben-overview.ts::markAllAttentionNotificationsRead": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/aufgaben/use-aufgaben-overview.ts::markAttentionNotificationRead": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-customer-actions.ts::discardUnlinkedWorkArtifactSignature": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-customer-actions.ts::recordWorkArtifactCustomerDecision": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-links.ts::exportWorkArtifact": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/auftraege/artifacts/use-work-artifact-links.ts::fulfillInstructionEvidence": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-links.ts::linkWorkArtifactDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-links.ts::linkWorkArtifactSource": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-links.ts::removeInstructionEvidenceFulfillment": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-review-actions.ts::recordWorkArtifactAction": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-review-actions.ts::voidWorkArtifact": {
+    "pending": "inline",
+    "reason": "irreversible"
+  },
+  "components/auftraege/artifacts/use-work-artifact-save.ts::recordWorkArtifactAction": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/artifacts/use-work-artifact-save.ts::saveWorkArtifact": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/billing/billing-review-content.tsx::saveBillingStep": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/auftraege/billing/invoice-from-work-button.tsx::createInvoiceDraftFromStep": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/auftraege/billing/invoice-from-work-button.tsx::saveRemainingBillingStep": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/auftraege/forms/create-project-form-content.tsx::createProject": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/forms/create-project-submission.ts::updateJob": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/forms/use-create-job-submit.ts::createJob": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/forms/use-edit-job-submit.ts::updateJob": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/forms/use-edit-project-submit.ts::updateJob": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/forms/use-edit-project-submit.ts::updateProject": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/handover/work-handover-actions.ts::releaseWorkHandover": {
+    "pending": "inline",
+    "reason": "irreversible"
+  },
+  "components/auftraege/handover/work-handover-actions.ts::returnWorkHandoverForCorrection": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/handover/work-handover-actions.ts::saveWorkHandoverDraft": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/handover/work-handover-actions.ts::withdrawWorkHandover": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/job-instruction-item-details-dialog.tsx::updateInstructionItemDetails": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/job-instruction-row-actions.ts::deleteJobInstructionItem": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/job-instruction-row-actions.ts::reorderJobInstructionItems": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/job-instruction-row-actions.ts::reorderProjectInstructionItems": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/job-instruction-row-actions.ts::toggleJobInstructionItemCompletion": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/use-job-instruction-draft.ts::createJobInstructionItem": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/use-job-instruction-draft.ts::createProjectInstructionItem": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/instructions/use-job-instruction-item-editing.ts::updateJobInstructionItemContent": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/extra-offer-button.tsx::createExtraOffer": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/job-detail-delete-dialog.tsx::deleteJob": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/job-detail-relation-dialogs.tsx::updateJob": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/job-detail-relation-dialogs.tsx::updateProject": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/job-dispatch-section.tsx::acknowledgeDispatch": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/job-dispatch-section.tsx::challengeDispatch": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/job-qualification-section.tsx::setJobCapabilityRequirements": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/order-extra-dialog.tsx::agreeOrderExtraTimeAndMaterial": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/auftraege/job-detail/order-extra-dialog.tsx::decideOrderExtra": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/auftraege/job-detail/use-job-detail-assignments.ts::updateJobAssignments": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/use-job-detail-metadata-fields.tsx::updateJob": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/job-detail/work-charging-basis-dialog.tsx::recordWorkChargingBasis": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/auftraege/lifecycle/use-work-lifecycle-blocker-form.ts::parkWorkTarget": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/use-work-lifecycle-blocker-form.ts::saveWorkBlocker": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/use-work-lifecycle-dependency-form.ts::saveWorkDependency": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-artifact-approval-dialog.tsx::linkWorkDependencyArtifactApproval": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card-dialogs.tsx::clearProjectWorkExecutionOverride": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card-dialogs.tsx::removeWorkDependency": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card-dialogs.tsx::reopenWorkBlocker": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card-dialogs.tsx::setDeclaredWorkDependencyState": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card-dialogs.tsx::setWorkBlockerResolved": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card-dialogs.tsx::unparkWorkTarget": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/lifecycle/work-lifecycle-card.tsx::transitionWorkExecution": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/list/job-actions-menu.tsx::deleteJob": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/list/project-actions-menu.tsx::deleteProject": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/list/use-auftraege-create-actions.ts::createJob": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/project-detail-dialogs.tsx::deleteProject": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/project-detail-dialogs.tsx::updateJob": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/project-detail-dialogs.tsx::updateProject": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/project-detail-metadata-fields.tsx::updateProject": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/project-qualification-section.tsx::setProjectCapabilityRequirements": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/work-lead-section.tsx::endWorkLead": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/project-detail/work-lead-section.tsx::nameWorkLead": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/shared/create-site-dialog.tsx::createClientSite": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/shared/work-billing-parties-dialog.tsx::setWorkBillingParties": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/auftraege/work-pack/field-site-access-dialog.tsx::proposeSiteAccess": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/clock-state-provider.tsx::transitionTimeActivity": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/clock-unsent-replacement.tsx::transitionTimeActivity": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/dokumente/attach-document-dialog.tsx::linkDocumentsToTarget": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/dokumente/document-link-dialog-state.ts::updateDocumentLinks": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/dokumente/document-upload-dialog.tsx::createDocumentFolder": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-contextual-documents-row-actions.tsx::deleteDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-contextual-documents-row-actions.tsx::renameDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-contextual-documents-row-actions.tsx::restoreDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-contextual-documents-row-actions.tsx::unlinkDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-archive-actions.ts::fileDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-archive-actions.ts::updateDocumentOrigin": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-archive-actions.ts::updateDocumentRetention": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-delete-actions.ts::deleteDocumentFolder": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-delete-actions.ts::permanentlyDeleteDocument": {
+    "pending": "inline",
+    "reason": "irreversible"
+  },
+  "components/dokumente/use-document-details-dialog.ts::updateDocumentCategory": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-folder-creation.ts::createDocumentFolder": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-library-drop-targets.ts::moveDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-library-drop-targets.ts::moveDocumentFolder": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-library-mutations.tsx::deleteDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-library-mutations.tsx::restoreDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-move-copy.ts::copyDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-move-copy.ts::copyDocumentFolder": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-move-copy.ts::moveDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-move-copy.ts::moveDocumentFolder": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-rename.ts::renameDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-rename.ts::renameDocumentFolder": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/goods-receipt-dialog.tsx::bookGoodsReceipt": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/ids-basket-takeover.tsx::discardIdsBasket": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/ids-basket-takeover.tsx::takeOverIdsBasket": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/inventory-transfer-dialog.tsx::transferInventoryStock": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/job-materials-section.tsx::setJobMaterialReservation": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/location-select-with-create.tsx::createInventoryLocation": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/omd-draft.ts::abandonWholesalerImport": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/omd-refresh-dialog.tsx::confirmWholesalerImport": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/omd-refresh-dialog.tsx::fetchOmdArticlePrice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/omd-refresh-dialog.tsx::fetchOmdPriceRefreshPart": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/omd-refresh-dialog.tsx::previewWholesalerImport": {
+    "pending": "dialog",
+    "reason": "server-only-check"
+  },
+  "components/inventar/omd-refresh-dialog.tsx::previewWholesalerPrices": {
+    "pending": "dialog",
+    "reason": "server-only-check"
+  },
+  "components/inventar/omd-refresh-dialog.tsx::startOmdPriceRefresh": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/order-create-dialog.tsx::createPurchaseOrder": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/order-detail-view.tsx::cancelPurchaseOrder": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/inventar/stock-count-results.tsx::bookInventoryStockCount": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/stock-count-results.tsx::reviewInventoryStockCount": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/stock-count-start-button.tsx::startInventoryStockCount": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/stock-count-view.tsx::addInventoryStockCountArticle": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/stock-count-view.tsx::discardInventoryStockCount": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/stock-count-view.tsx::reviewInventoryStockCount": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-article-terms.ts::addArticlePrice": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/inventar/use-article-terms.ts::removeArticleSupplier": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/inventar/use-article-terms.ts::saveArticleSupplier": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/inventar/use-inventory-csv-import.ts::bookInventoryImport": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-inventory-csv-import.ts::findInventoryImportRepeat": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-inventory-csv-import.ts::previewInventoryImport": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-inventory-editing.ts::adjustInventoryStock": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-inventory-editing.ts::createInventoryLocation": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-inventory-editing.ts::upsertInventoryItem": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::createJobMaterialLine": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::createProjectMaterialLine": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::recordJobMaterialUse": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::returnJobMaterial": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::takeJobMaterial": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::takeProjectMaterial": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::updateJobMaterialLine": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-stock-count-drafts.ts::saveInventoryStockCountLine": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-supplier-catalog-search.ts::adoptSupplierCatalogArticle": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-wholesaler-import.ts::abandonWholesalerImport": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-wholesaler-import.ts::confirmWholesalerImport": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/inventar/use-wholesaler-import.ts::openWholesalerImport": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-wholesaler-import.ts::previewWholesalerImport": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-wholesaler-import.ts::previewWholesalerPrices": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-wholesaler-import.ts::readWholesalerImportReport": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-wholesaler-import.ts::stageWholesalerImportLines": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/kalender/calendar-time-correction-dialog.tsx::submitTimeCorrection": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/kalender/dispatch-issue-dialog.tsx::issueDispatch": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/kalender/dispatch-panel-commitment-dialog.tsx::recordCustomerCommitment": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/dispatch-panel-row-dialogs.tsx::cancelDispatch": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/dispatch-panel-row-dialogs.tsx::resolveDispatchChallenge": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/dispatch-panel-row-dialogs.tsx::withdrawCustomerCommitment": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/entry-details-commands.ts::deleteEntriesBatch": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/entry-details-commands.ts::deleteEntry": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/entry-details-commands.ts::reviewEntries": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/entry-details-commands.ts::updateEntry": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/entry-details-save.ts::addManualEntry": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/entry-details-save.ts::deleteEntry": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/entry-details-save.ts::updateEntry": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/kalender/parking-context-dialog.tsx::parkWorkTarget": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/parking-context-dialog.tsx::setJobParkingContext": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/planning-entry-form.tsx::createPlanningEntry": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/planning-occurrence-edit-dialog.tsx::reschedulePlanningSeries": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/planning-occurrence-edit-dialog.tsx::setPlanningOccurrenceStatus": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/planning-occurrence-edit-dialog.tsx::updatePlanningCalendarEntry": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kalender/use-dispatch-panel-batch.ts::batchReschedule": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/kalender/use-planning-series-extension.ts::extendPlanningSeriesHorizon": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/ki/ki-approval-card.tsx::decideKiChanges": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/ki/ki-attachments.tsx::discardAiFile": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/ki/ki-memory.tsx::savePersonMemory": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/kunden/client-conditions-section.tsx::recordCustomerCondition": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/client-metadata-fields.tsx::updateClient": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/kunden/client-payment-terms-section.tsx::saveCustomerPaymentTerms": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/kunden/client-removal-dialog.tsx::archiveClient": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/client-removal-dialog.tsx::deleteClient": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/client-site-roles-dialog.tsx::assignClientSiteRole": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/client-site-roles-dialog.tsx::endClientSiteRole": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/communication-preferences-section.tsx::saveCustomerCommunicationPreference": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/communication-preferences-section.tsx::saveCustomerCommunicationSettings": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/create-client-dialog.tsx::createClient": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/edit-client-dialog.tsx::updateClient": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/site-access-review-dialog.tsx::acceptSiteAccessProposal": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/site-access-review-dialog.tsx::rejectSiteAccessProposal": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/use-client-deletion.ts::restoreClient": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/use-communication-contact-guard.tsx::recordCustomerCommunicationException": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/kunden/use-follow-up-editor.ts::createCustomerFollowUp": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/kunden/use-follow-up-editor.ts::transitionCustomerFollowUp": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/kunden/use-follow-up-editor.ts::updateCustomerFollowUp": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/manual-entry-past-day.ts::submitTimeCorrection": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/employment-conditions-section.tsx::deleteEmploymentCondition": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/mitarbeiter/invite-actions-menu.tsx::cancelInvite": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/invite-actions-menu.tsx::deleteInvite": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/join-requests-section.tsx::approveOrganizationJoinRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/join-requests-section.tsx::declineOrganizationJoinRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/member-actions-menu.tsx::removeMember": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/personalien-section.tsx::updatePersonnelMasterData": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/personnel-invite-dialog.tsx::sendPersonnelInvite": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/mitarbeiter/personnel-own-actions-section.tsx::acknowledgePersonnelDocument": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/personnel-own-actions-section.tsx::acknowledgePersonnelRequirement": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/qualification-management-apprentice-warning.tsx::setApprenticeWarningEnabled": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/qualification-management-definitions.tsx::createCapability": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/qualification-management-definitions.tsx::retireCapabilityDefinition": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/school-day-dialogs.tsx::endSchoolDay": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/sickness-report-manager-dialogs.tsx::cancelSicknessReport": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/sickness-report-manager-dialogs.tsx::endSicknessReport": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/sickness-report-manager-dialogs.tsx::setSicknessEvidence": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/use-add-school-day-form.ts::addSchoolDay": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/use-create-personnel-dialog-form.ts::createPersonnelRecord": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-employment-condition-form.ts::addEmploymentCondition": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/mitarbeiter/use-employment-condition-form.ts::updateEmploymentCondition": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/mitarbeiter/use-mitarbeiter-detail-member-actions.ts::removeMember": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-mitarbeiter-detail-member-actions.ts::updateMemberRole": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-mitarbeiter-tabs-role-change.ts::updateMemberRole": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-documents.ts::setPersonnelDocumentRelease": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-handover.ts::handOverPersonnelWork": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-onboarding.ts::createPersonnelOnboardingPlan": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-onboarding.ts::savePersonnelOnboardingRequirement": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-transitions.ts::setPersonnelAccessTransition": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-transitions.ts::setPersonnelEmploymentTransition": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-personnel-lifecycle-view.ts::exportPersonnelLifecycleManifest": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/mitarbeiter/use-school-days.ts::cancelSchoolDay": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/use-sickness-report-correction-form.ts::correctSicknessReport": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/use-sickness-report-record-form.ts::recordSicknessForMember": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/use-team-management-dissolve.ts::dissolveTeam": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-team-management-memberships.ts::endTeamMembership": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/mitarbeiter/use-work-schedule-form.ts::addWorkSchedule": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/use-work-schedule-form.ts::updateWorkSchedule": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/mitarbeiter/work-schedule-section.tsx::deleteWorkSchedule": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/on-call/on-call-handover-dialog.tsx::handOverOnCallShift": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/on-call/on-call-shift-dialog.tsx::changeOnCallShift": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/on-call/on-call-shift-dialog.tsx::planOnCallShift": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/on-call/on-call-week-content.tsx::endOnCallShift": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/onboarding/delete-account-button.tsx::deleteAccount": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/org/delete-org-dialog.tsx::deleteOrganization": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/organization/further-organization-checkout.tsx::startFurtherOrganizationCheckout": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/organization/join-org-code-form.tsx::requestOrganizationJoin": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/organization/pending-join-request.tsx::withdrawOrganizationJoinRequest": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/problem-reports/use-problem-report-send.ts::createProblemReportFileUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/problem-reports/use-problem-report-send.ts::finalizeProblemReportFileUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/problem-reports/use-problem-report-send.ts::submitProblemReport": {
+    "pending": "inline",
+    "reason": "irreversible"
+  },
+  "components/rechnungen/create-invoice-dialog.tsx::createInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-cancel.tsx::cancelInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-catalog-line.tsx::readInvoiceLineSource": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-delivery-dialogs.tsx::markInvoiceSentManually": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-delivery-dialogs.tsx::sendInvoiceEmail": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-delivery.tsx::retryInvoiceDelivery": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-editor.tsx::saveInvoiceDraft": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-from-step-button.tsx::createInvoiceDraftFromStep": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-header.tsx::deleteInvoiceDraft": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-issue.tsx::fileInvoiceOriginal": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-issue.tsx::issueInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-prepayment-skonto.tsx::setPrepaymentSkonto": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-release.tsx::returnInvoiceToDraft": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/invoice-release.tsx::submitInvoiceForRelease": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/release-queue.tsx::releaseUnremarkableInvoices": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/service/equipment-detail-content.tsx::transitionInstalledEquipment": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/equipment-detail-sidebar.tsx::setInstalledEquipmentWorkLink": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/equipment-predecessor-history.tsx::getEquipmentPredecessorHistory": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/service/equipment-reason-confirm-dialogs.tsx::correctInstalledEquipmentTerminalAction": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/equipment-reason-confirm-dialogs.tsx::setInstalledEquipmentArchived": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/equipment-source-dialog.tsx::linkInstalledEquipmentSource": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/equipment-work-link-dialog.tsx::setInstalledEquipmentWorkLink": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-billing-dialog.tsx::recordMaintenanceBillingDecision": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/service/maintenance-billing-dialog.tsx::reverseMaintenanceBillingDecision": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/service/maintenance-coverage-follow-up-dialog.tsx::createCustomerFollowUp": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-due-action-state.ts::completeMaintenanceDueWork": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-due-action-state.ts::createMaintenanceVisit": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-due-action-state.ts::linkMaintenanceServiceCase": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-due-action-state.ts::recordMaintenanceVisitMissed": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-due-action-state.ts::scheduleMaintenanceVisit": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-due-action-state.ts::setMaintenanceDueException": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-plan-action-dialog.tsx::setMaintenancePlanArchived": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-plan-action-dialog.tsx::transitionMaintenancePlan": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/maintenance-plan-contract-dialog.tsx::setMaintenancePlanCoverage": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/service-case-detail-dialogs.tsx::createCustomerFollowUp": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/service-case-detail-dialogs.tsx::linkServiceCaseRelation": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/service-case-evidence-link.tsx::linkServiceCaseEvidence": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/service-report-delivery-dialog.tsx::markServiceReportSentManually": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/service-report-delivery-dialog.tsx::retryServiceReportDelivery": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/service/service-report-delivery-dialog.tsx::sendServiceReportEmail": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/service/service-report-list.tsx::createServiceReport": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/service/use-equipment-form.ts::createInstalledEquipment": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/use-equipment-form.ts::replaceInstalledEquipment": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/use-equipment-form.ts::updateInstalledEquipment": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/use-maintenance-plan-form.ts::reviseMaintenancePlan": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/service/use-service-case-form.ts::updateServiceCase": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/ai-settings-card.tsx::setAiEnabled": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/auftraege-column-settings-form.tsx::saveAuftraegeColumnPreferences": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/billing/billing-invoices-card.tsx::openWerkflowInvoice": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/billing/billing-subscription-card.tsx::cancelWerkflowSubscription": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/settings/billing/billing-subscription-card.tsx::resumeWerkflowSubscription": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/settings/closure-days-card.tsx::addClosureDay": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/settings/closure-days-card.tsx::removeClosureDay": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/settings/document-company-profile-form.tsx::saveCompanyDocumentProfile": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/document-letterhead-files.tsx::removeCompanyDocumentFile": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/email-change-new-email-step.ts::savePendingNewEmailVerification": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/email-change-new-email-step.ts::touchPendingNewEmailVerification": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/email-change-new-email-step.ts::verifyNewEmailChangeOtp": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/holiday-region-card.tsx::setHolidayRegion": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/settings/invoice-kind-series.tsx::setInvoiceKindSeries": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/invoice-number-series.tsx::deleteInvoiceNumberSeries": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/invoice-number-series.tsx::saveInvoiceNumberSeries": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/invoice-release-setting.tsx::setInvoiceReleaseRequired": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/invoice-settings-form.tsx::saveInvoiceSettings": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/ki-organization-memory.tsx::decideOrganizationMemoryProposal": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/ki-organization-memory.tsx::saveOrganizationMemory": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/maintenance-lookahead-card.tsx::updateMaintenanceLookahead": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/organization-export/organization-export-card.tsx::downloadOrganizationExportPart": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/organization-export/use-export-builder.ts::buildOrganizationExportPart": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/organization-export/use-export-builder.ts::startOrganizationExport": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/organization-settings-form.tsx::updateOrganizationSettings": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/settings/personnel-onboarding-template-settings.tsx::publishPersonnelOnboardingTemplate": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/settings/profile-settings-form.tsx::updateProfileSettings": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/responsibility-delegation-list.tsx::endResponsibilityDelegation": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/standby-allowance-card.tsx::saveStandbyAllowance": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/standby-rule-card.tsx::saveStandbyRule": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/settings/time-tracking-settings-form.tsx::updateTimeTrackingSettings": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/settings/use-email-change-wizard.ts::requestCurrentEmailChangeOtp": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/use-email-change-wizard.ts::resetEmailChangeWizard": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/use-email-change-wizard.ts::verifyCurrentEmailChangeOtp": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/use-password-change-flow.ts::rememberPasswordResetAddress": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/settings/use-profile-avatar-upload.ts::removeProfileAvatar": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/use-profile-avatar-upload.ts::updateProfileAvatar": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/use-responsibility-configuration-form.ts::applyResponsibilityConfiguration": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/use-responsibility-delegation-form.ts::createResponsibilityDelegation": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/settings/wholesaler-connection-card.tsx::removeWholesalerConnection": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/settings/wholesaler-connection-form.ts::saveWholesalerConnection": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/support/support-filing-form.tsx::createSupportReportFileUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/support/support-filing-form.tsx::fileProblemReportForCaller": {
+    "pending": "inline",
+    "reason": "irreversible"
+  },
+  "components/support/support-filing-form.tsx::finalizeSupportReportFileUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/support/support-original-section.tsx::openProblemReportAttachment": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/support/support-original-section.tsx::openProblemReportOriginal": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "components/support/support-triage-form.tsx::triageProblemReport": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/use-manual-entry-form-submit.ts::addManualEntry": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/sickness-section-end-dialog.tsx::endSicknessReport": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/sickness-section-report-dialog.tsx::reportOwnSickness": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/sickness-section.tsx::cancelSicknessReport": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-opening-corrections.tsx::correctTimeAccountOpeningDate": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-opening-form.tsx::openTimeAccounts": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-payroll-mapping.tsx::savePayrollMapping": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/zeiterfassung/time-account-settings-forms.tsx::createStarterTimePolicy": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-settings-forms.tsx::submitTimeAccountAdjustment": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-settings-sections.tsx::assignEmployeeTimePolicy": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-settings-sections.tsx::decideTimeAccountAdjustment": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-account-settings-sections.tsx::withdrawTimeAccountAdjustment": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-period-close-form.tsx::closeTimePeriod": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-period-finding-decision-form.tsx::decidePeriodFinding": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-period-payroll-export.tsx::downloadPayrollExport": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/zeiterfassung/time-period-payroll-export.tsx::generatePayrollExport": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/zeiterfassung/time-period-prepare-form.tsx::prepareTimePeriod": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/time-period-reopen-form.tsx::reopenTimePeriod": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-time-correction-dialog.ts::submitTimeCorrection": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-time-correction-requests.ts::resubmitTimeCorrection": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-time-correction-requests.ts::reviewTimeCorrection": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-time-correction-requests.ts::withdrawTimeCorrection": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-vacation-approvals.ts::cancelApprovedVacationRequest": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-vacation-approvals.ts::decideVacationRequest": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-withdraw-submission.ts::withdrawPendingSubmission": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/vacation-section-request-dialog.tsx::createVacationRequest": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/vacation-section.tsx::withdrawVacationRequest": {
+    "pending": "dialog",
+    "reason": "recorded-time"
+  },
+  "hooks/use-sign-out.ts::clearEmailChangeChallengeBeforeSignOut": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "hooks/use-sign-out.ts::clockOutBeforeSignOut": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "lib/ai/files/upload-client.ts::createAiFileUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/ai/files/upload-client.ts::finalizeAiFileUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/company-profile/upload-client.ts::createCompanyDocumentFileUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/company-profile/upload-client.ts::finalizeCompanyDocumentFileUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::cleanupPersonnelDocumentUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::createDocumentUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::createDocumentVersionUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::createPersonnelDocumentUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::createWorkArtifactSignatureUploadTicket": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::finalizeDocumentUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::finalizeDocumentVersionUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  },
+  "lib/documents/upload-client.ts::finalizePersonnelDocumentUpload": {
+    "pending": "inline",
+    "reason": "server-only-check"
+  }
+}

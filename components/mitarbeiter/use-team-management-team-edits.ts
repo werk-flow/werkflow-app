@@ -5,14 +5,11 @@ import type { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
 import { createTeam, updateTeam } from '@/lib/qualifications/actions';
 import type { Team } from '@/lib/qualifications/types';
-import type { useOptimisticList } from '@/hooks/use-optimistic-list';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
-type TeamOptimisticList = Pick<
-  ReturnType<typeof useOptimisticList<Team>>,
-  'insert' | 'update' | 'rollback' | 'settle'
->;
+type TeamOptimisticList = Pick<OptimisticList<Team>, 'insert' | 'update' | 'revert' | 'settle'>;
 
 type TeamManagementTeamEditsInput = {
   teamList: TeamOptimisticList;
@@ -62,13 +59,14 @@ async function createTeamDraft({
     try {
       const result = await createTeam({ name, description });
       if (!result.success) {
-        teamList.rollback(draftId);
-        setCreateError(
+        teamList.revert(
+          draftId,
           describeFailure(
             result.error,
             { duplicate_name: 'Ein aktives Team mit diesem Namen besteht bereits.' },
             'Das Team konnte nicht angelegt werden.',
           ),
+          setCreateError,
         );
         return;
       }
@@ -77,8 +75,7 @@ async function createTeamDraft({
       showBanner({ variant: 'success', message: 'Das Team wurde angelegt.' });
       settle(teamList, draftId);
     } catch {
-      teamList.rollback(draftId);
-      setCreateError('Das Team konnte nicht angelegt werden.');
+      teamList.revert(draftId, 'Das Team konnte nicht angelegt werden.', setCreateError);
     }
   });
 }
@@ -105,8 +102,11 @@ async function renameTeam({
   await runAction(`rename:${team.id}`, async () => {
     setEditingTeamId(null);
     teamList.update(team.id, { ...team, name: nextName });
+    // A refusal restores the name, reopens the field and says why.
     const restore = () => {
-      teamList.rollback(team.id);
+      teamList.revert(team.id, 'Der Teamname konnte nicht geändert werden.', (message) =>
+        showBanner({ variant: 'error', message }),
+      );
       setEditingTeamId(team.id);
     };
     try {
@@ -117,10 +117,6 @@ async function renameTeam({
       });
       if (!result.success) {
         restore();
-        showBanner({
-          variant: 'error',
-          message: 'Der Teamname konnte nicht geändert werden.',
-        });
         return;
       }
       setEditingTeamName('');
@@ -131,10 +127,6 @@ async function renameTeam({
       settle(teamList, team.id);
     } catch {
       restore();
-      showBanner({
-        variant: 'error',
-        message: 'Der Teamname konnte nicht geändert werden.',
-      });
     }
   });
 }

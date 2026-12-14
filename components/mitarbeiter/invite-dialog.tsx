@@ -135,15 +135,16 @@ type InviteDraftSend = {
 async function sendInviteDraft({ invitedEmail, role, tempId, draft, showBanner, router }: InviteDraftSend) {
   const result = await sendOrgInvite(invitedEmail, role).catch(() => null);
   if (!result || !result.success) {
-    inviteCreations.publish({ kind: 'rollback', tempId });
     const reason = describeFailure(
       result?.error ?? 'unexpected_error',
       SEND_INVITE_MESSAGES,
       SHARED_FAILURE_MESSAGES.unexpected_error,
     );
-    showBanner({
-      variant: 'error',
-      message: `Einladung an ${invitedEmail} konnte nicht gesendet werden: ${reason}`,
+    inviteCreations.publish({
+      kind: 'revert',
+      tempId,
+      revertMessage: `Einladung an ${invitedEmail} konnte nicht gesendet werden: ${reason}`,
+      show: (message) => showBanner({ variant: 'error', message }),
     });
     return;
   }

@@ -142,9 +142,9 @@ function installTraversal({ key }: ProbeInput): void {
   });
 }
 
-/** Counts presses, browser backs and the fields a person must click into; asks for a screen read on leaving. */
+/** Counts presses and browser backs, and asks for a screen read on leaving. */
 function installCounting({ key, control }: ProbeInput): void {
-  const add = (name: 'presses' | 'fields' | 'backs'): void => {
+  const add = (name: 'presses' | 'backs'): void => {
     if (sessionStorage.getItem(`${key}:started`) === null) return;
     sessionStorage.setItem(
       `${key}:${name}`,
@@ -154,15 +154,60 @@ function installCounting({ key, control }: ProbeInput): void {
   const leave = (pressed: Element | null): void => {
     window.dispatchEvent(new CustomEvent(`${key}:leave`, { detail: pressed }));
   };
-  /** Whether a field's last focus came from a press, a key or the app; false when the test alone moved it. */
+  const capture = { capture: true };
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+      add('presses');
+      const pressed = event.target instanceof Element ? event.target.closest(control) : null;
+      if (pressed) leave(pressed);
+    },
+    capture,
+  );
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      if (!event.isTrusted) return;
+      leave(null);
+      add('backs');
+    },
+    capture,
+  );
+}
+
+/** Counts the text fields typed into that neither a press, a key, a label, the app nor `autofocus` focused. */
+function installFieldCounting({ key }: ProbeInput): void {
+  /** Whether a field's last focus came from a person or the app; false when the test alone moved it. */
   const userFocused = new WeakMap<EventTarget, boolean>();
   let appFocusDepth = 0;
+  /**
+   * Open from a press or a key until its own events end: a mouse press and a key move focus as
+   * their default action, a tap at its compatibility mousedown, which a cancelled touch never
+   * sends. A timer would close it out of order: a loaded renderer runs timer tasks after the
+   * next protocol command, such as the test's focus.
+   */
   let inputWindow = false;
-  const openInputWindow = (): void => {
+  /**
+   * A pressed label's click and its control, which the label focuses after the click's dispatch,
+   * when the window has closed, unless the page cancelled the click. Seen in capture, as a
+   * handler that stops the click still lets the label act.
+   */
+  let labelled: { click: Event; control: Element } | null = null;
+  const openInputWindow = (event: Event): void => {
+    if (!event.isTrusted || (event instanceof MouseEvent && event.button !== 0)) return;
+    if (event instanceof PointerEvent && (!event.isPrimary || event.pointerType === 'touch')) return;
     inputWindow = true;
-    setTimeout(() => {
-      inputWindow = false;
-    }, 0);
+    labelled = null;
+  };
+  const closeInputWindow = (event: Event): void => {
+    if (!event.isTrusted) return;
+    inputWindow = false;
+    const control =
+      event.type === 'click' && event.target instanceof Element
+        ? event.target.closest('label')?.control
+        : null;
+    labelled = control ? { click: event, control } : null;
   };
   // The app focuses through these prototypes; Playwright's own focus runs in its isolated world.
   for (const prototype of [HTMLElement.prototype, SVGElement.prototype]) {
@@ -178,30 +223,19 @@ function installCounting({ key, control }: ProbeInput): void {
   }
 
   const capture = { capture: true };
-  window.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
-      openInputWindow();
-      add('presses');
-      const pressed = event.target instanceof Element ? event.target.closest(control) : null;
-      if (pressed) leave(pressed);
-    },
-    capture,
-  );
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.isTrusted) openInputWindow();
-    },
-    capture,
-  );
+  for (const type of ['pointerdown', 'mousedown', 'keydown'])
+    window.addEventListener(type, openInputWindow, capture);
+  for (const type of ['pointerup', 'pointercancel', 'mouseup', 'click', 'dragstart', 'keyup'])
+    window.addEventListener(type, closeInputWindow, capture);
   window.addEventListener(
     'focusin',
     (event) => {
       // The browser focuses an `autofocus` field itself, past the wrapped `focus`.
       const autofocus = event.target instanceof Element && event.target.hasAttribute('autofocus');
-      if (event.target) userFocused.set(event.target, appFocusDepth > 0 || inputWindow || autofocus);
+      const viaLabel = event.target === labelled?.control && !labelled.click.defaultPrevented;
+      labelled = null;
+      if (event.target)
+        userFocused.set(event.target, appFocusDepth > 0 || inputWindow || autofocus || viaLabel);
     },
     capture,
   );
@@ -212,16 +246,11 @@ function installCounting({ key, control }: ProbeInput): void {
       if (!event.isTrusted || !(field instanceof Element) || userFocused.get(field) !== false) return;
       if (!field.matches('input, textarea, [contenteditable="true"]')) return;
       userFocused.set(field, true);
-      add('fields');
-    },
-    capture,
-  );
-  window.addEventListener(
-    'popstate',
-    (event) => {
-      if (!event.isTrusted) return;
-      leave(null);
-      add('backs');
+      if (sessionStorage.getItem(`${key}:started`) === null) return;
+      sessionStorage.setItem(
+        `${key}:fields`,
+        String(Number(sessionStorage.getItem(`${key}:fields`) ?? 0) + 1),
+      );
     },
     capture,
   );
@@ -233,6 +262,7 @@ function installProbe(input: ProbeInput): void {
   Reflect.set(window, input.key, true);
   installScreenRead(input);
   installCounting(input);
+  installFieldCounting(input);
   installTraversal(input);
 }
 
@@ -264,7 +294,7 @@ function finishTally({ key }: ProbeInput): string {
  */
 export async function startJourneyTally(page: Page): Promise<{ read: () => Promise<JourneyTally> }> {
   // installProbe calls the other page functions, so each document receives them all.
-  const script = `(() => {\n${installScreenRead}\n${installCounting}\n${installTraversal}\n(${installProbe})(${JSON.stringify(PROBE)});\n})()`;
+  const script = `(() => {\n${installScreenRead}\n${installCounting}\n${installFieldCounting}\n${installTraversal}\n(${installProbe})(${JSON.stringify(PROBE)});\n})()`;
   await page.addInitScript(script);
   await page.evaluate(script);
   await page.evaluate(startTally, PROBE);
