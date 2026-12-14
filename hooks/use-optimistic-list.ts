@@ -10,7 +10,11 @@ import { markUnconfirmedLayer } from '@/lib/ui/unconfirmed';
  * and removes keyed by id; `items` is the merged view the surface renders.
  *
  * Contract:
- * - `insert` shows the draft immediately in its sorted position, flagged
+ * - `placement` says where an insert lands, so the shell row takes the index
+ *   the confirmed row will have and no row moves on confirm
+ *   (realtime-and-caching.md, "Feedback and stability"). Every list declares
+ *   one; a list declared `no-inserts` offers no `insert`.
+ * - `insert` shows the draft immediately at its placed index, flagged
  *   optimistic so the row renders dimmed; `commit(tempId, real)` swaps in the
  *   server row in place.
  * - `update` and `remove` snapshot the pre-image.
@@ -68,12 +72,35 @@ function useOverlayExpiry<Item>(
 
 type OverlayMap<Item> = ReadonlyMap<string, OptimisticOverlayEntry<Item>>;
 
-/** The server list with the overlay applied, inserts placed by `compare` or appended. */
+/**
+ * Where an insert lands. The strategy is the list's record of how its shell row
+ * finds the confirmed row's index; `lib/conventions/create-placement.test.ts`
+ * requires a position test for each declared strategy, or a baseline entry.
+ */
+export type ListPlacement<Item> =
+  /** The list never inserts, so it offers no `insert`. */
+  | { readonly strategy: 'no-inserts' }
+  /** Every row sorts by `compare` over values the draft carries as the server row will: a name, a typed date. */
+  | { readonly strategy: 'client-key'; readonly compare: (a: Item, b: Item) => number }
+  /**
+   * Every row sorts by `compare` over a server timestamp. The draft carries the
+   * client's clock, so it sorts as the newest row, as the confirmed row will.
+   */
+  | { readonly strategy: 'server-time'; readonly compare: (a: Item, b: Item) => number }
+  /** The server orders by creation: a new row closes the list (`last`) or leads it (`first`). */
+  | { readonly strategy: 'creation-order'; readonly newest: 'first' | 'last' }
+  /** The surface sorts the merged rows itself, by a column the user picks; its position test covers that sort. */
+  | { readonly strategy: 'surface-sort' };
+
+/** A placement that lets the list insert. */
+export type InsertPlacement<Item> = Exclude<ListPlacement<Item>, { strategy: 'no-inserts' }>;
+
+/** The server list with the overlay applied, inserts placed as the list's placement declares. */
 function mergeOverlayItems<Item>(
   serverItems: readonly Item[],
   overlay: OverlayMap<Item>,
   getId: (item: Item) => string,
-  compare: ((a: Item, b: Item) => number) | undefined,
+  placement: ListPlacement<Item>,
 ): OptimisticListItem<Item>[] {
   const merged: OptimisticListItem<Item>[] = [];
   for (const item of serverItems) {
@@ -86,12 +113,19 @@ function mergeOverlayItems<Item>(
     }
     merged.push({ item, isOptimistic: false, tempId: null });
   }
+  const serverIds = new Set(serverItems.map(getId));
+  const inserted: OptimisticListItem<Item>[] = [];
   for (const [id, entry] of overlay) {
-    if (entry.kind !== 'insert') continue;
-    if (serverItems.some((item) => getId(item) === id)) continue;
-    merged.push({ item: entry.item, isOptimistic: true, tempId: entry.tempId });
+    if (entry.kind !== 'insert' || serverIds.has(id)) continue;
+    inserted.push({ item: entry.item, isOptimistic: true, tempId: entry.tempId });
   }
-  if (compare) merged.sort((a, b) => compare(a.item, b.item));
+  if (placement.strategy === 'creation-order' && placement.newest === 'first')
+    return [...inserted.reverse(), ...merged];
+  merged.push(...inserted);
+  if (placement.strategy === 'client-key' || placement.strategy === 'server-time') {
+    const { compare } = placement;
+    merged.sort((a, b) => compare(a.item, b.item));
+  }
   return merged;
 }
 
@@ -139,6 +173,26 @@ function overlayWithout<Item>(current: OverlayMap<Item>, id: string): OverlayMap
   return next;
 }
 
+/**
+ * The insert under `tempId` re-keyed to the confirmed row's id at the same
+ * place in the overlay, so a later pending insert does not overtake it.
+ */
+function overlayWithCommitted<Item>(
+  current: OverlayMap<Item>,
+  tempId: string,
+  confirmed: Item,
+  confirmedId: string,
+  serverCarries: boolean,
+): OverlayMap<Item> {
+  const next = new Map<string, OptimisticOverlayEntry<Item>>();
+  for (const [id, entry] of current) {
+    if (id !== tempId) next.set(id, entry);
+    // Keep the confirmed row visible until the server list carries it.
+    else if (!serverCarries) next.set(confirmedId, { kind: 'insert', item: confirmed, tempId });
+  }
+  return next;
+}
+
 /** The entry under `id` marked as confirmed by the server; the same map when there is nothing to mark. */
 function overlayWithSettled<Item>(current: OverlayMap<Item>, id: string): OverlayMap<Item> {
   const entry = current.get(id);
@@ -149,6 +203,7 @@ function overlayWithSettled<Item>(current: OverlayMap<Item>, id: string): Overla
 /** What `useOptimisticList` returns; a module that receives the list names the members it uses. */
 export type OptimisticList<Item> = {
   items: OptimisticListItem<Item>[];
+  /** Shows the draft at the index the list's placement gives it. */
   insert: (tempId: string, draft: Item) => void;
   update: (id: string, next: Item) => void;
   remove: (id: string) => void;
@@ -160,16 +215,23 @@ export type OptimisticList<Item> = {
   hasPending: boolean;
 };
 
+type OptimisticListOptions<Item, Placement extends ListPlacement<Item>> = {
+  items: readonly Item[];
+  getId: (item: Item) => string;
+  placement: Placement;
+};
+
+export function useOptimisticList<Item>(
+  options: OptimisticListOptions<Item, { readonly strategy: 'no-inserts' }>,
+): Omit<OptimisticList<Item>, 'insert'>;
+export function useOptimisticList<Item>(
+  options: OptimisticListOptions<Item, InsertPlacement<Item>>,
+): OptimisticList<Item>;
 export function useOptimisticList<Item>({
   items: serverItems,
   getId,
-  compare,
-}: {
-  items: readonly Item[];
-  getId: (item: Item) => string;
-  /** The list's own sort, so a placeholder lands where the real row will. Appends when omitted. */
-  compare?: (a: Item, b: Item) => number;
-}): OptimisticList<Item> {
+  placement,
+}: OptimisticListOptions<Item, ListPlacement<Item>>): OptimisticList<Item> {
   const [overlay, setOverlay] = useState<ReadonlyMap<string, OptimisticOverlayEntry<Item>>>(() => new Map());
   const getIdRef = useRef(getId);
   // The updaters read the list of the latest commit, so their identity stays
@@ -191,8 +253,8 @@ export function useOptimisticList<Item>({
   }, [hasPending]);
 
   const items = useMemo(
-    () => mergeOverlayItems(serverItems, overlay, getId, compare),
-    [serverItems, overlay, getId, compare],
+    () => mergeOverlayItems(serverItems, overlay, getId, placement),
+    [serverItems, overlay, getId, placement],
   );
 
   const insert = useCallback((tempId: string, draft: Item) => {
@@ -208,15 +270,9 @@ export function useOptimisticList<Item>({
   }, []);
 
   const commit = useCallback((tempId: string, confirmed: Item) => {
-    setOverlay((current) => {
-      const next = new Map(current);
-      next.delete(tempId);
-      const id = getIdRef.current(confirmed);
-      if (serverItemsRef.current.some((item) => getIdRef.current(item) === id)) return next;
-      // Keep the confirmed row visible until the server list carries it.
-      next.set(id, { kind: 'insert', item: confirmed, tempId });
-      return next;
-    });
+    const id = getIdRef.current(confirmed);
+    const serverCarries = serverItemsRef.current.some((item) => getIdRef.current(item) === id);
+    setOverlay((current) => overlayWithCommitted(current, tempId, confirmed, id, serverCarries));
   }, []);
 
   const revert = useCallback(

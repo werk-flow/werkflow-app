@@ -6,6 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { upsertInventoryItem } from '@/lib/inventory/catalog-actions';
+import { CAPABILITY_OPTION_PLACEMENT } from './list-placements';
 import { createCapability } from '@/lib/qualifications/actions';
 import type { CapabilityDefinition } from '@/lib/qualifications/types';
 import type { WorkTemplateDetail, WorkTemplateDraft } from '@/lib/work-templates/types';
@@ -181,7 +182,7 @@ export function useWorkTemplateEditorOptions({
   // confirms it. Capabilities overlay the server-provided catalog. `optionBusy` is keyed by the
   // temporary id the line holds until the server confirms, so the line's indicator clears with the id swap.
   const [createdInventoryItems, setCreatedInventoryItems] = useState<CreatedInventoryItem[]>([]);
-  const capabilityOptions = useOptimisticList({ items: capabilities, getId });
+  const capabilityOptions = useOptimisticList({ items: capabilities, getId, placement: CAPABILITY_OPTION_PLACEMENT });
   const optionBusy = useBusyIds();
   const capabilityItemOptions = useMemo(
     () => capabilityOptions.items.map((entry) => entry.item),

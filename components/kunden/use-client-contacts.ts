@@ -8,7 +8,7 @@ import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientContact, updateClientContact } from '@/lib/clients/actions';
 import { contactEmailError } from '@/lib/clients/contact-email';
-import { buildContactEcho, withPendingPrimary } from '@/lib/clients/relation-echo';
+import { buildContactEcho, orderRelations } from '@/lib/clients/relation-echo';
 import type { ClientContact } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -19,6 +19,7 @@ import {
   provisionalRelationId,
   type ContactDialogState,
 } from './client-relation-drafts';
+import { CONTACT_PLACEMENT } from './list-placements';
 import { toggleRelationActive } from './toggle-relation-active';
 import type { RelationRowTasks } from './use-relation-row-tasks';
 
@@ -78,12 +79,12 @@ export function useClientContacts({
 }): ClientContactsState {
   const router = useRouter();
   const { settleRow } = rowTasks;
-  const contactList = useOptimisticList({ items: contacts, getId: getRelationId });
+  const contactList = useOptimisticList({ items: contacts, getId: getRelationId, placement: CONTACT_PLACEMENT });
   const waitForContacts = useSettleOnChange(contacts);
   const { showBanner } = useBanner();
   const [contactDialog, setContactDialog] = useState<ContactDialogState | null>(null);
 
-  const shownContacts = withPendingPrimary(contactList.items);
+  const shownContacts = orderRelations(contactList.items);
   const activeContacts = shownContacts.filter((contact) => contact.isActive);
   const inactiveContacts = shownContacts.filter((contact) => !contact.isActive);
 

@@ -103,6 +103,7 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
   const documentList = useOptimisticList({
     items: serverDocuments,
     getId: getDocumentId,
+    placement: { strategy: 'no-inserts' },
   });
   const documents = useMemo(() => documentList.items.map((entry) => entry.item), [documentList.items]);
   const busy = useBusyIds();

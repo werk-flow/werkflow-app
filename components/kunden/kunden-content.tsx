@@ -10,6 +10,7 @@ import { ListPagination } from '@/components/shared/list-pagination';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { ClientsTable } from './clients-table';
 import { clientCreations } from './create-client-dialog';
+import { CLIENT_PLACEMENT } from './list-placements';
 import type { ClientRowActions } from './client-actions-menu';
 import {
   CLIENT_RESTORE_ERROR_MESSAGES,
@@ -54,7 +55,6 @@ type SearchControl = {
 
 const getClientId = (client: CustomerListItem) => client.id;
 // The server orders by name; the optimistic row lands where the real one will.
-const compareClients = (a: CustomerListItem, b: CustomerListItem) => a.name.localeCompare(b.name, 'de');
 
 /**
  * Search text, the pending URL navigation and the input's focus outlive the
@@ -145,7 +145,7 @@ function useKundenOptimisticClients(
   const list = useOptimisticList({
     items: clients,
     getId: getClientId,
-    compare: compareClients,
+    placement: CLIENT_PLACEMENT,
   });
   const { insert, commit, revert, discard } = list;
   const { invalidate } = live;

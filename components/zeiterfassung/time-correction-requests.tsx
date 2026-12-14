@@ -171,7 +171,11 @@ export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionR
   // In the approval list a decided request leaves at once. The overlay expires
   // when the authoritative read no longer lists the request and rolls back
   // when the server refuses. The history list keeps the card and its spinner.
-  const list = useOptimisticList({ items: visibleRequests, getId: getCorrectionRequestId });
+  const list = useOptimisticList({
+    items: visibleRequests,
+    getId: getCorrectionRequestId,
+    placement: { strategy: 'no-inserts' },
+  });
   const requests = list.items.map((row) => row.item);
   const leavesOnDecision = mode === 'approvals';
   const selectedRequests = requests.filter((request) => selected.has(request.id));

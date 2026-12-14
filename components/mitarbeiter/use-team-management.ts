@@ -7,6 +7,7 @@ import type { QualificationWorkspace, Team } from '@/lib/qualifications/types';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { MEMBERSHIP_PLACEMENT, TEAM_PLACEMENT } from './list-placements';
 import { useTeamManagementDissolve } from './use-team-management-dissolve';
 import { useTeamManagementMemberships, type TeamMembership } from './use-team-management-memberships';
 import { useTeamManagementTeamEdits } from './use-team-management-team-edits';
@@ -29,8 +30,12 @@ export function useTeamManagement({ teams, teamMemberships, employees }: TeamMan
   // A created team, a rename and a new member show in the first frame. The
   // echo ends when the refreshed workspace arrives; a refusal removes it and
   // shows the reason at the form.
-  const teamList = useOptimisticList({ items: teams, getId: getTeamRecordId });
-  const membershipList = useOptimisticList({ items: teamMemberships, getId: getTeamRecordId });
+  const teamList = useOptimisticList({ items: teams, getId: getTeamRecordId, placement: TEAM_PLACEMENT });
+  const membershipList = useOptimisticList({
+    items: teamMemberships,
+    getId: getTeamRecordId,
+    placement: MEMBERSHIP_PLACEMENT,
+  });
   const activeTeams = teamList.items.filter(({ item }) => !item.dissolvedAt);
   const dissolvedTeams = teams.filter((team) => team.dissolvedAt);
   const employeeById = useMemo(

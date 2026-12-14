@@ -224,10 +224,12 @@ export function PendingApprovals({
   const sessionList = useOptimisticList({
     items: view.data?.sessions ?? EMPTY_SESSIONS,
     getId: getPendingItemId,
+    placement: { strategy: 'no-inserts' },
   });
   const changeRequestList = useOptimisticList({
     items: view.data?.changeRequests ?? EMPTY_CHANGE_REQUESTS,
     getId: getPendingItemId,
+    placement: { strategy: 'no-inserts' },
   });
   const sessions = sessionList.items.map((row) => row.item);
   const changeRequests = changeRequestList.items.map((row) => row.item);

@@ -7,7 +7,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientSite, updateClientSite } from '@/lib/clients/actions';
-import { buildSiteEcho, withPendingPrimary } from '@/lib/clients/relation-echo';
+import { buildSiteEcho, orderRelations } from '@/lib/clients/relation-echo';
 import type { ClientSite } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -18,6 +18,7 @@ import {
   provisionalRelationId,
   type SiteDialogState,
 } from './client-relation-drafts';
+import { SITE_PLACEMENT } from './list-placements';
 import { toggleRelationActive } from './toggle-relation-active';
 import type { RelationRowTasks } from './use-relation-row-tasks';
 
@@ -95,12 +96,12 @@ export function useClientSites({
 }): ClientSitesState {
   const router = useRouter();
   const { settleRow } = rowTasks;
-  const siteList = useOptimisticList({ items: sites, getId: getRelationId });
+  const siteList = useOptimisticList({ items: sites, getId: getRelationId, placement: SITE_PLACEMENT });
   const waitForSites = useSettleOnChange(sites);
   const { showBanner } = useBanner();
   const [siteDialog, setSiteDialog] = useState<SiteDialogState | null>(null);
 
-  const shownSites = withPendingPrimary(siteList.items);
+  const shownSites = orderRelations(siteList.items);
   const activeSites = shownSites.filter((site) => site.isActive);
   const inactiveSites = shownSites.filter((site) => !site.isActive);
 

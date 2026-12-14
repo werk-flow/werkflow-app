@@ -8,6 +8,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { JOB_MATERIAL_LINE_PLACEMENT } from './list-placements';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
@@ -79,6 +80,7 @@ function useJobMaterialLines({
   const lines = useOptimisticList({
     items: isAdminOrManager ? initialLines : (fieldView.data ?? initialLines),
     getId: getLineId,
+    placement: JOB_MATERIAL_LINE_PLACEMENT,
   });
 
   // The authoritative read after a booking: managers wait for the route

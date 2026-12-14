@@ -14,7 +14,11 @@ const SERVER_ROWS: readonly Row[] = [{ id: 'row-1', name: 'Wartung Heizung' }];
 
 /** Applies an optimistic rename, then reverts it as a refused save would, one step per render. */
 function RevertedRename({ shown, refused }: { shown: string[]; refused: boolean }) {
-  const list = useOptimisticList({ items: SERVER_ROWS, getId: (row) => row.id });
+  const list = useOptimisticList({
+    items: SERVER_ROWS,
+    getId: (row) => row.id,
+    placement: { strategy: 'no-inserts' },
+  });
   const [step, setStep] = useState<'rename' | 'revert' | 'done'>('rename');
   if (step === 'rename') {
     list.update('row-1', { id: 'row-1', name: 'Wartung Lüftung' });
@@ -36,7 +40,11 @@ function RevertedRename({ shown, refused }: { shown: string[]; refused: boolean 
 
 /** Inserts two drafts and reverts both in one call. */
 function RevertedInserts({ shown }: { shown: string[] }) {
-  const list = useOptimisticList({ items: SERVER_ROWS, getId: (row) => row.id });
+  const list = useOptimisticList({
+    items: SERVER_ROWS,
+    getId: (row) => row.id,
+    placement: { strategy: 'creation-order', newest: 'last' },
+  });
   const [step, setStep] = useState<'insert' | 'revert' | 'done'>('insert');
   if (step === 'insert') {
     list.insert('draft-1', { id: 'draft-1', name: 'Entwurf eins' });

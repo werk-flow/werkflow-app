@@ -1,4 +1,5 @@
 import type { SaveClientContactInput, SaveClientSiteInput } from './actions';
+import { compareByName } from '@/lib/format/name-order';
 import type { ClientContact, ClientSite } from './types';
 
 const textOrNull = (value: string | undefined): string | null => value?.trim() || null;
@@ -48,14 +49,20 @@ export function buildSiteEcho(
   };
 }
 
-/** A pending primary choice takes the mark from its previous holder at once, as the server will. */
-export function withPendingPrimary<Item extends { isPrimary: boolean }>(
+/**
+ * The rows as the reader orders them, primary first, then by name. A pending
+ * primary choice takes the mark from its previous holder at once, as the
+ * server will, so neither row moves when the server confirms the choice.
+ */
+export function orderRelations<Item extends { isPrimary: boolean; name: string }>(
   rows: ReadonlyArray<{ item: Item; isOptimistic: boolean }>,
 ): Item[] {
   const hasPendingPrimary = rows.some((row) => row.isOptimistic && row.item.isPrimary);
-  return rows.map((row) =>
-    hasPendingPrimary && !row.isOptimistic && row.item.isPrimary
-      ? { ...row.item, isPrimary: false }
-      : row.item,
-  );
+  return rows
+    .map((row) =>
+      hasPendingPrimary && !row.isOptimistic && row.item.isPrimary
+        ? { ...row.item, isPrimary: false }
+        : row.item,
+    )
+    .sort((left, right) => Number(right.isPrimary) - Number(left.isPrimary) || compareByName(left, right));
 }

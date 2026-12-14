@@ -1,0 +1,23 @@
+{
+  "components/auftraege/list/use-auftraege-optimistic-list.ts::JOB_PLACEMENT": {
+    "reason": "The list sorts jobs and projects by a column the user picks (sortUnifiedEntries). Under „Nr.“ a draft has no Auftragsnummer yet and sorts last, then moves to its number on confirm. The screen wave gives the draft a place under every column sort, with a position case."
+  },
+  "components/auftraege/list/use-auftraege-optimistic-list.ts::PROJECT_PLACEMENT": {
+    "reason": "As the jobs: a project draft has no Projektnummer yet, so the sort by „Nr.“ moves it on confirm."
+  },
+  "components/inventar/inventory-item-table.tsx": {
+    "reason": "The pending article comes from use-inventory-editing's own state, outside useOptimisticList, so no placement is declared and no case proves its place."
+  },
+  "components/service/equipment-list-content.tsx": {
+    "reason": "Pending Anlagen sit in the list's own state and render after the page's rows, outside useOptimisticList: no declared placement, no position case."
+  },
+  "components/service/maintenance-lists.tsx": {
+    "reason": "Pending Abdeckungen come from useMaintenancePendingCreates and render ahead of the newest-first list, outside useOptimisticList: no declared placement, no position case."
+  },
+  "components/service/maintenance-plan-cards.tsx": {
+    "reason": "Pending Wartungspläne come from useMaintenancePendingCreates and render ahead of the newest-first cards, outside useOptimisticList: no declared placement, no position case."
+  },
+  "components/service/service-case-list-content.tsx": {
+    "reason": "Pending Servicefälle sit in the list's own state and render above the page's rows, outside useOptimisticList: no declared placement, no position case."
+  }
+}

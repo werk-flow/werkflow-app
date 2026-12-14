@@ -23,6 +23,7 @@ import {
   type TextBlockListQuery,
 } from '@/lib/price-catalog/list-page';
 import { saveTextBlock, setTextBlockArchived } from '@/lib/price-catalog/text-block-actions';
+import { TEXT_BLOCK_PLACEMENT } from '../list-placements';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import type { TextBlockPage } from '@/lib/price-catalog/text-block-reads';
 import {
@@ -144,7 +145,7 @@ function useTextBlockWrites(
   const list = useOptimisticList({
     items: entries,
     getId: (entry) => entry.id,
-    compare: (a, b) => a.name.localeCompare(b.name, 'de'),
+    placement: TEXT_BLOCK_PLACEMENT,
   });
   const { run: runBusy, isBusy } = useBusyIds();
 

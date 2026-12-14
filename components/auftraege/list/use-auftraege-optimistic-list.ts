@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import type { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
-import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { useOptimisticList, type InsertPlacement } from '@/hooks/use-optimistic-list';
 import { type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { buildUnifiedList, splitEntries } from '@/lib/jobs/unified-list';
 import type { AuftraegeRowFeedback } from './unified-auftraege-entry-list';
@@ -13,6 +13,13 @@ import { useAuftraegeLocalUpdates } from './use-auftraege-local-updates';
 import { useAuftraegeRowActions } from './use-auftraege-row-actions';
 
 const getEntityId = (entity: { id: string }): string => entity.id;
+
+/**
+ * The list sorts jobs and projects together by a column the user picks
+ * (`sortUnifiedEntries`); its sort places the pending rows.
+ */
+const JOB_PLACEMENT: InsertPlacement<Job> = { strategy: 'surface-sort' };
+const PROJECT_PLACEMENT: InsertPlacement<ProjectWithDetails> = { strategy: 'surface-sort' };
 
 type AuftraegeOptimisticListOptions = Pick<
   ReturnType<typeof useLiveAuftraegeData>,
@@ -105,14 +112,18 @@ export function useAuftraegeOptimisticList({
     remove: removeJob,
     revert: revertJob,
     discard: discardJob,
-  } = useOptimisticList({ items: jobs, getId: getEntityId });
+  } = useOptimisticList({ items: jobs, getId: getEntityId, placement: JOB_PLACEMENT });
   const {
     items: projectOverlay,
     insert: insertProject,
     remove: removeProject,
     revert: revertProject,
     discard: discardProject,
-  } = useOptimisticList({ items: projects, getId: getEntityId });
+  } = useOptimisticList({
+    items: projects,
+    getId: getEntityId,
+    placement: PROJECT_PLACEMENT,
+  });
   const localUpdates = useAuftraegeLocalUpdates({ setJobs, setRawProjects, setJobAssignmentMap });
   const { settlingIds, ...rowActions } = useAuftraegeRowActions({
     initialJobs,

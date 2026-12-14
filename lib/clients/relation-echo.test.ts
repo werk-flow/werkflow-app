@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { buildContactEcho, buildSiteEcho, withPendingPrimary } from './relation-echo';
+import { buildContactEcho, buildSiteEcho, orderRelations } from './relation-echo';
 import type { ClientContact } from './types';
 
 const stored: ClientContact = {
@@ -64,14 +64,23 @@ describe('client relation echo', () => {
     });
   });
 
-  test('a pending primary choice clears the previous mark and a confirmed list stays unchanged', () => {
+  test('a pending primary choice takes the mark and the first place, as the confirmed list has them', () => {
     const pending = { ...stored, id: 'pending-1', name: 'Jan Vogt' };
-    expect(
-      withPendingPrimary([
-        { item: stored, isOptimistic: false },
-        { item: pending, isOptimistic: true },
-      ]).map((row) => row.isPrimary),
-    ).toEqual([false, true]);
-    expect(withPendingPrimary([{ item: stored, isOptimistic: false }])).toEqual([stored]);
+    const shown = orderRelations([
+      { item: stored, isOptimistic: false },
+      { item: pending, isOptimistic: true },
+    ]);
+    expect(shown.map((row) => [row.name, row.isPrimary])).toEqual([
+      ['Jan Vogt', true],
+      ['Sabine Krause', false],
+    ]);
+    const confirmed = orderRelations([
+      { item: { ...stored, isPrimary: false }, isOptimistic: false },
+      { item: { ...pending, id: 'contact-2' }, isOptimistic: false },
+    ]);
+    expect(confirmed.map((row) => [row.name, row.isPrimary])).toEqual([
+      ['Jan Vogt', true],
+      ['Sabine Krause', false],
+    ]);
   });
 });

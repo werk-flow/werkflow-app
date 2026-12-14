@@ -26,6 +26,7 @@ import { savePackage, setPackageArchived } from '@/lib/price-catalog/package-act
 import { PACKAGE_FAILURE_MESSAGES, PACKAGE_SAVE_FAILED } from '@/lib/price-catalog/package-form';
 import type { PackagePage } from '@/lib/price-catalog/package-reads';
 import type { PackageListEntry } from '@/lib/price-catalog/packages';
+import { PACKAGE_PLACEMENT } from '../list-placements';
 import { PackageDialog } from './leistungspaket-dialog';
 import { PackagesCards, PackagesTable, type PackageRowActions } from './leistungspakete-table';
 
@@ -101,7 +102,11 @@ function projectedPackageLines(entry: PackageListEntry, input: SavePackageInput)
 function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungListView) {
   const { showBanner } = useBanner();
   const settle = useSettleOnChange(entries);
-  const list = useOptimisticList({ items: entries, getId: (entry) => entry.id });
+  const list = useOptimisticList({
+    items: entries,
+    getId: (entry) => entry.id,
+    placement: PACKAGE_PLACEMENT,
+  });
   const { run: runBusy, isBusy } = useBusyIds();
 
   /** Saves and answers null, or the refusal's sentence for the dialog after the row went back. */
