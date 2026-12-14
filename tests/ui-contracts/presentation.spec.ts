@@ -65,6 +65,20 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('checkbox', { name: 'Bestätigt' })).toBeChecked();
     },
   );
+
+  test(
+    `a banner's action and close answer on touch-down in ${scheme}`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme });
+      const banner = page.getByRole('region', { name: 'Hinweis', exact: true });
+      await expect(banner.getByRole('button', { name: 'Hinweis schließen', exact: true })).toBeVisible();
+      expect(
+        await measureInteractions(page, { role: 'admin', id: 'banner', width: 1280, scheme }, banner),
+      ).toEqual([]);
+    },
+  );
 }
 
 test(
