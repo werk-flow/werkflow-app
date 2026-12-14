@@ -129,3 +129,27 @@ export function actionImports(file: string): Map<string, ModuleImport> {
       .map((entry) => [entry.local, entry]),
   );
 }
+
+/** What a write shows in its first frame: the result itself, or a pending state until the answer. */
+export type Feedback = 'optimistic' | 'pending';
+
+/** The stronger of two findings on one path: an optimistic change anywhere on it makes the path optimistic. */
+export function stronger(a: Feedback | null, b: Feedback | null): Feedback | null {
+  return a === 'optimistic' || b === 'optimistic' ? 'optimistic' : (a ?? b);
+}
+
+/**
+ * The feedback over alternative paths, each extending `found`. A write is
+ * optimistic only when every path is: one pending or unacknowledged path
+ * keeps an acknowledged write pending. With no acknowledged path it stays
+ * null (the first-frame test asks that some path acknowledges the write).
+ */
+export function acrossPaths(
+  found: Feedback | null,
+  alternatives: readonly (Feedback | null)[],
+): Feedback | null {
+  if (alternatives.length === 0) return found;
+  const paths = alternatives.map((alternative) => stronger(found, alternative));
+  if (paths.every((path) => path === 'optimistic')) return 'optimistic';
+  return paths.some((path) => path !== null) ? 'pending' : null;
+}

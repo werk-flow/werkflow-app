@@ -95,6 +95,10 @@
     "pending": "dialog",
     "reason": "baseline"
   },
+  "components/angebote/leistungspakete/leistungspakete-content.tsx::savePackage": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
   "components/angebote/offer-acceptance-dialog.tsx::acceptOffer": {
     "pending": "dialog",
     "reason": "money"
@@ -1556,6 +1560,10 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/use-time-correction-requests.ts::resubmitTimeCorrection": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-time-correction-requests.ts::reviewTimeCorrection": {
     "pending": "inline",
     "reason": "recorded-time"
   },

@@ -8,11 +8,14 @@ import {
   isCallee,
   isImmediatelyInvoked,
   moduleImports,
+  acrossPaths,
+  type Feedback,
   OPTIMISTIC_OWNER_HOOKS,
   parsedSources,
   PENDING_FLAG_SETTER,
   PENDING_SUBJECT_SETTER,
   sourceOf,
+  stronger,
 } from './server-action-feedback-scan';
 import pendingOnlyWrites from './pending-only-writes.json';
 import { isReadAction, staleReviewedReads } from './server-action-reads';
@@ -102,27 +105,6 @@ function isValueReference(node: ts.Identifier): boolean {
     if (ts.isTypeQueryNode(current) || ts.isTypeReferenceNode(current)) return false;
   }
   return true;
-}
-
-/** What a write shows in its first frame: the result itself, or a pending state until the answer. */
-type Feedback = 'optimistic' | 'pending';
-
-/** The stronger of two findings on one path: an optimistic change anywhere on it makes the path optimistic. */
-function stronger(a: Feedback | null, b: Feedback | null): Feedback | null {
-  return a === 'optimistic' || b === 'optimistic' ? 'optimistic' : (a ?? b);
-}
-
-/**
- * The feedback over alternative paths, each extending `found`. A write is
- * optimistic only when every path is: one pending or unacknowledged path
- * keeps an acknowledged write pending. With no acknowledged path it stays
- * null (the first-frame test asks that some path acknowledges the write).
- */
-function acrossPaths(found: Feedback | null, alternatives: readonly (Feedback | null)[]): Feedback | null {
-  if (alternatives.length === 0) return found;
-  const paths = alternatives.map((alternative) => stronger(found, alternative));
-  if (paths.every((path) => path === 'optimistic')) return 'optimistic';
-  return paths.some((path) => path !== null) ? 'pending' : null;
 }
 
 const hookFeedback = (hook: string): Feedback =>
@@ -355,19 +337,27 @@ const importers = new Map<string, { file: string; local: string }[]>();
  * The strongest first-frame change earlier in `body` than the use. A function
  * declared or stored there runs later, so its body does not count; a callback
  * handed to a call (`ids.forEach((id) => list.remove(id))`) and an
- * immediately invoked function do.
+ * immediately invoked function do. An `if` before the use is optimistic only
+ * when every branch is; of an `if` around it, the use's branch counts.
  */
 function firstFrameChangeBefore(use: ts.Node, body: ts.Node, analysis: Analysis): Feedback | null {
   const usePosition = use.getStart(analysis.source);
-  let found: Feedback | null = null;
-  function visit(node: ts.Node): void {
-    if (found === 'optimistic' || node.getStart(analysis.source) >= usePosition) return;
-    if (ts.isFunctionLike(node) && !isImmediatelyInvoked(node) && !isCallArgument(node)) return;
-    if (ts.isCallExpression(node)) found = stronger(found, firstFrameChange(node, analysis.owners));
-    ts.forEachChild(node, visit);
+  function changesIn(node: ts.Node | undefined): Feedback | null {
+    if (node === undefined || node.getStart(analysis.source) >= usePosition) return null;
+    if (ts.isFunctionLike(node) && !isImmediatelyInvoked(node) && !isCallArgument(node)) return null;
+    if (ts.isIfStatement(node)) {
+      const branches = [node.thenStatement, node.elseStatement];
+      const onPath = branches.find((branch) => branch && branch.pos <= use.pos && use.end <= branch.end);
+      const taken = onPath ? changesIn(onPath) : acrossPaths(null, branches.map(changesIn));
+      return stronger(changesIn(node.expression), taken);
+    }
+    let found = ts.isCallExpression(node) ? firstFrameChange(node, analysis.owners) : null;
+    ts.forEachChild(node, (child) => {
+      if (found !== 'optimistic') found = stronger(found, changesIn(child));
+    });
+    return found;
   }
-  visit(body);
-  return found;
+  return changesIn(body);
 }
 
 function isCallArgument(node: ts.Node): boolean {
@@ -786,6 +776,17 @@ test('the scan tells optimistic writes from pending ones, and a dialog from inli
       'deferred-change',
       `${save} return async () => { setIsSaving(true); const apply = () => list.update('j', { id: 'j' }); await updateJob('j', {}); apply(); }; }`,
       'inline',
+    ],
+    // A change on one branch only does not show on the other.
+    [
+      'one-branch',
+      `${save} return async (leaves: boolean) => { if (leaves) list.remove('j'); await updateJob('j', {}); }; }`,
+      'inline',
+    ],
+    [
+      'both-branches',
+      `${save} return async (at: boolean) => { if (at) list.remove('j'); else list.update('j', { id: 'j' }); await updateJob('j', {}); }; }`,
+      'optimistic',
     ],
     // A callback handed to a runner runs now, after the change before it.
     [
