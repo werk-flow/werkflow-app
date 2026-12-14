@@ -3,7 +3,7 @@
 // refuses before it writes. The predicate says the same for that role, so a
 // view that asks it never offers what the server refuses.
 import assert from 'node:assert/strict';
-import { ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { ORGANIZATION_A, installActionWorld, signInAs, type ActionWorld } from './action-boundary-world';
 import { ROLE_PREDICATE_SAMPLES } from './role-predicate-samples';
 
 process.env.AI_ORGANIZATION_IDS = ORGANIZATION_A;
@@ -16,6 +16,11 @@ function exportNamed(loaded: unknown, name: string): unknown {
   return typeof loaded === 'object' && loaded !== null
     ? Object.getOwnPropertyDescriptor(loaded, name)?.value
     : undefined;
+}
+
+/** Every write the world records: rows, database functions, Edge Functions and Auth deletions. */
+function databaseState(world: ActionWorld): string {
+  return JSON.stringify([world.tables, world.rpcCalls, world.functionCalls, world.deletedUserIds]);
 }
 
 function isRefusal(result: unknown): boolean {
@@ -45,13 +50,19 @@ for (const rule of ROLE_PRECHECKS) {
       const action = exportNamed(await import(`@/${sample.module}`), sample.exportName);
       assert.equal(typeof action, 'function', `${sample.module} does not export ${sample.exportName}`);
       signInAs(world, role);
-      const writes = world.rpcCalls.length;
+      const before = databaseState(world);
+      let wrote = false;
+      world.beforeNextWrite = () => {
+        wrote = true;
+      };
       const result: unknown = typeof action === 'function' ? await action(...sample.args) : null;
+      world.beforeNextWrite = null;
       assert.ok(
         isRefusal(result),
         `${rule.rule}: ${sample.exportName} as ${role} answered ${JSON.stringify(result)}, not a refusal`,
       );
-      assert.equal(world.rpcCalls.length, writes, `${sample.exportName} as ${role} reached the database`);
+      assert.ok(!wrote, `${sample.exportName} as ${role} updated or deleted rows`);
+      assert.equal(databaseState(world), before, `${sample.exportName} as ${role} reached the database`);
     }
   }
 }

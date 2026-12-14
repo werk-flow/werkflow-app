@@ -84,12 +84,17 @@ const PLANTED_LIB: ReadonlyMap<string, string> = new Map([
     [
       "'use server';",
       "import { requireOffice } from './guard';",
-      "import { canDoOfficeWork } from '@/lib/org/can-do-office-work';",
+      "import { canDoOfficeWork, canDoOfficeWork as mayDoOfficeWork } from '@/lib/org/can-do-office-work';",
       'export async function archiveJob() {\n  const office = await requireOffice();\n  if (!office.success) return office;\n}',
       "export async function readJob(own: boolean) {\n  const caller = await resolveActionContext();\n  if (!canDoOfficeWork(caller.role) && !own) return { success: false, error: 'not_authorized' };\n}",
       'export async function countTasks(all: boolean) {\n  const office = all ? await requireOffice() : null;\n}',
       "export async function noteJob() {\n  const caller = await resolveActionContext();\n  if (!caller.isManagerOrAbove) {\n    const own = await readOwn();\n    if (!own) return { success: false, error: 'not_authorized' };\n  }\n}",
+      "export async function closeJob() {\n  const caller = await resolveActionContext();\n  if (!mayDoOfficeWork(caller.role)) return { success: false, error: 'not_authorized' };\n}",
     ].join('\n'),
+  ],
+  [
+    'lib/planted/lookalike.ts',
+    "'use server';\nfunction canDoOfficeWork(role) { return true; }\nexport async function shareJob(role) {\n  if (!canDoOfficeWork(role)) return { success: false, error: 'not_authorized' };\n}",
   ],
 ]);
 const ACTION_IMPORT = "import { archiveJob } from '@/lib/planted/actions';";
@@ -98,16 +103,19 @@ function planted(files: Record<string, string>): RepositoryText {
   return new Map([...PLANTED_LIB, ...Object.entries(files)]);
 }
 
-test('planted: only a refusal on every path guards an action; an own-record rule, a branch and a nested check do not', () => {
+test('planted: only a refusal on every path by the imported predicate guards an action; an own-record rule, a branch, a nested check and a same-named local function do not', () => {
   const { guarded } = analyzeRoleRules(planted({}), [OFFICE], exportedActions);
   expect(guarded.get('office-work')).toEqual([
     { module: 'lib/planted/actions.ts', exportName: 'archiveJob' },
+    { module: 'lib/planted/actions.ts', exportName: 'closeJob' },
   ]);
 });
 
-test('planted: a view that offers a guarded action without the predicate is a breach; the predicate, a prop or a refusing page pair it', () => {
+test('planted: a view that offers a guarded action without the predicate, imported or loaded lazily, is a breach; the predicate, a prop or a refusing page pair it', () => {
   const unpaired = planted({
     'components/planted/archive-button.tsx': `${ACTION_IMPORT}\nexport function Archive() {}`,
+    'components/planted/close-button.tsx':
+      "export async function close() {\n  const { closeJob } = await import('@/lib/planted/actions');\n}",
   });
   expect(
     breachesByView(
@@ -115,6 +123,7 @@ test('planted: a view that offers a guarded action without the predicate is a br
     ),
   ).toEqual({
     'components/planted/archive-button.tsx': ['office-work:archiveJob'],
+    'components/planted/close-button.tsx': ['office-work:archiveJob', 'office-work:closeJob'],
   });
 
   const paired = planted({

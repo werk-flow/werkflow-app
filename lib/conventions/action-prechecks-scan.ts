@@ -40,7 +40,7 @@ type SourceFacts = {
 /** Skeletons import layout names (columns, placeholders) and never run an action, so they call no view. */
 const SKELETON_MODULE = /^components\/loading-states\/|-skeleton\.tsx?$|^app\/.*\/loading\.tsx$/;
 
-/** A lazily loaded module counts as imported, so a lazy dialog inherits its loader's check. */
+/** A lazily loaded module counts as imported with every export, so a lazy dialog inherits its loader's check and a lazily loaded action is still offered. */
 const LAZY_IMPORT = '*';
 
 const SOURCE_FILE = /\.tsx?$/;
@@ -108,7 +108,10 @@ function parseSource(path: string, text: string): SourceFacts {
 
 function importsExport(facts: SourceFacts, reference: ExportReference): boolean {
   const modulePath = withoutExtension(reference.module);
-  return facts.imports.some((entry) => entry.module === modulePath && entry.name === reference.exportName);
+  return facts.imports.some(
+    (entry) =>
+      entry.module === modulePath && (entry.name === reference.exportName || entry.name === LAZY_IMPORT),
+  );
 }
 
 /** Whether the module text exports `name` as a function, constant, class or in an export list. */

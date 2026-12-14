@@ -78,12 +78,21 @@ function alternatives(node: ts.Expression): ts.Expression[] {
   return [inner];
 }
 
-/** Whether `node` is the rule's predicate being false: `!predicate(…)`, `!x.field` or `!field`. */
-function negatesRule(node: ts.Expression, rule: RolePrecheck): boolean {
+/**
+ * Whether `node` is the rule's predicate being false: `!predicate(…)`, `!x.field` or `!field`.
+ * The call resolves through the module's imports, so an alias still counts and a
+ * same-named local function does not.
+ */
+function negatesRule(node: ts.Expression, rule: RolePrecheck, module: string, facts: ModuleFacts): boolean {
   if (!ts.isPrefixUnaryExpression(node) || node.operator !== ts.SyntaxKind.ExclamationToken) return false;
   const operand = unwrap(node.operand);
-  if (ts.isCallExpression(operand) && ts.isIdentifier(operand.expression))
-    return operand.expression.text === rule.predicate.exportName;
+  if (ts.isCallExpression(operand) && ts.isIdentifier(operand.expression)) {
+    const local = operand.expression.text;
+    const callee = facts.imports.get(local) ?? { module, name: local };
+    return (
+      callee.module === withoutExtension(rule.predicate.module) && callee.name === rule.predicate.exportName
+    );
+  }
   if (rule.contextField === null) return false;
   if (ts.isPropertyAccessExpression(operand)) return operand.name.text === rule.contextField;
   return ts.isIdentifier(operand) && operand.text === rule.contextField;
@@ -211,11 +220,16 @@ class ReachIndex {
     if (known) return known;
     const found = new Set<string>();
     const entry = this.steps(key);
+    const [module = ''] = key.split('#');
     if (entry) {
       for (const statement of entry.ifs) {
         if (!refuses(statement, entry.facts.source)) continue;
         for (const rule of this.table) {
-          if (alternatives(statement.expression).some((option) => negatesRule(option, rule)))
+          if (
+            alternatives(statement.expression).some((option) =>
+              negatesRule(option, rule, module, entry.facts),
+            )
+          )
             found.add(rule.rule);
         }
       }
