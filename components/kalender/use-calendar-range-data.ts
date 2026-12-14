@@ -399,7 +399,10 @@ function startWindowRead(
   const controller = new AbortController();
   const startedAt = performance.now();
   const holdable = { onlyEvents };
-  const promise = settleWindowRead(scope, commit, range, generations, { signal: controller.signal, holdable });
+  const promise = settleWindowRead(scope, commit, range, generations, {
+    signal: controller.signal,
+    holdable,
+  });
   inFlightRef.current = { scopeKey, controller, startedAt, generations, range, purpose, holdable, promise };
   return promise;
 }

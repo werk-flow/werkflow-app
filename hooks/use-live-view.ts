@@ -218,7 +218,8 @@ function createViewReads<T>(
   const { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
   return createLiveReads<LiveViewResult<T>>({
-    read: (signal, onlyEvents) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents }),
+    read: (signal, onlyEvents) =>
+      readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents }),
     readKey: () => readKeyRef.current,
     reading: (on) => {
       liveRead.reading(on);
