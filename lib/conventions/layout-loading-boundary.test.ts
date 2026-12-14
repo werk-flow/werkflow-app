@@ -185,7 +185,8 @@ describe('no layout awaits a read above a loading.tsx', () => {
   });
 
   const files: Record<string, string> = {
-    'app/a/layout.tsx': 'export default async function ALayout({ children }) { await read(); return children; }',
+    'app/a/layout.tsx':
+      'export default async function ALayout({ children }) { await read(); return children; }',
     'app/b/layout.tsx': [
       "import { Suspense } from 'react';",
       'async function Guard({ children }) { await read(); return children; }',

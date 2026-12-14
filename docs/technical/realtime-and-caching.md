@@ -4,12 +4,12 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ## How to work
 
-Decide the feedback, the freshness and the read shape before you write the component.
+Decide feedback, freshness and read shape before you write the component.
 
 ### Add a mutation
 
 1. Write the Server Action in its domain's `actions.ts`: parse the input, [establish the caller and the permission](security.md#add-a-server-action-or-route-handler), then write ([related rows in one call](code-quality.md#write-related-rows)). Use the admin client only when RLS cannot express the write.
-2. Call `updateTag()` only for a `CACHE_TAGS` entry that a cached reader of the changed data carries. Otherwise call no tag function.
+2. Call `updateTag()` only for a `CACHE_TAGS` entry that a cached reader of the changed data carries.
 3. Pick the first-frame feedback from the `werkflow-design` skill's feedback table, under [feedback and stability](#feedback-and-stability). A flow that leaves the page ends with `untilPageLeaves()`.
 4. Name every view that shows the changed rows. An action that revalidates (`revalidatePath`, `updateTag`, a cookie) renders the route into its own response: await the new props with `useSettleOnChange`, never `router.refresh()`. Otherwise start `router.refresh()`, unless the flow navigates: `router.push()` or `router.replace()` renders its target fresh, and a refresh after it takes over the navigation (`lib/conventions/navigation-refresh.test.ts`). The action revalidates the page it leaves, so Back restores that page with the change. Finish with `view.refresh()`, or pass the view's read as the `settle` option of `useServerAction`. The own write never waits for Realtime.
 5. Name the sessions that must see the change. The changed table is published, or the mutation touches a published owning root.
@@ -17,7 +17,7 @@ Decide the feedback, the freshness and the read shape before you write the compo
 
 ### Add Realtime data
 
-1. Confirm that the UI needs live updates and that a route refresh does not serve better.
+1. Confirm the UI needs live updates a route refresh cannot serve.
 2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows each belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
 3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
 
@@ -60,7 +60,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
 - The authenticated layout waits for identity, organization and profile only.
-- No layout awaits a read above a `loading.tsx`. A read a layout needs streams in an async component inside a `Suspense` whose fallback draws the same frame (`lib/conventions/layout-loading-boundary.test.ts`).
+- No layout awaits a read outside a `Suspense` (`lib/conventions/layout-loading-boundary.test.ts`).
 - A reader that runs on every event of every session pins its queries per role and reads in proportion to the pending work, never the closed history.
 
 ## Never

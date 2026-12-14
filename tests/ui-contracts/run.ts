@@ -275,10 +275,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The sidebar fit contract renders the real app shell outside a Next.js app.
-            builder.onResolve({ filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ }, (args) => {
-              if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
-                return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
-            });
+            builder.onResolve(
+              { filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ },
+              (args) => {
+                if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
+                  return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
+              },
+            );
             builder.onResolve({ filter: /^next\/image$/ }, (args) => {
               if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
                 return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
