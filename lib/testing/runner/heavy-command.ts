@@ -171,13 +171,15 @@ export type LintPart = { readonly paths: readonly string[]; readonly ignores: re
  * learned about each linted file until its process exits: the checker's types and the token nodes
  * typescript-estree caches on every source file. Each process starts from the whole program, about
  * 1.7 GiB live, and grows by 0.4 to 0.8 MiB per linted file, most under lib/. One process over the
- * repository's 4,200 files reached 3.8 GiB live of its 4 GiB heap. The second part ignores exactly
- * what the first lints, so every file falls into one part.
+ * repository's 4,200 files reached 3.8 GiB live of its 4 GiB heap. lib/testing and tests in one part
+ * reached 2.9 GiB live and ran out of heap on Boat. The second part ignores exactly what the first
+ * lints, so every file falls into one part.
  */
 export const WHOLE_LINT_PARTS: readonly LintPart[] = [
   { paths: ['lib'], ignores: ['lib/[n-z]*'] },
   { paths: ['lib'], ignores: ['lib/[!n-z]*', 'lib/testing'] },
-  { paths: ['lib/testing', 'tests'], ignores: [] },
+  { paths: ['lib/testing'], ignores: [] },
+  { paths: ['tests'], ignores: [] },
   { paths: ['.'], ignores: ['lib', 'tests'] },
 ];
 

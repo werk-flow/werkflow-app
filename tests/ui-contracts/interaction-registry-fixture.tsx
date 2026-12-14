@@ -2,6 +2,7 @@ import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -112,6 +113,19 @@ export function InteractionRegistryFixture() {
             />
           </div>
         </ListRow>
+      </section>
+      {/* `will-change-transform` makes the section the fixed banner's containing block, so it covers no other control. */}
+      <section aria-label="Hinweis" className="relative h-32 will-change-transform">
+        <Banner
+          banner={{
+            id: 1,
+            variant: 'success',
+            message: 'Der Bestand wurde umgelagert.',
+            actionLabel: 'Rückgängig',
+            onAction: () => undefined,
+          }}
+          onDismiss={() => undefined}
+        />
       </section>
       {createPortal(
         <section aria-label="Portierte Felder" className="space-y-3 p-4">
