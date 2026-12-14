@@ -1,4 +1,3 @@
-Menü öffnen
 Inventar
 1 Artikel · 1 Lager · 0 geplante Artikel
 CSV importieren
@@ -30,5 +29,4 @@ Material
 · Bestand
 20 Stück
 · Offen geplant
-Aktionen
 Nicht eingestempelt
