@@ -10,8 +10,9 @@ import references from './journey-clicks.json';
  * result. A probe in the page counts what the user does in between:
  *
  * - every primary pointer press: a click, a tap, the start of a drag;
- * - every browser back (a trusted `popstate`): the app's own back controls are
- *   links, so no press also moves through history;
+ * - every browser back or forward: a trusted `popstate`, or a full document
+ *   reached by history traversal; the app's own back controls are links, so
+ *   no press also moves through history;
  * - every text field typed into that neither a press nor the app focused: a
  *   person clicks into it first, while the test only focuses it.
  *
@@ -59,10 +60,12 @@ export type JourneyTally = z.infer<typeof tallySchema>;
 const JOURNEY_CLICK_REFERENCES: Readonly<Record<string, number>> = references;
 
 /**
- * Reads the screen when the user leaves it: on a `<key>:leave` event whose
- * detail is the pressed control, or `null` for the browser's back and the end.
- * A press on a control that does not lead back leaves forward, so it reads
- * nothing.
+ * Reads the screen when the user leaves it, on a `<key>:leave` event. Its
+ * detail is the pressed control, `null` for a same-document back and the end,
+ * or for a full document load: `unload` keeps the departing screen's dead end
+ * pending, `traversed` records it because the user went back or forward, and
+ * `loaded` drops it. A press on a control that does not lead back leaves
+ * forward, so it reads nothing.
  */
 function installScreenRead({ key, control }: ProbeInput): void {
   const BACK_CONTROL = '[data-slot$="-close"], nav[aria-label="Pfad"] a';
@@ -76,11 +79,8 @@ function installScreenRead({ key, control }: ProbeInput): void {
       .find(Boolean) ?? '';
   const leadsBack = (element: Element): boolean =>
     element.matches(BACK_CONTROL) || BACK_NAME.test(label(element));
-
-  window.addEventListener(`${key}:leave`, (event) => {
-    const pressed: unknown = event instanceof CustomEvent ? event.detail : null;
-    if (pressed instanceof Element && !leadsBack(pressed)) return;
-    if (sessionStorage.getItem(`${key}:started`) === null) return;
+  /** The screen shown now as `<path> <screen>` when nothing on it leads forward, else null. */
+  const deadEnd = (): string | null => {
     const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'))
       .filter((candidate) => candidate.getAttribute('data-state') !== 'closed' && shown(candidate))
       .at(-1);
@@ -89,15 +89,56 @@ function installScreenRead({ key, control }: ProbeInput): void {
       (candidate) =>
         !candidate.matches(':disabled, [aria-disabled="true"]') && shown(candidate) && !leadsBack(candidate),
     );
-    if (forward) return;
+    if (forward) return null;
     const titleId = dialog?.getAttribute('aria-labelledby');
     const title = titleId ? document.getElementById(titleId) : null;
-    const name = dialog ? `dialog „${title ? label(title) : label(dialog).slice(0, 40)}“` : 'main';
+    return `${location.pathname} ${dialog ? `dialog „${title ? label(title) : label(dialog).slice(0, 40)}“` : 'main'}`;
+  };
+  const record = (entry: string): void => {
     const stored: unknown = JSON.parse(sessionStorage.getItem(`${key}:deadEnds`) ?? '[]');
     const deadEnds = Array.isArray(stored) ? stored.map(String) : [];
-    const entry = `${location.pathname} ${name}`;
     if (!deadEnds.includes(entry))
       sessionStorage.setItem(`${key}:deadEnds`, JSON.stringify([...deadEnds, entry]));
+  };
+
+  window.addEventListener(`${key}:leave`, (event) => {
+    const detail: unknown = event instanceof CustomEvent ? event.detail : null;
+    if (sessionStorage.getItem(`${key}:started`) === null) return;
+    if (detail === 'traversed' || detail === 'loaded') {
+      const pending = sessionStorage.getItem(`${key}:pending`);
+      sessionStorage.removeItem(`${key}:pending`);
+      if (detail === 'traversed' && pending) record(pending);
+      return;
+    }
+    if (detail instanceof Element && !leadsBack(detail)) return;
+    const entry = deadEnd();
+    if (detail !== 'unload') {
+      if (entry) record(entry);
+    } else if (entry) sessionStorage.setItem(`${key}:pending`, entry);
+    else sessionStorage.removeItem(`${key}:pending`);
+  });
+}
+
+/**
+ * Counts a back or forward across a full document load, which fires no
+ * `popstate`: a document reached by history traversal, or one the browser
+ * restored from its back-forward cache.
+ */
+function installTraversal({ key }: ProbeInput): void {
+  const leave = (detail: 'unload' | 'traversed' | 'loaded'): void => {
+    window.dispatchEvent(new CustomEvent(`${key}:leave`, { detail }));
+  };
+  const traversed = (): void => {
+    if (sessionStorage.getItem(`${key}:started`) === null) return;
+    sessionStorage.setItem(`${key}:backs`, String(Number(sessionStorage.getItem(`${key}:backs`) ?? 0) + 1));
+    leave('traversed');
+  };
+  const [navigation] = performance.getEntriesByType('navigation');
+  if (navigation instanceof PerformanceNavigationTiming && navigation.type === 'back_forward') traversed();
+  else leave('loaded');
+  window.addEventListener('pagehide', () => leave('unload'));
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) traversed();
   });
 }
 
@@ -190,10 +231,12 @@ function installProbe(input: ProbeInput): void {
   Reflect.set(window, input.key, true);
   installScreenRead(input);
   installCounting(input);
+  installTraversal(input);
 }
 
 function startTally({ key }: ProbeInput): void {
-  for (const name of ['presses', 'fields', 'backs', 'deadEnds']) sessionStorage.removeItem(`${key}:${name}`);
+  for (const name of ['presses', 'fields', 'backs', 'deadEnds', 'pending'])
+    sessionStorage.removeItem(`${key}:${name}`);
   sessionStorage.setItem(`${key}:started`, 'true');
 }
 
@@ -208,7 +251,7 @@ function finishTally({ key }: ProbeInput): string {
     backs: count('backs'),
     deadEnds,
   };
-  for (const name of ['started', 'presses', 'fields', 'backs', 'deadEnds'])
+  for (const name of ['started', 'presses', 'fields', 'backs', 'deadEnds', 'pending'])
     sessionStorage.removeItem(`${key}:${name}`);
   return JSON.stringify(tally);
 }
@@ -218,8 +261,8 @@ function finishTally({ key }: ProbeInput): string {
  * reads the screen shown then, and returns the tally.
  */
 export async function startJourneyTally(page: Page): Promise<{ read: () => Promise<JourneyTally> }> {
-  // installProbe calls the other two page functions, so each document receives all three.
-  const script = `(() => {\n${installScreenRead}\n${installCounting}\n(${installProbe})(${JSON.stringify(PROBE)});\n})()`;
+  // installProbe calls the other page functions, so each document receives them all.
+  const script = `(() => {\n${installScreenRead}\n${installCounting}\n${installTraversal}\n(${installProbe})(${JSON.stringify(PROBE)});\n})()`;
   await page.addInitScript(script);
   await page.evaluate(script);
   await page.evaluate(startTally, PROBE);
