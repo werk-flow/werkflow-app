@@ -394,9 +394,9 @@ function WorkTemplateRow({
           <Button
             variant="ghost"
             size="icon"
+            label={template.archivedAt ? 'Arbeitsvorlage reaktivieren' : 'Arbeitsvorlage archivieren'}
             onClick={() => changeArchive(template)}
             disabled={pending}
-            aria-label={template.archivedAt ? 'Arbeitsvorlage reaktivieren' : 'Arbeitsvorlage archivieren'}
           >
             {template.archivedAt ? <RotateCcw className="size-4" /> : <Archive className="size-4" />}
           </Button>

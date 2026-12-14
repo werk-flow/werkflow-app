@@ -142,7 +142,7 @@ function EquipmentWorkLinksSection({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`Verknüpfung ${link.label} entfernen`}
+                label={`Verknüpfung ${link.label} entfernen`}
                 disabled={workBusy}
                 onClick={() =>
                   perform(`unlink:${link.id}`, () =>

@@ -209,22 +209,20 @@ export function CalendarHeader(props: CalendarHeaderProps) {
           <Button
             variant="ghost"
             size="icon-sm"
+            label="Zurück"
             className="size-11 sm:size-8"
             onClick={onPrevious}
             disabled={!hydrated}
-            title="Zurück"
-            aria-label="Zurück"
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button
             variant="ghost"
             size="icon-sm"
+            label="Weiter"
             className="size-11 sm:size-8"
             onClick={onNext}
             disabled={!hydrated}
-            title="Weiter"
-            aria-label="Weiter"
           >
             <ChevronRight className="h-4 w-4" />
           </Button>

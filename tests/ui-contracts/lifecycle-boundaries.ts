@@ -24,6 +24,7 @@ declare global {
       | 'lifecycle'
       | 'lifecycle-field'
       | 'approvals'
+      | 'wait-line'
       | 'personnel'
       | 'join-requests'
       | 'member-role'

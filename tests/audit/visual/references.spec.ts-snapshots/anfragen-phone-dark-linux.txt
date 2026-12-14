@@ -1,4 +1,3 @@
-Menü öffnen
 Anfragen
 Anfrage erfassen
 Erfassen

@@ -111,7 +111,7 @@ export function UnifiedAuftraegeJobRowCells({
 }: UnifiedAuftraegeJobRowCellsProps) {
   return (
     <>
-      <TableCell className="w-[36px]" />
+      <TableCell className="w-9" />
       {isAuftraegeColumnVisible(visibleColumns, 'nr') && (
         <TableCell
           className={
@@ -193,7 +193,7 @@ function ProjectRowToggleCell({
   onToggle,
 }: Pick<UnifiedAuftraegeProjectRowCellsProps, 'isExpanded' | 'onToggle'>) {
   return (
-    <TableActionsCell className="w-[36px] pr-0">
+    <TableActionsCell className="w-9 pr-0">
       <PlainButton
         onClick={onToggle}
         className="flex size-6 items-center justify-center rounded-sm hover:bg-accent"

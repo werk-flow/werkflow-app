@@ -73,7 +73,11 @@ function keyframeBlocks(stylesheet: string): Map<string, Frames> {
         enclosing.push(opened);
         continue;
       }
-      const context = [...enclosing.filter((rule) => rule.startsWith('@')), opened].join(' ');
+      // Tailwind hoists a keyframe declared inside @theme to the top level of the build.
+      const context = [
+        ...enclosing.filter((rule) => rule.startsWith('@') && !rule.startsWith('@theme')),
+        opened,
+      ].join(' ');
       let occurrence = 0;
       while (blocks.has(`${context}#${occurrence}`)) occurrence += 1;
       const keyframes = block(css, index);
@@ -122,7 +126,9 @@ async function keyframesLostInBuild(source: string): Promise<string[]> {
   // What @tailwindcss/postcss does under NODE_ENV=production: compile with every
   // polyfill, then optimize and minify with Lightning CSS.
   const compiler = await compile(source, { base: appDirectory, onDependency: () => {} });
-  const built = keyframeBlocks(optimize(compiler.build([]), { minify: true }).code);
+  // A keyframe inside @theme ships only with its animation utility, so build each one.
+  const animations = [...source.matchAll(/--(animate-[\w-]+):/g)].map(([, name]) => name ?? '');
+  const built = keyframeBlocks(optimize(compiler.build(animations), { minify: true }).code);
   const lost: string[] = [];
   for (const [key, frames] of keyframeBlocks(source)) {
     for (const [offset, properties] of frames) {

@@ -189,13 +189,7 @@ export function BoardToolbar({
           {preferences.density === 'compact' ? 'Kompakt' : 'Komfortabel'}
         </span>
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="h-9"
-        aria-label="Tastenkürzel anzeigen"
-        onClick={onHelp}
-      >
+      <Button variant="ghost" size="icon-sm" label="Tastenkürzel anzeigen" className="h-9" onClick={onHelp}>
         <CircleHelp className="size-4" aria-hidden="true" />
       </Button>
     </div>

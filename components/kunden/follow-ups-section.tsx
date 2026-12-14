@@ -152,29 +152,29 @@ function OpenFollowUpActions({
       <Button
         variant="ghost"
         size="icon"
+        label={`Nachfassaktion ${followUp.title} bearbeiten`}
         className="size-8"
         onClick={() => onEditFollowUp(followUp)}
-        aria-label={`Nachfassaktion ${followUp.title} bearbeiten`}
       >
         <Pencil className="size-3.5" />
       </Button>
       <Button
         variant="ghost"
         size="icon"
+        label={`Nachfassaktion ${followUp.title} erledigen`}
         className="size-8"
         disabled={isBusy(followUp.id)}
         onClick={() => onTransitionFollowUp(followUp, 'completed')}
-        aria-label={`Nachfassaktion ${followUp.title} erledigen`}
       >
         <Check className="size-3.5" />
       </Button>
       <Button
         variant="ghost"
         size="icon"
+        label={`Nachfassaktion ${followUp.title} abbrechen`}
         className="size-8"
         disabled={isBusy(followUp.id)}
         onClick={() => onTransitionFollowUp(followUp, 'cancelled')}
-        aria-label={`Nachfassaktion ${followUp.title} abbrechen`}
       >
         <X className="size-3.5" />
       </Button>

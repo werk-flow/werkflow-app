@@ -351,9 +351,14 @@ function MobileHeader() {
       className="flex md:hidden items-center border-b bg-card px-4 py-2 sticky top-0 z-30"
     >
       <div className="flex flex-1">
-        <Button variant="ghost" size="icon" onClick={() => setIsOpen(!isOpen)} className="-ml-1 size-11">
+        <Button
+          variant="ghost"
+          size="icon"
+          label="Menü öffnen"
+          onClick={() => setIsOpen(!isOpen)}
+          className="-ml-1 size-11"
+        >
           <Menu className="h-5 w-5" />
-          <span className="sr-only">Menü öffnen</span>
         </Button>
       </div>
 

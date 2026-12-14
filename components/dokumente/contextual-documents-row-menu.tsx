@@ -49,9 +49,14 @@ export function ContextualDocumentRowMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" disabled={isBusy} className="shrink-0">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          label="Dateiaktionen öffnen"
+          disabled={isBusy}
+          className="shrink-0"
+        >
           <MoreHorizontal className="size-4" />
-          <span className="sr-only">Dateiaktionen öffnen</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

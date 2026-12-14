@@ -298,8 +298,8 @@ function InstructionItemEvidenceFields({
           <Button
             type="button"
             size="icon"
+            label="Nachweis entfernen"
             variant="ghost"
-            aria-label="Nachweis entfernen"
             onClick={() => setEvidence((current) => current.filter((value) => value.id !== entry.id))}
           >
             <Trash2 className="size-4" />

@@ -61,8 +61,8 @@ export const GlobalSearchButton = memo(function GlobalSearchButton({
         <Button
           variant="ghost"
           size="icon"
+          label="Suchen"
           className="size-11"
-          aria-label="Suchen"
           pending={waiting}
           onClick={openSearch}
           {...intent}
