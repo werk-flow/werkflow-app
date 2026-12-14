@@ -1,4 +1,6 @@
 import type { SaveClientContactInput, SaveClientSiteInput } from './actions';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
+import { compareByName } from '@/lib/format/name-order';
 import type { ClientContact, ClientSite } from './types';
 
 const textOrNull = (value: string | undefined): string | null => value?.trim() || null;
@@ -48,14 +50,30 @@ export function buildSiteEcho(
   };
 }
 
-/** A pending primary choice takes the mark from its previous holder at once, as the server will. */
-export function withPendingPrimary<Item extends { isPrimary: boolean }>(
-  rows: ReadonlyArray<{ item: Item; isOptimistic: boolean }>,
-): Item[] {
-  const hasPendingPrimary = rows.some((row) => row.isOptimistic && row.item.isPrimary);
-  return rows.map((row) =>
-    hasPendingPrimary && !row.isOptimistic && row.item.isPrimary
-      ? { ...row.item, isPrimary: false }
-      : row.item,
-  );
+/** The reader's order of a customer's contacts and sites: primary first, then by name. */
+export function compareRelations(
+  left: { isPrimary: boolean; name: string },
+  right: { isPrimary: boolean; name: string },
+): number {
+  return Number(right.isPrimary) - Number(left.isPrimary) || compareByName(left, right);
+}
+
+/**
+ * A save that makes a contact or site primary takes the mark from its holder
+ * in the same list, as the server does, so both rows sort by their new mark
+ * from the first frame. The holder may be a row the server has not listed yet,
+ * created and confirmed here. Returns the ids of the holders that lost the
+ * mark, which the save reverts or settles with its own row.
+ */
+export function demotePrimaryHolders<Item extends { id: string; isPrimary: boolean }>(
+  list: Pick<OptimisticList<Item>, 'items' | 'update'>,
+  echo: Item,
+): string[] {
+  if (!echo.isPrimary) return [];
+  // A pending create is not demoted: the hook leaves it to its own save.
+  const holders = list.items
+    .filter(({ item, tempId }) => item.isPrimary && item.id !== echo.id && item.id !== tempId)
+    .map(({ item }) => item);
+  for (const row of holders) list.update(row.id, { ...row, isPrimary: false });
+  return holders.map((row) => row.id);
 }

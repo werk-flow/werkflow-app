@@ -121,10 +121,12 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
   const pendingList = useOptimisticList({
     items: view.data?.pending ?? EMPTY_REQUESTS,
     getId: getVacationRequestId,
+    placement: { strategy: 'no-inserts' },
   });
   const approvedList = useOptimisticList({
     items: view.data?.approved ?? EMPTY_REQUESTS,
     getId: getVacationRequestId,
+    placement: { strategy: 'no-inserts' },
   });
   const pending = pendingList.items.map((row) => row.item);
   const approved = approvedList.items.map((row) => row.item);

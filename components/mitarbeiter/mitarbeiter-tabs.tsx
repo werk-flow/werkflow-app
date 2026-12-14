@@ -7,6 +7,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { MembersTable, type OrgMember } from './members-table';
 import { InvitationsTable, type Invite } from './invitations-table';
+import { INVITE_PLACEMENT } from './list-placements';
 import { inviteCreations } from './invite-dialog';
 import { QuickStats } from './quick-stats';
 import { PersonnelRecordsSection } from './personnel-records-section';
@@ -73,16 +74,18 @@ const MITARBEITER_TABS_REFRESH_TABLES = [
 const getMemberId = (member: OrgMember) => member.user_id;
 const getInviteId = (invite: Invite) => invite.id;
 // The server lists invites newest first; a just-sent one lands on top.
-const compareInvitesNewestFirst = (a: Invite, b: Invite) => b.created_at.localeCompare(a.created_at);
-
 function useMitarbeiterTabsLists(initialMembers: OrgMember[], initialInvites: Invite[]) {
   // Server props are the authority; the overlays hold a role change until the
   // refreshed list carries it and an invite just sent until the list has it.
-  const memberList = useOptimisticList({ items: initialMembers, getId: getMemberId });
+  const memberList = useOptimisticList({
+    items: initialMembers,
+    getId: getMemberId,
+    placement: { strategy: 'no-inserts' },
+  });
   const inviteList = useOptimisticList({
     items: initialInvites,
     getId: getInviteId,
-    compare: compareInvitesNewestFirst,
+    placement: INVITE_PLACEMENT,
   });
   useOptimisticChannel(inviteCreations, inviteList);
   const members = useMemo(() => memberList.items.map((row) => row.item), [memberList.items]);

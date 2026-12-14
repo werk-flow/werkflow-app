@@ -59,7 +59,11 @@ export function useMaintenanceBilling(
         : { ok: false as const, error: result.error };
     },
   });
-  const rows = useOptimisticList({ items: live.data?.rows ?? emptyRows, getId: (row) => row.job_id });
+  const rows = useOptimisticList({
+    items: live.data?.rows ?? emptyRows,
+    getId: (row) => row.job_id,
+    placement: { strategy: 'no-inserts' },
+  });
   return {
     live,
     rows,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { buildContactEcho, buildSiteEcho, withPendingPrimary } from './relation-echo';
+import { buildContactEcho, buildSiteEcho, demotePrimaryHolders } from './relation-echo';
 import type { ClientContact } from './types';
 
 const stored: ClientContact = {
@@ -64,14 +64,25 @@ describe('client relation echo', () => {
     });
   });
 
-  test('a pending primary choice clears the previous mark and a confirmed list stays unchanged', () => {
+  test('a primary save takes the mark from its holder in the same list, and a plain save touches no other row', () => {
+    const updates: [string, boolean][] = [];
     const pending = { ...stored, id: 'pending-1', name: 'Jan Vogt' };
-    expect(
-      withPendingPrimary([
-        { item: stored, isOptimistic: false },
-        { item: pending, isOptimistic: true },
-      ]).map((row) => row.isPrimary),
-    ).toEqual([false, true]);
-    expect(withPendingPrimary([{ item: stored, isOptimistic: false }])).toEqual([stored]);
+    const confirmedHere = { ...stored, id: 'contact-2', name: 'Anna Berg' };
+    const list = {
+      items: [
+        { item: stored, isOptimistic: false, tempId: null },
+        { item: confirmedHere, isOptimistic: true, tempId: 'pending-0' },
+        { item: { ...pending, id: 'pending-2' }, isOptimistic: true, tempId: 'pending-2' },
+      ],
+      update: (id: string, row: ClientContact) => updates.push([id, row.isPrimary]),
+    };
+    // A confirmed row the server has not listed yet loses the mark too; a pending create keeps it.
+    expect(demotePrimaryHolders(list, pending)).toEqual(['contact-1', 'contact-2']);
+    expect(updates).toEqual([
+      ['contact-1', false],
+      ['contact-2', false],
+    ]);
+    expect(demotePrimaryHolders(list, { ...pending, isPrimary: false })).toEqual([]);
+    expect(demotePrimaryHolders(list, stored)).toEqual(['contact-2']);
   });
 });

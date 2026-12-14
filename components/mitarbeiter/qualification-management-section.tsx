@@ -4,6 +4,7 @@ import { useMemo, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { QUALIFICATION_RECORD_PLACEMENT } from './list-placements';
 import {
   getCapabilityKindLabel,
   type EmployeeCapabilityRecord,
@@ -107,7 +108,11 @@ export function QualificationManagementSection({
     () => employeeCapabilities.filter((record) => !record.supersededAt),
     [employeeCapabilities],
   );
-  const recordList = useOptimisticList({ items: currentRecords, getId: getCapabilityRecordId });
+  const recordList = useOptimisticList({
+    items: currentRecords,
+    getId: getCapabilityRecordId,
+    placement: QUALIFICATION_RECORD_PLACEMENT,
+  });
   const settleRecord = (recordId: string) => {
     recordList.settle(recordId);
     refresh();

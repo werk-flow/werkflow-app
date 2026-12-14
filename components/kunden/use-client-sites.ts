@@ -7,7 +7,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientSite, updateClientSite } from '@/lib/clients/actions';
-import { buildSiteEcho, withPendingPrimary } from '@/lib/clients/relation-echo';
+import { buildSiteEcho, demotePrimaryHolders } from '@/lib/clients/relation-echo';
 import type { ClientSite } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -15,9 +15,11 @@ import {
   EMPTY_SITE,
   clientRelationErrorMessage,
   getRelationId,
+  splitByActive,
   provisionalRelationId,
   type SiteDialogState,
 } from './client-relation-drafts';
+import { SITE_PLACEMENT } from './list-placements';
 import { toggleRelationActive } from './toggle-relation-active';
 import type { RelationRowTasks } from './use-relation-row-tasks';
 
@@ -95,14 +97,12 @@ export function useClientSites({
 }): ClientSitesState {
   const router = useRouter();
   const { settleRow } = rowTasks;
-  const siteList = useOptimisticList({ items: sites, getId: getRelationId });
+  const siteList = useOptimisticList({ items: sites, getId: getRelationId, placement: SITE_PLACEMENT });
   const waitForSites = useSettleOnChange(sites);
   const { showBanner } = useBanner();
   const [siteDialog, setSiteDialog] = useState<SiteDialogState | null>(null);
 
-  const shownSites = withPendingPrimary(siteList.items);
-  const activeSites = shownSites.filter((site) => site.isActive);
-  const inactiveSites = shownSites.filter((site) => !site.isActive);
+  const { active: activeSites, inactive: inactiveSites } = splitByActive(siteList.items);
 
   function openNewSite(): void {
     setSiteDialog(newSiteDialogState(activeSites.length === 0));
@@ -125,6 +125,7 @@ export function useClientSites({
     const stored = sites.find((site) => site.id === siteId);
     const echoId = stored?.id ?? provisionalRelationId();
     const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
+    const demoted = demotePrimaryHolders(siteList, echo);
     if (stored) siteList.update(echoId, echo);
     else siteList.insert(echoId, echo);
     setSiteDialog(null);
@@ -135,10 +136,11 @@ export function useClientSites({
 
       if (!result.success) {
         const reopen = (error: string) => setSiteDialog({ siteId, draft, error });
-        siteList.revert(echoId, clientRelationErrorMessage(result.error), reopen);
+        siteList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
+      for (const id of demoted) siteList.settle(id);
       if (stored) return settleRow(siteList, echoId, waitForSites);
       siteList.commit(echoId, result.site);
       router.refresh();

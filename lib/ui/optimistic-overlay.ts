@@ -3,10 +3,11 @@ import { isJsonRecord } from '@/lib/supabase/json';
 /**
  * The pending entries of an optimistic list (`hooks/use-optimistic-list.ts`),
  * keyed by row id. `settled` marks an entry whose mutation the server already
- * confirmed: it only waits for the next authoritative list.
+ * confirmed: it only waits for the next authoritative list. An insert's
+ * `previous` is its confirmed row before a later update, which a revert restores.
  */
 export type OptimisticOverlayEntry<Item> = (
-  | { kind: 'insert'; item: Item; tempId: string }
+  | { kind: 'insert'; item: Item; tempId: string; previous?: Item }
   | { kind: 'update'; item: Item; previous: Item }
   | { kind: 'remove'; previous: Item }
 ) & { settled?: true };
@@ -30,7 +31,10 @@ export function expireOptimisticOverlay<Item>(
     const serverItem = serverById.get(id);
     const confirmed =
       entry.settled ||
-      (entry.kind === 'insert' && serverItem !== undefined) ||
+      // An insert updated after its commit waits, as an update does, for a list that carries the change.
+      (entry.kind === 'insert' &&
+        serverItem !== undefined &&
+        (entry.previous === undefined || carriesEveryField(serverItem, entry.item))) ||
       (entry.kind === 'update' && serverItem !== undefined && carriesEveryField(serverItem, entry.item)) ||
       (entry.kind === 'remove' && serverItem === undefined);
     if (confirmed) remaining.delete(id);

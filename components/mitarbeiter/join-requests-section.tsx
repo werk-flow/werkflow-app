@@ -75,7 +75,11 @@ function JoinRequestRow({ request, isBusy, decide }: JoinRequestRowProps) {
  * while a request is open.
  */
 export function JoinRequestsSection({ requests }: { requests: PendingJoinRequest[] }) {
-  const list = useOptimisticList({ items: requests, getId: getRequestId });
+  const list = useOptimisticList({
+    items: requests,
+    getId: getRequestId,
+    placement: { strategy: 'no-inserts' },
+  });
   const busy = useBusyIds();
   const { showBanner } = useBanner();
   const { refresh } = useRouterRefresh();

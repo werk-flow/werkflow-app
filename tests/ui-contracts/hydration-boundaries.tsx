@@ -108,7 +108,11 @@ function AuftraegeList(): React.JSX.Element {
     initialProjects: serverProjects,
     initialJobAssignmentMap: serverAssignments,
   });
-  const overlay = useOptimisticList({ items: projects, getId: (project) => project.id });
+  const overlay = useOptimisticList({
+    items: projects,
+    getId: (project) => project.id,
+    placement: { strategy: 'no-inserts' },
+  });
   const [echoed, setEchoed] = useState(false);
   useEffect(() => {
     // An own action echoes into the rows through a functional update.

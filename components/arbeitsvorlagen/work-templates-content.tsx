@@ -20,6 +20,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { useOptimisticList, type OptimisticListItem } from '@/hooks/use-optimistic-list';
 import { readInBackground } from '@/lib/data/background-read-client';
+import { WORK_TEMPLATE_PLACEMENT } from './list-placements';
 import type { InventoryLocation } from '@/lib/inventory/types';
 import type { CapabilityDefinition } from '@/lib/qualifications/types';
 import { cn } from '@/lib/utils';
@@ -46,10 +47,6 @@ type TargetFilter = (typeof TARGET_FILTERS)[number];
 type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 // Mirrors the server list order (`updated_at desc`), so an optimistic draft lands at the top.
-function byUpdatedAtDesc(a: WorkTemplateSummary, b: WorkTemplateSummary): number {
-  return b.updatedAt.localeCompare(a.updatedAt);
-}
-
 function matchesTemplateFilters(
   template: WorkTemplateSummary,
   search: string,
@@ -175,7 +172,7 @@ function useWorkTemplateRecords(
   });
   const templates = view.data ?? initialTemplates;
   const reload = view.refresh;
-  const list = useOptimisticList({ items: templates, getId, compare: byUpdatedAtDesc });
+  const list = useOptimisticList({ items: templates, getId, placement: WORK_TEMPLATE_PLACEMENT });
 
   function openEditor(templateId: string) {
     void busy.run(templateId, async () => {
