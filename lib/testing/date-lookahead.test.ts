@@ -5,6 +5,10 @@ import { agentHosts, askedDay, failedLookaheadDates, lookaheadDays, lookaheadLeg
 
 const input = {
   sql: 'sql:planning,sql:security',
+  components: [
+    { shard: 1, groups: 'ui:contracts:calendar,ui:contracts:work' },
+    { shard: 2, groups: 'ui:contracts:shell' },
+  ],
   shards: [
     { shard: 1, groups: 'audit:visual' },
     { shard: 2, groups: 'golden:p1-06,audit:wave-1:a4' },
@@ -94,7 +98,11 @@ test('a failed suite date stays between checkpoints without adding browser work 
     lookaheadLegs(retained, input)
       .filter((leg) => leg.name.startsWith('2026-11-13 '))
       .map((leg) => leg.name),
-  ).toEqual(['2026-11-13 window / Suite']);
+  ).toEqual([
+    '2026-11-13 window / Suite',
+    '2026-11-13 window / Components 1',
+    '2026-11-13 window / Components 2',
+  ]);
   expect(lookaheadDays('2026-11-07').some((day) => day.date === '2026-11-13')).toBe(false);
   expect(lookaheadDays('2026-11-13', [], failed).some((day) => day.date === '2026-11-13')).toBe(false);
 });
@@ -106,6 +114,7 @@ test('the open alert separates failed suite dates from failed browser dates', ()
     '- 2026-11-30 month end / Browser 3: Run the groups on the shifted clock',
     '- 2026-12-31 year end / Browser 14: Run the groups on the shifted clock',
     '- 2026-11-12 window / Suite: Run the groups on the shifted clock',
+    '- 2026-11-14 window / Components 2: Run the groups on the shifted clock',
     '- Plan: Plan the dates',
     '',
     'Run: https://github.test/owner/repo/actions/runs/7',
@@ -113,7 +122,8 @@ test('the open alert separates failed suite dates from failed browser dates', ()
 
   expect(failedLookaheadDates(body, 'Browser')).toEqual(['2026-11-30', '2026-12-31']);
   expect(failedLookaheadDates('', 'Browser')).toEqual([]);
-  expect(failedLookaheadDates(body, 'Suite')).toEqual(['2026-11-12']);
+  // A component leg runs no browser, so its failed date stays as a suite date.
+  expect(failedLookaheadDates(body, 'Suite')).toEqual(['2026-11-12', '2026-11-14']);
   expect(failedLookaheadDates('', 'Suite')).toEqual([]);
 });
 
@@ -147,7 +157,7 @@ test('every leg starts away from the midnight window, except the year turn, whic
   }
 });
 
-test('a day runs the suite, and a browser day also runs every shard, each named for its date', () => {
+test('a day runs the suite and every component shard, and a browser day also every browser shard, each named for its date', () => {
   const legs = lookaheadLegs(
     [
       { date: '2026-11-07', label: 'window', instant: '2026-11-07T11:00:00Z', browser: false },
@@ -161,14 +171,42 @@ test('a day runs the suite, and a browser day also runs every shard, each named 
       name: '2026-11-07 window / Suite',
       slug: '2026-11-07-window-suite',
       instant: '2026-11-07T11:00:00Z',
-      groups: 'unit:all,ui:contracts,sql:planning,sql:security',
+      groups: 'unit:all,sql:planning,sql:security',
+      browser: false,
+    },
+    {
+      name: '2026-11-07 window / Components 1',
+      slug: '2026-11-07-window-components-1',
+      instant: '2026-11-07T11:00:00Z',
+      groups: 'ui:contracts:calendar,ui:contracts:work',
+      browser: false,
+    },
+    {
+      name: '2026-11-07 window / Components 2',
+      slug: '2026-11-07-window-components-2',
+      instant: '2026-11-07T11:00:00Z',
+      groups: 'ui:contracts:shell',
       browser: false,
     },
     {
       name: '2026-11-30 asked / Suite',
       slug: '2026-11-30-asked-suite',
       instant: '2026-11-30T11:00:00Z',
-      groups: 'unit:all,ui:contracts,sql:planning,sql:security',
+      groups: 'unit:all,sql:planning,sql:security',
+      browser: false,
+    },
+    {
+      name: '2026-11-30 asked / Components 1',
+      slug: '2026-11-30-asked-components-1',
+      instant: '2026-11-30T11:00:00Z',
+      groups: 'ui:contracts:calendar,ui:contracts:work',
+      browser: false,
+    },
+    {
+      name: '2026-11-30 asked / Components 2',
+      slug: '2026-11-30-asked-components-2',
+      instant: '2026-11-30T11:00:00Z',
+      groups: 'ui:contracts:shell',
       browser: false,
     },
     {
@@ -196,7 +234,7 @@ test("a browser leg runs only on a date that ends a day before the runner agent'
   });
 
   // Past the expiry GitHub shuts the runner down within 13 to 20 minutes; the suite ends first.
-  expect(legs.map((leg) => leg.name)).toEqual([
+  expect(legs.filter((leg) => !leg.name.includes('/ Components')).map((leg) => leg.name)).toEqual([
     '2026-12-21 asked / Suite',
     '2026-12-21 asked / Browser 1',
     '2026-12-21 asked / Browser 2',
@@ -270,4 +308,17 @@ test('the scheduled look-ahead uses the whole plan and its canonical alert, whil
   expect(workflow.step('alert', 'Open, update or close the alert issue').env).toMatchObject({
     TITLE: "CI alert: date look-ahead${{ inputs.alert_proof && ' (proof)' || '' }}",
   });
+});
+
+test('the plan takes the full run’s component shards, so no suite leg runs the component contracts', () => {
+  const workflow = readWorkflow('date-lookahead.yml');
+  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({
+    SHARDS: '${{ steps.groups.outputs.shards }}',
+    COMPONENT_SHARDS: '${{ steps.groups.outputs.component_shards }}',
+  });
+  const suites = lookaheadLegs(lookaheadDays('2026-11-06'), input).filter((leg) =>
+    leg.name.endsWith('/ Suite'),
+  );
+  expect(suites.length).toBeGreaterThan(0);
+  expect(suites.every((leg) => !leg.groups.split(',').some((id) => id.startsWith('ui:')))).toBe(true);
 });
