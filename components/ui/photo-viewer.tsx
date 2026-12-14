@@ -256,7 +256,7 @@ type PhotoViewerProps = {
 export function PhotoViewer({ src, alt, title, onClose }: PhotoViewerProps) {
   return (
     <Dialog open={src !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex !h-dvh !max-h-dvh !w-screen flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white sm:!max-w-none">
+      <DialogContent className="flex !h-dvh !max-h-dvh !w-screen flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white sm:!max-w-none sm:rounded-none sm:border-0">
         <DialogHeader className="px-4 py-3">
           <DialogTitle className="truncate text-white">{title}</DialogTitle>
           <DialogDescription className="sr-only">
