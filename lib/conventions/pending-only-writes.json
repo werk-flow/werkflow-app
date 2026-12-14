@@ -131,6 +131,10 @@
     "pending": "dialog",
     "reason": "irreversible"
   },
+  "components/angebote/textbausteine/textbausteine-content.tsx::saveTextBlock": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
   "components/arbeitsvorlagen/use-apply-work-template.ts::applyWorkTemplate": {
     "pending": "inline",
     "reason": "baseline"
@@ -156,6 +160,10 @@
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/work-templates-content.tsx::createWorkTemplate": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/arbeitsvorlagen/work-templates-content.tsx::setWorkTemplateArchived": {
     "pending": "dialog",
     "reason": "baseline"
   },
@@ -225,6 +233,10 @@
   },
   "components/auftraege/forms/create-project-form-content.tsx::createProject": {
     "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/auftraege/forms/create-project-submission.ts::updateJob": {
+    "pending": "inline",
     "reason": "baseline"
   },
   "components/auftraege/forms/use-create-job-submit.ts::createJob": {
@@ -511,6 +523,14 @@
     "pending": "inline",
     "reason": "baseline"
   },
+  "components/dokumente/use-document-library-mutations.tsx::deleteDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/dokumente/use-document-library-mutations.tsx::restoreDocument": {
+    "pending": "inline",
+    "reason": "baseline"
+  },
   "components/dokumente/use-document-move-copy.ts::copyDocument": {
     "pending": "inline",
     "reason": "baseline"
@@ -653,6 +673,34 @@
   },
   "components/inventar/use-inventory-editing.ts::upsertInventoryItem": {
     "pending": "inline",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::createJobMaterialLine": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::createProjectMaterialLine": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::recordJobMaterialUse": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::returnJobMaterial": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::takeJobMaterial": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::takeProjectMaterial": {
+    "pending": "dialog",
+    "reason": "baseline"
+  },
+  "components/inventar/use-job-material-mutations.ts::updateJobMaterialLine": {
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/inventar/use-stock-count-drafts.ts::saveInventoryStockCountLine": {
@@ -1528,6 +1576,14 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/use-time-correction-requests.ts::withdrawTimeCorrection": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-vacation-approvals.ts::cancelApprovedVacationRequest": {
+    "pending": "inline",
+    "reason": "recorded-time"
+  },
+  "components/zeiterfassung/use-vacation-approvals.ts::decideVacationRequest": {
     "pending": "inline",
     "reason": "recorded-time"
   },
