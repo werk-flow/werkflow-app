@@ -70,8 +70,8 @@ export function JobDetailAssigneesCard({
                   <Button
                     variant="ghost"
                     size="icon"
+                    label={`Zuweisung für ${getSessionPersonName(a)} entfernen`}
                     className="size-6 shrink-0"
-                    aria-label={`Zuweisung für ${getSessionPersonName(a)} entfernen`}
                     onClick={() => handleUnassign(a.userId)}
                     disabled={isUnassigning(a.userId)}
                   >

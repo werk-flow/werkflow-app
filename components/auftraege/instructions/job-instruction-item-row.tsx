@@ -236,10 +236,10 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
+        label="Eintragsdetails bearbeiten"
         className="size-7 text-muted-foreground"
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setDetailsItem(item)}
-        aria-label="Eintragsdetails bearbeiten"
       >
         <Settings2 className="size-3.5" />
       </Button>
@@ -247,10 +247,10 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
+        label="Punkt nach oben verschieben"
         className="size-7 text-muted-foreground"
         onClick={() => handleMoveItem(item.id, -1)}
         disabled={itemIndex <= 0 || isReorderingDisabled}
-        aria-label="Punkt nach oben verschieben"
       >
         <ArrowUp className="size-3.5" />
       </Button>
@@ -258,10 +258,10 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
+        label="Punkt nach unten verschieben"
         className="size-7 text-muted-foreground"
         onClick={() => handleMoveItem(item.id, 1)}
         disabled={itemIndex === itemCount - 1 || isReorderingDisabled}
-        aria-label="Punkt nach unten verschieben"
       >
         <ArrowDown className="size-3.5" />
       </Button>
@@ -269,10 +269,10 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
+        label="Punkt löschen"
         className="size-7 text-muted-foreground hover:text-destructive"
         onClick={() => handleDeleteItem(item)}
         disabled={isRowBusy}
-        aria-label="Punkt löschen"
       >
         <Trash2 className="size-3.5" />
       </Button>

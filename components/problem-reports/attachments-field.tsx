@@ -73,7 +73,7 @@ export function AttachmentsField({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`„${file.name}“ entfernen`}
+                label={`„${file.name}“ entfernen`}
                 disabled={disabled || frozenFiles.has(`anhang-${key}`)}
                 onClick={() => onAttachmentsChange((current) => current.filter((entry) => entry.key !== key))}
               >

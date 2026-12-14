@@ -526,12 +526,53 @@ function namesElement(attribute) {
   return staticValue === null || staticValue.trim() !== '';
 }
 
+/** Names `lucide-react` exports to their local identifiers in this file. */
+function lucideIdentifiers(context) {
+  const names = new Set(['Spinner']);
+  for (const statement of context.sourceCode.ast.body) {
+    if (statement.type !== 'ImportDeclaration' || statement.source.value !== 'lucide-react') continue;
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === 'ImportSpecifier') names.add(specifier.local.name);
+    }
+  }
+  return names;
+}
+
+/** An expression that renders only icons: an icon element, or a choice between such. */
+function rendersOnlyIcons(expression, icons) {
+  if (!expression) return false;
+  if (expression.type === 'JSXElement') {
+    const name = expression.openingElement.name;
+    return name.type === 'JSXIdentifier' && icons.has(name.name);
+  }
+  if (expression.type === 'ConditionalExpression')
+    return rendersOnlyIcons(expression.consequent, icons) && rendersOnlyIcons(expression.alternate, icons);
+  if (expression.type === 'LogicalExpression') return rendersOnlyIcons(expression.right, icons);
+  return false;
+}
+
+/** A Button whose children are all icons: nothing on screen names it. */
+function isIconOnly(node, icons) {
+  const children = (node.parent.type === 'JSXElement' ? node.parent.children : []).filter(
+    (child) => !(child.type === 'JSXText' && child.value.trim() === ''),
+  );
+  return (
+    children.length > 0 &&
+    children.every((child) =>
+      child.type === 'JSXExpressionContainer'
+        ? rendersOnlyIcons(child.expression, icons)
+        : rendersOnlyIcons(child, icons),
+    )
+  );
+}
+
 /**
- * An icon-only button has no text, so its accessible name must come from a
- * German `aria-label` (design canon: Accessibility). Unnamed remove and clear
- * controls in the Aufträge filter bar were announced as "Schaltfläche"
- * (UI audit, 2026-10-01). A spread cannot be verified to name the button,
- * so it never counts as a name.
+ * An icon-only button is the `Button` icon size with its `label`: the label
+ * is the German accessible name and the desktop tooltip (`title`), and the
+ * Button type requires it for an icon size. Unnamed remove and clear controls
+ * in the Aufträge filter bar were announced as "Schaltfläche" (UI audit,
+ * 2026-10-01); 33 named ones had no tooltip (werk-flow/werkflow-planning#923).
+ * An empty label names nothing; a dynamic one is trusted.
  */
 const iconButtonNeedsNameRule = {
   meta: {
@@ -539,29 +580,27 @@ const iconButtonNeedsNameRule = {
     schema: [],
     messages: {
       unnamed:
-        'An icon-only Button (size="{{size}}") needs a German aria-label naming its action (werkflow-design skill: Accessibility).',
+        'An icon Button (size="{{size}}") needs a German `label` naming its action; it becomes the accessible name and the desktop tooltip (werkflow-design skill: Shape, type and focus).',
+      iconOnly:
+        'This Button shows only an icon. Give it an icon size and a German `label` (`<Button size="icon" label="…">`), so it gets an accessible name and a desktop tooltip.',
     },
   },
   create(context) {
+    let icons;
     return {
       JSXOpeningElement(node) {
         if (node.name.type !== 'JSXIdentifier' || node.name.name !== 'Button') return;
-        const size = staticAttributeValue(jsxAttribute(node, 'size'));
-        if (!size || !size.startsWith('icon')) return;
-        if (
-          namesElement(jsxAttribute(node, 'aria-label')) ||
-          namesElement(jsxAttribute(node, 'aria-labelledby'))
-        )
+        const sizeAttribute = jsxAttribute(node, 'size');
+        const size = staticAttributeValue(sizeAttribute);
+        if (size?.startsWith('icon')) {
+          if (!namesElement(jsxAttribute(node, 'label')))
+            context.report({ node, messageId: 'unnamed', data: { size } });
           return;
-        // A visually hidden text child names the button as well.
-        const children = node.parent.type === 'JSXElement' ? node.parent.children : [];
-        if (
-          children.some(
-            (child) => child.type === 'JSXElement' && /\bsr-only\b/.test(classNameLiteral(child) ?? ''),
-          )
-        )
-          return;
-        context.report({ node, messageId: 'unnamed', data: { size } });
+        }
+        // A size chosen at runtime may be an icon size; the Button type then requires the label.
+        if (sizeAttribute && size === null) return;
+        icons ??= lucideIdentifiers(context);
+        if (isIconOnly(node, icons)) context.report({ node, messageId: 'iconOnly' });
       },
     };
   },

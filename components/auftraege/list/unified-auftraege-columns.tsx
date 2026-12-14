@@ -36,7 +36,7 @@ const AUFTRAEGE_COLUMNS: readonly AuftraegeTableColumn[] = [
   {
     id: 'selection',
     header: hiddenHeader('Auswahl'),
-    className: 'w-[36px]',
+    className: 'w-9',
     skeleton: <Skeleton className="size-4" />,
   },
   { id: 'nr', header: 'Nr', className: 'w-[120px]', skeleton: <Skeleton className="h-5 w-24" /> },

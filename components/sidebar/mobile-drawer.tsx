@@ -103,9 +103,14 @@ export function MobileDrawer({
             >
               {/* Close button */}
               <div className="absolute right-2 top-2 z-10">
-                <Button variant="ghost" size="icon" onClick={onClose} className="size-11">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  label="Menü schließen"
+                  onClick={onClose}
+                  className="size-11"
+                >
                   <X className="h-4 w-4" />
-                  <span className="sr-only">Menü schließen</span>
                 </Button>
               </div>
 

@@ -151,6 +151,8 @@ type ShowBannerInput = {
   onAction?: () => void;
   /** Override the encoded timing; `null` persists until dismissed/replaced. */
   autoDismissMs?: number | null;
+  /** Skip this banner while a progress banner shows: that one already says what is happening. */
+  yieldsToProgress?: true;
 };
 
 /** One shown banner: `dispose` removes it, `dropAction` keeps its message without its action. */
@@ -164,6 +166,8 @@ type BannerContextValue = {
 };
 
 const BannerContext = createContext<BannerContextValue | null>(null);
+
+const ignoredBanner: BannerHandle = { dispose: () => {}, dropAction: () => {} };
 
 export function BannerProvider({ children }: { children: ReactNode }) {
   const [banner, setBanner] = useState<BannerState | null>(null);
@@ -193,7 +197,8 @@ export function BannerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showBannerHandle = useCallback(
-    ({ autoDismissMs, ...input }: ShowBannerInput): BannerHandle => {
+    ({ autoDismissMs, yieldsToProgress, ...input }: ShowBannerInput): BannerHandle => {
+      if (yieldsToProgress && currentRef.current?.variant === 'progress') return ignoredBanner;
       clearTimers();
       setIsExiting(false);
       setOutgoing(currentRef.current);
@@ -241,8 +246,6 @@ export function BannerProvider({ children }: { children: ReactNode }) {
     </BannerContext.Provider>
   );
 }
-
-const ignoredBanner: BannerHandle = { dispose: () => {}, dropAction: () => {} };
 
 /**
  * Banners for the subtree that stays mounted. Confirmation its code shows after
@@ -300,6 +303,11 @@ export function BannerScope({ children }: { children: ReactNode }) {
     };
   }, [outer]);
   return <BannerContext.Provider value={value}>{children}</BannerContext.Provider>;
+}
+
+/** The banners where a provider exists; a hook that also runs outside one (`useServerAction`) reads this. */
+export function useOptionalBanner(): BannerContextValue | null {
+  return useContext(BannerContext);
 }
 
 export function useBanner(): BannerContextValue {

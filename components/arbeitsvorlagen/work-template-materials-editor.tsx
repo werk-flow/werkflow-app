@@ -333,7 +333,7 @@ function MaterialLineActions({
         Abrechenbar
       </label>
       {editable && (
-        <Button type="button" size="icon" variant="ghost" onClick={onRemove} aria-label="Material löschen">
+        <Button type="button" size="icon" label="Material löschen" variant="ghost" onClick={onRemove}>
           <Trash2 className="size-4" />
         </Button>
       )}

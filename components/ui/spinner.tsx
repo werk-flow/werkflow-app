@@ -21,6 +21,9 @@ export function Spinner({
   className?: string | undefined;
 }) {
   const classes = cn('size-4 animate-spin', className);
-  if (!label) return <Icon data-slot="spinner" aria-hidden="true" className={classes} />;
-  return <Icon data-slot="spinner" role="status" aria-label={label} className={classes} />;
+  // A control's own glyph (RefreshButton) never vanishes: it holds still for
+  // the wait ladder's first second, then turns.
+  const style = Icon === Loader2 ? undefined : { animation: 'spin 1s linear 1s infinite' };
+  if (!label) return <Icon data-slot="spinner" aria-hidden="true" className={classes} style={style} />;
+  return <Icon data-slot="spinner" role="status" aria-label={label} className={classes} style={style} />;
 }

@@ -32,6 +32,8 @@ const buttonVariants = cva(
         icon: 'size-9',
         'icon-sm': 'size-8',
         'icon-lg': 'size-10',
+        /** A square that holds text, such as a calendar day; an icon takes an `icon` size and its label. */
+        cell: 'size-9',
       },
     },
     defaultVariants: {
@@ -41,19 +43,49 @@ const buttonVariants = cva(
   },
 );
 
-type ButtonProps = React.ComponentProps<'button'> &
-  VariantProps<typeof buttonVariants> & {
+type IconSize = 'icon' | 'icon-sm' | 'icon-lg';
+
+type ButtonProps = Omit<React.ComponentProps<'button'>, 'aria-label'> &
+  Omit<VariantProps<typeof buttonVariants>, 'size'> & {
     asChild?: boolean;
     /**
-     * A running action: the button is busy (`aria-busy`) and disabled, and a
-     * spinner takes the place of its leading icon, so an icon button keeps
-     * its size.
+     * A running action: the button is busy (`aria-busy`) and disabled at
+     * once, and a spinner takes the place of its leading icon, so an icon
+     * button keeps its size. The spinner shows after a second (the wait
+     * ladder in lib/ui/wait-ladder.ts).
      */
     pending?: boolean;
-  };
+  } & (
+    | {
+        /** An icon-only button (eslint-rules/ui-rules.mjs refuses one in another size). */
+        size: IconSize;
+        /** German name: the accessible name and, unless `title` says more, the desktop tooltip. */
+        label: string;
+        'aria-label'?: never;
+      }
+    | {
+        size?: Exclude<VariantProps<typeof buttonVariants>['size'], IconSize>;
+        label?: never;
+        'aria-label'?: string | undefined;
+      }
+  );
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, pending = false, disabled, children, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      label,
+      title,
+      asChild = false,
+      pending = false,
+      disabled,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
     const Comp = asChild ? Slot : 'button';
     // A slotted child renders its own content, so it cannot take the spinner.
     const busy = pending && !asChild;
@@ -68,6 +100,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || busy || undefined}
         aria-busy={busy || undefined}
+        aria-label={label}
+        title={title ?? label}
         {...props}
       >
         {busy ? (

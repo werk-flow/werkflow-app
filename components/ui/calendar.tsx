@@ -157,7 +157,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
     <Button
       ref={ref}
       variant={modifiers.selected && !modifiers.range_middle ? 'default' : 'ghost'}
-      size="icon"
+      size="cell"
       data-day={toLocalDateString(day.date)}
       data-selected-single={
         modifiers.selected && !modifiers.range_start && !modifiers.range_end && !modifiers.range_middle

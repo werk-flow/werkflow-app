@@ -69,8 +69,8 @@ export function EmploymentConditionListItem({
               <Button
                 variant="ghost"
                 size="icon"
+                label={`Aktionen für Kondition vom ${formatGermanDate(condition.validFrom)}`}
                 className="size-7 shrink-0"
-                aria-label={`Aktionen für Kondition vom ${formatGermanDate(condition.validFrom)}`}
               >
                 <MoreVertical className="size-4" />
               </Button>

@@ -189,10 +189,10 @@ function PendingApprovalsActionError({ message, onDismiss }: { message: string; 
       <ErrorText>{message}</ErrorText>
       <Button
         variant="ghost"
-        size="sm"
+        size="icon-sm"
+        label="Fehlermeldung ausblenden"
         onClick={onDismiss}
-        aria-label="Fehlermeldung ausblenden"
-        className="h-auto p-1 text-destructive hover:text-destructive"
+        className="size-auto p-1 text-destructive hover:text-destructive"
       >
         <X className="h-4 w-4" />
       </Button>

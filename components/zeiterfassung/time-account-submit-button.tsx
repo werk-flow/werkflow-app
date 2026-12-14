@@ -5,7 +5,11 @@ import type { ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 
-type TimeAccountSubmitButtonProps = Omit<ComponentProps<typeof Button>, 'asChild' | 'disabled' | 'type'> & {
+// A text button: the icon sizes take a `label` instead.
+type TimeAccountSubmitButtonProps = Omit<
+  Extract<ComponentProps<typeof Button>, { label?: never }>,
+  'asChild' | 'disabled' | 'type'
+> & {
   /** `isPending` and `pendingValue` of `useTimeAccountForm`. */
   isPending: boolean;
   pendingValue: string | null;

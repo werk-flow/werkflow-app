@@ -62,10 +62,10 @@ export function OfferSkontoTierFields({
                 <Button
                   type="button"
                   size="icon"
+                  label={`Stufe ${index + 1} entfernen`}
                   variant="ghost"
                   className="mt-7"
                   onClick={() => onChange(tiers.filter((_, place) => place !== index))}
-                  aria-label={`Stufe ${index + 1} entfernen`}
                   disabled={pending}
                 >
                   <Trash2 className="size-4" />

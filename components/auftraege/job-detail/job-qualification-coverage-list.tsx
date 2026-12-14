@@ -64,9 +64,9 @@ export function JobQualificationCoverageList({
               <Button
                 variant="ghost"
                 size="icon"
+                label={coverage.requirement.capabilityName + ' als Anforderung entfernen'}
                 className="size-7"
                 disabled={anyBusy}
-                aria-label={coverage.requirement.capabilityName + ' als Anforderung entfernen'}
                 onClick={() =>
                   void saveRequirements(
                     coverage.requirement.id,

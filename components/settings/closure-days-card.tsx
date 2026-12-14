@@ -72,8 +72,8 @@ function ClosureDayList({
                   type="button"
                   variant="ghost"
                   size="icon"
+                  label={`Betriebsruhe am ${formatClosureDay(day.closureDate)} entfernen`}
                   className="size-7 shrink-0 text-destructive hover:text-destructive"
-                  aria-label={`Betriebsruhe am ${formatClosureDay(day.closureDate)} entfernen`}
                   pending={isRemoving(dayId)}
                   onClick={() => onRemove(dayId)}
                 >

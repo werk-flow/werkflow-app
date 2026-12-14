@@ -141,6 +141,7 @@ function WorkTemplateCapabilityLine({
         <Button
           type="button"
           size="icon"
+          label="Qualifikation löschen"
           variant="ghost"
           onClick={() =>
             onChange({
@@ -148,7 +149,6 @@ function WorkTemplateCapabilityLine({
               capabilities: draft.capabilities.filter((item) => item.id !== line.id),
             })
           }
-          aria-label="Qualifikation löschen"
         >
           <Trash2 className="size-4" />
         </Button>
