@@ -65,6 +65,14 @@ function contactEditorDialogState(contact: ClientContact): ContactDialogState {
   };
 }
 
+/** The dialog with its field errors, the first invalid field focused; null when every field is valid. */
+function withFieldErrors(dialog: ContactDialogState): ContactDialogState | null {
+  const nameError = dialog.draft.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
+  const emailError = contactEmailError(dialog.draft.email);
+  if (!focusFirstInvalidField({ 'contact-name': nameError, 'contact-email': emailError })) return null;
+  return { ...dialog, nameError: nameError ?? null, emailError: emailError ?? null };
+}
+
 /** The optimistic contact list of one customer with its dialog and row actions. */
 export function useClientContacts({
   clientId,
@@ -102,12 +110,8 @@ export function useClientContacts({
 
   function saveContact(): void {
     if (!contactDialog) return;
-    const nameError = contactDialog.draft.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
-    const emailError = contactEmailError(contactDialog.draft.email);
-    if (focusFirstInvalidField({ 'contact-name': nameError, 'contact-email': emailError })) {
-      setContactDialog({ ...contactDialog, nameError: nameError ?? null, emailError: emailError ?? null });
-      return;
-    }
+    const invalid = withFieldErrors(contactDialog);
+    if (invalid) return setContactDialog(invalid);
     const { contactId, draft } = contactDialog;
     const stored = contacts.find((contact) => contact.id === contactId);
     const echoId = stored?.id ?? provisionalRelationId();
