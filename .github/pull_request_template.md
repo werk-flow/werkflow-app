@@ -33,6 +33,6 @@ Level 1 and 2 add the sol-loop line: "Reviewed with sol-loop: <N> rounds with <m
 ## Deletion pass
 
 <!-- What the deletion pass removed, or "nothing to remove" with the reason
-(docs/technical/code-quality.md, "Deletion pass and independent review"). -->
+(docs/technical/code-quality.md, "Deletion pass and review"). -->
 
 <!-- End with the model and harness that did the work, e.g. "Claude Opus 5.5 in Claude Code (T3 Code)". -->

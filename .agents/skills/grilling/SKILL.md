@@ -21,6 +21,6 @@ Work in **rounds**. The **frontier** is every decision whose prerequisites are s
 
 Wait for the answers. Recompute the frontier and ask the next round. A question that depends on another open question waits for a later round.
 
-Facts are your job: the codebase, live Supabase state, the harness. Look them up with a subagent instead of asking. Only the questions downstream of a running lookup wait for it. Decisions are the user's.
+Facts are your job: the codebase, live Supabase state, the harness. Look them up yourself instead of asking. Hand a lookup to a subagent only when it is wide enough to flood your context, such as a sweep across many files; then only the questions downstream of it wait. Decisions are the user's.
 
 Done when the frontier is empty: every branch visited, nothing silently assumed. Act only after the user confirms the shared understanding.
