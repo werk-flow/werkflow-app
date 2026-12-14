@@ -211,7 +211,7 @@ describe('a create lands in place', () => {
       confirmed,
       after: [confirmed, contact('p-2', 'Anna Berg', false), contact('p-1', 'Sabine Krause', false)],
       submit: (list) => {
-        const demoted = demotePrimaryHolders(list, before, draft);
+        const demoted = demotePrimaryHolders(list, draft);
         list.insert(draft.id, draft);
         return demoted;
       },
@@ -238,11 +238,69 @@ describe('a create lands in place', () => {
       confirmed,
       after: [confirmed, contact('a', 'Jan', false), contact('f', 'Jan', false)],
       submit: (list) => {
-        const demoted = demotePrimaryHolders(list, before, draft);
+        const demoted = demotePrimaryHolders(list, draft);
         list.insert(draft.id, draft);
         return demoted;
       },
     });
+  });
+
+  test('Kunden: a second primary contact made before the first one is listed', () => {
+    const base = buildContactEcho({ id: 'x', clientId: 'client-1' }, { name: 'x' });
+    const contact = (id: string, name: string, isPrimary: boolean): ClientContact => ({
+      ...base,
+      id,
+      organizationId: 'org-1',
+      name,
+      isPrimary,
+    });
+    const before = [contact('p', 'Paul', true)];
+    const anna = contact('a', 'Anna', true);
+    const zoe = contact('z', 'Zoe', true);
+    const after = [zoe, contact('a', 'Anna', false), contact('p', 'Paul', false)];
+    const shown = (list: OptimisticList<ClientContact>): string[] =>
+      list.items.map(({ item }) => `${item.id === 'temp-z' ? 'z' : item.id}:${item.isPrimary}`);
+    // Each save as useClientContacts runs it: Anna's confirmed but not yet listed, then Zoe's.
+    function orders(zoeSucceeds: boolean): string[][] {
+      const seen: string[][] = [];
+      function Saves({ record }: { record: (step: number, rows: string[]) => void }) {
+        const [step, setStep] = useState(0);
+        const [demoted, setDemoted] = useState<string[]>([]);
+        const list = useOptimisticList({
+          items: step === 4 ? after : before,
+          getId: byId,
+          placement: CONTACT_PLACEMENT,
+        });
+        record(step, shown(list));
+        if (step === 0) {
+          for (const id of demotePrimaryHolders(list, anna)) list.settle(id);
+          list.insert('temp-a', { ...anna, id: 'temp-a' });
+          list.commit('temp-a', anna);
+        } else if (step === 1) {
+          setDemoted(demotePrimaryHolders(list, zoe));
+          list.insert('temp-z', { ...zoe, id: 'temp-z' });
+        } else if (step === 2 && zoeSucceeds) {
+          for (const id of demoted) list.settle(id);
+          list.commit('temp-z', zoe);
+        } else if (step === 2) list.revert(['temp-z', ...demoted], 'Nicht gespeichert.', () => undefined);
+        if (step < 4 && (zoeSucceeds || step < 3)) setStep(step + 1);
+        return null;
+      }
+      renderToStaticMarkup(
+        <Saves
+          record={(step, rows) => {
+            seen[step] = rows;
+          }}
+        />,
+      );
+      return seen;
+    }
+    const saved = orders(true);
+    expect(saved[2]).toEqual(['z:true', 'a:false', 'p:false']);
+    expect(saved[3], 'a row moved when the server answered').toEqual(saved[2]);
+    expect(saved[4], "a row moved when the server's list arrived").toEqual(saved[2]);
+    // A failed second save gives the first contact its mark back, in place.
+    expect(orders(false)[3]).toEqual(['a:true', 'p:false']);
   });
 
   test('Kunden: a new work site', () => {

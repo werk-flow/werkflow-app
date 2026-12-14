@@ -17,7 +17,9 @@ import { markUnconfirmedLayer } from '@/lib/ui/unconfirmed';
  * - `insert` shows the draft immediately at its placed index, flagged
  *   optimistic so the row renders dimmed; `commit(tempId, real)` swaps in the
  *   server row in place.
- * - `update` and `remove` snapshot the pre-image.
+ * - `update` and `remove` snapshot the pre-image. An `update` reaches a
+ *   committed insert too, but never a pending one, which only its own save
+ *   changes; a revert then restores the committed row.
  * - `revert(ids, revertMessage, show)` is the failure path: it puts the rows
  *   back (an insert leaves, an update or remove restores its pre-image) and
  *   hands `show` the German sentence that says what went wrong, from the
@@ -142,7 +144,7 @@ function mergeOverlayItems<Item>(
   return merged;
 }
 
-/** An update keeps the first pre-image, so a rollback restores the server row. */
+/** An update keeps the first pre-image, so a rollback restores the server row or the committed insert. */
 function overlayWithUpdate<Item>(
   current: OverlayMap<Item>,
   id: string,
@@ -151,6 +153,14 @@ function overlayWithUpdate<Item>(
   getId: (item: Item) => string,
 ): OverlayMap<Item> {
   const existing = current.get(id);
+  if (existing?.kind === 'insert') {
+    if (id === existing.tempId) return current;
+    return new Map(current).set(id, {
+      ...existing,
+      item: next,
+      previous: existing.previous ?? existing.item,
+    });
+  }
   const previous =
     existing?.kind === 'update' || existing?.kind === 'remove'
       ? existing.previous
@@ -184,6 +194,13 @@ function overlayWithout<Item>(current: OverlayMap<Item>, id: string): OverlayMap
   const next = new Map(current);
   next.delete(id);
   return next;
+}
+
+/** The overlay with the change under `id` rolled back: a committed insert gets its row back, any other entry leaves. */
+function overlayReverted<Item>(current: OverlayMap<Item>, id: string): OverlayMap<Item> {
+  const entry = current.get(id);
+  if (entry?.kind !== 'insert' || entry.previous === undefined) return overlayWithout(current, id);
+  return new Map(current).set(id, { kind: 'insert', item: entry.previous, tempId: entry.tempId });
 }
 
 /**
@@ -297,7 +314,7 @@ export function useOptimisticList<Item>({
   const revert = useCallback(
     (ids: string | readonly string[], revertMessage: string, show: (message: string) => void) => {
       const reverted = typeof ids === 'string' ? [ids] : ids;
-      setOverlay((current) => reverted.reduce((overlay, id) => overlayWithout(overlay, id), current));
+      setOverlay((current) => reverted.reduce((overlay, id) => overlayReverted(overlay, id), current));
       show(revertMessage);
     },
     [],

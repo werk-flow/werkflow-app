@@ -61,15 +61,19 @@ export function compareRelations(
 /**
  * A save that makes a contact or site primary takes the mark from its holder
  * in the same list, as the server does, so both rows sort by their new mark
- * from the first frame. Returns the ids of the holders that lost the mark,
- * which the save reverts or settles with its own row.
+ * from the first frame. The holder may be a row the server has not listed yet,
+ * created and confirmed here. Returns the ids of the holders that lost the
+ * mark, which the save reverts or settles with its own row.
  */
 export function demotePrimaryHolders<Item extends { id: string; isPrimary: boolean }>(
-  list: Pick<OptimisticList<Item>, 'update'>,
-  rows: readonly Item[],
+  list: Pick<OptimisticList<Item>, 'items' | 'update'>,
   echo: Item,
 ): string[] {
-  const demoted = echo.isPrimary ? rows.filter((row) => row.isPrimary && row.id !== echo.id) : [];
-  for (const row of demoted) list.update(row.id, { ...row, isPrimary: false });
-  return demoted.map((row) => row.id);
+  if (!echo.isPrimary) return [];
+  // A pending create is not demoted: the hook leaves it to its own save.
+  const holders = list.items
+    .filter(({ item, tempId }) => item.isPrimary && item.id !== echo.id && item.id !== tempId)
+    .map(({ item }) => item);
+  for (const row of holders) list.update(row.id, { ...row, isPrimary: false });
+  return holders.map((row) => row.id);
 }

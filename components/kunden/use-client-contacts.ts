@@ -115,7 +115,7 @@ export function useClientContacts({
     const stored = contacts.find((contact) => contact.id === contactId);
     const echoId = stored?.id ?? provisionalRelationId();
     const echo = buildContactEcho(stored ?? { id: echoId, clientId }, draft);
-    const demoted = demotePrimaryHolders(contactList, contacts, echo);
+    const demoted = demotePrimaryHolders(contactList, echo);
     if (stored) contactList.update(echoId, echo);
     else contactList.insert(echoId, echo);
     setContactDialog(null);

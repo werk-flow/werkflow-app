@@ -66,11 +66,23 @@ describe('client relation echo', () => {
 
   test('a primary save takes the mark from its holder in the same list, and a plain save touches no other row', () => {
     const updates: [string, boolean][] = [];
-    const list = { update: (id: string, row: ClientContact) => updates.push([id, row.isPrimary]) };
     const pending = { ...stored, id: 'pending-1', name: 'Jan Vogt' };
-    expect(demotePrimaryHolders(list, [stored], pending)).toEqual(['contact-1']);
-    expect(updates).toEqual([['contact-1', false]]);
-    expect(demotePrimaryHolders(list, [stored], { ...pending, isPrimary: false })).toEqual([]);
-    expect(demotePrimaryHolders(list, [stored], stored)).toEqual([]);
+    const confirmedHere = { ...stored, id: 'contact-2', name: 'Anna Berg' };
+    const list = {
+      items: [
+        { item: stored, isOptimistic: false, tempId: null },
+        { item: confirmedHere, isOptimistic: true, tempId: 'pending-0' },
+        { item: { ...pending, id: 'pending-2' }, isOptimistic: true, tempId: 'pending-2' },
+      ],
+      update: (id: string, row: ClientContact) => updates.push([id, row.isPrimary]),
+    };
+    // A confirmed row the server has not listed yet loses the mark too; a pending create keeps it.
+    expect(demotePrimaryHolders(list, pending)).toEqual(['contact-1', 'contact-2']);
+    expect(updates).toEqual([
+      ['contact-1', false],
+      ['contact-2', false],
+    ]);
+    expect(demotePrimaryHolders(list, { ...pending, isPrimary: false })).toEqual([]);
+    expect(demotePrimaryHolders(list, stored)).toEqual(['contact-2']);
   });
 });

@@ -125,7 +125,7 @@ export function useClientSites({
     const stored = sites.find((site) => site.id === siteId);
     const echoId = stored?.id ?? provisionalRelationId();
     const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
-    const demoted = demotePrimaryHolders(siteList, sites, echo);
+    const demoted = demotePrimaryHolders(siteList, echo);
     if (stored) siteList.update(echoId, echo);
     else siteList.insert(echoId, echo);
     setSiteDialog(null);
