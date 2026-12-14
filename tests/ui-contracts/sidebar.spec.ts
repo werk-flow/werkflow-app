@@ -93,6 +93,8 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(sidebar.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link')).toHaveCount(
       navItemsFor(role).length + 1,
     );
+    // The organization switcher has settled: its action row below the select is drawn.
+    await expect(sidebar.getByRole('button', { name: /^Organisation (erstellen|beitreten)$/ })).toBeVisible();
     const overflow = await sidebar.evaluate(sidebarOverflow);
     if (breach)
       expect(
