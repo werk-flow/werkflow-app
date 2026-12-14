@@ -31,7 +31,10 @@ export function expireOptimisticOverlay<Item>(
     const serverItem = serverById.get(id);
     const confirmed =
       entry.settled ||
-      (entry.kind === 'insert' && serverItem !== undefined) ||
+      // An insert updated after its commit waits, as an update does, for a list that carries the change.
+      (entry.kind === 'insert' &&
+        serverItem !== undefined &&
+        (entry.previous === undefined || carriesEveryField(serverItem, entry.item))) ||
       (entry.kind === 'update' && serverItem !== undefined && carriesEveryField(serverItem, entry.item)) ||
       (entry.kind === 'remove' && serverItem === undefined);
     if (confirmed) remaining.delete(id);

@@ -118,7 +118,8 @@ function mergeOverlayItems<Item>(
     const id = getId(item);
     const entry = overlay.get(id);
     if (entry?.kind === 'remove') continue;
-    if (entry?.kind === 'update') {
+    // An insert updated after its commit shows its change over the server row until a list carries it.
+    if (entry?.kind === 'update' || (entry?.kind === 'insert' && entry.previous !== undefined)) {
       merged.push({ item: entry.item, isOptimistic: true, tempId: null });
       continue;
     }

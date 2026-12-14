@@ -303,6 +303,64 @@ describe('a create lands in place', () => {
     expect(orders(false)[3]).toEqual(['a:true', 'p:false']);
   });
 
+  test("Kunden: a second primary contact while the server's list still marks the first one", () => {
+    const base = buildContactEcho({ id: 'x', clientId: 'client-1' }, { name: 'x' });
+    const contact = (id: string, name: string, isPrimary: boolean): ClientContact => ({
+      ...base,
+      id,
+      organizationId: 'org-1',
+      name,
+      isPrimary,
+    });
+    const anna = contact('a', 'Anna', true);
+    const zoe = contact('z', 'Zoe', true);
+    // The list Anna's save refreshed lands while Zoe's save is still in flight.
+    const lists = [
+      [contact('p', 'Paul', true)],
+      [anna, contact('p', 'Paul', false)],
+      [zoe, contact('a', 'Anna', false), contact('p', 'Paul', false)],
+    ];
+    const seen: string[][] = [];
+    function Saves({ record }: { record: (step: number, rows: string[]) => void }) {
+      const [step, setStep] = useState(0);
+      const [demoted, setDemoted] = useState<string[]>([]);
+      const list = useOptimisticList({
+        items: lists[step < 3 ? 0 : step < 5 ? 1 : 2] ?? [],
+        getId: byId,
+        placement: CONTACT_PLACEMENT,
+      });
+      record(
+        step,
+        list.items.map(({ item }) => `${item.id === 'temp-z' ? 'z' : item.id}:${item.isPrimary}`),
+      );
+      if (step === 0) {
+        for (const id of demotePrimaryHolders(list, anna)) list.settle(id);
+        list.insert('temp-a', { ...anna, id: 'temp-a' });
+        list.commit('temp-a', anna);
+      } else if (step === 1) {
+        setDemoted(demotePrimaryHolders(list, zoe));
+        list.insert('temp-z', { ...zoe, id: 'temp-z' });
+      } else if (step === 4) {
+        for (const id of demoted) list.settle(id);
+        list.commit('temp-z', zoe);
+      }
+      if (step < 6) setStep(step + 1);
+      return null;
+    }
+    renderToStaticMarkup(
+      <Saves
+        record={(step, rows) => {
+          seen[step] = rows;
+        }}
+      />,
+    );
+    expect(seen[2]).toEqual(['z:true', 'a:false', 'p:false']);
+    expect(seen[3], 'Anna took the mark back when her refreshed list arrived').toEqual(seen[2]);
+    expect(seen[4], 'Anna took the mark back once her refreshed list expired the overlay').toEqual(seen[2]);
+    expect(seen[5], 'a row moved when the server answered').toEqual(seen[2]);
+    expect(seen[6], "a row moved when the server's list arrived").toEqual(seen[2]);
+  });
+
   test('Kunden: a new work site', () => {
     const base = buildSiteEcho({ id: 'x', clientId: 'client-1' }, { name: 'x' });
     const site = (id: string, name: string, isPrimary: boolean): ClientSite => ({
