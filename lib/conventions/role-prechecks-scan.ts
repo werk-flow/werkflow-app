@@ -373,10 +373,10 @@ function isRefusalTest(node: ts.Expression): node is ts.BinaryExpression {
 
 /**
  * The refusal tests that make a page branch leave: `if (result.error === 'not_authorized') redirect(…)`.
- * Each test must hold on its own or with `&&` partners that a refusal of the same
- * result implies, so a refused read leaves; a negated test (`!== 'not_authorized'`),
- * an unrelated partner or a branch that does not redirect or call `notFound`
- * leaves nothing.
+ * Every condition of an `&&` option must hold whenever one single result is
+ * refused, so that refusal alone makes the page leave. A negated test
+ * (`!== 'not_authorized'`), a partner on another result or an unrelated flag,
+ * or a branch that does not redirect or call `notFound` leaves nothing.
  */
 function refusalTestsLeaving(statement: ts.IfStatement): ts.BinaryExpression[] {
   const branch = statement.thenStatement;
@@ -393,11 +393,12 @@ function refusalTestsLeaving(statement: ts.IfStatement): ts.BinaryExpression[] {
   return operands(statement.expression, ts.SyntaxKind.BarBarToken).flatMap((option) => {
     const parts = operands(option, ts.SyntaxKind.AmpersandAmpersandToken);
     const tests = parts.filter(isRefusalTest);
-    const results = new Set(tests.map(refusedResult));
-    const partnersHold = parts.every(
-      (part) => isRefusalTest(part) || [...results].some((result) => impliedByRefusal(part, result)),
+    const [result, ...others] = new Set(tests.map(refusedResult));
+    if (result === undefined || others.length > 0) return [];
+    const holdsOnRefusal = parts.every((part) =>
+      isRefusalTest(part) ? refusedResult(part) === result : impliedByRefusal(part, result),
     );
-    return partnersHold ? tests : [];
+    return holdsOnRefusal ? tests : [];
   });
 }
 
