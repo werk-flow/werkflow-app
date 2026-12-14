@@ -1,4 +1,4 @@
-import { armInteractionProbe } from '../../lib/testing/interaction-audit/browser';
+import { armPress, releasePress, samplePress } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
 import { nextFrames } from '../audit/support/layout-measure';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -664,7 +664,9 @@ for (const pointer of ['mouse', 'touch']) {
     await page.getByRole('button', { name: 'Menü öffnen', exact: true }).click();
     await nextFrames(page);
     const overlay = interactionRoot(page).locator('[data-slot="mobile-drawer-overlay"]');
-    const probe = await armInteractionProbe(overlay);
+    const layers = '[role=dialog]';
+    const armed = await armPress(overlay, { x: 350, y: 400, layers });
+    expect(armed.point, 'the backdrop owns the pressed point').toEqual({ x: 350, y: 400 });
     const session = await page.context().newCDPSession(page);
     try {
       await session.send('Emulation.setTouchEmulationEnabled', { enabled: pointer === 'touch' });
@@ -677,7 +679,8 @@ for (const pointer of ['mouse', 'touch']) {
         await page.mouse.move(350, 400);
         await page.mouse.down();
       }
-      const changed = await probe.evaluate(async (state) => state.before !== (await state.next));
+      const { before, after } = await samplePress(page, { cancelMouse: false });
+      const changed = before !== after;
       if (pointer === 'touch')
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       else await page.mouse.up();
@@ -686,8 +689,7 @@ for (const pointer of ['mouse', 'touch']) {
       await expect(overlay).toHaveCount(0);
       expect(await interactionRoot(page).getAttribute('data-background-clicked')).toBeNull();
     } finally {
-      await probe.evaluate((state) => state.cleanup());
-      await probe.dispose();
+      await releasePress(page, layers);
       await session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
       await session.detach();
     }

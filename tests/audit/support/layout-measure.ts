@@ -48,9 +48,25 @@ type PageReport = {
  * an ancestor's own color transition (the /dokumente view links inside the
  * drop zone) restarts its transition every frame: the cancelled one settles,
  * and its replacement still runs.
+ *
+ * `finishColorTransitions` first ends the running color, shadow and opacity transitions, such as a
+ * hover's, in the same round trip: reading the animations flushes the hover style update.
  */
-export async function nextFrames(page: Page): Promise<void> {
-  const unsettled = await page.evaluate(async () => {
+export async function nextFrames(
+  page: Page,
+  { finishColorTransitions = false }: { finishColorTransitions?: boolean } = {},
+): Promise<void> {
+  const unsettled = await page.evaluate(async (finishColors) => {
+    if (finishColors)
+      for (const animation of document.getAnimations())
+        if (
+          animation instanceof CSSTransition &&
+          /^(color|background-color|border.*color|outline-color|box-shadow|opacity)$/.test(
+            animation.transitionProperty,
+          ) &&
+          Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))
+        )
+          animation.finish();
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
@@ -85,7 +101,7 @@ export async function nextFrames(page: Page): Promise<void> {
       const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
       return `${name} on ${target ? target.tagName.toLowerCase() : '?'}`;
     });
-  });
+  }, finishColorTransitions);
   // A finite animation still running at the cap would let the next read see a
   // halfway layout or color: fail, never measure it as settled.
   if (unsettled.length > 0)

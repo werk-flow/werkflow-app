@@ -13,7 +13,9 @@ export async function expectInteractionFeedback(
   identity: AuditIdentity,
   scope?: Locator,
 ): Promise<void> {
-  const breaches = await measureInteractions(page, identity, scope);
+  // A route's captures (its tabs and filters) share their page controls; a dialog capture shares none.
+  const shared = scope ? identity : { ...identity, route: new URL(page.url()).pathname };
+  const breaches = await measureInteractions(page, shared, scope);
   const directory = resolve(runDirectory(currentRunKey()), 'interaction-audit');
   mkdirSync(directory, { recursive: true });
   appendFileSync(resolve(directory, 'breaches.ndjson'), `${JSON.stringify({ identity, breaches })}\n`);
