@@ -23,9 +23,15 @@ const queued: string[] = [];
 const decided: unknown[] = [];
 /** The tools the fake decision reports as written; the in-memory card fails a receipt otherwise. */
 let booked: string[] = [];
+/** How many purge queue calls fail next, as a queue that is down for a moment. */
+let queueFailures = 0;
 const answer = world.rpc;
 world.rpc = async (call) => {
   if (call.name === 'queue_storage_purge') {
+    if (queueFailures > 0) {
+      queueFailures -= 1;
+      return { data: null, error: { message: 'connection reset' } };
+    }
     const paths = call.args.p_paths;
     if (Array.isArray(paths)) queued.push(...paths.map(String));
     writes.push('queue');
@@ -99,4 +105,38 @@ function stagedCopy(approvalId: string): { documentId: string; storagePath: stri
   const copy = stagedCopy(approvalId);
   assert.equal(bucket.has(copy.storagePath), false, 'a copy the booking did not take must not stay');
   assert.deepEqual(writes, ['queue', `copy ${copy.storagePath}`, `delete ${copy.storagePath}`]);
+}
+
+// A queue that is down for a moment refuses the decision before it runs: the card keeps waiting,
+// and the same approve then copies and books.
+{
+  const { approvalId } = await propose();
+  const before = decided.length;
+  writes.length = 0;
+  queueFailures = 1;
+  booked = ['wareneingang_vorschlagen'];
+  const refused = await approve(approvalId);
+  assert.deepEqual(
+    [refused.success, refused.success ? null : refused.error, decided.length - before, writes],
+    [false, 'load_failed', 0, []],
+    'a staging that may work on a retry must run no decision and copy nothing',
+  );
+  assert.equal(tableRows(world, 'ai_approvals')[0]?.status, 'pending', 'the card must keep waiting');
+  assert.equal((await approve(approvalId)).success, true, 'the same card must be approvable again');
+  assert.ok(bucket.has(stagedCopy(approvalId).storagePath), 'the retry must copy the Lieferschein');
+}
+
+// A Lieferschein that is gone goes to the booking as no copy, which it refuses for good.
+{
+  const { approvalId } = await propose();
+  world.tables.ai_thread_files = [];
+  writes.length = 0;
+  booked = [];
+  await approve(approvalId);
+  const payloads = z.record(z.string(), z.unknown()).parse(decided.at(-1));
+  assert.ok(
+    z.object({ staged: z.null() }).safeParse(payloads[approvalId]).success,
+    'the decision must carry no copy for a file that is gone',
+  );
+  assert.deepEqual(writes, [], 'no copy may be made of a file that is gone');
 }

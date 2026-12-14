@@ -144,15 +144,18 @@ function revalidated(card: Card, input: Input): Record<string, Json> | 'invalid'
 
 /**
  * Stages the work each approved change's tool needs before the transaction, such as the copy of a
- * file it registers (lib/ai/tools/define-tool.ts); its payload then carries `staged`. A change
- * whose staging failed goes without, and its database function refuses it.
+ * file it registers (lib/ai/tools/define-tool.ts); its payload then carries `staged`, null when
+ * the work is gone for good, which its database function refuses. 'failed' when a staging may
+ * work on a retry: the work staged so far is removed, and the decision does not run.
  */
 async function withStaged(
   ctx: ActionContext,
   input: Input,
   card: Card,
   changes: Record<string, Json>,
-): Promise<{ changes: Record<string, Json>; stages: Array<{ tool: string; stage: AiApprovalStage }> }> {
+): Promise<
+  { changes: Record<string, Json>; stages: Array<{ tool: string; stage: AiApprovalStage }> } | 'failed'
+> {
   const stages: Array<{ tool: string; stage: AiApprovalStage }> = [];
   const next = { ...changes };
   for (const [id, payload] of Object.entries(changes)) {
@@ -162,9 +165,12 @@ async function withStaged(
     if (input.decision !== 'approve' || approval?.status !== 'pending' || !stage || !isJsonRecord(payload))
       continue;
     const done = await stage(ctx, payload.arguments);
-    if (!done) continue;
-    stages.push({ tool: tool.name, stage: done });
-    next[id] = { ...payload, staged: done.staged };
+    if (done === 'failed') {
+      for (const staged of stages) await staged.stage.unstage();
+      return 'failed';
+    }
+    if (done !== 'gone') stages.push({ tool: tool.name, stage: done });
+    next[id] = { ...payload, staged: done === 'gone' ? null : done.staged };
   }
   return { changes: next, stages };
 }
@@ -179,7 +185,10 @@ async function applyDecision(
   const changes = revalidated(card, input);
   // A correction the card could not have made changes nothing and leaves the card waiting.
   if (changes === 'invalid') return 'card_changed';
-  const { changes: payloads, stages } = await withStaged(ctx, input, card, changes);
+  const staging = await withStaged(ctx, input, card, changes);
+  // Staging that may work on a retry runs nothing: the card keeps waiting for the next approve.
+  if (staging === 'failed') return 'load_failed';
+  const { changes: payloads, stages } = staging;
   const { data, error } = await admin.rpc('decide_ai_card', {
     p_organization_id: ctx.orgId,
     p_user_id: ctx.userId,

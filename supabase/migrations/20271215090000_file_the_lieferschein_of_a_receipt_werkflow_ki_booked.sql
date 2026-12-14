@@ -138,6 +138,7 @@ revoke all on function app_private.file_goods_receipt_original(uuid, uuid, uuid,
 
 -- As in 20271214090000_book_a_goods_receipt_proposed_by_werkflow_ki.sql, and p_decision also
 -- carries `staged`, the server's copy of the Lieferschein, which the booking files as its original.
+-- A p_decision without the key, the previous release's call, books without one.
 create or replace function app_private.book_goods_receipt_from_ai_approval(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -221,23 +222,26 @@ begin
       from pg_catalog.jsonb_array_elements(v_arguments -> 'erhalten') with ordinality shown(value, position)),
     null, v_arguments ->> 'lieferscheinnummer', null, 'lieferschein', (v_arguments ->> 'dateiId')::uuid
   );
-  -- The booking's locks may have waited: access and the approval must still hold on the wall clock now.
+  select * into v_order from public.inventory_purchase_orders purchase_order
+  where purchase_order.id = (v_arguments ->> 'bestellungId')::uuid and purchase_order.organization_id = p_organization_id;
+  -- The Lieferschein becomes the receipt's filed original in the same transaction: a booked
+  -- receipt never lacks it. A receipt the same file already booked keeps the original it has.
+  -- The previous release's call carries no `staged` key and books as before, without an
+  -- original, so an approval made while both releases serve still runs; the app from this
+  -- release on always sends the key, and a null or invalid copy refuses the booking.
+  if p_decision ? 'staged' and not exists (select 1 from public.inventory_goods_receipt_originals original
+      where original.receipt_id = v_receipt_id and original.organization_id = p_organization_id) then
+    perform app_private.file_goods_receipt_original(p_organization_id, p_actor_id, v_receipt_id, v_order,
+      v_arguments, p_decision -> 'staged');
+  end if;
+  -- The booking's and the filing's locks may have waited: access and the approval must still hold
+  -- on the wall clock now.
   if not app_private.p1_24_has_effective_access(
     p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
   ) then
     raise exception 'ai_actor_without_access';
   end if;
   if v_approval.expires_at <= pg_catalog.clock_timestamp() then raise exception 'ai_approval_expired'; end if;
-
-  select * into v_order from public.inventory_purchase_orders purchase_order
-  where purchase_order.id = (v_arguments ->> 'bestellungId')::uuid and purchase_order.organization_id = p_organization_id;
-  -- The Lieferschein becomes the receipt's filed original in the same transaction: a booked
-  -- receipt never lacks it. A receipt the same file already booked keeps the original it has.
-  if not exists (select 1 from public.inventory_goods_receipt_originals original
-      where original.receipt_id = v_receipt_id and original.organization_id = p_organization_id) then
-    perform app_private.file_goods_receipt_original(p_organization_id, p_actor_id, v_receipt_id, v_order,
-      v_arguments, p_decision -> 'staged');
-  end if;
   update public.ai_approvals approval set status = 'executed', decided_at = now()
   where approval.id = v_approval.id
   returning * into v_approval;

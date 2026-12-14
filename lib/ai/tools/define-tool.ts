@@ -76,10 +76,12 @@ type AiApprovalBinding = {
   fits: (bound: unknown, correction: unknown) => boolean;
   /**
    * Work an approve needs before its transaction, such as a copy of a file the database registers
-   * in it: the result goes to the database function as `staged`. Null when it could not be done,
-   * which the function refuses. `unstage` removes the work when the change did not run.
+   * in it: the result goes to the database function as `staged`. 'gone' when it can never be
+   * done, such as a removed file: `staged` is null, which the function refuses. 'failed' when it
+   * may work on a retry: the decision is refused and the card keeps waiting. `unstage` removes
+   * the work when the change did not run.
    */
-  stage?: (ctx: ActionContext, bound: unknown) => Promise<AiApprovalStage | null>;
+  stage?: (ctx: ActionContext, bound: unknown) => Promise<AiApprovalStage | 'gone' | 'failed'>;
 };
 
 /** What a binding staged for one approve, and how to take it back. */

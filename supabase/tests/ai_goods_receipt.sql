@@ -317,7 +317,16 @@ end;
 $$;
 
 -- An Auftrag's order: without the server's copy nothing books, as a booked receipt never lacks its
--- original; with it, exactly one filed document and one link to the Auftrag.
+-- original; access lost while the filing waited refuses the whole decision; with the copy and
+-- access, exactly one filed document and one link to the Auftrag.
+create function pg_temp.suspend_author() returns trigger language plpgsql as $$
+begin
+  insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+  select new.organization_id, employee.id, 'suspended', now() from public.employee_records employee
+  where employee.organization_id = new.organization_id and employee.user_id = 'a1180000-0000-4000-8000-000000000002';
+  return new;
+end;
+$$;
 do $$
 declare
   v_org constant uuid := 'a1180000-0000-4000-8000-000000000010';
@@ -339,15 +348,35 @@ begin
     'receipt-turn-4', 'Für den Auftrag', 1000000);
   v_approval := pg_temp.propose('job:tool:1', v_arguments, 'receipt-turn-4');
   perform public.settle_ai_run(v_org, (select id from public.ai_runs where idempotency_key = 'receipt-turn-4'), 'succeeded');
+  -- This release's app sends `staged` always; null when it has no copy.
   begin
     perform app_private.book_goods_receipt_from_ai_approval(v_org, v_author, v_approval,
-      jsonb_build_object('arguments', v_arguments, 'correction', null));
+      jsonb_build_object('arguments', v_arguments, 'correction', null, 'staged', null));
   exception when raise_exception then
     v_refusal := sqlerrm;
   end;
   if v_refusal is distinct from 'receipt_original_missing'
     or exists (select 1 from public.inventory_goods_receipts where order_id = v_order) then
     raise exception 'A receipt booked without its original: %', v_refusal;
+  end if;
+
+  -- The author's access ends while the filing runs: the recheck after it refuses the decision.
+  create trigger suspend_author_while_filing after insert on public.inventory_goods_receipt_originals
+    for each row execute function pg_temp.suspend_author();
+  v_refusal := null;
+  begin
+    perform public.decide_ai_card(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'approve',
+      jsonb_build_object(v_approval::text, jsonb_build_object('arguments', v_arguments, 'correction', null,
+        'staged', pg_temp.staged('a1180000-0000-4000-8000-0000000000d3'))));
+  exception when raise_exception then
+    v_refusal := sqlerrm;
+  end;
+  alter table public.inventory_goods_receipt_originals disable trigger suspend_author_while_filing;
+  if v_refusal is distinct from 'ai_actor_without_access'
+    or exists (select 1 from public.inventory_goods_receipts where order_id = v_order)
+    or exists (select 1 from public.documents where id = 'a1180000-0000-4000-8000-0000000000d3')
+    or (select status from public.ai_approvals where id = v_approval) is distinct from 'pending' then
+    raise exception 'Access lost during the filing did not refuse the decision: %', v_refusal;
   end if;
 
   perform public.decide_ai_card(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'approve',
@@ -362,6 +391,93 @@ begin
       where link.document_id = 'a1180000-0000-4000-8000-0000000000d3')
       is distinct from array['a1180000-0000-4000-8000-000000000041'::uuid] then
     raise exception 'The Auftrag''s receipt has no filed original linked to the Auftrag';
+  end if;
+end;
+$$;
+
+-- The previous release's call carries no `staged` key: while both releases serve, its approval
+-- books as before, without an original.
+do $$
+declare
+  v_org constant uuid := 'a1180000-0000-4000-8000-000000000010';
+  v_author constant uuid := 'a1180000-0000-4000-8000-000000000002';
+  v_arguments jsonb := pg_temp.bound(jsonb_build_array(
+    jsonb_build_object('bestellpositionId', pg_temp.line(2), 'menge', 1, 'einheit', 'basis')))
+    || jsonb_build_object('dateiId', 'a1180000-0000-4000-8000-0000000000f9',
+      'erhalten', jsonb_build_array(jsonb_build_object('bestellpositionId', pg_temp.line(2), 'menge', 4)));
+  v_approval uuid;
+begin
+  perform public.start_ai_turn(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'Lieferschein',
+    'receipt-turn-5', 'Aus dem alten Stand', 1000000);
+  v_approval := pg_temp.propose('old:tool:1', v_arguments, 'receipt-turn-5');
+  perform public.settle_ai_run(v_org, (select id from public.ai_runs where idempotency_key = 'receipt-turn-5'), 'succeeded');
+  perform public.decide_ai_card(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'approve',
+    jsonb_build_object(v_approval::text, jsonb_build_object('arguments', v_arguments, 'correction', null)));
+  if (select status from public.ai_approvals where id = v_approval) is distinct from 'executed'
+    or not exists (select 1 from public.inventory_goods_receipts
+      where organization_id = v_org and operation_id = v_approval
+        and source_id = 'a1180000-0000-4000-8000-0000000000f9')
+    or exists (select 1 from public.inventory_goods_receipt_originals original
+      join public.inventory_goods_receipts receipt on receipt.id = original.receipt_id
+      where receipt.operation_id = v_approval) then
+    raise exception 'The previous release''s approval did not book as before';
+  end if;
+end;
+$$;
+
+-- An original stays: its record refuses a change and a delete, and its filed document refuses
+-- the Papierkorb and a delete. It goes only with its organization.
+do $$
+declare
+  v_org constant uuid := 'a1180000-0000-4000-8000-000000000010';
+  v_document constant uuid := 'a1180000-0000-4000-8000-0000000000d1';
+  v_before public.inventory_goods_receipt_originals :=
+    (select original from public.inventory_goods_receipt_originals original where original.document_id = v_document);
+  v_refusal text;
+begin
+  begin
+    update public.inventory_goods_receipt_originals set created_at = created_at - interval '1 day'
+    where document_id = v_document;
+  exception when raise_exception then v_refusal := sqlerrm;
+  end;
+  if v_refusal is distinct from 'inventory_ledger_append_only' then
+    raise exception 'An original''s record changed: %', v_refusal;
+  end if;
+  v_refusal := null;
+  begin
+    delete from public.inventory_goods_receipt_originals where document_id = v_document;
+  exception when raise_exception then v_refusal := sqlerrm;
+  end;
+  if v_refusal is distinct from 'inventory_ledger_append_only'
+    or (select original from public.inventory_goods_receipt_originals original where original.document_id = v_document)
+      is distinct from v_before then
+    raise exception 'An original''s record was deleted or changed: %', v_refusal;
+  end if;
+
+  -- The filed document takes neither the Papierkorb nor a delete; the guard asks for filing before
+  -- the retention end, so neither comes when the period ends.
+  v_refusal := null;
+  begin
+    update public.documents set deleted_at = now() where id = v_document;
+  exception when raise_exception then v_refusal := sqlerrm;
+  end;
+  if v_refusal is distinct from 'document_filed' then
+    raise exception 'A filed original went to the Papierkorb: %', v_refusal;
+  end if;
+  v_refusal := null;
+  begin
+    delete from public.documents where id = v_document;
+  exception when raise_exception then v_refusal := sqlerrm;
+  end;
+  if v_refusal is distinct from 'document_filed' then
+    raise exception 'A filed original was deleted, or refused by its record: %', v_refusal;
+  end if;
+
+  perform set_config('app.deleting_organization_ids', v_org::text, true);
+  delete from public.organizations where id = v_org;
+  if exists (select 1 from public.inventory_goods_receipt_originals where organization_id = v_org)
+    or exists (select 1 from public.documents where organization_id = v_org) then
+    raise exception 'An organization''s deletion left its receipt originals';
   end if;
 end;
 $$;

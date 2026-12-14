@@ -138,11 +138,15 @@ async function textRows(
  * files the copy as the receipt's original in its transaction (KI-18b). The key is queued for the
  * storage purge first, as an invoice original's is: unless a document row names it by then, the
  * purge deletes it after eight days, so a decision that never commits leaves no copy behind.
- * Null when the file is gone or the copy failed: the booking then refuses.
+ * 'gone' when the file is: the booking then refuses. 'failed' when a read, the queue or the copy
+ * failed, which a retry of the same card may get past.
  */
-async function stageOriginal(ctx: ActionContext, boundValue: unknown): Promise<AiApprovalStage | null> {
+async function stageOriginal(
+  ctx: ActionContext,
+  boundValue: unknown,
+): Promise<AiApprovalStage | 'gone' | 'failed'> {
   const parsed = bound.safeParse(boundValue);
-  if (!parsed.success) return null;
+  if (!parsed.success) return 'gone';
   const admin = createSupabaseAdminClient();
   const file = await admin
     .from('ai_thread_files')
@@ -151,10 +155,11 @@ async function stageOriginal(ctx: ActionContext, boundValue: unknown): Promise<A
     .eq('user_id', ctx.userId)
     .eq('id', parsed.data.dateiId)
     .maybeSingle();
-  if (file.error || !file.data) {
-    if (file.error) logError('wareneingangVorschlagen: original file read failed', file.error);
-    return null;
+  if (file.error) {
+    logError('wareneingangVorschlagen: original file read failed', file.error);
+    return 'failed';
   }
+  if (!file.data) return 'gone';
   const documentId = randomUUID();
   const path = buildDocumentStoragePath({
     organizationId: ctx.orgId,
@@ -164,7 +169,7 @@ async function stageOriginal(ctx: ActionContext, boundValue: unknown): Promise<A
   const queued = await admin.rpc('queue_storage_purge', { p_organization_id: ctx.orgId, p_paths: [path] });
   if (queued.error) {
     logError('wareneingangVorschlagen: original not queued', queued.error);
-    return null;
+    return 'failed';
   }
   try {
     await copyStorageObject({
@@ -175,7 +180,7 @@ async function stageOriginal(ctx: ActionContext, boundValue: unknown): Promise<A
     });
   } catch (error) {
     logError('wareneingangVorschlagen: original not copied', error);
-    return null;
+    return 'failed';
   }
   return {
     staged: { documentId, storagePath: path },
