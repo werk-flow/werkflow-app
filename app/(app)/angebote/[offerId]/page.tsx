@@ -35,7 +35,7 @@ import type { OfferRevision, OfferWithCosts } from '@/lib/offers/types';
 import { readOfferExtra, readOfferWork } from '@/lib/orders/reads';
 import type { OfferExtra, OfferWork } from '@/lib/orders/types';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 
@@ -84,7 +84,7 @@ function offerKiButton(
 /** One offer on its own route, so two offers open in two tabs. */
 export default async function OfferPage({ params }: { params: Promise<{ offerId: string }> }) {
   const { user, membership } = await resolvePageMembership();
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const offerId = uuidSchema.safeParse((await params).offerId);
   // The offer and its sent revisions come from one snapshot.
   const page = !offerId.success

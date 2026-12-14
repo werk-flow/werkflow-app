@@ -13,6 +13,7 @@ import {
   type LifecycleResult,
 } from './lifecycle-results';
 import { toTemplateSummaries, type PersonnelOnboardingTemplateSummary } from './lifecycle-rows';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export async function savePersonnelOnboardingRequirement(
   input: unknown,
@@ -68,7 +69,7 @@ export async function publishPersonnelOnboardingTemplate(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  if (auth.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(auth.context.role)) return { success: false, error: 'not_authorized' };
   const admin = createSupabaseAdminClient();
   const request = parsed.data;
   const items = toTemplateRpcItems(request.items);

@@ -11,7 +11,7 @@ import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { parseTextBlockListQuery } from '@/lib/price-catalog/list-page';
 import { readTextBlockPage } from '@/lib/price-catalog/text-block-reads';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -48,7 +48,7 @@ export default async function TextbausteinePage({
 }) {
   const { membership } = await resolvePageMembership();
   // Offer texts are the office's: a field worker never opens this page.
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
     <PageActionProvider>

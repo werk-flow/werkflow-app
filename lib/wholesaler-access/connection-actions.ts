@@ -16,6 +16,7 @@ import {
 import { readStoredConnection, readSupplierNamed } from './connection-read';
 import { findKnownWholesaler, wholesalerNeedsPassword, type KnownWholesaler } from './known-wholesalers';
 import { hasWholesalerAccessKey, sealSecret, type SealedSecret, type SecretField } from './secret-box';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const SETTINGS_PATH = '/einstellungen/grosshaendler';
 
@@ -117,7 +118,7 @@ export async function saveWholesalerConnection(
   const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return auth;
   const { context } = auth;
-  if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(context.role)) return { success: false, error: 'not_authorized' };
   const {
     wholesalerKey,
     supplier,
@@ -203,7 +204,7 @@ export async function removeWholesalerConnection(input: {
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return auth;
-  if (auth.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(auth.context.role)) return { success: false, error: 'not_authorized' };
   const { data, error } = await createSupabaseAdminClient()
     .from('inventory_supplier_connections')
     .delete()

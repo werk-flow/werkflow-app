@@ -28,6 +28,7 @@ import type { PersonnelListEntry } from '@/lib/personnel/record-read-actions';
 import { getAccessState, getEmploymentState } from '@/lib/personnel/types';
 import type { DailyTarget } from '@/lib/personnel/targets';
 import { formatBerlin } from '@/lib/utils';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 export type OrgMember = OrgMemberInfo;
 
@@ -373,7 +374,7 @@ export function MembersTable({
   personnelByUserId,
   removalBlockedByUserId = {},
 }: MembersTableProps) {
-  const canManageMembers = currentUserRole === 'admin' || currentUserRole === 'buero';
+  const canManageMembers = canDoOfficeWork(currentUserRole);
   const rowContext: MemberRowContext = {
     canManageMembers,
     currentUserId,

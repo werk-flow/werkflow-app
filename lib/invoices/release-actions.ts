@@ -22,6 +22,7 @@ import {
   type SetInvoiceReleaseInput,
   type SubmitInvoiceInput,
 } from './release';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // „Zur Freigabe vorlegen“, „Zurückgeben“ and the setting
 // (supabase/migrations/20270902090000_require_an_admin_release_for_invoices.sql).
@@ -110,7 +111,7 @@ export async function returnInvoiceToDraft(
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { context } = caller;
-    if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+    if (!canAdminister(context.role)) return { success: false, error: 'not_authorized' };
     const { data, error } = await createSupabaseAdminClient().rpc('return_invoice', {
       p_actor_id: context.userId,
       p_organization_id: context.orgId,
@@ -145,7 +146,7 @@ export async function setInvoiceReleaseRequired(
     if (caller.context.orgId !== parsed.data.organizationId) {
       return { success: false, error: 'organization_changed' };
     }
-    if (caller.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+    if (!canAdminister(caller.context.role)) return { success: false, error: 'not_authorized' };
     const call = () =>
       createSupabaseAdminClient().rpc('set_invoice_release_required', {
         p_actor_id: caller.context.userId,

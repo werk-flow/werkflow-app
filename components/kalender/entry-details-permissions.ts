@@ -6,6 +6,7 @@ import { canApproveEntries } from '@/lib/time-tracking/helpers';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export function getEntryDetailsPermissions({
   snapshot,
@@ -37,7 +38,7 @@ export function getEntryDetailsPermissions({
 
   const canEdit = (() => {
     if (hasCanonicalSegment || inClosedPeriod) return false;
-    if (currentUserRole === 'admin') return true;
+    if (canAdminister(currentUserRole)) return true;
     if (currentUserRole === 'buero') {
       // Büro changes their own time through a Zeitkorrektur, as the server requires.
       if (isOwnEntry) return false;

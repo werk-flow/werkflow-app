@@ -32,11 +32,6 @@ export function bueroMayManage(role: string): boolean {
   return role === 'employee';
 }
 
-/** Admin and Büro manage other members' records; an employee manages only their own. */
-export function isManagerRole(role: OrgRole): role is 'admin' | 'buero' {
-  return role === 'admin' || role === 'buero';
-}
-
 /**
  * Get the German label for a role
  */

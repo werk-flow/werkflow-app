@@ -38,6 +38,7 @@ import {
 } from '@/lib/responsibilities/server';
 import { getCurrentOrgId, verifyCurrentMembership } from './action-access';
 import { readEntriesForReview } from './review-entry-reads';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The approval Server Actions: the pending queues, the review of pending
 // entries and the decision on a change request.
@@ -212,7 +213,7 @@ export async function getPendingChangeRequests(organizationId?: string): Promise
       return { success: false, error: 'not_a_member' };
     }
 
-    if (callerRole !== 'admin') {
+    if (!canAdminister(callerRole)) {
       return { success: false, error: 'not_authorized' };
     }
 
@@ -282,7 +283,7 @@ export async function reviewChangeRequest(
       return { success: false, error: 'not_a_member' };
     }
 
-    if (callerRole !== 'admin') {
+    if (!canAdminister(callerRole)) {
       return { success: false, error: 'not_authorized' };
     }
 

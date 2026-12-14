@@ -25,6 +25,8 @@ import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time
 import { Skeleton } from '@/components/ui/skeleton';
 import type { CorrectionTimelineHandle } from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
 import { toLocalDateString } from '@/lib/utils';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 type OrgMember = CalendarEntryDialogMember;
 type JobOption = CalendarEntryDialogJobOption;
@@ -64,8 +66,8 @@ function useManualEntryFormState({
   const [clockInTime, setClockInTime] = useState(preselectedClockInTime ?? '');
   const [clockOutTime, setClockOutTime] = useState(preselectedClockOutTime ?? '');
   const [reason, setReason] = useState('');
-  const isAdmin = activeOrg?.role === 'admin';
-  const isAdminOrManager = activeOrg?.role === 'admin' || activeOrg?.role === 'buero';
+  const isAdmin = activeOrg ? canAdminister(activeOrg.role) : false;
+  const isAdminOrManager = activeOrg ? canDoOfficeWork(activeOrg.role) : false;
   const currentUserId = profile?.id || null;
   const [selectedUserId, setSelectedUserId] = useState(
     preselectedUserId || (isAdminOrManager ? '' : currentUserId || ''),

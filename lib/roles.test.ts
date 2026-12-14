@@ -1,13 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bueroMayManage, isManagerRole } from './roles';
-
-describe('isManagerRole', () => {
-  test('admin and Büro manage other members; an employee does not', () => {
-    expect(isManagerRole('admin')).toBe(true);
-    expect(isManagerRole('buero')).toBe(true);
-    expect(isManagerRole('employee')).toBe(false);
-  });
-});
+import { bueroMayManage } from './roles';
 
 describe('bueroMayManage', () => {
   test('a Büro member manages employees only, and never a role this build does not know', () => {

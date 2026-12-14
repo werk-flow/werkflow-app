@@ -25,6 +25,7 @@ import {
   type HandoverJobRow,
   type HandoverProjectRow,
 } from './handover-tasks';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type DerivedTasks = { tasks: AttentionTask[]; failed: boolean };
 
@@ -238,7 +239,7 @@ function toWorkArtifactTasks(
 
 export async function deriveWorkArtifactTasks(context: ActionContext): Promise<DerivedTasks> {
   const admin = createSupabaseAdminClient();
-  const isManager = context.role === 'admin' || context.role === 'buero';
+  const isManager = canDoOfficeWork(context.role);
   const artifactReader = isManager ? admin : await createSupabaseServerClient();
   const businessToday = getBusinessTodayIso();
   const [reviewArtifactsResult, dueDefectsResult, holder] = await Promise.all([

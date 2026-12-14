@@ -5,7 +5,7 @@ import { getEmployeeDocuments } from '@/lib/documents/actions';
 import { getCachedOrganizationSettings, getOrganizationUserPreferencesForView } from '@/lib/data/cached';
 import { breakPolicyOf } from '@/lib/time-tracking/settings';
 import { getMemberDetail, getProfilesByIds, type OrgMemberInfo } from '@/lib/members/actions';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import { getPersonnelDetail, type PersonnelDetail } from '@/lib/personnel/actions';
 import { getJobsForMember } from '@/lib/jobs/actions';
@@ -28,6 +28,7 @@ import {
 import type { MemberInitialWeek } from '@/components/mitarbeiter/use-mitarbeiter-detail-live-time';
 import { logError } from '@/lib/logging';
 import MitarbeiterDetailLoading from './loading';
+import { canAdminister } from '@/lib/org/can-administer';
 
 /** Names of the people in the personnel history; null when the read failed. */
 async function resolveActorNames(detail: PersonnelDetail | null): Promise<Record<string, string> | null> {
@@ -204,7 +205,7 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
 
   const activeOrgId = membership.orgId;
   const currentUserRole = membership.role;
-  const isAdminOrManager = isManagerRole(currentUserRole);
+  const isAdminOrManager = canDoOfficeWork(currentUserRole);
 
   if (!isAdminOrManager) {
     redirect('/dashboard');
@@ -245,7 +246,7 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
           canEdit={isAdminOrManager}
           qualificationSummary={qualificationSummary}
           lifecycle={lifecycle}
-          canAdministerAccess={currentUserRole === 'admin'}
+          canAdministerAccess={canAdminister(currentUserRole)}
         />
       );
     }
@@ -282,7 +283,7 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
       isAdminOrManager={isAdminOrManager}
       qualificationSummary={qualificationSummary}
       lifecycle={lifecycle}
-      canAdministerAccess={currentUserRole === 'admin'}
+      canAdministerAccess={canAdminister(currentUserRole)}
     />
   );
 }

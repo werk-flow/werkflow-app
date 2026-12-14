@@ -15,6 +15,7 @@ import { readIssuedInvoice } from './reads';
 import { readIssueAttempts } from './release-queue';
 import { readInvoiceRelease } from './release-reads';
 import { unusualReasonsOf } from './unusual';
+import { canAdminister } from '@/lib/org/can-administer';
 
 type PressedInvoice = BatchReleaseInput['invoices'][number];
 
@@ -41,7 +42,7 @@ export async function releaseUnremarkableInvoices(
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
     const { context } = caller;
-    if (context.role !== 'admin') return { success: false, error: 'not_authorized' };
+    if (!canAdminister(context.role)) return { success: false, error: 'not_authorized' };
     const pressed = parsed.data.invoices;
     const replayed = await replayedInvoices(context, pressed);
     const fresh = pressed.filter((entry) => !replayed.has(entry.invoiceId));

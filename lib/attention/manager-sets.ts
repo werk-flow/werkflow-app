@@ -29,6 +29,7 @@ import {
 } from './ki-approval-tasks';
 import { dueMaintenanceSetSchema, type DueMaintenanceRow } from './maintenance-due-tasks';
 import { visitReportSetSchema, type VisitReportRow } from './visit-report-tasks';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // Every column is non-null but the number, the owner and the callback.
 const openRequestRowSchema = z.object({
@@ -83,7 +84,7 @@ export type ManagerAttentionSetsRead = Promise<
 >;
 
 export async function readManagerAttentionSets(context: ActionContext): ManagerAttentionSetsRead {
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return {
       failed: false,
       requests: [],

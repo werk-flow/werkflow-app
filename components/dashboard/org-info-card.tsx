@@ -9,6 +9,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useOrganization } from '@/components/organization/organization-context';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { getRoleLabel } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 interface OrgInfoCardProps {
   /** Null when the server read failed: the card offers a retry. */
@@ -66,7 +67,7 @@ export function OrgInfoCard({ initialMemberCount }: OrgInfoCardProps) {
         )}
 
         {/* Organization code - visible to admins and managers */}
-        {(activeOrg.role === 'admin' || activeOrg.role === 'buero') && (
+        {canDoOfficeWork(activeOrg.role) && (
           <div className="rounded-lg border bg-muted/50 p-3">
             <p className="mb-1 text-xs text-muted-foreground">Organisationscode</p>
             <div className="flex items-center justify-between gap-2">

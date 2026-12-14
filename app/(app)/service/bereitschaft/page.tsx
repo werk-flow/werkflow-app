@@ -7,7 +7,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { readOnCallWeek } from '@/lib/on-call/reads';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -24,7 +24,7 @@ export default function OnCallPage({ searchParams = Promise.resolve({}) }: { sea
 async function OnCallWeek({ searchParams }: { searchParams: SearchParams }) {
   const { membership } = await resolvePageMembership();
   if (!membership) redirect('/dashboard');
-  if (!isManagerRole(membership.role)) redirect('/dashboard');
+  if (!canDoOfficeWork(membership.role)) redirect('/dashboard');
   const { woche } = await searchParams;
   const day = typeof woche === 'string' && isValidIsoDate(woche) ? woche : null;
   const result = await readOnCallWeek(membership.orgId, day);

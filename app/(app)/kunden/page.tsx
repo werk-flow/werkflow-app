@@ -7,7 +7,7 @@ import { type ListSearchParams } from '@/lib/jobs/list-page';
 import { readCustomerPage } from '@/lib/clients/list-page-server';
 import { customerListViewSchema } from '@/lib/clients/list-page';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { CreateClientDialog } from '@/components/kunden/create-client-dialog';
 import { KundenContent } from '@/components/kunden/kunden-content';
 import { KundenContentSkeleton } from '@/components/loading-states/kunden-content-skeleton';
@@ -69,7 +69,7 @@ export default async function KundenPage({
 
   const activeOrgId = membership.orgId;
   const currentUserRole = membership.role;
-  if (!isManagerRole(currentUserRole)) {
+  if (!canDoOfficeWork(currentUserRole)) {
     redirect('/dashboard');
   }
 

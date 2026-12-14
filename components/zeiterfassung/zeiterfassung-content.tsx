@@ -17,7 +17,8 @@ const VacationApprovals = dynamic(() => import('./vacation-approvals').then((mod
 });
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import type { MemberListEntry } from '@/lib/members/profile-name';
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
 
 const PendingApprovals = dynamic(() => import('./pending-approvals').then((mod) => mod.PendingApprovals), {
@@ -111,7 +112,7 @@ export function ZeiterfassungContent({
 
       {hasApprovalSurface ? (
         <TabsContent value="approvals" className="mt-4 space-y-6">
-          {canApproveLeave ? <VacationApprovals plansWork={isManagerRole(currentUserRole)} /> : null}
+          {canApproveLeave ? <VacationApprovals plansWork={canDoOfficeWork(currentUserRole)} /> : null}
           {canApproveTime ? (
             <TimeCorrectionRequests organizationId={organizationId} mode="approvals" />
           ) : null}
@@ -131,7 +132,7 @@ export function ZeiterfassungContent({
         <EntryHistory
           organizationId={organizationId}
           members={members}
-          showOwnEntryChanges={isManagerRole(currentUserRole)}
+          showOwnEntryChanges={canDoOfficeWork(currentUserRole)}
         />
       </TabsContent>
     </Tabs>

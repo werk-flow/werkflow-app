@@ -19,6 +19,7 @@ import {
 import type { OwnEmployeeRecordRead } from './own-record';
 import { recordDisplayNames } from './task-labels';
 import type { AttentionTask } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type DispatchJobSource = Pick<Tables<'planning_dispatches'>, 'job_id' | 'occurrence_id'>;
 type DispatchRow = Pick<
@@ -215,7 +216,7 @@ function toAcknowledgementTasks(
 export async function deriveDispatchChallengeTasks(
   context: ActionContext,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return { tasks: [], failed: false };
   }
   const admin = createSupabaseAdminClient();

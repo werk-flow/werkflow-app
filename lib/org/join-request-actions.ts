@@ -19,6 +19,7 @@ import { consumeRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import type { OwnJoinRequest } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // Generated codes have six characters; older hand-made codes are longer. A
 // longer input cannot be a code and is refused without a lookup.
@@ -178,7 +179,7 @@ export async function withdrawOrganizationJoinRequest(requestId: string): Promis
 async function resolveApprover(): Promise<{ success: true; orgId: string; userId: string } | ActionFailure> {
   const auth = await resolveActionContext();
   if (!auth.success) return auth;
-  if (auth.context.role !== 'admin' && auth.context.role !== 'buero') {
+  if (!canDoOfficeWork(auth.context.role)) {
     return { success: false, error: 'not_authorized' };
   }
   return { success: true, orgId: auth.context.orgId, userId: auth.context.userId };

@@ -13,6 +13,7 @@ import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 import { readStandbyAllowanceSettings } from '@/lib/time-accounts/standby-allowance-read';
 import { breakPolicyFormValues } from '@/lib/time-tracking/break-rule-form';
 import { readStandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export default async function TimeTrackingSettingsPage() {
   const { membership: activeMembership } = await readSettingsSectionMembership('zeiterfassung');
@@ -36,7 +37,7 @@ export default async function TimeTrackingSettingsPage() {
         <StandbyRuleCard
           settings={standbyRule.settings}
           organizationId={activeMembership.orgId}
-          canEdit={activeMembership.role === 'admin'}
+          canEdit={canAdminister(activeMembership.role)}
         />
       ) : (
         <RegionLoadError title="Die Bereitschaftsregel konnte nicht geladen werden">
@@ -47,7 +48,7 @@ export default async function TimeTrackingSettingsPage() {
         <StandbyAllowanceCard
           settings={standbyAllowance.settings}
           organizationId={activeMembership.orgId}
-          canEdit={activeMembership.role === 'admin'}
+          canEdit={canAdminister(activeMembership.role)}
         />
       ) : (
         <RegionLoadError title="Die Bereitschaftspauschale konnte nicht geladen werden">

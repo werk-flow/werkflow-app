@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import { useOrganization } from '@/components/organization/organization-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { useRouter } from 'next/navigation';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ export type BillingView = ReturnType<typeof useMaintenanceBilling>;
 /** A role change removes the office reader and its retained page, including open dialogs. */
 export function MaintenanceOfficeBoundary({ children }: { children: ReactNode }) {
   const { activeOrg, refreshMemberships } = useOrganization();
-  if (!activeOrg || !isManagerRole(activeOrg.role))
+  if (!activeOrg || !canDoOfficeWork(activeOrg.role))
     return <SectionError onRetry={refreshMemberships}>Du hast keinen Zugriff auf die Wartung.</SectionError>;
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }

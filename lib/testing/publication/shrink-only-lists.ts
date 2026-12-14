@@ -94,6 +94,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
   },
   {
+    id: 'forbidden action breaches',
+    file: 'lib/ui/forbidden-action-baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'sidebar fit breaches',
     file: 'lib/ui/sidebar-fit-baseline.json',
     extract: { kind: 'json', path: [] },

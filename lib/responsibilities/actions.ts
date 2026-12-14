@@ -23,6 +23,7 @@ import { logError } from '@/lib/logging';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // Boundary schemas: the owner's arguments arrive from the network unchecked.
 const responsibilitySchema = z.enum(Constants.public.Enums.organization_responsibility);
@@ -117,7 +118,7 @@ function previewAssignments(
         roleSnapshot: null,
       }))
     : members.flatMap((member, index) => {
-        if (!member.active || (member.role !== 'admin' && member.role !== 'buero')) {
+        if (!member.active || !canDoOfficeWork(member.role)) {
           return [];
         }
         return [

@@ -14,6 +14,7 @@ import { requireAuth } from './access';
 import { failureCode, parseStrictInteger, refuseNonManager } from './action-support';
 import { readApprovalTargets } from './decision-reads';
 import type { TimeAccountActionResult } from './messages';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // The decisions on an adjustment request and on a period finding. Four eyes:
 // the proposer of an adjustment never decides it but may withdraw it while it
@@ -191,7 +192,7 @@ export async function withdrawTimeAccountAdjustment(
   const formData = parseFormData(formInput, withdrawTimeAccountAdjustmentFormSchema);
   if (!formData) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin' && context.role !== 'buero') return { success: false, error: 'forbidden' };
+  if (!canDoOfficeWork(context.role)) return { success: false, error: 'forbidden' };
   const requestId = String(formData.get('requestId') ?? '');
   const expectedVersion = parseStrictInteger(formData.get('expectedVersion'));
   if (!requestId || expectedVersion === null) return { success: false, error: 'invalid_input' };
