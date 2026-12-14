@@ -50,7 +50,7 @@ function ClientSiteAddressFields({ siteDialog, onSiteDialogChange }: ClientSiteF
       <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
         <Field label="PLZ" htmlFor="site-postal-code">
           <Input
-            inputMode="numeric"
+            kind="postalCode"
             value={siteDialog.draft.postalCode ?? ''}
             onChange={(e) =>
               onSiteDialogChange({

@@ -51,8 +51,7 @@ export function LeistungPriceFields({
         error={errors[`${prefix}-sale-price`]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind="amount"
           value={form.salePrice}
           onChange={(event) => onChange({ ...form, salePrice: event.target.value })}
           placeholder="0,00"
@@ -65,8 +64,7 @@ export function LeistungPriceFields({
         error={errors[`${prefix}-cost-rate`]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind="amount"
           value={form.costRate}
           onChange={(event) => onChange({ ...form, costRate: event.target.value })}
           placeholder="0,00"

@@ -181,8 +181,7 @@ function AdjustmentValueFields({
     <>
       <Field label="Betrag netto" htmlFor={fieldId('price')} required error={errors[fieldId('price')]}>
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind="amount"
           value={position.price}
           onChange={(event) => onChange({ ...position, price: event.target.value })}
           placeholder="0,00"

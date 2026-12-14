@@ -251,8 +251,7 @@ function ArticleNewPriceSection({
           error={errors['article-price-amount']}
         >
           <Input
-            inputMode="decimal"
-            autoComplete="off"
+            kind="amount"
             placeholder="0,00"
             value={form.amount}
             onChange={(event) => edit({ amount: event.target.value })}
@@ -355,7 +354,7 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
               <TableHeader>
                 <TableRow>
                   <TableHead>Art</TableHead>
-                  <TableHead className="text-right">Preis</TableHead>
+                  <TableHead numeric>Preis</TableHead>
                   <TableHead>Gültig ab</TableHead>
                   <TableHead>Quelle</TableHead>
                   <TableHead>Erfasst am</TableHead>
@@ -366,7 +365,7 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
                 {rows.map(({ price, state }) => (
                   <TableRow key={price.id}>
                     <TableCell>{ARTICLE_PRICE_KIND_LABELS[price.kind]}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell numeric>
                       {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
                     </TableCell>
                     <TableCell className="tabular-nums">{formatGermanDate(price.validFrom)}</TableCell>

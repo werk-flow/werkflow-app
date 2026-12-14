@@ -7,7 +7,15 @@ import { Clock } from 'lucide-react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableActionsCell,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { cn, formatBerlinDateTime } from '@/lib/utils';
@@ -74,7 +82,7 @@ function EntryHistoryHeaderRow() {
   return (
     <TableRow>
       {ENTRY_HISTORY_COLUMNS.map((column) => (
-        <TableHead key={column.id} className={column.className}>
+        <TableHead key={column.id} className={column.className} numeric={column.numeric}>
           {column.header}
         </TableHead>
       ))}
@@ -244,14 +252,14 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell className="text-muted-foreground">
                 {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
               </TableCell>
-              <TableCell className="text-right">
+              <TableActionsCell className="text-right">
                 <EntryHistoryRowAction
                   entry={entry}
                   timeOnly={correctsTimeOnly(entry)}
                   {...actionProps}
                   align="end"
                 />
-              </TableCell>
+              </TableActionsCell>
             </TableRow>
           ))}
         </TableBody>

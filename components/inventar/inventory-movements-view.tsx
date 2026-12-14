@@ -37,9 +37,9 @@ const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'from', header: 'Von', skeleton: <Skeleton className="h-4 w-24" /> },
   { id: 'to', header: 'Nach', skeleton: <Skeleton className="h-4 w-24" /> },
   { id: 'movementType', header: 'Bewegung', skeleton: <Skeleton className="h-4 w-24" /> },
-  { id: 'before', header: 'Vorher', className: 'text-right', skeleton: MOVEMENT_QUANTITY_CELL },
-  { id: 'delta', header: 'Menge', className: 'text-right', skeleton: MOVEMENT_QUANTITY_CELL },
-  { id: 'after', header: 'Danach', className: 'text-right', skeleton: MOVEMENT_QUANTITY_CELL },
+  { id: 'before', header: 'Vorher', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
+  { id: 'delta', header: 'Menge', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
+  { id: 'after', header: 'Danach', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
   { id: 'person', header: 'Person', skeleton: <Skeleton className="h-4 w-24" /> },
   { id: 'reason', header: 'Grund', skeleton: <Skeleton className="h-4 w-32" /> },
 ];
@@ -309,7 +309,7 @@ function MovementsDesktopTable({ entries }: { entries: InventoryMovementHistoryE
         <TableHeader>
           <TableRow>
             {INVENTORY_MOVEMENT_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                 {column.header}
               </TableHead>
             ))}
@@ -338,15 +338,11 @@ function MovementsDesktopTable({ entries }: { entries: InventoryMovementHistoryE
                   </BoundedText>
                 </TableCell>
                 <TableCell>{INVENTORY_HISTORY_KIND_LABELS[entry.kind]}</TableCell>
-                <TableCell className="whitespace-nowrap text-right tabular-nums">
-                  {formatStockQuantity(entry.quantityBefore)}
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-right">
+                <TableCell numeric>{formatStockQuantity(entry.quantityBefore)}</TableCell>
+                <TableCell numeric>
                   <MovementQuantity entry={entry} />
                 </TableCell>
-                <TableCell className="whitespace-nowrap text-right tabular-nums">
-                  {formatStockQuantity(entry.quantityAfter)}
-                </TableCell>
+                <TableCell numeric>{formatStockQuantity(entry.quantityAfter)}</TableCell>
                 <TableCell>
                   <BoundedText width="narrow">{entry.actorName ?? '—'}</BoundedText>
                 </TableCell>

@@ -14,7 +14,7 @@ import {
   SkeletonTable,
   type SkeletonColumn,
 } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import {
   formatPeriod,
   PERIOD_STATE_BADGE_VARIANTS,
@@ -118,9 +118,9 @@ export function TimePeriodList({ periods }: { periods: TimePeriodListItem[] }): 
                 </TableCell>
                 <TableCell className="tabular-nums">{period.employeeCount}</TableCell>
                 <TableCell>{findingText(period)}</TableCell>
-                <TableCell className="text-right">
+                <TableActionsCell className="text-right">
                   <OpenPeriodLink period={period} />
-                </TableCell>
+                </TableActionsCell>
               </TableRow>
             ))}
           </TableBody>

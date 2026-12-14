@@ -39,8 +39,7 @@ export function PositionCostFields({
         error={errors[costId]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind="amount"
           value={position.cost}
           onChange={(event) => onChange(withCostOrMarkup(position, { cost: event.target.value }))}
           placeholder="optional"

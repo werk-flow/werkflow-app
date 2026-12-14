@@ -11,7 +11,7 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'lines',
     header: 'Positionen',
-    className: 'text-right',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-8" />,
   },
   { id: 'state', header: 'Status', skeleton: <Skeleton className="h-5 w-20" /> },
@@ -24,25 +24,25 @@ export const PURCHASE_ORDER_LINE_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'quantity',
     header: 'Menge',
-    className: 'text-right',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },
   {
     id: 'base',
     header: 'In Basiseinheit',
-    className: 'text-right',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },
   {
     id: 'received',
     header: 'Geliefert',
-    className: 'text-right',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-16" />,
   },
   {
     id: 'price',
     header: 'Netto-Preis',
-    className: 'text-right',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-20" />,
   },
 ];

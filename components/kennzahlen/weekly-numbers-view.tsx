@@ -17,7 +17,7 @@ import {
 
 const WEEK_COUNT = 12;
 const LABEL_COLUMN_CLASS = 'min-w-56';
-const WEEK_COLUMN_CLASS = 'h-auto py-2 text-right';
+const WEEK_COLUMN_CLASS = 'h-auto py-2';
 
 /** The table's columns: the label, then one column per week, the running week first. */
 export const WEEKLY_NUMBER_COLUMNS: readonly SkeletonColumn[] = [
@@ -31,6 +31,7 @@ export const WEEKLY_NUMBER_COLUMNS: readonly SkeletonColumn[] = [
     id: `woche-${index}`,
     header: hiddenHeader('Woche'),
     className: WEEK_COLUMN_CLASS,
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-8" />,
   })),
 ];
@@ -87,7 +88,7 @@ function WeeklyNumbersTable({ weeks }: { weeks: readonly WeeklyNumbers[] }): Rea
             {WEEKLY_NUMBER_COLUMNS.map((column, index) => {
               const week = index === 0 ? undefined : newestFirst[index - 1];
               return (
-                <TableHead key={column.id} className={column.className}>
+                <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                   {week ? <WeekHeading week={week} running={index === 1} /> : column.header}
                 </TableHead>
               );
@@ -111,7 +112,7 @@ function WeeklyNumbersTable({ weeks }: { weeks: readonly WeeklyNumbers[] }): Rea
                   {row.label}
                 </TableHead>
                 {newestFirst.map((week) => (
-                  <TableCell key={week.weekStart} className="text-right">
+                  <TableCell key={week.weekStart} numeric>
                     <CellValue cell={row.cell(week)} strong={row.total} />
                   </TableCell>
                 ))}

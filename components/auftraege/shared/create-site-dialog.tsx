@@ -94,7 +94,7 @@ function SiteAddressFields({
       <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
         <Field label="PLZ" htmlFor="create-site-postal-code">
           <Input
-            inputMode="numeric"
+            kind="postalCode"
             value={draft.postalCode}
             onChange={(event) => edit({ postalCode: event.target.value })}
           />

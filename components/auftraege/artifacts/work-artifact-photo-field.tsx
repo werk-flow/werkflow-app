@@ -6,6 +6,8 @@ import { Camera, ImageOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
+import { PhotoViewer } from '@/components/ui/photo-viewer';
+import { PlainButton } from '@/components/ui/plain-button';
 import type { DraftPhoto } from '@/lib/field-sync/device/draft-store';
 
 /** The photo's own bytes as an image the browser could decode, `failed` when it could not, null while it decodes. */
@@ -26,7 +28,7 @@ function usePhotoPreview(blob: Blob): string | 'failed' | null {
   return preview?.blob === blob ? preview.url : null;
 }
 
-/** A photo the device holds, shown from its own bytes. */
+/** A photo the device holds, shown from its own bytes; a tap opens it full screen. */
 function PhotoTile({
   photo,
   position,
@@ -37,6 +39,8 @@ function PhotoTile({
   onRemove: () => void;
 }) {
   const preview = usePhotoPreview(photo.blob);
+  const [viewing, setViewing] = useState(false);
+  const shown = preview === 'failed' ? null : preview;
   return (
     <li className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md border bg-muted">
       {preview === 'failed' ? (
@@ -45,11 +49,24 @@ function PhotoTile({
           Foto {position}: keine Vorschau
         </span>
       ) : (
-        preview && (
-          // eslint-disable-next-line @next/next/no-img-element -- an object URL of bytes on this device; next/image cannot load it
-          <img src={preview} alt={`Foto ${position}`} className="size-full object-cover" />
+        shown && (
+          <PlainButton
+            aria-label={`Foto ${position} öffnen`}
+            className="size-full"
+            focusAppearance="surface"
+            onClick={() => setViewing(true)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- an object URL of bytes on this device; next/image cannot load it */}
+            <img src={shown} alt="" className="size-full object-cover" />
+          </PlainButton>
         )
       )}
+      <PhotoViewer
+        src={viewing ? shown : null}
+        alt={`Foto ${position}`}
+        title={`Foto ${position}`}
+        onClose={() => setViewing(false)}
+      />
       <Button
         type="button"
         size="icon-sm"

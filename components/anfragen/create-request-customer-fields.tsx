@@ -42,7 +42,7 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Telefon" htmlFor="request-caller-phone">
           <Input
-            type="tel"
+            kind="phone"
             placeholder="+49 123 456789"
             value={callerPhone}
             onChange={(e) => setCallerPhone(e.target.value)}

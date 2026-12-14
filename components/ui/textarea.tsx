@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { useFieldContext } from '@/components/ui/field';
+import { useFieldContext, useRemainingCharacters } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
 
 // Inside a `Field`, the id, describedby, invalid and required attributes come
@@ -21,6 +21,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<'tex
     ref,
   ) => {
     const field = useFieldContext();
+    useRemainingCharacters(props.value, props.maxLength);
     return (
       <textarea
         ref={ref}

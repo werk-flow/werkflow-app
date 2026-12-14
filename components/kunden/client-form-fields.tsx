@@ -128,7 +128,7 @@ function ClientContactFields({
       </Field>
       <Field label="Telefon" htmlFor={`${idPrefix}-phone`}>
         <Input
-          type="tel"
+          kind="phone"
           placeholder="+49 123 456789"
           value={values.phone}
           onChange={(e) => onPhoneChange(e.target.value)}

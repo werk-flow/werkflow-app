@@ -1,5 +1,8 @@
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
+import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
+import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
+import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -857,6 +860,12 @@ createRoot(root).render(
         </RealtimeProvider>
       </OpenDialogProvider>
     </main>
+  ) : window.uiContractFixture === 'forgiving-field' ? (
+    <ForgivingFieldContractFixture />
+  ) : window.uiContractFixture === 'photo-viewer' ? (
+    <PhotoViewerContractFixture />
+  ) : window.uiContractFixture === 'table-columns' ? (
+    <TableColumnsContractFixture />
   ) : window.uiContractFixture === 'clock' ? (
     <ClockContractFixture />
   ) : window.uiContractFixture === 'break-rule-week' ? (

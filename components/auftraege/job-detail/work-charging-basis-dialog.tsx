@@ -311,9 +311,8 @@ function BasisFields({ form, update, errors, disabled }: FieldsProps) {
         <>
           <Field label="Festpreis netto" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
             <Input
+              kind="amount"
               id={FIELD.amount}
-              inputMode="decimal"
-              autoComplete="off"
               placeholder="0,00"
               value={form.amount}
               disabled={disabled}

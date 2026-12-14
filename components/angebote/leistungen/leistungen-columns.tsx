@@ -11,13 +11,15 @@ export const LEISTUNG_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'price',
     header: 'Verkaufspreis',
-    className: 'w-[180px] text-right',
+    className: 'w-[180px]',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-24" />,
   },
   {
     id: 'cost',
     header: 'Kostensatz',
-    className: 'w-[150px] text-right',
+    className: 'w-[150px]',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-20" />,
   },
   { id: 'tax', header: 'MwSt.', className: 'w-[80px]', skeleton: <Skeleton className="h-4 w-10" /> },

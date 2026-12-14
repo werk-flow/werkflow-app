@@ -568,6 +568,61 @@ const iconButtonNeedsNameRule = {
 };
 
 /**
+ * A right-aligned table cell is a number column: `TableCell numeric` and
+ * `TableHead numeric` carry the alignment, tabular figures, no wrapping and
+ * the dash for a missing value (werk-flow/werkflow-planning#923, N14). A cell
+ * of row controls is `TableActionsCell`. A class built at runtime is trusted.
+ */
+const tableNumericColumnRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      handBuilt:
+        'A right-aligned {{tag}} is a number column: pass `numeric` instead of `text-right`, so it gets tabular figures, no wrapping and a dash when the value is missing. A cell of row controls is TableActionsCell.',
+    },
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type !== 'JSXIdentifier' || !/^Table(Cell|Head)$/.test(node.name.name)) return;
+        if (node.parent.type !== 'JSXElement' && node.parent.type !== 'JSXFragment') return;
+        const classes = node.parent.type === 'JSXElement' ? classNameLiteral(node.parent) : null;
+        if (classes && /(^|\s)text-right(\s|$)/.test(classes))
+          context.report({ node, messageId: 'handBuilt', data: { tag: node.name.name } });
+      },
+    };
+  },
+};
+
+/**
+ * A phone field is `Input kind="phone"`: it gets the phone keyboard and, when
+ * it is left, a normalized number and a short-number hint
+ * (lib/ui/forgiving-input.ts). A hand-set `type="tel"` gets neither.
+ */
+const typedInputKindRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      handBuilt:
+        'A phone field is `Input kind="phone"`, not `type="tel"`: the kind normalizes the number when the field is left and flags one that is too short.',
+    },
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type !== 'JSXIdentifier' || node.name.name !== 'Input') return;
+        const type = node.attributes.find(
+          (attribute) => attribute.type === 'JSXAttribute' && attribute.name.name === 'type',
+        );
+        if (type && staticControlValue(type) === 'tel') context.report({ node, messageId: 'handBuilt' });
+      },
+    };
+  },
+};
+
+/**
  * Raw `<button>` and raw text `<input>` are registry-owned (components/ui):
  * `Button` or `PlainButton` set the type and the focus ring, `Input` inside
  * `Field` carries the label, the error and the ARIA wiring. 63 raw buttons
@@ -2163,6 +2218,8 @@ export const uiRules = {
     'submit-disabled-only-while-pending': submitDisabledOnlyWhilePendingRule,
     'action-disabled-only-while-pending': actionDisabledOnlyWhilePendingRule,
     'icon-button-needs-name': iconButtonNeedsNameRule,
+    'table-numeric-column': tableNumericColumnRule,
+    'typed-input-kind': typedInputKindRule,
     'no-raw-controls': noRawControlsRule,
     'no-block-in-paragraph': noBlockInParagraphRule,
     'pending-reset-on-failure': pendingResetOnFailureRule,

@@ -230,7 +230,7 @@ function OrderDesktopTable({ rows }: { rows: PurchaseOrderListRow[] }) {
         <TableHeader>
           <TableRow>
             {PURCHASE_ORDER_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                 {column.header}
               </TableHead>
             ))}
@@ -247,7 +247,7 @@ function OrderDesktopTable({ rows }: { rows: PurchaseOrderListRow[] }) {
                 {row.target.label}
               </TableCell>
               <TableCell className="max-w-40 break-words">{row.kommission ?? '—'}</TableCell>
-              <TableCell className="text-right tabular-nums">{row.lineCount}</TableCell>
+              <TableCell numeric>{row.lineCount}</TableCell>
               <TableCell>
                 <PurchaseOrderStateBadge state={row.state} />
               </TableCell>

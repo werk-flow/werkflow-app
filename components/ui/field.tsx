@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useId, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,10 @@ import { cn } from '@/lib/utils';
  * marker, the helper text, the error slot, and the ARIA wiring; `Input`,
  * `Textarea`, and the registry controls read the context so callers pass
  * nothing twice.
+ *
+ * A control also reports to its field: a typed `Input` (`kind`) the problem it
+ * found when it was left, and a control with `maxLength` how many characters
+ * remain once few do (werk-flow/werkflow-planning#923).
  */
 
 interface FieldContextValue {
@@ -22,12 +26,37 @@ interface FieldContextValue {
   describedBy: string | undefined;
   invalid: boolean;
   required: boolean;
+  /** The problem a typed control found when it was left; the field's own `error` wins. */
+  controlError: string | null;
+  setControlError: (message: string | null) => void;
+  setRemaining: (remaining: number | null) => void;
 }
 
 const FieldContext = createContext<FieldContextValue | null>(null);
 
 export function useFieldContext(): FieldContextValue | null {
   return useContext(FieldContext);
+}
+
+/** Limits below this are codes, such as a PLZ or a one-time code, and count no characters. */
+const COUNTED_LIMIT = 20;
+
+/**
+ * Reports the characters left of a controlled text control's `maxLength` to
+ * its field, once a fifth or less remains.
+ */
+export function useRemainingCharacters(value: unknown, maxLength: number | undefined): void {
+  const setRemaining = useFieldContext()?.setRemaining;
+  const remaining =
+    typeof value === 'string' && maxLength !== undefined && maxLength >= COUNTED_LIMIT
+      ? maxLength - value.length
+      : null;
+  const shown =
+    remaining !== null && maxLength !== undefined && remaining <= maxLength / 5 ? remaining : null;
+  useEffect(() => {
+    setRemaining?.(shown);
+  }, [setRemaining, shown]);
+  useEffect(() => () => setRemaining?.(null), [setRemaining]);
 }
 
 export interface FieldProps {
@@ -56,16 +85,30 @@ export function Field({
   children,
 }: FieldProps) {
   const generatedId = useId();
+  const [controlError, setControlError] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
   const controlId = htmlFor ?? generatedId;
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
   const descriptionId = description ? `${controlId}-description` : undefined;
-  const errorId = error ? `${controlId}-error` : undefined;
-  const describedBy = [errorId, descriptionId].filter(Boolean).join(' ') || undefined;
+  const shownError = error || controlError;
+  const errorId = shownError ? `${controlId}-error` : undefined;
+  const remainingId = remaining === null ? undefined : `${controlId}-remaining`;
+  const describedBy = [errorId, descriptionId, remainingId].filter(Boolean).join(' ') || undefined;
 
   return (
     <FieldContext.Provider
-      value={{ controlId, labelId, requiredDescriptionId, describedBy, invalid: Boolean(error), required }}
+      value={{
+        controlId,
+        labelId,
+        requiredDescriptionId,
+        describedBy,
+        invalid: Boolean(shownError),
+        required,
+        controlError,
+        setControlError,
+        setRemaining,
+      }}
     >
       <div data-slot="field" className={cn('grid gap-2', className)}>
         <Label
@@ -95,7 +138,12 @@ export function Field({
             {description}
           </p>
         )}
-        <ErrorText id={errorId}>{error}</ErrorText>
+        {remaining !== null && (
+          <p id={remainingId} className="text-xs text-muted-foreground tabular-nums">
+            {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
+          </p>
+        )}
+        <ErrorText id={errorId}>{shownError}</ErrorText>
       </div>
     </FieldContext.Provider>
   );

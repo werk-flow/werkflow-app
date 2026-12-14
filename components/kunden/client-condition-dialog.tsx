@@ -103,8 +103,7 @@ function PriceRow({
       </Field>
       <Field label="Preis netto je Einheit" htmlFor={priceId} required error={errors[priceId]}>
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind="amount"
           value={row.price}
           onChange={(event) => onChange({ ...row, price: event.target.value })}
           placeholder="0,00"

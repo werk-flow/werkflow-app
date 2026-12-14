@@ -81,7 +81,7 @@ export function TimePeriodResults({ results }: { results: readonly PeriodResultR
           <TableHeader>
             <TableRow>
               {TIME_PERIOD_RESULT_COLUMNS.map((column) => (
-                <TableHead key={column.id} className={column.className}>
+                <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                   {column.header}
                 </TableHead>
               ))}

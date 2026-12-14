@@ -203,8 +203,8 @@ function LeistungPriceHistory({
           <TableHeader>
             <TableRow>
               <TableHead>Gültig ab</TableHead>
-              <TableHead className="text-right">Verkaufspreis</TableHead>
-              <TableHead className="text-right">Kostensatz</TableHead>
+              <TableHead numeric>Verkaufspreis</TableHead>
+              <TableHead numeric>Kostensatz</TableHead>
               <TableHead>Erfasst am</TableHead>
               <TableHead>Stand</TableHead>
             </TableRow>
@@ -213,8 +213,8 @@ function LeistungPriceHistory({
             {rows.map(({ version, state }) => (
               <TableRow key={version.id}>
                 <TableCell className="tabular-nums">{formatGermanDate(version.validFrom)}</TableCell>
-                <TableCell className="text-right tabular-nums">{perUnit(version.salePriceCents)}</TableCell>
-                <TableCell className="text-right tabular-nums">
+                <TableCell numeric>{perUnit(version.salePriceCents)}</TableCell>
+                <TableCell numeric>
                   {version.costRateCents === null ? '—' : perUnit(version.costRateCents)}
                 </TableCell>
                 <TableCell className="tabular-nums text-muted-foreground">

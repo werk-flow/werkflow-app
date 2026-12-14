@@ -156,8 +156,7 @@ function FreeLineFields(props: LineProps) {
         </Field>
         <Field label="Einzelpreis netto" htmlFor={fieldId('price')} required error={errors[fieldId('price')]}>
           <Input
-            inputMode="decimal"
-            autoComplete="off"
+            kind="amount"
             value={line.price}
             onChange={(event) => onChange({ ...line, price: event.target.value })}
             placeholder="0,00"

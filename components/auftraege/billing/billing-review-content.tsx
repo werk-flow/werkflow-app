@@ -142,8 +142,8 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
           error={errors[rowFieldId(key, 'price')]}
         >
           <Input
+            kind="amount"
             id={rowFieldId(key, 'price')}
-            inputMode="decimal"
             value={form.price}
             disabled={disabled}
             onChange={(event) => onChange({ ...form, price: event.target.value })}

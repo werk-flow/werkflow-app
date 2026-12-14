@@ -310,7 +310,7 @@ export function ItemSupplierFields({
             error={numberErrors['inventory-item-purchase-price']}
           >
             <Input
-              inputMode="decimal"
+              kind="amount"
               value={form.purchasePrice}
               onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })}
             />
@@ -322,7 +322,7 @@ export function ItemSupplierFields({
             error={numberErrors['inventory-item-sale-price']}
           >
             <Input
-              inputMode="decimal"
+              kind="amount"
               value={form.salePrice}
               onChange={(event) => setForm({ ...form, salePrice: event.target.value })}
             />

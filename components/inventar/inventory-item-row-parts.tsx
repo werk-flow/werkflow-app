@@ -142,21 +142,14 @@ export function InventoryItemCells({
       <TableCell>
         <StockPlaces item={item} locations={locations} />
       </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatInventoryQuantity(item.totalOnHand, item.unit, 3)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums text-muted-foreground">
+      <TableCell numeric>{formatInventoryQuantity(item.totalOnHand, item.unit, 3)}</TableCell>
+      <TableCell numeric className="text-muted-foreground">
         {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}
       </TableCell>
-      <TableCell className="text-right tabular-nums text-muted-foreground">
+      <TableCell numeric className="text-muted-foreground">
         {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
       </TableCell>
-      <TableCell
-        className={cn(
-          'text-right tabular-nums font-medium',
-          item.shortfallQuantity > 0 && 'text-destructive',
-        )}
-      >
+      <TableCell numeric className={cn('font-medium', item.shortfallQuantity > 0 && 'text-destructive')}>
         {formatAvailableQuantity(item, item.unit)}
       </TableCell>
       <TableCell>

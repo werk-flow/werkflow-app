@@ -183,7 +183,7 @@ function OrderExtraFields({
     <>
       <Field label="Betrag netto in €" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
         <Input
-          inputMode="decimal"
+          kind="amount"
           value={values.amount}
           onChange={(event) => update({ amount: event.target.value })}
           disabled={isPending}

@@ -48,6 +48,7 @@ function ClientContactDetailFields({
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="Telefon" htmlFor="contact-phone">
           <Input
+            kind="phone"
             value={contactDialog.draft.phone ?? ''}
             onChange={(e) =>
               onContactDialogChange({

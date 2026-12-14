@@ -454,8 +454,7 @@ function PositionAmountFields({
         error={errors[fieldId('price')]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind="amount"
           value={position.price}
           onChange={(event) => onChange(withTypedPrice(position, event.target.value))}
           placeholder="0,00"

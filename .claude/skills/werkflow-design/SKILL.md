@@ -63,10 +63,10 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 - **Placement for the person doing the work.** Cut clicks, navigation and dead ends. A control stays on screen in proportion to how often its role uses it. A shortcut goes only where a task needs it, never onto every page. Put things where users expect them; on the phone the primary action sits at the bottom, in thumb reach.
 - **Figures lead somewhere.** A start-page figure says what it means and opens the next step („3 Aufträge ohne Termin“ leads to planning). No sentence under a heading unless it helps the task.
-- **Forms forgive.** Validate a field when it is left. Accept loose input and normalize it: phone, IBAN, PLZ, amounts with comma or dot. Prefill what WerkFlow knows. A limited field shows the characters left.
-- **Tables.** Numbers right-aligned in tabular figures, never truncated. Text truncates with the full value reachable. A dash marks a missing value, distinct from zero and from loading. The header stays pinned, and the first column where the table scrolls sideways. A sort arrow only on the sorted column. No button on every row: reveal it on hover or focus, with an overflow menu on touch. No density toggle.
+- **Forms forgive.** Validate a field when it is left. Accept loose input and normalize it: phone, IBAN, PLZ, amounts with comma or dot (`Input kind`). Prefill what WerkFlow knows. A limited field shows the characters left (`maxLength` in `Field`).
+- **Tables.** Numbers right-aligned in tabular figures, never truncated, and a dash for a missing value, distinct from zero and from loading (`numeric` columns). Text truncates with the full value reachable. The header stays pinned, and the first column where the table scrolls sideways. A sort arrow only on the sorted column. No button on every row: reveal it on hover or focus, with an overflow menu on touch. No density toggle.
 - **Long operations** with known steps (import, migration, PDF or export, upload) show progress or the steps ([wait ladder](../../../docs/technical/realtime-and-caching.md#feedback-and-stability)).
-- **Phone feel.** The press state shows on touch-down. Phone input text is at least 16 px, so iOS does not zoom. What hover reveals has a touch path. A photo or document opens full screen with pinch and double-tap zoom and closes with a swipe down.
+- **Phone feel.** The press state shows on touch-down. Phone input text is at least 16 px, so iOS does not zoom. What hover reveals has a touch path. A photo or document opens full screen with pinch and double-tap zoom and closes with a swipe down (`PhotoViewer`).
 - **Motion** grows from its trigger, can be interrupted and staggers what arrives together. The more often an action runs, the less it animates.
 
 ## Color

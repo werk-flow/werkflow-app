@@ -1,0 +1,228 @@
+'use client';
+
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+
+/**
+ * The one way a photo or an image document opens (werk-flow/werkflow-planning#923, N16):
+ * full screen, pinch or double tap to zoom, drag to look around while zoomed,
+ * swipe down to close. Double click zooms with a mouse.
+ */
+
+type View = { scale: number; x: number; y: number };
+type Point = { x: number; y: number };
+type Gesture =
+  | { kind: 'pinch'; startDistance: number; startView: View }
+  | { kind: 'pan'; start: Point; startView: View }
+  | { kind: 'swipe'; start: Point }
+  | null;
+
+const REST: View = { scale: 1, x: 0, y: 0 };
+const MAX_SCALE = 4;
+const TAP_SCALE = 2.5;
+const DOUBLE_TAP_MS = 300;
+/** A finger that moves less than this taps. */
+const TAP_SLOP_PX = 10;
+/** A swipe down past this closes the viewer. */
+const SWIPE_CLOSE_PX = 120;
+
+function distance(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** Keeps the zoomed image covering its frame: it never slides further than its overhang. */
+function clampView(view: View, frame: DOMRect | undefined): View {
+  if (view.scale <= 1 || !frame) return REST;
+  const limitX = ((view.scale - 1) * frame.width) / 2;
+  const limitY = ((view.scale - 1) * frame.height) / 2;
+  return {
+    scale: view.scale,
+    x: Math.max(-limitX, Math.min(limitX, view.x)),
+    y: Math.max(-limitY, Math.min(limitY, view.y)),
+  };
+}
+
+/** Zooms to `TAP_SCALE` with the tapped point held in place, or back to the whole image. */
+function toggledView(view: View, at: Point, frame: DOMRect | undefined): View {
+  if (view.scale > 1 || !frame) return REST;
+  const fromCenter = { x: at.x - frame.left - frame.width / 2, y: at.y - frame.top - frame.height / 2 };
+  return clampView(
+    { scale: TAP_SCALE, x: fromCenter.x * (1 - TAP_SCALE), y: fromCenter.y * (1 - TAP_SCALE) },
+    frame,
+  );
+}
+
+/** The gesture the fingers now on the image begin: two pinch; one pans a zoomed image, or swipes. */
+function gestureOf(fingers: readonly Point[], startView: View): Gesture {
+  const [first, second] = fingers;
+  if (first && second) return { kind: 'pinch', startDistance: distance(first, second), startView };
+  if (!first) return null;
+  return startView.scale > 1 ? { kind: 'pan', start: first, startView } : { kind: 'swipe', start: first };
+}
+
+/** Where a move takes the image: a new view, or how far a swipe has pulled it down. */
+function stepOf(
+  gesture: Exclude<Gesture, null>,
+  fingers: readonly Point[],
+  at: Point,
+  frame: DOMRect | undefined,
+): { view: View } | { swipeY: number } | null {
+  if (gesture.kind === 'pinch') {
+    const [first, second] = fingers;
+    if (!first || !second) return null;
+    const { startView } = gesture;
+    const scale = Math.min(MAX_SCALE, (startView.scale * distance(first, second)) / gesture.startDistance);
+    const ratio = scale / startView.scale;
+    return { view: { scale, x: startView.x * ratio, y: startView.y * ratio } };
+  }
+  if (gesture.kind === 'swipe') return { swipeY: Math.max(0, at.y - gesture.start.y) };
+  const { startView, start } = gesture;
+  return {
+    view: clampView(
+      { scale: startView.scale, x: startView.x + at.x - start.x, y: startView.y + at.y - start.y },
+      frame,
+    ),
+  };
+}
+
+type Tap = { time: number; at: Point };
+
+function isSecondTap(previous: Tap | null, tap: Tap): boolean {
+  return (
+    previous !== null &&
+    tap.time - previous.time < DOUBLE_TAP_MS &&
+    distance(previous.at, tap.at) < TAP_SLOP_PX * 3
+  );
+}
+
+function useZoomGestures(onSwipeDown: () => void) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, Point>());
+  const gesture = useRef<Gesture>(null);
+  const moved = useRef(false);
+  const lastTap = useRef<Tap | null>(null);
+  const lastPointerType = useRef('mouse');
+  const [view, setView] = useState<View>(REST);
+  const [swipeY, setSwipeY] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const frame = () => frameRef.current?.getBoundingClientRect();
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    lastPointerType.current = event.pointerType;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 1) moved.current = false;
+    setMoving(true);
+    gesture.current = gestureOf([...pointers.current.values()], view);
+  }
+
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!pointers.current.has(event.pointerId) || !gesture.current) return;
+    const at = { x: event.clientX, y: event.clientY };
+    pointers.current.set(event.pointerId, at);
+    const current = gesture.current;
+    if (current.kind === 'pinch' || distance(at, current.start) > TAP_SLOP_PX) moved.current = true;
+    const step = stepOf(current, [...pointers.current.values()], at, frame());
+    if (step && 'view' in step) setView(step.view);
+    else if (step) setSwipeY(step.swipeY);
+  }
+
+  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!pointers.current.delete(event.pointerId)) return;
+    const ended = gesture.current;
+    const settled = clampView(view, frame());
+    setView(settled);
+    // One finger of a pinch lifts: the other pans on from here.
+    gesture.current = gestureOf([...pointers.current.values()], settled);
+    if (pointers.current.size > 0) return;
+    setMoving(false);
+    setSwipeY(0);
+    if (event.type === 'pointercancel') return;
+    if (ended?.kind === 'swipe' && swipeY > SWIPE_CLOSE_PX) return onSwipeDown();
+    if (moved.current || event.pointerType === 'mouse') return;
+    const tap = { time: event.timeStamp, at: { x: event.clientX, y: event.clientY } };
+    if (isSecondTap(lastTap.current, tap)) setView(toggledView(settled, tap.at, frame()));
+    lastTap.current = isSecondTap(lastTap.current, tap) ? null : tap;
+  }
+
+  return {
+    frameRef,
+    view,
+    swipeY,
+    moving,
+    handlers: {
+      onPointerDown,
+      onPointerMove,
+      onPointerUp,
+      onPointerCancel: onPointerUp,
+      // Chromium follows a double tap with a dblclick; the taps already toggled.
+      onDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => {
+        if (lastPointerType.current === 'mouse')
+          setView(toggledView(view, { x: event.clientX, y: event.clientY }, frame()));
+      },
+    },
+  };
+}
+
+/** An image that zooms and pans in place; a swipe down at full size calls `onSwipeDown`. */
+export function ZoomableImage({
+  src,
+  alt,
+  onSwipeDown,
+}: {
+  src: string;
+  alt: string;
+  onSwipeDown: () => void;
+}) {
+  const { frameRef, view, swipeY, moving, handlers } = useZoomGestures(onSwipeDown);
+  return (
+    <div
+      ref={frameRef}
+      data-slot="zoomable-image"
+      data-zoomed={view.scale > 1 ? 'true' : undefined}
+      className="flex size-full touch-none items-center justify-center overflow-hidden select-none"
+      {...handlers}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- object URLs and short-lived signed URLs; next/image cannot load or cache them */}
+      <img
+        src={src}
+        alt={alt}
+        draggable={false}
+        className={cn('max-h-full max-w-full object-contain', !moving && 'transition-transform')}
+        style={{
+          transform: `translate(${view.x}px, ${view.y + swipeY}px) scale(${view.scale})`,
+          opacity: swipeY > 0 ? Math.max(0.4, 1 - swipeY / (SWIPE_CLOSE_PX * 3)) : undefined,
+        }}
+      />
+    </div>
+  );
+}
+
+type PhotoViewerProps = {
+  /** The image; `null` keeps the viewer closed. */
+  src: string | null;
+  alt: string;
+  title: string;
+  onClose: () => void;
+};
+
+/** A photo full screen over everything else; Escape, the close button and a swipe down close it. */
+export function PhotoViewer({ src, alt, title, onClose }: PhotoViewerProps) {
+  return (
+    <Dialog open={src !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex !h-dvh !max-h-dvh !w-screen flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white sm:!max-w-none">
+        <DialogHeader className="px-4 py-3">
+          <DialogTitle className="truncate text-white">{title}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Zum Vergrößern zweimal tippen oder mit zwei Fingern ziehen, zum Schließen nach unten wischen.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1">
+          {src && <ZoomableImage src={src} alt={alt} onSwipeDown={onClose} />}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -168,8 +168,7 @@ function SiteAccessProposalFields({
       </Field>
       <Field label="Telefon" htmlFor={SITE_ACCESS_FIELD_IDS.contactPhone}>
         <Input
-          type="tel"
-          inputMode="tel"
+          kind="phone"
           value={values.contactPhone}
           onChange={(event) => set('contactPhone')(event.target.value)}
           maxLength={SITE_ACCESS_LIMITS.contactPhone}

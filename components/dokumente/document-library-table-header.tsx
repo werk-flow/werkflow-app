@@ -98,7 +98,7 @@ export function DocumentLibraryTableHeader({
         {DOCUMENT_COLUMNS.map((column) => {
           if (column.id === 'selection') {
             return (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                 <SelectionCircle
                   checked={allVisibleSelected}
                   alwaysVisible
@@ -114,7 +114,7 @@ export function DocumentLibraryTableHeader({
           }
           if (column.id === 'actions') {
             return (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                 {column.header}
               </TableHead>
             );

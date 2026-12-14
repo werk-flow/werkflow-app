@@ -137,9 +137,8 @@ function StandbyAllowanceFields({
       {unit === 'off' ? null : (
         <Field label="Betrag in Euro" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
           <Input
+            kind="amount"
             id={FIELD.amount}
-            inputMode="decimal"
-            autoComplete="off"
             placeholder="100,00"
             value={amount}
             onChange={(event) => onAmountChange(event.target.value)}

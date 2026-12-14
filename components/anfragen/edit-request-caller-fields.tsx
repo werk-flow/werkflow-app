@@ -29,7 +29,7 @@ export function EditRequestCallerFields({ form }: { form: EditRequestForm }) {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Telefon" htmlFor="edit-caller-phone">
           <Input
-            type="tel"
+            kind="phone"
             value={callerPhone}
             onChange={(e) => setCallerPhone(e.target.value)}
             disabled={isLoading}
