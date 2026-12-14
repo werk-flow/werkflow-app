@@ -93,11 +93,34 @@ function exportedComponent(file: string, name: string, host: SourceHost, depth =
   }
   if (name === 'default') return null;
   const node = localFunction(source, name);
-  return node ? { file, name, node } : null;
+  if (node) return { file, name, node };
+  // `export * from` passes on every named export; the depth bound ends an export cycle.
+  for (const statement of source.statements) {
+    if (!ts.isExportDeclaration(statement) || statement.exportClause || statement.isTypeOnly) continue;
+    if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const target = resolveProductModule(file, statement.moduleSpecifier.text, host);
+    const found = target === null ? null : exportedComponent(target, name, host, depth + 1);
+    if (found) return found;
+  }
+  return null;
 }
 
-/** The component a name in `source` stands for, declared there or imported from a product module. */
+/**
+ * The component a name in `source` stands for, declared there or imported from a product module.
+ * `Parts.Tabs` names `Tabs` of the module imported as `* as Parts`.
+ */
 function componentOf(source: ts.SourceFile, tag: string, host: SourceHost, depth = 0): Component | null {
+  const [namespace, member] = tag.split('.');
+  if (namespace !== undefined && member !== undefined) {
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const bindings = statement.importClause?.namedBindings;
+      if (!bindings || !ts.isNamespaceImport(bindings) || bindings.name.text !== namespace) continue;
+      const target = resolveProductModule(source.fileName, statement.moduleSpecifier.text, host);
+      return target === null ? null : exportedComponent(target, member, host, depth + 1);
+    }
+    return null;
+  }
   const local = localFunction(source, tag);
   if (local) return { file: source.fileName, name: tag, node: local };
   for (const statement of source.statements) {
@@ -133,8 +156,10 @@ function tagsOutsideSuspense(node: ts.Node): string[] {
       for (const attribute of opening.attributes.properties) visit(attribute);
       return;
     }
-    if (opening && ts.isIdentifier(opening.tagName) && /^[A-Z]/.test(opening.tagName.text))
-      tags.push(opening.tagName.text);
+    const tag = opening?.tagName;
+    if (tag && ts.isIdentifier(tag) && /^[A-Z]/.test(tag.text)) tags.push(tag.text);
+    if (tag && ts.isPropertyAccessExpression(tag) && ts.isIdentifier(tag.expression))
+      tags.push(`${tag.expression.text}.${tag.name.text}`);
     ts.forEachChild(current, visit);
   };
   visit(node);
@@ -210,6 +235,17 @@ describe('no layout awaits a read above a loading.tsx', () => {
     'app/f/layout.tsx': "import Shared from '@/components/shared-layout';\nexport default Shared;",
     'app/g/layout.tsx': "export { default } from '@/components/shared-layout';",
     'app/h/layout.tsx': "export { SharedLayout as default } from '@/components/shared-layout';",
+    'app/i/layout.tsx': [
+      "import * as Parts from '@/components/parts';",
+      'export default function ILayout({ children }) { return <main><Parts.Tabs />{children}</main>; }',
+    ].join('\n'),
+    'app/j/layout.tsx': [
+      "import { Tabs } from '@/components/parts';",
+      'export default function JLayout({ children }) { return <main><Tabs />{children}</main>; }',
+    ].join('\n'),
+    'components/parts/index.ts': "export * from './other';\nexport * from './slow-tabs';",
+    'components/parts/other.tsx': "export * from './index';\nexport function Other() { return null; }",
+    'components/parts/slow-tabs.tsx': 'export async function Tabs() { await read(); return null; }',
     'components/shared-layout.tsx': [
       'export async function SharedLayout({ children }) { await read(); return children; }',
       'export default SharedLayout;',
@@ -237,6 +273,15 @@ describe('no layout awaits a read above a loading.tsx', () => {
       expect(blockingComponents(layout, host)).toEqual([
         `${layout}: SharedLayout (components/shared-layout.tsx:1) is async`,
       ]);
+  });
+
+  test('probes: a component through a namespace import or an `export *` barrel, cycles included, is reported', () => {
+    expect(blockingComponents('app/i/layout.tsx', host)).toEqual([
+      'app/i/layout.tsx: Tabs (components/parts/slow-tabs.tsx:1) is async',
+    ]);
+    expect(blockingComponents('app/j/layout.tsx', host)).toEqual([
+      'app/j/layout.tsx: Tabs (components/parts/slow-tabs.tsx:1) is async',
+    ]);
   });
 
   test('probes: an async component inside a Suspense, and a client module, are not reported', () => {
