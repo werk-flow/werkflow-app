@@ -111,9 +111,12 @@ export function parsePackageForm(form: PackageForm): ParsedPackage {
     : { ok: true, value: { name, lines: parsed } };
 }
 
+/** The sentence of a save that failed for no reason the server named. */
+export const PACKAGE_SAVE_FAILED = 'Das Paket konnte nicht gespeichert werden. Versuche es erneut.';
+
 /** The sentences of the save's refusals; the shared codes keep their sentence (describeFailure). */
 export const PACKAGE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
-  save_failed: 'Das Paket konnte nicht gespeichert werden. Versuche es erneut.',
+  save_failed: PACKAGE_SAVE_FAILED,
   invalid_input: 'Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.',
   package_changed:
     'Jemand hat das Paket gerade geändert. Schließe den Dialog und öffne das Paket neu, deine Eingaben gehen dabei verloren.',

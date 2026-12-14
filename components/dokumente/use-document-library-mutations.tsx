@@ -118,11 +118,18 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
       .catch(() => false);
   }
 
-  // Drops the rows at once, runs the mutation per document, and restores the
-  // rows whose mutation failed. Used for trash and restore in both directions.
+  /** Brings a refused row back at once; the one error banner counts the batch's failures so far. */
+  function revertFailedRow(id: string, failure: string): void {
+    documentList.revert(id, failure, (message) => showFeedback('error', message));
+  }
+
+  // Drops the rows at once, runs the mutation per document, and brings each
+  // refused row back as its answer arrives. Used for trash and restore in
+  // both directions.
   async function mutateDocuments(
     documentsToMutate: OrganizationDocument[],
     mutation: (documentId: string) => Promise<DocumentMutationResult>,
+    failure: (failedCount: number) => string,
   ): Promise<{ failedCount: number }> {
     for (const document of documentsToMutate) {
       documentList.remove(document.id);
@@ -132,7 +139,7 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
       const succeeded = await runMutation(document.id, () => mutation(document.id));
       if (succeeded) continue;
       failedCount++;
-      documentList.rollback(document.id);
+      revertFailedRow(document.id, failure(failedCount));
     }
     return { failedCount };
   }
@@ -147,12 +154,10 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
     return runDocumentMutationFlow(async () => {
       const total = documentsToMutate.length;
       const since = waitForDocuments.markChange();
-      const { failedCount } = await mutateDocuments(documentsToMutate, mutation);
-      if (failedCount > 0) {
-        showFeedback('error', sentences.failure(failedCount, total));
-      } else {
-        showUndoBanner(sentences.success(total), undo);
-      }
+      const { failedCount } = await mutateDocuments(documentsToMutate, mutation, (failed) =>
+        sentences.failure(failed, total),
+      );
+      if (failedCount === 0) showUndoBanner(sentences.success(total), undo);
       if (failedCount < total) await waitForDocuments(since);
     });
   }
@@ -179,6 +184,7 @@ export function useDocumentLibraryMutations(serverDocuments: OrganizationDocumen
     waitForDocuments,
     runDocumentMutationFlow,
     mutateDocuments,
+    revertFailedRow,
     trashDocuments,
     restoreDocuments,
   };

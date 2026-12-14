@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 
 import type { useBanner } from '@/components/ui/banner';
-import type { useOptimisticList } from '@/hooks/use-optimistic-list';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createJob } from '@/lib/jobs/actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
@@ -37,58 +37,58 @@ type AuftraegeCreateActionsOptions = Pick<
   'handleJobCreated' | 'handleProjectCreated'
 > & {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
-  insertJob: ReturnType<typeof useOptimisticList<Job>>['insert'];
-  rollbackJob: ReturnType<typeof useOptimisticList<Job>>['rollback'];
-  insertProject: ReturnType<typeof useOptimisticList<ProjectWithDetails>>['insert'];
-  rollbackProject: ReturnType<typeof useOptimisticList<ProjectWithDetails>>['rollback'];
+  insertJob: OptimisticList<Job>['insert'];
+  revertJob: OptimisticList<Job>['revert'];
+  discardJob: OptimisticList<Job>['discard'];
+  insertProject: OptimisticList<ProjectWithDetails>['insert'];
+  revertProject: OptimisticList<ProjectWithDetails>['revert'];
+  discardProject: OptimisticList<ProjectWithDetails>['discard'];
 };
 
 type AuftraegeProjectCreateOptions = Pick<
   AuftraegeCreateActionsOptions,
-  'showBanner' | 'insertProject' | 'rollbackProject' | 'handleProjectCreated'
+  'showBanner' | 'insertProject' | 'revertProject' | 'discardProject' | 'handleProjectCreated'
 >;
 
-/** The deferred project create: pending row, server call, job links, rollback. */
+/** The deferred project create: pending row, server call, job links, revert. */
 function useAuftraegeProjectCreate({
   showBanner,
   insertProject,
-  rollbackProject,
+  revertProject,
+  discardProject,
   handleProjectCreated,
 }: AuftraegeProjectCreateOptions) {
   return useCallback(
     async (submission: CreateProjectSubmission) => {
       const tempId = `pending-project-${crypto.randomUUID()}`;
+      const showError = (message: string) => showBanner({ variant: 'error', message });
       insertProject(tempId, buildProjectDraft(tempId, submission.input));
       try {
         const result = await createProject(submission.input);
         if (!result.success) {
-          rollbackProject(tempId);
-          showBanner({
-            variant: 'error',
-            message: createFailureMessage(CREATE_PROJECT_ERROR_MESSAGES, result.error, PROJECT_NOT_CREATED),
-          });
+          revertProject(
+            tempId,
+            createFailureMessage(CREATE_PROJECT_ERROR_MESSAGES, result.error, PROJECT_NOT_CREATED),
+            showError,
+          );
           return;
         }
         const failedLinkCount = await linkJobsToProject(result.project.id, submission.linkedJobIds);
-        rollbackProject(tempId);
+        discardProject(tempId);
         handleProjectCreated({
           project: result.project,
           linkedJobIds: submission.linkedJobIds,
         });
         showBanner(projectCreatedBanner(failedLinkCount));
       } catch {
-        rollbackProject(tempId);
-        showBanner({
-          variant: 'error',
-          message: createFailureMessage(
-            CREATE_PROJECT_ERROR_MESSAGES,
-            'unexpected_error',
-            PROJECT_NOT_CREATED,
-          ),
-        });
+        revertProject(
+          tempId,
+          createFailureMessage(CREATE_PROJECT_ERROR_MESSAGES, 'unexpected_error', PROJECT_NOT_CREATED),
+          showError,
+        );
       }
     },
-    [handleProjectCreated, insertProject, rollbackProject, showBanner],
+    [handleProjectCreated, insertProject, revertProject, discardProject, showBanner],
   );
 }
 
@@ -100,10 +100,11 @@ function settleJobCreate(
   pending: CreateJobSubmission & { tempId: string },
   {
     setJobCreateAwaitingApproval,
-    rollbackJob,
+    revertJob,
+    discardJob,
     showBanner,
     handleJobCreated,
-  }: Pick<AuftraegeCreateActionsOptions, 'rollbackJob' | 'showBanner' | 'handleJobCreated'> & {
+  }: Pick<AuftraegeCreateActionsOptions, 'revertJob' | 'discardJob' | 'showBanner' | 'handleJobCreated'> & {
     setJobCreateAwaitingApproval: (awaiting: JobCreateAwaitingApproval | null) => void;
   },
 ): void {
@@ -117,28 +118,32 @@ function settleJobCreate(
     return;
   }
   setJobCreateAwaitingApproval(null);
-  rollbackJob(pending.tempId);
   if (outcome.success) {
+    discardJob(pending.tempId);
     handleJobCreated({ job: outcome.job, assignedUserIds: pending.assignedUserIds });
     showBanner({ variant: 'success', message: 'Auftrag erfolgreich erstellt!' });
   } else if (isPlanningWarning(outcome)) {
     // Taken back in the planning dialog: nothing was created.
+    discardJob(pending.tempId);
     showBanner({ variant: 'info', message: JOB_NOT_CREATED });
   } else {
-    showBanner({
-      variant: 'error',
-      message: createFailureMessage(CREATE_JOB_ERROR_MESSAGES, outcome.error, JOB_NOT_CREATED),
-    });
+    revertJob(
+      pending.tempId,
+      createFailureMessage(CREATE_JOB_ERROR_MESSAGES, outcome.error, JOB_NOT_CREATED),
+      (message) => showBanner({ variant: 'error', message }),
+    );
   }
 }
 
-/** Deferred creates from the dialog: pending row, server call, qualification and planning confirms, rollback. */
+/** Deferred creates from the dialog: pending row, server call, qualification and planning confirms, revert. */
 export function useAuftraegeCreateActions({
   showBanner,
   insertJob,
-  rollbackJob,
+  revertJob,
+  discardJob,
   insertProject,
-  rollbackProject,
+  revertProject,
+  discardProject,
   handleJobCreated,
   handleProjectCreated,
 }: AuftraegeCreateActionsOptions) {
@@ -156,7 +161,8 @@ export function useAuftraegeCreateActions({
       const settle = (outcome: JobCreateOutcome) =>
         settleJobCreate(outcome, pending, {
           setJobCreateAwaitingApproval,
-          rollbackJob,
+          revertJob,
+          discardJob,
           showBanner,
           handleJobCreated,
         });
@@ -170,7 +176,7 @@ export function useAuftraegeCreateActions({
         settle({ success: false, error: 'unexpected_error' });
       }
     },
-    [handleJobCreated, rollbackJob, runCreateJob, showBanner],
+    [handleJobCreated, revertJob, discardJob, runCreateJob, showBanner],
   );
 
   const handleJobSubmit = useCallback(
@@ -184,15 +190,17 @@ export function useAuftraegeCreateActions({
 
   const handleJobCreateCancel = useCallback(() => {
     if (!jobCreateAwaitingApproval) return;
-    rollbackJob(jobCreateAwaitingApproval.tempId);
+    // Taken back in the confirm step: no failure, so the row leaves without a revert.
+    discardJob(jobCreateAwaitingApproval.tempId);
     setJobCreateAwaitingApproval(null);
     showBanner({ variant: 'info', message: JOB_NOT_CREATED });
-  }, [jobCreateAwaitingApproval, rollbackJob, showBanner]);
+  }, [jobCreateAwaitingApproval, discardJob, showBanner]);
 
   const handleProjectSubmit = useAuftraegeProjectCreate({
     showBanner,
     insertProject,
-    rollbackProject,
+    revertProject,
+    discardProject,
     handleProjectCreated,
   });
 

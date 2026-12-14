@@ -27,6 +27,12 @@ export type DocumentConfirmDialogState =
     } & ConfirmActionStep)
   | null;
 
+function deleteFailure(failedCount: number): string {
+  return failedCount === 1
+    ? '1 Eintrag konnte nicht gelöscht werden.'
+    : `${failedCount} Einträge konnten nicht gelöscht werden.`;
+}
+
 // Folders have no restore action, so a selection that contains one reports
 // without offering „Rückgängig".
 async function trashDocumentsAndFolders({
@@ -43,20 +49,20 @@ async function trashDocumentsAndFolders({
   const selectedItemLabel = itemCount === 1 ? '1 Eintrag' : `${itemCount} Einträge`;
   // Several revalidating actions: an earlier one's render can land before the wait.
   const since = waitForDocuments.markChange();
-  const { failedCount: failedDocumentCount } = await mutateDocuments(documentsToDelete, deleteDocument);
+  const { failedCount: failedDocumentCount } = await mutateDocuments(
+    documentsToDelete,
+    deleteDocument,
+    deleteFailure,
+  );
   let failedCount = failedDocumentCount;
   for (const folder of foldersToDelete) {
     const succeeded = await runMutation(folder.id, () => deleteDocumentFolder(folder.id));
     if (!succeeded) failedCount++;
   }
 
-  if (failedCount > 0) {
-    const failedItemLabel = failedCount === 1 ? '1 Eintrag' : `${failedCount} Einträge`;
-    showFeedback(
-      'error',
-      `${failedItemLabel} ${failedCount === 1 ? 'konnte' : 'konnten'} nicht gelöscht werden.`,
-    );
-  } else {
+  if (failedCount > failedDocumentCount) {
+    showFeedback('error', deleteFailure(failedCount));
+  } else if (failedCount === 0) {
     showFeedback(
       'success',
       `${selectedItemLabel} ${itemCount === 1 ? 'wurde' : 'wurden'} in den Papierkorb verschoben.`,

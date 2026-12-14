@@ -232,7 +232,7 @@ export function MitarbeiterTabs({
     members,
     initialMembers,
     updateMember: memberList.update,
-    rollbackMember: memberList.rollback,
+    revertMember: memberList.revert,
   });
 
   const { memberIds, personnelWithoutMembership, personnelByUserId } = useMitarbeiterPersonnelLookups(

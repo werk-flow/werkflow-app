@@ -5,7 +5,7 @@ import { useCallback } from 'react';
 import type { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import type { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
-import type { useOptimisticList } from '@/hooks/use-optimistic-list';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { deleteJob } from '@/lib/jobs/actions';
 import { JOB_DELETE_FAILED_MESSAGE } from '@/lib/jobs/messages';
@@ -15,7 +15,7 @@ import { describeJobDeleteError } from './job-actions-menu';
 import { describeProjectDeleteError, PROJECT_DELETE_FAILED_MESSAGE } from './project-actions-menu';
 import type { useAuftraegeLocalUpdates } from './use-auftraege-local-updates';
 
-type OptimisticListControls = ReturnType<typeof useOptimisticList>;
+type OptimisticListControls = OptimisticList<unknown>;
 
 type AuftraegeRowActionsOptions = Pick<
   ReturnType<typeof useAuftraegeLocalUpdates>,
@@ -31,18 +31,18 @@ type AuftraegeRowActionsOptions = Pick<
   setJobs: ReturnType<typeof useLiveAuftraegeData>['setJobs'];
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   removeJob: OptimisticListControls['remove'];
-  rollbackJob: OptimisticListControls['rollback'];
+  revertJob: OptimisticListControls['revert'];
   removeProject: OptimisticListControls['remove'];
-  rollbackProject: OptimisticListControls['rollback'];
+  revertProject: OptimisticListControls['revert'];
 };
 
 type AuftraegeRowDeletesOptions = Pick<
   AuftraegeRowActionsOptions,
   | 'showBanner'
   | 'removeJob'
-  | 'rollbackJob'
+  | 'revertJob'
   | 'removeProject'
-  | 'rollbackProject'
+  | 'revertProject'
   | 'handleJobDelete'
   | 'handleProjectDelete'
 >;
@@ -51,30 +51,29 @@ type AuftraegeRowDeletesOptions = Pick<
 function useAuftraegeRowDeletes({
   showBanner,
   removeJob,
-  rollbackJob,
+  revertJob,
   removeProject,
-  rollbackProject,
+  revertProject,
   handleJobDelete,
   handleProjectDelete,
 }: AuftraegeRowDeletesOptions) {
+  const showError = useCallback((message: string) => showBanner({ variant: 'error', message }), [showBanner]);
   const handleJobDeleteRequested = useCallback(
     async (jobId: string) => {
       removeJob(jobId);
       try {
         const result = await deleteJob(jobId);
         if (!result.success) {
-          rollbackJob(jobId);
-          showBanner({ variant: 'error', message: describeJobDeleteError(result.error) });
+          revertJob(jobId, describeJobDeleteError(result.error), showError);
           return;
         }
         handleJobDelete(jobId);
         showBanner({ variant: 'success', message: 'Auftrag gelöscht.' });
       } catch {
-        rollbackJob(jobId);
-        showBanner({ variant: 'error', message: JOB_DELETE_FAILED_MESSAGE });
+        revertJob(jobId, JOB_DELETE_FAILED_MESSAGE, showError);
       }
     },
-    [handleJobDelete, removeJob, rollbackJob, showBanner],
+    [handleJobDelete, removeJob, revertJob, showBanner, showError],
   );
 
   const handleProjectDeleteRequested = useCallback(
@@ -83,18 +82,16 @@ function useAuftraegeRowDeletes({
       try {
         const result = await deleteProject(projectId);
         if (!result.success) {
-          rollbackProject(projectId);
-          showBanner({ variant: 'error', message: describeProjectDeleteError(result.error) });
+          revertProject(projectId, describeProjectDeleteError(result.error), showError);
           return;
         }
         handleProjectDelete(projectId);
         showBanner({ variant: 'success', message: 'Projekt gelöscht.' });
       } catch {
-        rollbackProject(projectId);
-        showBanner({ variant: 'error', message: PROJECT_DELETE_FAILED_MESSAGE });
+        revertProject(projectId, PROJECT_DELETE_FAILED_MESSAGE, showError);
       }
     },
-    [handleProjectDelete, removeProject, rollbackProject, showBanner],
+    [handleProjectDelete, removeProject, revertProject, showBanner, showError],
   );
 
   return { handleJobDeleteRequested, handleProjectDeleteRequested };
@@ -107,9 +104,9 @@ export function useAuftraegeRowActions({
   setJobs,
   showBanner,
   removeJob,
-  rollbackJob,
+  revertJob,
   removeProject,
-  rollbackProject,
+  revertProject,
   handleJobUpsert,
   handleJobDelete,
   handleProjectUpsert,
@@ -123,9 +120,9 @@ export function useAuftraegeRowActions({
   const { handleJobDeleteRequested, handleProjectDeleteRequested } = useAuftraegeRowDeletes({
     showBanner,
     removeJob,
-    rollbackJob,
+    revertJob,
     removeProject,
-    rollbackProject,
+    revertProject,
     handleJobDelete,
     handleProjectDelete,
   });

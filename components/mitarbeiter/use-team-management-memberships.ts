@@ -5,16 +5,13 @@ import type { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
 import { addTeamMembership, endTeamMembership } from '@/lib/qualifications/actions';
 import type { QualificationWorkspace, Team } from '@/lib/qualifications/types';
-import type { useOptimisticList } from '@/hooks/use-optimistic-list';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export type TeamMembership = QualificationWorkspace['teamMemberships'][number];
 
-type TeamMembershipOptimisticList = Pick<
-  ReturnType<typeof useOptimisticList<TeamMembership>>,
-  'insert' | 'rollback' | 'settle'
->;
+type TeamMembershipOptimisticList = Pick<OptimisticList<TeamMembership>, 'insert' | 'revert' | 'settle'>;
 
 type TeamManagementMembershipsInput = {
   membershipList: TeamMembershipOptimisticList;
@@ -109,13 +106,14 @@ async function addMembership({
         validUntil,
       });
       if (!result.success) {
-        membershipList.rollback(draftId);
-        setAddError(
+        membershipList.revert(
+          draftId,
           describeFailure(
             result.error,
             { overlap: 'Diese Teamzugehörigkeit besteht bereits.' },
             'Das Teammitglied konnte nicht hinzugefügt werden.',
           ),
+          setAddError,
         );
         return;
       }
@@ -133,8 +131,7 @@ async function addMembership({
       });
       settle(membershipList, draftId);
     } catch {
-      membershipList.rollback(draftId);
-      setAddError('Das Teammitglied konnte nicht hinzugefügt werden.');
+      membershipList.revert(draftId, 'Das Teammitglied konnte nicht hinzugefügt werden.', setAddError);
     }
   });
 }

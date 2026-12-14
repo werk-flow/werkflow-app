@@ -68,9 +68,12 @@ export function parseTextBlockForm(form: TextBlockForm): ParsedTextBlock {
     : { ok: true, value: { kind: form.kind, name, body } };
 }
 
+/** The sentence of a save that failed for no reason the server named. */
+export const TEXT_BLOCK_SAVE_FAILED = 'Der Textbaustein konnte nicht gespeichert werden. Versuche es erneut.';
+
 /** The sentences of the save's refusals; the shared codes keep their sentence (describeFailure). */
 export const TEXT_BLOCK_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
-  save_failed: 'Der Textbaustein konnte nicht gespeichert werden. Versuche es erneut.',
+  save_failed: TEXT_BLOCK_SAVE_FAILED,
   invalid_input: 'Eine Angabe passt nicht. Prüfe Name und Text und speichere erneut.',
   text_block_changed:
     'Jemand hat den Textbaustein gerade geändert. Schließe den Dialog und öffne ihn neu, deine Eingaben gehen dabei verloren.',

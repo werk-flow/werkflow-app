@@ -16,7 +16,7 @@ import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import type { ActionFailure, ActionResult } from '@/lib/action-result';
+import type { ActionFailure } from '@/lib/action-result';
 import {
   leistungListViewSchema,
   type LeistungListView,
@@ -28,6 +28,7 @@ import type { TextBlockPage } from '@/lib/price-catalog/text-block-reads';
 import {
   TEXT_BLOCK_FAILURE_MESSAGES,
   TEXT_BLOCK_KIND_LABELS,
+  TEXT_BLOCK_SAVE_FAILED,
   TEXT_BLOCK_KINDS,
   type TextBlockKind,
   type TextBlockListEntry,
@@ -147,15 +148,20 @@ function useTextBlockWrites(
   });
   const { run: runBusy, isBusy } = useBusyIds();
 
-  const save = async (input: TextBlockSave): Promise<ActionResult> => {
+  /** Saves and answers null, or the refusal's sentence for the dialog after the row went back. */
+  const save = async (input: TextBlockSave): Promise<string | null> => {
     const since = settle.markChange();
     const shown = projectSave(input, entries, query, list);
     const result = await ownWrites
       .track(saveTextBlock({ ...input, organizationId }))
       .catch((): ActionFailure<'save_failed'> => ({ success: false, error: 'save_failed' }));
     if (!result.success) {
-      if (shown) list.rollback(shown);
-      return result;
+      let refusal = describeFailure(result.error, TEXT_BLOCK_FAILURE_MESSAGES, TEXT_BLOCK_SAVE_FAILED);
+      if (shown)
+        list.revert(shown, refusal, (message) => {
+          refusal = message;
+        });
+      return refusal;
     }
     if (shown && !input.textBlockId) {
       list.commit(shown, {
@@ -178,7 +184,7 @@ function useTextBlockWrites(
         ? `Textbaustein „${input.name.trim()}“ gespeichert.`
         : `Textbaustein „${input.name.trim()}“ angelegt.`,
     });
-    return result;
+    return null;
   };
 
   const setArchived = (entry: TextBlockListEntry, archived: boolean): void => {
@@ -190,11 +196,12 @@ function useTextBlockWrites(
         .track(setTextBlockArchived({ textBlockId: entry.id, archived }))
         .catch(() => null);
       if (!result?.success) {
-        list.rollback(entry.id);
         const reason = result
           ? describeFailure(result.error, TEXT_BLOCK_FAILURE_MESSAGES, 'Bitte versuche es erneut.')
           : 'Bitte versuche es erneut.';
-        showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
+        list.revert(entry.id, `„${entry.name}“ konnte nicht geändert werden: ${reason}`, (message) =>
+          showBanner({ variant: 'error', message }),
+        );
         return;
       }
       list.settle(entry.id);
@@ -309,7 +316,7 @@ function TextBlockDialogs({
   editingId: string | null;
   newKind: TextBlockKind;
   onCloseEdit: () => void;
-  onSave: (input: TextBlockSave) => Promise<ActionResult>;
+  onSave: (input: TextBlockSave) => Promise<string | null>;
 }) {
   const createDialog = usePageAction();
   const editing = entries.find((entry) => entry.id === editingId);
