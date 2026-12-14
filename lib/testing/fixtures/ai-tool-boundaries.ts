@@ -27,6 +27,7 @@ import {
   toolResults,
 } from './ai-tool-world';
 import { lieferscheinPdf } from './lieferschein-files';
+import { RECEIPT, onlyOwnOrderBound } from './ai-receipt-boundaries';
 import { attachFile, chatRequests, extractionRequests } from './lieferscheine';
 import {
   LEISTUNG_PRICE_CENTS,
@@ -157,7 +158,11 @@ async function suspendedHarness(tool: AiToolName, input: Input): Promise<void> {
  * Posts a turn that reads the thread's latest file as `role`, after `attach`
  * put files into the caller's thread. Returns the route's status and what the model read.
  */
-async function readLatestFile(role: 'admin' | 'buero' | 'employee', attach: () => void) {
+async function readLatestFile(
+  role: 'admin' | 'buero' | 'employee',
+  attach: () => void,
+  request: { name: AiToolName; input: Input } = { name: 'lieferschein_lesen', input: { datei: 1 } },
+) {
   const { memberships } = world;
   resetAiTables(world);
   signInAs(world, role);
@@ -168,8 +173,7 @@ async function readLatestFile(role: 'admin' | 'buero' | 'employee', attach: () =
     { id: THREAD_ID, organization_id: ORGANIZATION_A, user_id: CALLER_ID, title: 'Lieferschein' },
   ];
   attach();
-  const read = JSON.stringify({ name: 'lieferschein_lesen', input: { datei: 1 } });
-  const response = await postTurn(`[replay:werkzeug] ${read}`);
+  const response = await postTurn(`[replay:werkzeug] ${JSON.stringify(request)}`);
   if (response.status === 200) await readTurn(world, response);
   return {
     status: response.status,
@@ -432,6 +436,12 @@ const CASES = {
       assert.equal(extractionRequests(world).length, 0);
       assert.equal(tableRows(world, 'ai_runs').length, 0);
     },
+  },
+  wareneingang_vorschlagen: {
+    foreignOrganization: () =>
+      onlyOwnOrderBound(world, () => readLatestFile('buero', () => attachFile(world, bucket, pdf), RECEIPT)),
+    lowerRole: () => notOfferedTo('wareneingang_vorschlagen', RECEIPT.input, 'book_goods_receipt'),
+    suspendedMember: () => suspendedMember('wareneingang_vorschlagen', RECEIPT.input),
   },
   anfrage_anlegen: {
     // The model names org B's customer: the card is refused and no approval exists; A's customer

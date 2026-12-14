@@ -1,4 +1,4 @@
-import type { AiThreadRow } from '@/lib/ai/thread-types';
+import { AI_RECEIPT_UNITS, type AiThreadRow } from '@/lib/ai/thread-types';
 import { z } from '@/lib/zod';
 
 // The rows of a WerkFlow KI thread besides its messages (werk-flow/werkflow-planning#533):
@@ -28,7 +28,26 @@ const approvalSchema = z.object({
       }),
     )
     .max(20),
-  kind: z.enum(['memory']).optional(),
+  kind: z.enum(['memory', 'goods_receipt']).optional(),
+  receipt: z
+    .object({
+      lines: z
+        .array(
+          z.object({
+            orderLineId: z.string().max(100),
+            label: z.string().max(300),
+            quantity: z.number(),
+            unit: z.enum(AI_RECEIPT_UNITS),
+            orderUnit: z.object({ label: z.string().max(40), factor: z.number().positive() }).nullable(),
+            baseUnit: z.string().max(40),
+            open: z.number(),
+            marks: z.array(z.string().max(300)).max(5),
+          }),
+        )
+        .max(50),
+      notes: z.array(z.string().max(300)).max(5),
+    })
+    .optional(),
   // A link only to a page of WerkFlow, never elsewhere.
   result: z
     .object({ label: z.string().max(200), href: z.string().regex(/^\/[a-z0-9/_-]{1,200}$/) })

@@ -178,8 +178,13 @@ function finishedRow(
   const ran = result.status === 'ok';
   // The row holds the input as the tool validated it, trimmed, so the thread reads back what the tool took.
   const validated = tool.inputSchema.safeParse(input).data;
-  // A confirm call's card holds the values its tool validated; its approval binds exactly these arguments (B7).
-  const approved = result.status === 'confirm' ? z.json().safeParse(validated) : null;
+  // A confirm call's card holds the values its tool validated; its approval binds exactly these
+  // arguments, or the records its tool resolved and parses again before every decision (B7).
+  const bound =
+    result.status === 'confirm' && tool.approval
+      ? tool.approval.input.safeParse(result.bound).data
+      : validated;
+  const approved = result.status === 'confirm' ? z.json().safeParse(bound) : null;
   if (result.status === 'confirm' && approved?.success && approved.data !== undefined)
     return {
       kind: 'tool_call',

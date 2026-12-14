@@ -67,6 +67,29 @@ type RowBase = {
 /** Where a WerkFlow KI change stands: it waits for its author, ran once, or never will. */
 export type AiApprovalState = 'pending' | 'executed' | 'denied' | 'failed' | 'expired';
 
+/** The units a receipt line books in: the order line's order unit or its base unit. */
+export const AI_RECEIPT_UNITS = ['bestellt', 'basis'] as const;
+export type AiReceiptUnit = (typeof AI_RECEIPT_UNITS)[number];
+
+/**
+ * A goods receipt's line on its card (werk-flow/werkflow-planning#544): the
+ * order line as recorded, the proposed quantity and unit, which the person
+ * may correct, and every doubt, such as a quantity the PDF prints otherwise.
+ */
+export type AiReceiptLine = {
+  orderLineId: string;
+  label: string;
+  quantity: number;
+  unit: AiReceiptUnit;
+  /** The order unit's label and how many base units one is, or null when the line has none. */
+  orderUnit: { label: string; factor: number } | null;
+  baseUnit: string;
+  /** What is still open, in the base unit. */
+  open: number;
+  marks: string[];
+};
+export type AiReceiptCard = { lines: AiReceiptLine[]; notes: string[] };
+
 /**
  * A confirm tool's change as its card shows it (B7): the validated values,
  * never model prose, and what the change made once it ran.
@@ -78,8 +101,9 @@ export type AiApprovalCard = {
   title: string;
   /** A note's change marks its removed and added lines. */
   fields: { label: string; value: string; change?: 'added' | 'removed' | undefined }[];
-  /** A change of the person's note, which the card words as remembering rather than creating. */
-  kind?: 'memory' | undefined;
+  /** A change of the person's note, which the card words as remembering rather than creating; or a goods receipt. */
+  kind?: 'memory' | 'goods_receipt' | undefined;
+  receipt?: AiReceiptCard | undefined;
   result: { label: string; href: string } | null;
 };
 
@@ -134,6 +158,11 @@ export const aiApprovalDecisionSchema = z.object({
   threadId: uuidSchema,
   approvalIds: z.array(uuidSchema).min(1).max(AI_APPROVALS_PER_CARD),
   decision: z.enum(['approve', 'deny']),
+  /** What the person corrected on the card, by approval; its tool parses and checks it. */
+  corrections: z
+    .record(uuidSchema, z.unknown())
+    .refine((entries) => Object.keys(entries).length <= AI_APPROVALS_PER_CARD)
+    .optional(),
 });
 
 /** A tool row's input and result, which load only when the person opens the row. */

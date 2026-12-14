@@ -106,19 +106,38 @@ async function readCard(admin: Admin, ctx: ActionContext, input: Input): Promise
 
 /**
  * The arguments each named change runs with, as its tool parses them again;
- * null when they no longer parse, which the database refuses as changed.
+ * null when they no longer parse, which the database refuses as changed. A
+ * tool with an approval binding gets them with the person's parsed
+ * correction (lib/ai/tools/define-tool.ts); 'invalid' when a correction does
+ * not parse, does not fit what the card lets the person change, or names a
+ * change that takes none.
  */
-function revalidated(card: Card, input: Input): Record<string, Json> {
-  return Object.fromEntries(
-    input.approvalIds.map((id) => {
-      const approval = card.approvals.find((entry) => entry.id === id);
-      const tool = AI_TOOLS.find((entry) => entry.name === approval?.tool_name);
-      const parsed =
-        input.decision === 'approve' ? tool?.inputSchema.safeParse(approval?.arguments) : undefined;
-      const json = z.json().safeParse(parsed?.success ? parsed.data : null);
-      return [id, json.success && json.data !== undefined ? json.data : null];
-    }),
-  );
+function revalidated(card: Card, input: Input): Record<string, Json> | 'invalid' {
+  const entries: [string, Json][] = [];
+  for (const id of input.approvalIds) {
+    const approval = card.approvals.find((entry) => entry.id === id);
+    const tool = AI_TOOLS.find((entry) => entry.name === approval?.tool_name);
+    const raw = input.corrections?.[id];
+    if (raw !== undefined && (input.decision !== 'approve' || !tool?.approval)) return 'invalid';
+    const parsed =
+      input.decision === 'approve'
+        ? (tool?.approval?.input ?? tool?.inputSchema)?.safeParse(approval?.arguments)
+        : undefined;
+    const correction = raw === undefined ? undefined : tool?.approval?.correction.safeParse(raw);
+    if (
+      correction &&
+      (!correction.success || !parsed?.success || !tool?.approval?.fits(parsed.data, correction.data))
+    )
+      return 'invalid';
+    const value = parsed?.success
+      ? tool?.approval
+        ? { arguments: parsed.data, correction: correction?.data ?? null }
+        : parsed.data
+      : null;
+    const json = z.json().safeParse(value);
+    entries.push([id, json.success && json.data !== undefined ? json.data : null]);
+  }
+  return Object.fromEntries(entries);
 }
 
 /** Applies the decision to the whole card in one transaction (decide_ai_card). */
@@ -128,12 +147,15 @@ async function applyDecision(
   input: Input,
   card: Card,
 ): Promise<Card | AiApprovalRefusal> {
+  const changes = revalidated(card, input);
+  // A correction the card could not have made changes nothing and leaves the card waiting.
+  if (changes === 'invalid') return 'card_changed';
   const { data, error } = await admin.rpc('decide_ai_card', {
     p_organization_id: ctx.orgId,
     p_user_id: ctx.userId,
     p_thread_id: input.threadId,
     p_decision: input.decision,
-    p_arguments: revalidated(card, input),
+    p_arguments: changes,
   });
   const decided = cardSchema.safeParse(data);
   if (!error && decided.success) return decided.data;
