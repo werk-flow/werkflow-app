@@ -92,9 +92,11 @@ const PLANTED_LIB: ReadonlyMap<string, string> = new Map([
       "export async function closeJob() {\n  const caller = await resolveActionContext();\n  if (!mayDoOfficeWork(caller.role)) return { success: false, error: 'not_authorized' };\n}",
       "export async function tagJob() {\n  const caller = await resolveActionContext();\n  if (!caller.isManagerOrAbove) return fail('not_authorized');\n}",
       "export async function keepJob() {\n  const manager = await officeManager();\n  if ('error' in manager) return manager;\n}",
+      "export async function viewJob(own: boolean) {\n  const caller = await resolveActionContext();\n  if (own) return { success: true, job: null };\n  if (!canDoOfficeWork(caller.role)) return { success: false, error: 'not_authorized' };\n}",
       "export async function peekJob(own: boolean) {\n  const caller = await resolveActionContext();\n  return own || caller.isManagerOrAbove ? { success: true } : { success: false, error: 'not_authorized' };\n}",
     ].join('\n'),
   ],
+  ['lib/planted/open.ts', 'export async function readOpen() {\n  return { success: true };\n}'],
   [
     'lib/planted/lookalike.ts',
     "'use server';\nfunction canDoOfficeWork(role) { return true; }\nexport async function shareJob(role) {\n  if (!canDoOfficeWork(role)) return { success: false, error: 'not_authorized' };\n}",
@@ -106,7 +108,7 @@ function planted(files: Record<string, string>): RepositoryText {
   return new Map([...PLANTED_LIB, ...Object.entries(files)]);
 }
 
-test('planted: only a refusal on every path by the imported predicate, as a guard clause, a failure helper or a returned choice, guards an action; an own-record rule, a branch, a nested check and a same-named local function do not', () => {
+test('planted: only a refusal on every path by the imported predicate, as a guard clause, a failure helper or a returned choice, guards an action; an own-record rule, an early own-record success, a branch, a nested check and a same-named local function do not', () => {
   const { guarded } = analyzeRoleRules(planted({}), [OFFICE], exportedActions);
   expect(guarded.get('office-work')).toEqual([
     { module: 'lib/planted/actions.ts', exportName: 'archiveJob' },
@@ -116,9 +118,12 @@ test('planted: only a refusal on every path by the imported predicate, as a guar
   ]);
 });
 
-test('planted: a view that offers a guarded action without the predicate, imported or loaded lazily, is a breach; the predicate, a prop or a refusing page pair it', () => {
+test('planted: a view that offers a guarded action without the predicate, imported or loaded lazily, is a breach; the predicate, a prop or a page leaving on the guarded read’s refusal pair it', () => {
   const unpaired = planted({
     'components/planted/archive-button.tsx': `${ACTION_IMPORT}\nexport function Archive() {}`,
+    'components/planted/archive-dialog.tsx': `${ACTION_IMPORT}\nexport function ArchiveDialog() {}`,
+    'app/(app)/planted/page.tsx':
+      "import { requireOffice } from '@/lib/planted/guard';\nimport { readOpen } from '@/lib/planted/open';\nimport { ArchiveDialog } from '@/components/planted/archive-dialog';\nconst result = await readOpen();\nif (result.error === 'not_authorized') redirect('/dashboard');",
     'components/planted/close-button.tsx':
       "export async function close() {\n  const { closeJob } = await import('@/lib/planted/actions');\n}",
   });
@@ -128,6 +133,7 @@ test('planted: a view that offers a guarded action without the predicate, import
     ),
   ).toEqual({
     'components/planted/archive-button.tsx': ['office-work:archiveJob'],
+    'components/planted/archive-dialog.tsx': ['office-work:archiveJob'],
     'components/planted/close-button.tsx': [
       'office-work:archiveJob',
       'office-work:closeJob',
@@ -141,22 +147,30 @@ test('planted: a view that offers a guarded action without the predicate, import
     'components/planted/archive-menu.tsx': `${ACTION_IMPORT}\ntype Props = { isAdminOrManager: boolean };`,
     'components/planted/archive-dialog.tsx': `${ACTION_IMPORT}\nexport function ArchiveDialog() {}`,
     'app/(app)/planted/page.tsx':
-      "import { requireOffice } from '@/lib/planted/guard';\nimport { ArchiveDialog } from '@/components/planted/archive-dialog';\nconst result = await requireOffice();\nif (result.error === 'not_authorized') redirect('/dashboard');",
+      "import { requireOffice } from '@/lib/planted/guard';\nimport { readOpen } from '@/lib/planted/open';\nimport { ArchiveDialog } from '@/components/planted/archive-dialog';\nconst [open, result] = await Promise.all([readOpen(), requireOffice()]);\nif (result.error === 'not_authorized') redirect('/dashboard');",
   });
   expect(
     findUnpairedRoleViews(paired, [OFFICE], analyzeRoleRules(paired, [OFFICE], exportedActions)),
   ).toEqual([]);
 });
 
-test('planted: a literal role refusal, an impure predicate and a context field computed without it are problems', () => {
+test('planted: a literal role refusal in any quotes, an impure predicate and a context field computed without it are problems', () => {
   const repositoryText = planted({
     'lib/planted/raw.ts':
       "export function f(role) {\n  if (role !== 'admin') return { success: false, error: 'not_authorized' };\n}",
+    'lib/planted/raw-template.ts':
+      "export function g(role) {\n  if (role !== `admin`) return { success: false, error: 'not_authorized' };\n}",
+    'lib/planted/raw-double.ts':
+      'export function h(role) {\n  if (role === "employee") return { success: false, error: "not_authorized" };\n}',
     'lib/org/can-do-office-work.ts':
       "import { readRole } from '@/lib/roles';\nexport function canDoOfficeWork(role) { return readRole(role); }",
     'lib/org/action-context.ts': "const c = { isManagerOrAbove: role !== 'employee' };",
   });
-  expect(findRawRoleRefusals(repositoryText)).toEqual(['lib/planted/raw.ts:2']);
+  expect(findRawRoleRefusals(repositoryText)).toEqual([
+    'lib/planted/raw-double.ts:2',
+    'lib/planted/raw-template.ts:2',
+    'lib/planted/raw.ts:2',
+  ]);
   expect(
     findRolePrecheckTableProblems(
       repositoryText,

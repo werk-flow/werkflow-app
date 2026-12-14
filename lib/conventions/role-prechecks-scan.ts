@@ -35,6 +35,17 @@ const SOURCE_FILE = /\.tsx?$/;
 const ROLE_LITERALS = new Set(['admin', 'employee']);
 const MINIMUM_REASON_LENGTH = 30;
 
+/** React's `cache(fn)` is `fn` for each request, so the scan reads through it. */
+function cachedFunction(initializer: ts.Expression | undefined): ts.Expression | undefined {
+  return initializer &&
+    ts.isCallExpression(initializer) &&
+    ts.isIdentifier(initializer.expression) &&
+    initializer.expression.text === 'cache' &&
+    initializer.arguments.length === 1
+    ? initializer.arguments[0]
+    : initializer;
+}
+
 function moduleFacts(path: string, text: string): ModuleFacts {
   const source = parseProductSource(path, text);
   const imports = new Map<string, { module: string; name: string }>();
@@ -57,7 +68,7 @@ function moduleFacts(path: string, text: string): ModuleFacts {
       functions.set(statement.name.text, statement.body);
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
-        const initializer = declaration.initializer;
+        const initializer = cachedFunction(declaration.initializer);
         if (
           ts.isIdentifier(declaration.name) &&
           initializer &&
@@ -160,11 +171,31 @@ const SHORT_CIRCUIT = new Set([
 ]);
 
 /**
+ * Whether the branch can return a success: `if (own) return { success: true, … }`.
+ * What follows runs only on the other path, as `own || office` would. A
+ * returned name or call (`return auth`, `return fail(auth.error)`) usually
+ * passes a failure on, so only a literal result counts.
+ */
+function exitsWithSuccess(statement: ts.IfStatement): boolean {
+  const branch = statement.thenStatement;
+  return (ts.isBlock(branch) ? branch.statements : [branch]).some((step) => {
+    if (!ts.isReturnStatement(step) || step.expression === undefined) return false;
+    const value = unwrap(step.expression);
+    const text = value.getText();
+    return (
+      /success:\s*true/.test(text) ||
+      ((ts.isObjectLiteralExpression(value) || ts.isArrayLiteralExpression(value)) && !FAILURE.test(text))
+    );
+  });
+}
+
+/**
  * What a function does on every path: the `if` statements of its own
  * statement list (and of a `try` block), and the functions it calls outside
  * a branch, a loop, a short circuit or a callback. A guard runs
  * unconditionally (docs/technical/security.md), so a refusal inside another
- * branch, or in a helper called only on one, guards no action.
+ * branch, after an early success, or in a helper called only on one, guards
+ * no action.
  */
 function unconditionalSteps(body: ts.Node): {
   ifs: ts.IfStatement[];
@@ -182,12 +213,15 @@ function unconditionalSteps(body: ts.Node): {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) calls.add(node.expression.text);
     ts.forEachChild(node, expression);
   };
+  let exited = false;
   const statement = (node: ts.Node): void => {
+    if (exited) return;
     if (ts.isBlock(node)) node.statements.forEach(statement);
     else if (ts.isTryStatement(node)) statement(node.tryBlock);
     else if (ts.isIfStatement(node)) {
       ifs.push(node);
       expression(node.expression);
+      exited = exitsWithSuccess(node);
     } else if (
       ts.isReturnStatement(node) &&
       node.expression &&
@@ -323,8 +357,80 @@ class ReachIndex {
   }
 }
 
-/** A page branch that leaves when the server refuses its read: `if (… 'not_authorized' …) redirect(…)`. */
-const LEAVES_ON_REFUSAL = /if\s*\([^)]*'not_authorized'[^)]*\)\s*\{?\s*(?:return\s+)?(?:redirect|notFound)\(/;
+/** A page branch that leaves when the server refuses: `if (… 'not_authorized' …) redirect(…)`. */
+function leavesOnRefusal(statement: ts.IfStatement): boolean {
+  if (!statement.expression.getText().includes("'not_authorized'")) return false;
+  const branch = statement.thenStatement;
+  return (ts.isBlock(branch) ? branch.statements : [branch]).some((step) => {
+    const value = ts.isExpressionStatement(step) || ts.isReturnStatement(step) ? step.expression : undefined;
+    return (
+      value !== undefined &&
+      ts.isCallExpression(value) &&
+      ts.isIdentifier(value.expression) &&
+      LEAVING_CALLS.has(value.expression.text)
+    );
+  });
+}
+
+function withoutAwait(node: ts.Expression): ts.Expression {
+  const inner = unwrap(node);
+  return ts.isAwaitExpression(inner) ? withoutAwait(inner.expression) : inner;
+}
+
+/** The read calls of `Promise.all([…])`, by position, or undefined for another expression. */
+function promiseAllReads(node: ts.Expression): readonly ts.Expression[] | undefined {
+  const argument = ts.isCallExpression(node) ? node.arguments[0] : undefined;
+  return argument &&
+    ts.isCallExpression(node) &&
+    node.expression.getText() === 'Promise.all' &&
+    ts.isArrayLiteralExpression(argument)
+    ? argument.elements
+    : undefined;
+}
+
+/**
+ * The functions whose results a page's refusal branch checks: `read` in
+ * `const result = await read(); if (result.error === 'not_authorized') redirect(…)`,
+ * through destructuring and `Promise.all` positions. A read the page imports
+ * but whose result no leaving branch checks exempts nothing.
+ */
+function checkedReads(source: ts.SourceFile): Set<string> {
+  const reads = new Set<string>();
+  const scopeOf = (node: ts.Node): ts.Node =>
+    ts.isFunctionLike(node.parent) || ts.isSourceFile(node.parent) ? node.parent : scopeOf(node.parent);
+  const producers = (scope: ts.Node): Map<string, ts.Expression> => {
+    const found = new Map<string, ts.Expression>();
+    const bind = (name: ts.BindingName, value: ts.Expression): void => {
+      const inner = withoutAwait(value);
+      if (ts.isIdentifier(name)) found.set(name.text, inner);
+      else if (ts.isObjectBindingPattern(name)) name.elements.forEach((element) => bind(element.name, inner));
+      else
+        name.elements.forEach((element, position) => {
+          if (ts.isBindingElement(element)) bind(element.name, promiseAllReads(inner)?.[position] ?? inner);
+        });
+    };
+    const visit = (node: ts.Node): void => {
+      if (node !== scope && ts.isFunctionLike(node)) return;
+      if (ts.isVariableDeclaration(node) && node.initializer) bind(node.name, node.initializer);
+      ts.forEachChild(node, visit);
+    };
+    visit(scope);
+    return found;
+  };
+  for (const statement of ifStatements(source)) {
+    if (!leavesOnRefusal(statement)) continue;
+    const declared = producers(scopeOf(statement));
+    const visit = (node: ts.Node): void => {
+      const producer = ts.isIdentifier(node) ? declared.get(node.text) : undefined;
+      const call = producer && withoutAwait(producer);
+      if (call && ts.isCallExpression(call) && ts.isIdentifier(call.expression))
+        reads.add(call.expression.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(statement.expression);
+  }
+  return reads;
+}
 
 /** What the server's refusal branches say about each rule. */
 export type RoleRuleFacts = {
@@ -363,12 +469,13 @@ export function analyzeRoleRules(
           guarded.get(rule)?.push({ module: path, exportName: action.name });
       }
     }
-    if (path.startsWith('app/') && LEAVES_ON_REFUSAL.test(text)) {
-      const imports = index.facts(withoutExtension(path))?.imports ?? new Map();
+    if (path.startsWith('app/') && text.includes("'not_authorized'")) {
+      const page = index.facts(withoutExtension(path));
       const rules = new Set<string>();
-      for (const entry of imports.values()) {
-        if (entry.module.startsWith('lib/'))
-          for (const rule of index.rulesReached(`${entry.module}#${entry.name}`)) rules.add(rule);
+      for (const name of page ? checkedReads(page.source) : []) {
+        const imported = page?.imports.get(name);
+        const key = imported ? `${imported.module}#${imported.name}` : `${withoutExtension(path)}#${name}`;
+        for (const rule of index.rulesReached(key)) rules.add(rule);
       }
       for (const rule of rules) refusingPages.get(rule)?.push(path);
     }
@@ -415,7 +522,8 @@ function comparesRoleLiteral(node: ts.Node): boolean {
 export function findRawRoleRefusals(repository: RepositoryText): string[] {
   const findings: string[] = [];
   for (const [path, text] of repository) {
-    if (!SOURCE_FILE.test(path) || isPredicateModule(path) || !/'(?:admin|employee)'/.test(text)) continue;
+    if (!SOURCE_FILE.test(path) || isPredicateModule(path) || !/['"`](?:admin|employee)['"`]/.test(text))
+      continue;
     const source = parseProductSource(path, text);
     for (const statement of ifStatements(source)) {
       if (refuses(statement, source) && comparesRoleLiteral(statement.expression)) {
