@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { Constants } from '@werkflow/database-types';
+import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import breaches from '@/lib/ui/sidebar-fit-baseline.json';
+import { openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
   page,
@@ -34,3 +38,69 @@ test('sidebar warms only an intended destination and never reenables automatic p
   await expect(customers).toHaveAttribute('href', '/kunden');
   await expect(jobs).toHaveAttribute('href', '/auftraege');
 });
+
+// The sidebar shows every link and the profile card without scrolling at 1280 × 800, for every
+// role (werk-flow/werkflow-planning#912). lib/ui/sidebar-fit-baseline.json names each role whose
+// sidebar does not fit yet; it only shrinks, and a role that fits must leave it. The contract
+// renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
+// sidebar a member of a released organization gets.
+
+/**
+ * How far, in px, the sidebar hides any of its parts: a part reaching below the window, or a
+ * scrolling part whose content is taller than its box. 0 when everything shows at once.
+ */
+function sidebarOverflow(aside: Element): number {
+  let overflow = 0;
+  for (const part of [aside, ...Array.from(aside.querySelectorAll('*'))]) {
+    overflow = Math.max(overflow, part.getBoundingClientRect().bottom - window.innerHeight);
+    const { overflowY } = getComputedStyle(part);
+    if (overflowY === 'auto' || overflowY === 'scroll')
+      overflow = Math.max(overflow, part.scrollHeight - part.clientHeight);
+  }
+  return Math.ceil(overflow);
+}
+
+test('the fit measure catches a sidebar that scrolls its links and one that runs off the window', async ({
+  page,
+}) => {
+  assertWorkspaceTestLock();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const links = (count: number): string =>
+    Array.from(
+      { length: count },
+      (_, index) => `<a href="/${index}" style="display:block;height:32px">Link</a>`,
+    ).join('');
+  const sidebar = (nav: string): string =>
+    `<body style="margin:0"><aside style="display:flex;flex-direction:column;height:100dvh;overflow:hidden">${nav}<div style="height:80px">Profil</div></aside></body>`;
+  await page.setContent(sidebar(`<nav style="flex:1;min-height:0;overflow-y:auto">${links(30)}</nav>`));
+  expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBeGreaterThan(0);
+  await page.setContent(sidebar(`<nav style="flex:1">${links(30)}</nav>`));
+  expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBeGreaterThan(0);
+  await page.setContent(sidebar(`<nav style="flex:1">${links(3)}</nav>`));
+  expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBe(0);
+});
+
+for (const role of Constants.public.Enums.org_role) {
+  const breach = breaches.includes(role);
+  test(`the ${role} sidebar ${breach ? 'is a known overflow' : 'fits'} at 1280 × 800`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript((member) => {
+      window.sidebarFitRole = member;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const sidebar = page.getByRole('complementary', { name: 'Seitenleiste' });
+    await expect(sidebar.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link')).toHaveCount(
+      navItemsFor(role).length + 1,
+    );
+    // The organization switcher has settled: its action row below the select is drawn.
+    await expect(sidebar.getByRole('button', { name: /^Organisation (erstellen|beitreten)$/ })).toBeVisible();
+    const overflow = await sidebar.evaluate(sidebarOverflow);
+    if (breach)
+      expect(
+        overflow,
+        `the ${role} sidebar fits now: remove it from lib/ui/sidebar-fit-baseline.json`,
+      ).toBeGreaterThan(0);
+    else expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
+  });
+}

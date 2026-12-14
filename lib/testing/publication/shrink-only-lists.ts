@@ -95,6 +95,12 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/ui/status-map-baseline.json',
     extract: { kind: 'json', path: [] },
   },
+  {
+    id: 'sidebar fit breaches',
+    file: 'lib/ui/sidebar-fit-baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
+  variable('ungrouped sidebar links', 'lib/ui/sidebar-nav-groups.test.ts', 'UNGROUPED_LINKS'),
   variable(
     'reviewed-set action gaps',
     'lib/conventions/reviewed-set-actions.test.ts',
