@@ -373,9 +373,10 @@ function isRefusalTest(node: ts.Expression): node is ts.BinaryExpression {
 
 /**
  * The refusal tests that make a page branch leave: `if (result.error === 'not_authorized') redirect(…)`.
- * Each test must hold on its own or with `&&` partners for the branch to run, so a
- * refused read leaves; a negated test (`!== 'not_authorized'`) or a branch that
- * does not redirect or call `notFound` leaves nothing.
+ * Each test must hold on its own or with `&&` partners that a refusal of the same
+ * result implies, so a refused read leaves; a negated test (`!== 'not_authorized'`),
+ * an unrelated partner or a branch that does not redirect or call `notFound`
+ * leaves nothing.
  */
 function refusalTestsLeaving(statement: ts.IfStatement): ts.BinaryExpression[] {
   const branch = statement.thenStatement;
@@ -389,9 +390,64 @@ function refusalTestsLeaving(statement: ts.IfStatement): ts.BinaryExpression[] {
     );
   });
   if (!leaves) return [];
-  return operands(statement.expression, ts.SyntaxKind.BarBarToken)
-    .flatMap((option) => operands(option, ts.SyntaxKind.AmpersandAmpersandToken))
-    .filter(isRefusalTest);
+  return operands(statement.expression, ts.SyntaxKind.BarBarToken).flatMap((option) => {
+    const parts = operands(option, ts.SyntaxKind.AmpersandAmpersandToken);
+    const tests = parts.filter(isRefusalTest);
+    const results = new Set(tests.map(refusedResult));
+    const partnersHold = parts.every(
+      (part) => isRefusalTest(part) || [...results].some((result) => impliedByRefusal(part, result)),
+    );
+    return partnersHold ? tests : [];
+  });
+}
+
+/** The result binding a refusal test reads: `result` in `result.error === 'not_authorized'`. */
+function refusedResult(test: ts.BinaryExpression): string | undefined {
+  const side = [test.left, test.right].map(unwrap).find((part) => !ts.isStringLiteralLike(part));
+  if (side && ts.isPropertyAccessExpression(side) && ts.isIdentifier(side.expression))
+    return side.expression.text;
+  return side && ts.isIdentifier(side) ? side.text : undefined;
+}
+
+/**
+ * Whether a partner of a refusal test holds whenever that result is a refusal:
+ * `'error' in result`, `result.error`, `!result.success`, `result.success === false`
+ * or `!== true`. Any other partner (an unrelated flag) can let a refused result
+ * fall through, so the branch exempts nothing.
+ */
+function impliedByRefusal(node: ts.Expression, result: string | undefined): boolean {
+  if (result === undefined) return false;
+  const inner = unwrap(node);
+  const isField = (part: ts.Expression, field: string): boolean => {
+    const value = unwrap(part);
+    return (
+      ts.isPropertyAccessExpression(value) &&
+      ts.isIdentifier(value.expression) &&
+      value.expression.text === result &&
+      value.name.text === field
+    );
+  };
+  if (isField(inner, 'error')) return true;
+  if (ts.isPrefixUnaryExpression(inner))
+    return inner.operator === ts.SyntaxKind.ExclamationToken && isField(inner.operand, 'success');
+  if (!ts.isBinaryExpression(inner)) return false;
+  const { left, operatorToken, right } = inner;
+  if (operatorToken.kind === ts.SyntaxKind.InKeyword)
+    return (
+      ts.isStringLiteralLike(left) &&
+      left.text === 'error' &&
+      ts.isIdentifier(unwrap(right)) &&
+      unwrap(right).getText() === result
+    );
+  const [field, literal] = isField(left, 'success') ? [left, right] : [right, left];
+  if (!isField(field, 'success')) return false;
+  const kind = unwrap(literal).kind;
+  return (
+    (EQUALITY.has(operatorToken.kind) && kind === ts.SyntaxKind.FalseKeyword) ||
+    ((operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+      operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken) &&
+      kind === ts.SyntaxKind.TrueKeyword)
+  );
 }
 
 function withoutAwait(node: ts.Expression): ts.Expression {

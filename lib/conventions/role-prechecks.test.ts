@@ -127,6 +127,9 @@ test('planted: a view that offers a guarded action without the predicate, import
     'components/planted/archive-sheet.tsx': `${ACTION_IMPORT}\nexport function ArchiveSheet() {}`,
     'app/(app)/planted-negated/page.tsx':
       "import { requireOffice } from '@/lib/planted/guard';\nimport { ArchiveSheet } from '@/components/planted/archive-sheet';\nconst result = await requireOffice();\nif ('error' in result && result.error !== 'not_authorized') redirect('/dashboard');",
+    'components/planted/archive-panel.tsx': `${ACTION_IMPORT}\nexport function ArchivePanel() {}`,
+    'app/(app)/planted-flagged/page.tsx':
+      "import { requireOffice } from '@/lib/planted/guard';\nimport { ArchivePanel } from '@/components/planted/archive-panel';\nconst result = await requireOffice();\nif ('error' in result && result.error === 'not_authorized' && redirectOnRefusal) redirect('/dashboard');",
     'components/planted/close-button.tsx':
       "export async function close() {\n  const { closeJob } = await import('@/lib/planted/actions');\n}",
   });
@@ -137,6 +140,7 @@ test('planted: a view that offers a guarded action without the predicate, import
   ).toEqual({
     'components/planted/archive-button.tsx': ['office-work:archiveJob'],
     'components/planted/archive-dialog.tsx': ['office-work:archiveJob'],
+    'components/planted/archive-panel.tsx': ['office-work:archiveJob'],
     'components/planted/archive-sheet.tsx': ['office-work:archiveJob'],
     'components/planted/close-button.tsx': [
       'office-work:archiveJob',
@@ -151,7 +155,7 @@ test('planted: a view that offers a guarded action without the predicate, import
     'components/planted/archive-menu.tsx': `${ACTION_IMPORT}\ntype Props = { isAdminOrManager: boolean };`,
     'components/planted/archive-dialog.tsx': `${ACTION_IMPORT}\nexport function ArchiveDialog() {}`,
     'app/(app)/planted/page.tsx':
-      "import { requireOffice } from '@/lib/planted/guard';\nimport { readOpen } from '@/lib/planted/open';\nimport { ArchiveDialog } from '@/components/planted/archive-dialog';\nconst [open, result] = await Promise.all([readOpen(), requireOffice()]);\nif (result.error === 'not_authorized') redirect('/dashboard');",
+      "import { requireOffice } from '@/lib/planted/guard';\nimport { readOpen } from '@/lib/planted/open';\nimport { ArchiveDialog } from '@/components/planted/archive-dialog';\nconst [open, result] = await Promise.all([readOpen(), requireOffice()]);\nif (!result.success && 'error' in result && result.error === 'not_authorized') redirect('/dashboard');",
   });
   expect(
     findUnpairedRoleViews(paired, [OFFICE], analyzeRoleRules(paired, [OFFICE], exportedActions)),
