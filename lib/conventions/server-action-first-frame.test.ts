@@ -113,15 +113,16 @@ function stronger(a: Feedback | null, b: Feedback | null): Feedback | null {
 }
 
 /**
- * The feedback over alternative paths, each extending `found`: one pending
- * path keeps the write pending, and an unacknowledged path counts for none
- * (the first-frame test asks only that some path acknowledges the write).
+ * The feedback over alternative paths, each extending `found`. A write is
+ * optimistic only when every path is: one pending or unacknowledged path
+ * keeps an acknowledged write pending. With no acknowledged path it stays
+ * null (the first-frame test asks that some path acknowledges the write).
  */
 function acrossPaths(found: Feedback | null, alternatives: readonly (Feedback | null)[]): Feedback | null {
   if (alternatives.length === 0) return found;
   const paths = alternatives.map((alternative) => stronger(found, alternative));
-  if (paths.includes('pending')) return 'pending';
-  return paths.includes('optimistic') ? 'optimistic' : null;
+  if (paths.every((path) => path === 'optimistic')) return 'optimistic';
+  return paths.some((path) => path !== null) ? 'pending' : null;
 }
 
 const hookFeedback = (hook: string): Feedback =>
@@ -350,17 +351,27 @@ function analysisOf(file: string): Analysis {
 /** "module#exportName" -> the client modules that import it, with the local name. */
 const importers = new Map<string, { file: string; local: string }[]>();
 
-/** The strongest first-frame change earlier in `body` than the use. */
+/**
+ * The strongest first-frame change earlier in `body` than the use. A function
+ * declared or stored there runs later, so its body does not count; a callback
+ * handed to a call (`ids.forEach((id) => list.remove(id))`) and an
+ * immediately invoked function do.
+ */
 function firstFrameChangeBefore(use: ts.Node, body: ts.Node, analysis: Analysis): Feedback | null {
   const usePosition = use.getStart(analysis.source);
   let found: Feedback | null = null;
   function visit(node: ts.Node): void {
     if (found === 'optimistic' || node.getStart(analysis.source) >= usePosition) return;
+    if (ts.isFunctionLike(node) && !isImmediatelyInvoked(node) && !isCallArgument(node)) return;
     if (ts.isCallExpression(node)) found = stronger(found, firstFrameChange(node, analysis.owners));
     ts.forEachChild(node, visit);
   }
   visit(body);
   return found;
+}
+
+function isCallArgument(node: ts.Node): boolean {
+  return ts.isCallExpression(node.parent) && node.parent.arguments.some((argument) => argument === node);
 }
 
 function isLiteralWrapper(node: ts.Node): boolean {
@@ -419,21 +430,35 @@ function callbackProps(node: ts.Node, analysis: Analysis): { module: string; pro
   });
 }
 
-/** What the receiving module shows where it calls its `prop` callback. */
+/** What the receiving module shows where it calls its `prop` callback, or hands it on to a call or a JSX prop. */
 function callbackPropFeedback(module: string, prop: string, depth: number): (Feedback | null)[] {
   const analysis = analysisOf(module);
   return feedbackOfEach(
-    (analysis.identifiers.get(prop) ?? []).filter(isCallee).map((reference) => ({ reference, analysis })),
+    (analysis.identifiers.get(prop) ?? [])
+      .filter((reference) => isCallee(reference) || isCallArgument(reference) || isForwardedProp(reference))
+      .map((reference) => ({ reference, analysis })),
     depth + 1,
   );
 }
 
-/** The feedback of each of several uses: the alternative paths to one write. */
+/** `<TextBlockDialog onSave={onSave} />`: the received callback handed on unchanged. */
+function isForwardedProp(reference: ts.Node): boolean {
+  return ts.isJsxExpression(reference.parent) && ts.isJsxAttribute(reference.parent.parent);
+}
+
+/**
+ * The feedback of each of several uses: the alternative paths to one write. A
+ * reference that shows nothing and is no call (a type member, a returned
+ * property, a read of a stored result) is no path of its own.
+ */
 function feedbackOfEach(
   uses: readonly { reference: ts.Node; analysis: Analysis }[],
   depth: number,
 ): (Feedback | null)[] {
-  return uses.map(({ reference, analysis }) => feedbackOf(reference, analysis, depth));
+  return uses.flatMap(({ reference, analysis }) => {
+    const feedback = feedbackOf(reference, analysis, depth);
+    return feedback === null && !isCallee(reference) ? [] : [feedback];
+  });
 }
 
 /** Where else a named function, or the `const` that stores its result, is used. */
@@ -477,6 +502,9 @@ function feedbackOf(use: ts.Node, analysis: Analysis, depth = 0): Feedback | nul
     const stored = storedResult(use);
     if (stored) found = acrossPaths(null, feedbackOfEach(usesOf(stored, analysis), depth + 1));
   }
+  // `<Dialog onSave={save} />`: the name itself is the callback prop.
+  for (const { module, prop } of callbackProps(use, analysis))
+    found = acrossPaths(found, callbackPropFeedback(module, prop, depth));
   let isInnermostFunction = true;
   for (
     let child: ts.Node = use, current = use.parent;
@@ -490,8 +518,9 @@ function feedbackOf(use: ts.Node, analysis: Analysis, depth = 0): Feedback | nul
     if (!ts.isFunctionLike(current)) continue;
     const body = 'body' in current ? current.body : undefined;
     if (isInnermostFunction && body) found = stronger(found, firstFrameChangeBefore(use, body, analysis));
-    // `void (async () => { await save(); })()` runs in the frame of the function around it.
-    isInnermostFunction = isImmediatelyInvoked(current);
+    // `void (async () => { await save(); })()` and `run(id, async () => { await save(); })` run in
+    // the frame of the function around them.
+    isInnermostFunction = isImmediatelyInvoked(current) || isCallArgument(current);
     const name = functionName(current);
     if (name !== null) found = acrossPaths(found, feedbackOfEach(usesOf(name, analysis), depth + 1));
   }
@@ -724,35 +753,47 @@ test('the scan accepts owner hooks and earlier pending flags and rejects a bare 
 test('the scan tells optimistic writes from pending ones, and a dialog from inline', () => {
   const list = `const list = useOptimisticList({ items: [], getId: (row: { id: string }) => row.id });`;
   const save = `export function Save() { const [isSaving, setIsSaving] = useState(false); ${list}`;
-  expect(
-    fixtureClasses(
+  const persist = `async function persist() { await updateJob('j', {}); }`;
+  const optimistic = `async function optimistic() { list.update('j', { id: 'j' }); await persist(); }`;
+  const dialog = ["import { Dialog } from '@/components/ui/dialog';"];
+  const cases: readonly [name: string, body: string, expected: string, imports?: string[]][] = [
+    [
       'optimistic',
       `${save} return async () => { list.update('j', { id: 'j' }); await updateJob('j', {}); }; }`,
-    ),
-  ).toEqual(['optimistic']);
-  expect(
-    fixtureClasses(
-      'inline',
-      `${save} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`,
-    ),
-  ).toEqual(['inline']);
-  expect(
-    fixtureClasses('in-dialog', `${save} return useServerAction(() => updateJob('j', {})); }`, [
-      "import { Dialog } from '@/components/ui/dialog';",
-    ]),
-  ).toEqual(['dialog']);
-  // One pending use makes the write pending, however many uses are optimistic.
-  expect(
-    fixtureClasses(
+      'optimistic',
+    ],
+    ['inline', `${save} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`, 'inline'],
+    ['in-dialog', `${save} return useServerAction(() => updateJob('j', {})); }`, 'dialog', dialog],
+    // One pending use makes the write pending, however many uses are optimistic.
+    [
       'mixed',
       `export function A() { ${list} return async () => { list.remove('j'); await updateJob('j', {}); }; } export function B() { return useServerAction(() => updateJob('j', {})); }`,
-    ),
-  ).toEqual(['inline']);
-  // A shared helper is pending when one of its callers waits for it.
-  expect(
-    fixtureClasses(
+      'inline',
+    ],
+    // A shared helper is pending when one of its callers waits for it, or shows nothing.
+    [
       'shared-save',
-      `export function Save() { ${list} async function persist() { await updateJob('j', {}); } const pending = useServerAction(persist); async function optimistic() { list.update('j', { id: 'j' }); await persist(); } return { pending, optimistic }; }`,
-    ),
-  ).toEqual(['inline']);
+      `${save} ${persist} const pending = useServerAction(persist); ${optimistic} return { pending, optimistic }; }`,
+      'inline',
+    ],
+    [
+      'bare-caller',
+      `${save} ${persist} ${optimistic} async function bare() { await persist(); } return { optimistic, bare }; }`,
+      'inline',
+    ],
+    // A change inside a function declared before the write runs only when it is called.
+    [
+      'deferred-change',
+      `${save} return async () => { setIsSaving(true); const apply = () => list.update('j', { id: 'j' }); await updateJob('j', {}); apply(); }; }`,
+      'inline',
+    ],
+    // A callback handed to a runner runs now, after the change before it.
+    [
+      'runner-callback',
+      `${save} const busy = useBusyIds(); return () => { list.update('j', { id: 'j' }); void busy.run('j', async () => { await updateJob('j', {}); }); }; }`,
+      'optimistic',
+    ],
+  ];
+  for (const [name, body, expected, imports] of cases)
+    expect(fixtureClasses(name, body, imports), name).toEqual([expected]);
 });

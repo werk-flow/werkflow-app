@@ -27,6 +27,12 @@ export type DocumentConfirmDialogState =
     } & ConfirmActionStep)
   | null;
 
+function deleteFailure(failedCount: number): string {
+  return failedCount === 1
+    ? '1 Eintrag konnte nicht gelöscht werden.'
+    : `${failedCount} Einträge konnten nicht gelöscht werden.`;
+}
+
 // Folders have no restore action, so a selection that contains one reports
 // without offering „Rückgängig".
 async function trashDocumentsAndFolders({
@@ -38,26 +44,25 @@ async function trashDocumentsAndFolders({
   documentsToDelete: OrganizationDocument[];
   foldersToDelete: DocumentFolder[];
 }): Promise<void> {
-  const { documentList, mutateDocuments, runMutation, showFeedback, waitForDocuments } = mutations;
+  const { mutateDocuments, runMutation, showFeedback, waitForDocuments } = mutations;
   const itemCount = documentsToDelete.length + foldersToDelete.length;
   const selectedItemLabel = itemCount === 1 ? '1 Eintrag' : `${itemCount} Einträge`;
   // Several revalidating actions: an earlier one's render can land before the wait.
   const since = waitForDocuments.markChange();
-  const { failedIds } = await mutateDocuments(documentsToDelete, deleteDocument);
-  let failedCount = failedIds.length;
+  const { failedCount: failedDocumentCount } = await mutateDocuments(
+    documentsToDelete,
+    deleteDocument,
+    deleteFailure,
+  );
+  let failedCount = failedDocumentCount;
   for (const folder of foldersToDelete) {
     const succeeded = await runMutation(folder.id, () => deleteDocumentFolder(folder.id));
     if (!succeeded) failedCount++;
   }
 
-  if (failedCount > 0) {
-    const failedItemLabel = failedCount === 1 ? '1 Eintrag' : `${failedCount} Einträge`;
-    documentList.revert(
-      failedIds,
-      `${failedItemLabel} ${failedCount === 1 ? 'konnte' : 'konnten'} nicht gelöscht werden.`,
-      (message) => showFeedback('error', message),
-    );
-  } else {
+  if (failedCount > failedDocumentCount) {
+    showFeedback('error', deleteFailure(failedCount));
+  } else if (failedCount === 0) {
     showFeedback(
       'success',
       `${selectedItemLabel} ${itemCount === 1 ? 'wurde' : 'wurden'} in den Papierkorb verschoben.`,

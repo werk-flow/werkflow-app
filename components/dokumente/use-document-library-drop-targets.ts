@@ -13,7 +13,13 @@ import type { DocumentLibrarySelection } from './use-document-library-selection'
 
 type PointerDropTarget = { kind: 'folder'; folderId: string | null } | { kind: 'trash' } | null;
 
-/** Moves the rows one by one; the failed document moves bring their rows back with the message. */
+function moveFailure(failedCount: number): string {
+  return failedCount === 1
+    ? '1 Eintrag konnte nicht verschoben werden.'
+    : `${failedCount} Einträge konnten nicht verschoben werden.`;
+}
+
+/** Moves the rows one by one; a refused document move brings its row back at once, with the count so far. */
 async function moveItemsIntoFolder({
   mutations,
   documentsToMove,
@@ -25,8 +31,7 @@ async function moveItemsIntoFolder({
   foldersToMove: DocumentFolder[];
   targetFolderId: string | null;
 }): Promise<void> {
-  const { documentList, runMutation, showFeedback } = mutations;
-  const failedDocumentIds: string[] = [];
+  const { revertFailedRow, runMutation, showFeedback } = mutations;
   let failedCount = 0;
 
   for (const document of documentsToMove) {
@@ -38,8 +43,9 @@ async function moveItemsIntoFolder({
     );
     if (succeeded) continue;
     failedCount++;
-    failedDocumentIds.push(document.id);
+    revertFailedRow(document.id, moveFailure(failedCount));
   }
+  const failedDocumentCount = failedCount;
 
   for (const folder of foldersToMove) {
     const succeeded = await runMutation(folder.id, () =>
@@ -51,17 +57,8 @@ async function moveItemsIntoFolder({
     if (!succeeded) failedCount++;
   }
 
-  if (failedCount > 0) {
-    documentList.revert(
-      failedDocumentIds,
-      failedCount === 1
-        ? '1 Eintrag konnte nicht verschoben werden.'
-        : `${failedCount} Einträge konnten nicht verschoben werden.`,
-      (message) => showFeedback('error', message),
-    );
-  } else {
-    showFeedback('success', 'Auswahl wurde verschoben.');
-  }
+  if (failedCount > failedDocumentCount) showFeedback('error', moveFailure(failedCount));
+  else if (failedCount === 0) showFeedback('success', 'Auswahl wurde verschoben.');
 }
 
 type DraggedRowsScope = {

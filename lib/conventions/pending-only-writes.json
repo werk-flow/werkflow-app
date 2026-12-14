@@ -139,10 +139,6 @@
     "pending": "inline",
     "reason": "baseline"
   },
-  "components/arbeitsvorlagen/use-work-template-editor-options.ts::createCapability": {
-    "pending": "inline",
-    "reason": "baseline"
-  },
   "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
     "pending": "inline",
     "reason": "baseline"
@@ -492,10 +488,6 @@
     "reason": "baseline"
   },
   "components/dokumente/use-document-archive-actions.ts::updateDocumentRetention": {
-    "pending": "inline",
-    "reason": "baseline"
-  },
-  "components/dokumente/use-document-delete-actions.ts::deleteDocument": {
     "pending": "inline",
     "reason": "baseline"
   },
@@ -960,10 +952,6 @@
     "reason": "baseline"
   },
   "components/mitarbeiter/qualification-management-definitions.tsx::retireCapabilityDefinition": {
-    "pending": "inline",
-    "reason": "baseline"
-  },
-  "components/mitarbeiter/qualification-management-records.tsx::updateEmployeeCapability": {
     "pending": "inline",
     "reason": "baseline"
   },
@@ -1568,10 +1556,6 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/use-time-correction-requests.ts::resubmitTimeCorrection": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/zeiterfassung/use-time-correction-requests.ts::reviewTimeCorrection": {
     "pending": "inline",
     "reason": "recorded-time"
   },
