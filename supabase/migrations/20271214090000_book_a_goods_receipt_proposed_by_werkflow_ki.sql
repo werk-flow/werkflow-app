@@ -44,18 +44,20 @@ begin
   -- The correction names the bound lines in their order and changes only quantity and unit.
   v_lines := v_arguments -> 'positionen';
   if v_correction is not null and pg_catalog.jsonb_typeof(v_correction) <> 'null' then
-    if pg_catalog.jsonb_typeof(v_correction) <> 'array'
-      or pg_catalog.jsonb_array_length(v_correction) <> pg_catalog.jsonb_array_length(v_lines)
+    -- OR does not stop at its first true operand: each check that would raise on
+    -- a wrong JSON type runs only once that type is known.
+    if pg_catalog.jsonb_typeof(v_correction) <> 'array' then raise exception 'ai_correction_invalid'; end if;
+    if pg_catalog.jsonb_array_length(v_correction) <> pg_catalog.jsonb_array_length(v_lines)
       or exists (
         select 1
         from pg_catalog.jsonb_array_elements(v_lines) with ordinality bound(value, position)
         left join pg_catalog.jsonb_array_elements(v_correction) with ordinality corrected(value, position)
           on corrected.position = bound.position
-        -- Only a JSON number is cast: OR does not stop at its first true operand.
         cross join lateral (select case when pg_catalog.jsonb_typeof(corrected.value -> 'menge') = 'number'
           then (corrected.value ->> 'menge')::numeric end as quantity) corrected_quantity
         where pg_catalog.jsonb_typeof(corrected.value) is distinct from 'object'
-          or (select pg_catalog.array_agg(key order by key) from pg_catalog.jsonb_object_keys(corrected.value) key)
+          or (select pg_catalog.array_agg(key order by key) from pg_catalog.jsonb_object_keys(
+              case when pg_catalog.jsonb_typeof(corrected.value) = 'object' then corrected.value else '{}' end) key)
             is distinct from array['bestellpositionId', 'einheit', 'menge']
           or corrected.value ->> 'bestellpositionId' is distinct from bound.value ->> 'bestellpositionId'
           or coalesce(corrected.value ->> 'einheit', '') not in ('bestellt', 'basis')

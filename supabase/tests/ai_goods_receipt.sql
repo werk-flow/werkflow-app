@@ -128,6 +128,10 @@ begin
     jsonb_build_array(v_first || '{"menge":0}', v_second),
     jsonb_build_array(v_first || '{"menge":1.0005}', v_second),
     jsonb_build_array(v_first || '{"menge":"zwei"}', v_second),
+    -- A wrong JSON type anywhere is refused by name, never by a type error.
+    jsonb_build_array(1, v_second),
+    jsonb_build_array('[]'::jsonb, v_second),
+    '"zwei"'::jsonb,
     '{"positionen":[]}'::jsonb
   ] loop
     if pg_temp.book(v_approval, v_forbidden) is distinct from 'ai_correction_invalid' then
@@ -188,25 +192,53 @@ begin
 end;
 $$;
 
--- A proposal the booking refuses (more than ordered, unchanged by the person) closes as failed and books nothing.
+-- A proposal the booking refuses (more than ordered, unchanged by the person) closes as failed and
+-- books nothing. The file is one no receipt has used, so the refusal is the quantity's; the same
+-- proposal within the order then books, under its own approval.
+create function pg_temp.over_order(p_quantity numeric) returns jsonb language sql as $$
+  select pg_temp.bound(jsonb_build_array(
+    jsonb_build_object('bestellpositionId', pg_temp.line(1), 'menge', p_quantity, 'einheit', 'bestellt')))
+    || jsonb_build_object('dateiId', 'a1180000-0000-4000-8000-0000000000f2',
+      'erhalten', jsonb_build_array(jsonb_build_object('bestellpositionId', pg_temp.line(1), 'menge', 2)));
+$$;
 do $$
 declare
   v_org constant uuid := 'a1180000-0000-4000-8000-000000000010';
   v_author constant uuid := 'a1180000-0000-4000-8000-000000000002';
-  v_approval uuid;
-  v_arguments jsonb := pg_temp.bound(jsonb_build_array(
-    jsonb_build_object('bestellpositionId', pg_temp.line(1), 'menge', 500, 'einheit', 'bestellt')))
-    || jsonb_build_object('erhalten', jsonb_build_array(jsonb_build_object('bestellpositionId', pg_temp.line(1), 'menge', 2)));
+  v_over uuid;
+  v_within uuid;
+  v_refusal text;
 begin
   perform public.start_ai_turn(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'Lieferschein',
     'receipt-turn-2', 'Noch einmal', 1000000);
-  v_approval := pg_temp.propose('over:tool:1', v_arguments, 'receipt-turn-2');
+  v_over := pg_temp.propose('over:tool:1', pg_temp.over_order(500), 'receipt-turn-2');
   perform public.settle_ai_run(v_org, (select id from public.ai_runs where idempotency_key = 'receipt-turn-2'), 'succeeded');
+  begin
+    perform app_private.book_goods_receipt_from_ai_approval(v_org, v_author, v_over,
+      jsonb_build_object('arguments', pg_temp.over_order(500), 'correction', null));
+  exception when raise_exception then
+    v_refusal := sqlerrm;
+  end;
+  if v_refusal is distinct from 'receipt_exceeds_order' then
+    raise exception 'A receipt past the order was refused for another reason, or not at all: %', v_refusal;
+  end if;
   perform public.decide_ai_card(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'approve',
-    jsonb_build_object(v_approval::text, jsonb_build_object('arguments', v_arguments, 'correction', null)));
-  if (select status from public.ai_approvals where id = v_approval) is distinct from 'failed'
+    jsonb_build_object(v_over::text, jsonb_build_object('arguments', pg_temp.over_order(500), 'correction', null)));
+  if (select status from public.ai_approvals where id = v_over) is distinct from 'failed'
     or (select count(*) from public.inventory_goods_receipts where organization_id = v_org) is distinct from 1 then
     raise exception 'A receipt past the order was booked, or its change stayed open';
+  end if;
+
+  perform public.start_ai_turn(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'Lieferschein',
+    'receipt-turn-3', 'Mit der richtigen Menge', 1000000);
+  v_within := pg_temp.propose('within:tool:1', pg_temp.over_order(18), 'receipt-turn-3');
+  perform public.settle_ai_run(v_org, (select id from public.ai_runs where idempotency_key = 'receipt-turn-3'), 'succeeded');
+  perform public.decide_ai_card(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'approve',
+    jsonb_build_object(v_within::text, jsonb_build_object('arguments', pg_temp.over_order(18), 'correction', null)));
+  if (select status from public.ai_approvals where id = v_within) is distinct from 'executed'
+    or (select count(*) from public.inventory_goods_receipts
+      where organization_id = v_org and source_id = 'a1180000-0000-4000-8000-0000000000f2') is distinct from 1 then
+    raise exception 'The same file within the order was not booked';
   end if;
 end;
 $$;

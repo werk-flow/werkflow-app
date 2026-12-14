@@ -465,8 +465,9 @@ export async function runTool(
   if (result.status === 'ok' && carriesUntrustedText(result.value)) context.toolCalls.tainted = true;
   await running;
   const row = finishedRow(context, { key, toolCallId }, tool, input, result);
-  const outcome =
-    row.kind === 'tool_call' && !row.approval && result.status === 'confirm' ? 'failed' : result.status;
+  // A confirm result whose binding failed has no approval: nothing waits for the person.
+  const unapproved = row.kind === 'tool_call' && !row.approval && result.status === 'confirm';
+  const outcome = unapproved ? 'failed' : result.status;
   const recorded = await recordToolCall(
     context,
     key,
@@ -479,7 +480,7 @@ export async function runTool(
   if (recorded && (row.kind === 'question' || (row.kind === 'tool_call' && row.approval)))
     context.toolCalls.asked = true;
   context.toolCalls.pending.delete(key);
-  return modelOutput(context, recorded ? result : { status: 'failed' });
+  return modelOutput(context, recorded && !unapproved ? result : { status: 'failed' });
 }
 
 /**

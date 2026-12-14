@@ -182,6 +182,7 @@ async function readLatestFile(
 }
 
 const pdf = { body: lieferscheinPdf('sauber'), mimeType: 'application/pdf', pages: 1 };
+const attachPdf = () => attachFile(world, bucket, pdf);
 
 const ANFRAGE = { kurzbeschreibung: 'Heizung fällt aus', kundeId: IDS.client };
 
@@ -416,12 +417,12 @@ const CASES = {
       assert.match(coworker.output, /keine Datei angehängt/, "another person's file must not be found");
       assert.equal(extractionRequests(world).length, 0, 'no extraction may run for a foreign file');
       assert.deepEqual(toolCallOutcomes(world), ['tool_call_lieferschein_lesen_refused']);
-      const own = await readLatestFile('buero', () => attachFile(world, bucket, pdf));
+      const own = await readLatestFile('buero', attachPdf);
       assert.match(own.output, /LS-2026-1187/, "the caller's own file is read");
     },
     // An employee is not offered the tool; a call it makes anyway runs no extraction.
     async lowerRole() {
-      const { status } = await readLatestFile('employee', () => attachFile(world, bucket, pdf));
+      const { status } = await readLatestFile('employee', attachPdf);
       assert.equal(status, 200);
       assert.equal(offeredTools(world.streamRequests[0]).includes('lieferschein_lesen'), false);
       assert.equal(extractionRequests(world).length, 0, 'no extraction may run for an employee');
@@ -439,7 +440,7 @@ const CASES = {
   },
   wareneingang_vorschlagen: {
     foreignOrganization: () =>
-      onlyOwnOrderBound(world, () => readLatestFile('buero', () => attachFile(world, bucket, pdf), RECEIPT)),
+      onlyOwnOrderBound(world, (request = RECEIPT) => readLatestFile('buero', attachPdf, request)),
     lowerRole: () => notOfferedTo('wareneingang_vorschlagen', RECEIPT.input, 'book_goods_receipt'),
     suspendedMember: () => suspendedMember('wareneingang_vorschlagen', RECEIPT.input),
   },
