@@ -151,7 +151,7 @@ type ShowBannerInput = {
   onAction?: () => void;
   /** Override the encoded timing; `null` persists until dismissed/replaced. */
   autoDismissMs?: number | null;
-  /** Skip this banner while a progress banner shows: that one already says what is happening. */
+  /** Wait while a progress banner shows, which already says what is happening, and show after it. */
   yieldsToProgress?: true;
 };
 
@@ -169,6 +169,37 @@ const BannerContext = createContext<BannerContextValue | null>(null);
 
 const ignoredBanner: BannerHandle = { dispose: () => {}, dropAction: () => {} };
 
+/** A banner that yielded to a progress banner, and its handle once it shows. */
+type WaitingBanner = { input: ShowBannerInput; shown: BannerHandle | null };
+
+/**
+ * The banners that yielded to a progress banner (`yieldsToProgress`): `hold`
+ * queues one, and `showNext` shows the oldest once the progress banner left.
+ */
+function useWaitingBanners() {
+  const waitingRef = useRef<WaitingBanner[]>([]);
+  const showRef = useRef<(banner: ShowBannerInput) => BannerHandle>(() => ignoredBanner);
+  const hold = useCallback((banner: ShowBannerInput): BannerHandle => {
+    const waiting: WaitingBanner = { input: banner, shown: null };
+    waitingRef.current = [...waitingRef.current, waiting];
+    return {
+      dispose: () => {
+        waitingRef.current = waitingRef.current.filter((entry) => entry !== waiting);
+        waiting.shown?.dispose();
+      },
+      dropAction: () => waiting.shown?.dropAction(),
+    };
+  }, []);
+  const showNext = useCallback(() => {
+    const waiting = waitingRef.current.shift();
+    if (waiting) waiting.shown = showRef.current(waiting.input);
+  }, []);
+  const showWith = useCallback((show: (banner: ShowBannerInput) => BannerHandle) => {
+    showRef.current = show;
+  }, []);
+  return { hold, showNext, showWith };
+}
+
 export function BannerProvider({ children }: { children: ReactNode }) {
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [isExiting, setIsExiting] = useState(false);
@@ -178,6 +209,7 @@ export function BannerProvider({ children }: { children: ReactNode }) {
   const nextIdRef = useRef(1);
   const autoDismissRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const exitRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { hold, showNext, showWith } = useWaitingBanners();
 
   const clearTimers = useCallback(() => {
     clearTimeout(autoDismissRef.current);
@@ -193,12 +225,14 @@ export function BannerProvider({ children }: { children: ReactNode }) {
       setBanner(null);
       currentRef.current = null;
       setIsExiting(false);
+      showNext();
     }, EXIT_ANIMATION_MS);
-  }, []);
+  }, [showNext]);
 
   const showBannerHandle = useCallback(
-    ({ autoDismissMs, yieldsToProgress, ...input }: ShowBannerInput): BannerHandle => {
-      if (yieldsToProgress && currentRef.current?.variant === 'progress') return ignoredBanner;
+    (banner: ShowBannerInput): BannerHandle => {
+      if (banner.yieldsToProgress && currentRef.current?.variant === 'progress') return hold(banner);
+      const { autoDismissMs, ...input } = banner;
       clearTimers();
       setIsExiting(false);
       setOutgoing(currentRef.current);
@@ -224,8 +258,10 @@ export function BannerProvider({ children }: { children: ReactNode }) {
         },
       };
     },
-    [clearTimers, dismissBanner],
+    [clearTimers, dismissBanner, hold],
   );
+
+  useEffect(() => showWith(showBannerHandle), [showWith, showBannerHandle]);
 
   useEffect(() => clearTimers, [clearTimers]);
 
