@@ -5,7 +5,15 @@ import { nextFrames } from './layout-measure';
 
 export const ALL_REQUESTS = '**/*';
 
-/** Owns held requests until a capture cancels them or resumes the same navigation. */
+// Chromium loses a request that starts while request interception turns off:
+// it never reaches the server and never fails. Interception turns off when a
+// page's last route goes, so the first capture of a page leaves this one in
+// place until the page closes, and releasing a capture only takes its own
+// handler out of the chain.
+const keptIntercepting = new WeakSet<Page>();
+const passThrough = (route: Route): Promise<void> => route.fallback();
+
+/** Owns held requests until a capture releases them, in order or all at once. */
 export class Interception {
   private origin: string | null = null;
   private navigations = 0;
@@ -39,6 +47,10 @@ export class Interception {
 
   async install(): Promise<void> {
     this.flight = watchInFlight(this.page);
+    if (!keptIntercepting.has(this.page)) {
+      keptIntercepting.add(this.page);
+      await this.page.route(ALL_REQUESTS, passThrough);
+    }
     await this.page.route(ALL_REQUESTS, this.handler);
   }
 
@@ -52,8 +64,10 @@ export class Interception {
     return this.navigations;
   }
 
-  /** Ends intercepting; a held request stays unanswered until the next document load cancels it. */
+  /** Ends intercepting: every held request continues, and later requests pass. */
   async release(): Promise<void> {
+    this.origin = null;
+    await Promise.all(this.held.splice(0).map((route) => route.continue()));
     await this.page.unroute(ALL_REQUESTS, this.handler);
     this.flight?.stop();
   }
@@ -71,7 +85,6 @@ export class Interception {
       if (!route) break;
       await route.continue();
     }
-    this.origin = null;
     await this.release();
   }
 
@@ -87,11 +100,5 @@ export class Interception {
       .poll(unheld, { message: 'Reads introduced by the painted region are held or finished' })
       .toBe(0);
     await nextFrames(this.page);
-  }
-
-  async resume(): Promise<void> {
-    this.origin = null;
-    await Promise.all(this.held.splice(0).map((route) => route.continue()));
-    await this.release();
   }
 }
