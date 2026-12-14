@@ -1,7 +1,9 @@
 'use client';
 
 import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 
+import { KiGoodsReceiptLines } from '@/components/ki/ki-goods-receipt-lines';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { TextLink } from '@/components/ui/text-link';
@@ -11,6 +13,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { type DecideKiChangesResult, decideKiChanges } from '@/lib/ai/approval-actions';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiApprovalCard, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
+import { type ReceiptLineInput, proposedInputs, receiptCorrection } from '@/lib/ui/ki-goods-receipt';
 import { approvalShownState } from '@/lib/ui/ki-rows';
 import { cn } from '@/lib/utils';
 
@@ -35,20 +38,31 @@ const STATE = {
   failed: { icon: TriangleAlert, text: 'Nicht angelegt. Leg es selbst an.', tone: 'text-warning-text' },
   expired: { icon: Clock, text: 'Abgelaufen, nichts angelegt', tone: 'text-muted-foreground' },
 } as const;
-// A note's change is remembered, not created: its card says so.
-const MEMORY_TEXT = {
-  executed: 'Gemerkt',
-  denied: STATE.denied.text,
-  failed: 'Nicht gemerkt. Die Notiz hat sich geändert oder ist voll.',
-  expired: 'Abgelaufen, nichts gemerkt',
+// A note's change is remembered, not created, and a goods receipt is booked: their cards say so.
+const KIND_TEXT = {
+  memory: {
+    executed: 'Gemerkt',
+    denied: STATE.denied.text,
+    failed: 'Nicht gemerkt. Die Notiz hat sich geändert oder ist voll.',
+    expired: 'Abgelaufen, nichts gemerkt',
+  },
+  goods_receipt: {
+    executed: 'Gebucht',
+    denied: STATE.denied.text,
+    failed: 'Nicht gebucht. Buch den Wareneingang auf der Bestellung.',
+    expired: 'Abgelaufen, nichts gebucht',
+  },
 } as const;
+const CORRECTION_INVALID = 'Gib jede Menge als positive Zahl mit höchstens drei Nachkommastellen ein.';
 // What the waiting card says it will do: create records, change the person's note, or both.
 const INTRO = {
   record: `${AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.`,
   memory: `${AI_PRODUCT_NAME} möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.`,
   both: `${AI_PRODUCT_NAME} möchte das anlegen und sich etwas merken. Prüf die Werte; erst wenn du bestätigst, ändert sich etwas.`,
+  receipt: `${AI_PRODUCT_NAME} schlägt diesen Wareneingang vor. Prüf jede Menge und Einheit am Lieferschein und korrigiere sie hier; erst wenn du bestätigst, wird gebucht.`,
 } as const;
 function introOf(approvals: readonly AiApprovalCard[]): keyof typeof INTRO {
+  if (approvals.some((approval) => approval.kind === 'goods_receipt')) return 'receipt';
   const memory = approvals.filter((approval) => approval.kind === 'memory').length;
   return memory === 0 ? 'record' : memory === approvals.length ? 'memory' : 'both';
 }
@@ -57,12 +71,68 @@ const CHANGE = {
   removed: { sign: '−', tone: 'bg-destructive-soft text-destructive-soft-foreground line-through' },
 } as const;
 
+type ReceiptEditing = {
+  inputs: Readonly<Record<string, ReceiptLineInput>>;
+  onChange: (orderLineId: string, input: ReceiptLineInput) => void;
+  disabled: boolean;
+};
+
+/**
+ * What the person corrected on each waiting goods receipt, by approval and order line, and the
+ * corrections a decision sends: none for an unchanged receipt, 'invalid' for an unreadable quantity.
+ */
+function useReceiptCorrections(
+  approvals: readonly AiApprovalCard[],
+  disabled: boolean,
+): {
+  editing: (approval: AiApprovalCard) => ReceiptEditing | undefined;
+  corrections: () => Record<string, Record<string, unknown>[] | 'invalid'>;
+} {
+  const [inputs, setInputs] = useState(() =>
+    Object.fromEntries(
+      approvals.flatMap((approval) =>
+        approval.receipt ? [[approval.id, proposedInputs(approval.receipt.lines)]] : [],
+      ),
+    ),
+  );
+  return {
+    editing: (approval: AiApprovalCard): ReceiptEditing | undefined =>
+      approval.receipt && {
+        inputs: inputs[approval.id] ?? {},
+        disabled,
+        onChange: (orderLineId, input) =>
+          setInputs((current) => ({
+            ...current,
+            [approval.id]: { ...current[approval.id], [orderLineId]: input },
+          })),
+      },
+    corrections: () =>
+      Object.fromEntries(
+        approvals.flatMap((approval) => {
+          const correction = approval.receipt
+            ? receiptCorrection(approval.receipt.lines, inputs[approval.id] ?? {})
+            : null;
+          return correction === null ? [] : [[approval.id, correction]];
+        }),
+      ),
+  };
+}
+
 /** One change: its title, its values, and once decided what became of it. */
-function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }): React.JSX.Element {
+function KiChange({
+  approval,
+  now,
+  receipt,
+}: {
+  approval: AiApprovalCard;
+  now: number;
+  /** A waiting goods receipt's lines as the person set them. */
+  receipt?: ReceiptEditing | undefined;
+}): React.JSX.Element {
   const state = approvalShownState(approval, now);
   const shown = state === 'pending' ? null : STATE[state];
-  const text =
-    state === 'pending' ? null : approval.kind === 'memory' ? MEMORY_TEXT[state] : STATE[state].text;
+  const kind = approval.kind;
+  const text = state === 'pending' ? null : kind ? KIND_TEXT[kind][state] : STATE[state].text;
   return (
     <div className="space-y-2">
       <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
@@ -82,6 +152,13 @@ function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }):
           </div>
         ))}
       </dl>
+      {approval.receipt && (
+        <KiGoodsReceiptLines
+          lines={approval.receipt.lines}
+          notes={approval.receipt.notes}
+          {...(state === 'pending' && receipt ? receipt : {})}
+        />
+      )}
       {shown && (
         <p className={cn('flex flex-wrap items-center gap-x-2 text-sm', shown.tone)}>
           <shown.icon className="size-4 shrink-0" aria-hidden="true" />
@@ -93,6 +170,37 @@ function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }):
           )}
         </p>
       )}
+    </div>
+  );
+}
+
+/** One decision at a time: the other button waits while one runs. */
+function KiDecisionButtons({
+  pending,
+  count,
+  onChoose,
+}: {
+  pending: 'approve' | 'deny' | null;
+  count: number;
+  onChoose: (choice: 'approve' | 'deny') => void;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button
+        variant="outline"
+        pending={pending === 'deny'}
+        disabled={pending === 'approve'}
+        onClick={() => onChoose('deny')}
+      >
+        Ablehnen
+      </Button>
+      <Button
+        pending={pending === 'approve'}
+        disabled={pending === 'deny'}
+        onClick={() => onChoose('approve')}
+      >
+        {count > 1 ? `Alle ${count} bestätigen` : 'Bestätigen'}
+      </Button>
     </div>
   );
 }
@@ -126,9 +234,15 @@ export function KiApprovalCard({
   const until = Math.max(...approvals.map((approval) => Date.parse(approval.expiresAt)));
   const now = useWallClockTick(60_000, decide !== undefined, until);
   const action = useServerAction(decideKiChanges);
+  const receipts = useReceiptCorrections(approvals, (decide?.pending ?? null) !== null);
+  const [invalid, setInvalid] = useState(false);
 
   async function choose(decision: 'approve' | 'deny'): Promise<void> {
     if (!decide) return;
+    const corrections = receipts.corrections();
+    const refused = decision === 'approve' && Object.values(corrections).includes('invalid');
+    setInvalid(refused);
+    if (refused) return;
     decide.onStart(decision);
     const result = await action
       .run({
@@ -136,6 +250,7 @@ export function KiApprovalCard({
         threadId: decide.threadId,
         approvalIds: approvals.map((approval) => approval.id),
         decision,
+        ...(decision === 'approve' && Object.keys(corrections).length > 0 ? { corrections } : {}),
       })
       .catch((): DecideKiChangesResult => ({ success: false, error: 'load_failed', rows: [] }));
     // A refusal carries the card too: a change that ran before a later one failed shows as run.
@@ -154,30 +269,22 @@ export function KiApprovalCard({
       {/* Waiting in place of the composer, long values scroll so the decision stays in reach on a phone. */}
       <div className={cn('space-y-3', decide && 'max-h-72 overflow-y-auto')}>
         {approvals.map((approval) => (
-          <KiChange key={approval.id} approval={approval} now={now} />
+          <KiChange
+            key={approval.id}
+            approval={approval}
+            now={now}
+            receipt={decide && receipts.editing(approval)}
+          />
         ))}
       </div>
       {decide && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {/* One decision at a time: the other button waits while one runs. */}
-          <Button
-            variant="outline"
-            pending={decide.pending === 'deny'}
-            disabled={decide.pending === 'approve'}
-            onClick={() => void choose('deny')}
-          >
-            Ablehnen
-          </Button>
-          <Button
-            pending={decide.pending === 'approve'}
-            disabled={decide.pending === 'deny'}
-            onClick={() => void choose('approve')}
-          >
-            {approvals.length > 1 ? `Alle ${approvals.length} bestätigen` : 'Bestätigen'}
-          </Button>
-        </div>
+        <KiDecisionButtons
+          pending={decide.pending}
+          count={approvals.length}
+          onChoose={(choice) => void choose(choice)}
+        />
       )}
-      <ErrorText>{decide?.failure}</ErrorText>
+      <ErrorText>{invalid ? CORRECTION_INVALID : decide?.failure}</ErrorText>
     </section>
   );
 }

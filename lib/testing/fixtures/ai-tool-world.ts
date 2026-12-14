@@ -24,6 +24,11 @@ export const IDS = {
   site: '34100000-0000-4000-8000-000000000001',
   contact: '34200000-0000-4000-8000-000000000001',
   workLead: '35200000-0000-4000-8000-000000000001',
+  order: '38000000-0000-4000-8000-000000000001',
+  foreignOrder: '38000000-0000-4000-8000-000000000002',
+  fittingLine: '38100000-0000-4000-8000-000000000001',
+  pipeLine: '38100000-0000-4000-8000-000000000002',
+  location: '38200000-0000-4000-8000-000000000001',
 } as const;
 /** What only the office's job page shows: `auftrag_lesen` must leave both out. */
 export const OFFICE_ONLY = {
@@ -154,6 +159,58 @@ const item = (id: string, organizationId: string, name: string): Row => ({
 });
 
 /** The rows the job page reads beside the job: the team's names, the site and the contact. */
+/** An open order from the wholesaler, as the order page reads it, with its embeds. */
+const order = (id: string, organizationId: string, number: string): Row => ({
+  id,
+  organization_id: organizationId,
+  state: 'bestellt',
+  supplier_order_number: number,
+  kommission: null,
+  created_at: createdAt,
+  created_by: CALLER_ID,
+  cancelled_at: null,
+  cancelled_by: null,
+  supplier: { name: 'GC Großhandel' },
+  job: null,
+  project: null,
+  location: { id: IDS.location, name: 'Hauptlager' },
+});
+
+/** An order line: `GC-22090` fittings by the piece, `GC-15015` pipe ordered in Stangen of 5 m. */
+const orderLine = (id: string, organizationId: string, orderId: string, fitting: boolean): Row => ({
+  id,
+  organization_id: organizationId,
+  order_id: orderId,
+  position: fitting ? 1 : 2,
+  supplier_article_number: fitting ? 'GC-22090' : 'GC-15015',
+  short_text: fitting ? 'Pressfitting Bogen 90° 22 mm' : 'Kupferrohr 15 x 1 mm',
+  item_id: IDS.item,
+  quantity: fitting ? 20 : 4,
+  unit: fitting ? 'piece' : 'rod',
+  unit_text: fitting ? 'Stück' : 'Stange',
+  quantity_in_base_unit: 20,
+  base_unit: fitting ? 'piece' : 'meter',
+  received_quantity_in_base_unit: 0,
+  price_cents: null,
+  price_quantity: 1,
+});
+
+/** One open order of the caller's organization and one of another, both carrying the same articles. */
+const orderTables = (): Record<string, Row[]> => ({
+  inventory_purchase_orders: [
+    order(IDS.order, ORGANIZATION_A, 'B-4711'),
+    order(IDS.foreignOrder, ORGANIZATION_B, 'B-9999'),
+  ],
+  inventory_purchase_order_lines: [
+    orderLine(IDS.fittingLine, ORGANIZATION_A, IDS.order, true),
+    orderLine(IDS.pipeLine, ORGANIZATION_A, IDS.order, false),
+    orderLine('38100000-0000-4000-8000-000000000009', ORGANIZATION_B, IDS.foreignOrder, true),
+  ],
+  inventory_goods_receipts: [],
+  inventory_goods_receipt_lines: [],
+  job_material_lines: [],
+});
+
 const jobDetailTables = (): Record<string, Row[]> => ({
   profiles: [
     {
@@ -228,6 +285,7 @@ export function seedToolTables(world: AiTurnWorld, jobTitle = 'Heizung Müller w
       assignment(4, ORGANIZATION_A, IDS.assignedJob, COWORKER_ID),
     ],
     ...jobDetailTables(),
+    ...orderTables(),
     planning_occurrences: [
       {
         id: '35400000-0000-4000-8000-000000000001',

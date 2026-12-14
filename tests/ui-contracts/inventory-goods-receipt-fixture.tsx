@@ -14,6 +14,7 @@ const line = (id: string, position: number, shortText: string, quantity: number)
   shortText,
   itemId: `${id.slice(0, -1)}9`,
   quantity,
+  unit: 'piece',
   unitText: 'Stück',
   baseQuantity: quantity,
   baseUnit: 'piece',

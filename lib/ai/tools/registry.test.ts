@@ -127,6 +127,7 @@ test('an employee gets the job, harness and own memory tools; customers, article
     'kunden_finden',
     'artikel_finden',
     'lieferschein_lesen',
+    'wareneingang_vorschlagen',
     'anfrage_anlegen',
     'anfrage_lesen',
     'angebot_lesen',
@@ -157,6 +158,7 @@ test('a change asks first or is a draft: a confirm tool runs under its approval,
     ]);
   }
   expect(AI_TOOLS.filter((tool) => tool.control !== 'read').map((tool) => tool.name)).toEqual([
+    'wareneingang_vorschlagen',
     'anfrage_anlegen',
     'positionen_entwerfen',
     'merken',

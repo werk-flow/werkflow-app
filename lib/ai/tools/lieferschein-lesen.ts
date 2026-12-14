@@ -31,17 +31,26 @@ const MESSAGES = {
 } as const;
 
 /** How far back the model may count the thread's files. */
-const MAX_POSITION = 20;
+export const MAX_POSITION = 20;
 
 const mimeTypeSchema = z.enum(AI_UPLOAD_LIMITS.mimeTypes);
-const fileSchema = z.object({ storage_path: z.string(), mime_type: mimeTypeSchema, size_bytes: z.number() });
+const fileSchema = z.object({
+  id: z.string(),
+  storage_path: z.string(),
+  mime_type: mimeTypeSchema,
+  size_bytes: z.number(),
+});
 
 /**
  * The caller's own upload in the turn's thread before the turn's message,
  * counted back from the newest item with a current file link: 1 is the latest. Another person's file is never found: the row
  * must be the caller's in the caller's organization.
  */
-async function readThreadFile(ctx: ActionContext, run: AiToolRun, position: number) {
+export async function readThreadFile(
+  ctx: ActionContext,
+  run: AiToolRun,
+  position: number,
+): Promise<z.infer<typeof fileSchema> | null | 'failed'> {
   const admin = createSupabaseAdminClient();
   const items = await admin
     .from('ai_thread_items')
@@ -63,7 +72,7 @@ async function readThreadFile(ctx: ActionContext, run: AiToolRun, position: numb
   if (!item) return null;
   const file = await admin
     .from('ai_thread_files')
-    .select('storage_path, mime_type, size_bytes')
+    .select('id, storage_path, mime_type, size_bytes')
     .eq('organization_id', ctx.orgId)
     .eq('user_id', ctx.userId)
     .eq('item_id', item.id)

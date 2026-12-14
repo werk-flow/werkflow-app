@@ -178,8 +178,13 @@ function finishedRow(
   const ran = result.status === 'ok';
   // The row holds the input as the tool validated it, trimmed, so the thread reads back what the tool took.
   const validated = tool.inputSchema.safeParse(input).data;
-  // A confirm call's card holds the values its tool validated; its approval binds exactly these arguments (B7).
-  const approved = result.status === 'confirm' ? z.json().safeParse(validated) : null;
+  // A confirm call's card holds the values its tool validated; its approval binds exactly these
+  // arguments, or the records its tool resolved and parses again before every decision (B7).
+  const bound =
+    result.status === 'confirm' && tool.approval
+      ? tool.approval.input.safeParse(result.bound).data
+      : validated;
+  const approved = result.status === 'confirm' ? z.json().safeParse(bound) : null;
   if (result.status === 'confirm' && approved?.success && approved.data !== undefined)
     return {
       kind: 'tool_call',
@@ -460,8 +465,9 @@ export async function runTool(
   if (result.status === 'ok' && carriesUntrustedText(result.value)) context.toolCalls.tainted = true;
   await running;
   const row = finishedRow(context, { key, toolCallId }, tool, input, result);
-  const outcome =
-    row.kind === 'tool_call' && !row.approval && result.status === 'confirm' ? 'failed' : result.status;
+  // A confirm result whose binding failed has no approval: nothing waits for the person.
+  const unapproved = row.kind === 'tool_call' && !row.approval && result.status === 'confirm';
+  const outcome = unapproved ? 'failed' : result.status;
   const recorded = await recordToolCall(
     context,
     key,
@@ -474,7 +480,7 @@ export async function runTool(
   if (recorded && (row.kind === 'question' || (row.kind === 'tool_call' && row.approval)))
     context.toolCalls.asked = true;
   context.toolCalls.pending.delete(key);
-  return modelOutput(context, recorded ? result : { status: 'failed' });
+  return modelOutput(context, recorded && !unapproved ? result : { status: 'failed' });
 }
 
 /**

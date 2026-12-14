@@ -15,6 +15,7 @@ import { merken } from '@/lib/ai/tools/merken';
 import { planZeigen } from '@/lib/ai/tools/plan-zeigen';
 import { positionenEntwerfen } from '@/lib/ai/tools/positionen-entwerfen';
 import { preiseLesen } from '@/lib/ai/tools/preise-lesen';
+import { wareneingangVorschlagen } from '@/lib/ai/tools/wareneingang-vorschlagen';
 import type { OrgRole } from '@/lib/roles';
 
 /** Every tool WerkFlow KI has. A tool ships here only with its boundary cases (B5). */
@@ -24,6 +25,7 @@ export const AI_TOOLS = [
   kundenFinden,
   artikelFinden,
   lieferscheinLesen,
+  wareneingangVorschlagen,
   anfrageAnlegen,
   anfrageLesen,
   angebotLesen,

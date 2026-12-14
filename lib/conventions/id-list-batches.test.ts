@@ -35,6 +35,10 @@ const BOUNDED_LISTS: Readonly<Record<string, Readonly<Record<string, string>>>> 
     'organization_id <- organizationIds':
       'the distinct organizations of the document rows already loaded for one caller, who reads within their own memberships; it sits beside the batched id list as the tenant filter',
   },
+  'lib/inventory/order-reads.ts': {
+    'supplier_article_number <- [...articleNumbers]':
+      "one read Lieferschein's article numbers, at most 50 positions (wareneingang_vorschlagen's input)",
+  },
   'lib/members/queries.ts': {
     'organization_id <- organizationIds':
       "the caller's own memberships; the requested user ids beside it are batched",

@@ -31,7 +31,7 @@ const ORDER_COLUMNS =
 const RANGE_NOT_SATISFIABLE = 'PGRST103';
 
 const ORDER_LINE_COLUMNS =
-  'id, position, supplier_article_number, short_text, item_id, quantity, unit_text, quantity_in_base_unit, base_unit, received_quantity_in_base_unit, price_cents, price_quantity';
+  'id, position, supplier_article_number, short_text, item_id, quantity, unit, unit_text, quantity_in_base_unit, base_unit, received_quantity_in_base_unit, price_cents, price_quantity';
 
 type OrderLineRow = {
   id: string;
@@ -40,6 +40,7 @@ type OrderLineRow = {
   short_text: string;
   item_id: string | null;
   quantity: number;
+  unit: string | null;
   unit_text: string;
   quantity_in_base_unit: number | null;
   base_unit: string | null;
@@ -56,6 +57,7 @@ function toPurchaseOrderLine(line: OrderLineRow): PurchaseOrderLine {
     shortText: line.short_text,
     itemId: line.item_id,
     quantity: toNumber(line.quantity),
+    unit: line.unit,
     unitText: line.unit_text,
     baseQuantity: line.quantity_in_base_unit === null ? null : toNumber(line.quantity_in_base_unit),
     baseUnit: line.base_unit,
@@ -185,12 +187,23 @@ export async function readPurchaseOrderPage(
 export async function readPurchaseOrder(
   rawOrderId: string,
 ): Promise<ActionResult<{ order: PurchaseOrderDetail }, string>> {
-  const orderId = uuidSchema.safeParse(rawOrderId);
-  if (!orderId.success) return { success: false, error: 'order_not_found' };
+  if (!uuidSchema.safeParse(rawOrderId).success) return { success: false, error: 'order_not_found' };
   const auth = await resolveManagerContext();
   if (!auth.success) return auth;
+  return readPurchaseOrderFor(auth.context.orgId, rawOrderId);
+}
+
+/**
+ * The order page's read for a caller whose organization and Admin or Büro
+ * role are already established, such as WerkFlow KI's tool (lib/ai/tools/).
+ */
+export async function readPurchaseOrderFor(
+  orgId: string,
+  rawOrderId: string,
+): Promise<ActionResult<{ order: PurchaseOrderDetail }, string>> {
+  const orderId = uuidSchema.safeParse(rawOrderId);
+  if (!orderId.success) return { success: false, error: 'order_not_found' };
   const admin = createSupabaseAdminClient();
-  const orgId = auth.context.orgId;
 
   const [orderRead, linesRead] = await Promise.all([
     admin
@@ -251,6 +264,50 @@ export async function readPurchaseOrder(
       locations: receipts.locations,
     },
   };
+}
+
+/**
+ * The organization's orders that still take a goods receipt (ordered, not
+ * everything arrived) whose lines carry any of the wholesaler's article
+ * numbers, each with the numbers it carries. The caller bounds the numbers to
+ * one Lieferschein's positions. Null when a read fails.
+ */
+export async function readReceivableOrdersByArticle(
+  orgId: string,
+  articleNumbers: readonly string[],
+): Promise<Map<string, Set<string>> | null> {
+  const admin = createSupabaseAdminClient();
+  const lines = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('inventory_purchase_order_lines')
+        .select('id, order_id, supplier_article_number')
+        .eq('organization_id', orgId)
+        .in('supplier_article_number', [...articleNumbers])
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+  if (lines.error) {
+    logError('readReceivableOrdersByArticle: line read failed', lines.error);
+    return null;
+  }
+  const orders = await readInBatches([...new Set(lines.data.map((line) => line.order_id))], (batch) =>
+    admin
+      .from('inventory_purchase_orders')
+      .select('id')
+      .eq('organization_id', orgId)
+      .in('id', [...batch])
+      .in('state', ['bestellt', 'teilweise_geliefert']),
+  );
+  if (orders.error) {
+    logError('readReceivableOrdersByArticle: order read failed', orders.error);
+    return null;
+  }
+  const receivable = new Map(orders.data.map((order) => [order.id, new Set<string>()]));
+  for (const line of lines.data)
+    if (line.supplier_article_number) receivable.get(line.order_id)?.add(line.supplier_article_number);
+  return receivable;
 }
 
 /**

@@ -109,6 +109,8 @@ export type PurchaseOrderLine = {
   /** The own article, or null until the office picks one. */
   itemId: string | null;
   quantity: number;
+  /** The unit code the line was ordered in, when it is one of the unit list. */
+  unit: string | null;
   unitText: string;
   /** The quantity in the article's base unit; null when the line does not map or convert. */
   baseQuantity: number | null;
