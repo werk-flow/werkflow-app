@@ -107,6 +107,27 @@ begin
   update public.ai_approvals approval set status = 'executed', decided_at = now()
   where approval.id = v_approval.id
   returning * into v_approval;
+  -- The card shows what was booked: a corrected line its quantity and unit, and what was proposed.
+  update public.ai_thread_items item
+  set body = pg_catalog.jsonb_set(item.body, '{approval,receipt,lines}', (
+    select pg_catalog.jsonb_agg(case
+        when booked.value is null or booked.value = proposed.value then shown.value
+        else shown.value || pg_catalog.jsonb_build_object(
+          'quantity', booked.value -> 'menge', 'unit', booked.value -> 'einheit',
+          'marks', pg_catalog.jsonb_build_array('Korrigiert. Vorgeschlagen: '
+            || pg_catalog.replace(pg_catalog.trim_scale((proposed.value ->> 'menge')::numeric)::text, '.', ',')
+            || ' ' || coalesce(case when proposed.value ->> 'einheit' = 'bestellt'
+              then shown.value #>> '{orderUnit,label}' end, shown.value ->> 'baseUnit')))
+      end order by shown.position)
+    from pg_catalog.jsonb_array_elements(item.body #> '{approval,receipt,lines}') with ordinality shown(value, position)
+    left join pg_catalog.jsonb_array_elements(v_lines) booked(value)
+      on booked.value ->> 'bestellpositionId' = shown.value ->> 'orderLineId'
+    left join pg_catalog.jsonb_array_elements(v_arguments -> 'positionen') proposed(value)
+      on proposed.value ->> 'bestellpositionId' = shown.value ->> 'orderLineId'))
+  where v_lines is distinct from v_arguments -> 'positionen'
+    and item.thread_id = v_approval.thread_id and item.organization_id = p_organization_id
+    and item.idempotency_key = v_approval.item_key and item.kind = 'tool_call'
+    and pg_catalog.jsonb_typeof(item.body #> '{approval,receipt,lines}') = 'array';
   perform app_private.show_ai_approval(v_approval, pg_catalog.jsonb_build_object(
     'label', 'Bestellung ' || coalesce(v_order.supplier_order_number, 'öffnen'),
     'href', '/inventar/bestellungen/' || v_order.id

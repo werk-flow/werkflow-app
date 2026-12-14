@@ -69,6 +69,8 @@ export type AiApprovalState = 'pending' | 'executed' | 'denied' | 'failed' | 'ex
 
 /** The units a receipt line books in: the order line's order unit or its base unit. */
 export const AI_RECEIPT_UNITS = ['bestellt', 'basis'] as const;
+/** The most characters a receipt card's line label, mark or note holds (lib/ai/thread-rows.ts reads no longer one). */
+export const AI_RECEIPT_TEXT_MAX = 300;
 export type AiReceiptUnit = (typeof AI_RECEIPT_UNITS)[number];
 
 /**

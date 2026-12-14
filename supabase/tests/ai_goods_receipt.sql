@@ -79,7 +79,13 @@ begin
   perform public.record_ai_approval('a1180000-0000-4000-8000-000000000010', 'a1180000-0000-4000-8000-000000000002',
     (select id from public.ai_runs where idempotency_key = p_turn), p_key, 'toolu_' || p_key,
     'wareneingang_vorschlagen', p_arguments,
-    '{"revision":2,"label":"Wareneingang vorschlagen","control":"confirm","outcome":"ok","approval":{"title":"Wareneingang","kind":"goods_receipt","fields":[]}}',
+    jsonb_build_object('revision', 2, 'label', 'Wareneingang vorschlagen', 'control', 'confirm', 'outcome', 'ok',
+      'approval', jsonb_build_object('title', 'Wareneingang', 'kind', 'goods_receipt', 'fields', '[]'::jsonb,
+        'receipt', jsonb_build_object('notes', '[]'::jsonb, 'lines', jsonb_build_array(
+          jsonb_build_object('orderLineId', pg_temp.line(1), 'quantity', 500, 'unit', 'bestellt',
+            'orderUnit', null, 'baseUnit', 'Stk', 'marks', '["Im Text des PDFs steht 2 Stk, nicht 500."]'::jsonb),
+          jsonb_build_object('orderLineId', pg_temp.line(2), 'quantity', 4, 'unit', 'basis',
+            'orderUnit', null, 'baseUnit', 'm', 'marks', '[]'::jsonb))))),
     'ledger:' || p_key, 'claude-haiku-5-5', 'v1', 'tool_call_wareneingang_vorschlagen_ok');
   return (select id from public.ai_approvals
     where organization_id = 'a1180000-0000-4000-8000-000000000010' and item_key = p_key);
@@ -152,6 +158,16 @@ begin
       where organization_id = v_org and idempotency_key = 'card:tool:1')
       is distinct from '/inventar/bestellungen/' || (pg_temp.proposal() ->> 'bestellungId') then
     raise exception 'The decided card does not link to its order';
+  end if;
+  -- The decided card shows the booked 2 fittings, not the proposed 500; the unchanged pipe stays as proposed.
+  if (select body #> '{approval,receipt,lines}' from public.ai_thread_items
+      where organization_id = v_org and idempotency_key = 'card:tool:1')
+      is distinct from jsonb_build_array(
+        jsonb_build_object('orderLineId', pg_temp.line(1), 'quantity', 2, 'unit', 'basis', 'orderUnit', null,
+          'baseUnit', 'Stk', 'marks', '["Korrigiert. Vorgeschlagen: 500 Stk"]'::jsonb),
+        jsonb_build_object('orderLineId', pg_temp.line(2), 'quantity', 4, 'unit', 'basis', 'orderUnit', null,
+          'baseUnit', 'm', 'marks', '[]'::jsonb)) then
+    raise exception 'The decided card does not show the corrected quantity it booked';
   end if;
   -- A second approve, from another tab, books nothing.
   perform public.decide_ai_card(v_org, v_author, 'a1180000-0000-4000-8000-000000000020', 'approve',
