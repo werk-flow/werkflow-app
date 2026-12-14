@@ -1,12 +1,15 @@
 import type { InviteRole } from '@/lib/invites/actions';
-import { Constants, type Database } from '@werkflow/database-types';
+import type { Database } from '@werkflow/database-types';
 
 /** A member's role in an organization, as the database enum names it. */
 export type OrgRole = Database['public']['Enums']['org_role'];
 
-/** Whether a value from a form control names a role. */
+/**
+ * Whether a value from a form control names a role. `ROLE_LABELS` names every role the
+ * enum knows, so the check needs no generated enum table in the client bundle.
+ */
 export function isOrgRole(value: string): value is OrgRole {
-  return Constants.public.Enums.org_role.some((role) => role === value);
+  return Object.hasOwn(ROLE_LABELS, value);
 }
 
 /**
