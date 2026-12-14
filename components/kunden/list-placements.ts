@@ -15,7 +15,7 @@ export const CLIENT_PLACEMENT: InsertPlacement<CustomerListItem> = {
 /**
  * A customer's contacts and sites, primary first, then by name. A save that
  * makes a row primary takes the mark from its holder in the same list
- * (`echoRelationSave`), so both rows sort by their new mark at once.
+ * (`demotePrimaryHolders`), so both rows sort by their new mark at once.
  */
 export const CONTACT_PLACEMENT: InsertPlacement<ClientContact> = {
   strategy: 'client-key',

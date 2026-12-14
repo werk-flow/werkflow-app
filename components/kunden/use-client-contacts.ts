@@ -8,7 +8,7 @@ import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientContact, updateClientContact } from '@/lib/clients/actions';
 import { contactEmailError } from '@/lib/clients/contact-email';
-import { buildContactEcho, echoRelationSave } from '@/lib/clients/relation-echo';
+import { buildContactEcho, demotePrimaryHolders } from '@/lib/clients/relation-echo';
 import type { ClientContact } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -16,6 +16,7 @@ import {
   EMPTY_CONTACT,
   clientRelationErrorMessage,
   getRelationId,
+  splitByActive,
   provisionalRelationId,
   type ContactDialogState,
 } from './client-relation-drafts';
@@ -96,9 +97,7 @@ export function useClientContacts({
   const { showBanner } = useBanner();
   const [contactDialog, setContactDialog] = useState<ContactDialogState | null>(null);
 
-  const shownContacts = contactList.items.map((row) => row.item);
-  const activeContacts = shownContacts.filter((contact) => contact.isActive);
-  const inactiveContacts = shownContacts.filter((contact) => !contact.isActive);
+  const { active: activeContacts, inactive: inactiveContacts } = splitByActive(contactList.items);
 
   function openNewContact(): void {
     setContactDialog(newContactDialogState(activeContacts.length === 0));
@@ -116,7 +115,9 @@ export function useClientContacts({
     const stored = contacts.find((contact) => contact.id === contactId);
     const echoId = stored?.id ?? provisionalRelationId();
     const echo = buildContactEcho(stored ?? { id: echoId, clientId }, draft);
-    const demoted = echoRelationSave(contactList, contacts, echo, stored !== undefined);
+    const demoted = demotePrimaryHolders(contactList, contacts, echo);
+    if (stored) contactList.update(echoId, echo);
+    else contactList.insert(echoId, echo);
     setContactDialog(null);
     void (async () => {
       const result = await (
@@ -129,10 +130,7 @@ export function useClientContacts({
         contactList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
-      showBanner({
-        variant: 'success',
-        message: 'Ansprechpartner gespeichert.',
-      });
+      showBanner({ variant: 'success', message: 'Ansprechpartner gespeichert.' });
       for (const id of demoted) contactList.settle(id);
       if (stored) return settleRow(contactList, echoId, waitForContacts);
       contactList.commit(echoId, result.contact);

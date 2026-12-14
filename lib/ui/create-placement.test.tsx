@@ -17,7 +17,7 @@ import {
 import type { Invite } from '@/components/mitarbeiter/invitations-table';
 import type { TeamMembership } from '@/components/mitarbeiter/use-team-management-memberships';
 import { useOptimisticList, type InsertPlacement, type OptimisticList } from '@/hooks/use-optimistic-list';
-import { buildContactEcho, buildSiteEcho, echoRelationSave } from '@/lib/clients/relation-echo';
+import { buildContactEcho, buildSiteEcho, demotePrimaryHolders } from '@/lib/clients/relation-echo';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import type { CustomerListItem } from '@/lib/clients/list-page';
 import { buildPlannedMaterialLineDraft } from '@/lib/inventory/material-line-echo';
@@ -210,7 +210,11 @@ describe('a create lands in place', () => {
       draft,
       confirmed,
       after: [confirmed, contact('p-2', 'Anna Berg', false), contact('p-1', 'Sabine Krause', false)],
-      submit: (list) => echoRelationSave(list, before, draft, false),
+      submit: (list) => {
+        const demoted = demotePrimaryHolders(list, before, draft);
+        list.insert(draft.id, draft);
+        return demoted;
+      },
     });
   });
 
@@ -233,7 +237,11 @@ describe('a create lands in place', () => {
       draft,
       confirmed,
       after: [confirmed, contact('a', 'Jan', false), contact('f', 'Jan', false)],
-      submit: (list) => echoRelationSave(list, before, draft, false),
+      submit: (list) => {
+        const demoted = demotePrimaryHolders(list, before, draft);
+        list.insert(draft.id, draft);
+        return demoted;
+      },
     });
   });
 

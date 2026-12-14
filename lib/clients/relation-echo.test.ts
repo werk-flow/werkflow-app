@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { buildContactEcho, buildSiteEcho, echoRelationSave } from './relation-echo';
+import { buildContactEcho, buildSiteEcho, demotePrimaryHolders } from './relation-echo';
 import type { ClientContact } from './types';
 
 const stored: ClientContact = {
@@ -66,16 +66,11 @@ describe('client relation echo', () => {
 
   test('a primary save takes the mark from its holder in the same list, and a plain save touches no other row', () => {
     const updates: [string, boolean][] = [];
-    const inserts: string[] = [];
-    const list = {
-      insert: (id: string) => inserts.push(id),
-      update: (id: string, row: ClientContact) => updates.push([id, row.isPrimary]),
-    };
+    const list = { update: (id: string, row: ClientContact) => updates.push([id, row.isPrimary]) };
     const pending = { ...stored, id: 'pending-1', name: 'Jan Vogt' };
-    expect(echoRelationSave(list, [stored], pending, false)).toEqual(['contact-1']);
+    expect(demotePrimaryHolders(list, [stored], pending)).toEqual(['contact-1']);
     expect(updates).toEqual([['contact-1', false]]);
-    expect(inserts).toEqual(['pending-1']);
-    expect(echoRelationSave(list, [stored], { ...pending, isPrimary: false }, false)).toEqual([]);
-    expect(echoRelationSave(list, [stored], stored, true)).toEqual([]);
+    expect(demotePrimaryHolders(list, [stored], { ...pending, isPrimary: false })).toEqual([]);
+    expect(demotePrimaryHolders(list, [stored], stored)).toEqual([]);
   });
 });

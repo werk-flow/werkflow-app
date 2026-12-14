@@ -48,6 +48,14 @@ export type SiteDialogState = {
 
 export const getRelationId = (relation: { id: string }): string => relation.id;
 
+/** The list's rows in its order, split into the active and the inactive ones. */
+export function splitByActive<Item extends { isActive: boolean }>(
+  rows: ReadonlyArray<{ item: Item }>,
+): { active: Item[]; inactive: Item[] } {
+  const items = rows.map((row) => row.item);
+  return { active: items.filter((item) => item.isActive), inactive: items.filter((item) => !item.isActive) };
+}
+
 export const EMPTY_CONTACT: ContactDraft = {
   name: '',
   role: '',

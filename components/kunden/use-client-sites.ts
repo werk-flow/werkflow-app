@@ -7,7 +7,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientSite, updateClientSite } from '@/lib/clients/actions';
-import { buildSiteEcho, echoRelationSave } from '@/lib/clients/relation-echo';
+import { buildSiteEcho, demotePrimaryHolders } from '@/lib/clients/relation-echo';
 import type { ClientSite } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -15,6 +15,7 @@ import {
   EMPTY_SITE,
   clientRelationErrorMessage,
   getRelationId,
+  splitByActive,
   provisionalRelationId,
   type SiteDialogState,
 } from './client-relation-drafts';
@@ -101,9 +102,7 @@ export function useClientSites({
   const { showBanner } = useBanner();
   const [siteDialog, setSiteDialog] = useState<SiteDialogState | null>(null);
 
-  const shownSites = siteList.items.map((row) => row.item);
-  const activeSites = shownSites.filter((site) => site.isActive);
-  const inactiveSites = shownSites.filter((site) => !site.isActive);
+  const { active: activeSites, inactive: inactiveSites } = splitByActive(siteList.items);
 
   function openNewSite(): void {
     setSiteDialog(newSiteDialogState(activeSites.length === 0));
@@ -126,7 +125,9 @@ export function useClientSites({
     const stored = sites.find((site) => site.id === siteId);
     const echoId = stored?.id ?? provisionalRelationId();
     const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
-    const demoted = echoRelationSave(siteList, sites, echo, stored !== undefined);
+    const demoted = demotePrimaryHolders(siteList, sites, echo);
+    if (stored) siteList.update(echoId, echo);
+    else siteList.insert(echoId, echo);
     setSiteDialog(null);
     void (async () => {
       const result = await (
