@@ -63,6 +63,7 @@ declare global {
       | 'work-handover'
       | 'edit-job'
       | 'sidebar'
+      | 'sidebar-fit'
       | 'lazy-dialog'
       | 'clock'
       | 'break-rule-week'
