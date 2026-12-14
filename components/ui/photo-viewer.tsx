@@ -36,7 +36,7 @@ function midpoint(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
-/** The frame on screen and the image's laid-out size inside it, before any zoom. */
+/** The frame on screen and the size the picture is drawn at inside it, before any zoom. */
 type Bounds = { frame: DOMRect; image: { width: number; height: number } };
 
 /**
@@ -139,14 +139,16 @@ function useZoomGestures(onSwipeDown: () => void) {
   const [moving, setMoving] = useState(false);
   const frame = (): Bounds | undefined => {
     const element = frameRef.current;
-    // offsetWidth and offsetHeight are the laid-out size, which the zoom transform leaves alone.
     const image = element?.querySelector('img');
-    return element && image
-      ? {
-          frame: element.getBoundingClientRect(),
-          image: { width: image.offsetWidth, height: image.offsetHeight },
-        }
-      : undefined;
+    if (!element || !image) return undefined;
+    const rect = element.getBoundingClientRect();
+    // The img fills the frame and object-contain fits the picture inside it, so the
+    // picture's size follows from its proportions; before it loads, the frame stands in.
+    const fit = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
+    const drawn = Number.isFinite(fit)
+      ? { width: image.naturalWidth * fit, height: image.naturalHeight * fit }
+      : { width: rect.width, height: rect.height };
+    return { frame: rect, image: drawn };
   };
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -232,7 +234,7 @@ export function ZoomableImage({
         src={src}
         alt={alt}
         draggable={false}
-        className={cn('max-h-full max-w-full object-contain', !moving && 'transition-transform')}
+        className={cn('size-full object-contain', !moving && 'transition-transform')}
         style={{
           transform: `translate(${view.x}px, ${view.y + swipeY}px) scale(${view.scale})`,
           opacity: swipeY > 0 ? Math.max(0.4, 1 - swipeY / (SWIPE_CLOSE_PX * 3)) : undefined,

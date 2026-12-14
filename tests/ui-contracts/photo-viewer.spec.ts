@@ -143,6 +143,17 @@ test('a swipe that turns into a pinch does not close the viewer', async ({ page 
   await expect(dialog).toBeVisible();
 });
 
+test('a photo smaller than the screen is fitted to it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { dialog, frame } = await openViewer(page);
+  const image = dialog.getByRole('img', { name: 'Foto 1' });
+  await expect(image).toHaveCSS('object-fit', 'contain');
+  const [frameBox, imageBox] = await Promise.all([frame.boundingBox(), image.boundingBox()]);
+  // The 400 px panorama is drawn across the whole 1280 px frame, not at its own width.
+  expect(imageBox?.width).toBe(frameBox?.width);
+  expect(imageBox?.height).toBe(frameBox?.height);
+});
+
 test('a double click zooms with a mouse', async ({ page }) => {
   const { frame } = await openViewer(page);
   await frame.dblclick();
