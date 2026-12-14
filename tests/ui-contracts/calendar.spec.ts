@@ -87,6 +87,36 @@ test('a colleague’s change read before the user typed lands only once the fiel
   await expect(page.getByLabel('Daten')).toHaveText('aktuell');
 });
 
+test('a colleague’s parked job read before the user typed lands only once the field loses focus', async ({
+  page,
+}) => {
+  const parkedReads = (): Promise<number> => page.evaluate(() => window.calendarContract.parkedReads);
+  const resolveParked = (label: string): Promise<void> =>
+    page.evaluate((label) => window.calendarContract.resolveParked(label), label);
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = true;
+  });
+  await resolveRead(page, 0, 'vorher');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'aktuell');
+  await expect.poll(parkedReads).toBe(1);
+  await page.getByLabel('Notiz').fill('Rohrbruch im Keller');
+  await resolveParked('geparkt-unterwegs');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+    .toBe('true');
+  await expect(page.getByLabel('Geparkt')).toHaveText('');
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  await readCount(page, 3);
+  await resolveRead(page, 2, 'aktuell');
+  await expect.poll(parkedReads).toBe(2);
+  await resolveParked('geparkt-aktuell');
+  await expect(page.getByLabel('Geparkt')).toHaveText('geparkt-aktuell');
+});
+
 test('a focused field nobody typed in holds no live change', async ({ page }) => {
   await resolveRead(page, 0, 'vorher');
   await page.getByLabel('Notiz').focus();

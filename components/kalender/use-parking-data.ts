@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { CalendarJob } from '@/lib/jobs/types';
+import { liveUpdatesHeld } from '@/lib/ui/interaction-hold';
 import type { JobParkingContext } from '@/lib/parking/types';
+import type { PlanningExtrasRead } from './use-calendar-range-data';
 
 type ParkingReadOptions = {
   isScopeActive: () => boolean;
@@ -25,22 +27,28 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
   });
   const parkedJobsRequestIdRef = useRef(0);
   const parkedJobsLoadedRef = useRef(false);
-  const fetchParkedJobs = useCallback(async (): Promise<boolean> => {
-    if (!isScopeActive() || !isAdminOrManager) return false;
-    const requestId = ++parkedJobsRequestIdRef.current;
-    const result = await readInBackground('parked-jobs', {});
-    if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
-    if (!result.success) {
-      reportReadFailure();
-      return false;
-    }
-    setParked({ jobs: result.jobs, unconfirmed: false });
-    parkedJobsLoadedRef.current = true;
-    return true;
-  }, [reportReadFailure, isAdminOrManager, isScopeActive]);
-  const readPlanningExtras = useCallback(
-    async () => (isAdminOrManager ? fetchParkedJobs() : true),
-    [isAdminOrManager, fetchParkedJobs],
+  const readParkedJobs = useCallback(
+    async (onlyEvents: boolean): Promise<boolean> => {
+      if (!isScopeActive() || !isAdminOrManager) return false;
+      const requestId = ++parkedJobsRequestIdRef.current;
+      const result = await readInBackground('parked-jobs', {});
+      if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
+      if (!result.success) {
+        reportReadFailure();
+        return false;
+      }
+      // Nothing moves under a drag or the cursor: the live view reads once after the hold.
+      if (onlyEvents && liveUpdatesHeld()) return true;
+      setParked({ jobs: result.jobs, unconfirmed: false });
+      parkedJobsLoadedRef.current = true;
+      return true;
+    },
+    [reportReadFailure, isAdminOrManager, isScopeActive],
+  );
+  const fetchParkedJobs = useCallback(() => readParkedJobs(false), [readParkedJobs]);
+  const readPlanningExtras = useCallback<PlanningExtrasRead>(
+    async (onlyEvents = false) => (isAdminOrManager ? readParkedJobs(onlyEvents) : true),
+    [isAdminOrManager, readParkedJobs],
   );
   const updateParkedJobs = useCallback(
     (update: (previous: CalendarJob[]) => CalendarJob[]) =>

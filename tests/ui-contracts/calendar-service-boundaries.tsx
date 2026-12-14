@@ -50,13 +50,25 @@ declare global {
       system: (payload: unknown) => void;
       captureLateDelivery: () => () => void;
       emit: (table?: RealtimeTable, row?: Record<string, unknown>) => void;
+      /** While true, each parked-jobs read waits for `resolveParked`. */
+      holdParked: boolean;
+      parkedReads: number;
+      resolveParked: (label: string) => void;
     };
   }
 }
+const parkedReads: Array<(label: string) => void> = [];
 window.calendarContract = {
   reads: [],
   windowSignals: [],
   boardSignals: [],
+  holdParked: false,
+  parkedReads: 0,
+  resolveParked(label) {
+    const resolve = parkedReads.shift();
+    if (!resolve) throw new Error('No held parked-jobs read.');
+    resolve(label);
+  },
   resolveRead(index, label, success = true, closureLabel) {
     const pending = reads[index];
     if (!pending) throw new Error(`No held calendar read ${index}.`);
@@ -122,6 +134,14 @@ window.calendarContract = {
       }
   },
 };
+/** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
+export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
+  window.calendarContract.parkedReads += 1;
+  if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
+  return new Promise((resolve) =>
+    parkedReads.push((label) => resolve({ success: true, jobs: [contractJob(label)] })),
+  );
+}
 export function fetchCalendarWindow(
   input: CalendarWindowInput,
   signal?: AbortSignal,

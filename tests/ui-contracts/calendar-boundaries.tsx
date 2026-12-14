@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -7,6 +7,7 @@ import {
   useCalendarRangeData,
   type CalendarInitialData,
 } from '@/components/kalender/use-calendar-range-data';
+import { useParkedJobs } from '@/components/kalender/use-parking-data';
 import { calendarActionResult } from '@/lib/calendar/action-result';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { getCalendarFetchRange } from '@/lib/calendar/navigation';
@@ -28,17 +29,21 @@ function CalendarReader({
   const [secondCompletion, setSecondCompletion] = useState<(() => void) | null>(null);
   const [transportFailure, setTransportFailure] = useState(false);
   const [completion, setCompletion] = useState<(() => void) | null>(null);
+  const reportReadFailure = useCallback(() => setErrors((count) => count + 1), []);
+  const parking = useParkedJobs({ isScopeActive: () => true, isAdminOrManager: true, reportReadFailure });
   const view = useCalendarRangeData({
     organizationId: organization,
     identityKey: 'caller:admin',
     needed,
     initial,
     requiredDatasets: required,
-    onReadFailed: () => setErrors((count) => count + 1),
+    onReadFailed: reportReadFailure,
+    readPlanningExtras: parking.readPlanningExtras,
   });
   return (
     <section aria-label="Kalendervertrag">
       <output aria-label="Daten">{view.jobs.map((job) => job.title).join(',')}</output>
+      <output aria-label="Geparkt">{parking.parkedJobs.map((job) => job.title).join(',')}</output>
       <output aria-label="Betriebsruhe">{view.holidays.closureDays.map((day) => day.label).join(',')}</output>
       <output aria-label="Zustand">{view.readiness.kind}</output>
       <output aria-label="Mutationen">{view.isMutating ? 'aktiv' : 'frei'}</output>

@@ -471,7 +471,7 @@ function runSettlementRead(
   ownership: CalendarMutationOwnership,
   readWindow: WindowRead,
   neededRef: RefObject<CalendarFetchRange>,
-  readPlanningExtrasRef: RefObject<(() => Promise<boolean>) | undefined>,
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>,
   onReadFailedRef: RefObject<() => void>,
 ): void {
   if (ownership.count > 0) return;
@@ -570,7 +570,7 @@ function useCalendarLiveRead({
   stateRef: RefObject<State>;
   scopeKey: string;
   neededRef: RefObject<CalendarFetchRange>;
-  readPlanningExtrasRef: RefObject<(() => Promise<boolean>) | undefined>;
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>;
   isMutating: boolean;
 }): void {
   useLiveView<null>({
@@ -583,7 +583,7 @@ function useCalendarLiveRead({
       // A held result answers at once, so the live view still sees the hold and schedules its catch-up.
       if (outcome === 'held') return { ok: true, data: null };
       const extrasOk = ownership.active
-        ? await (readPlanningExtrasRef.current?.() ?? Promise.resolve(true))
+        ? await (readPlanningExtrasRef.current?.(onlyEvents) ?? Promise.resolve(true))
         : false;
       return outcome === 'committed' && extrasOk ? { ok: true, data: null } : { ok: false };
     },
@@ -597,7 +597,7 @@ function useRefreshAll(
   readWindow: WindowRead,
   ownership: CalendarMutationOwnership,
   neededRef: RefObject<CalendarFetchRange>,
-  readPlanningExtrasRef: RefObject<(() => Promise<boolean>) | undefined>,
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>,
 ): () => Promise<void> {
   return useCallback(async () => {
     await readWindow(neededRef.current, 'freshness');
@@ -636,8 +636,15 @@ export type UseCalendarRangeDataOptions = {
    * range-scoped (parked jobs). Their outcome joins the adapter's
    * truthfulness; they never gate range readiness.
    */
-  readPlanningExtras?: () => Promise<boolean>;
+  readPlanningExtras?: PlanningExtrasRead;
 };
+
+/**
+ * Reads the extras and answers whether they are truthful. With `onlyEvents`,
+ * a result that lands while the user drags or types is not applied and
+ * counts as truthful: the live view reads once after the hold.
+ */
+export type PlanningExtrasRead = (onlyEvents?: boolean) => Promise<boolean>;
 
 export type CalendarRangeData = {
   entries: TimeEntry[];
