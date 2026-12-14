@@ -1,0 +1,13 @@
+{
+  "field.clock": 4,
+  "field.job.open": 1,
+  "field.checklist.tick": 1,
+  "field.evidence.add": 8,
+  "office.customer.find": 1,
+  "office.job.open": 3,
+  "office.job.create": 5,
+  "office.calendar.move": 3,
+  "office.time.approve": 1,
+  "admin.tasks.open": 1,
+  "admin.settings.open": 1
+}

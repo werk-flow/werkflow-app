@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures';
+import { countJourneyClicks } from '../../../lib/testing/journey-clicks';
 import { bannerTarget, boardCardTarget } from '../../golden/support/browser-observation';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
 import { getTimeEntryStatuses, seedPendingManualInterval } from '../../golden/support/db/time-tracking';
@@ -66,6 +67,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
         usable: jobListReady(lab.page),
         rows: () => usableListCount(lab.page, 'auftraege'),
       });
+      const clicks = await countJourneyClicks(lab.page, 'office.job.open');
       await visibleJobSearch(lab.page).fill(assignedJobNumber);
       // The office points at the row before it clicks; the recorder starts once the page is quiet again.
       await jobListEntry(lab.page, MEASURED_VISIT_TITLE).hover();
@@ -80,6 +82,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
         rows: () => usableListCount(lab.page, 'auftraege'),
       });
       await expect(jobListEntry(lab.page, MEASURED_VISIT_TITLE)).toBeVisible();
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -92,10 +95,12 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
     try {
       await lab.page.goto('/kunden');
       await expect(customerSearchField(lab.page)).toBeVisible();
+      const clicks = await countJourneyClicks(lab.page, 'office.customer.find');
       await recordLabStep(lab, 'lab.office.customer-find', {
         trigger: () => customerSearchField(lab.page).fill(customer),
         usable: customerResultCount(lab.page, 1),
       });
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -111,6 +116,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
       await expect(jobListReady(lab.page)).toBeVisible();
       // The create dialog suspends every live view: the Realtime join's catch-up must land before it opens.
       await settleLiveShell(lab.page);
+      const clicks = await countJourneyClicks(lab.page, 'office.job.create');
       await workCreateButton(lab.page).click();
       const dialog = workCreateDialog(lab.page);
       await workCreateTab(dialog, 'job').click();
@@ -120,6 +126,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
         trigger: () => workCreateSubmit(dialog, 'job').click(),
         usable: jobListEntry(lab.page, title),
       });
+      await clicks.finish();
       expect(await getJobCountByNumber(world.orgId, jobNumber)).toBe(1);
     } finally {
       await lab.dispose();
@@ -141,6 +148,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
       const card = seededBoardCard(lab.page);
       await expect(card).toBeVisible();
       const title = await boardCardTitle(card);
+      const clicks = await countJourneyClicks(lab.page, 'office.calendar.move');
       await recordLabStep(lab, 'lab.office.entry-open', {
         trigger: () => card.click(),
         usable: closeOccurrenceOverviewButton(lab.page),
@@ -154,6 +162,7 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
         usable: bannerTarget(lab.page, 'verschoben').locator,
       });
       await expect(boardCardTarget(lab.page, title, rows.target).locator).toBeVisible();
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -178,10 +187,12 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
       await openTimeApprovals(lab.page);
       const card = pendingApprovalCard(lab.page, employee.id, '14:07 – 15:52');
       await expect(card).toHaveCount(1);
+      const clicks = await countJourneyClicks(lab.page, 'office.time.approve');
       await recordLabStep(lab, 'lab.office.time-approve', {
         trigger: () => approveSubmission(card).click(),
         usable: bannerTarget(lab.page, 'genehmigt').locator,
       });
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -201,10 +212,12 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
     try {
       await lab.page.goto('/dashboard');
       await expect(appSidebarLink(lab.page, '/aufgaben')).toBeVisible();
+      const clicks = await countJourneyClicks(lab.page, 'admin.tasks.open');
       await recordLabStep(lab, 'lab.admin.tasks-open', {
         trigger: () => appSidebarLink(lab.page, '/aufgaben').click(),
         usable: taskListReady(lab.page),
       });
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -216,10 +229,12 @@ test.describe('Lab counts of the office @AUDIT-LAB-OFFICE', () => {
     try {
       await lab.page.goto('/einstellungen/profil');
       await expect(settingsSectionLink(lab.page, '/einstellungen/mitarbeiter')).toBeVisible();
+      const clicks = await countJourneyClicks(lab.page, 'admin.settings.open');
       await recordLabStep(lab, 'lab.admin.settings-open', {
         trigger: () => settingsSectionLink(lab.page, '/einstellungen/mitarbeiter').click(),
         usable: responsibilitySettingsReady(lab.page),
       });
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
