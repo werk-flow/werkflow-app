@@ -49,6 +49,32 @@ test('ordinary events share one feature debounce across tables', async ({ page }
   await readCount(page, 2);
 });
 
+// realtime-and-caching.md, "Feedback and stability": another person's change never moves what
+// the user types. The live view holds its event read while the user types and reads once after.
+test('a colleague’s change waits while the user types and is read once the field loses focus', async ({
+  page,
+}) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByLabel('Notiz').fill('Rohrbruch im Keller');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(1_100);
+  await readCount(page, 1);
+  await expect(page.getByLabel('Daten')).toHaveText('vorher');
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'aktuell');
+  await expect(page.getByLabel('Daten')).toHaveText('aktuell');
+});
+
+test('a focused field nobody typed in holds no live change', async ({ page }) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByLabel('Notiz').focus();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+});
+
 test('reconnect recovers a write made after an earlier read inside the disconnected gap', async ({
   page,
 }) => {

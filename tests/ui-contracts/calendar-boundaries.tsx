@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { Input } from '@/components/ui/input';
 import {
   useCalendarRangeData,
   type CalendarInitialData,
@@ -108,6 +109,8 @@ export function CalendarContractFixture(): React.JSX.Element {
       </button>
       <output aria-label="Organisation">{organization}</output>
       <button onClick={() => setPartialSeed(true)}>Teilweise geladene Woche</button>
+      {/* Typing here holds the live calendar's event reads (lib/ui/interaction-hold.ts). */}
+      <Input aria-label="Notiz" />
       <CalendarViewTabs
         view={activeView}
         onViewChange={setActiveView}

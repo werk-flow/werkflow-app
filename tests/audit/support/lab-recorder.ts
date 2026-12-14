@@ -19,7 +19,9 @@ import {
   revealStreamedContentAfterEachLoad,
 } from '../../golden/support/streamed-content';
 import type { TestWorld } from '../../golden/support/world';
+import labShiftBaseline from '../../../lib/testing/lab-shift-baseline.json';
 import { installLabProbe, resetLabProbe, type LabProbeCounts } from './lab-probe';
+import { expectNoShiftAfterUsable, installShiftRecorder, markUsable, resetShifts } from './layout-shifts';
 import { trackLabNetwork, type LabNetwork } from './lab-network';
 import { createPerformancePage, settleLiveShell } from './performance-steps';
 
@@ -30,6 +32,12 @@ import { createPerformancePage, settleLiveShell } from './performance-steps';
 // and none for QUIET_MS, so the Realtime echo of the step's own write lands
 // inside the window. One record per step goes to lab-counts.ndjson in the run
 // directory; the runner compares it with the reviewed references.
+//
+// Nothing moves once the step's result is usable (realtime-and-caching.md,
+// "Feedback and stability"): from the usable result until the page is quiet,
+// a layout shift fails the step, also one within 500 ms of the step's own
+// input. lib/testing/lab-shift-baseline.json holds today's breaches, by step,
+// with the reason; it only shrinks.
 
 const REPOSITORY_ROOT = resolve(__dirname, '../../..');
 /** Longer than the Realtime debounce plus the observed delivery of the actor's own echo. */
@@ -137,6 +145,7 @@ export async function openLabSession(input: {
   revealStreamedContentAfterEachLoad(page);
   await page.setViewportSize(step.viewport);
   await installLabProbe(page);
+  await installShiftRecorder(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: step.cpuThrottle });
@@ -259,6 +268,7 @@ export async function recordLabStep(
   const engineBefore = await engineCounts(cdp);
   const echoesBefore = page.url() === 'about:blank' ? 0 : await realtimeRefreshes(page);
   await resetLabProbe(page);
+  if (page.url() !== 'about:blank') await resetShifts(page);
   network.reset();
   let documents = 0;
   const onDocument = (): void => {
@@ -273,6 +283,7 @@ export async function recordLabStep(
   }
   await expect(options.usable).toBeVisible({ timeout: 30_000 });
   const wallClockMs = Date.now() - started;
+  await markUsable(page);
   // A loaded document's database listener can confirm up to
   // POSTGRES_CONFIRMATION_TIMEOUT_MS (lib/realtime/channel-subscription.ts)
   // after join, past QUIET_MS, and only then starts the join catch-up. Every
@@ -299,6 +310,8 @@ export async function recordLabStep(
   const endMark = await backend.mark(`${stepId}-end-${Date.now()}`);
   const backendRequests = backend.requestsBetween(startMark, endMark);
   const rows = options.rows ? await options.rows() : null;
+  // Before the reveal, which may move content the test itself streamed in.
+  await expectNoShiftAfterUsable(page, stepId, stepId in SHIFT_BASELINE);
   // Finish the reveal after taking every sample and before returning the page.
   if (documents) await expectStreamedContentRevealed(page);
   const counts: Record<LabMetric, number> = {
@@ -358,3 +371,6 @@ export async function recordLabStep(
     description: `${stepId}: ${wallClockMs} ms, ${counts.routeRenders} route renders, ${counts.requests} requests`,
   });
 }
+
+/** Steps whose content still moves after usable, with the reason. */
+const SHIFT_BASELINE: Readonly<Record<string, { reason: string }>> = labShiftBaseline;

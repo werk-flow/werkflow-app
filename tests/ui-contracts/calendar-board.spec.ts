@@ -115,6 +115,31 @@ test('pointer moves during a drag commit nothing in React and Escape cancels wit
   await expect(boardRowCard(page, 'r1', TITLE)).toBeVisible();
 });
 
+// realtime-and-caching.md, "Feedback and stability": another person's change never moves what
+// the user drags. The live calendar holds its event read during the drag and reads once after.
+test('a colleague’s change waits while a card is dragged and is read once the drag ends', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-09-08T06:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T06:00:01Z'));
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  const before = await reads();
+  await dragPointer(page, card(page, TITLE), boardCell(page, 'r2', '2026-09-11'), {
+    release: false,
+    beforeRelease: async () => {
+      await expect(isDragging(page)).toHaveCount(1);
+      await page.evaluate(() => window.calendarContract.emit('jobs'));
+      await page.clock.runFor(1_100);
+      expect(await reads()).toBe(before);
+    },
+  });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(isDragging(page)).toHaveCount(0);
+  await page.clock.runFor(151);
+  await expect.poll(reads).toBe(before + 1);
+});
+
 test('Enter on a focused card opens it and arrow keys move between cells', async ({ page }) => {
   await card(page, TITLE).focus();
   await page.keyboard.press('Enter');

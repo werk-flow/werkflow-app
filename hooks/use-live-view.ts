@@ -25,6 +25,7 @@ import { logError } from '@/lib/logging';
 import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/realtime/live-reads';
 import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
+import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
 import { useHeldReadFlag, useLiveReadMarker, type LiveReadMarker } from '@/lib/ui/route-refresh-signal';
 import { useRealtimeTables } from '@/hooks/use-realtime-tables';
 
@@ -50,7 +51,8 @@ import { useRealtimeTables } from '@/hooks/use-realtime-tables';
  *   surface stale instead of clearing it.
  * - Dialog suspension: while any overlay is open (or `suspend` is true),
  *   events queue instead of refetching; exactly one catch-up read fires when
- *   the suspension ends.
+ *   the suspension ends. A drag or typing holds them the same way
+ *   (lib/ui/interaction-hold.ts), without a render.
  *
  * Events are invalidation signals: `read` is the authority, payload content
  * is only ever inspected inside `eventFilter` to skip irrelevant events.
@@ -238,7 +240,7 @@ function createViewReads<T>(
     },
     // An event's follow-up during a suspension becomes the one catch-up read after it.
     holdFollowUp: () => {
-      if (!suspendedRef.current) return false;
+      if (!suspendedRef.current && !liveUpdatesHeld()) return false;
       pendingWhileSuspendedRef.current = true;
       return true;
     },
@@ -362,7 +364,7 @@ function useEventReads(
     (recordInvalidation = true) => {
       if (!enabledRef.current) return;
       if (recordInvalidation) invalidatedAtRef.current = performance.now();
-      if (suspendedRef.current) {
+      if (suspendedRef.current || liveUpdatesHeld()) {
         pendingWhileSuspendedRef.current = true;
         return;
       }
@@ -373,20 +375,24 @@ function useEventReads(
   );
 
   // Suspension boundary: entering drops a pending timer into the queue flag;
-  // leaving fires exactly one catch-up read.
-  useEffect(() => {
-    suspendedRef.current = suspended;
-    if (suspended) {
-      if (schedulerRef.current?.cancel()) {
-        pendingWhileSuspendedRef.current = true;
+  // leaving fires exactly one catch-up read, once no drag or typing holds it.
+  const holdBoundary = useCallback(
+    (held: boolean) => {
+      if (held) {
+        if (schedulerRef.current?.cancel()) pendingWhileSuspendedRef.current = true;
+        return;
       }
-      return;
-    }
-    if (pendingWhileSuspendedRef.current) {
+      if (suspendedRef.current || liveUpdatesHeld() || !pendingWhileSuspendedRef.current) return;
       pendingWhileSuspendedRef.current = false;
       scheduleRead(false);
-    }
-  }, [suspended, clearTimer, scheduleRead, pendingWhileSuspendedRef, suspendedRef, schedulerRef]);
+    },
+    [scheduleRead, pendingWhileSuspendedRef, suspendedRef, schedulerRef],
+  );
+  useEffect(() => {
+    suspendedRef.current = suspended;
+    holdBoundary(suspended);
+  }, [suspended, clearTimer, holdBoundary, suspendedRef]);
+  useLiveUpdateHoldChanges(holdBoundary);
 
   useRealtimeTables({
     subscribe,

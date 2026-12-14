@@ -101,6 +101,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
   },
   {
+    id: 'lab shifts after usable',
+    file: 'lib/testing/lab-shift-baseline.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'domain status mappings',
     file: 'lib/ui/status-map-baseline.json',
     extract: { kind: 'json', path: [] },
