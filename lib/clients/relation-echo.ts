@@ -49,10 +49,18 @@ export function buildSiteEcho(
   };
 }
 
+/** The reader's order of a customer's contacts and sites: primary first, then by name. */
+export function compareRelations(
+  left: { isPrimary: boolean; name: string },
+  right: { isPrimary: boolean; name: string },
+): number {
+  return Number(right.isPrimary) - Number(left.isPrimary) || compareByName(left, right);
+}
+
 /**
- * The rows as the reader orders them, primary first, then by name. A pending
- * primary choice takes the mark from its previous holder at once, as the
- * server will, so neither row moves when the server confirms the choice.
+ * The rows in the list's order after a pending primary choice took the mark
+ * from its previous holder, as the server will, so neither row moves when the
+ * server confirms the choice. The sort is stable: equal rows keep the list's order.
  */
 export function orderRelations<Item extends { isPrimary: boolean; name: string }>(
   rows: ReadonlyArray<{ item: Item; isOptimistic: boolean }>,
@@ -64,5 +72,5 @@ export function orderRelations<Item extends { isPrimary: boolean; name: string }
         ? { ...row.item, isPrimary: false }
         : row.item,
     )
-    .sort((left, right) => Number(right.isPrimary) - Number(left.isPrimary) || compareByName(left, right));
+    .sort(compareRelations);
 }

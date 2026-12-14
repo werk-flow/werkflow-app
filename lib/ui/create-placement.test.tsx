@@ -240,6 +240,31 @@ describe('a create lands in place', () => {
     });
   });
 
+  test('Kunden: a new contact named like an existing one', () => {
+    const base = buildContactEcho({ id: 'x', clientId: 'client-1' }, { name: 'x' });
+    const contact = (id: string, name: string): ClientContact => ({
+      ...base,
+      id,
+      organizationId: 'org-1',
+      name,
+    });
+    const before = [
+      contact('ffffffff-0000-4000-8000-000000000001', 'Jan Müller'),
+      contact('p-2', 'Sabine Krause'),
+    ];
+    const draft = buildContactEcho({ id: 'neu-1', clientId: 'client-1' }, { name: 'Jan Müller' });
+    // The reader breaks the tie by the row id, which here sorts the new contact first.
+    const confirmed = contact('00000000-0000-4000-8000-000000000002', 'Jan Müller');
+    expectLandsInPlace(CONTACT_PLACEMENT, {
+      getId: byId,
+      before,
+      draft,
+      confirmed,
+      after: insertAt(before, 0, confirmed),
+      view: orderRelations,
+    });
+  });
+
   test('Mitarbeiter: a new team', () => {
     const team = (id: string, name: string, dissolvedAt: string | null): Team => ({
       id,
@@ -371,6 +396,27 @@ describe('a create lands in place', () => {
       draft,
       confirmed,
       after: insertAt(before, 1, confirmed),
+    });
+  });
+
+  test('Angebote: a new Textbaustein named like an existing one', () => {
+    const entry = (id: string, name: string): TextBlockListEntry => ({
+      id,
+      kind: 'position',
+      name,
+      body: 'Inklusive Anfahrt.',
+      version: 1,
+      archived: false,
+    });
+    const before = [entry('ffffffff-0000-4000-8000-000000000001', 'Anfahrt'), entry('tb-2', 'Gruß')];
+    const draft = entry('neu-attempt-1', 'Anfahrt');
+    const confirmed = entry('00000000-0000-4000-8000-000000000002', 'Anfahrt');
+    expectLandsInPlace(TEXT_BLOCK_PLACEMENT, {
+      getId: byId,
+      before,
+      draft,
+      confirmed,
+      after: insertAt(before, 0, confirmed),
     });
   });
 

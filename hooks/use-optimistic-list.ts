@@ -80,7 +80,11 @@ type OverlayMap<Item> = ReadonlyMap<string, OptimisticOverlayEntry<Item>>;
 export type ListPlacement<Item> =
   /** The list never inserts, so it offers no `insert`. */
   | { readonly strategy: 'no-inserts' }
-  /** Every row sorts by `compare` over values the draft carries as the server row will: a name, a typed date. */
+  /**
+   * Every row sorts by `compare` over values the draft carries as the server row will: a name, a typed date.
+   * Rows `compare` calls equal keep the reader's order, and a row created here follows them, in creation
+   * order, from its draft to its confirmed id: the reader breaks such ties by a value the server makes.
+   */
   | { readonly strategy: 'client-key'; readonly compare: (a: Item, b: Item) => number }
   /**
    * Every row sorts by `compare` over a server timestamp. The draft carries the
@@ -92,6 +96,9 @@ export type ListPlacement<Item> =
   /** The surface sorts the merged rows itself, by a column the user picks; its position test covers that sort. */
   | { readonly strategy: 'surface-sort' };
 
+/** Row id -> the order in which this list created it; a commit hands the rank from the draft to the confirmed id. */
+type CreationRanks = ReadonlyMap<string, number>;
+
 /** A placement that lets the list insert. */
 export type InsertPlacement<Item> = Exclude<ListPlacement<Item>, { strategy: 'no-inserts' }>;
 
@@ -101,6 +108,7 @@ function mergeOverlayItems<Item>(
   overlay: OverlayMap<Item>,
   getId: (item: Item) => string,
   placement: ListPlacement<Item>,
+  createdHere: CreationRanks,
 ): OptimisticListItem<Item>[] {
   const merged: OptimisticListItem<Item>[] = [];
   for (const item of serverItems) {
@@ -124,7 +132,8 @@ function mergeOverlayItems<Item>(
   merged.push(...inserted);
   if (placement.strategy === 'client-key' || placement.strategy === 'server-time') {
     const { compare } = placement;
-    merged.sort((a, b) => compare(a.item, b.item));
+    const rank = (row: OptimisticListItem<Item>): number => createdHere.get(getId(row.item)) ?? -1;
+    merged.sort((a, b) => compare(a.item, b.item) || rank(a) - rank(b));
   }
   return merged;
 }
@@ -233,6 +242,7 @@ export function useOptimisticList<Item>({
   placement,
 }: OptimisticListOptions<Item, ListPlacement<Item>>): OptimisticList<Item> {
   const [overlay, setOverlay] = useState<ReadonlyMap<string, OptimisticOverlayEntry<Item>>>(() => new Map());
+  const [createdHere, setCreatedHere] = useState<CreationRanks>(() => new Map());
   const getIdRef = useRef(getId);
   // The updaters read the list of the latest commit, so their identity stays
   // stable across server lists and memoized rows keep their callbacks.
@@ -253,12 +263,13 @@ export function useOptimisticList<Item>({
   }, [hasPending]);
 
   const items = useMemo(
-    () => mergeOverlayItems(serverItems, overlay, getId, placement),
-    [serverItems, overlay, getId, placement],
+    () => mergeOverlayItems(serverItems, overlay, getId, placement, createdHere),
+    [serverItems, overlay, getId, placement, createdHere],
   );
 
   const insert = useCallback((tempId: string, draft: Item) => {
     setOverlay((current) => new Map(current).set(tempId, { kind: 'insert', item: draft, tempId }));
+    setCreatedHere((current) => new Map(current).set(tempId, current.size));
   }, []);
 
   const update = useCallback((id: string, next: Item) => {
@@ -273,6 +284,10 @@ export function useOptimisticList<Item>({
     const id = getIdRef.current(confirmed);
     const serverCarries = serverItemsRef.current.some((item) => getIdRef.current(item) === id);
     setOverlay((current) => overlayWithCommitted(current, tempId, confirmed, id, serverCarries));
+    setCreatedHere((current) => {
+      const rank = current.get(tempId);
+      return rank === undefined || id === tempId ? current : new Map(current).set(id, rank);
+    });
   }, []);
 
   const revert = useCallback(
