@@ -188,8 +188,12 @@ function installFieldCounting({ key }: ProbeInput): void {
    * next protocol command, such as the test's focus.
    */
   let inputWindow = false;
-  /** The control a pressed label focuses after its click's dispatch, when the window has closed. */
-  let labelled: Element | null = null;
+  /**
+   * A pressed label's click and its control, which the label focuses after the click's dispatch,
+   * when the window has closed, unless the page cancelled the click. Seen in capture, as a
+   * handler that stops the click still lets the label act.
+   */
+  let labelled: { click: Event; control: Element } | null = null;
   const openInputWindow = (event: Event): void => {
     if (!event.isTrusted || (event instanceof MouseEvent && event.button !== 0)) return;
     if (event instanceof PointerEvent && (!event.isPrimary || event.pointerType === 'touch')) return;
@@ -197,12 +201,13 @@ function installFieldCounting({ key }: ProbeInput): void {
     labelled = null;
   };
   const closeInputWindow = (event: Event): void => {
-    if (event.isTrusted) inputWindow = false;
-  };
-  const rememberLabel = (event: Event): void => {
-    // Bubbling last, it sees whether the page cancelled the label's activation.
-    if (event.isTrusted && !event.defaultPrevented && event.target instanceof Element)
-      labelled = event.target.closest('label')?.control ?? null;
+    if (!event.isTrusted) return;
+    inputWindow = false;
+    const control =
+      event.type === 'click' && event.target instanceof Element
+        ? event.target.closest('label')?.control
+        : null;
+    labelled = control ? { click: event, control } : null;
   };
   // The app focuses through these prototypes; Playwright's own focus runs in its isolated world.
   for (const prototype of [HTMLElement.prototype, SVGElement.prototype]) {
@@ -222,13 +227,12 @@ function installFieldCounting({ key }: ProbeInput): void {
     window.addEventListener(type, openInputWindow, capture);
   for (const type of ['pointerup', 'pointercancel', 'mouseup', 'click', 'dragstart', 'keyup'])
     window.addEventListener(type, closeInputWindow, capture);
-  window.addEventListener('click', rememberLabel);
   window.addEventListener(
     'focusin',
     (event) => {
       // The browser focuses an `autofocus` field itself, past the wrapped `focus`.
       const autofocus = event.target instanceof Element && event.target.hasAttribute('autofocus');
-      const viaLabel = event.target === labelled;
+      const viaLabel = event.target === labelled?.control && !labelled.click.defaultPrevented;
       labelled = null;
       if (event.target)
         userFocused.set(event.target, appFocusDepth > 0 || inputWindow || autofocus || viaLabel);

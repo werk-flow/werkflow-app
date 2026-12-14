@@ -101,12 +101,15 @@ test('a press or a key attributes only the focus its own events move, however la
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
 
-  test('a tap or label click the page cancels attributes no later focus', async ({ page }) => {
+  test('a tap or label click the page cancels attributes no later focus; a stopped label click still does', async ({
+    page,
+  }) => {
     await serve(page, {
       '/start': `<main>
         <div id="overlay" style="width:120px;height:60px">Hinweis</div>
         <input aria-label="Notiz"><input aria-label="Ort">
         <label for="street" onclick="event.preventDefault()">Straße</label><input id="street">
+        <label for="zip" onclick="event.stopPropagation()">PLZ</label><input id="zip">
       </main>`,
     });
     await page.goto(`${ORIGIN}/start`);
@@ -131,11 +134,14 @@ test.describe('on a touch screen', () => {
     await page.getByLabel('Ort').tap();
     await expect(page.getByLabel('Ort')).toBeFocused();
     await page.getByLabel('Ort').fill('Bad');
+    await page.getByRole('main').getByText('PLZ', { exact: true }).click();
+    await expect(page.getByLabel('PLZ')).toBeFocused();
+    await page.getByLabel('PLZ').fill('12345');
 
     expect(
       await tally.read(),
-      'Hinweis, Straße and Ort pressed; Notiz and Straße moved into by the test alone',
-    ).toEqual({ presses: 3, fields: 2, backs: 0, deadEnds: [] });
+      'Hinweis, Straße, Ort and PLZ pressed; Notiz and Straße moved into by the test alone',
+    ).toEqual({ presses: 4, fields: 2, backs: 0, deadEnds: [] });
   });
 });
 
