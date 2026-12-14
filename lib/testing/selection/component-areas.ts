@@ -110,6 +110,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'receiver-navigation',
       'route-refresh',
       'sidebar',
+      'sidebar-fit',
       'streamed-content',
       'task-section-anchor',
       'task-sections',

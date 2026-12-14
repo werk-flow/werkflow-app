@@ -60,6 +60,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
 - The authenticated layout waits for identity, organization and profile only.
+- No layout awaits a read above a `loading.tsx`. A read a layout needs streams in an async component inside a `Suspense` whose fallback draws the same frame (`lib/conventions/layout-loading-boundary.test.ts`).
 - A reader that runs on every event of every session pins its queries per role and reads in proportion to the pending work, never the closed history.
 
 ## Never

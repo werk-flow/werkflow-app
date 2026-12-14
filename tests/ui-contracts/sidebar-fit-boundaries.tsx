@@ -1,0 +1,46 @@
+import type { ReactElement } from 'react';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
+import { AppShell } from '@/components/sidebar/app-shell';
+import { BannerProvider } from '@/components/ui/banner';
+import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import type { OrgRole } from '@/lib/roles';
+
+declare global {
+  interface Window {
+    /** The role whose sidebar the fit contract renders. */
+    sidebarFitRole: OrgRole;
+  }
+}
+
+const ORGANIZATION = 'organization-one';
+
+/**
+ * The real app shell of one member, with the most a sidebar shows: the WerkFlow KI entry of a
+ * released organization. The page column holds only the fixture heading.
+ */
+export function SidebarFitContractFixture(): ReactElement {
+  return (
+    <BannerProvider>
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: ORGANIZATION,
+            name: 'Musterbetrieb Haustechnik GmbH',
+            uniqueCode: ORGANIZATION,
+            role: window.sidebarFitRole,
+            joinedAt: '2026-09-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId={ORGANIZATION}
+        initialActiveOrgCookieNeedsSync={false}
+      >
+        <OpenDialogProvider>
+          <AppShell initialOrganizationId={ORGANIZATION} serverNavEntry={aiNavEntry([ORGANIZATION])}>
+            <h1>Komponentenverträge</h1>
+          </AppShell>
+        </OpenDialogProvider>
+      </OrganizationProvider>
+    </BannerProvider>
+  );
+}

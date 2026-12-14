@@ -88,6 +88,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 - The shell's `<main>` is the one main landmark. `PageBody` owns padding and scrolling and reserves the scrollbar's width.
 - No page scrolls sideways at any width; only a `ScrollRegion` does. Columns follow the content width, since the sidebar takes 256 px: tracks are `minmax(0, …)`, a toolbar wraps. Full height is `h-dvh`, never `h-screen` or `vh`.
+- The sidebar shows every link and the profile card at 1280 × 800 for every role, and every link sits in a group (`tests/ui-contracts/sidebar-fit.spec.ts`, `lib/ui/sidebar-nav-groups.test.ts`). Their shrink-only lists name today's breaches.
 - The bottom edge belongs to the clock dock. A new floating layer is registered in the fixed-position lint, and the layout audit proves it leaves the dock free.
 - Inside `data-field-worker`, the registry grows buttons, tabs and row links to 44 × 44 px on phones.
 - No box inside a box. A card frames a separate object; space, type and dividers separate sections.
