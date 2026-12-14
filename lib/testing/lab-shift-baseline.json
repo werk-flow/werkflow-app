@@ -1,1 +1,5 @@
-{}
+{
+  "lab.field.evidence-add": {
+    "reason": "Saving a Bautagebuch draft shows version 1 in the dialog first; the saved entry joins the job's evidence list on the page behind the dialog only afterwards, so the page body grows after the step is usable. The list has no optimistic entry for a draft saved in the dialog."
+  }
+}

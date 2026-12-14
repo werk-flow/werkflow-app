@@ -77,7 +77,16 @@ export type UseLiveViewOptions<T> = {
    * Action: the view reads on mount, on every event and beside a save, and a
    * Server Action read would queue ahead of the user's next save.
    */
-  read: (request: { invalidatedAt: number; signal: AbortSignal }) => Promise<LiveViewResult<T>>;
+  read: (request: {
+    invalidatedAt: number;
+    signal: AbortSignal;
+    /**
+     * True when only Realtime events asked for this read. A reader that commits
+     * by itself holds such a result while the user drags or types
+     * (`liveUpdatesHeld`); the view reads once after the hold.
+     */
+    onlyEvents: boolean;
+  }) => Promise<LiveViewResult<T>>;
   /**
    * Server-rendered data for the initial paint. When present, the mount read
    * is skipped (the route render just produced this data).
@@ -209,7 +218,7 @@ function createViewReads<T>(
   const { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
   return createLiveReads<LiveViewResult<T>>({
-    read: (signal) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal }),
+    read: (signal, onlyEvents) => readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents }),
     readKey: () => readKeyRef.current,
     reading: (on) => {
       liveRead.reading(on);
@@ -237,6 +246,12 @@ function createViewReads<T>(
       // an outdated error.
       setError(null);
       setHasSettled(true);
+    },
+    // A result only events asked for waits while the user drags or types: one catch-up read follows.
+    holdEventResult: () => {
+      if (!liveUpdatesHeld()) return false;
+      pendingWhileSuspendedRef.current = true;
+      return true;
     },
     // An event's follow-up during a suspension becomes the one catch-up read after it.
     holdFollowUp: () => {
