@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { frameBreaches, skeletonFrameBreaches } from '../../lib/testing/skeleton-geometry/geometry';
 import {
   readSkeletonGeometry,
@@ -92,11 +92,87 @@ test('held route requests complete before their interceptor is removed', async (
     await page.getByRole('button', { name: 'Laden', exact: true }).click();
     await expect.poll(() => interception.heldNavigations()).toBe(1);
     expect(received).toBe(0);
-    await interception.resume();
+    await interception.release();
     await expect(page.getByRole('button', { name: 'Geladen', exact: true })).toBeVisible();
     expect(received).toBe(1);
   } finally {
     await release?.();
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
+const LIVE_READERS_FIXTURE = `<script>
+  const reads = { sent: 0, answered: 0, stopped: false };
+  window.reads = reads;
+  const read = () => {
+    if (reads.stopped) return;
+    reads.sent += 1;
+    fetch('/api/live?' + reads.sent).then((response) => response.text()).then(() => {
+      reads.answered += 1;
+      read();
+    });
+  };
+  for (let reader = 0; reader < 8; reader += 1) read();
+</script>`;
+
+function liveReads(page: Page): Promise<{ sent: number; answered: number }> {
+  return page.evaluate(() => {
+    const reads: unknown = Reflect.get(window, 'reads');
+    if (typeof reads !== 'object' || reads === null) throw new Error('The live readers did not start.');
+    return { sent: Number(Reflect.get(reads, 'sent')), answered: Number(Reflect.get(reads, 'answered')) };
+  });
+}
+
+// Reads start at any moment, as a live view's do: each release of a capture
+// lands among them, so a read that starts while its route goes is covered.
+test('every read that starts while a capture installs or releases its interception reaches the server', async ({
+  page,
+}) => {
+  const { createServer } = await import('node:http');
+  const { Interception } = await import('../audit/support/acceptance-interception');
+  const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
+  let received = 0;
+  const server = createServer((request, response) => {
+    if (request.url?.startsWith('/api/live')) {
+      received += 1;
+      response.end('Bereit');
+    } else {
+      response.setHeader('content-type', 'text/html');
+      response.end(LIVE_READERS_FIXTURE);
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('The controlled HTTP fixture has no port.');
+    await page.goto(`http://127.0.0.1:${address.port}`);
+    for (let capture = 0; capture < 12; capture += 1) {
+      const interception = new Interception(page, stateCapturePlan('loading', 'page'), '/api/held');
+      await interception.install();
+      const before = received;
+      await expect
+        .poll(() => received, { message: 'reads pass while the capture is installed' })
+        .toBeGreaterThan(before);
+      await interception.release();
+    }
+    await page.evaluate(() => Reflect.set(Reflect.get(window, 'reads'), 'stopped', true));
+    await expect
+      .poll(
+        async () => {
+          const { sent, answered } = await liveReads(page);
+          return sent - answered;
+        },
+        { message: 'every read sent across the installs and releases is answered' },
+      )
+      .toBe(0);
+    expect((await liveReads(page)).sent, 'every answered read reached the server').toBe(received);
+  } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
