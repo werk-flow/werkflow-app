@@ -1520,6 +1520,8 @@ const eslintConfig = defineConfig([
       'ui/submit-disabled-only-while-pending': 'error',
       'ui/action-disabled-only-while-pending': 'error',
       'ui/icon-button-needs-name': 'error',
+      'ui/table-numeric-column': 'error',
+      'ui/typed-input-kind': 'error',
       'ui/no-raw-controls': 'error',
       'ui/no-block-in-paragraph': 'error',
       'ui/dialog-pending-while-waiting': 'error',

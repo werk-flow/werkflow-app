@@ -46,6 +46,7 @@ import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { toLocalDateString } from '@/lib/utils';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 const FIELD = {
   kind: 'charging-basis-kind',
@@ -311,9 +312,8 @@ function BasisFields({ form, update, errors, disabled }: FieldsProps) {
         <>
           <Field label="Festpreis netto" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
             <Input
+              kind={AMOUNT_KIND}
               id={FIELD.amount}
-              inputMode="decimal"
-              autoComplete="off"
               placeholder="0,00"
               value={form.amount}
               disabled={disabled}

@@ -158,7 +158,7 @@ function ServiceCaseTable({
         <TableHeader>
           <TableRow>
             {SERVICE_CASE_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                 {column.header}
               </TableHead>
             ))}

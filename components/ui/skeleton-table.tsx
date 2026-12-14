@@ -26,6 +26,8 @@ export interface SkeletonColumn {
   header: ReactNode;
   /** Classes on both `<th>` and `<td>`: widths and responsive visibility. */
   className?: string;
+  /** A number column: right-aligned tabular figures on both `<th>` and `<td>` (`TableCell numeric`). */
+  numeric?: boolean;
   /** Placeholder content; defaults to one text bar. */
   skeleton?: ReactNode;
 }
@@ -48,7 +50,7 @@ export function ColumnsTableHeader({ columns }: { columns: readonly SkeletonColu
     <TableHeader>
       <TableRow>
         {columns.map((column) => (
-          <TableHead key={column.id} className={column.className}>
+          <TableHead key={column.id} className={column.className} numeric={column.numeric}>
             {column.header}
           </TableHead>
         ))}
@@ -71,7 +73,7 @@ export function SkeletonRows({
       {Array.from({ length: rows }, (_, rowIndex) => (
         <TableRow key={rowIndex} skeleton interactive={interactive}>
           {columns.map((column) => (
-            <TableCell key={column.id} className={column.className}>
+            <TableCell key={column.id} className={column.className} numeric={column.numeric}>
               {column.skeleton ?? DEFAULT_CELL}
             </TableCell>
           ))}

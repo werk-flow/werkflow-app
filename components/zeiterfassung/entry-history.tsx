@@ -29,7 +29,11 @@ import { EntryHistoryFilters } from './entry-history-filters';
 import { OwnEntryChanges } from './own-entry-changes';
 import { STATUS_LABELS, getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
 import { historyRange, useHistoryFilters } from './entry-history-range';
-import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
+import {
+  EntryHistoryActionCell,
+  EntryHistoryRowAction,
+  type EntryHistoryRowActionProps,
+} from './entry-history-row-action';
 import { EntryHistoryActivities } from './entry-history-activities';
 import {
   readActivityJobLabels,
@@ -244,14 +248,7 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell className="text-muted-foreground">
                 {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
               </TableCell>
-              <TableCell className="text-right">
-                <EntryHistoryRowAction
-                  entry={entry}
-                  timeOnly={correctsTimeOnly(entry)}
-                  {...actionProps}
-                  align="end"
-                />
-              </TableCell>
+              <EntryHistoryActionCell entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
             </TableRow>
           ))}
         </TableBody>

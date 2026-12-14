@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 
 import { PlainButton } from '@/components/ui/plain-button';
 import { TableHead } from '@/components/ui/table';
 
-/** A table column head that sorts its list: the active column shows its direction. */
+/** A table column head that sorts its list: only the sorted column shows an arrow, with its direction. */
 export function SortableTableHead<Column extends string>({
   label,
   column,
@@ -38,7 +38,8 @@ export function SortableTableHead<Column extends string>({
             <ArrowDown className="size-3.5" />
           )
         ) : (
-          <ArrowUpDown className="size-3.5 text-muted-foreground" />
+          // Only the sorted column shows an arrow; the others keep its room, so a new sort never shifts a header.
+          <span aria-hidden="true" className="size-3.5" />
         )}
       </PlainButton>
     </TableHead>

@@ -5,6 +5,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import type { LeistungPriceForm } from './leistung-form-state';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 /**
  * First day, sale price and internal cost rate of one price version. The
@@ -51,8 +52,7 @@ export function LeistungPriceFields({
         error={errors[`${prefix}-sale-price`]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind={AMOUNT_KIND}
           value={form.salePrice}
           onChange={(event) => onChange({ ...form, salePrice: event.target.value })}
           placeholder="0,00"
@@ -65,8 +65,7 @@ export function LeistungPriceFields({
         error={errors[`${prefix}-cost-rate`]}
       >
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind={AMOUNT_KIND}
           value={form.costRate}
           onChange={(event) => onChange({ ...form, costRate: event.target.value })}
           placeholder="0,00"

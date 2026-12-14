@@ -304,7 +304,7 @@ export function DocumentTableSkeleton({ rowCount = 10 }: { rowCount?: number }) 
           <TableHeader>
             <TableRow>
               {DOCUMENT_COLUMNS.map((column) => (
-                <TableHead key={column.id} className={column.className}>
+                <TableHead key={column.id} className={column.className} numeric={column.numeric}>
                   {column.header}
                 </TableHead>
               ))}

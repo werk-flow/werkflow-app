@@ -102,6 +102,7 @@ function ProfileTextField({
           id={id}
           value={draft[field.key]}
           autoComplete={field.autoComplete}
+          kind={field.kind}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         />

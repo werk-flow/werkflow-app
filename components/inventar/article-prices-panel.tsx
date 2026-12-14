@@ -38,6 +38,7 @@ import {
   ARTICLE_PRICE_KIND_LABELS,
   unitShortLabelOrStored,
 } from '@/lib/inventory/article-terms-format';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type PriceForm = { kind: ArticlePriceKind; amount: string; priceQuantity: PriceQuantity; validFrom: string };
 type EditPriceForm = (change: Partial<PriceForm>) => void;
@@ -251,8 +252,7 @@ function ArticleNewPriceSection({
           error={errors['article-price-amount']}
         >
           <Input
-            inputMode="decimal"
-            autoComplete="off"
+            kind={AMOUNT_KIND}
             placeholder="0,00"
             value={form.amount}
             onChange={(event) => edit({ amount: event.target.value })}
@@ -355,7 +355,7 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
               <TableHeader>
                 <TableRow>
                   <TableHead>Art</TableHead>
-                  <TableHead className="text-right">Preis</TableHead>
+                  <TableHead numeric>Preis</TableHead>
                   <TableHead>Gültig ab</TableHead>
                   <TableHead>Quelle</TableHead>
                   <TableHead>Erfasst am</TableHead>
@@ -366,7 +366,7 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
                 {rows.map(({ price, state }) => (
                   <TableRow key={price.id}>
                     <TableCell>{ARTICLE_PRICE_KIND_LABELS[price.kind]}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell numeric>
                       {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
                     </TableCell>
                     <TableCell className="tabular-nums">{formatGermanDate(price.validFrom)}</TableCell>

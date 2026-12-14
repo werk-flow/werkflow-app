@@ -14,6 +14,7 @@ import {
   type PositionField,
   type PositionForm,
 } from '@/lib/offers/content-form';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 const DIRECTIONS = [
   ['rabatt', 'Nachlass'],
@@ -181,8 +182,7 @@ function AdjustmentValueFields({
     <>
       <Field label="Betrag netto" htmlFor={fieldId('price')} required error={errors[fieldId('price')]}>
         <Input
-          inputMode="decimal"
-          autoComplete="off"
+          kind={AMOUNT_KIND}
           value={position.price}
           onChange={(event) => onChange({ ...position, price: event.target.value })}
           placeholder="0,00"

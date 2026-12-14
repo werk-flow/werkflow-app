@@ -14,7 +14,8 @@ export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'gross',
     header: 'Brutto',
-    className: 'w-[140px] text-right',
+    className: 'w-[140px]',
+    numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-20" />,
   },
   { id: 'updated', header: 'Geändert', className: 'w-[120px]', skeleton: <Skeleton className="h-4 w-20" /> },

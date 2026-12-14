@@ -22,6 +22,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { createClientSite } from '@/lib/clients/actions';
 import type { ClientSite } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 
 const CREATE_SITE_ERROR_MESSAGES = {
   name_required: 'Bitte gib eine Bezeichnung ein.',
@@ -94,7 +95,7 @@ function SiteAddressFields({
       <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
         <Field label="PLZ" htmlFor="create-site-postal-code">
           <Input
-            inputMode="numeric"
+            kind={POSTAL_CODE_KIND}
             value={draft.postalCode}
             onChange={(event) => edit({ postalCode: event.target.value })}
           />

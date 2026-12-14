@@ -7,6 +7,7 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import { festpreisKey, festpreisOpenCents, rowFieldId } from '@/lib/orders/billing-form';
 import type { BillingReview, FestpreisSource } from '@/lib/orders/billing-types';
 import { ChoiceField, ReasonField, type RowFieldProps } from './billing-row-fields';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 // The review of work without an order, by its newest Abrechnungsgrundlage
 // version: what the version says, and its Festpreis.
@@ -73,8 +74,8 @@ export function FestpreisRow({
               error={errors[rowFieldId(key, 'price')]}
             >
               <Input
+                kind={AMOUNT_KIND}
                 id={rowFieldId(key, 'price')}
-                inputMode="decimal"
                 value={form.price}
                 disabled={disabled}
                 onChange={(event) => onChange({ ...form, price: event.target.value })}

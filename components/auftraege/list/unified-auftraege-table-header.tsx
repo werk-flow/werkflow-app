@@ -39,7 +39,7 @@ export function AuftraegeTableHeaderRow({
             className={column.className}
           />
         ) : (
-          <TableHead key={column.id} className={column.className}>
+          <TableHead key={column.id} className={column.className} numeric={column.numeric}>
             {column.header}
           </TableHead>
         ),

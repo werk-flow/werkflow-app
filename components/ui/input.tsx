@@ -2,11 +2,19 @@
 
 import * as React from 'react';
 
-import { useFieldContext } from '@/components/ui/field';
+import { useFieldContext, useRemainingCharacters } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import type { InputKind } from '@/lib/ui/input-kind';
 import { cn } from '@/lib/utils';
 
-type InputProps = React.ComponentProps<'input'>;
+type InputProps = React.ComponentProps<'input'> & {
+  /**
+   * A typed field (lib/ui/input-kind.ts): `PHONE_KIND`, `IBAN_KIND`,
+   * `POSTAL_CODE_KIND` (lib/ui/forgiving-input.ts), `AMOUNT_KIND`
+   * (lib/ui/amount-input.ts).
+   */
+  kind?: InputKind | undefined;
+};
 
 // Inside a `Field`, the id, describedby, invalid and required attributes come
 // from the field context unless the caller sets them; outside one nothing
@@ -16,6 +24,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     {
       className,
       type,
+      kind,
       id,
       'aria-describedby': ariaDescribedBy,
       'aria-invalid': ariaInvalid,
@@ -25,6 +34,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     ref,
   ) => {
     const field = useFieldContext();
+    useRemainingCharacters(props.value, props.maxLength);
     return (
       <input
         type={type}
@@ -42,6 +52,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         )}
         ref={ref}
         {...props}
+        {...kind?.bind({ ...props, type }, field)}
       />
     );
   },

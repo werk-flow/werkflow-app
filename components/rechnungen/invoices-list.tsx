@@ -91,7 +91,7 @@ export function InvoicesTable({ entries }: { entries: readonly InvoiceListEntry[
               <TableCell>
                 <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
               </TableCell>
-              <TableCell className="text-right tabular-nums">{formatEuroCents(entry.grossCents)}</TableCell>
+              <TableCell numeric>{formatEuroCents(entry.grossCents)}</TableCell>
               <TableCell className="tabular-nums">{formatGermanDate(entry.updatedAt)}</TableCell>
             </TableRow>
           ))}

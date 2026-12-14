@@ -619,6 +619,10 @@ export const DIALOG_INVENTORY = {
         { route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact' },
       ],
     },
+  // A photo the new report holds on the device, opened full screen from its tile.
+  'components/ui/photo-viewer.tsx#PhotoViewer|{title}': {
+    audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-photo' }],
+  },
   'components/auftraege/artifacts/device-draft-list.tsx#DeviceDraftDeleteDialog|{deletion?.title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-draft-delete' }],
   },

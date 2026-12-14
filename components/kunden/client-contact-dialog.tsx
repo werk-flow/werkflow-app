@@ -25,6 +25,7 @@ import { formatSiteAddress, type ClientSite } from '@/lib/clients/types';
 
 import type { ContactDialogState } from './client-relation-drafts';
 import { ContactRoleField } from './contact-role-field';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 
 interface ClientContactDialogProps {
   /** The customer's stored Einsatzorte; a contact can be linked to an active one. */
@@ -48,6 +49,7 @@ function ClientContactDetailFields({
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="Telefon" htmlFor="contact-phone">
           <Input
+            kind={PHONE_KIND}
             value={contactDialog.draft.phone ?? ''}
             onChange={(e) =>
               onContactDialogChange({
