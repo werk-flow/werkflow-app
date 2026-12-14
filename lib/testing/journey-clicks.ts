@@ -182,24 +182,26 @@ function installFieldCounting({ key }: ProbeInput): void {
   const userFocused = new WeakMap<EventTarget, boolean>();
   let appFocusDepth = 0;
   /**
-   * Open from a press or a key until its own events end: mousedown and a key move focus as
-   * their default action, a tap before its click. A timer would close it out of order: a
-   * loaded renderer runs timer tasks after the next protocol command, such as the test's focus.
+   * Open from a press or a key until its own events end: a mouse press and a key move focus as
+   * their default action, a tap at its compatibility mousedown, which a cancelled touch never
+   * sends. A timer would close it out of order: a loaded renderer runs timer tasks after the
+   * next protocol command, such as the test's focus.
    */
   let inputWindow = false;
   /** The control a pressed label focuses after its click's dispatch, when the window has closed. */
   let labelled: Element | null = null;
   const openInputWindow = (event: Event): void => {
-    if (!event.isTrusted || (event instanceof PointerEvent && (!event.isPrimary || event.button !== 0)))
-      return;
+    if (!event.isTrusted || (event instanceof MouseEvent && event.button !== 0)) return;
+    if (event instanceof PointerEvent && (!event.isPrimary || event.pointerType === 'touch')) return;
     inputWindow = true;
     labelled = null;
   };
   const closeInputWindow = (event: Event): void => {
-    if (!event.isTrusted) return;
-    if (event instanceof PointerEvent && event.type === 'pointerup' && event.pointerType === 'touch') return;
-    inputWindow = false;
-    if (event.type === 'click' && event.target instanceof Element)
+    if (event.isTrusted) inputWindow = false;
+  };
+  const rememberLabel = (event: Event): void => {
+    // Bubbling last, it sees whether the page cancelled the label's activation.
+    if (event.isTrusted && !event.defaultPrevented && event.target instanceof Element)
       labelled = event.target.closest('label')?.control ?? null;
   };
   // The app focuses through these prototypes; Playwright's own focus runs in its isolated world.
@@ -216,16 +218,18 @@ function installFieldCounting({ key }: ProbeInput): void {
   }
 
   const capture = { capture: true };
-  for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, openInputWindow, capture);
-  for (const type of ['pointerup', 'pointercancel', 'click', 'dragstart', 'keyup'])
+  for (const type of ['pointerdown', 'mousedown', 'keydown'])
+    window.addEventListener(type, openInputWindow, capture);
+  for (const type of ['pointerup', 'pointercancel', 'mouseup', 'click', 'dragstart', 'keyup'])
     window.addEventListener(type, closeInputWindow, capture);
+  window.addEventListener('click', rememberLabel);
   window.addEventListener(
     'focusin',
     (event) => {
       // The browser focuses an `autofocus` field itself, past the wrapped `focus`.
       const autofocus = event.target instanceof Element && event.target.hasAttribute('autofocus');
       const viaLabel = event.target === labelled;
-      if (viaLabel) labelled = null;
+      labelled = null;
       if (event.target)
         userFocused.set(event.target, appFocusDepth > 0 || inputWindow || autofocus || viaLabel);
     },

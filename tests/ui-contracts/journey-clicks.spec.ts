@@ -98,6 +98,47 @@ test('a press or a key attributes only the focus its own events move, however la
   });
 });
 
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap or label click the page cancels attributes no later focus', async ({ page }) => {
+    await serve(page, {
+      '/start': `<main>
+        <div id="overlay" style="width:120px;height:60px">Hinweis</div>
+        <input aria-label="Notiz"><input aria-label="Ort">
+        <label for="street" onclick="event.preventDefault()">Straße</label><input id="street">
+      </main>`,
+    });
+    await page.goto(`${ORIGIN}/start`);
+    // A drawer's backdrop cancels the touch, so no click and no compatibility mouse events follow.
+    await page.evaluate(() => {
+      const overlay = document.getElementById('overlay');
+      overlay?.addEventListener(
+        'touchstart',
+        (event) => {
+          event.preventDefault();
+          overlay.remove();
+        },
+        { passive: false },
+      );
+    });
+    const tally = await startJourneyTally(page);
+
+    await page.getByRole('main').getByText('Hinweis', { exact: true }).tap();
+    await page.getByLabel('Notiz').fill('Keller');
+    await page.getByRole('main').getByText('Straße', { exact: true }).click();
+    await page.getByLabel('Straße').fill('Hauptstraße 1');
+    await page.getByLabel('Ort').tap();
+    await expect(page.getByLabel('Ort')).toBeFocused();
+    await page.getByLabel('Ort').fill('Bad');
+
+    expect(
+      await tally.read(),
+      'Hinweis, Straße and Ort pressed; Notiz and Straße moved into by the test alone',
+    ).toEqual({ presses: 3, fields: 2, backs: 0, deadEnds: [] });
+  });
+});
+
 for (const actions of [[], ['Bearbeiten']]) {
   test(`closing a dialog that offers ${actions.length ? 'an action' : 'nothing else'} ${actions.length ? 'is no' : 'is a'} dead end`, async ({
     page,
