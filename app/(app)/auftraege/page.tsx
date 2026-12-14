@@ -6,7 +6,7 @@ import { Plus } from 'lucide-react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { getOrganizationUserPreferencesForView } from '@/lib/data/cached';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
@@ -79,7 +79,7 @@ export default async function AuftraegePage({
   }
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = isManagerRole(membership.role);
+  const isAdminOrManager = canDoOfficeWork(membership.role);
   const { visibleColumns } = await getOrganizationUserPreferencesForView(activeOrgId, user.id);
 
   // The header and its create action paint before the list data; the create

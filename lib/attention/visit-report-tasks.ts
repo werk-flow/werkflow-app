@@ -17,6 +17,7 @@ import {
 } from '@werkflow/contracts/visit-outcome';
 import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 const NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
   customer_absent: 'Kunde nicht angetroffen',
@@ -94,7 +95,7 @@ export async function deriveVisitReportTasks(
   context: ActionContext,
   managerSets: ManagerAttentionSetsRead,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') return { tasks: [], failed: false };
+  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
   const sets = await managerSets;
   if (sets.failed) return { tasks: [], failed: true };
   return { tasks: toVisitReportTasks(sets.visitReports), failed: false };

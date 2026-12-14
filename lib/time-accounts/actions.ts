@@ -33,6 +33,8 @@ import { isValidOptionalIsoDateRange } from './validation';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { optionalFormText, parseFormData } from '@/lib/validation/form-data';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // Boundary schemas of the form actions: ids and bounded text. The value rules
 // below keep their own error codes.
@@ -107,9 +109,9 @@ export async function getTimeAccountAccess(): Promise<
     success: true,
     canManage: management.success && management.canManage,
     managementReadFailed: !management.success,
-    isAdmin: context.role === 'admin',
+    isAdmin: canAdminister(context.role),
     isOffice: context.isManagerOrAbove,
-    canProposeAdjustments: context.role === 'admin' || context.role === 'buero',
+    canProposeAdjustments: canDoOfficeWork(context.role),
     canExportPayroll: context.isManagerOrAbove,
   };
 }
@@ -133,7 +135,7 @@ export async function createStarterTimePolicy(
   const formData = parseFormData(formInput, createStarterTimePolicyFormSchema);
   if (!formData) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(context.role)) return { success: false, error: 'forbidden' };
   const effectiveFrom = String(formData.get('effectiveFrom') ?? '');
   const name = String(formData.get('name') ?? 'Standard-Arbeitszeit');
   const createAsException = formData.get('policyKind') === 'exception';
@@ -202,7 +204,7 @@ export async function assignEmployeeTimePolicy(
   const formData = parseFormData(formInput, assignEmployeeTimePolicyFormSchema);
   if (!formData) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(context.role)) return { success: false, error: 'forbidden' };
   const employeeRecordId = String(formData.get('employeeRecordId') ?? '');
   const policyId = String(formData.get('policyId') ?? '');
   const validFrom = String(formData.get('validFrom') ?? '');
@@ -262,7 +264,7 @@ export async function openTimeAccounts(input: unknown): Promise<TimeAccountActio
   const parsed = openTimeAccountsInputSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(context.role)) return { success: false, error: 'forbidden' };
   const { openedOn, reason, openings } = parsed.data;
   if (!isValidIsoDate(openedOn)) return { success: false, error: 'invalid_input' };
   if (openedOn < earliestOpeningDate(getBusinessTodayIso()))
@@ -307,7 +309,7 @@ export async function correctTimeAccountOpeningDate(
   const formData = parseFormData(formInput, correctTimeAccountOpeningDateFormSchema);
   if (!formData) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(context.role)) return { success: false, error: 'forbidden' };
   const accountId = String(formData.get('accountId') ?? '');
   const openedOn = String(formData.get('openedOn') ?? '');
   const reason = String(formData.get('reason') ?? '');
@@ -346,7 +348,7 @@ export async function submitTimeAccountAdjustment(
   const formData = parseFormData(formInput, submitTimeAccountAdjustmentFormSchema);
   if (!formData) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin' && context.role !== 'buero') return { success: false, error: 'forbidden' };
+  if (!canDoOfficeWork(context.role)) return { success: false, error: 'forbidden' };
   const accountId = String(formData.get('accountId') ?? '');
   const expectedVersion = parseStrictInteger(formData.get('expectedVersion'));
   const adjustmentKind = String(formData.get('adjustmentKind') ?? '');
@@ -529,7 +531,7 @@ export async function reopenTimePeriod(formInput: FormData): Promise<TimeAccount
   const formData = parseFormData(formInput, reopenTimePeriodFormSchema);
   if (!formData) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(context.role)) return { success: false, error: 'forbidden' };
   const periodId = String(formData.get('periodId') ?? '');
   if (!periodId) return { success: false, error: 'invalid_input' };
   const reason = String(formData.get('reason') ?? 'Korrektur erforderlich');
@@ -565,7 +567,7 @@ export async function savePayrollMapping(
   const parsed = savePayrollMappingInputSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const context = await requireAuth();
-  if (context.role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(context.role)) return { success: false, error: 'forbidden' };
   const codeMappings = toPayrollCodeMappings(parsed.data.codes);
   if (!codeMappings) return { success: false, error: 'invalid_code' };
   let version: number;

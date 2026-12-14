@@ -12,6 +12,7 @@ import { isPeriodClosedError } from '@/lib/time-tracking/closed-periods';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { STANDBY_ALLOWANCE_MAX_CENTS } from './standby-allowance';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const saveStandbyAllowanceInputSchema = z.object({
   // The organization the form was rendered for: another tab may have switched the active one since.
@@ -61,7 +62,7 @@ export async function saveStandbyAllowance(input: unknown): Promise<SaveStandbyA
     return { success: false, error: auth.error === 'not_authenticated' ? auth.error : 'org_not_found' };
   }
   const { userId, orgId, role } = auth.context;
-  if (role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(role)) return { success: false, error: 'forbidden' };
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { organizationId, amountCents, unit, effectiveFrom, expectedRuleCount } = parsed.data;
   if ((amountCents === null) !== (unit === null)) return { success: false, error: 'invalid_input' };

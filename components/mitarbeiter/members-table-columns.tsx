@@ -74,12 +74,12 @@ export function MembersTableSkeleton({ count, showActions }: { count: number; sh
       <SkeletonList count={count} interactive className="md:hidden">
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-center gap-2">
-            <Skeleton className="h-[20px] w-[120px]" />
+            <Skeleton className="h-5 w-[120px]" />
             <Skeleton className="h-[18px] w-[70px] rounded-full" />
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Skeleton className="h-[16px] w-[160px]" />
-            <Skeleton className="h-[16px] w-[100px]" />
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-4 w-[100px]" />
           </div>
         </div>
         {showActions && <Skeleton className="size-8 rounded shrink-0" />}

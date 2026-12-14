@@ -9,6 +9,7 @@ import { resolveActionContextFor } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export type SetAiEnabledResult = ActionResult<
   // The row id and write stamp name the save's own Realtime echo (lib/realtime/own-writes.ts);
@@ -34,7 +35,7 @@ export async function setAiEnabled(input: {
   const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return { success: false, error: auth.error };
   const { userId, orgId, role } = auth.context;
-  if (role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
   if (!isAiReleasedFor(orgId)) return { success: false, error: 'not_released' };
 
   const { data, error } = await createSupabaseAdminClient().rpc('set_ai_organization_enabled', {

@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import { useOrganization } from '@/components/organization/organization-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { useRouter } from 'next/navigation';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ export type BillingView = ReturnType<typeof useMaintenanceBilling>;
 /** A role change removes the office reader and its retained page, including open dialogs. */
 export function MaintenanceOfficeBoundary({ children }: { children: ReactNode }) {
   const { activeOrg, refreshMemberships } = useOrganization();
-  if (!activeOrg || !isManagerRole(activeOrg.role))
+  if (!activeOrg || !canDoOfficeWork(activeOrg.role))
     return <SectionError onRetry={refreshMemberships}>Du hast keinen Zugriff auf die Wartung.</SectionError>;
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
@@ -135,10 +135,11 @@ function discardRefusedBillingPage(
   jobId: string,
   showBanner: ReturnType<typeof useBanner>['showBanner'],
 ) {
-  view.rows.rollback(jobId);
+  view.rows.revert(jobId, 'Die Entscheidung wurde abgelehnt. Lade die Abrechnung neu.', (message) =>
+    showBanner({ message, variant: 'error' }),
+  );
   view.live.invalidate();
   view.live.setData(() => null);
-  showBanner({ message: 'Die Entscheidung wurde abgelehnt. Lade die Abrechnung neu.', variant: 'error' });
   void view.live.refresh();
 }
 
@@ -253,7 +254,9 @@ function MaintenanceBillingContent({
             } else rows.remove(target.row.job_id);
           }}
           // A refused save restores its row and reads the list again, so a stale row cannot linger.
-          onFailed={() => void (rows.rollback(target.row.job_id), live.refresh())}
+          onFailed={(revertMessage, show) =>
+            void (rows.revert(target.row.job_id, revertMessage, show), live.refresh())
+          }
           onDenied={() => {
             setTarget(null);
             discardRefusedBillingPage(view, target.row.job_id, showBanner);

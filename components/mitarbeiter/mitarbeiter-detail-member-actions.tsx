@@ -50,8 +50,8 @@ export function MitarbeiterDetailActionsMenu({
             pending={isUpdatingRole}
             variant="outline"
             size="icon"
+            label="Aktionen"
             className="size-8"
-            aria-label="Aktionen"
             disabled={isUpdatingRole}
           >
             <MoreVertical className="size-4" />

@@ -16,6 +16,7 @@ import {
   canHolderApproveTarget,
   type EffectiveResponsibilityHolder,
 } from '@/lib/responsibilities/resolution';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // ── Time model constants ──────────────────────────────────────────────
 const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring
@@ -382,7 +383,7 @@ export function determineApprovalStatus(
   callerId: string,
 ): TimeEntryStatus {
   // Admin adding any entry → immediately approved
-  if (callerRole === 'admin') {
+  if (canAdminister(callerRole)) {
     return 'approved';
   }
 
@@ -406,7 +407,7 @@ export function determineApprovalStatus(
  * - Others manage no entry directly
  */
 export function canManageEntries(callerRole: OrgRole, targetRole: OrgRole, isOwnEntry: boolean): boolean {
-  if (callerRole === 'admin') {
+  if (canAdminister(callerRole)) {
     return true;
   }
 
@@ -453,7 +454,7 @@ export function canViewEntries(
   }
 
   // Admin can see all entries
-  if (callerRole === 'admin') {
+  if (canAdminister(callerRole)) {
     return true;
   }
 
@@ -573,7 +574,7 @@ export function canAddEntriesFor(
   }
 
   // Admin can add entries for anyone
-  if (callerRole === 'admin') {
+  if (canAdminister(callerRole)) {
     return true;
   }
 

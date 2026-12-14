@@ -17,6 +17,7 @@ on:
           - 'CI alert: release'
           - 'CI alert: release (proof)'
           - 'Owner action: Boat key'
+          - 'Owner action: agent login'
       action:
         description: keep opens the alert or comments on the open one; close closes it
         type: choice

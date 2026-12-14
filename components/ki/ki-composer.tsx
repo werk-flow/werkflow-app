@@ -59,18 +59,17 @@ function ComposerAction({
       key="stop"
       type="button"
       size="icon"
+      label="Antwort anhalten"
       variant="outline"
       className="size-11"
       pending={stopping}
       onClick={onStop}
     >
       <Square />
-      <span className="sr-only">Antwort anhalten</span>
     </Button>
   ) : (
-    <Button key="send" type="submit" size="icon" className="size-11">
+    <Button key="send" type="submit" size="icon" label="Senden" className="size-11">
       <ArrowUp />
-      <span className="sr-only">Senden</span>
     </Button>
   );
 }

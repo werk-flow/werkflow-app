@@ -13,6 +13,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { isPeriodClosedError } from './closed-periods';
 import { STANDBY_RULE_CARRIED_OVER_FROM } from './standby-rule';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const saveStandbyRuleInputSchema = z.object({
   // The organization the form was rendered for: another tab may have switched the active one since.
@@ -65,7 +66,7 @@ export async function saveStandbyRule(input: unknown): Promise<SaveStandbyRuleRe
     return { success: false, error: auth.error === 'not_authenticated' ? auth.error : 'org_not_found' };
   }
   const { userId, orgId, role } = auth.context;
-  if (role !== 'admin') return { success: false, error: 'forbidden' };
+  if (!canAdminister(role)) return { success: false, error: 'forbidden' };
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { organizationId, countsAsWorkingTime, effectiveFrom, expectedRuleCount } = parsed.data;
   if (organizationId !== orgId) return { success: false, error: 'organization_changed' };

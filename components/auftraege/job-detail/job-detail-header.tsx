@@ -123,8 +123,8 @@ function JobDetailActionsMenu({
         <Button
           variant="outline"
           size="icon"
+          label="Aktionen öffnen"
           className="size-8"
-          aria-label="Aktionen öffnen"
           pending={editWaiting}
         >
           <MoreVertical className="size-4" />

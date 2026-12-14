@@ -147,7 +147,7 @@ function useKundenOptimisticClients(
     getId: getClientId,
     compare: compareClients,
   });
-  const { insert, commit, rollback } = list;
+  const { insert, commit, revert, discard } = list;
   const { invalidate } = live;
   const insertCreation = useCallback(
     (tempId: string, draft: Client) => {
@@ -160,7 +160,7 @@ function useKundenOptimisticClients(
     (tempId: string, client: Client) => {
       // A create started before an organization switch can finish afterward.
       if (client.organizationId !== organizationId) {
-        rollback(tempId);
+        discard(tempId);
         return;
       }
       // The archived view never inserted the new, active customer.
@@ -172,28 +172,28 @@ function useKundenOptimisticClients(
       commit(tempId, client);
       void refresh();
     },
-    [commit, refresh, organizationId, rollback, confirmedCreations, showsCreations],
+    [commit, refresh, organizationId, discard, confirmedCreations, showsCreations],
   );
-  const rollbackCreation = useCallback(
-    (tempId: string) => {
-      rollback(tempId);
+  const revertCreation = useCallback(
+    (tempId: string | readonly string[], revertMessage: string, show: (message: string) => void) => {
+      revert(tempId, revertMessage, show);
       void refresh();
     },
-    [rollback, refresh],
+    [revert, refresh],
   );
   useOptimisticChannel(clientCreations, {
     insert: insertCreation,
     commit: commitCreation,
-    rollback: rollbackCreation,
+    revert: revertCreation,
   });
   // Only a successfully committed read started after the save can settle an
   // insertion outside this page/search. Failed or superseded reads cannot.
   useEffect(() => {
     for (const id of live.data?.settledCreations ?? []) {
       confirmedCreations.current.delete(id);
-      rollback(id);
+      discard(id);
     }
-  }, [live.data, rollback, confirmedCreations]);
+  }, [live.data, discard, confirmedCreations]);
   return list;
 }
 
@@ -227,7 +227,7 @@ function useKundenRowActions(
   onSaved: (clientId: string) => void,
   showBanner: ReturnType<typeof useBanner>['showBanner'],
 ) {
-  const { remove, rollback } = list;
+  const { remove, revert } = list;
   const { invalidate, refresh } = live;
   const [removalTarget, setRemovalTarget] = useState<RemovalTarget | null>(null);
   const onRemoved = useCallback(
@@ -250,21 +250,21 @@ function useKundenRowActions(
       remove(client.id);
       const result = await restoreClient(client.id).catch(() => null);
       if (!result?.success) {
-        rollback(client.id);
         const retryHint = 'Bitte versuche es erneut.';
         const reason = result
           ? describeFailure(result.error, CLIENT_RESTORE_ERROR_MESSAGES, retryHint)
           : retryHint;
-        showBanner({
-          variant: 'error',
-          message: `Kunde „${client.name}“ konnte nicht wiederhergestellt werden: ${reason}`,
-        });
+        revert(
+          client.id,
+          `Kunde „${client.name}“ konnte nicht wiederhergestellt werden: ${reason}`,
+          (message) => showBanner({ variant: 'error', message }),
+        );
       } else {
         showBanner({ variant: 'success', message: `Kunde „${client.name}“ wurde wiederhergestellt.` });
       }
       await refresh();
     },
-    [invalidate, remove, rollback, refresh, showBanner],
+    [invalidate, remove, revert, refresh, showBanner],
   );
   const actions: ClientRowActions = {
     isArchivedView: view === 'archiviert',

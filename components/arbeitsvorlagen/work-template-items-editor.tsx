@@ -321,24 +321,24 @@ function WorkTemplateItemOrderButtons({
       <Button
         type="button"
         size="icon"
+        label="Eintrag nach oben"
         variant="ghost"
         disabled={isFirst}
         onClick={() => onMove(-1)}
-        aria-label="Eintrag nach oben"
       >
         <ArrowUp className="size-4" />
       </Button>
       <Button
         type="button"
         size="icon"
+        label="Eintrag nach unten"
         variant="ghost"
         disabled={isLast}
         onClick={() => onMove(1)}
-        aria-label="Eintrag nach unten"
       >
         <ArrowDown className="size-4" />
       </Button>
-      <Button type="button" size="icon" variant="ghost" onClick={onRemove} aria-label="Eintrag löschen">
+      <Button type="button" size="icon" label="Eintrag löschen" variant="ghost" onClick={onRemove}>
         <Trash2 className="size-4" />
       </Button>
     </div>
@@ -450,6 +450,7 @@ function WorkTemplateEvidenceRow({
         <Button
           type="button"
           size="icon"
+          label="Nachweiserwartung löschen"
           variant="ghost"
           onClick={() =>
             onChange({
@@ -457,7 +458,6 @@ function WorkTemplateEvidenceRow({
               evidence: draft.evidence.filter((current) => current.id !== entry.id),
             })
           }
-          aria-label="Nachweiserwartung löschen"
         >
           <Trash2 className="size-4" />
         </Button>

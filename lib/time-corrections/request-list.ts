@@ -9,7 +9,8 @@ import {
   getEffectiveResponsibilityHolderForActor,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -222,7 +223,7 @@ function toCorrectionRequest(
     canResubmit:
       request.requested_by === caller.callerUserId &&
       request.status === 'clarification_required' &&
-      (request.kind !== 'reassign' || isManagerRole(caller.callerRole)) &&
+      (request.kind !== 'reassign' || canDoOfficeWork(caller.callerRole)) &&
       !namesAnotherPerson(request, revision.proposed_snapshot),
     activities: { before: [], proposed: [] },
     revision: {

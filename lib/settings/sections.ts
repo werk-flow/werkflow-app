@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 import {
   Archive,
   Briefcase,
@@ -16,6 +17,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export type SettingsSectionGroup = 'account' | 'organization';
 type SettingsSectionScope = 'user' | 'organization';
@@ -235,8 +237,8 @@ export function getSettingsSectionBySlug(slug: string): SettingsSection | null {
 
 /** Whether a member with this role sees the section in the nav and may open its page. */
 export function isSettingsSectionOpenTo(section: SettingsSection, role: OrgRole): boolean {
-  if (section.adminOnly) return role === 'admin';
-  return !section.managersOnly || isManagerRole(role);
+  if (section.adminOnly) return canAdminister(role);
+  return !section.managersOnly || canDoOfficeWork(role);
 }
 
 /** The sections of a nav group that a member with this role sees, in nav order. */

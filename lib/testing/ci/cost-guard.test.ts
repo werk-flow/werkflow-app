@@ -236,7 +236,8 @@ test('the queue replans each squash against its own parent, even when the combin
   });
   const groups = files.flatMap((file) =>
     Array.from(
-      { length: 45 },
+      // Each squash alone stays under the limit; together, or one doubled, they exceed it.
+      { length: Math.floor(limit.seconds / (2 * durations.defaultSeconds)) + 1 },
       (_, index): CiGroup => ({
         id: `audit:cost:${file}:${index}`,
         kind: 'audit',

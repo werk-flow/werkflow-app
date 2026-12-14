@@ -16,7 +16,8 @@ import { OfficeStartPageSkeleton } from '@/components/loading-states/office-star
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 
 async function DashboardData({ activeOrgId }: { activeOrgId: string | null }) {
   if (!activeOrgId) return <DashboardCards initialMemberCount={null} />;
@@ -104,7 +105,7 @@ export default async function DashboardPage() {
   // (WorkerStart). Only the gate is rendered here; the refresh takes person and organization from the client contexts.
   const keepsToday = role === 'employee';
 
-  if (activeOrgId && role && isManagerRole(role)) {
+  if (activeOrgId && role && canDoOfficeWork(role)) {
     // The office's start page has no header of its own: the calendar's carries the page title.
     return (
       <PageShell>

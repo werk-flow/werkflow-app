@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { getOrganizationUserPreferencesForView } from '@/lib/data/cached';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getClientDetail, getClientRelations } from '@/lib/clients/actions';
 import { getClientSiteRoles } from '@/lib/clients/site-role-actions';
 import { getClientDocuments } from '@/lib/documents/actions';
@@ -81,7 +81,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
   if (!membership) redirect('/kunden');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = isManagerRole(membership.role);
+  const isAdminOrManager = canDoOfficeWork(membership.role);
 
   if (!isAdminOrManager) {
     redirect('/dashboard');
@@ -182,7 +182,7 @@ async function SiteAccessReviewSlot({
   const proposalId = uuidSchema.safeParse(proposalParam);
   if (!proposalId.success) return null;
   const { membership } = await resolvePageMembership();
-  if (!membership || !isManagerRole(membership.role)) return null;
+  if (!membership || !canDoOfficeWork(membership.role)) return null;
   const result = await readSiteAccessReview(membership.orgId, clientId, proposalId.data);
   return <SiteAccessReviewOpener clientId={clientId} read={result.ok ? result.read : 'failed'} />;
 }

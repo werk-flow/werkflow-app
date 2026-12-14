@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { BannerProvider } from '@/components/ui/banner';
+import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -27,6 +27,25 @@ export function customerContractRow(name: string): Client {
     updatedAt: '',
   };
 }
+/** The revert of a refused create: the draft leaves and the error banner says why. */
+function RevertDraftButton(): React.JSX.Element {
+  const { showBanner } = useBanner();
+  return (
+    <button
+      onClick={() =>
+        clientCreations.publish({
+          kind: 'revert',
+          tempId: 'pending-two',
+          revertMessage: 'Kunde „Noch nicht gespeichert“ konnte nicht angelegt werden.',
+          show: (message) => showBanner({ variant: 'error', message }),
+        })
+      }
+    >
+      Fehlgeschlagenen Entwurf entfernen
+    </button>
+  );
+}
+
 export function CustomerContractFixture(): React.JSX.Element {
   const [clients, setClients] = useState([customerContractRow('Ausgangsstand')]);
   return (
@@ -68,9 +87,7 @@ export function CustomerContractFixture(): React.JSX.Element {
         >
           Weiteren Entwurf einfügen
         </button>
-        <button onClick={() => clientCreations.publish({ kind: 'rollback', tempId: 'pending-two' })}>
-          Fehlgeschlagenen Entwurf entfernen
-        </button>
+        <RevertDraftButton />
         <button
           onClick={() =>
             clientCreations.publish({

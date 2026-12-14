@@ -12,7 +12,7 @@ import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { parseLeistungListQuery } from '@/lib/price-catalog/list-page';
 import { readLeistungPage } from '@/lib/price-catalog/reads';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -51,7 +51,7 @@ export default async function LeistungenPage({
 }) {
   const { membership } = await resolvePageMembership();
   // Prices and cost rates are office facts: a field worker never opens this page.
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
     <PageActionProvider>

@@ -21,7 +21,7 @@ import type { AiTurnCommand, AiTurnSink } from '@/lib/ai/turn';
 import { getCachedMemberships } from '@/lib/data/cached';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
@@ -240,7 +240,7 @@ async function currentCaller(command: AiTurnCommand): Promise<ActionContext | nu
     userId: command.userId,
     orgId: command.organizationId,
     role,
-    isManagerOrAbove: isManagerRole(role),
+    isManagerOrAbove: canDoOfficeWork(role),
   };
 }
 

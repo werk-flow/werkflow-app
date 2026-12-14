@@ -1,4 +1,3 @@
-Menü öffnen
 Aufträge
 Übergabeprüfung
 Gastherme warten und Abgasmessung

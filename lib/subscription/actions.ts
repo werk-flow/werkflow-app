@@ -8,6 +8,7 @@ import { resolveActionContextFor } from '@/lib/org/action-context';
 import { openCheckout, type CheckoutFailureCode } from '@/lib/subscription/checkout';
 import { readOpenReservation, userHasOrganizations } from '@/lib/subscription/helpers';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The monthly subscription starts in Stripe Checkout (werk-flow/werkflow-planning#248).
 // A success answers Checkout's URL, which the browser opens; Stripe's signals
@@ -44,7 +45,7 @@ export async function startFurtherOrganizationCheckout(organizationId: string): 
   if (!parsedOrganizationId.success) return { success: false, error: 'not_a_member' };
   const caller = await resolveActionContextFor(parsedOrganizationId.data);
   if (!caller.success) return caller;
-  if (caller.context.role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(caller.context.role)) return { success: false, error: 'not_authorized' };
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
   return reservationCheckout(user);
@@ -81,7 +82,7 @@ export async function startSubscriptionCheckout(organizationId: string): Promise
   const caller = await resolveActionContextFor(parsedOrganizationId.data);
   if (!caller.success) return caller;
   const { userId, orgId, role } = caller.context;
-  if (role !== 'admin') return { success: false, error: 'not_authorized' };
+  if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
 
   const user = await getAuthenticatedUser();
   const membership = (await getCachedMemberships(userId)).find((entry) => entry.orgId === orgId);

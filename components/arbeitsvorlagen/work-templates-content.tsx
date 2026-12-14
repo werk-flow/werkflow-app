@@ -212,14 +212,13 @@ function useWorkTemplateRecords(
     list.insert(tempId, draft);
     const result = await runCreate(input).catch(() => null);
     if (!result?.success) {
-      list.rollback(tempId);
-      showBanner({
-        variant: 'error',
-        message:
-          result?.error === 'not_authorized'
-            ? ERROR_MESSAGES.not_authorized
-            : `„${draft.name}“ konnte nicht erstellt werden. Bitte versuche es erneut.`,
-      });
+      list.revert(
+        tempId,
+        result?.error === 'not_authorized'
+          ? ERROR_MESSAGES.not_authorized
+          : `„${draft.name}“ konnte nicht erstellt werden. Bitte versuche es erneut.`,
+        (message) => showBanner({ variant: 'error', message }),
+      );
       return;
     }
     list.commit(tempId, { ...draft, id: result.data.templateId });
@@ -398,9 +397,9 @@ function WorkTemplateRow({
           <Button
             variant="ghost"
             size="icon"
+            label={template.archivedAt ? 'Arbeitsvorlage reaktivieren' : 'Arbeitsvorlage archivieren'}
             onClick={() => changeArchive(template)}
             disabled={pending}
-            aria-label={template.archivedAt ? 'Arbeitsvorlage reaktivieren' : 'Arbeitsvorlage archivieren'}
           >
             {template.archivedAt ? <RotateCcw className="size-4" /> : <Archive className="size-4" />}
           </Button>

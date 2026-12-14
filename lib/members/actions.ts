@@ -15,6 +15,8 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { Constants } from '@werkflow/database-types';
 import { bueroMayManage, type OrgRole } from '@/lib/roles';
 import type { OrganizationResponsibility } from '@/lib/responsibilities/types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const memberRoleChangeSchema = z.object({
   memberId: uuidSchema,
@@ -73,7 +75,7 @@ export async function updateMemberRole(
     const callerRole = callerMembership.role;
 
     // Only admins and managers can change roles
-    if (callerRole !== 'admin' && callerRole !== 'buero') {
+    if (!canDoOfficeWork(callerRole)) {
       return { success: false, error: 'not_authorized' };
     }
 
@@ -95,12 +97,12 @@ export async function updateMemberRole(
     }
 
     // No one can make another user an admin
-    if (newRole === 'admin') {
+    if (canAdminister(newRole)) {
       return { success: false, error: 'cannot_assign_admin' };
     }
 
     // Cannot change the admin's role
-    if (targetRole === 'admin') {
+    if (canAdminister(targetRole)) {
       return { success: false, error: 'cannot_change_admin_role' };
     }
 
@@ -173,7 +175,7 @@ export async function removeMember(memberIdInput: string): Promise<RemoveMemberR
     const callerRole = callerMembership.role;
 
     // Only admins and managers can remove members
-    if (callerRole !== 'admin' && callerRole !== 'buero') {
+    if (!canDoOfficeWork(callerRole)) {
       return { success: false, error: 'not_authorized' };
     }
 
@@ -238,7 +240,7 @@ export async function getOrgMembersAction(
     const auth = await resolveActionContextFor(organizationId);
     if (!auth.success) return auth;
     const { userId, role: userRole } = auth.context;
-    if (userRole !== 'admin' && userRole !== 'buero') {
+    if (!canDoOfficeWork(userRole)) {
       return { success: false, error: 'not_authorized' };
     }
 

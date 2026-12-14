@@ -25,6 +25,7 @@ import {
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
+import { WaitLineContractFixture } from './wait-line-boundaries';
 import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
 import { SidebarFitContractFixture } from './sidebar-fit-boundaries';
@@ -859,6 +860,8 @@ createRoot(root).render(
     </main>
   ) : window.uiContractFixture === 'clock' ? (
     <ClockContractFixture />
+  ) : window.uiContractFixture === 'wait-line' ? (
+    <WaitLineContractFixture />
   ) : window.uiContractFixture === 'break-rule-week' ? (
     <BreakRuleWeekFixture />
   ) : window.uiContractFixture === 'sidebar' ? (

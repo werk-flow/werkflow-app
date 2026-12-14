@@ -65,7 +65,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - **Figures lead somewhere.** A start-page figure says what it means and opens the next step („3 Aufträge ohne Termin“ leads to planning). No sentence under a heading unless it helps the task.
 - **Forms forgive.** Validate a field when it is left. Accept loose input and normalize it: phone, IBAN, PLZ, amounts with comma or dot. Prefill what WerkFlow knows. A limited field shows the characters left.
 - **Tables.** Numbers right-aligned in tabular figures, never truncated. Text truncates with the full value reachable. A dash marks a missing value, distinct from zero and from loading. The header stays pinned, and the first column where the table scrolls sideways. A sort arrow only on the sorted column. No button on every row: reveal it on hover or focus, with an overflow menu on touch. No density toggle.
-- **Long operations** with known steps (import, migration, PDF or export, upload) show progress or the steps ([wait ladder](../../../docs/technical/realtime-and-caching.md#feedback-and-stability)).
+- **Long operations** with known steps (import, migration, PDF or export, upload) show progress or the steps ([wait ladder](../../../docs/technical/realtime-and-caching.md#feedback-and-stability)). A slow action passes `waitLine`, saying what runs.
 - **Phone feel.** The press state shows on touch-down. Phone input text is at least 16 px, so iOS does not zoom. What hover reveals has a touch path. A photo or document opens full screen with pinch and double-tap zoom and closes with a swipe down.
 - **Motion** grows from its trigger, can be interrupted and staggers what arrives together. The more often an action runs, the less it animates.
 
@@ -81,7 +81,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 - Radius, elevation and the type scale come from tokens. Size steps carry hierarchy; the smallest size is `text-xs`.
 - Headings come from `PageHeader` (`h1`), `SubpageHeader` (`h2`) and `SectionTitle`.
-- Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button has a German `aria-label` and a tooltip on the desktop.
+- Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button is `Button size="icon"` with a German `label`: its name and desktop tooltip.
 - Focus indicators live in the registry: fields use `focus-field`, controls `focus-control`, large surfaces `focus-surface` or `PlainButton focusAppearance="surface"`. Rings and outlines show only on `:focus-visible`. Fields show a quiet neutral border, including active segmented fields. Every keyboard focus stays visible at 3:1.
 
 ## Density and layout
@@ -138,7 +138,7 @@ Bind pending state to the awaited call (`useServerAction`, `usePendingTask`, `us
 - A failed write shows at the point of action. `console.error` alone, an empty `.catch` and `void mutation()` hide it. Reset a pending flag in `finally`.
 - A failed read shows its retry (`SectionError failure`, a select's `loadFailure`), never an empty list or a bare string.
 - Error copy says what happened, why if known, and what to do next, in German, without backend internals. One failure gets one surface.
-- Offer an action only after its pre-check in `lib/ui/action-prechecks.ts`. A forbidden action is not offered.
+- Offer an action only after its pre-check: the role predicate in `lib/ui/role-prechecks.ts`, the object or state rule in `lib/ui/action-prechecks.ts`. A forbidden action is not offered.
 
 ## Copy
 

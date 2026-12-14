@@ -20,7 +20,7 @@ export const DOCUMENT_COLUMNS: readonly DocumentColumn[] = [
   {
     id: 'selection',
     header: <SkeletonSelectionCircle visible />,
-    className: 'w-[36px]',
+    className: 'w-9',
     skeleton: <SkeletonSelectionCircle />,
   },
   {

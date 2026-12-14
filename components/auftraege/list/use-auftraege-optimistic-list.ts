@@ -103,13 +103,15 @@ export function useAuftraegeOptimisticList({
     items: jobOverlay,
     insert: insertJob,
     remove: removeJob,
-    rollback: rollbackJob,
+    revert: revertJob,
+    discard: discardJob,
   } = useOptimisticList({ items: jobs, getId: getEntityId });
   const {
     items: projectOverlay,
     insert: insertProject,
     remove: removeProject,
-    rollback: rollbackProject,
+    revert: revertProject,
+    discard: discardProject,
   } = useOptimisticList({ items: projects, getId: getEntityId });
   const localUpdates = useAuftraegeLocalUpdates({ setJobs, setRawProjects, setJobAssignmentMap });
   const { settlingIds, ...rowActions } = useAuftraegeRowActions({
@@ -118,9 +120,9 @@ export function useAuftraegeOptimisticList({
     setJobs,
     showBanner,
     removeJob,
-    rollbackJob,
+    revertJob,
     removeProject,
-    rollbackProject,
+    revertProject,
     handleJobUpsert: localUpdates.handleJobUpsert,
     handleJobDelete: localUpdates.handleJobDelete,
     handleProjectUpsert: localUpdates.handleProjectUpsert,
@@ -130,9 +132,11 @@ export function useAuftraegeOptimisticList({
   const createActions = useAuftraegeCreateActions({
     showBanner,
     insertJob,
-    rollbackJob,
+    revertJob,
+    discardJob,
     insertProject,
-    rollbackProject,
+    revertProject,
+    discardProject,
     handleJobCreated: localUpdates.handleJobCreated,
     handleProjectCreated: localUpdates.handleProjectCreated,
   });

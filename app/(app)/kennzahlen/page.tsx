@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { readWeeklyOutcomeNumbers } from '@/lib/weekly-numbers/reads';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // Only Admin sees the company's weekly numbers (werk-flow/werkflow-planning#278).
 // Büro and field workers go to the dashboard before any read; the reader
@@ -23,7 +24,7 @@ export default async function KennzahlenPage() {
       </PageShell>
     );
   }
-  if (membership.role !== 'admin') redirect('/dashboard');
+  if (!canAdminister(membership.role)) redirect('/dashboard');
 
   const result = await readWeeklyOutcomeNumbers();
   // A failed read goes to the (app) error boundary, which every route already

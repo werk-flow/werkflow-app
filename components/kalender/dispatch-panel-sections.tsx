@@ -46,7 +46,7 @@ export function DispatchPanelHeader({
         <Button variant={batchMode ? 'secondary' : 'outline'} size="sm" onClick={onToggleBatchMode}>
           {batchMode ? 'Auswahl beenden' : 'Verschieben'}
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Einsätze schließen">
+        <Button variant="ghost" size="icon-sm" label="Einsätze schließen" onClick={onClose}>
           <X className="size-4" />
         </Button>
       </div>

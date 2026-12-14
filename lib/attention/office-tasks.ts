@@ -26,6 +26,8 @@ import {
 import { escalatesCallbackToAdmin } from './owner-exceptions';
 import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { canAdminister } from '@/lib/org/can-administer';
 
 export async function deriveApprovalTasks(
   context: ActionContext,
@@ -36,7 +38,7 @@ export async function deriveApprovalTasks(
   // together so badges do not queue four database round trips before counting.
   const [sessionsResult, changeRequestsResult, correctionsResult, vacationResult] = await Promise.all([
     getPendingSessions(context.orgId),
-    context.role === 'admin'
+    canAdminister(context.role)
       ? getPendingChangeRequests(context.orgId)
       : Promise.resolve({ success: true as const, requests: [] }),
     getTimeCorrectionRequests(context.orgId, 'approvals'),
@@ -62,7 +64,7 @@ export async function deriveApprovalTasks(
   }
 
   // Pending change requests remain the admin recovery surface (P1-05).
-  if (context.role === 'admin') {
+  if (canAdminister(context.role)) {
     if (changeRequestsResult.success) {
       for (const request of changeRequestsResult.requests) {
         tasks.push({
@@ -122,7 +124,7 @@ export async function deriveOpenRequestTasks(
   managerSets: ManagerAttentionSetsRead,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
   // Open client requests are an office surface; employees never see them.
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return { tasks: [], failed: false };
   }
 
@@ -203,7 +205,7 @@ export async function deriveOpenRequestTasks(
 export async function deriveFollowUpTasks(
   context: ActionContext,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return { tasks: [], failed: false };
   }
 
@@ -329,7 +331,7 @@ function toFollowUpTasks(
 export async function deriveJoinRequestTasks(
   context: ActionContext,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return { tasks: [], failed: false };
   }
   const result = await readPendingJoinRequests(context.orgId);

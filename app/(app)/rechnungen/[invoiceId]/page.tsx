@@ -23,15 +23,16 @@ import { readInvoiceRelease } from '@/lib/invoices/release-reads';
 import { billsWorkChain, INVOICE_KIND_LABELS, type InvoiceDetail } from '@/lib/invoices/types';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const BREADCRUMBS = [{ label: 'Rechnungen', href: '/rechnungen' }];
 
 /** One invoice on its own route, so two drafts open in two tabs. */
 export default async function InvoicePage({ params }: { params: Promise<{ invoiceId: string }> }) {
   const { user, membership } = await resolvePageMembership();
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const role = membership.role;
   const invoiceId = uuidSchema.safeParse((await params).invoiceId);
   const invoice = !invoiceId.success
@@ -79,7 +80,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
           <PageBody>
             <div className="space-y-8">
               {invoice.status === 'entwurf' && (
-                <InvoiceReleaseNotice release={release} isAdmin={role === 'admin'} />
+                <InvoiceReleaseNotice release={release} isAdmin={canAdminister(role)} />
               )}
               {invoice.status !== 'entwurf' && <IssuedInvoiceOriginal invoice={invoice} />}
               {/* A cancelled invoice shows its history, also when its original was never filed and so never sent. */}
@@ -126,7 +127,7 @@ function invoiceActions(
 ): React.ReactNode {
   if (invoice.status === 'entwurf') {
     if (!release.submission) return <DeleteInvoiceDraftButton invoice={invoice} />;
-    return role === 'admin' ? <ReturnInvoiceButton invoice={invoice} /> : undefined;
+    return canAdminister(role) ? <ReturnInvoiceButton invoice={invoice} /> : undefined;
   }
   if (
     !issuesInvoices(role, release.required) ||

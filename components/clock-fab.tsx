@@ -315,6 +315,7 @@ function ClockFabButton({
   return (
     <Button
       size="icon"
+      label={isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten'}
       className={cn(
         'size-14 rounded-full shadow-lg [&>[data-slot=spinner]]:size-6',
         isClockedIn && !isOnBreak && 'bg-success/90 text-success-foreground hover:bg-success',
@@ -323,7 +324,6 @@ function ClockFabButton({
       onClick={onOpen}
       pending={pending}
       disabled={!isReady}
-      aria-label={isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten'}
       title={isClockedIn ? 'Zeiterfassung öffnen' : 'Zeiterfassung starten'}
     >
       {isOnBreak ? (

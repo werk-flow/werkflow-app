@@ -264,10 +264,10 @@ function MeasurementLineFields({
       <Button
         type="button"
         size="icon"
+        label="Aufmaßposition entfernen"
         variant="ghost"
         className="self-end"
         onClick={() => setMeasurementLines(measurementLines.filter((_, current) => current !== index))}
-        aria-label="Aufmaßposition entfernen"
       >
         <Trash2 className="size-4" />
       </Button>

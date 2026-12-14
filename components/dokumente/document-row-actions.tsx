@@ -198,6 +198,7 @@ export function DocumentActionsMenu({
         <Button
           variant="ghost"
           size="icon-sm"
+          label={`Dateiaktionen für ${document.displayName} öffnen`}
           disabled={disabled}
           onClick={(event) => event.stopPropagation()}
           // The table rows select on POINTERDOWN (drag/selection handling in
@@ -207,7 +208,6 @@ export function DocumentActionsMenu({
           onPointerDown={(event) => event.stopPropagation()}
         >
           <MoreHorizontal className="size-4" />
-          <span className="sr-only">Dateiaktionen für {document.displayName} öffnen</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -244,6 +244,7 @@ export function FolderActionsMenu({ folder, disabled, handlers, onOpenChange }: 
         <Button
           variant="ghost"
           size="icon-sm"
+          label={`Ordneraktionen für ${folder.name} öffnen`}
           disabled={disabled}
           onClick={(event) => event.stopPropagation()}
           // The table rows select on POINTERDOWN (drag/selection handling in
@@ -253,7 +254,6 @@ export function FolderActionsMenu({ folder, disabled, handlers, onOpenChange }: 
           onPointerDown={(event) => event.stopPropagation()}
         >
           <MoreHorizontal className="size-4" />
-          <span className="sr-only">Ordneraktionen für {folder.name} öffnen</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

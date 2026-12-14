@@ -7,7 +7,7 @@ import { logError } from '@/lib/logging';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getProjectDocumentsOverview } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getProjectMaterialSummary } from '@/lib/inventory/actions';
 import { getProjectByNumber } from '@/lib/projects/actions';
@@ -394,7 +394,7 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   if (!membership) redirect('/auftraege');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = isManagerRole(membership.role);
+  const isAdminOrManager = canDoOfficeWork(membership.role);
   const admin = createSupabaseAdminClient();
 
   const reads = await loadProjectDetailReads({
