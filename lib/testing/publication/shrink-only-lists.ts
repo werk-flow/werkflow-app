@@ -88,6 +88,8 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/ui/primary-actions-baseline.json',
     extract: { kind: 'json', path: [] },
   },
+  // Clicks per daily journey (lib/testing/journey-clicks.ts): a reference may only fall.
+  { id: 'journey clicks', file: 'lib/testing/journey-clicks.json', extract: { kind: 'json', path: [] } },
   {
     id: 'domain status mappings',
     file: 'lib/ui/status-map-baseline.json',

@@ -1,0 +1,258 @@
+import { expect, type Page } from '@playwright/test';
+
+import { z } from '../zod';
+import references from './journey-clicks.json';
+
+/**
+ * Click counts of the daily journeys (docs/technical/standards-audit.md, "Task
+ * flow"). The lab test that drives a journey (lib/testing/journeys.ts) starts
+ * the count on the journey's start screen and finishes it on the usable
+ * result. A probe in the page counts what the user does in between:
+ *
+ * - every primary pointer press: a click, a tap, the start of a drag;
+ * - every browser back (a trusted `popstate`): the app's own back controls are
+ *   links, so no press also moves through history;
+ * - every text field typed into that neither a press nor the app focused: a
+ *   person clicks into it first, while the test only focuses it.
+ *
+ * Typing itself and keyboard presses count nothing. `journey-clicks.json`
+ * holds each journey's reference, a shrink-only list
+ * (lib/testing/publication/shrink-only-lists.ts): a count above it fails, and
+ * a count below it fails until the reference is lowered with the change.
+ *
+ * The probe also flags a dead end: a screen whose only way forward is back. It
+ * reads the screen each time the user leaves it by a back control or the
+ * browser's back, and the usable result: the topmost open dialog, else `main`.
+ * A screen without one visible, enabled control that is not a back control
+ * fails the journey. The start screen is not read: the test may start before
+ * it finished loading, and the user leaves it forward.
+ *
+ * The probe only reads the DOM, keeps its tally in `sessionStorage` (so a full
+ * document load keeps it) and wraps `focus` without changing it: it makes no
+ * request, renders nothing and mutates no node, so the lab counts stay the same.
+ */
+
+/** What the page functions share. Playwright serializes each one, so it reaches nothing outside itself. */
+type ProbeInput = {
+  /** The `sessionStorage` prefix and the name of the event that asks for a screen read. */
+  readonly key: string;
+  readonly control: string;
+};
+
+const PROBE: ProbeInput = {
+  key: 'werkflow.journey-clicks',
+  control:
+    'a[href], button, input:not([type="hidden"]), textarea, select, [contenteditable="true"], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"], [role="slider"]',
+};
+
+const tallySchema = z
+  .object({
+    presses: z.number().int().nonnegative(),
+    fields: z.number().int().nonnegative(),
+    backs: z.number().int().nonnegative(),
+    /** One `<path> <screen>` per dead end the user stood on. */
+    deadEnds: z.array(z.string()),
+  })
+  .strict();
+export type JourneyTally = z.infer<typeof tallySchema>;
+
+const JOURNEY_CLICK_REFERENCES: Readonly<Record<string, number>> = references;
+
+/**
+ * Reads the screen when the user leaves it: on a `<key>:leave` event whose
+ * detail is the pressed control, or `null` for the browser's back and the end.
+ * A press on a control that does not lead back leaves forward, so it reads
+ * nothing.
+ */
+function installScreenRead({ key, control }: ProbeInput): void {
+  const BACK_CONTROL = '[data-slot$="-close"], nav[aria-label="Pfad"] a';
+  const BACK_NAME = /^(?:zurück|schließen|abbrechen)(?:\s|$)/i;
+  const shown = (element: Element): boolean =>
+    !element.closest('[hidden], [inert], [aria-hidden="true"]') &&
+    element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const label = (element: Element): string =>
+    [element.getAttribute('aria-label'), element.getAttribute('title'), element.textContent]
+      .map((text) => (text ?? '').replace(/\s+/g, ' ').trim())
+      .find(Boolean) ?? '';
+  const leadsBack = (element: Element): boolean =>
+    element.matches(BACK_CONTROL) || BACK_NAME.test(label(element));
+
+  window.addEventListener(`${key}:leave`, (event) => {
+    const pressed: unknown = event instanceof CustomEvent ? event.detail : null;
+    if (pressed instanceof Element && !leadsBack(pressed)) return;
+    if (sessionStorage.getItem(`${key}:started`) === null) return;
+    const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'))
+      .filter((candidate) => candidate.getAttribute('data-state') !== 'closed' && shown(candidate))
+      .at(-1);
+    const scope = dialog ?? Array.from(document.querySelectorAll('main')).find(shown);
+    const forward = Array.from(scope?.querySelectorAll(control) ?? []).some(
+      (candidate) =>
+        !candidate.matches(':disabled, [aria-disabled="true"]') && shown(candidate) && !leadsBack(candidate),
+    );
+    if (forward) return;
+    const titleId = dialog?.getAttribute('aria-labelledby');
+    const title = titleId ? document.getElementById(titleId) : null;
+    const name = dialog ? `dialog „${title ? label(title) : label(dialog).slice(0, 40)}“` : 'main';
+    const stored: unknown = JSON.parse(sessionStorage.getItem(`${key}:deadEnds`) ?? '[]');
+    const deadEnds = Array.isArray(stored) ? stored.map(String) : [];
+    const entry = `${location.pathname} ${name}`;
+    if (!deadEnds.includes(entry))
+      sessionStorage.setItem(`${key}:deadEnds`, JSON.stringify([...deadEnds, entry]));
+  });
+}
+
+/** Counts presses, browser backs and the fields a person must click into; asks for a screen read on leaving. */
+function installCounting({ key, control }: ProbeInput): void {
+  const add = (name: 'presses' | 'fields' | 'backs'): void => {
+    if (sessionStorage.getItem(`${key}:started`) === null) return;
+    sessionStorage.setItem(
+      `${key}:${name}`,
+      String(Number(sessionStorage.getItem(`${key}:${name}`) ?? 0) + 1),
+    );
+  };
+  const leave = (pressed: Element | null): void => {
+    window.dispatchEvent(new CustomEvent(`${key}:leave`, { detail: pressed }));
+  };
+  /** Whether a field's last focus came from a press, a key or the app; false when the test alone moved it. */
+  const userFocused = new WeakMap<EventTarget, boolean>();
+  let appFocusDepth = 0;
+  let inputWindow = false;
+  const openInputWindow = (): void => {
+    inputWindow = true;
+    setTimeout(() => {
+      inputWindow = false;
+    }, 0);
+  };
+  // The app focuses through these prototypes; Playwright's own focus runs in its isolated world.
+  for (const prototype of [HTMLElement.prototype, SVGElement.prototype]) {
+    const focus = prototype.focus;
+    Reflect.set(prototype, 'focus', function focusFromApp(this: unknown, options?: FocusOptions) {
+      appFocusDepth += 1;
+      try {
+        Reflect.apply(focus, this, [options]);
+      } finally {
+        appFocusDepth -= 1;
+      }
+    });
+  }
+
+  const capture = { capture: true };
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+      openInputWindow();
+      add('presses');
+      const pressed = event.target instanceof Element ? event.target.closest(control) : null;
+      if (pressed) leave(pressed);
+    },
+    capture,
+  );
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isTrusted) openInputWindow();
+    },
+    capture,
+  );
+  window.addEventListener(
+    'focusin',
+    (event) => {
+      if (event.target) userFocused.set(event.target, appFocusDepth > 0 || inputWindow);
+    },
+    capture,
+  );
+  window.addEventListener(
+    'beforeinput',
+    (event) => {
+      const field = event.target;
+      if (!event.isTrusted || !(field instanceof Element) || userFocused.get(field) !== false) return;
+      if (!field.matches('input, textarea, [contenteditable="true"]')) return;
+      userFocused.set(field, true);
+      add('fields');
+    },
+    capture,
+  );
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      if (!event.isTrusted) return;
+      leave(null);
+      add('backs');
+    },
+    capture,
+  );
+}
+
+/** Installs the probe in a document once. */
+function installProbe(input: ProbeInput): void {
+  if (Reflect.get(window, input.key)) return;
+  Reflect.set(window, input.key, true);
+  installScreenRead(input);
+  installCounting(input);
+}
+
+function startTally({ key }: ProbeInput): void {
+  for (const name of ['presses', 'fields', 'backs', 'deadEnds']) sessionStorage.removeItem(`${key}:${name}`);
+  sessionStorage.setItem(`${key}:started`, 'true');
+}
+
+/** Reads the screen shown now, ends the count and returns the tally as JSON. */
+function finishTally({ key }: ProbeInput): string {
+  window.dispatchEvent(new CustomEvent(`${key}:leave`, { detail: null }));
+  const count = (name: string): number => Number(sessionStorage.getItem(`${key}:${name}`) ?? 0);
+  const deadEnds: unknown = JSON.parse(sessionStorage.getItem(`${key}:deadEnds`) ?? '[]');
+  const tally = {
+    presses: count('presses'),
+    fields: count('fields'),
+    backs: count('backs'),
+    deadEnds,
+  };
+  for (const name of ['started', 'presses', 'fields', 'backs', 'deadEnds'])
+    sessionStorage.removeItem(`${key}:${name}`);
+  return JSON.stringify(tally);
+}
+
+/**
+ * Starts counting on the screen the page shows now. `read` ends the count,
+ * reads the screen shown then, and returns the tally.
+ */
+export async function startJourneyTally(page: Page): Promise<{ read: () => Promise<JourneyTally> }> {
+  // installProbe calls the other two page functions, so each document receives all three.
+  const script = `(() => {\n${installScreenRead}\n${installCounting}\n(${installProbe})(${JSON.stringify(PROBE)});\n})()`;
+  await page.addInitScript(script);
+  await page.evaluate(script);
+  await page.evaluate(startTally, PROBE);
+  return {
+    read: async () => tallySchema.parse(JSON.parse(await page.evaluate(finishTally, PROBE))),
+  };
+}
+
+/**
+ * Counts one daily journey's clicks from the screen the page shows now.
+ * `finish`, called on the journey's usable result, holds the count to the
+ * journey's reference and fails on a dead end.
+ */
+export async function countJourneyClicks(
+  page: Page,
+  journeyId: string,
+): Promise<{ finish: () => Promise<void> }> {
+  const reference = JOURNEY_CLICK_REFERENCES[journeyId];
+  if (reference === undefined)
+    throw new Error(`${journeyId} has no click reference in lib/testing/journey-clicks.json.`);
+  const tally = await startJourneyTally(page);
+  return {
+    finish: async () => {
+      const { presses, fields, backs, deadEnds } = await tally.read();
+      const clicks = presses + fields + backs;
+      const counted = `${presses} presses, ${fields} fields clicked into, ${backs} browser backs`;
+      expect.soft(deadEnds, `${journeyId}: screens whose only way forward is back (N9)`).toEqual([]);
+      expect(
+        clicks,
+        clicks > reference
+          ? `${journeyId} takes ${clicks} clicks (${counted}); its reference is ${reference}. Cut the clicks (N9), never raise the reference.`
+          : `${journeyId} takes ${clicks} clicks (${counted}); lower its reference in lib/testing/journey-clicks.json to ${clicks}.`,
+      ).toBe(reference);
+    },
+  };
+}

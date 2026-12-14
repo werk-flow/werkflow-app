@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures';
+import { countJourneyClicks } from '../../../lib/testing/journey-clicks';
 import { clockStateTarget } from '../../golden/support/browser-observation';
 import { getTimeCaptureState } from '../../golden/support/db/time-tracking';
 import {
@@ -53,11 +54,13 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
         usable: jobListReady(lab.page),
         rows: () => usableListCount(lab.page, 'auftraege'),
       });
+      const clicks = await countJourneyClicks(lab.page, 'field.job.open');
       await recordLabStep(lab, 'lab.field.job-open', {
         trigger: () => jobListEntry(lab.page, MEASURED_VISIT_TITLE).click(),
         usable: fieldWorkPackReady(lab.page),
       });
       await expect(lab.page).toHaveURL(/\/auftraege\/PERF-[^/]+$/);
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -76,10 +79,12 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
       await openFieldWorkPack(lab.page, assignedJobNumber);
       const item = jobInstructionItem(lab.page, point);
       await expect(jobInstructionToggle(item, 'done')).toBeEnabled();
+      const clicks = await countJourneyClicks(lab.page, 'field.checklist.tick');
       await recordLabStep(lab, 'lab.field.checklist-tick', {
         trigger: () => jobInstructionToggle(item, 'done').click(),
         usable: enabledControl(jobInstructionToggle(item, 'open')),
       });
+      await clicks.finish();
       expect(await checklistPointDone({ world, jobNumber: assignedJobNumber, content: point })).toBe(true);
     } finally {
       await lab.dispose();
@@ -98,6 +103,7 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
       await openFieldWorkPack(lab.page, assignedJobNumber);
       // The artifact dialog suspends every live view: the Realtime join's catch-up must land before it opens.
       await settleLiveShell(lab.page);
+      const clicks = await countJourneyClicks(lab.page, 'field.evidence.add');
       const dialog = await beginWorkArtifact(lab.page, {
         kind: 'site_diary',
         title,
@@ -110,6 +116,7 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
       });
       await closeWorkArtifactDialog(dialog);
       await expect(workArtifactEntry(lab.page, title)).toBeVisible();
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
@@ -129,6 +136,7 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
       await expect(clockStateTarget(lab.page, 'out').locator).toBeVisible();
       // The clock dialog suspends every live view: the Realtime join's catch-up must land before it opens.
       await settleLiveShell(lab.page);
+      const clicks = await countJourneyClicks(lab.page, 'field.clock');
       await openClockSheet(lab.page, false);
       await recordLabStep(lab, 'lab.field.clock-in', {
         trigger: () => clockSheetAction(lab.page, 'Arbeit starten').click(),
@@ -143,6 +151,7 @@ test.describe('Lab counts of the field worker @AUDIT-LAB-FIELD', () => {
         trigger: () => clockSheetAction(lab.page, 'Erfassung beenden').click(),
         usable: clockStateTarget(lab.page, 'out').locator,
       });
+      await clicks.finish();
     } finally {
       await lab.dispose();
     }
