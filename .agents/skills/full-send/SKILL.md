@@ -47,7 +47,7 @@ Ask only when the work cannot move without the owner ([Decide or ask](../../../A
 
 - you cannot prove the change
 - the gate cannot pass and you cannot fix it
-- Sol hit a rate limit
+- a Sol usage limit that [`sol-loop`'s one automatic retry](../sol-loop/SKILL.md#2-start-a-round) cannot clear
 - the next step is outside the grant
 - the goal has two readings that change the result, and neither is clearly better
 - another PR makes this one obsolete

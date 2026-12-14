@@ -1,6 +1,6 @@
 # Code quality and maintainability
 
-This doc owns virtue 4 in `AGENTS.md`: how to reach good code, the deletion pass and the independent review. The `typescript-best-practices` skill owns the type patterns. Lint, the compiler and the tests under `lib/conventions/` enforce the mechanical rules; their messages name the fix.
+This doc owns virtue 4 in `AGENTS.md`: how to reach good code, the deletion pass and the record of review findings. The `typescript-best-practices` skill owns the type patterns. Lint, the compiler and the tests under `lib/conventions/` enforce the mechanical rules; their messages name the fix.
 
 `typecheck` and `check:changed` use TypeScript 7. TypeScript 5 stays for tools that need its JavaScript API: typescript-eslint, Next and source scanners.
 
@@ -78,7 +78,7 @@ A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty dat
 ### Finish the change
 
 1. Run `bun run unused:check` and delete what it lists. Its second pass also lists an export only a test imports. A deliberate test seam carries `@internal` with its reason.
-2. Do the [deletion pass](#deletion-pass-and-independent-review), then hand the diff to a different session for the independent review.
+2. Do the [deletion pass](#deletion-pass-and-review), then the review your [review level](coderabbit.md#choose-the-review-level) requires.
 3. Fill in the **Deletion pass** section of the PR: what the pass removed, or "nothing to remove" with the reason.
 
 Wrong turn: code kept for possible future scope. Every later agent reads, maintains and copies it.
@@ -104,13 +104,13 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 
 ## Verify your work
 
-Run `bun run typecheck`, `bun run lint` (a warning fails like an error), `bun run unused:check`, `bun run format:check` and `bun run test:unit`. Then do the deletion pass and the independent review below.
+Run `bun run typecheck`, `bun run lint` (a warning fails like an error), `bun run unused:check`, `bun run format:check` and `bun run test:unit`. Then do the deletion pass and the review below.
 
-## Deletion pass and independent review
+## Deletion pass and review
 
-Both happen after the selected test groups pass and before the PR merges. The PR template records the deletion pass. The CodeRabbit review and the finding dispositions live in the PR threads.
+Both happen after the selected test groups pass and before the PR merges. The PR template records the deletion pass. The review findings and their dispositions live in the PR.
 
 1. **Deletion pass, by the session that wrote the code.** Walk the diff file by file (`git diff --stat HEAD` plus untracked files). For every added file, export, function, branch, state variable, effect, wrapper and dependency, ask whether the outcome survives without it. Delete what does not earn its place. Fold a one-caller helper into its caller. Replace a copy with an import. Run `bun run test:verify`. Record the `git diff --shortstat` line before and after and what the pass removed, in the PR and in the commit's `Deletion pass:` line.
-2. **Independent review, by a different session.** A fresh context reads the diff against the outcome and the six virtues, then runs `bun run review` on it (`--uncommitted` while unpublished, `--base-commit <sha>` after an intermediate commit). Over CodeRabbit's file limit, review in directory passes (`--dir app`, `--dir components`, `--dir lib`) and name the directories left uncovered. Each finding gets one row: the finding, its disposition (repaired, declined with the reason, deferred with its owner) and, for a kept finding, the tier where its prevention landed.
+2. **Review, by the PR's [review level](coderabbit.md#choose-the-review-level).** The level sets the review. At levels 1 and 2, `sol-loop` runs in a different session and is the independent review; level 2 adds the external review the broker assigns. Each finding gets one row: the finding, its disposition (repaired, declined with the reason, deferred with its owner) and, for a kept finding, the tier where its prevention landed.
 
-A failed reviewer launch is no review; record it as missing. CodeRabbit adds to the fresh reviewer's judgment and does not replace it.
+A failed reviewer launch is no review; record it as missing.
