@@ -48,12 +48,12 @@ export function QuantityStepper({
           type="button"
           variant="outline"
           size="icon"
+          label="Menge verringern"
           className="size-11"
           disabled={disabled || numericValue <= min}
           onClick={() => update(numericValue - step)}
         >
           <Minus className="size-4" />
-          <span className="sr-only">Menge verringern</span>
         </Button>
         <div className="relative">
           <Input
@@ -74,12 +74,12 @@ export function QuantityStepper({
           type="button"
           variant="outline"
           size="icon"
+          label="Menge erhöhen"
           className="size-11"
           disabled={disabled}
           onClick={() => update(numericValue + step)}
         >
           <Plus className="size-4" />
-          <span className="sr-only">Menge erhöhen</span>
         </Button>
       </div>
     </div>

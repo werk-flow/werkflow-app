@@ -64,14 +64,13 @@ export function RefreshButton({
       type="button"
       variant="ghost"
       size="icon"
+      label={label}
       className={cn('size-8 shrink-0', className)}
       onClick={() => {
         if (onRefresh) void liveRefresh.run();
         if (withRouteRefresh) routeRefresh.refresh();
       }}
       disabled={!hydrated || isPending}
-      aria-label={label}
-      title={label}
     >
       {isPending ? <Spinner icon={RefreshCw} /> : <RefreshCw className="size-4" />}
     </Button>

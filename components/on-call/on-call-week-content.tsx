@@ -84,7 +84,7 @@ export function OnCallWeekContent({
         }
       />
       <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline" size="icon" aria-label="Vorige Woche">
+        <Button asChild variant="outline" size="icon" label="Vorige Woche">
           <Link href={`${WEEK_PATH}?woche=${addLocalDays(week.monday, -7)}`}>
             <ChevronLeft aria-hidden="true" />
           </Link>
@@ -92,7 +92,7 @@ export function OnCallWeekContent({
         <p className="min-w-0 text-sm font-medium tabular-nums">
           {formatGermanDateRange(week.monday, sunday)}
         </p>
-        <Button asChild variant="outline" size="icon" aria-label="Nächste Woche">
+        <Button asChild variant="outline" size="icon" label="Nächste Woche">
           <Link href={`${WEEK_PATH}?woche=${addLocalDays(week.monday, 7)}`}>
             <ChevronRight aria-hidden="true" />
           </Link>

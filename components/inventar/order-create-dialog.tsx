@@ -400,8 +400,8 @@ function OrderLineRow({
         type="button"
         variant="ghost"
         size="icon"
+        label={`${line.name} entfernen`}
         disabled={disabled}
-        aria-label={`${line.name} entfernen`}
         onClick={onRemove}
       >
         <Trash2 className="size-4" />

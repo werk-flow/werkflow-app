@@ -1,4 +1,3 @@
-Menü öffnen
 Mitarbeiter
 Personalakte anlegen
 Personalakte

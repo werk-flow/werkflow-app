@@ -96,7 +96,7 @@ function RequestStatusMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="size-8" aria-label="Weitere Aktionen">
+        <Button variant="outline" size="icon" label="Weitere Aktionen" className="size-8">
           <MoreVertical className="size-4" />
         </Button>
       </DropdownMenuTrigger>
