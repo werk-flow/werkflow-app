@@ -59,6 +59,45 @@ test('presses, drags, browser backs and fields the user must click into count; t
   });
 });
 
+test('a press or a key attributes only the focus its own events move, however late page timers run', async ({
+  page,
+}) => {
+  // Frozen timers stand in for a loaded renderer that runs a timer task after the next protocol command.
+  await page.clock.install({ time: new Date('2026-12-14T08:00:00Z') });
+  await serve(page, {
+    '/start': `<main>
+      <button onclick="document.getElementById('name').focus()">Neu</button>
+      <input id="name" aria-label="Name"><input aria-label="Notiz"><input aria-label="Ort"><input aria-label="PLZ">
+      <label for="street">Straße</label><input id="street">
+    </main>`,
+  });
+  await page.goto(`${ORIGIN}/start`);
+  await page.clock.pauseAt(new Date('2026-12-14T09:00:00Z'));
+  const tally = await startJourneyTally(page);
+
+  await page.getByRole('button', { name: 'Neu' }).click();
+  await expect(page.getByLabel('Name')).toBeFocused();
+  await page.getByLabel('Notiz').fill('Keller');
+  await page.getByLabel('Ort').click();
+  await page.getByLabel('Ort').press('Tab');
+  await expect(page.getByLabel('PLZ')).toBeFocused();
+  await page.getByLabel('PLZ').fill('12345');
+  await page.getByLabel('Name').fill('Heizung');
+  await page.getByRole('main').getByText('Straße', { exact: true }).click();
+  await expect(page.getByLabel('Straße')).toBeFocused();
+  await page.getByLabel('Straße').fill('Hauptstraße 1');
+
+  expect(
+    await tally.read(),
+    'Neu, Ort and Straße pressed; Notiz and Name moved into by the test alone',
+  ).toEqual({
+    presses: 3,
+    fields: 2,
+    backs: 0,
+    deadEnds: [],
+  });
+});
+
 for (const actions of [[], ['Bearbeiten']]) {
   test(`closing a dialog that offers ${actions.length ? 'an action' : 'nothing else'} ${actions.length ? 'is no' : 'is a'} dead end`, async ({
     page,
