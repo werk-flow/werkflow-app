@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { buildContactEcho, buildSiteEcho, orderRelations } from './relation-echo';
+import { buildContactEcho, buildSiteEcho, echoRelationSave } from './relation-echo';
 import type { ClientContact } from './types';
 
 const stored: ClientContact = {
@@ -64,23 +64,18 @@ describe('client relation echo', () => {
     });
   });
 
-  test('a pending primary choice takes the mark and the first place, as the confirmed list has them', () => {
+  test('a primary save takes the mark from its holder in the same list, and a plain save touches no other row', () => {
+    const updates: [string, boolean][] = [];
+    const inserts: string[] = [];
+    const list = {
+      insert: (id: string) => inserts.push(id),
+      update: (id: string, row: ClientContact) => updates.push([id, row.isPrimary]),
+    };
     const pending = { ...stored, id: 'pending-1', name: 'Jan Vogt' };
-    const shown = orderRelations([
-      { item: stored, isOptimistic: false },
-      { item: pending, isOptimistic: true },
-    ]);
-    expect(shown.map((row) => [row.name, row.isPrimary])).toEqual([
-      ['Jan Vogt', true],
-      ['Sabine Krause', false],
-    ]);
-    const confirmed = orderRelations([
-      { item: { ...stored, isPrimary: false }, isOptimistic: false },
-      { item: { ...pending, id: 'contact-2' }, isOptimistic: false },
-    ]);
-    expect(confirmed.map((row) => [row.name, row.isPrimary])).toEqual([
-      ['Jan Vogt', true],
-      ['Sabine Krause', false],
-    ]);
+    expect(echoRelationSave(list, [stored], pending, false)).toEqual(['contact-1']);
+    expect(updates).toEqual([['contact-1', false]]);
+    expect(inserts).toEqual(['pending-1']);
+    expect(echoRelationSave(list, [stored], { ...pending, isPrimary: false }, false)).toEqual([]);
+    expect(echoRelationSave(list, [stored], stored, true)).toEqual([]);
   });
 });

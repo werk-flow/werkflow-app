@@ -7,7 +7,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientSite, updateClientSite } from '@/lib/clients/actions';
-import { buildSiteEcho, orderRelations } from '@/lib/clients/relation-echo';
+import { buildSiteEcho, echoRelationSave } from '@/lib/clients/relation-echo';
 import type { ClientSite } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -101,7 +101,7 @@ export function useClientSites({
   const { showBanner } = useBanner();
   const [siteDialog, setSiteDialog] = useState<SiteDialogState | null>(null);
 
-  const shownSites = orderRelations(siteList.items);
+  const shownSites = siteList.items.map((row) => row.item);
   const activeSites = shownSites.filter((site) => site.isActive);
   const inactiveSites = shownSites.filter((site) => !site.isActive);
 
@@ -126,8 +126,7 @@ export function useClientSites({
     const stored = sites.find((site) => site.id === siteId);
     const echoId = stored?.id ?? provisionalRelationId();
     const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
-    if (stored) siteList.update(echoId, echo);
-    else siteList.insert(echoId, echo);
+    const demoted = echoRelationSave(siteList, sites, echo, stored !== undefined);
     setSiteDialog(null);
     void (async () => {
       const result = await (
@@ -136,10 +135,11 @@ export function useClientSites({
 
       if (!result.success) {
         const reopen = (error: string) => setSiteDialog({ siteId, draft, error });
-        siteList.revert(echoId, clientRelationErrorMessage(result.error), reopen);
+        siteList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
+      for (const id of demoted) siteList.settle(id);
       if (stored) return settleRow(siteList, echoId, waitForSites);
       siteList.commit(echoId, result.site);
       router.refresh();

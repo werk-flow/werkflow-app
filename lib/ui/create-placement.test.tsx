@@ -16,12 +16,8 @@ import {
 } from '@/components/mitarbeiter/list-placements';
 import type { Invite } from '@/components/mitarbeiter/invitations-table';
 import type { TeamMembership } from '@/components/mitarbeiter/use-team-management-memberships';
-import {
-  useOptimisticList,
-  type InsertPlacement,
-  type OptimisticListItem,
-} from '@/hooks/use-optimistic-list';
-import { buildContactEcho, buildSiteEcho, orderRelations } from '@/lib/clients/relation-echo';
+import { useOptimisticList, type InsertPlacement, type OptimisticList } from '@/hooks/use-optimistic-list';
+import { buildContactEcho, buildSiteEcho, echoRelationSave } from '@/lib/clients/relation-echo';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import type { CustomerListItem } from '@/lib/clients/list-page';
 import { buildPlannedMaterialLineDraft } from '@/lib/inventory/material-line-echo';
@@ -36,7 +32,7 @@ import type { WorkTemplateSummary } from '@/lib/work-templates/types';
 // index the confirmed row takes, and no row moves when the server confirms
 // it: neither on the commit nor when the server's next list replaces the
 // overlay. `before` and `after` are the server's lists in the reader's order;
-// `view` is the surface's own sort for a `surface-sort` placement.
+// `submit` is the flow's own echo, when it changes more rows than its own.
 // lib/conventions/create-placement.test.ts requires a case here for every
 // declared insert placement, or a baseline entry.
 
@@ -48,7 +44,8 @@ type CreateFlow<Item> = {
   /** The row the server answers with: its id and the fields only the server makes. */
   confirmed: Item;
   after: readonly Item[];
-  view?: (rows: OptimisticListItem<Item>[]) => Item[];
+  /** Shows the draft as the flow does; returns the other rows it changed, which the confirm settles. */
+  submit?: (list: OptimisticList<Item>) => string[];
 };
 
 type Orders = { shell: string[]; committed: string[]; refreshed: string[] };
@@ -63,13 +60,16 @@ function shownOrders<Item>(placement: InsertPlacement<Item>, flow: CreateFlow<It
       getId: flow.getId,
       placement,
     });
-    const ids = (flow.view ? flow.view(list.items) : list.items.map((row) => row.item)).map(flow.getId);
+    const [changed, setChanged] = useState<string[]>([]);
+    const ids = list.items.map((row) => flow.getId(row.item));
     if (step === 'insert') {
-      list.insert(flow.getId(flow.draft), flow.draft);
+      if (flow.submit) setChanged(flow.submit(list));
+      else list.insert(flow.getId(flow.draft), flow.draft);
       setStep('shell');
     } else if (step === 'shell') {
       record('shell', ids);
       list.commit(flow.getId(flow.draft), flow.confirmed);
+      for (const id of changed) list.settle(id);
       setStep('committed');
     } else if (step === 'committed') {
       record('committed', ids);
@@ -210,7 +210,30 @@ describe('a create lands in place', () => {
       draft,
       confirmed,
       after: [confirmed, contact('p-2', 'Anna Berg', false), contact('p-1', 'Sabine Krause', false)],
-      view: orderRelations,
+      submit: (list) => echoRelationSave(list, before, draft, false),
+    });
+  });
+
+  test('Kunden: a new primary contact whose old holder then ties with a same-named contact', () => {
+    const base = buildContactEcho({ id: 'x', clientId: 'client-1' }, { name: 'x' });
+    const contact = (id: string, name: string, isPrimary: boolean): ClientContact => ({
+      ...base,
+      id,
+      organizationId: 'org-1',
+      name,
+      isPrimary,
+    });
+    // The reader sorts primary first, then by name, then by id.
+    const before = [contact('f', 'Jan', true), contact('a', 'Jan', false)];
+    const draft = buildContactEcho({ id: 'neu-1', clientId: 'client-1' }, { name: 'Anna', isPrimary: true });
+    const confirmed = contact('n', 'Anna', true);
+    expectLandsInPlace(CONTACT_PLACEMENT, {
+      getId: byId,
+      before,
+      draft,
+      confirmed,
+      after: [confirmed, contact('a', 'Jan', false), contact('f', 'Jan', false)],
+      submit: (list) => echoRelationSave(list, before, draft, false),
     });
   });
 
@@ -236,7 +259,6 @@ describe('a create lands in place', () => {
       draft,
       confirmed,
       after: insertAt(before, 2, confirmed),
-      view: orderRelations,
     });
   });
 
@@ -261,7 +283,6 @@ describe('a create lands in place', () => {
       draft,
       confirmed,
       after: insertAt(before, 0, confirmed),
-      view: orderRelations,
     });
   });
 

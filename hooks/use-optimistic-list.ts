@@ -82,8 +82,9 @@ export type ListPlacement<Item> =
   | { readonly strategy: 'no-inserts' }
   /**
    * Every row sorts by `compare` over values the draft carries as the server row will: a name, a typed date.
-   * Rows `compare` calls equal keep the reader's order, and a row created here follows them, in creation
-   * order, from its draft to its confirmed id: the reader breaks such ties by a value the server makes.
+   * Among rows `compare` calls equal, a row created here follows the others in creation order, from its
+   * draft to its confirmed id, and the others sort by id. The reader breaks such ties by a value the server
+   * makes, so the shown order never follows the order a list arrives in.
    */
   | { readonly strategy: 'client-key'; readonly compare: (a: Item, b: Item) => number }
   /**
@@ -133,7 +134,10 @@ function mergeOverlayItems<Item>(
   if (placement.strategy === 'client-key' || placement.strategy === 'server-time') {
     const { compare } = placement;
     const rank = (row: OptimisticListItem<Item>): number => createdHere.get(getId(row.item)) ?? -1;
-    merged.sort((a, b) => compare(a.item, b.item) || rank(a) - rank(b));
+    const id = (row: OptimisticListItem<Item>): string => getId(row.item);
+    merged.sort(
+      (a, b) => compare(a.item, b.item) || rank(a) - rank(b) || (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0),
+    );
   }
   return merged;
 }
