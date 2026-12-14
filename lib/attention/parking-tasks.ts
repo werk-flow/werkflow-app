@@ -11,6 +11,7 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { logError } from '@/lib/logging';
 import { recordDisplayNames, workTargetHref, workTargetLabel } from './task-labels';
 import type { AttentionTask } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type ParkingReviewRow = Pick<
   Tables<'work_blockers'>,
@@ -31,7 +32,7 @@ type ParkingInstructionRow = Pick<
 export async function deriveParkingReviewTasks(
   context: ActionContext,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') {
+  if (!canDoOfficeWork(context.role)) {
     return { tasks: [], failed: false };
   }
   const admin = createSupabaseAdminClient();

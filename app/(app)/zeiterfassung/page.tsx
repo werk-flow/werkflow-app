@@ -10,7 +10,8 @@ import { getCurrentClockState } from '@/lib/time-tracking/clock-state-actions';
 import { getTimeEntries } from '@/lib/time-tracking/entry-read-actions';
 import { breakPolicyOf } from '@/lib/time-tracking/settings';
 import { getWeeklyTargets } from '@/lib/personnel/target-actions';
-import { isManagerRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { type OrgRole } from '@/lib/roles';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
 import {
@@ -24,6 +25,7 @@ import {
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { canAdminister } from '@/lib/org/can-administer';
 
 /**
  * The overview's server data, or null when one of its reads failed: a failed
@@ -142,8 +144,8 @@ export default async function ZeiterfassungPage({ searchParams }: ZeiterfassungP
 
   const activeOrgId = membership.orgId;
   const currentUserRole = membership.role;
-  const isAdminOrManager = isManagerRole(currentUserRole);
-  const isAdmin = currentUserRole === 'admin';
+  const isAdminOrManager = canDoOfficeWork(currentUserRole);
+  const isAdmin = canAdminister(currentUserRole);
   return (
     <>
       {/* Outside the Suspense boundary: the action stays usable while the tabs load. */}

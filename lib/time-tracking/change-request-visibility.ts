@@ -1,4 +1,5 @@
 import type { OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 export type ChangeRequestVisibilityFacts = {
   organizationId: string;
@@ -18,6 +19,6 @@ export function canViewChangeRequest(
 ): boolean {
   const role = caller.roleByOrganization.get(facts.organizationId);
   if (!role) return false;
-  if (role === 'admin' || role === 'buero') return true;
+  if (canDoOfficeWork(role)) return true;
   return facts.requestedBy === caller.userId || facts.entryUserId === caller.userId;
 }

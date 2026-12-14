@@ -12,6 +12,7 @@ import {
   type AttentionNotification,
   type AttentionTask,
 } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 export type FollowUpAttentionCandidate = {
   id: string;
@@ -33,7 +34,7 @@ export function selectFollowUpAttentionRows(
   rows: Array<FollowUpAttentionCandidate & { ownerUnavailable: boolean }>;
   capacityExceeded: boolean;
 } {
-  if (role !== 'admin' && role !== 'buero') {
+  if (!canDoOfficeWork(role)) {
     return { rows: [], capacityExceeded: false };
   }
   const visibleRows = rows.filter(

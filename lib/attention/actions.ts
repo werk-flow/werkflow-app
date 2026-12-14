@@ -66,6 +66,7 @@ import type {
   AttentionTask,
   OwnAttentionRequest,
 } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // ============================================
 // Derivation building blocks
@@ -169,7 +170,7 @@ async function deriveSicknessNotifications(
   failed: boolean;
 }> {
   const admin = createSupabaseAdminClient();
-  const isManager = context.role === 'admin' || context.role === 'buero';
+  const isManager = canDoOfficeWork(context.role);
 
   const { data: ownRecord, error: ownRecordError } = await ownRecordRead;
   if (ownRecordError) {

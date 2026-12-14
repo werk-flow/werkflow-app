@@ -1,5 +1,6 @@
 import { ABSENCE_LABELS, type CalendarBoardDay } from './board';
-import { isManagerRole, isOrgRole, type OrgRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { isOrgRole, type OrgRole } from '@/lib/roles';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import { canApproveEntries } from '@/lib/time-tracking/helpers';
 import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
@@ -62,7 +63,7 @@ export function canManageBlock(
   const { currentUserRole, currentUserId, approvalHolder, closedPeriods } = viewer;
   if (block.sourceEntries.some((entry) => entry.status === 'pending_delete')) return false;
   if (isBlockInClosedPeriod(block, closedPeriods)) return false;
-  if (!isManagerRole(currentUserRole)) return false;
+  if (!canDoOfficeWork(currentUserRole)) return false;
   if (block.userId === currentUserId) return true;
   if (!entryUserRole || !isOrgRole(entryUserRole)) return false;
   return canApproveEntries(approvalHolder, block.userId, entryUserRole);

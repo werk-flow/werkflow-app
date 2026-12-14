@@ -5,7 +5,7 @@ import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { isPeriodClosedError } from '@/lib/time-tracking/closed-periods';
@@ -56,7 +56,7 @@ function schoolDayWriteFailure(
 async function resolveOffice() {
   const auth = await resolveActionContext();
   if (!auth.success) return auth;
-  if (!isManagerRole(auth.context.role)) return { success: false as const, error: 'not_authorized' };
+  if (!canDoOfficeWork(auth.context.role)) return { success: false as const, error: 'not_authorized' };
   return auth;
 }
 

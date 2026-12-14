@@ -27,6 +27,7 @@ import { JoinRequestsSection } from './join-requests-section';
 import { MitarbeiterTabsBar } from './mitarbeiter-tabs-bar';
 import { MitarbeiterTabsQualificationPanels } from './mitarbeiter-tabs-qualification-panels';
 import { useMitarbeiterTabsRoleChange } from './use-mitarbeiter-tabs-role-change';
+import { canAdminister } from '@/lib/org/can-administer';
 
 interface MitarbeiterTabsProps {
   members: OrgMember[];
@@ -264,7 +265,7 @@ export function MitarbeiterTabs({
         organizationId={organizationId}
         totalMembers={members.length}
         activeWorkingCount={status.activeWorkingCount}
-        isAdmin={currentUserRole === 'admin'}
+        isAdmin={canAdminister(currentUserRole)}
       />
       <JoinRequestsSection requests={joinRequests} />
       <Tabs defaultValue="members" className="w-full">

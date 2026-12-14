@@ -21,7 +21,7 @@ Wrong turn: a policy checking membership but not role lets every member read man
 1. Put the action in its domain's `'use server'` module and export only actions. A helper that needs the admin client or a trusted user id lives in a `server-only` module. A module a Bun script imports (`lib/storage/r2.ts`) skips `server-only`, which throws outside Next.
 2. Parse every parameter with a schema before its first use. An id goes through `uuidSchema`.
 3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or a loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it.
-4. Check the role. Then load the target inside the caller's organization and check object permission and lifecycle.
+4. Check the role with its predicate (`lib/ui/role-prechecks.ts`). Load the target in the caller's organization; check object permission and lifecycle.
 5. An operation that sends mail, redeems a capability or activates billing calls `consumeRateLimit` from `lib/security/rate-limit.ts` first and checks its verdict.
 6. Write. Rows that change together change in one database function call ([write related rows](code-quality.md#write-related-rows)). Return `ActionResult` with a stable code. Log a failure through `logError`.
 7. A route handler gets its entry in `lib/security/route-inventory.test.ts`. A handler that sets cookies or redeems a capability from a request body calls `verifySameOriginJsonRequest` first. A GET handler redeems nothing from a query string.
@@ -137,7 +137,7 @@ On an unchanged tree, an exception matching no finding passes with a note: remov
 
 ## Known residual exposure
 
-List each owner-accepted residual exposure until it closes.
+List each owner-accepted residual exposure until closed.
 
 - The script policy allows `'unsafe-inline'`, so injected inline scripts run: a per-request nonce needs per-request rendering, which `cacheComponents` rules out. The `htmlSinkSelectors` lint set keeps product code from creating an injection point.
 - No edge rate limit covers every request; the app and Supabase Auth limit only their own operations. Edge limiting is the owner's Vercel plan decision.
@@ -159,7 +159,7 @@ List each owner-accepted residual exposure until it closes.
 
 | Consumer | Enforcement and limit |
 | --- | --- |
-| Privileged server reads and actions | Identity, membership, role, object and lifecycle rules load again on each request and render. Scheduled restrictions apply at read time. |
+| Privileged server reads and actions | Identity, membership, role, object and lifecycle rules load again per request and render. Scheduled restrictions apply at read time. |
 | Direct database clients | RLS consults current membership and effective personnel access. A valid JWT alone grants no organization access. |
 | Realtime | As [Realtime](#realtime) says. Freshness inside one organization is no evidence of tenant denial. |
 | Signed file URLs already issued | Revocation stops signing. Bearer URLs work until expiry. Field-sync job downloads last 60 seconds (`FIELD_JOB_DOCUMENT_URL_EXPIRES_SECONDS`). |

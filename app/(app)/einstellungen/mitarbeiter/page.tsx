@@ -6,14 +6,15 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { getResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { PersonnelOnboardingTemplateSettings } from '@/components/settings/personnel-onboarding-template-settings';
 import { getPersonnelOnboardingTemplates } from '@/lib/personnel/onboarding-actions';
-import { isManagerRole } from '@/lib/roles';
+import { canAdminister } from '@/lib/org/can-administer';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
 export default async function EmployeesSettingsPage(): Promise<ReactElement> {
   const { membership } = await readSettingsSectionMembership('mitarbeiter');
-  // Onboarding templates are Admin and Büro work. An employee sees only their
+  // Admin and Büro see the onboarding templates; only Admin publishes one. An employee sees only their
   // own responsibilities, so their page never asks for a read it is refused.
-  const managesPeople = isManagerRole(membership.role);
+  const managesPeople = canDoOfficeWork(membership.role);
   const [result, templatesResult] = await Promise.all([
     getResponsibilitySettingsData(),
     managesPeople ? getPersonnelOnboardingTemplates() : null,
@@ -33,6 +34,7 @@ export default async function EmployeesSettingsPage(): Promise<ReactElement> {
       {templatesResult ? (
         <PersonnelOnboardingTemplateSettings
           templates={templatesResult.success ? templatesResult.data : null}
+          isAdmin={canAdminister(membership.role)}
         />
       ) : null}
       <ResponsibilitySettings data={result.data} />

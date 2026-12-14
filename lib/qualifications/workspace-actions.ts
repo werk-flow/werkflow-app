@@ -14,6 +14,7 @@ import {
 import { toCapabilityDefinition, toEmployeeCapability } from './server';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The office's qualification reads: the workspace and one employee's summary.
 
@@ -28,7 +29,7 @@ export async function getQualificationWorkspace(): Promise<
     }
     const { orgId, role } = auth.context;
     const admin = createSupabaseAdminClient();
-    const workspace = await loadQualificationWorkspace(admin, orgId, role === 'admin');
+    const workspace = await loadQualificationWorkspace(admin, orgId, canAdminister(role));
     if (!workspace) return { success: false, error: 'load_failed' };
 
     return { success: true, data: workspace };

@@ -13,7 +13,7 @@ import { TIME_CORRECTION_KIND_LABELS, type TimeCorrectionKind } from '@/lib/time
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { CorrectionTimelineFields } from './time-correction-dialog-timeline';
 import type { TimeCorrectionDialogForm } from './use-time-correction-dialog';
@@ -309,7 +309,7 @@ export function TimeCorrectionDialogFields({
   const callerRole = options?.people.find(
     (person) => person.employeeRecordId === options.currentEmployeeRecordId,
   )?.role;
-  const isOffice = callerRole !== undefined && isManagerRole(callerRole);
+  const isOffice = callerRole !== undefined && canDoOfficeWork(callerRole);
 
   return (
     <>

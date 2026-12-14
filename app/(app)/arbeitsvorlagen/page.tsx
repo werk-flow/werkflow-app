@@ -13,6 +13,7 @@ import { getInventoryLocationOptions } from '@/lib/inventory/catalog-actions';
 import { resolveActiveOrgId } from '@/lib/org/cookies';
 import { getQualificationWorkspace } from '@/lib/qualifications/workspace-actions';
 import { getWorkTemplates } from '@/lib/work-templates/actions';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 async function WorkTemplatesData(): Promise<ReactElement> {
   // These server actions each resolve the cookie-backed active organization.
@@ -58,7 +59,7 @@ export default async function WorkTemplatesPage(): Promise<ReactElement> {
   ]);
   if (!activeOrgId) redirect('/login');
   const currentUserRole = memberships.find((membership) => membership.orgId === activeOrgId)?.role;
-  if (currentUserRole !== 'admin' && currentUserRole !== 'buero') redirect('/dashboard');
+  if (currentUserRole === undefined || !canDoOfficeWork(currentUserRole)) redirect('/dashboard');
 
   return (
     <PageActionProvider>

@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { madeViaAi } from '@/lib/ai/provenance';
 import {
@@ -221,7 +221,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
   }
 
   const activeOrgId = membership.orgId;
-  if (!isManagerRole(membership.role)) {
+  if (!canDoOfficeWork(membership.role)) {
     redirect('/dashboard');
   }
 

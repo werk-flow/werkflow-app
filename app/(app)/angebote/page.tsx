@@ -11,7 +11,7 @@ import { logError } from '@/lib/logging';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
 import { readOfferPage } from '@/lib/offers/reads';
 import { resolvePageMembership } from '@/lib/org/page-context';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -48,7 +48,7 @@ export default async function OffersPage({
 }) {
   const { membership } = await resolvePageMembership();
   // Offers are office records: a field worker never opens this page.
-  if (!membership || !isManagerRole(membership.role)) redirect('/dashboard');
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
     <PageActionProvider>

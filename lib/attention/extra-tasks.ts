@@ -10,6 +10,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 const openExtraRowSchema = z.object({
   id: uuidSchema,
@@ -54,7 +55,7 @@ export async function deriveOrderExtraTasks(
   context: ActionContext,
   managerSets: ManagerAttentionSetsRead,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') return { tasks: [], failed: false };
+  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
   const sets = await managerSets;
   if (sets.failed) return { tasks: [], failed: true };
   return { tasks: toOrderExtraTasks(sets.orderExtras), failed: false };

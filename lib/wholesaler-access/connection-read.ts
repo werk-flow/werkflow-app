@@ -13,6 +13,7 @@ import type {
   WholesalerConnectionView,
 } from './connection-input';
 import { listKnownWholesalers, wholesalerNeedsPassword } from './known-wholesalers';
+import { canAdminister } from '@/lib/org/can-administer';
 
 // The readers of the stored wholesaler logins. None of them selects a
 // ciphertext column: only lib/wholesaler-access/connection-open.ts reads one,
@@ -192,7 +193,7 @@ async function readSetterNames(
 export async function readWholesalerConnectionSettings(
   context: ActionContext,
 ): Promise<{ wholesalers: WholesalerConnectionView[]; suppliers: SupplierOption[] | null }> {
-  if (context.role !== 'admin') throw new Error('not_authorized');
+  if (!canAdminister(context.role)) throw new Error('not_authorized');
   const [rows, suppliers] = await Promise.all([
     readConnectionRows(context.orgId),
     readSuppliers(context.orgId),

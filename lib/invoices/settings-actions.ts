@@ -19,6 +19,7 @@ import {
   type SaveInvoiceSettingsInput,
   type SetInvoiceKindSeriesInput,
 } from './settings';
+import { canAdminister } from '@/lib/org/can-administer';
 
 const SETTINGS_PATH = '/einstellungen/rechnungen';
 
@@ -45,7 +46,7 @@ async function resolveSettingsAdmin(organizationId: string) {
   if (caller.context.orgId !== organizationId) {
     return { success: false as const, error: 'organization_changed' };
   }
-  if (caller.context.role !== 'admin') return { success: false as const, error: 'not_authorized' };
+  if (!canAdminister(caller.context.role)) return { success: false as const, error: 'not_authorized' };
   return caller;
 }
 

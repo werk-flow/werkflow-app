@@ -35,9 +35,9 @@ import {
   RESPONSIBILITY_DESCRIPTIONS,
   RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
+  type ResponsibilityConfigurationMode,
   type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
-import { Constants } from '@werkflow/database-types';
 
 // Only the owner names substitutes. The delegation dialog, with its absence
 // marks and warning, downloads on intent, so the settings page's first load
@@ -45,6 +45,18 @@ import { Constants } from '@werkflow/database-types';
 const lazyDelegationDialog = lazyDialog(() =>
   import('@/components/settings/responsibility-delegation-dialog').then((mod) => mod.DelegationDialog),
 );
+
+// Each rule a responsibility can follow, labelled. The record names every mode the database
+// enum knows, so a chosen value is checked against it without the generated enum table,
+// which would otherwise ship in this page's chunk.
+const MODE_CHOICES: Readonly<Record<ResponsibilityConfigurationMode, string>> = {
+  role_default: 'Standardrollen: Admin und Büro',
+  selected: 'Bestimmte Personen',
+};
+
+function isConfigurationMode(value: string): value is ResponsibilityConfigurationMode {
+  return Object.hasOwn(MODE_CHOICES, value);
+}
 
 export function ResponsibilitySettings({ data }: { data: ResponsibilitySettingsData }) {
   useRealtimeRouterRefresh({
@@ -286,18 +298,18 @@ function ConfigurationDialog({
             <Select
               value={mode}
               onValueChange={(value) => {
-                const nextMode = Constants.public.Enums.responsibility_configuration_mode.find(
-                  (candidate) => candidate === value,
-                );
-                if (nextMode) changeMode(nextMode);
+                if (isConfigurationMode(value)) changeMode(value);
               }}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="role_default">Standardrollen: Admin und Büro</SelectItem>
-                <SelectItem value="selected">Bestimmte Personen</SelectItem>
+                {Object.entries(MODE_CHOICES).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>

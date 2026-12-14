@@ -4,7 +4,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
 import type { OrgRole } from '@/lib/roles';
 import type { UserOrg } from '@/lib/org/types';
-import { isManagerRole } from '@/lib/roles';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // The one owner of a caller's organization context in Server Actions and route
 // handlers (docs/technical/security.md, "Add a Server Action or route
@@ -40,7 +40,7 @@ export function selectActiveMembership(
 }
 
 function contextOf(userId: string, orgId: string, role: OrgRole): ActionContext {
-  return { userId, orgId, role, isManagerOrAbove: isManagerRole(role) };
+  return { userId, orgId, role, isManagerOrAbove: canDoOfficeWork(role) };
 }
 
 /**

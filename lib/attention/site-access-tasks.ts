@@ -13,6 +13,7 @@ import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admi
 import { readInBatches } from '@/lib/supabase/query-batches';
 import type { ManagerAttentionSetsRead, OpenProposalRow } from './manager-sets';
 import type { AttentionTask } from './types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /** The jobs, Einsatzorte and proposers the open proposals name. */
 async function readProposalReferences(
@@ -81,7 +82,7 @@ export async function deriveSiteAccessProposalTasks(
   context: ActionContext,
   managerSets: ManagerAttentionSetsRead,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (context.role !== 'admin' && context.role !== 'buero') return { tasks: [], failed: false };
+  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
   const sets = await managerSets;
   if (sets.failed) return { tasks: [], failed: true };
   if (sets.accessProposals.length === 0) return { tasks: [], failed: false };
