@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 type View = { scale: number; x: number; y: number };
 type Point = { x: number; y: number };
 type Gesture =
-  | { kind: 'pinch'; startDistance: number; startView: View }
+  | { kind: 'pinch'; startDistance: number; startMidpoint: Point; startView: View }
   | { kind: 'pan'; start: Point; startView: View }
   | { kind: 'swipe'; start: Point }
   | null;
@@ -30,6 +30,10 @@ const SWIPE_CLOSE_PX = 120;
 
 function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function midpoint(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
 /** The frame on screen and the image's laid-out size inside it, before any zoom. */
@@ -51,21 +55,37 @@ function clampView(view: View, bounds: Bounds | undefined): View {
   };
 }
 
+/** A screen point relative to the frame's center, where the unzoomed image's center sits. */
+function fromCenter(at: Point, frame: DOMRect): Point {
+  return { x: at.x - frame.left - frame.width / 2, y: at.y - frame.top - frame.height / 2 };
+}
+
+/**
+ * The view at `scale` that puts the image point found under `from` in
+ * `view` under `to`: the point a gesture holds stays under the fingers.
+ */
+function zoomedAround(view: View, scale: number, from: Point, to: Point): View {
+  const ratio = scale / view.scale;
+  return { scale, x: to.x - (from.x - view.x) * ratio, y: to.y - (from.y - view.y) * ratio };
+}
+
 /** Zooms to `TAP_SCALE` with the tapped point held in place, or back to the whole image. */
 function toggledView(view: View, at: Point, bounds: Bounds | undefined): View {
   if (view.scale > 1 || !bounds) return REST;
-  const { frame } = bounds;
-  const fromCenter = { x: at.x - frame.left - frame.width / 2, y: at.y - frame.top - frame.height / 2 };
-  return clampView(
-    { scale: TAP_SCALE, x: fromCenter.x * (1 - TAP_SCALE), y: fromCenter.y * (1 - TAP_SCALE) },
-    bounds,
-  );
+  const tapped = fromCenter(at, bounds.frame);
+  return clampView(zoomedAround(REST, TAP_SCALE, tapped, tapped), bounds);
 }
 
 /** The gesture the fingers now on the image begin: two pinch; one pans a zoomed image, or swipes. */
 function gestureOf(fingers: readonly Point[], startView: View): Gesture {
   const [first, second] = fingers;
-  if (first && second) return { kind: 'pinch', startDistance: distance(first, second), startView };
+  if (first && second)
+    return {
+      kind: 'pinch',
+      startDistance: distance(first, second),
+      startMidpoint: midpoint(first, second),
+      startView,
+    };
   if (!first) return null;
   return startView.scale > 1 ? { kind: 'pan', start: first, startView } : { kind: 'swipe', start: first };
 }
@@ -79,11 +99,13 @@ function stepOf(
 ): { view: View } | { swipeY: number } | null {
   if (gesture.kind === 'pinch') {
     const [first, second] = fingers;
-    if (!first || !second) return null;
+    if (!first || !second || !bounds) return null;
     const { startView } = gesture;
     const scale = Math.min(MAX_SCALE, (startView.scale * distance(first, second)) / gesture.startDistance);
-    const ratio = scale / startView.scale;
-    return { view: { scale, x: startView.x * ratio, y: startView.y * ratio } };
+    // The detail between the fingers stays between them, wherever they move.
+    const from = fromCenter(gesture.startMidpoint, bounds.frame);
+    const to = fromCenter(midpoint(first, second), bounds.frame);
+    return { view: zoomedAround(startView, scale, from, to) };
   }
   if (gesture.kind === 'swipe') return { swipeY: Math.max(0, at.y - gesture.start.y) };
   const { startView, start } = gesture;

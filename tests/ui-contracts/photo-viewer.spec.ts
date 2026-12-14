@@ -56,6 +56,33 @@ test('two fingers moving apart zoom in', async ({ page }) => {
   await expect(frame).toHaveAttribute('data-zoomed', 'true');
 });
 
+test('a pinch keeps the detail between the fingers in place', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const { dialog, frame, center } = await openViewer(page);
+  const image = dialog.getByRole('img', { name: 'Foto 1' });
+  const before = await image.boundingBox();
+  if (!before) throw new Error('The photo has no box.');
+  const detailX = 60;
+  const share = (detailX - before.x) / before.width;
+  await touch(cdp, 'touchStart', [
+    { x: detailX - 20, y: center.y, id: 1 },
+    { x: detailX + 20, y: center.y, id: 2 },
+  ]);
+  for (const spread of [25, 30, 35, 40])
+    await touch(cdp, 'touchMove', [
+      { x: detailX - spread, y: center.y, id: 1 },
+      { x: detailX + spread, y: center.y, id: 2 },
+    ]);
+  await touch(cdp, 'touchEnd', []);
+  await expect(frame).toHaveAttribute('data-zoomed', 'true');
+  await expect
+    .poll(async () => {
+      const box = await image.boundingBox();
+      return box ? Math.round(box.x + box.width * share - detailX) : null;
+    })
+    .toBe(0);
+});
+
 test('a swipe down closes the viewer; a short drag does not', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const { dialog, center } = await openViewer(page);
