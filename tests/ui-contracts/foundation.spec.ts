@@ -111,19 +111,24 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
   expect(failures).toEqual([]);
 });
 
+/** Controls as the app draws them: one word carries its own difference, which a sentence evens out. */
+const LABELS = ['Abbrechen', 'Speichern', 'Löschen', 'Kalendereintrag', 'Ausführung starten'];
+
 test('a font that arrives late moves nothing: its stand-in is as wide and as high', async ({ page }) => {
   const stylesheet = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!stylesheet) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const measure = async (arrived: boolean): Promise<{ width: number; height: number }[]> => {
     await page.setContent(`
       <p style="font: 400 100px/normal var(--font-text)">Murat ist am Montag frei und hat die Qualifikation für Wärmepumpen. Auftrag 2026-0412, Familie Größer.</p>
-      <p style="font: 600 100px/normal var(--font-text)">Kalendereintrag, Position hinzufügen, Ausführung starten, Abbrechen, Speichern, Zeit nachtragen</p>
       <p style="font: 500 100px/normal var(--font-text)">Mitarbeiter, Zeiterfassung, Qualifikationen, Leistung übernehmen, Nicht begonnen</p>
       <p style="font: 600 100px/normal var(--font-title)">Gas-Brennwerttherme tauschen, Kontakt vor Ort, Dokumente und Bilder, Übergabe an das Büro</p>
-      <p style="font: 600 100px/normal var(--font-number); font-feature-settings: 'ss20'">07:30–16:00 142 Std. 30 Min. 1.234,50 03:24</p>`);
+      <p style="font: 600 100px/normal var(--font-number); font-feature-settings: 'ss20'">07:30–16:00 142 Std. 30 Min. 1.234,50 03:24</p>
+      ${LABELS.map((label) => `<p class="text-action font-semibold">${label}</p>`).join('')}`);
     await page.addStyleTag({ path: stylesheet });
     await page.addStyleTag({
-      content: `${appFonts(arrived)} p { position: absolute; white-space: nowrap; }`,
+      // Phones, Macs and Windows place letters between pixels. This browser rounds each letter to a
+      // whole pixel unless asked, which adds up to several pixels a word in both fonts.
+      content: `${appFonts(arrived)} p { position: absolute; white-space: nowrap; text-rendering: geometricPrecision; }`,
     });
     return page.evaluate(async () => {
       document.body.getBoundingClientRect();
@@ -135,12 +140,21 @@ test('a font that arrives late moves nothing: its stand-in is as wide and as hig
     });
   };
   const standIns = await measure(false);
-  const ratios = (await measure(true)).map((line, index) => ({
-    width: line.width / (standIns[index]?.width ?? 0),
-    height: line.height / (standIns[index]?.height ?? 0),
+  const arrived = await measure(true);
+  const changes = arrived.map((line, index) => ({
+    width: Math.abs(line.width - (standIns[index]?.width ?? 0)),
+    height: Math.abs(line.height - (standIns[index]?.height ?? 0)),
+    of: line,
   }));
-  for (const ratio of ratios) {
-    expect(Math.abs(ratio.width - 1), JSON.stringify(ratios)).toBeLessThan(0.02);
-    expect(Math.abs(ratio.height - 1), JSON.stringify(ratios)).toBeLessThan(0.02);
+  const report = JSON.stringify(changes);
+  const lines = changes.slice(0, -LABELS.length);
+  expect(lines, report).toHaveLength(4);
+  for (const { width, height, of } of lines) {
+    expect(width / of.width, report).toBeLessThan(0.02);
+    expect(height / of.height, report).toBeLessThan(0.02);
+  }
+  for (const { width, height } of changes.slice(-LABELS.length)) {
+    expect(width, report).toBeLessThan(1.5);
+    expect(height, report).toBe(0);
   }
 });
