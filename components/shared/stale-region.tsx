@@ -42,7 +42,7 @@ export function StaleRegion({
       {stale && (
         <div
           role="status"
-          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground"
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground"
         >
           <p className="min-w-0">{notice}</p>
           <Button

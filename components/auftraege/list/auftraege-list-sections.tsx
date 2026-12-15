@@ -55,29 +55,27 @@ export function AuftraegeStatusFilterPills({
 
   return (
     <div className="mb-3 flex flex-wrap gap-1.5">
-      {ACTIVE_FILTER_OPTIONS.map((opt) => (
-        <PlainButton
-          key={opt.value}
-          onClick={() => onChange(opt.value)}
-          aria-pressed={activeStatusFilter === opt.value}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-            activeStatusFilter === opt.value
-              ? 'border-primary bg-primary/10 text-primary-text'
-              : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-          )}
-        >
-          {opt.label}
-          <span
+      {ACTIVE_FILTER_OPTIONS.map((opt) => {
+        const isSelected = activeStatusFilter === opt.value;
+        return (
+          <PlainButton
+            key={opt.value}
+            onClick={() => onChange(opt.value)}
+            aria-pressed={isSelected}
             className={cn(
-              'tabular-nums',
-              activeStatusFilter === opt.value ? 'text-primary-text' : 'text-muted-foreground',
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+              isSelected
+                ? 'border-primary bg-primary/10 text-primary-text'
+                : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
             )}
           >
-            {activeStatusCounts[opt.value] || 0}
-          </span>
-        </PlainButton>
-      ))}
+            {opt.label}
+            <span className={cn('tabular-nums', isSelected ? 'text-primary-text' : 'text-muted-foreground')}>
+              {activeStatusCounts[opt.value] || 0}
+            </span>
+          </PlainButton>
+        );
+      })}
     </div>
   );
 }

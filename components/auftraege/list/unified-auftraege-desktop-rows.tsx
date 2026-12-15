@@ -41,7 +41,7 @@ const JobTableRow = memo(
       <TableRow
         interactive
         unconfirmed={cellProps.isSettling}
-        className={cellProps.indented ? 'bg-muted/10' : undefined}
+        className={cellProps.indented ? 'bg-panel/10' : undefined}
         onClick={() => router.push(detailHref)}
         {...rowIntentPrefetch(() => router.prefetch(detailHref))}
       >
@@ -119,7 +119,7 @@ function ProjectHeaderRow({
     <TableRow
       interactive
       unconfirmed={isSettling}
-      className="bg-muted/30"
+      className="bg-panel/30"
       onClick={onOpen}
       {...rowIntentPrefetch(onPrefetch)}
     >

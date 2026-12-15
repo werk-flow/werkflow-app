@@ -216,7 +216,7 @@ function AttachableDocumentRows({ documents, selectedDocumentIds, onToggle }: At
               </span>
             </span>
             {isSelected && (
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-control text-control-mark">
                 <Check className="size-3.5" />
               </span>
             )}

@@ -102,7 +102,7 @@ function TabsTrigger({
         'disabled:pointer-events-none disabled:opacity-50',
         'data-[state=active]:bg-background data-[state=active]:text-foreground',
         PRESS_FEEDBACK_CLASS,
-        '[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
+        "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         FIELD_WORKER_TARGET_CLASS,
         className,
       )}

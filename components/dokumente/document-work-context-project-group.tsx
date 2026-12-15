@@ -43,12 +43,12 @@ function WorkContextProjectHeaderRow({
   projectHref,
 }: WorkContextProjectHeaderRowProps): ReactElement {
   return (
-    <TableRow interactive className="bg-muted/30" onClick={() => onToggle(rowId)}>
+    <TableRow interactive className="bg-panel/30" onClick={() => onToggle(rowId)}>
       <TableCell className="w-[44px] pr-0">
         <PlainButton
           type="button"
           onClick={(event) => onToggle(rowId, event)}
-          className="flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+          className="flex size-6 items-center justify-center rounded-sm hover:bg-hover"
           aria-label={isExpanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
         >
           <ChevronRight
@@ -104,7 +104,7 @@ function WorkContextProjectJobRows({
 
   return (
     <>
-      <TableRow className="bg-muted/10">
+      <TableRow className="bg-panel/10">
         <TableCell className="w-[44px]" />
         <TableCell className="pl-10">
           <div className="flex min-w-0 items-center gap-2">
@@ -158,7 +158,7 @@ function WorkContextProjectJobCard({
 
   return (
     <div className="space-y-2">
-      <div className="rounded-lg border bg-muted/10 px-3 py-2">
+      <div className="rounded-lg border bg-panel/10 px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -252,11 +252,11 @@ export function WorkContextProjectGroupCard({
 
   return (
     <div className="space-y-2">
-      <ListRow interactive className="items-start gap-2 bg-muted/30" onClick={() => onToggle(rowId)}>
+      <ListRow interactive className="items-start gap-2 bg-panel/30" onClick={() => onToggle(rowId)}>
         <PlainButton
           type="button"
           onClick={(event) => onToggle(rowId, event)}
-          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent"
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover"
           aria-label={isExpanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
         >
           <ChevronRight

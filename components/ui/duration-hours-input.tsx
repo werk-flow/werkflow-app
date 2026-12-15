@@ -34,7 +34,7 @@ function DurationStepButtons({
         disabled={disabled}
         aria-label="Dauer um 30 Minuten verringern"
         className={plainButtonClassName(
-          'flex h-full w-8 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none',
+          'flex h-full w-8 items-center justify-center text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
           'surface',
         )}
       >
@@ -46,7 +46,7 @@ function DurationStepButtons({
         disabled={disabled}
         aria-label="Dauer um 30 Minuten erhöhen"
         className={plainButtonClassName(
-          'flex h-full w-8 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none',
+          'flex h-full w-8 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
           'surface',
         )}
       >

@@ -18,6 +18,16 @@ const stylesheet = readFileSync(join(root, 'app/globals.css'), 'utf8');
 type Color = readonly [number, number, number];
 type Theme = Record<string, string>;
 
+const ALIAS = /^var\(--([\w-]+)\)$/;
+/** A token at part of its strength, which paints as that token with alpha over the surface below. */
+const FADED = /^color-mix\(in oklab, var\(--([\w-]+)\) ([\d.]+)%, transparent\)$/;
+
+/** The token that a role names, or the token itself when it has a value of its own. */
+function aliasedToken(theme: Theme, token: string): string {
+  const target = ALIAS.exec(theme[token] ?? '')?.[1];
+  return target === undefined ? token : aliasedToken(theme, target);
+}
+
 function parseTheme(source: string): Theme {
   const theme: Theme = {};
   parseCss(source).walkDecls((declaration) => {
@@ -26,7 +36,7 @@ function parseTheme(source: string): Theme {
     const value = declaration.value.trim();
     const supported = /^#[\da-f]{6}$/i.test(value);
     if (/^chart-\d+$/.test(name) && !supported) throw new Error(`Unsupported chart color ${name}: ${value}`);
-    if (supported) theme[name] = value;
+    if (supported || ALIAS.test(value) || FADED.test(value)) theme[name] = value;
   });
   return theme;
 }
@@ -44,6 +54,7 @@ function readThemePalettes(source: string): { light: Theme; dark: Theme } {
 }
 
 const { light, dark } = readThemePalettes(stylesheet);
+const surfaces = ['background', 'card', 'panel', 'muted', 'accent', 'hover'];
 
 test('theme discovery rejects missing, empty and identical dark palettes', () => {
   for (const darkSource of [
@@ -61,6 +72,10 @@ function color(hex: string | undefined): Color {
   if (hex === undefined || !/^#[\da-f]{6}$/i.test(hex)) throw new Error(`Expected opaque sRGB token: ${hex}`);
   const channel = (offset: number): number => parseInt(hex.slice(offset, offset + 2), 16) / 255;
   return [channel(1), channel(3), channel(5)];
+}
+
+function tokenColor(theme: Theme, token: string): Color {
+  return color(theme[aliasedToken(theme, token)]);
 }
 
 function composite(foreground: Color, background: Color, alpha: number): Color {
@@ -96,10 +111,13 @@ describe.each([
       ['popover-foreground', 'popover'],
       ['muted-foreground', 'muted'],
       ['accent-foreground', 'accent'],
+      ['hover-foreground', 'hover'],
+      ['muted-foreground', 'panel'],
+      ['control-mark', 'control'],
       ['secondary-foreground', 'secondary'],
       ['selection-foreground', 'selection'],
     ] as const)
-      assertReadable(color(theme[foreground]), color(theme[background]));
+      assertReadable(tokenColor(theme, foreground), tokenColor(theme, background));
   });
 
   test('calendar surfaces keep their text readable: planning, note, absence, holiday, gutter, off day, today', () => {
@@ -115,7 +133,7 @@ describe.each([
       ['foreground', 'calendar-today'],
       ['muted-foreground', 'calendar-today'],
     ] as const)
-      assertReadable(color(theme[foreground]), color(theme[background]));
+      assertReadable(tokenColor(theme, foreground), tokenColor(theme, background));
     // The today marker and the board's linked-card ring carry white text on the strong planning tone.
     assertReadable(
       color(theme['calendar-planning-strong-foreground']),
@@ -124,26 +142,26 @@ describe.each([
   });
 
   test('primary and destructive controls remain readable in every shared state', () => {
-    for (const surface of ['background', 'card', 'muted', 'accent']) {
+    for (const surface of surfaces) {
       for (const alpha of [1, 0.9, 0.8]) {
         assertReadable(
           color(theme['primary-foreground']),
-          composite(color(theme.primary), color(theme[surface]), alpha),
+          composite(color(theme.primary), tokenColor(theme, surface), alpha),
         );
       }
       for (const background of ['destructive', 'destructive-hover', 'destructive-active']) {
-        assertReadable(color(theme['destructive-foreground']), color(theme[background]));
+        assertReadable(color(theme['destructive-foreground']), tokenColor(theme, background));
       }
     }
   });
 
   test('readable orange text survives links and existing selected/count tints', () => {
-    for (const surface of ['background', 'card', 'muted', 'accent']) {
+    for (const surface of surfaces) {
       for (const foreground of ['primary-text', 'primary-text-hover', 'primary-text-active']) {
         for (const alpha of [0, 0.1, 0.15]) {
           assertReadable(
-            color(theme[foreground]),
-            composite(color(theme.primary), color(theme[surface]), alpha),
+            tokenColor(theme, foreground),
+            composite(color(theme.primary), tokenColor(theme, surface), alpha),
           );
         }
       }
@@ -156,8 +174,8 @@ describe.each([
     for (const family of ['success', 'warning', 'info']) {
       assertReadable(color(theme[`${family}-foreground`]), color(theme[family]));
       assertReadable(color(theme[`${family}-soft-foreground`]), color(theme[`${family}-soft`]));
-      for (const surface of ['background', 'card', 'muted', 'accent']) {
-        assertReadable(color(theme[`${family}-text`]), color(theme[surface]));
+      for (const surface of surfaces) {
+        assertReadable(tokenColor(theme, `${family}-text`), tokenColor(theme, surface));
       }
     }
     assertReadable(color(theme['destructive-soft-foreground']), color(theme['destructive-soft']));
@@ -165,11 +183,11 @@ describe.each([
   });
 
   test('error text survives current tinted surfaces and destructive menu focus', () => {
-    for (const surface of ['background', 'card', 'muted', 'accent']) {
+    for (const surface of surfaces) {
       for (const alpha of [0, 0.05, 0.1]) {
         assertReadable(
           color(theme.destructive),
-          composite(color(theme.destructive), color(theme[surface]), alpha),
+          composite(color(theme.destructive), tokenColor(theme, surface), alpha),
         );
       }
     }
@@ -190,11 +208,19 @@ const floors = {
   label: { wcag: 4.5, apca: 60 },
   nontext: { wcag: 3, apca: 45 },
 };
-const surfaces = ['background', 'card', 'muted', 'accent'];
+// A role declared as `--hover: var(--accent)` paints the token it names, so its
+// pairs are that token's pairs, and the baseline lists them once under that
+// name. Once the role has a value of its own, its pairs carry its own name and
+// no baseline entry excuses them.
+function paintedName(theme: Theme, expression: string): string {
+  return expression.replace(/[a-z][a-z-]*/g, (token) => aliasedToken(theme, token));
+}
 
 function measuredPairs(mode: string, theme: Theme): Pair[] {
   const pairs: Pair[] = [];
-  const add = (kind: PairKind, foreground: string, background: string): void => {
+  const add = (kind: PairKind, foregroundRole: string, backgroundRole: string): void => {
+    const foreground = paintedName(theme, foregroundRole);
+    const background = paintedName(theme, backgroundRole);
     if (
       !pairs.some(
         (pair) => pair.kind === kind && pair.foreground === foreground && pair.background === background,
@@ -207,10 +233,14 @@ function measuredPairs(mode: string, theme: Theme): Pair[] {
     ['card-foreground', 'card'],
     ['popover-foreground', 'popover'],
     ['accent-foreground', 'accent'],
+    ['hover-foreground', 'hover'],
     ['selection-foreground', 'selection'],
   ]) {
     if (fg && bg) add('body', fg, bg);
   }
+  const [, ghost, strength] = FADED.exec(theme['hover-ghost'] ?? '') ?? [];
+  for (const surface of surfaces)
+    add('body', 'hover-foreground', ghost ? `${ghost}@${Number(strength) / 100}/${surface}` : 'hover-ghost');
   for (const surface of [...surfaces, 'popover', 'calendar-gutter', 'calendar-cell-off', 'calendar-today'])
     add('label', 'muted-foreground', surface);
   add('label', 'secondary-foreground', 'secondary');
@@ -244,7 +274,8 @@ function measuredPairs(mode: string, theme: Theme): Pair[] {
   ]) {
     if (fg && bg) add('label', fg, bg);
   }
-  return [...pairs, ...nontextPairs(theme)];
+  for (const pair of nontextPairs(theme)) add(pair.kind, pair.foreground, pair.background);
+  return pairs;
 }
 
 function nontextPairs(theme: Theme): Pair[] {
@@ -257,6 +288,9 @@ function nontextPairs(theme: Theme): Pair[] {
   // The control outline sits outside its fill, across a 2px gap.
   for (const surface of [...surfaces, 'popover', 'secondary']) add('focus-indicator', surface);
   for (const surface of ['background', 'card', 'accent']) add('primary', surface);
+  // A ticked mark sits in a form, a card or a row that the pointer is on.
+  for (const surface of ['background', 'card', 'hover']) add('control', surface);
+  add('control-mark', 'control');
   for (const surface of ['background', 'calendar-cell-off']) add('calendar-now', surface);
   // WeeklyHoursChart stacks these fills without gaps. Any segment may be
   // absent, so every pair can touch. APCA also depends on the direction.
@@ -270,10 +304,10 @@ function nontextPairs(theme: Theme): Pair[] {
 
 function painted(theme: Theme, expression: string): Color {
   const match = /^([\w-]+)@([\d.]+)\/([\w-]+)$/.exec(expression);
-  if (!match) return color(theme[expression]);
+  if (!match) return tokenColor(theme, expression);
   const [, token, alpha, surface] = match;
   if (!token || !alpha || !surface) throw new Error(`Invalid painted pair: ${expression}`);
-  return composite(color(theme[token]), color(theme[surface]), Number(alpha));
+  return composite(tokenColor(theme, token), tokenColor(theme, surface), Number(alpha));
 }
 
 function apca(foreground: Color, background: Color): number {
@@ -343,6 +377,31 @@ test('a baselined APCA gap cannot hide a new WCAG failure', () => {
   );
   expect(failures['dark/label/brand-purple-light on brand-purple@0.15/card']).toEqual(['wcag', 'apca']);
   expect(failures).not.toEqual(baseline);
+});
+
+test('a role that names another token shares its pairs only until it has a value of its own', () => {
+  const failures = contrastFailures(
+    stylesheet
+      .replace('--hover: var(--accent);', '--hover: #5f5967;')
+      .replace('--panel: var(--muted);', '--panel: #5f5967;')
+      .replace('--control: var(--primary);', '--control: #ffd9b8;'),
+  );
+  for (const pair of [
+    'light/body/accent-foreground on hover',
+    'light/label/muted-foreground on panel',
+    'light/nontext/control on card',
+  ])
+    expect(failures[pair], pair).toEqual(['wcag', 'apca']);
+  expect(failures).not.toEqual(baseline);
+});
+
+test('the text of a ghost button is measured on its hover, faded or not', () => {
+  const faded = '--hover-ghost: color-mix(in oklab, var(--hover) 50%, transparent);';
+  expect(stylesheet).toContain(faded);
+  const opaque = contrastFailures(stylesheet.replace(faded, '--hover-ghost: #d9d6e2;'));
+  expect(opaque['dark/body/accent-foreground on hover-ghost']).toEqual(['wcag', 'apca']);
+  const mixed = contrastFailures(stylesheet.replace(faded, faded.replace('--hover)', '--hover-foreground)')));
+  expect(mixed['dark/body/accent-foreground on accent-foreground@0.5/card']).toEqual(['wcag', 'apca']);
 });
 
 test('the calendar now marker is measured against off-day rows', () => {

@@ -241,7 +241,7 @@ function TransferFields({
           maxLength={2000}
         />
       </Field>
-      <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere">
+      <p className="rounded-md bg-panel px-3 py-2 text-sm wrap-anywhere">
         {item.name}: {formatInventoryQuantity(amount ?? 0, item.unit, 3)} von {fromLocation?.name ?? '…'} nach{' '}
         {toLocation?.name ?? '…'}. Der Gesamtbestand bleibt gleich.
       </p>

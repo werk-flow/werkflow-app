@@ -73,6 +73,7 @@ export function Example({ label, children }: { label: string; children: ReactNod
 export function Stage({ height, children }: { height: number; children?: ReactNode }) {
   return (
     <div
+      data-testid="stage"
       style={{
         background: 'var(--muted)',
         border: '1px solid var(--border)',

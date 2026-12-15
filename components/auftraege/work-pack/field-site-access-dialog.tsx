@@ -123,7 +123,7 @@ export function SiteAccessProposalDialog({
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4 py-1">
-            {notice && <p className="rounded-md bg-muted p-3 text-sm wrap-anywhere">{notice}</p>}
+            {notice && <p className="rounded-md bg-panel p-3 text-sm wrap-anywhere">{notice}</p>}
             <SiteAccessProposalFields values={values} errors={errors} onChange={setValues} />
             <ErrorText>{failure}</ErrorText>
           </DialogBody>

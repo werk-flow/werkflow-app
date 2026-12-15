@@ -389,7 +389,7 @@ export function FollowUpDialog({ workspace, open, onOpenChange }: FollowUpDialog
           }}
           className="space-y-4"
         >
-          <p className="rounded-md bg-muted px-3 py-2 text-sm">Quelle: {workspace.serviceCase.caseNumber}</p>
+          <p className="rounded-md bg-panel px-3 py-2 text-sm">Quelle: {workspace.serviceCase.caseNumber}</p>
           <Field label="Titel" htmlFor="service-follow-up-title" required error={titleError}>
             <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
           </Field>

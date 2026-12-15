@@ -198,7 +198,7 @@ function DeletionConfirmation({
           required
           error={nameError}
         >
-          <div className="rounded-md bg-muted px-3 py-2 text-sm font-medium wrap-anywhere">{orgName}</div>
+          <div className="rounded-md bg-panel px-3 py-2 text-sm font-medium wrap-anywhere">{orgName}</div>
           <Input
             id={CONFIRM_NAME_ID}
             value={confirmationName}

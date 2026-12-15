@@ -60,7 +60,7 @@ function JobDetailTimeProgress({ totalMinutes, progressTargetMinutes }: JobDetai
   const overrunMinutes = totalMinutes > progressTargetMinutes ? totalMinutes - progressTargetMinutes : 0;
 
   return (
-    <div className="rounded-md border bg-muted/30 p-3">
+    <div className="rounded-md border bg-panel/30 p-3">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Fortschritt nach Arbeitsaufwand</p>
@@ -133,7 +133,7 @@ function JobDetailSessionTimeline({
       <PlainButton
         onClick={() => setShowAllSessions(!showAllSessions)}
         aria-expanded={showAllSessions}
-        className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent"
+        className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover"
       >
         <span>Einzelne Einträge ({allSessions.length})</span>
         <ChevronDown className={cn('size-3.5 transition-transform', showAllSessions && 'rotate-180')} />
@@ -226,7 +226,7 @@ export function JobDetailTimeCard({
               progressTargetMinutes={progressTargetMinutes}
             />
           ) : (
-            <div className="rounded-md border border-dashed bg-muted/20 p-3">
+            <div className="rounded-md border border-dashed bg-panel/20 p-3">
               <p className="text-xs font-medium text-muted-foreground">
                 Kein geplanter Arbeitsaufwand hinterlegt.
               </p>

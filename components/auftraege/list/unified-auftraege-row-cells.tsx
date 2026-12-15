@@ -197,7 +197,7 @@ function ProjectRowToggleCell({
     <TableActionsCell className="w-9 pr-0">
       <PlainButton
         onClick={onToggle}
-        className="flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+        className="flex size-6 items-center justify-center rounded-sm hover:bg-hover"
         aria-label={isExpanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
         aria-expanded={isExpanded}
       >

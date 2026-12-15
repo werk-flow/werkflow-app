@@ -29,7 +29,7 @@ export function WorkLifecycleRemoteUpdateHint({
   onRefresh: () => void;
 }): ReactElement {
   return (
-    <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-sm">
+    <div className="flex items-center justify-between rounded-md border bg-panel/30 px-3 py-2 text-sm">
       <span>Während der Eingabe hat sich der Arbeitsstand geändert.</span>
       <Button type="button" size="sm" variant="outline" disabled={view.isRefreshing} onClick={onRefresh}>
         <InlinePending active={view.isRefreshing} label="Wird aktualisiert" />

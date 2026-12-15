@@ -132,7 +132,7 @@ function JobInstructionItemToggle({
         'mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors sm:size-8',
         readOnly && 'cursor-default opacity-70',
         item.isCompleted
-          ? 'border-primary bg-primary text-primary-foreground'
+          ? 'border-control bg-control text-control-mark'
           : 'border-muted-foreground/40 bg-background text-transparent',
       )}
     >
@@ -189,7 +189,7 @@ function JobInstructionItemEditor({
 /** Group, kind, requirement, prerequisites and expected evidence of one row. */
 function JobInstructionItemDetailsSummary({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
   return (
-    <div className="mt-2 space-y-1 rounded-md bg-muted/35 px-2.5 py-2 text-xs text-muted-foreground">
+    <div className="mt-2 space-y-1 rounded-md bg-panel/35 px-2.5 py-2 text-xs text-muted-foreground">
       <p>
         {[
           item.groupLabel,

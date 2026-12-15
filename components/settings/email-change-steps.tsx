@@ -216,7 +216,7 @@ export function VerifyNewEmailStep({ wizard }: { wizard: EmailChangeWizard }) {
         </p>
       </div>
 
-      <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+      <div className="rounded-lg border bg-panel/30 px-4 py-3 text-sm">
         <p className="font-medium text-foreground">Verlauf</p>
         <p className="mt-1 text-muted-foreground">
           <span className="font-medium text-foreground">{currentEmail}</span> wird nach erfolgreicher

@@ -213,7 +213,7 @@ function DelegationPeriodFields({
 
 function DelegationEffect({ validFrom, validUntil }: { validFrom: string; validUntil: string }) {
   return (
-    <div className="rounded-md border bg-muted/30 p-3 text-sm sm:col-span-2">
+    <div className="rounded-md border bg-panel/30 p-3 text-sm sm:col-span-2">
       <p className="flex items-center gap-2 font-medium">
         <CalendarClock className="size-4" /> Wirkung
       </p>

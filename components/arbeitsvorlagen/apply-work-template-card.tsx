@@ -203,7 +203,7 @@ function WorkTemplatePreviewSummary({
   onAllowAdditionalChange: (allowAdditional: boolean) => void;
 }) {
   return (
-    <div className="rounded-lg border bg-muted/20 p-4 text-sm">
+    <div className="rounded-lg border bg-panel/20 p-4 text-sm">
       <p className="font-medium">
         {preview.name} · Version {preview.versionNumber}
       </p>

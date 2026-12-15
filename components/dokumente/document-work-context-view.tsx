@@ -155,7 +155,7 @@ function WorkContextSimpleGroupRows({
           <PlainButton
             type="button"
             onClick={(event) => onToggle(rowId, event)}
-            className="flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+            className="flex size-6 items-center justify-center rounded-sm hover:bg-hover"
             aria-label={`${group.typeLabel} ${isExpanded ? 'zuklappen' : 'aufklappen'}`}
           >
             <ChevronRight
@@ -220,7 +220,7 @@ function WorkContextSimpleGroupCard({
         <PlainButton
           type="button"
           onClick={(event) => onToggle(rowId, event)}
-          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent"
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover"
           aria-label={`${group.typeLabel} ${isExpanded ? 'zuklappen' : 'aufklappen'}`}
         >
           <ChevronRight

@@ -11,13 +11,15 @@
 @source not '../lib/testing';
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
+/* Identifiers in our code that Tailwind also reads as utilities. No element uses them. */
+@source not inline('{container,invert,ordinal}');
 
 /* A press wins over hover/selected recipes and never paints a disabled action. */
 @utility press-feedback {
-  --press-default-bg: color-mix(in oklab, var(--accent) 70%, transparent);
+  --press-default-bg: color-mix(in oklab, var(--hover) 70%, transparent);
   &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
     background-color: var(--press-bg, var(--press-default-bg));
-    color: var(--press-fg, var(--accent-foreground));
+    color: var(--press-fg, var(--hover-foreground));
     transition: none;
   }
   &[data-variant='destructive'] {
@@ -128,12 +130,23 @@
   --selection: #d8d2e4;
   --selection-foreground: #1a1523;
 
+  /* One token per meaning. A role that names another token still shares its
+     value in both themes; a value of its own goes here and in the dark block.
+     `panel`: a quiet region that holds content; `muted` fills a small part
+     (an avatar, a track, a key cap). `hover`: what the pointer, the keyboard
+     or an open menu is on; `accent` is what is selected. `hover-ghost`: the
+     hover of a ghost button, half as strong in dark. `control`: a ticked
+     checkbox or radio mark; `primary` is the main action. */
+  --panel: var(--muted);
+  --hover: var(--accent);
+  --hover-foreground: var(--accent-foreground);
+  --hover-ghost: var(--hover);
+  --control: var(--primary);
+  --control-mark: var(--primary-foreground);
+
   /* Brand colors. Purple is deliberately desaturated for UI use so it reads
      as a soft undertone next to the orange primary; the logo keeps its own
      vivid purple inside the SVG assets. */
-  --brand-orange: #ff7900;
-  --brand-orange-light: #ff9e00;
-  --brand-orange-dark: #cc6100;
   --brand-purple: #6f5f94;
   --brand-purple-light: #948ab3;
   --brand-purple-dark: #544a78;
@@ -241,14 +254,20 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-panel: var(--panel);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-hover: var(--hover);
+  --color-hover-foreground: var(--hover-foreground);
+  --color-hover-ghost: var(--hover-ghost);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-control: var(--control);
+  --color-control-mark: var(--control-mark);
   --color-destructive-hover: var(--destructive-hover);
   --color-destructive-active: var(--destructive-active);
   --color-destructive-soft: var(--destructive-soft);
@@ -285,9 +304,6 @@
   --radius-xl: calc(var(--radius) + 4px);
 
   /* Brand colors for direct usage */
-  --color-brand-orange: var(--brand-orange);
-  --color-brand-orange-light: var(--brand-orange-light);
-  --color-brand-orange-dark: var(--brand-orange-dark);
   --color-brand-purple: var(--brand-purple);
   --color-brand-purple-light: var(--brand-purple-light);
   --color-brand-purple-dark: var(--brand-purple-dark);
@@ -340,6 +356,7 @@
     --muted-foreground: #a7a1b3;
     --accent: #252230;
     --accent-foreground: #d9d6e2;
+    --hover-ghost: color-mix(in oklab, var(--hover) 50%, transparent);
     --destructive: #f87171;
     --destructive-foreground: #450a0a;
     --destructive-hover: #ec6b6b;

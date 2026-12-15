@@ -33,7 +33,7 @@ type DateSegment = (typeof DATE_SEGMENTS)[number];
 
 const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
 const segmentActiveClass = 'bg-primary text-primary-foreground';
-const segmentInactiveClass = 'hover:bg-accent';
+const segmentInactiveClass = 'hover:bg-hover';
 
 function datePickerClassName(disabled: boolean): string {
   return cn(

@@ -28,7 +28,7 @@ function EmptySegmentLine() {
 
 const segmentBaseClass = 'px-1.5 py-1 rounded-sm cursor-pointer transition-colors select-none';
 const segmentActiveClass = 'bg-primary text-primary-foreground';
-const segmentInactiveClass = 'hover:bg-accent';
+const segmentInactiveClass = 'hover:bg-hover';
 
 function TimeInputSegment({
   segment,

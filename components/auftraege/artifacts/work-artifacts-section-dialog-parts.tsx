@@ -31,7 +31,7 @@ export function WorkArtifactRemoteUpdateHint({
   const hasRemoteUpdate = detail !== null && remoteVersion !== undefined && remoteVersion > detail.version;
   if (!hasRemoteUpdate || !detail) return null;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 p-3 text-sm">
+    <div className="flex items-center justify-between gap-3 rounded-md border bg-panel/30 p-3 text-sm">
       <p>Dieser Arbeitsnachweis wurde zwischenzeitlich geändert.</p>
       <Button
         type="button"
@@ -75,50 +75,9 @@ export function WorkArtifactDraftForm({
   /** The draft keeper with the photos of a new job Arbeitsnachweis, once its code is loaded. */
   keeper: ReactNode;
 }) {
-  const {
-    detail,
-    kind,
-    setKind,
-    visibility,
-    setVisibility,
-    title,
-    setTitle,
-    capturedAt,
-    setCapturedAt,
-    content,
-    correctionReason,
-    setCorrectionReason,
-    correctionReasonError,
-    requiresCorrectionReason,
-    measurementLines,
-    patchContent,
-    fieldState,
-    fieldErrors,
-  } = editor;
   return (
     <div className="space-y-5">
-      <ArtifactForm
-        kind={kind}
-        setKind={setKind}
-        lockedKind={Boolean(detail)}
-        visibility={visibility}
-        setVisibility={setVisibility}
-        title={title}
-        setTitle={setTitle}
-        capturedAt={capturedAt}
-        setCapturedAt={setCapturedAt}
-        content={content}
-        patchContent={patchContent}
-        measurementLines={measurementLines}
-        setMeasurementLines={(lines) => patchContent({ measurementLines: lines })}
-        instructionOptions={instructionOptions}
-        requiresCorrectionReason={requiresCorrectionReason}
-        correctionReason={correctionReason}
-        correctionReasonError={correctionReasonError}
-        setCorrectionReason={setCorrectionReason}
-        fieldState={fieldState}
-        fieldErrors={fieldErrors}
-      />
+      <ArtifactForm editor={editor} instructionOptions={instructionOptions} />
       {keeper}
     </div>
   );
