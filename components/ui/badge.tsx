@@ -77,15 +77,23 @@ type CountBadgeProps = Omit<React.ComponentProps<'span'>, 'children'> & {
   children: React.ReactNode;
 };
 
-/** How many of something there are, on a button, a tab or a link. `className` places it. */
-function CountBadge({ tone, size = 'md', className, ...props }: CountBadgeProps): React.ReactNode {
+/**
+ * How many of something there are, on a button, a tab or a link. `className` places it. Memoized,
+ * because the sidebar renders on every page change while its counts stay the same.
+ */
+const CountBadge = React.memo(function CountBadge({
+  tone,
+  size = 'md',
+  className,
+  ...props
+}: CountBadgeProps): React.ReactNode {
   return (
     <span
       className={cn('rounded-full text-xs', COUNT_SIZES[size], COUNT_TONES[tone], className)}
       {...props}
     />
   );
-}
+});
 
 /** `md` is the default. The others have no border and differ in their padding. */
 const PILL_SIZES = {
