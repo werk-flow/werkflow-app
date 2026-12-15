@@ -1,0 +1,309 @@
+import { Search, Wrench } from 'lucide-react';
+import { AiMarkdown } from '@/components/shared/ai-markdown';
+import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
+import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
+import { DetailColumns } from '@/components/shared/detail-columns';
+import { DetailPageHeader } from '@/components/shared/detail-page-header';
+import { EntityLinkCard } from '@/components/shared/entity-link-card';
+import { IosInstallHint } from '@/components/shared/ios-install-hint';
+import { ListPagination } from '@/components/shared/list-pagination';
+import { MetadataSection } from '@/components/shared/metadata-section';
+import { PageHeader } from '@/components/shared/page-header';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { Badge } from '@/components/ui/badge';
+import { Banner, type BannerVariant } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorText } from '@/components/ui/error-text';
+import { InlinePending } from '@/components/ui/inline-pending';
+import { ListRow } from '@/components/ui/list-row';
+import { PendingRow } from '@/components/ui/pending-row';
+import { SectionError } from '@/components/ui/section-error';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SkeletonList, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { SortableTableHead } from '@/components/ui/sortable-table-head';
+import { Spinner } from '@/components/ui/spinner';
+import {
+  Table,
+  TableActionsCell,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
+
+const retry = (): Promise<void> => Promise.resolve();
+
+const COLUMNS: readonly SkeletonColumn[] = [
+  { id: 'title', header: 'Auftrag' },
+  { id: 'client', header: 'Kunde' },
+  { id: 'hours', header: 'Stunden', numeric: true },
+  { id: 'actions', header: '' },
+];
+
+const ROWS: readonly { label: string; hours: string | null; shown?: string; selected?: true }[] = [
+  { label: 'Normal', hours: '2,50' },
+  { label: 'Zeiger darüber', hours: '12,00', shown: 'hover' },
+  { label: 'Gedrückt', hours: '0,00', shown: 'active' },
+  { label: 'Tastaturfokus', hours: '1,25', shown: 'focus-visible' },
+  { label: 'Ausgewählt', hours: null, selected: true },
+];
+
+function RowTable() {
+  return (
+    <div className="rounded-lg border">
+      <Table scrollLabel="Beispieltabelle">
+        <TableHeader>
+          <TableRow>
+            <SortableTableHead
+              label="Auftrag"
+              column="title"
+              currentColumn="title"
+              currentDirection="asc"
+              onSort={ignore}
+            />
+            <TableHead>Kunde</TableHead>
+            <TableHead numeric>Stunden</TableHead>
+            <TableHead>
+              <span className="sr-only">Aktionen</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {ROWS.map(({ label, hours, shown, selected }) => (
+            <TableRow
+              key={label}
+              interactive
+              data-shown-state={shown}
+              data-state={selected ? 'selected' : undefined}
+            >
+              <TableCell>
+                <RowNameButton name={label} onOpen={ignore} />
+              </TableCell>
+              <TableCell>
+                <ClientRecipientLine
+                  clientName="Beispiel GmbH"
+                  recipientName={selected ? 'Hausverwaltung Muster' : null}
+                />
+              </TableCell>
+              <TableCell numeric>{hours}</TableCell>
+              <TableActionsCell>
+                <ArchivableRowMenu busy={false} archived={false} onEdit={ignore} onSetArchived={ignore} />
+              </TableActionsCell>
+            </TableRow>
+          ))}
+          <PendingRow columns={COLUMNS} cells={{ title: 'Gerade angelegt', actions: ' ' }} interactive />
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+export function ListBlock() {
+  return (
+    <Block
+      title="Listen und Zeilen"
+      purpose="Dieselben Einträge als Tabelle am Schreibtisch und als Karten auf dem Handy."
+    >
+      <Group title="Tabelle" note="Zahlen stehen rechts, ein Strich heißt: keine Angabe.">
+        <RowTable />
+        <ListPagination label="Beispielseiten" page={2} total={128} onPageChange={ignore} />
+      </Group>
+      <Columns width={320}>
+        <Group title="ListRow als Karte" note="Eine Zeile auf dem Handy.">
+          {ROWS.filter(({ selected }) => !selected).map(({ label, shown }) => (
+            <ListRow key={label} interactive data-shown-state={shown}>
+              <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+              <Badge variant="success">Erledigt</Badge>
+            </ListRow>
+          ))}
+        </Group>
+        <Group title="ListRow ohne Rahmen" note="Eine Zeile in einer geteilten Karte.">
+          <div className="divide-y rounded-lg border">
+            {['Pumpe tauschen', 'Filter reinigen'].map((title) => (
+              <ListRow key={title} variant="plain" interactive>
+                <span className="text-sm">{title}</span>
+              </ListRow>
+            ))}
+          </div>
+        </Group>
+      </Columns>
+    </Block>
+  );
+}
+
+export function RegionBlock() {
+  return (
+    <Block
+      title="Leer, lädt, Fehler"
+      purpose="Was ein Bereich zeigt, wenn er keine Einträge hat, noch lädt oder nicht laden konnte. Er sagt immer, warum, und was als Nächstes geht."
+    >
+      <Group title="Leer" note="Was fehlt, warum, und genau ein nächster Schritt.">
+        <Columns width={280}>
+          <EmptyState
+            icon={Wrench}
+            title="Noch keine Aufträge"
+            reason="Hier erscheinen Aufträge, sobald einer angelegt ist."
+            action={<Button variant="outline">Auftrag anlegen</Button>}
+          />
+          <EmptyState
+            icon={Search}
+            title="Keine Aufträge gefunden"
+            reason="Kein Auftrag passt zu deinem Filter."
+            onReset={ignore}
+          />
+          <EmptyState title="Alles erledigt" reason="Es wartet keine Aufgabe auf dich." done />
+          <EmptyState
+            size="compact"
+            title="Noch keine Notizen"
+            reason="Zu diesem Auftrag gibt es nichts."
+            nextStep="Das Büro kann eine Notiz anlegen."
+          />
+        </Columns>
+      </Group>
+      <Group title="Lädt" note="Der Platzhalter hat die Form dessen, was kommt.">
+        <SearchableListSkeleton columns={COLUMNS.slice(0, 3)} />
+        <Columns width={280}>
+          <Example label="SkeletonList">
+            <SkeletonList count={2} className="w-full" />
+          </Example>
+          <Example label="Skeleton">
+            <Skeleton className="h-4 w-24" />
+          </Example>
+          <Example label="Spinner und InlinePending: hier läuft gerade etwas">
+            <Row>
+              <Spinner />
+              <InlinePending active label="Wird gespeichert" />
+            </Row>
+          </Example>
+        </Columns>
+      </Group>
+      <Group title="Fehler" note="Der Rest der Seite bleibt benutzbar.">
+        <Columns width={320}>
+          <SectionError title="Termine" onRetry={retry}>
+            Die Termine konnten nicht geladen werden.
+          </SectionError>
+          <RegionLoadError title="Material">Das Material konnte nicht geladen werden.</RegionLoadError>
+          <StaleRegion stale onRetry={retry}>
+            <ListRow>
+              <span className="text-sm">Pumpe tauschen</span>
+            </ListRow>
+          </StaleRegion>
+          <Example label="ErrorText: direkt an der Stelle, an der etwas fehlt">
+            <ErrorText>Speichern hat nicht geklappt. Versuche es noch einmal.</ErrorText>
+          </Example>
+        </Columns>
+      </Group>
+    </Block>
+  );
+}
+
+const BANNERS: Readonly<Record<BannerVariant, string>> = {
+  success: 'Der Auftrag ist geparkt.',
+  error: 'Der Auftrag konnte nicht gespeichert werden.',
+  info: 'Für diesen Tag gibt es schon einen Einsatz.',
+  progress: 'Der Export wird vorbereitet …',
+};
+const isBannerVariant = (name: string): name is BannerVariant => Object.hasOwn(BANNERS, name);
+
+export function MessageBlock() {
+  return (
+    <Block
+      title="Rückmeldungen"
+      purpose="Die Meldung oben auf der Seite, nachdem etwas geklappt hat oder nicht."
+    >
+      <Columns width={420}>
+        {Object.keys(BANNERS)
+          .filter(isBannerVariant)
+          .map((variant, id) => (
+            <Example key={variant} label={variant}>
+              <div style={{ width: '100%' }}>
+                <Stage height={variant === 'success' ? 112 : 88}>
+                  <Banner
+                    banner={{
+                      id,
+                      variant,
+                      message: BANNERS[variant],
+                      ...(variant === 'success' ? { actionLabel: 'Rückgängig', onAction: ignore } : {}),
+                    }}
+                    onDismiss={ignore}
+                  />
+                </Stage>
+              </div>
+            </Example>
+          ))}
+      </Columns>
+      <Group title="Installationshinweis" note="Einmalig auf dem iPhone, bis man ihn schließt.">
+        <Stage height={220}>
+          <IosInstallHint />
+        </Stage>
+      </Group>
+    </Block>
+  );
+}
+
+const FACTS = ['Beispiel GmbH', 'Musterweg 4, 10115 Berlin'].map((value, index) => ({
+  label: index === 0 ? 'Kunde' : 'Einsatzort',
+  value,
+  editableConfig: { type: 'text' as const, currentValue: value, onSave: retry },
+}));
+
+export function PageBlock() {
+  return (
+    <Block
+      title="Seitenaufbau"
+      purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
+    >
+      <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
+        <div className="rounded-lg border">
+          <PageShell>
+            <DetailPageHeader
+              breadcrumbs={[{ label: 'Aufträge', href: '#auftraege' }, { label: 'AUF-2026-0412' }]}
+              title="Heizung warten"
+              subtitle="Beispiel GmbH"
+              badges={<Badge variant="success">Erledigt</Badge>}
+              actions={<Button variant="outline">Bearbeiten</Button>}
+            />
+            <PageBody>
+              <DetailColumns layout="halves">
+                <MetadataSection title="Angaben" isEditable fields={FACTS} />
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Verknüpft</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <EntityLinkCard
+                      title="Heizungsanlage"
+                      href="#anlage"
+                      icon={<Wrench className="size-4" />}
+                      metadata={[{ label: 'Baujahr', value: '2014' }]}
+                    />
+                    <Separator className="my-4" />
+                    <AiMarkdown text={'**WerkFlow KI** schreibt Text mit:\n\n- Listen\n- `Code`'} />
+                  </CardContent>
+                </Card>
+              </DetailColumns>
+            </PageBody>
+          </PageShell>
+        </div>
+      </Group>
+    </Block>
+  );
+}
+
+export function PageTitle() {
+  return (
+    <PageHeader
+      eyebrow="WerkFlow"
+      title="Grundlagen"
+      subtitle="Die echten Bausteine der App auf einer Seite. Ändert sich ein Baustein oder eine Farbe, ändert sich diese Seite mit."
+    />
+  );
+}

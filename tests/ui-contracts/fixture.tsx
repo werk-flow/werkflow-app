@@ -10,6 +10,7 @@ import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
+import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import {
   CreateClientContractFixture,
   CustomerContractFixture,
@@ -190,6 +191,7 @@ initializeIdsShopBoundary();
 initializeSupplierCatalogBoundary();
 initializeInventoryMovementsBoundary();
 initializeLeistungenBoundary();
+initializeFoundationPage();
 const personnelInitialData = initializePersonnelBoundary();
 
 /** The card as a manager's job page shows it, or with `fieldMode` as the assigned worker's work pack does. */
@@ -792,6 +794,8 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'foundation' ? (
+    <FoundationPage />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'presentation' ? (

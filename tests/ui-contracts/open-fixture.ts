@@ -3,12 +3,13 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 
 /**
  * Opens the isolated fixture page and mounts one named contract fixture from the bundle. With
- * `stylesheet`, the app's compiled stylesheet loads first, for contracts that need real layout.
+ * `stylesheet`, the app's compiled stylesheet loads first, for contracts that need real layout;
+ * `extraCss` then adds rules after it. `heading` is the fixture's own page title.
  */
 export async function openContractFixture(
   page: Page,
   fixture: Window['uiContractFixture'],
-  options: { stylesheet?: boolean } = {},
+  options: { stylesheet?: boolean; extraCss?: string; heading?: string } = {},
 ): Promise<void> {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
@@ -25,11 +26,12 @@ export async function openContractFixture(
     if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
     await page.addStyleTag({ path: css });
   }
+  if (options.extraCss) await page.addStyleTag({ content: options.extraCss });
   await page.evaluate((name) => {
     window.uiContractFixture = name;
   }, fixture);
   await page.addScriptTag({ path: bundle });
-  await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: options.heading ?? 'Komponentenverträge' })).toBeVisible();
 }
 
 /**

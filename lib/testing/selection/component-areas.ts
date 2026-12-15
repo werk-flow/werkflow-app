@@ -94,6 +94,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'wait-line',
       'controls',
       'focus',
+      'foundation',
       'forgiving-field',
       'global-search',
       'hidden-copy',
