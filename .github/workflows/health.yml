@@ -10,7 +10,8 @@ name: Health
 # (docs/technical/environments.md#vercel); `pr-asset-branches` fails while a branch holds
 # PR images (the file-pr skill). A failure or expiry warning opens or updates one
 # issue. The next run without either closes it. A prod failure or expiry warning
-# assigns the owner.
+# assigns the owner. GitHub and Vercel tell a token its own expiry date: those checks
+# also fail when it differs from credential-expiry.tsv.
 on:
   schedule:
     # Monday 05:00 UTC: 06:00 in Berlin in winter, 07:00 in summer.
@@ -33,6 +34,7 @@ on:
           - app-production
           - supabase-function-dev
           - supabase-function-prod
+          - prod-watch-vercel-token
           - prod-database-url
           - production-deploy-key
           - ci-queue
@@ -49,6 +51,7 @@ concurrency:
 env:
   BREAK_CHECK: ${{ inputs.break_check || 'none' }}
   CHECK: bash .github/scripts/health-check.sh
+  VERCEL_PROJECT: https://api.vercel.com/v9/projects/prj_h5ZIXgvJqyy4A7Qqy8Z0j9Ovo86R?teamId=team_B8v4QHjpjZWyFXo6wkhiXkgN
 
 jobs:
   repository:
@@ -66,7 +69,6 @@ jobs:
       SIBLING_REPOSITORIES_TOKEN: ${{ secrets.SIBLING_REPOSITORIES_TOKEN }}
       HEALTH_CHECK_TOKEN: ${{ secrets.HEALTH_CHECK_TOKEN }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      VERCEL_PROJECT: https://api.vercel.com/v9/projects/prj_h5ZIXgvJqyy4A7Qqy8Z0j9Ovo86R?teamId=team_B8v4QHjpjZWyFXo6wkhiXkgN
     steps:
       # The checks read scripts and the credential tables from this checkout.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -91,7 +93,7 @@ jobs:
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
         run: $CHECK prod supabase-dev-read-token read-only-query SUPABASE_DEV_READ_TOKEN https://api.supabase.com/v1/projects/mbkkzuqjbdvzelqvuzcn/database/query/read-only
-      - name: VERCEL_TOKEN reads the project
+      - name: VERCEL_TOKEN reads the project and expires on its recorded date
         id: vercel-token
         if: ${{ !cancelled() }}
         run: $CHECK prod vercel-token bearer VERCEL_TOKEN "$VERCEL_PROJECT"
@@ -105,7 +107,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/pr-asset-branches.sh
-      - name: SIBLING_REPOSITORIES_TOKEN reads werkflow-business
+      - name: SIBLING_REPOSITORIES_TOKEN reads werkflow-business and expires on its recorded date
         id: sibling-repositories-token
         if: ${{ !cancelled() }}
         run: $CHECK dev sibling-repositories-token bearer SIBLING_REPOSITORIES_TOKEN https://api.github.com/repos/werk-flow/werkflow-business
@@ -176,10 +178,16 @@ jobs:
       PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
       PRODUCTION_DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
     steps:
-      # Only the check script is read; no step needs the job token in .git/config.
+      # Only the check script and the recorded dates are read; no step needs the job token in .git/config.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - name: PROD_WATCH_VERCEL_TOKEN reads the project and expires on its recorded date
+        id: prod-watch-vercel-token
+        if: ${{ !cancelled() }}
+        env:
+          PROD_WATCH_VERCEL_TOKEN: ${{ secrets.PROD_WATCH_VERCEL_TOKEN }}
+        run: $CHECK prod prod-watch-vercel-token bearer PROD_WATCH_VERCEL_TOKEN "$VERCEL_PROJECT"
       - name: PROD_DATABASE_URL runs select 1
         id: prod-database-url
         if: ${{ !cancelled() }}
@@ -255,7 +263,7 @@ jobs:
           if test -n "$failed"; then
             mapfile -t names <<< "$failed"
             list="$(printf -- '- %s\n' "${names[@]}")"
-            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. `ci-queue` means CI jobs waited longer for a runner this week; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
+            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. When the step says the key works but its recorded expiry date is wrong, correct its row in `.github/scripts/credential-expiry.tsv` instead. `ci-queue` means CI jobs waited longer for a runner this week; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
               "$list" "$GH_REPO" "$GH_REPO" "$GH_REPO")"
           fi
           bash .github/scripts/alert-issue.sh open "$title" "$body"

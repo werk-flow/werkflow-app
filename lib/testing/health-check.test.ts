@@ -1,5 +1,7 @@
+// check:changed scans .github/scripts/credential-expiry.tsv
 // Rule test: a health check hands its credential to curl and psql outside their arguments, which
-// any local user of a shared runner reads in /proc/<pid>/cmdline.
+// any local user of a shared runner reads in /proc/<pid>/cmdline. A GitHub or Vercel token also
+// fails when the provider reports another expiry date than credential-expiry.tsv.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +20,11 @@ printf '%s' "$PGPASSWORD" > "$STUB/pgpassword"
 printf '%s\\n' "$*" >> "$STUB/arguments"
 previous=
 for argument in "$@"; do
-  if test "$previous" = --config; then cat "$argument" >> "$STUB/config"; fi
+  case "$previous" in
+    --config) cat "$argument" >> "$STUB/config" ;;
+    --output) printf '%s' "$ANSWER_BODY" > "$argument" ;;
+    --dump-header) printf '%s' "$ANSWER_HEADERS" > "$argument" ;;
+  esac
   previous="$argument"
 done
 printf 200
@@ -37,15 +43,22 @@ beforeEach(() => {
 
 afterEach(() => rmSync(stub, { recursive: true, force: true }));
 
-function check(kind: string, value: string, argument = '') {
-  const result = spawnSync('bash', [script, 'dev', 'proof', kind, 'CREDENTIAL', argument], {
+function check(
+  kind: string,
+  value: string,
+  argument = '',
+  { variable = 'CREDENTIAL', body = '', headers = '' } = {},
+) {
+  const result = spawnSync('bash', [script, 'dev', 'proof', kind, variable, argument], {
     encoding: 'utf8',
     env: {
       NODE_ENV: 'test',
       PATH: `${stub}:${process.env.PATH ?? ''}`,
       STUB: stub,
       RUNNER_TEMP: stub,
-      CREDENTIAL: value,
+      ANSWER_BODY: body,
+      ANSWER_HEADERS: headers,
+      [variable]: value,
     },
   });
   const read = (name: string) => (existsSync(join(stub, name)) ? readFileSync(join(stub, name), 'utf8') : '');
@@ -106,4 +119,58 @@ test('a read-only query token posts select 1 with the token in its config only',
   expect(result.arguments).not.toContain('query-token-value');
   expect(result.output).not.toContain('query-token-value');
   expect(result.config).toBe('header = "Authorization: Bearer query-token-value"\n');
+});
+
+// The date recorded for a credential in credential-expiry.tsv, as the script reads it.
+function recorded(credential: string): string {
+  const rows = readFileSync(join(script, '../credential-expiry.tsv'), 'utf8').split('\n');
+  const date = rows.map((row) => row.split('\t')).find(([name]) => name === credential)?.[2];
+  if (!date) throw new Error(`${credential} has no recorded date.`);
+  return date;
+}
+
+const github = (headers: string) =>
+  check('bearer', 'token-value', 'https://api.github.com/repos/owner/repo', {
+    variable: 'SIBLING_REPOSITORIES_TOKEN',
+    headers,
+  });
+const vercel = (variable: string, token: object) =>
+  check('bearer', 'token-value', 'https://api.vercel.com/v9/projects/example', {
+    variable,
+    body: JSON.stringify({ token }),
+  });
+
+test('a GitHub token passes only when GitHub reports the recorded expiry date', () => {
+  const date = recorded('SIBLING_REPOSITORIES_TOKEN');
+  for (const name of ['github-authentication-token-expiration', 'GitHub-Authentication-Token-Expiration']) {
+    const same = github(`HTTP/2 200\r\n${name}: ${date} 06:14:56 UTC\r\n`);
+    expect(same.status, same.output).toBe(0);
+  }
+  const other = github('github-authentication-token-expiration: 2020-01-02 06:14:56 UTC\r\n');
+  expect(other.status).toBe(1);
+  expect(other.output).toContain(
+    `SIBLING_REPOSITORIES_TOKEN works and expires on 2020-01-02, but credential-expiry.tsv says ${date}.`,
+  );
+  const silent = github('HTTP/2 200\r\n');
+  expect(silent.status).toBe(1);
+  expect(silent.output).toContain('reported no expiry date for SIBLING_REPOSITORIES_TOKEN');
+});
+
+test('each Vercel token passes only when Vercel reports its recorded expiry date', () => {
+  for (const variable of ['VERCEL_TOKEN', 'PROD_WATCH_VERCEL_TOKEN']) {
+    const date = recorded(variable);
+    const same = vercel(variable, { expiresAt: Date.parse(`${date}T12:35:08Z`) });
+    expect(same.status, same.output).toBe(0);
+    expect(same.arguments).toContain('https://api.vercel.com/v5/user/tokens/current');
+    expect(same.arguments).not.toContain('token-value');
+    const other = vercel(variable, { expiresAt: Date.parse('2020-01-02T12:35:08Z'), name: 'a token name' });
+    expect(other.status).toBe(1);
+    expect(other.output).toContain(
+      `${variable} works and expires on 2020-01-02, but credential-expiry.tsv says ${date}.`,
+    );
+    expect(other.output).not.toContain('a token name');
+    const never = vercel(variable, {});
+    expect(never.status).toBe(1);
+    expect(never.output).toContain(`reported no expiry date for ${variable}`);
+  }
 });

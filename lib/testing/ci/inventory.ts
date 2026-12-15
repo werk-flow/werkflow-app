@@ -216,6 +216,7 @@ export const HEALTH_CHECKS = {
   'supabase-function-dev': { job: 'repository', key: 'keyed', runs: 'github' },
   'supabase-function-prod': { job: 'repository', key: 'keyed', runs: 'github' },
   'ci-queue': { job: 'ci-queue', key: 'key-free', runs: 'health-ci-queue' },
+  'prod-watch-vercel-token': { job: 'production', key: 'keyed', runs: 'github' },
   'prod-database-url': { job: 'production', key: 'keyed', runs: 'github' },
   'production-deploy-key': { job: 'production', key: 'keyed', runs: 'github' },
 } as const satisfies Record<
