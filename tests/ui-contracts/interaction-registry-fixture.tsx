@@ -74,7 +74,7 @@ export function InteractionRegistryFixture() {
         <MonthPicker ariaLabel="Monat" value={month} onChange={setMonth} />
         <div className="group/cell relative h-16 w-16 shrink-0">
           <PlainButton
-            className="absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
+            className="absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
             aria-label="Kalendereintrag anlegen"
           >
             +

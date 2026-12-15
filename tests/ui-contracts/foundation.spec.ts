@@ -47,6 +47,17 @@ for (const width of [375, 1280]) {
         height: document.documentElement.scrollHeight,
       }));
       expect(size.width).toBe(width);
+      // A stage cuts off what is taller than itself.
+      const cutOff = await page
+        .locator('[data-stage]')
+        .evaluateAll((stages) =>
+          stages.flatMap((stage) =>
+            stage.scrollHeight > stage.clientHeight
+              ? [`${stage.textContent?.slice(0, 40)}: ${stage.scrollHeight} px in ${stage.clientHeight} px`]
+              : [],
+          ),
+        );
+      expect(cutOff).toEqual([]);
       // Everything in the first screen: an open menu stands at its button, wherever that is.
       await page.setViewportSize(size);
       const path = join(
