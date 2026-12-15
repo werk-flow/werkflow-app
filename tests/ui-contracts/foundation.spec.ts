@@ -49,7 +49,7 @@ for (const width of [375, 1280]) {
       expect(size.width).toBe(width);
       // A stage cuts off what is taller than itself.
       const cutOff = await page
-        .locator('[data-stage]')
+        .getByTestId('stage')
         .evaluateAll((stages) =>
           stages.flatMap((stage) =>
             stage.scrollHeight > stage.clientHeight
