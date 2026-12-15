@@ -452,6 +452,9 @@ async function sql(): Promise<boolean> {
       ],
     ]),
   ]);
+  // The advisors on the stack of every committed migration, after a failed SQL group too: a finding
+  // without a reviewed exception fails here, not in the PROD inspection after a release.
+  record([await step('step:advisors', [[process.execPath, ['run', 'advisors:check:local']]])]);
   // The owner's demo seeder seeds both companies on the stack with every committed migration; the
   // second run starts with the reset (docs/technical/environments.md, "Work on production").
   const seed = [process.execPath, ['scripts/seed-demo-data.ts', '--target', 'local']] as const;

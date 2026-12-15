@@ -492,6 +492,7 @@ test("a job's start reaches the ledger before it runs, and its end only as its o
   expect(sqlStart?.groups.map((group) => [group.id, group.outcome])).toEqual([
     ['sql:grants', 'not-run'],
     ['step:types', 'not-run'],
+    ['step:advisors', 'not-run'],
     ['step:seed', 'not-run'],
   ]);
   expect(sqlStart?.planIdentity).toBeDefined();

@@ -124,6 +124,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   { path: 'scripts/check-format.ts', tests: ['lib/testing/selection/check-format-script.test.ts'] },
   {
+    path: 'scripts/check-local-advisors.ts',
+    coveredBy: [
+      {
+        module: 'lib/security/supabase-project-checks.ts',
+        test: 'lib/security/supabase-project-checks.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/check-migration-order.ts',
     coveredBy: [
       {

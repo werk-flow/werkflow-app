@@ -121,10 +121,11 @@ export function closure(
  * bundle reaches can break any area.
  */
 const CONTRACT_HARNESS = ['tests/ui-contracts/run.ts', 'tests/ui-contracts/fixture.tsx'];
-/** What the SQL job runs besides the assertions: the SQL runner, the generated types' check and the demo seeder. */
+/** What the SQL job runs besides the assertions: the SQL runner, the generated types' check, the advisors and the demo seeder. */
 const SQL_HARNESS = [
   'scripts/run-sql-assertions.ts',
   'scripts/generate-supabase-types.ts',
+  'scripts/check-local-advisors.ts',
   'scripts/seed-demo-data.ts',
 ];
 /** Fast-tier entry points beyond the groups' own test files. */

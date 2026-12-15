@@ -69,6 +69,7 @@
     "types:check": "bun scripts/generate-supabase-types.ts --check",
     "auth:check": "bun scripts/check-supabase-project.ts auth",
     "advisors:check": "bun scripts/check-supabase-project.ts advisors",
+    "advisors:check:local": "bun scripts/check-local-advisors.ts",
     "agent-access:check": "bun scripts/agent-access-check.ts",
     "guards:install-user": "bun scripts/install-user-guards.ts",
     "agent-keys:install": "bun scripts/agent-access-check.ts install",
