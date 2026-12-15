@@ -2246,8 +2246,8 @@ const noPointerFocusRingRule = {
 // Hover and selection each have a token, so a theme can move one without the
 // other (globals.css, "One token per meaning"). A style under the pointer, the
 // keyboard or an open menu takes `hover`; what is selected takes `accent`. A
-// selected element may keep its fill under the pointer: there `hover:bg-accent`
-// stands beside the resting `bg-accent` in one class string.
+// selected element that keeps its fill under the pointer names both states
+// (`aria-selected:hover:bg-accent`).
 const STATE_COLOR = /^[a-z-]+-(accent|hover)(?:-foreground|-ghost)?(?:\/.+)?$/;
 const SELECTED_VARIANT =
   /(?:aria-(?:selected|current|checked|pressed)|data-\[?(?:selected|current|range-)|state=(?:active|checked|on|selected)\b)/;
@@ -2266,17 +2266,14 @@ const hoverApartFromSelectedRule = {
   },
   create(context) {
     function check(node, value) {
-      const colors = value.split(/\s+/).flatMap((token) => {
+      for (const token of value.split(/\s+/)) {
         const role = STATE_COLOR.exec(utilityOf(token))?.[1];
-        if (!role) return [];
-        const pointed = POINTED_VARIANT.test(token.slice(0, token.lastIndexOf(':') + 1));
-        return [{ token, role, pointed, selected: SELECTED_VARIANT.test(token) }];
-      });
-      const restsSelected = colors.some(({ role, pointed }) => role === 'accent' && !pointed);
-      for (const { token, role, pointed, selected } of colors) {
-        if (role === 'accent' && pointed && !selected && !restsSelected)
+        if (!role) continue;
+        const variants = token.slice(0, token.lastIndexOf(':') + 1);
+        const hovers = POINTED_VARIANT.test(variants) && !SELECTED_VARIANT.test(variants);
+        if (role === 'accent' && hovers)
           context.report({ node, messageId: 'hoverUsesSelected', data: { token } });
-        if (role === 'hover' && (!pointed || selected))
+        if (role === 'hover' && !hovers)
           context.report({ node, messageId: 'selectedUsesHover', data: { token } });
       }
     }

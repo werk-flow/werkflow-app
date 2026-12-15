@@ -44,10 +44,10 @@ export function KalenderContentSkeleton({
           <div className="hidden sm:block">
             <div className="sticky top-0 z-10 bg-background border-b">
               <div className="flex">
-                <div className="w-40 shrink-0 border-r bg-muted/30 px-3 py-2">
+                <div className="w-40 shrink-0 border-r bg-panel/30 px-3 py-2">
                   <Skeleton className="h-4 w-20" />
                 </div>
-                <div className="flex-1 h-8 bg-muted/10" />
+                <div className="flex-1 h-8 bg-panel/10" />
               </div>
             </div>
             <div className="divide-y">

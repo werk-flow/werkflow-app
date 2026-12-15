@@ -18,6 +18,14 @@ const stylesheet = readFileSync(join(root, 'app/globals.css'), 'utf8');
 type Color = readonly [number, number, number];
 type Theme = Record<string, string>;
 
+const ALIAS = /^var\(--([\w-]+)\)$/;
+
+/** The token that a role names, or the token itself when it has a value of its own. */
+function aliasedToken(theme: Theme, token: string): string {
+  const target = ALIAS.exec(theme[token] ?? '')?.[1];
+  return target === undefined ? token : aliasedToken(theme, target);
+}
+
 function parseTheme(source: string): Theme {
   const theme: Theme = {};
   parseCss(source).walkDecls((declaration) => {
@@ -26,7 +34,7 @@ function parseTheme(source: string): Theme {
     const value = declaration.value.trim();
     const supported = /^#[\da-f]{6}$/i.test(value);
     if (/^chart-\d+$/.test(name) && !supported) throw new Error(`Unsupported chart color ${name}: ${value}`);
-    if (supported) theme[name] = value;
+    if (supported || ALIAS.test(value)) theme[name] = value;
   });
   return theme;
 }
@@ -62,6 +70,10 @@ function color(hex: string | undefined): Color {
   if (hex === undefined || !/^#[\da-f]{6}$/i.test(hex)) throw new Error(`Expected opaque sRGB token: ${hex}`);
   const channel = (offset: number): number => parseInt(hex.slice(offset, offset + 2), 16) / 255;
   return [channel(1), channel(3), channel(5)];
+}
+
+function tokenColor(theme: Theme, token: string): Color {
+  return color(theme[aliasedToken(theme, token)]);
 }
 
 function composite(foreground: Color, background: Color, alpha: number): Color {
@@ -103,7 +115,7 @@ describe.each([
       ['secondary-foreground', 'secondary'],
       ['selection-foreground', 'selection'],
     ] as const)
-      assertReadable(color(theme[foreground]), color(theme[background]));
+      assertReadable(tokenColor(theme, foreground), tokenColor(theme, background));
   });
 
   test('calendar surfaces keep their text readable: planning, note, absence, holiday, gutter, off day, today', () => {
@@ -119,7 +131,7 @@ describe.each([
       ['foreground', 'calendar-today'],
       ['muted-foreground', 'calendar-today'],
     ] as const)
-      assertReadable(color(theme[foreground]), color(theme[background]));
+      assertReadable(tokenColor(theme, foreground), tokenColor(theme, background));
     // The today marker and the board's linked-card ring carry white text on the strong planning tone.
     assertReadable(
       color(theme['calendar-planning-strong-foreground']),
@@ -132,11 +144,11 @@ describe.each([
       for (const alpha of [1, 0.9, 0.8]) {
         assertReadable(
           color(theme['primary-foreground']),
-          composite(color(theme.primary), color(theme[surface]), alpha),
+          composite(color(theme.primary), tokenColor(theme, surface), alpha),
         );
       }
       for (const background of ['destructive', 'destructive-hover', 'destructive-active']) {
-        assertReadable(color(theme['destructive-foreground']), color(theme[background]));
+        assertReadable(color(theme['destructive-foreground']), tokenColor(theme, background));
       }
     }
   });
@@ -146,8 +158,8 @@ describe.each([
       for (const foreground of ['primary-text', 'primary-text-hover', 'primary-text-active']) {
         for (const alpha of [0, 0.1, 0.15]) {
           assertReadable(
-            color(theme[foreground]),
-            composite(color(theme.primary), color(theme[surface]), alpha),
+            tokenColor(theme, foreground),
+            composite(color(theme.primary), tokenColor(theme, surface), alpha),
           );
         }
       }
@@ -161,7 +173,7 @@ describe.each([
       assertReadable(color(theme[`${family}-foreground`]), color(theme[family]));
       assertReadable(color(theme[`${family}-soft-foreground`]), color(theme[`${family}-soft`]));
       for (const surface of surfaces) {
-        assertReadable(color(theme[`${family}-text`]), color(theme[surface]));
+        assertReadable(tokenColor(theme, `${family}-text`), tokenColor(theme, surface));
       }
     }
     assertReadable(color(theme['destructive-soft-foreground']), color(theme['destructive-soft']));
@@ -173,7 +185,7 @@ describe.each([
       for (const alpha of [0, 0.05, 0.1]) {
         assertReadable(
           color(theme.destructive),
-          composite(color(theme.destructive), color(theme[surface]), alpha),
+          composite(color(theme.destructive), tokenColor(theme, surface), alpha),
         );
       }
     }
@@ -194,33 +206,19 @@ const floors = {
   label: { wcag: 4.5, apca: 60 },
   nontext: { wcag: 3, apca: 45 },
 };
-// Each key is a role that was split from the token beside it. While both hold
-// one value, their pairs paint the same, and the baseline lists them once under
-// the older token. A pair with a value of its own is measured under its own
-// name, and no baseline entry excuses it.
-const SPLIT_ROLES: Readonly<Record<string, string>> = {
-  hover: 'accent',
-  'hover-foreground': 'accent-foreground',
-  panel: 'muted',
-  control: 'primary',
-  'control-mark': 'primary-foreground',
-};
-
-function paintedPair(theme: Theme, kind: PairKind, foreground: string, background: string): Pair {
-  const olderName = (expression: string): string =>
-    expression.replace(/[a-z][a-z-]*/g, (token) => SPLIT_ROLES[token] ?? token);
-  const samePaint = (`${foreground} ${background}`.match(/[a-z][a-z-]*/g) ?? []).every(
-    (token) => theme[token] === theme[olderName(token)],
-  );
-  return samePaint
-    ? { kind, foreground: olderName(foreground), background: olderName(background) }
-    : { kind, foreground, background };
+// A role declared as `--hover: var(--accent)` paints the token it names, so its
+// pairs are that token's pairs, and the baseline lists them once under that
+// name. Once the role has a value of its own, its pairs carry its own name and
+// no baseline entry excuses them.
+function paintedName(theme: Theme, expression: string): string {
+  return expression.replace(/[a-z][a-z-]*/g, (token) => aliasedToken(theme, token));
 }
 
 function measuredPairs(mode: string, theme: Theme): Pair[] {
   const pairs: Pair[] = [];
   const add = (kind: PairKind, foregroundRole: string, backgroundRole: string): void => {
-    const { foreground, background } = paintedPair(theme, kind, foregroundRole, backgroundRole);
+    const foreground = paintedName(theme, foregroundRole);
+    const background = paintedName(theme, backgroundRole);
     if (
       !pairs.some(
         (pair) => pair.kind === kind && pair.foreground === foreground && pair.background === background,
@@ -301,10 +299,10 @@ function nontextPairs(theme: Theme): Pair[] {
 
 function painted(theme: Theme, expression: string): Color {
   const match = /^([\w-]+)@([\d.]+)\/([\w-]+)$/.exec(expression);
-  if (!match) return color(theme[expression]);
+  if (!match) return tokenColor(theme, expression);
   const [, token, alpha, surface] = match;
   if (!token || !alpha || !surface) throw new Error(`Invalid painted pair: ${expression}`);
-  return composite(color(theme[token]), color(theme[surface]), Number(alpha));
+  return composite(tokenColor(theme, token), tokenColor(theme, surface), Number(alpha));
 }
 
 function apca(foreground: Color, background: Color): number {
@@ -376,15 +374,15 @@ test('a baselined APCA gap cannot hide a new WCAG failure', () => {
   expect(failures).not.toEqual(baseline);
 });
 
-test('a split role is excused by the older token only while it holds its value', () => {
+test('a role that names another token shares its pairs only until it has a value of its own', () => {
   const failures = contrastFailures(
     stylesheet
-      .replace('--hover: #f1eff5;', '--hover: #5f5967;')
-      .replace('--panel: #f4f3f6;', '--panel: #5f5967;')
-      .replace('--control: #ff7900;', '--control: #ffd9b8;'),
+      .replace('--hover: var(--accent);', '--hover: #5f5967;')
+      .replace('--panel: var(--muted);', '--panel: #5f5967;')
+      .replace('--control: var(--primary);', '--control: #ffd9b8;'),
   );
   for (const pair of [
-    'light/body/hover-foreground on hover',
+    'light/body/accent-foreground on hover',
     'light/label/muted-foreground on panel',
     'light/nontext/control on card',
   ])

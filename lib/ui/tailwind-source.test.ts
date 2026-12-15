@@ -1,7 +1,8 @@
-// check:changed scans app/globals.css
+// check:changed scans app/globals.css {app,components}/**/*.tsx
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import ts from 'typescript';
 
 const globalsCss = readFileSync(resolve(import.meta.dir, '../../app/globals.css'), 'utf8');
 
@@ -17,4 +18,34 @@ test('Tailwind scans only class-bearing application sources', () => {
   // The KI model path renders nothing; its stream part names `text-start` and `text-end` are utilities.
   expect(globalsCss).toContain("@source not '../lib/ai';");
   expect(globalsCss).toContain("@source not '../**/*.test.{ts,tsx,mjs}';");
+});
+
+test('no element uses a word the stylesheet excludes: Tailwind would drop its class silently', () => {
+  const excluded = new Set(
+    [...globalsCss.matchAll(/@source not inline\('\{([^}]+)\}'\);/g)].flatMap(([, words]) =>
+      (words ?? '').split(','),
+    ),
+  );
+  expect(excluded.size).toBeGreaterThan(0);
+  const uses: string[] = [];
+  for (const directory of ['app', 'components']) {
+    const root = resolve(import.meta.dir, '../..', directory);
+    for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+      if (!name.endsWith('.tsx')) continue;
+      const source = readFileSync(resolve(root, name), 'utf8');
+      if (![...excluded].some((word) => source.includes(word))) continue;
+      const visit = (node: ts.Node): void => {
+        if (
+          ts.isStringLiteralLike(node) ||
+          ts.isTemplateHead(node) ||
+          ts.isTemplateMiddleOrTemplateTail(node)
+        )
+          for (const word of node.text.split(/\s+/))
+            if (excluded.has(word)) uses.push(`${directory}/${name}: ${word}`);
+        ts.forEachChild(node, visit);
+      };
+      visit(ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+    }
+  }
+  expect(uses).toEqual([]);
 });

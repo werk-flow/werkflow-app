@@ -178,7 +178,7 @@ export function BoardToolbar({
       <Button
         variant="outline"
         size="sm"
-        className={cn('h-9 gap-2', preferences.density === 'compact' && 'bg-accent hover:bg-accent')}
+        className={cn('h-9 gap-2', preferences.density === 'compact' && 'bg-accent')}
         aria-pressed={preferences.density === 'compact'}
         onClick={() => onChange({ density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}
         aria-label={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}
