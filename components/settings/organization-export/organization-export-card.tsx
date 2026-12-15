@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
@@ -30,16 +30,34 @@ function stateBadge(part: OrganizationExportPartView, building: boolean) {
   switch (state) {
     case 'ready':
       return (
-        <Badge variant="success">Bereit bis {part.expiresAt ? formatGermanDate(part.expiresAt) : ''}</Badge>
+        <StatusPill domain="exportPart" state="ready">
+          Bereit bis {part.expiresAt ? formatGermanDate(part.expiresAt) : ''}
+        </StatusPill>
       );
     case 'building':
-      return <Badge>Wird erstellt</Badge>;
+      return (
+        <StatusPill domain="exportPart" state="building">
+          Wird erstellt
+        </StatusPill>
+      );
     case 'failed':
-      return <Badge variant="destructive">Fehlgeschlagen</Badge>;
+      return (
+        <StatusPill domain="exportPart" state="failed">
+          Fehlgeschlagen
+        </StatusPill>
+      );
     case 'expired':
-      return <Badge variant="outline">Gelöscht</Badge>;
+      return (
+        <StatusPill domain="exportPart" state="expired">
+          Gelöscht
+        </StatusPill>
+      );
     case 'pending':
-      return <Badge variant="outline">Ausstehend</Badge>;
+      return (
+        <StatusPill domain="exportPart" state="pending">
+          Ausstehend
+        </StatusPill>
+      );
   }
 }
 

@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement, type ReactNode } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -88,7 +88,9 @@ function RenewalRow({
         </p>
       </div>
       {progress?.planSaved ? (
-        <Badge variant="success">Neuer Vertrag und Plan angelegt</Badge>
+        <StatusPill domain="contractRenewal" state="done">
+          Neuer Vertrag und Plan angelegt
+        </StatusPill>
       ) : (
         <Button
           type="button"

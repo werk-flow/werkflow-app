@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactElement } from 'react';
 import { CalendarRange } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -16,12 +16,7 @@ import {
   type SkeletonColumn,
 } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import {
-  formatPeriod,
-  PERIOD_STATE_BADGE_VARIANTS,
-  PERIOD_STATE_LABELS,
-  type TimePeriodState,
-} from '@/lib/time-accounts/presentation';
+import { formatPeriod, PERIOD_STATE_LABELS, type TimePeriodState } from '@/lib/time-accounts/presentation';
 import type { TimePeriodListItem } from '@/lib/time-accounts/queries';
 import { formatGermanDate } from '@/lib/utils';
 
@@ -63,7 +58,11 @@ function PeriodRange({ period }: { period: TimePeriodListItem }): ReactElement {
 
 /** A period's state as its badge: yellow while it waits for the close, green once closed. */
 export function TimePeriodStateBadge({ state }: { state: TimePeriodState }): ReactElement {
-  return <Badge variant={PERIOD_STATE_BADGE_VARIANTS[state]}>{PERIOD_STATE_LABELS[state]}</Badge>;
+  return (
+    <StatusPill domain="timePeriod" state={state}>
+      {PERIOD_STATE_LABELS[state]}
+    </StatusPill>
+  );
 }
 
 function findingText(period: TimePeriodListItem): string {

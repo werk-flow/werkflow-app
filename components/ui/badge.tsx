@@ -9,19 +9,11 @@ const badgeVariants = cva(
   'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-control aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
-      // A badge names a state, so it never takes the orange action fill: three
-      // status badges had (rendered review of 2026-10-02). States are neutral,
-      // a reached good state is `success`, a state that waits for an approval
-      // `warning`, an error `destructive`.
+      // A badge names what something is: a type, a role, a link, a word beside a name. No variant
+      // carries a state's colour; a state renders with `StatusPill` and a number with `CountBadge`.
       variant: {
         secondary: 'bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90',
-        success: 'bg-success-soft text-success-soft-foreground',
-        warning: 'bg-warning-soft text-warning-soft-foreground',
-        destructive:
-          'bg-destructive text-destructive-foreground focus-control [a&]:hover:bg-destructive-hover [a&]:active:bg-destructive-active',
         outline: 'border-border text-foreground [a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
-        ghost: '[a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
-        link: 'text-primary-text underline-offset-4 [a&]:hover:underline [a&]:hover:text-primary-text-hover [a&]:active:text-primary-text-active',
         muted: 'bg-muted text-muted-foreground',
         /** A person's name or another word that reads as plain text. */
         plain: 'bg-muted text-foreground',
@@ -60,6 +52,10 @@ const COUNT_TONES = {
   filled: 'bg-primary text-primary-foreground',
   /** The same on a filled button. */
   inverted: 'bg-primary-foreground text-primary',
+  /** Work that is open behind a link. */
+  soft: 'bg-primary/15 text-primary-text',
+  /** The same on a tab, which fills when the tab is the open one. */
+  tab: 'bg-primary/15 text-primary-text group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground',
   /** Questions that wait for an answer. */
   waiting: 'bg-warning-soft text-warning-soft-foreground',
   parked: 'bg-brand-purple text-white',
@@ -96,6 +92,8 @@ const PILL_SIZES = {
   md: '',
   xs: 'border-0 px-1.5',
   sm: 'border-0',
+  lg: 'border-0 px-2.5',
+  xl: 'border-0 px-3 py-1',
 } as const;
 
 type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {

@@ -47,12 +47,7 @@ const BUTTON_PURPOSE: Readonly<Record<ButtonVariant, { label: string; purpose: s
 };
 const BADGE_PURPOSE: Readonly<Record<BadgeVariant, string>> = {
   secondary: 'neutral',
-  success: 'erreicht',
-  warning: 'wartet',
-  destructive: 'Fehler',
   outline: 'Angabe ohne Wertung',
-  ghost: 'ohne Fläche',
-  link: 'führt weiter',
   muted: 'Nebensache',
   plain: 'Mara Beispiel',
   accent: 'Handwerker/in',
@@ -225,6 +220,9 @@ export function ControlBlock() {
               <CountBadge tone="inverted" size="xs">
                 3
               </CountBadge>
+            </Example>
+            <Example label="soft">
+              <CountBadge tone="soft">12</CountBadge>
             </Example>
             <Example label="parked">
               <CountBadge tone="parked">5</CountBadge>

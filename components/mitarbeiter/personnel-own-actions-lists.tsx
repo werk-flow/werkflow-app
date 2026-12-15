@@ -2,7 +2,7 @@
 
 import { Check, Download } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { OwnPersonnelActions } from '@/lib/personnel/lifecycle-actions';
 import { isSelfConfirmableRequirement, REQUIREMENT_STATE_LABELS } from '@/lib/personnel/lifecycle';
@@ -31,9 +31,9 @@ export function PersonnelOwnRequirementList({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={requirement.state === 'blocked' ? 'destructive' : 'secondary'}>
+            <StatusPill domain="requirement" state={requirement.state}>
               {REQUIREMENT_STATE_LABELS[requirement.state]}
-            </Badge>
+            </StatusPill>
             {isSelfConfirmableRequirement(requirement.requirementType) &&
             (requirement.state === 'missing' || requirement.state === 'pending') ? (
               <Button

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 
 import { useState, type ReactElement } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
@@ -158,7 +158,11 @@ function NextDue({ value }: { value: string }): ReactElement {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       Nächste Fälligkeit {date ? formatLocalCalendarDay(date, 'date') : value}
-      {value < getBusinessTodayIso() && <Badge variant="warning">überfällig</Badge>}
+      {value < getBusinessTodayIso() && (
+        <StatusPill domain="maintenanceDue" state="overdue">
+          überfällig
+        </StatusPill>
+      )}
     </span>
   );
 }

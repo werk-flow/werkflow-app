@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { useState } from 'react';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
@@ -27,31 +28,19 @@ function clockedMinutes(clockIn: string, clockOut: string): number {
   return Math.floor((new Date(clockOut).getTime() - new Date(clockIn).getTime()) / 60_000);
 }
 
-// Badge component for request type
-function RequestTypeBadge({ type }: { type: 'session' | 'edit' | 'delete' }) {
-  if (type === 'session') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
-        <Plus className="h-3 w-3" />
-        Neuer Eintrag
-      </span>
-    );
-  }
+const REQUEST_TYPES = {
+  session: { label: 'Neuer Eintrag', icon: Plus },
+  edit: { label: 'Änderung', icon: Pencil },
+  delete: { label: 'Löschung', icon: Trash2 },
+} as const;
 
-  if (type === 'edit') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
-        <Pencil className="h-3 w-3" />
-        Änderung
-      </span>
-    );
-  }
-
+function RequestTypeBadge({ type }: { type: keyof typeof REQUEST_TYPES }) {
+  const { label, icon: Icon } = REQUEST_TYPES[type];
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-destructive-soft px-2 py-0.5 text-xs font-medium text-destructive-soft-foreground">
-      <Trash2 className="h-3 w-3" />
-      Löschung
-    </span>
+    <StatusPill domain="timeRequest" state={type} size="sm">
+      <Icon />
+      {label}
+    </StatusPill>
   );
 }
 

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,15 +29,35 @@ const endDateText = (value: string | null) => formatGermanDate(value, { empty: '
 function subscriptionBadge(state: SubscriptionState): ReactNode {
   switch (state.kind) {
     case 'active':
-      return <Badge variant="success">Aktiv</Badge>;
+      return (
+        <StatusPill domain="subscription" state="active">
+          Aktiv
+        </StatusPill>
+      );
     case 'ending':
-      return <Badge>Gekündigt zum {endDateText(state.endsAt)}</Badge>;
+      return (
+        <StatusPill domain="subscription" state="ending">
+          Gekündigt zum {endDateText(state.endsAt)}
+        </StatusPill>
+      );
     case 'payment_open':
-      return <Badge variant="warning">Zahlung offen</Badge>;
+      return (
+        <StatusPill domain="subscription" state="payment_open">
+          Zahlung offen
+        </StatusPill>
+      );
     case 'ended':
-      return <Badge variant="outline">Beendet</Badge>;
+      return (
+        <StatusPill domain="subscription" state="ended">
+          Beendet
+        </StatusPill>
+      );
     case 'unknown':
-      return <Badge variant="outline">Wird aktualisiert</Badge>;
+      return (
+        <StatusPill domain="subscription" state="unknown">
+          Wird aktualisiert
+        </StatusPill>
+      );
     default: {
       const _exhaustive: never = state;
       return _exhaustive;

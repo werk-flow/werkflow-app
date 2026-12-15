@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import {
   PROBLEM_REPORT_BUCKET_LABELS,
   REPORT_WITHOUT_TEXT,
@@ -15,9 +15,9 @@ export const NOT_SORTED = 'Nicht eingeordnet';
 export function BucketBadge({ bucket }: { bucket: SupportQueueEntry['bucket'] }) {
   if (bucket === null) return <span className="text-sm text-muted-foreground">{NOT_SORTED}</span>;
   return (
-    <Badge variant={bucket === 'blocker' ? 'destructive' : 'secondary'}>
+    <StatusPill domain="problemReportBucket" state={bucket}>
       {PROBLEM_REPORT_BUCKET_LABELS[bucket]}
-    </Badge>
+    </StatusPill>
   );
 }
 

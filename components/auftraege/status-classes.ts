@@ -10,8 +10,15 @@ import type { InventoryStockStatus, JobMaterialStatus } from '@/lib/inventory/ty
 import type { InvoiceStatus } from '@/lib/invoices/types';
 import type { OfferStatus } from '@/lib/offers/types';
 import type { ShiftPhase } from '@/lib/on-call/rules';
+import type { PartState } from '@/lib/org-export/view';
+import type { AccessState, EmploymentState } from '@/lib/personnel/types';
+import type { ProblemReportBucket, ProblemReportStatus } from '@/lib/problem-reports/types';
 import type { CoverageStatus } from '@/lib/qualifications/types';
+import type { DelegationWindowState } from '@/lib/responsibilities/delegation-window';
 import type { SiteAccessProposalStatus } from '@/lib/site-access-proposals/types';
+import type { ClockActivityTone } from '@/lib/time-tracking/clock-day-summary';
+import type { VacationRequestStatus } from '@/lib/vacation/types';
+import type { SubscriptionState } from '@/lib/werkflow-billing/billing-view';
 import type { Database } from '@werkflow/database-types';
 import type { AiApprovalState } from '@/lib/ai/thread-types';
 
@@ -35,12 +42,20 @@ const TONES = {
   danger: 'bg-destructive-soft text-destructive-soft-foreground',
   alert: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
   solidDanger: 'bg-destructive text-destructive-foreground',
+  dangerTint: 'bg-destructive/10 text-destructive',
   plain: 'bg-muted text-foreground',
+  faint: 'bg-muted/50 text-muted-foreground',
+  current: 'bg-primary/15 text-primary-text',
   planned: 'bg-calendar-planning text-calendar-planning-foreground',
   // With an edge in their own colour.
   successEdge: 'border-success/40 bg-success-soft text-success-soft-foreground',
   warningEdge: 'border-warning/40 bg-warning-soft text-warning-soft-foreground',
   dangerEdge: 'border-destructive/40 bg-destructive-soft text-destructive-soft-foreground',
+  // With the grey edge of an outline.
+  successOutline: 'border-border bg-success-soft text-success-soft-foreground',
+  warningOutline: 'border-border bg-warning-soft text-warning-soft-foreground',
+  dangerOutline: 'border-border bg-destructive/10 text-destructive',
+  mutedOutline: 'border-border bg-muted text-muted-foreground',
 } as const;
 
 type Tone = keyof typeof TONES;
@@ -114,10 +129,53 @@ export type StatusStates = {
   communicationPreference: CommunicationPreferenceState;
   followUp: 'overdue' | 'reassign';
 
+  // Mitarbeiter
+  invitation: Enums['invite_status'];
+  employment: EmploymentState;
+  employmentLifecycle: Enums['personnel_employment_state'] | 'not_set_up';
+  access: AccessState;
+  organizationAccess: Enums['personnel_access_state'];
+  requirement: Enums['personnel_requirement_state'];
+  onboardingTemplate: Enums['personnel_template_state'];
+  ownQualification: 'valid' | 'future' | 'expired';
+  presence: 'working' | 'working_pending' | 'on_break' | 'clocked_out' | 'unknown';
+  /** A dated version of someone's employment terms or work schedule. */
+  validity: 'current' | 'scheduled' | 'past';
+  sickness: 'reported' | 'cancelled';
+  schoolDays: 'active' | 'ended' | 'cancelled';
+  delegation: DelegationWindowState;
+  responsibility: 'held' | 'not_held';
+
+  // Service
+  maintenanceDue: 'overdue';
+  /** The next due date of a plan, in its contract. */
+  maintenancePlanDue: 'overdue';
+  /** A visit that left defects open, by its outcome. */
+  openFinding: Enums['maintenance_scope_outcome'];
+  maintenancePlan: Enums['maintenance_plan_status'] | 'archived';
+  maintenanceCoverage: Enums['maintenance_coverage_status'];
+  serviceReport: Enums['maintenance_scope_outcome'];
+  serviceCase: Enums['service_case_status'];
+  contractRenewal: 'done';
+
+  // Einstellungen and WerkFlow support
+  subscription: SubscriptionState['kind'];
+  exportPart: PartState | 'building';
+  wholesalerAccess: 'set_up' | 'missing';
+  problemReport: ProblemReportStatus;
+  problemReportBucket: ProblemReportBucket;
+
   // Zeiterfassung
   /** The clock events on this device; `set_aside` is a chain that only the person can delete. */
   clockEvent: StoppedStatus | 'pending' | 'set_aside';
+  clockActivity: ClockActivityTone;
   timeEntry: Enums['time_entry_status'] | 'draft';
+  /** What a waiting request asks for. */
+  timeRequest: 'session' | 'edit' | 'delete';
+  timeCorrection: Enums['time_correction_status'];
+  timePeriod: Enums['time_period_state'];
+  timePolicy: 'in_force' | 'planned';
+  vacation: VacationRequestStatus;
 };
 
 export type StatusDomain = keyof StatusStates;
@@ -255,6 +313,100 @@ const STATUS_TONES: { readonly [D in StatusDomain]: Readonly<Record<StatusStates
   communicationPreference: { allowed: 'outline', disallowed: 'solidDanger', unknown: 'outline' },
   followUp: { overdue: 'warningEdge', reassign: 'outline' },
 
+  invitation: { pending: 'warning', accepted: 'success', expired: 'muted', cancelled: 'danger' },
+  // Purple marks what is planned or parked across the app.
+  employment: { aktiv: 'success', geplant: 'parked', ausgeschieden: 'muted' },
+  employmentLifecycle: {
+    planned: 'neutral',
+    active: 'neutral',
+    notice: 'neutral',
+    inactive: 'neutral',
+    exited: 'neutral',
+    not_set_up: 'neutral',
+  },
+  access: { mit_zugang: 'accent', eingeladen: 'warning', ohne_zugang: 'muted' },
+  organizationAccess: {
+    not_configured: 'neutral',
+    scheduled: 'neutral',
+    active: 'neutral',
+    suspended: 'solidDanger',
+    ended: 'solidDanger',
+  },
+  requirement: {
+    missing: 'neutral',
+    pending: 'neutral',
+    fulfilled: 'neutral',
+    blocked: 'solidDanger',
+    waived: 'neutral',
+    cancelled: 'neutral',
+  },
+  onboardingTemplate: { draft: 'neutral', published: 'neutral', archived: 'neutral' },
+  ownQualification: { valid: 'outline', future: 'neutral', expired: 'solidDanger' },
+  presence: {
+    working: 'success',
+    working_pending: 'warning',
+    on_break: 'warning',
+    clocked_out: 'muted',
+    unknown: 'faint',
+  },
+  validity: { current: 'current', scheduled: 'parked', past: 'muted' },
+  sickness: { reported: 'parked', cancelled: 'muted' },
+  schoolDays: { active: 'success', ended: 'neutral', cancelled: 'neutral' },
+  delegation: { planned: 'outline', active: 'outline', ended: 'neutral', removed: 'neutral' },
+  responsibility: { held: 'neutral', not_held: 'outline' },
+
+  maintenanceDue: { overdue: 'warning' },
+  maintenancePlanDue: { overdue: 'solidDanger' },
+  openFinding: { complete: 'warning', partial: 'warning', unresolved: 'warning' },
+  maintenancePlan: {
+    draft: 'neutral',
+    active: 'neutral',
+    suspended: 'neutral',
+    terminated: 'neutral',
+    archived: 'neutral',
+  },
+  maintenanceCoverage: { active: 'neutral', suspended: 'neutral', terminated: 'neutral' },
+  // An unfinished visit stays neutral: its next step lives in Aufgaben.
+  serviceReport: { complete: 'success', partial: 'neutral', unresolved: 'neutral' },
+  serviceCase: {
+    new: 'neutral',
+    clarification_needed: 'neutral',
+    visit_required: 'neutral',
+    follow_up_required: 'neutral',
+    resolved: 'neutral',
+    closed_without_visit: 'neutral',
+    duplicate: 'neutral',
+  },
+  contractRenewal: { done: 'success' },
+
+  subscription: {
+    active: 'success',
+    ending: 'neutral',
+    payment_open: 'warning',
+    ended: 'outline',
+    unknown: 'outline',
+  },
+  exportPart: {
+    pending: 'outline',
+    building: 'neutral',
+    ready: 'success',
+    failed: 'solidDanger',
+    expired: 'outline',
+  },
+  wholesalerAccess: { set_up: 'success', missing: 'neutral' },
+  problemReport: {
+    eingegangen: 'outline',
+    in_bearbeitung: 'neutral',
+    erledigt: 'success',
+    abgelehnt: 'neutral',
+  },
+  problemReportBucket: {
+    blocker: 'solidDanger',
+    fehler: 'neutral',
+    unklarheit: 'neutral',
+    wunsch: 'neutral',
+  },
+
   clockEvent: {
     pending: 'outline',
     set_aside: 'outline',
@@ -263,12 +415,31 @@ const STATUS_TONES: { readonly [D in StatusDomain]: Readonly<Record<StatusStates
     correction: 'warning',
     unreadable: 'warning',
   },
+  clockActivity: { active: 'success', break: 'warning', idle: 'muted' },
   timeEntry: {
     approved: 'success',
     pending: 'warning',
     rejected: 'danger',
     pending_delete: 'warning',
     draft: 'info',
+  },
+  timeRequest: { session: 'warning', edit: 'info', delete: 'danger' },
+  timeCorrection: {
+    submitted: 'mutedOutline',
+    clarification_required: 'warningOutline',
+    approved: 'successOutline',
+    rejected: 'dangerOutline',
+    withdrawn: 'mutedOutline',
+    application_failed: 'dangerOutline',
+  },
+  timePeriod: { prepared: 'warning', closed: 'success', reopened: 'warning' },
+  timePolicy: { in_force: 'success', planned: 'neutral' },
+  vacation: {
+    pending: 'warning',
+    approved: 'success',
+    rejected: 'dangerTint',
+    withdrawn: 'muted',
+    cancelled: 'muted',
   },
 };
 
@@ -295,6 +466,11 @@ type MarkStates = {
   capacity: CapacityState;
   /** The clock dock's sentence. */
   clock: 'clocked_in' | 'clocked_out';
+  /** The round icon of the Arbeitszeit card. */
+  clockActivityIcon: ClockActivityTone;
+  /** The day's sentence above the Arbeitszeit. */
+  clockActivitySentence: ClockActivityTone;
+  presence: StatusStates['presence'];
   upload: 'queued' | 'uploading' | 'done' | 'error';
 };
 
@@ -314,6 +490,23 @@ const STATUS_MARKS: { readonly [D in keyof MarkStates]: Readonly<Record<MarkStat
     overbooked: 'bg-calendar-capacity-over text-calendar-capacity-over-foreground',
   },
   clock: { clocked_in: 'text-foreground', clocked_out: 'text-muted-foreground' },
+  clockActivityIcon: {
+    active: 'bg-success-soft text-success-soft-foreground',
+    break: 'bg-warning-soft text-warning-soft-foreground',
+    idle: 'bg-muted text-muted-foreground',
+  },
+  clockActivitySentence: {
+    active: 'text-success-text',
+    break: 'text-warning-text',
+    idle: 'text-muted-foreground',
+  },
+  presence: {
+    working: 'bg-success',
+    working_pending: 'bg-warning',
+    on_break: 'bg-warning',
+    clocked_out: 'bg-muted-foreground',
+    unknown: 'bg-muted-foreground/50',
+  },
   upload: { queued: '', uploading: '', done: '', error: 'text-destructive' },
 };
 

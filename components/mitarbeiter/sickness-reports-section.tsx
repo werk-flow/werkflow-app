@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useCallback, useState } from 'react';
 import { CalendarCheck, FileCheck, MoreVertical, Pencil, Plus, Thermometer, XCircle } from 'lucide-react';
@@ -22,7 +23,6 @@ import {
   type SicknessReport,
 } from '@/lib/sickness/types';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
-import { cn } from '@/lib/utils';
 
 import { CorrectSicknessDialog } from './sickness-report-correct-dialog';
 import { EvidenceDialog, ManagerCancelDialog, ManagerEndDialog } from './sickness-report-manager-dialogs';
@@ -136,16 +136,9 @@ function SicknessReportRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium tabular-nums">{formatSicknessRange(report)}</span>
-            <span
-              className={cn(
-                'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
-                report.status === 'reported'
-                  ? 'bg-brand-purple/15 text-brand-purple-dark dark:text-brand-purple-light'
-                  : 'bg-muted text-muted-foreground',
-              )}
-            >
+            <StatusPill domain="sickness" state={report.status} size="sm">
               {report.status === 'reported' ? 'Aktiv' : 'Storniert'}
-            </span>
+            </StatusPill>
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {SICKNESS_TYPE_LABELS[report.absenceType]}
