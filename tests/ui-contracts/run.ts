@@ -295,6 +295,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
+                args.importer.endsWith('area-nav.tsx') ||
+                args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||

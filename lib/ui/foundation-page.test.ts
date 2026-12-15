@@ -1,0 +1,88 @@
+// check:changed scans {components/{ui,shared},tests/ui-contracts}/**
+// Rule test: the living Grundlagen page (tests/ui-contracts/foundation-page.tsx) shows every registry component.
+import { describe, expect, test } from 'bun:test';
+import { Glob } from 'bun';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const ROOT = resolve(import.meta.dir, '../..');
+const DRAWS_NOTHING = 'it draws nothing of its own:';
+
+/** The registry components that the page leaves out, each with its reason. */
+const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
+  'ui/context-menu': 'it opens only at a right click, with the look of DropdownMenu',
+  'ui/form': 'it binds a field to its form; the page shows the same parts as Field',
+  'ui/label': 'the page shows it inside Field',
+  'ui/open-dialog-context': `${DRAWS_NOTHING} it tracks whether a dialog is open`,
+  'ui/photo-viewer': 'it fills the whole screen with one photo',
+  'ui/press-feedback-controller': `${DRAWS_NOTHING} it marks the pressed element`,
+  'ui/row-actions-guard': `${DRAWS_NOTHING} it keeps a row action from opening the row`,
+  'ui/scroll-region': `${DRAWS_NOTHING} it marks a region that may scroll sideways`,
+  'ui/searchable-multi-select': 'the page shows it through searchable-select',
+  'ui/searchable-select-popup': 'it is the open list of SearchableSelect and needs a click',
+  'ui/searchable-single-select': 'the page shows it through searchable-select',
+  'shared/confirm-action-dialog': 'it adds the request to AlertDialog, which the page shows',
+  'shared/dialog-loading-shell': 'it is an empty Dialog while its content downloads',
+  'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
+  'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
+  'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
+  'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
+  'shared/metadata-field-editor': 'it is the edit mode of MetadataSection and needs a click',
+  'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,
+  'shared/page-body-keyboard-scroll': `${DRAWS_NOTHING} it makes a page body reachable by keyboard`,
+  'shared/pdf-frame': 'it shows a PDF file that the browser draws',
+  'shared/route-redirect': `${DRAWS_NOTHING} it opens another route`,
+  'shared/unsent-work-host': `${DRAWS_NOTHING} it is the place of the unsent-work question`,
+  'shared/unsent-work-prompt': 'it is a feature question inside Dialog, which the page shows',
+  'shared/usable-content': `${DRAWS_NOTHING} it marks content for a measurement`,
+};
+
+const files = (pattern: string): string[] => [...new Glob(pattern).scanSync({ cwd: ROOT })].sort();
+
+/** The registry components that a module uses. A type-only or unused import shows nothing and does not count. */
+function usedComponents(source: string): string[] {
+  return new Bun.Transpiler({ loader: 'tsx', trimUnusedImports: true })
+    .scanImports(source)
+    .flatMap(({ path }) => /^@\/components\/((?:ui|shared)\/[^/]+)$/.exec(path)?.[1] ?? []);
+}
+
+function pageGaps(registry: readonly string[], shown: ReadonlySet<string>, exceptions: readonly string[]) {
+  return {
+    missing: registry.filter((name) => !shown.has(name) && !exceptions.includes(name)),
+    staleExceptions: exceptions.filter((name) => shown.has(name) || !registry.includes(name)),
+  };
+}
+
+describe('the living Grundlagen page', () => {
+  test('shows every registry component or says why not', () => {
+    const registry = files('components/{ui,shared}/*.tsx').map((file) =>
+      file.replace(/^components\//, '').replace(/\.tsx$/, ''),
+    );
+    const shown = new Set(
+      files('tests/ui-contracts/foundation-*.tsx').flatMap((file) =>
+        usedComponents(readFileSync(resolve(ROOT, file), 'utf8')),
+      ),
+    );
+    // Missing: show the component in a block of tests/ui-contracts/foundation-*.tsx, or name it above with a reason.
+    expect(pageGaps(registry, shown, Object.keys(NOT_ON_THE_PAGE))).toEqual({
+      missing: [],
+      staleExceptions: [],
+    });
+  });
+
+  test('a new component, and an exception that no longer holds, fail', () => {
+    const shown = new Set(
+      usedComponents(`
+        import { Button } from '@/components/ui/button';
+        import { Badge, type BadgeProps } from '@/components/ui/badge';
+        import type { CardProps } from '@/components/ui/card';
+        import { Unused } from '@/components/ui/unused';
+        export const page = <><Button /><Badge /></>;
+      `),
+    );
+    expect([...shown]).toEqual(['ui/button', 'ui/badge']);
+    expect(
+      pageGaps(['ui/button', 'ui/badge', 'ui/card', 'ui/label'], shown, ['ui/badge', 'ui/label', 'ui/gone']),
+    ).toEqual({ missing: ['ui/card'], staleExceptions: ['ui/badge', 'ui/gone'] });
+  });
+});

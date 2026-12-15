@@ -1,0 +1,52 @@
+import { useSyncExternalStore } from 'react';
+import { PageBody } from '@/components/shared/page-shell';
+import { BannerProvider } from '@/components/ui/banner';
+import { ListBlock, MessageBlock, PageBlock, PageTitle, RegionBlock } from './foundation-content';
+import { ButtonBlock, ControlBlock, FieldBlock } from './foundation-controls';
+import { LayerBlock } from './foundation-layers';
+import { exposeInteractionStates } from './foundation-stylesheet';
+import { ColorBlock, SpaceBlock, StatusBlock, TypeBlock } from './foundation-tokens';
+
+/**
+ * The living Grundlagen page: the app's real components and tokens on one page, for the owner and
+ * for reviewers. It lives in the contract bundle, so no route and no byte of it ships.
+ * `foundation.spec.ts` renders it; `lib/ui/foundation-page.test.ts` fails when a registry component
+ * is missing here.
+ */
+const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+function subscribeToScheme(onChange: () => void): () => void {
+  darkScheme.addEventListener('change', onChange);
+  return () => darkScheme.removeEventListener('change', onChange);
+}
+
+export function initializeFoundationPage(): void {
+  if (window.uiContractFixture === 'foundation') exposeInteractionStates();
+}
+
+export function FoundationPage(): React.JSX.Element {
+  // The colour block reads its values from the stylesheet, so a theme change reads them again.
+  const dark = useSyncExternalStore(subscribeToScheme, () => darkScheme.matches);
+  return (
+    <BannerProvider>
+      {/* An alert dialog is always modal and hides the page from assistive technology, except live regions. */}
+      <main aria-live="off">
+        <PageTitle />
+        <PageBody maxWidth="wide">
+          <ColorBlock key={dark ? 'dark' : 'light'} />
+          <StatusBlock />
+          <TypeBlock />
+          <SpaceBlock />
+          <ButtonBlock />
+          <ControlBlock />
+          <FieldBlock />
+          <ListBlock />
+          <RegionBlock />
+          <MessageBlock />
+          <PageBlock />
+          <LayerBlock />
+        </PageBody>
+      </main>
+    </BannerProvider>
+  );
+}
