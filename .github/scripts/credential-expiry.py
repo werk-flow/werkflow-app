@@ -9,6 +9,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 DATES = ".github/scripts/credential-expiry.tsv"
+# Each rotation step ends with the new date, or the next warning comes for a key that is gone.
+UPDATE_STEP = "`credential-expiry.tsv` date"
 
 
 def rotation_steps():
@@ -26,8 +28,10 @@ def rotation_steps():
                 if names_column == 0
                 else re.findall(r"`([^`]+)`", cells[names_column])
             )
+            if UPDATE_STEP not in cells[-1]:
+                raise ValueError(f"{filename}: the rotation step of {', '.join(names)} must say to update its {UPDATE_STEP}.")
             for name in names:
-                if name in steps or not cells[-1]:
+                if name in steps:
                     raise ValueError(f"{filename} needs one rotation entry for {name}.")
                 steps[name] = cells[-1].replace(r"\|", "|")
     return steps

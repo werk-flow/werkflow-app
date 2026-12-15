@@ -56,11 +56,33 @@ get() {
     --config <(curl_headers) "$argument" || true
 }
 
+# Fails when the expiry date the provider reports (YYYY-MM-DD in UTC, or nothing) is not the one
+# recorded for the credential, so a rotation that forgot the record shows within a week.
+matches_recorded_expiry() {
+  local recorded
+  recorded="$(awk -F '\t' -v name="$variable" '$1 == name { print $3 }' "$(dirname "$0")/credential-expiry.tsv")"
+  test -n "$1" || fail "The provider reported no expiry date for ${variable}; credential-expiry.tsv says ${recorded:-nothing}."
+  test "$1" = "$recorded" \
+    || fail "${variable} works and expires on $1, but credential-expiry.tsv says ${recorded:-nothing}. Correct the recorded date; no rotation is needed."
+}
+
 case "$kind" in
-  # A bearer token read: Supabase Management API, Vercel API, GitHub API.
+  # A bearer token read: Supabase Management API, Vercel API, GitHub API. GitHub and Vercel also
+  # tell a token its own expiry date; Supabase does not.
   bearer)
-    status="$(get <<< "Authorization: Bearer ${value}")"
-    test "$status" = 200 || fail "${variable} was refused or unreachable (HTTP ${status})." ;;
+    headers="$RUNNER_TEMP/${check}.headers"
+    status="$(get --dump-header "$headers" <<< "Authorization: Bearer ${value}")"
+    test "$status" = 200 || fail "${variable} was refused or unreachable (HTTP ${status})."
+    case "$argument" in
+      https://api.github.com/*)
+        matches_recorded_expiry "$(tr '[:upper:]' '[:lower:]' < "$headers" \
+          | sed -nE 's/^github-authentication-token-expiration: ([0-9]{4}-[0-9]{2}-[0-9]{2}) .*/\1/p')" ;;
+      https://api.vercel.com/*)
+        argument=https://api.vercel.com/v5/user/tokens/current
+        status="$(get <<< "Authorization: Bearer ${value}")"
+        test "$status" = 200 || fail "${variable} could not read its own expiry date (HTTP ${status})."
+        matches_recorded_expiry "$(jq -r '.token.expiresAt // empty | . / 1000 | todate | .[:10]' "$body" 2> /dev/null || true)" ;;
+    esac ;;
 
   # libpq takes the password from PGPASSWORD, so psql's arguments hold the URL without it. The
   # URL carries the password percent-encoded in its user info; PGPASSWORD takes it decoded, and

@@ -34,8 +34,8 @@ function writeFixture() {
   );
   writeFileSync(
     join(folder, 'docs/technical/environments.md'),
-    `| \`DEV_TOKEN\` | [Tracked date](../../${dates}) | Rotate in DEV. |
-| \`PROD_TOKEN\` | [Tracked date](../../${dates}) | Rotate with \`producer \\| consumer\`. |
+    `| \`DEV_TOKEN\` | [Tracked date](../../${dates}) | Rotate in DEV. Update its \`credential-expiry.tsv\` date. |
+| \`PROD_TOKEN\` | [Tracked date](../../${dates}) | Rotate with \`producer \\| consumer\`. Update its \`credential-expiry.tsv\` date. |
 `,
   );
   writeFileSync(join(folder, 'docs/technical/machine-setup.md'), '');
@@ -52,7 +52,9 @@ test('expiry warnings start at 30 days and carry the affected environment and ro
   const dev = runExpiry(folder, '2026-12-31');
   expect(dev.status, dev.log).toBe(0);
   expect(dev.outputs).toContain('environment=dev');
-  expect(dev.outputs).toContain('`DEV_TOKEN` (dev). Expires on 2027-01-30. Rotate: Rotate in DEV.');
+  expect(dev.outputs).toContain(
+    '`DEV_TOKEN` (dev). Expires on 2027-01-30. Rotate: Rotate in DEV. Update its `credential-expiry.tsv` date.',
+  );
   expect(dev.outputs).not.toContain('PROD_TOKEN');
 
   const prod = runExpiry(folder, '2027-01-02');
@@ -83,4 +85,16 @@ test('every tracked expiry matches exactly one rotation entry in the credential 
   const missingRow = runExpiry(folder, '1970-01-01');
   expect(missingRow.status).toBe(1);
   expect(missingRow.log).toContain('Credential dates and linked rotation rows must match');
+});
+
+test('a rotation step that does not say to update the recorded date fails', () => {
+  const folder = writeFixture();
+  const environments = join(folder, 'docs/technical/environments.md');
+  writeFileSync(
+    environments,
+    readFileSync(environments, 'utf8').replace(' Update its `credential-expiry.tsv` date.', ''),
+  );
+  const silent = runExpiry(folder, '1970-01-01');
+  expect(silent.status).toBe(1);
+  expect(silent.log).toContain('the rotation step of DEV_TOKEN must say to update its');
 });
