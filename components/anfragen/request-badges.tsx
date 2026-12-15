@@ -1,9 +1,4 @@
-import {
-  REQUEST_STATUS_CLASSES,
-  REQUEST_URGENCY_CLASSES,
-  REQUEST_ALERT_CLASSES,
-} from '@/components/auftraege/status-classes';
-import { cn } from '@/lib/utils';
+import { StatusPill } from '@/components/shared/status-pill';
 import {
   REQUEST_STATUS_LABELS,
   REQUEST_URGENCY_LABELS,
@@ -11,30 +6,29 @@ import {
   type RequestUrgency,
 } from '@/lib/requests/types';
 
-// Quiet, semantic badges: status stays neutral except the two states that
-// carry meaning at a glance (converted or attached = done-green, emergency = red).
-
-function RequestPill({ tone, label }: { tone: string; label: string }) {
-  return (
-    <span
-      className={cn('inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium', tone)}
-    >
-      {label}
-    </span>
-  );
-}
-
 export function RequestStatusBadge({ status }: { status: RequestStatus }) {
-  return <RequestPill tone={REQUEST_STATUS_CLASSES[status]} label={REQUEST_STATUS_LABELS[status]} />;
+  return (
+    <StatusPill domain="request" state={status} size="sm">
+      {REQUEST_STATUS_LABELS[status]}
+    </StatusPill>
+  );
 }
 
 /** An open request whose promised callback has passed. */
 export function CallbackOverdueBadge() {
-  return <RequestPill tone={REQUEST_ALERT_CLASSES} label="Rückruf überfällig" />;
+  return (
+    <StatusPill domain="requestCallback" state="overdue" size="sm">
+      Rückruf überfällig
+    </StatusPill>
+  );
 }
 
 export function RequestUrgencyBadge({ urgency }: { urgency: RequestUrgency }) {
-  return <RequestPill tone={REQUEST_URGENCY_CLASSES[urgency]} label={REQUEST_URGENCY_LABELS[urgency]} />;
+  return (
+    <StatusPill domain="requestUrgency" state={urgency} size="sm">
+      {REQUEST_URGENCY_LABELS[urgency]}
+    </StatusPill>
+  );
 }
 
 /**

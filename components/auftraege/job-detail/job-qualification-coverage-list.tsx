@@ -2,7 +2,7 @@
 
 import { X } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { getCoverageStatusLabel, type JobQualificationDetail } from '@/lib/qualifications/types';
@@ -57,9 +57,9 @@ export function JobQualificationCoverageList({
           </div>
           <div className="flex items-center gap-1">
             <InlinePending active={isBusy(coverage.requirement.id)} label="Anforderung wird entfernt" />
-            <Badge variant={coverage.status === 'covered' ? 'secondary' : 'outline'}>
+            <StatusPill domain="qualificationCoverage" state={coverage.status}>
               {getCoverageStatusLabel(coverage.status)}
-            </Badge>
+            </StatusPill>
             {canEdit && (
               <Button
                 variant="ghost"

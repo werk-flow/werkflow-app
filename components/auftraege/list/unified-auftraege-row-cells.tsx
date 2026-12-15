@@ -1,6 +1,6 @@
 'use client';
 import { ChevronRight } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
@@ -11,7 +11,6 @@ import {
   getProjectDisplayTitle,
   type Job,
   type Project,
-  type ProjectStatus,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
 import { isAuftraegeColumnVisible, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
@@ -20,13 +19,7 @@ import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
 import { ProjectActionsMenu } from './project-actions-menu';
 import { ActiveWorkIndicator, AvatarStack, SettlingIndicator } from './unified-auftraege-display';
-import {
-  getJobStatusClass,
-  getJobStatusLabel,
-  getProjectStatusClass,
-  getProjectStatusLabel,
-  PRIORITY_CLASSES,
-} from '@/components/auftraege/status-classes';
+import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 import { TrafficLight } from '../project-detail/project-detail-status';
 
 /** What a row hands to its `JobActionsMenu`. */
@@ -136,16 +129,14 @@ export function UnifiedAuftraegeJobRowCells({
       {isAuftraegeColumnVisible(visibleColumns, 'kunde') && <TableCell>{clientName}</TableCell>}
       {isAuftraegeColumnVisible(visibleColumns, 'status') && (
         <TableCell>
-          <Badge variant="secondary" className={getJobStatusClass(job)}>
-            {getJobStatusLabel(job)}
-          </Badge>
+          <StatusPill {...jobStatusPill(job)} />
         </TableCell>
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'prioritaet') && (
         <TableCell>
-          <Badge variant="secondary" className={PRIORITY_CLASSES[job.priority]}>
+          <StatusPill domain="priority" state={job.priority}>
             {JOB_PRIORITY_LABELS[job.priority]}
-          </Badge>
+          </StatusPill>
         </TableCell>
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'mitarbeiter') && (
@@ -180,7 +171,6 @@ type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
   onToggle: () => void;
   hasActiveWork: boolean;
   isSettling: boolean;
-  effectiveStatus: ProjectStatus;
   progress: number;
   trafficLight: 'green' | 'yellow' | 'red';
   allProjectUserIds: string[];
@@ -214,26 +204,15 @@ function ProjectRowToggleCell({
 
 type ProjectRowStatusCellProps = Pick<
   UnifiedAuftraegeProjectRowCellsProps,
-  'project' | 'effectiveStatus' | 'progress' | 'trafficLight'
+  'project' | 'progress' | 'trafficLight'
 >;
 
 /** The status cell of a project row: status badge, job progress and traffic light. */
-function ProjectRowStatusCell({
-  project,
-  effectiveStatus,
-  progress,
-  trafficLight,
-}: ProjectRowStatusCellProps) {
+function ProjectRowStatusCell({ project, progress, trafficLight }: ProjectRowStatusCellProps) {
   return (
     <TableCell>
       <div className="flex items-center gap-2">
-        <Badge
-          variant="secondary"
-          className={cn('max-w-48 justify-center truncate', getProjectStatusClass(project, effectiveStatus))}
-          title={getProjectStatusLabel(project)}
-        >
-          {getProjectStatusLabel(project)}
-        </Badge>
+        <StatusPill {...projectStatusPill(project)} truncate />
         <div className="flex items-center gap-1.5">
           <Progress
             value={progress}
@@ -260,7 +239,6 @@ export function UnifiedAuftraegeProjectRowCells({
   onToggle,
   hasActiveWork,
   isSettling,
-  effectiveStatus,
   progress,
   trafficLight,
   allProjectUserIds,
@@ -292,12 +270,7 @@ export function UnifiedAuftraegeProjectRowCells({
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'kunde') && <TableCell>{clientName}</TableCell>}
       {isAuftraegeColumnVisible(visibleColumns, 'status') && (
-        <ProjectRowStatusCell
-          project={project}
-          effectiveStatus={effectiveStatus}
-          progress={progress}
-          trafficLight={trafficLight}
-        />
+        <ProjectRowStatusCell project={project} progress={progress} trafficLight={trafficLight} />
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'prioritaet') && <TableCell />}
       {isAuftraegeColumnVisible(visibleColumns, 'mitarbeiter') && (

@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -18,11 +18,9 @@ import {
   newExtraOffer,
   offeredNow,
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
-  EXTRA_DECISION_BADGE,
   EXTRA_DECISION_LABELS,
   EXTRA_EVENT_LABELS,
   EXTRA_LEAD_STATE_LABELS,
-  EXTRA_PRICE_BADGE,
   EXTRA_PRICE_BASIS_LABELS,
   EXTRA_PRICE_STATUS_LABELS,
   type ExtraOfferWork,
@@ -78,13 +76,15 @@ export function WorkExtrasSection({
           >
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 font-medium wrap-anywhere">{extra.title}</p>
-              <Badge variant={EXTRA_PRICE_BADGE[extra.priceStatus]}>
+              <StatusPill domain="extraPrice" state={extra.priceStatus}>
                 {EXTRA_PRICE_STATUS_LABELS[extra.priceStatus]}
-              </Badge>
-              <Badge variant={EXTRA_DECISION_BADGE[extra.decision]}>
+              </StatusPill>
+              <StatusPill domain="extraDecision" state={extra.decision}>
                 {EXTRA_DECISION_LABELS[extra.decision]}
-              </Badge>
-              <Badge variant="outline">{EXTRA_LEAD_STATE_LABELS[extra.leadState]}</Badge>
+              </StatusPill>
+              <StatusPill domain="extraLead" state={extra.leadState}>
+                {EXTRA_LEAD_STATE_LABELS[extra.leadState]}
+              </StatusPill>
             </div>
             <ExtraFacts extra={extra} />
             <div className="flex flex-wrap gap-2">

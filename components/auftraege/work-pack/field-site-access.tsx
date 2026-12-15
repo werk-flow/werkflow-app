@@ -1,6 +1,6 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import type { FieldSiteAccess, JobSiteAccessProposal } from '@/lib/site-access-proposals/types';
 import { formatGermanDate } from '@/lib/utils';
 import { FieldSiteAccessButton, FieldSiteAccessReadError } from './field-site-access-proposal';
@@ -23,39 +23,33 @@ export type FieldSiteAccessSlots = { action: ReactNode; readError?: ReactNode };
 export function fieldSiteAccessSlots(jobId: string, access: FieldSiteAccess): FieldSiteAccessSlots {
   const proposal = access.proposal ?? null;
   const ownOpenValues = proposal?.status === 'open' ? proposal.values : null;
-  const state = proposal ? PROPOSAL_STATES[proposal.status] : null;
+  const label = proposal && PROPOSAL_LABELS[proposal.status];
   const notice = proposal ? proposalNotice(proposal) : null;
   const action = (
     <FieldSiteAccessButton
       jobId={jobId}
       siteId={access.siteId}
-      label={state ? `Zugang korrigieren (${state.badge})` : 'Zugang korrigieren'}
+      label={label ? `Zugang korrigieren (${label})` : 'Zugang korrigieren'}
       // Changes with every sent or decided proposal, so the button's save can wait for it.
       stateKey={proposal ? `${proposal.id}:${proposal.status}:${proposal.proposedAt}` : ''}
       {...(notice ? { notice } : {})}
       {...(ownOpenValues ? { ownOpenValues } : {})}
     >
-      {state && <ProposalBadge {...state} />}
+      {proposal && (
+        <StatusPill domain="siteAccessProposal" state={proposal.status}>
+          {label}
+        </StatusPill>
+      )}
     </FieldSiteAccessButton>
   );
   return access.failed ? { action, readError: <FieldSiteAccessReadError /> } : { action };
 }
 
-const PROPOSAL_STATES = {
-  open: { badge: 'Hinweis beim Büro', variant: 'warning' },
-  accepted: { badge: 'Hinweis übernommen', variant: 'success' },
-  rejected: { badge: 'Hinweis abgelehnt', variant: 'outline' },
+const PROPOSAL_LABELS = {
+  open: 'Hinweis beim Büro',
+  accepted: 'Hinweis übernommen',
+  rejected: 'Hinweis abgelehnt',
 } as const;
-
-function ProposalBadge({
-  badge,
-  variant,
-}: {
-  badge: string;
-  variant: 'warning' | 'success' | 'outline';
-}): ReactElement {
-  return <Badge variant={variant}>{badge}</Badge>;
-}
 
 /** What the form says above its fields about the latest proposal. */
 function proposalNotice(proposal: JobSiteAccessProposal): string {

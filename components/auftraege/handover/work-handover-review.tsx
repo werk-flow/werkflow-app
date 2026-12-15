@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { Card } from '@/components/ui/card';
 import { InlinePending } from '@/components/ui/inline-pending';
 import {
@@ -51,9 +51,9 @@ export function WorkHandoverSection({
           </div>
           <div className="flex items-center gap-2">
             <InlinePending active={isRefreshing} label="Übergabestand wird aktualisiert" />
-            <Badge variant={initialWorkspace.packageState === 'released' ? 'success' : 'secondary'}>
+            <StatusPill domain="handover" state={initialWorkspace.packageState}>
               {WORK_HANDOVER_STATE_LABELS[initialWorkspace.packageState]}
-            </Badge>
+            </StatusPill>
           </div>
         </div>
 

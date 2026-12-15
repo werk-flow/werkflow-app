@@ -5,7 +5,8 @@ import { ListBlock, MessageBlock, PageBlock, PageTitle, RegionBlock } from './fo
 import { ButtonBlock, ControlBlock, FieldBlock } from './foundation-controls';
 import { LayerBlock } from './foundation-layers';
 import { exposeInteractionStates } from './foundation-stylesheet';
-import { ColorBlock, SpaceBlock, StatusBlock, TypeBlock } from './foundation-tokens';
+import { StatusBlock } from './foundation-status';
+import { ColorBlock, SpaceBlock, TypeBlock } from './foundation-tokens';
 
 /**
  * The living Grundlagen page: the app's real components and tokens on one page, for the owner and

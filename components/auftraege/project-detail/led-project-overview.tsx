@@ -8,6 +8,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -15,7 +16,6 @@ import type { LedJob, LedProjectOverview } from '@/lib/projects/work-lead-types'
 import { formatGermanDate } from '@/lib/utils';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
-import { WORK_EXECUTION_CLASSES } from '../status-classes';
 
 type LeadViewer = {
   currentUserId: string;
@@ -140,9 +140,9 @@ function LedJobItem({
         </div>
         <div className="flex flex-wrap gap-1.5">
           {job.executionState && (
-            <Badge variant="secondary" className={WORK_EXECUTION_CLASSES[job.executionState]}>
+            <StatusPill domain="work" state={job.executionState}>
               {WORK_EXECUTION_LABELS[job.executionState]}
-            </Badge>
+            </StatusPill>
           )}
           {toReview > 0 && <Badge variant="outline">{toReview} zur Prüfung</Badge>}
         </div>

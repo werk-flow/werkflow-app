@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -36,13 +36,13 @@ export function FestpreisRow({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium whitespace-pre-line wrap-anywhere">{festpreis.name}</p>
-        <Badge variant={over ? 'warning' : open === 0 ? 'success' : 'secondary'}>
+        <StatusPill domain="billingReview" state={over ? 'over_reviewed' : open === 0 ? 'reviewed' : 'open'}>
           {over
             ? 'Mehr geprüft als vereinbart'
             : open === 0
               ? 'Vollständig geprüft'
               : `Offen ${formatEuroCents(open)}`}
-        </Badge>
+        </StatusPill>
       </div>
       <p className="text-muted-foreground">
         {[

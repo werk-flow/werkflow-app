@@ -12,7 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
@@ -253,7 +253,9 @@ function UnreadableDraftRow({
           <p className="text-sm font-medium">Entwurf lässt sich nicht öffnen</p>
           {!here && <p className="text-xs text-muted-foreground">Anderer Auftrag</p>}
         </div>
-        <Badge variant="destructive">Nicht lesbar</Badge>
+        <StatusPill domain="deviceDraft" state="unreadable">
+          Nicht lesbar
+        </StatusPill>
       </div>
       <p className="text-xs text-muted-foreground">
         Diese Version der App kann den Entwurf nicht lesen. Er bleibt auf diesem Gerät gespeichert und wird
@@ -299,9 +301,9 @@ function DeviceDraftRow({
             {!here && ' · anderer Auftrag'}
           </p>
         </div>
-        <Badge variant={state.name === 'not_sent' ? 'destructive' : 'outline'}>
+        <StatusPill domain="deviceDraft" state={state.name}>
           {draftStateLabel(state)}
-        </Badge>
+        </StatusPill>
       </div>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {state.name !== 'sending' && (

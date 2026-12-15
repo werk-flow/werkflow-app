@@ -1,12 +1,8 @@
 'use client';
 
-import {
-  PRIORITY_CLASSES,
-  getJobStatusClass,
-  getJobStatusLabel,
-} from '@/components/auftraege/status-classes';
+import { jobStatusPill } from '@/components/auftraege/job-status';
+import { StatusPill } from '@/components/shared/status-pill';
 import { useCallback, type ReactNode } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { TextLink } from '@/components/ui/text-link';
 import type { MetadataField } from '@/components/shared/metadata-section';
 import { updateJob } from '@/lib/jobs/actions';
@@ -99,18 +95,14 @@ function buildJobDetailIdentityFields({
     },
     {
       label: 'Status',
-      value: (
-        <Badge variant="secondary" className={getJobStatusClass(liveJob)}>
-          {getJobStatusLabel(liveJob)}
-        </Badge>
-      ),
+      value: <StatusPill {...jobStatusPill(liveJob)} />,
     },
     {
       label: 'Priorität',
       value: (
-        <Badge variant="secondary" className={PRIORITY_CLASSES[liveJob.priority]}>
+        <StatusPill domain="priority" state={liveJob.priority}>
           {JOB_PRIORITY_LABELS[liveJob.priority]}
-        </Badge>
+        </StatusPill>
       ),
       editableConfig: isAdminOrManager
         ? {

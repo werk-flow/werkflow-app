@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { SectionTitle } from '@/components/shared/section-title';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/shared/status-pill';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -167,14 +167,18 @@ function SourceControls({ source, form, errors, disabled, onChange }: RowProps) 
  * use left, or time a Zeitkorrektur lowered to credit.
  */
 function SourceBadge({ source }: { source: BillingSource }) {
-  if (overReviewed(source)) return <Badge variant="warning">Mehr geprüft als verbraucht</Badge>;
   const open = openOf(source);
-  if (open < 0)
-    return <Badge variant="warning">{`Gutschrift ${quantityLabel(-open, source.unitLabel)}`}</Badge>;
+  const [state, label] = overReviewed(source)
+    ? (['over_reviewed', 'Mehr geprüft als verbraucht'] as const)
+    : open < 0
+      ? (['credit', `Gutschrift ${quantityLabel(-open, source.unitLabel)}`] as const)
+      : open === 0
+        ? (['reviewed', 'Vollständig geprüft'] as const)
+        : (['open', `Offen ${quantityLabel(open, source.unitLabel)}`] as const);
   return (
-    <Badge variant={open === 0 ? 'success' : 'secondary'}>
-      {open === 0 ? 'Vollständig geprüft' : `Offen ${quantityLabel(open, source.unitLabel)}`}
-    </Badge>
+    <StatusPill domain="billingReview" state={state}>
+      {label}
+    </StatusPill>
   );
 }
 

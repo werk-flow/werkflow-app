@@ -128,7 +128,6 @@ function ProjectHeaderRow({
         projectHref={projectHref}
         hasActiveWork={entry.hasActiveWork}
         isSettling={isSettling}
-        effectiveStatus={entry.effectiveStatus}
         progress={entry.progress}
         trafficLight={entry.trafficLight}
         allProjectUserIds={entry.allProjectUserIds}

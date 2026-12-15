@@ -2,12 +2,11 @@
 
 import { ShoppingBasket } from 'lucide-react';
 
-import { IDS_BASKET_RETURN_CLASSES } from '@/components/auftraege/status-classes';
-import { Badge } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { TextLink } from '@/components/ui/text-link';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
+import { StatusPill } from '@/components/shared/status-pill';
 import type { IdsWaitingBasketLink, IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import { formatBerlinDateTime } from '@/lib/utils';
 
@@ -42,9 +41,9 @@ export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }
                   <p className="min-w-0 text-sm font-medium wrap-anywhere">
                     <TextLink href={basketHref(basket.id)}>Warenkorb von {basket.supplierName}</TextLink>
                   </p>
-                  <Badge variant="secondary" className={IDS_BASKET_RETURN_CLASSES[basket.returnKind]}>
+                  <StatusPill domain="shopBasket" state={basket.returnKind}>
                     {basket.returnKind === 'bestellt' ? 'Im Shop bestellt' : 'Nur Warenkorb'}
-                  </Badge>
+                  </StatusPill>
                 </div>
                 <p className="text-xs text-muted-foreground wrap-anywhere">
                   {TARGET_PREFIX[basket.target.kind]} {basket.target.label}
