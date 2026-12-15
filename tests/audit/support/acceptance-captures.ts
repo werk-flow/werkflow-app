@@ -22,6 +22,7 @@ import type { TestWorld } from '../../golden/support/world';
 import type { CaptureSpec } from './acceptance-rounds';
 import { stateCapturePlan, type CaptureState } from './acceptance-state-plan';
 import { withState, type OpenedView } from './acceptance-states';
+import { showAppFonts } from './app-fonts';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
@@ -152,9 +153,7 @@ export async function expectReady(
       message: 'the shell shows its report button',
     })
     .toBeGreaterThan(0);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
+  await showAppFonts(page);
 }
 
 type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & {

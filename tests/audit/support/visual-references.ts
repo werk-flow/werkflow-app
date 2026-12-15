@@ -3,10 +3,11 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { hydrated, settled } from '../../golden/support/steps/interaction';
 import { clockInLauncher } from '../../golden/support/steps/time-tracking';
+import { showAppFonts } from './app-fonts';
 
 // Capture rules for the visual reference group (docs/technical/standards-audit.md,
 // "Rendered design acceptance"). A reference is a viewport screenshot of a
-// settled page: every live read landed, no skeleton, fonts loaded, the clock launcher ready, and every
+// settled page: every live read landed, no skeleton, drawn in the app's fonts, the clock launcher ready, and every
 // text the app derives from the wall clock replaced by a constant stand-in.
 // Replacing text keeps the layout of the stand-in constant, where a mask would
 // still let a longer weekday or month name move its neighbours. The calendar
@@ -158,7 +159,7 @@ export function pageBody(main: Locator): Locator {
  * Waits until the page shows its settled content: React hydrated every
  * element (`hydrated`: no server HTML left that a client render still
  * changes), the busy signals clear (`settled`: no skeleton, spinner, busy
- * region or route refresh), fonts loaded, the clock launcher ready.
+ * region or route refresh), the app's fonts drawn, the clock launcher ready.
  */
 export async function settlePage(page: Page, ready: Locator): Promise<void> {
   await expect(ready).toBeVisible();
@@ -166,9 +167,7 @@ export async function settlePage(page: Page, ready: Locator): Promise<void> {
   await settled(page);
   const launcher = clockInLauncher(page);
   if (await launcher.count()) await expect(launcher).toBeEnabled();
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
+  await showAppFonts(page);
 }
 
 /**
@@ -205,29 +204,22 @@ async function viewportText(page: Page): Promise<string> {
  * The app renders in its own fonts (app/layout.tsx). A capture of a system-font
  * fallback would record whatever fonts the machine has installed, so every
  * reference first proves that the body text and the page heading compute to
- * them and that their faces are loaded.
+ * them and that the browser draws them.
  */
 async function expectAppTypography(page: Page): Promise<void> {
-  const typography = await page.evaluate(async () => {
-    await document.fonts.ready;
+  await showAppFonts(page);
+  const typography = await page.evaluate(() => {
     const leadingFamily = (element: Element): string =>
       (getComputedStyle(element).fontFamily.split(',')[0] ?? '').trim().replace(/^["']|["']$/g, '');
     const heading = document.querySelector('main h1');
     return {
       body: leadingFamily(document.body),
       heading: heading ? leadingFamily(heading) : 'no page heading',
-      // document.fonts.check passes when no face matches at all; a loaded face proves the font arrived.
-      loaded: ['textFont', 'headingFont'].filter((family) =>
-        [...document.fonts].some(
-          (face) => face.family.replace(/["']/g, '') === family && face.status === 'loaded',
-        ),
-      ),
     };
   });
-  expect(typography, 'body text and page heading render in their loaded fonts').toEqual({
+  expect(typography, 'body text and page heading render in their fonts').toEqual({
     body: 'textFont',
     heading: 'headingFont',
-    loaded: ['textFont', 'headingFont'],
   });
 }
 

@@ -295,8 +295,10 @@
   }
 }
 
-/* Each font's stand-in until it arrives: a system font at the same widths and heights, on Windows
-   and Apple, Linux, and Android. tests/ui-contracts/foundation.spec.ts measures them. */
+/* Each font's stand-in: a system font at the same widths and heights, on Windows and Apple, Linux,
+   and Android. A font that misses the first paint leaves it in place until the app loads again.
+   Safari finds a bold font by its PostScript name only. tests/ui-contracts/foundation.spec.ts
+   measures them. */
 @font-face {
   font-family: 'Text Fallback';
   src: local('Arial'), local('Liberation Sans'), local('Roboto');
@@ -309,7 +311,7 @@
 @font-face {
   font-family: 'Text Fallback';
   font-weight: 500 600;
-  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
   size-adjust: 102%;
   ascent-override: 95%;
   descent-override: 23.6%;
@@ -317,7 +319,7 @@
 }
 @font-face {
   font-family: 'Heading Fallback';
-  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
   size-adjust: 97.2%;
   ascent-override: 105.5%;
   descent-override: 28.3%;
@@ -325,7 +327,7 @@
 }
 @font-face {
   font-family: 'Figure Fallback';
-  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
   size-adjust: 83.6%;
   ascent-override: 122.6%;
   descent-override: 32.9%;

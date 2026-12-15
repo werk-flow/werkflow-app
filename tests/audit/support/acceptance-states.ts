@@ -12,6 +12,7 @@ import {
   type StandaloneTarget,
   type StatePlan,
 } from './acceptance-state-plan';
+import { showAppFonts } from './app-fonts';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
@@ -217,9 +218,7 @@ async function expectState(
     ).toBeVisible();
     await settled(scope);
   }
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
+  await showAppFonts(page);
 }
 
 /**

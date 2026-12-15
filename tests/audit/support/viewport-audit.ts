@@ -1,5 +1,6 @@
 import type { CDPSession, Page, TestInfo } from '@playwright/test';
 
+import { showAppFonts } from './app-fonts';
 import { expect } from './fixtures';
 import { installShiftRecorder, shiftsAfterUsable } from './layout-shifts';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from './layout-measure';
@@ -92,6 +93,7 @@ export async function expectPhoneLayout(
   await expect(content.locator('[data-slot="skeleton"]:visible')).toHaveCount(0);
   await expect(content).not.toHaveText('');
   if (heading) await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+  await showAppFonts(page);
   await testInfo.attach('phone-layout', { body: await page.screenshot(), contentType: 'image/png' });
   await expectPhoneMeasures(page, route);
   await expectCurrentAreaItemInView(page, route);

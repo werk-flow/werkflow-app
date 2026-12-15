@@ -114,7 +114,7 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
 /** Controls as the app draws them: one word carries its own difference, which a sentence evens out. */
 const LABELS = ['Abbrechen', 'Speichern', 'Löschen', 'Kalendereintrag', 'Ausführung starten'];
 
-test('a font that arrives late moves nothing: its stand-in is as wide and as high', async ({ page }) => {
+test('each stand-in is as wide and as high as its font', async ({ page }) => {
   const stylesheet = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!stylesheet) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const measure = async (arrived: boolean): Promise<{ width: number; height: number }[]> => {

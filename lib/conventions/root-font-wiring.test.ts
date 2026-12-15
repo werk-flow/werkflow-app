@@ -28,6 +28,22 @@ test('the theme maps each role to its font, and each font has a stand-in of its 
   const declared = [...css.matchAll(/@font-face \{\s*font-family: '([^']+)'/g)].map(([, name]) => name);
   expect(named).toHaveLength(3);
   expect([...new Set(declared)]).toEqual(named);
+  // Safari finds an installed font by its family or PostScript name, never by its full name.
+  expect(css.match(/local\('Arial-BoldMT'\)/g)).toHaveLength(
+    css.match(/local\('Arial Bold'\)/g)?.length ?? 0,
+  );
+});
+
+test('a font never moves the page: each one is preloaded and optional', () => {
+  const calls = layout.match(/localFont\(\{[\s\S]*?\}\)/g) ?? [];
+  expect(calls).toHaveLength(3);
+  for (const call of calls) {
+    // `swap` redraws the page when the font arrives late.
+    expect(call).toContain("display: 'optional'");
+    // Next names a preloaded file apart from one that is not, so without the preload the same file
+    // gets a second address, and an optional font that first loads mid-session is never shown.
+    expect(call).not.toContain('preload');
+  }
 });
 
 test('no text step shares its name with a colour: `text-<name>` would set both', () => {
