@@ -521,7 +521,6 @@ const focusBorderMessage =
 const classBans = [
   [String.raw`h-screen|[0-9]vh\b`, viewportHeightMessage],
   [String.raw`(^|[\s:!])rounded(-[a-z]{1,2})?-([2-4]?xl|\[)`, radiusMessage],
-  [String.raw`(^|[\s:!])rounded(\s|$)`, radiusMessage],
   [String.raw`(^|[\s:!])shadow-([2-4]?xs|sm|md|[2-4]?x?l|lg)(\s|$)`, shadowMessage],
   [String.raw`-\[#|\[[a-z-]+:#`, hexClassMessage],
   [String.raw`(^|[\s:!])text-\[[0-9.]+(px|rem|em)?\]`, typeScaleMessage],
@@ -532,6 +531,24 @@ const classBanSelectors = ([pattern, message]) => [
   { selector: `Literal[value=/${pattern}/]`, message },
   { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
 ];
+/**
+ * `rounded` is also an English word („each rounded once“), so the bare class fails only where a string holds
+ * classes: in a `className`, in a class helper's call, or beside another utility.
+ */
+const bareRadius = String.raw`(^|[\s:!])rounded(\s|$)`;
+const bareRadiusSelectors = [
+  ...[
+    'JSXAttribute[name.name=/[cC]lassName$/]',
+    'CallExpression[callee.name=/^(cn|cva|plainButtonClassName)$/]',
+  ].flatMap((place) => [
+    { selector: `${place} Literal[value=/${bareRadius}/]`, message: radiusMessage },
+    { selector: `${place} TemplateElement[value.raw=/${bareRadius}/]`, message: radiusMessage },
+  ]),
+  ...classBanSelectors([
+    String.raw`^(?=[\s\S]*(^|[\s:!])(bg|text|border|size|[hwpm][xytrbl]?)-[a-z0-9])[\s\S]*(^|[\s:!])rounded(\s|$)`,
+    radiusMessage,
+  ]),
+];
 /** Off only in the figure role's home, components/ui/figure.ts. */
 const fontRoleSelectors = classBanSelectors([
   String.raw`(^|[\s:!])(font-(sans|serif|mono|heading|figure)\b|font-\[|text-figure-)`,
@@ -539,6 +556,7 @@ const fontRoleSelectors = classBanSelectors([
 ]);
 const stylingSelectors = [
   ...classBans.flatMap(classBanSelectors),
+  ...bareRadiusSelectors,
   ...fontRoleSelectors,
   {
     selector: 'Literal[value=/bg-gradient-/]',
