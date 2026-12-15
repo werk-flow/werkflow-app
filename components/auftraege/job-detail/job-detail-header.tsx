@@ -13,7 +13,7 @@ import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-butt
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
 import { type JobWithDetails, JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 
 type JobDetailHeaderProps = {

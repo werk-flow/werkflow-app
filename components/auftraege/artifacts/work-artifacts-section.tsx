@@ -8,7 +8,7 @@ import { useState, type Dispatch, type ReactElement, type SetStateAction } from 
 import { useSearchParams } from 'next/navigation';
 import { ClipboardList, Plus } from 'lucide-react';
 
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';

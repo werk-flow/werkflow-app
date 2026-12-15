@@ -219,7 +219,7 @@ test('only StatusPill reads a pill color from the map', () => {
       file !== STATUS_HOME && readFileSync(resolve(repositoryRoot, file), 'utf8').includes('statusPillColor'),
   );
   // Elsewhere: render <StatusPill domain state>, which leaves no color to choose.
-  expect(readers).toEqual(['components/shared/status-pill.tsx']);
+  expect(readers).toEqual(['components/ui/badge.tsx']);
 });
 
 // Job, project and work states take their colors from one owner, so a state

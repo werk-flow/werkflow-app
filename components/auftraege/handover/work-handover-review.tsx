@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { InlinePending } from '@/components/ui/inline-pending';
 import {

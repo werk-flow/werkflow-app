@@ -6,7 +6,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { TextLink } from '@/components/ui/text-link';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import type { IdsWaitingBasketLink, IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import { formatBerlinDateTime } from '@/lib/utils';
 

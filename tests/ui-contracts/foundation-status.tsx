@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { StatusDomain, StatusStates } from '@/components/auftraege/status-classes';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
 import {

@@ -1,4 +1,4 @@
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { JOB_PRIORITY_LABELS, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { formatGermanDate } from '@/lib/utils';

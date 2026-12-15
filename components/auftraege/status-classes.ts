@@ -4,9 +4,9 @@ import type { ReadinessDimension } from '@/lib/dispatch/types';
 import type { SiteAccessProposalStatus } from '@/lib/site-access-proposals/types';
 import type { Database } from '@werkflow/database-types';
 
-// The one map from a state to its colour. `StatusPill` (components/shared/status-pill.tsx) draws
-// it and takes a domain with its state, so no screen can pick a colour. Type imports only: every
-// route with a pill downloads this file, so the German words stay with their domains.
+// The one map from a state to its colour. `StatusPill` (components/ui/badge.tsx) draws it and
+// takes a domain with its state, so no screen can pick a colour. Type imports only: every page
+// downloads this file with the shell, so the German words stay with their domains.
 
 type Enums = Database['public']['Enums'];
 

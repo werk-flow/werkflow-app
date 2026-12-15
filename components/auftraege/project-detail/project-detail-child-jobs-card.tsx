@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';

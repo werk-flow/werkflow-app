@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import type { MetadataField } from '@/components/shared/metadata-section';
 import { type DerivedProjectStatus, type Project, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import { updateProject } from '@/lib/projects/actions';

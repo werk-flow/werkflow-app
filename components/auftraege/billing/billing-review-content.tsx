@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { SectionTitle } from '@/components/shared/section-title';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';

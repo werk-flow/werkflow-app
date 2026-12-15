@@ -26,7 +26,7 @@ import { toLocalDateString } from '@/lib/utils';
 import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { isStartedOccurrence, type CalendarBoardRow } from '@/lib/calendar/board';
 import { reassignmentChanges, type BoardPeople } from '@/lib/calendar/board-model';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';

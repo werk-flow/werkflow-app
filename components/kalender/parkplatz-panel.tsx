@@ -11,7 +11,7 @@ import { PARKING_REASON_LABELS, type JobParkingContext } from '@/lib/parking/typ
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 import { CALENDAR_LAYER_CLASS } from './surface/layers';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];

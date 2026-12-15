@@ -2,7 +2,7 @@
 
 import { X } from 'lucide-react';
 
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { getCoverageStatusLabel, type JobQualificationDetail } from '@/lib/qualifications/types';

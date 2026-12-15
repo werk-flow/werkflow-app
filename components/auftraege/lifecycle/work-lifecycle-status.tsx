@@ -3,8 +3,7 @@
 import { useId } from 'react';
 import { Ban, CheckCircle2, CirclePause, Play, RefreshCw } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
-import { StatusPill, type StatusPillProps } from '@/components/shared/status-pill';
+import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { ReadinessDimension, UnplannedReason } from '@/lib/dispatch/types';

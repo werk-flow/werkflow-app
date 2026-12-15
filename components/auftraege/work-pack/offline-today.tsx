@@ -14,8 +14,7 @@ import { useCallback, useEffect, useState, type ReactElement, type ReactNode } f
 
 import { contactCustomerLine } from '@/components/auftraege/work-pack/contact-customer-line';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Badge } from '@/components/ui/badge';
-import { StatusPill } from '@/components/shared/status-pill';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';

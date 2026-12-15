@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import type { FieldSiteAccess, JobSiteAccessProposal } from '@/lib/site-access-proposals/types';
 import { formatGermanDate } from '@/lib/utils';
 import { FieldSiteAccessButton, FieldSiteAccessReadError } from './field-site-access-proposal';

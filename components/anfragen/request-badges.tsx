@@ -1,4 +1,4 @@
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import {
   REQUEST_STATUS_LABELS,
   REQUEST_URGENCY_LABELS,

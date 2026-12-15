@@ -2,7 +2,7 @@ import { AcceptedScopeList, ScopeTotalsList } from '@/components/angebote/offer-
 import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { TextLink } from '@/components/ui/text-link';
 import { billingReviewHref } from '@/lib/orders/billing-types';
 import {

@@ -1,7 +1,7 @@
 'use client';
 
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { useCallback, type ReactNode } from 'react';
 import { TextLink } from '@/components/ui/text-link';
 import type { MetadataField } from '@/components/shared/metadata-section';

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 
 describe('StatusPill', () => {
   test('refuses a foreign state, a colour, a variant and a class at the typecheck', () => {

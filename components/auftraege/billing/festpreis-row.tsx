@@ -1,6 +1,6 @@
 'use client';
 
-import { StatusPill } from '@/components/shared/status-pill';
+import { StatusPill } from '@/components/ui/badge';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { formatEuroCents } from '@/lib/document-rendering/format';
