@@ -15,9 +15,9 @@ export function MaintenanceContentSkeleton() {
       <Skeleton className="h-9 w-full" />
       <div className="space-y-4">
         <div className="inline-flex h-9 items-center gap-1 rounded-md bg-muted p-0.5">
-          <Skeleton className="h-8 w-28" />
-          <Skeleton className="h-8 w-20" />
-          <Skeleton className="h-8 w-32" />
+          <Skeleton className="bg-background h-8 w-28" />
+          <Skeleton className="bg-background h-8 w-20" />
+          <Skeleton className="bg-background h-8 w-32" />
         </div>
         <MaintenanceDueListSkeleton />
       </div>

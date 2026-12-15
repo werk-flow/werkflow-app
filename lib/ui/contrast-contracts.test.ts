@@ -225,7 +225,7 @@ function classesOf(element: ts.JsxOpeningLikeElement): string {
   return attribute?.getText() ?? '';
 }
 
-/** Marks and hover fills whose nearest ground in the same file is one they do not show on. */
+/** Marks, hover fills and placeholders whose nearest ground in the same file is one they do not show on. */
 function lostOnTheirGround(path: string, source: string): string[] {
   const lost: string[] = [];
   const visit = (node: ts.Node, ground: string | undefined): void => {
@@ -237,9 +237,11 @@ function lostOnTheirGround(path: string, source: string): string[] {
     let inner = ground;
     if (element) {
       const classes = classesOf(element);
-      const mid = /(?<![\w:-])bg-([a-z]+-mid)/.exec(classes)?.[1];
+      const mid = /(?<![\w:-])bg-([a-z]+-mid)|scheduleLampColor/.exec(classes)?.[0];
       if (mid && ground && /^(?:muted|hover-ghost|[a-z]+-soft)$/.test(ground))
         lost.push(`${path}: ${mid} on ${ground}`);
+      const skeleton = element.tagName.getText() === 'Skeleton';
+      if (skeleton && ground === 'muted' && !groundOf(element)) lost.push(`${path}: Skeleton on ${ground}`);
       inner = groundOf(element) ?? ground;
       if (/hover:bg-hover(?![\w-])/.test(classes) && /^(?:panel|calendar-cell-off)$/.test(inner ?? ''))
         lost.push(`${path}: hover on ${inner}`);
@@ -251,13 +253,13 @@ function lostOnTheirGround(path: string, source: string): string[] {
 }
 
 // A middle tone holds 3 : 1 on the page, not on a wash or on `muted`. Dark `hover` is `panel` itself.
-test('no dot stands on a wash, and nothing on a panel answers with the panel colour', () => {
+test('no dot stands on a wash, no placeholder on its own fill, and nothing on a panel answers with the panel colour', () => {
   expect(
     lostOnTheirGround(
       'x',
-      '<p className="bg-panel"><b className="hover:bg-hover" /><i className={cn("bg-info-soft")}><s className="bg-info-mid" /></i></p>',
+      '<p className="bg-panel"><b className="hover:bg-hover" /><i className={cn("bg-info-soft")}><s className="bg-info-mid" /></i><u className="bg-muted"><Skeleton /></u></p>',
     ),
-  ).toEqual(['x: hover on panel', 'x: info-mid on info-soft']);
+  ).toEqual(['x: hover on panel', 'x: bg-info-mid on info-soft', 'x: Skeleton on muted']);
   const files = [...new Glob('{app,components}/**/*.tsx').scanSync({ cwd: root })].filter(
     (path) => !path.includes('.test.'),
   );
