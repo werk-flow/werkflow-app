@@ -3,7 +3,7 @@ import { imageMagick, runBinary, type BinaryResult } from './binaries';
 import { isTextPage, parseBboxLayout, parseOsd, parseTesseractTsv } from './extractor-output';
 import type { ImageMagickFailure } from './imagemagick-failure';
 import { readUpright, type Rotation } from './orientation';
-import { uprightArguments } from './page-size';
+import { pageResolution, uprightArguments } from './page-size';
 import type { ExtractedDocument, Page } from './types';
 
 // Reads one document's words with their positions through the local
@@ -54,8 +54,8 @@ function readBytes(file: string): Buffer | null {
 
 /**
  * Text from the PDF's text layer. A page whose text covers too little of it
- * (none, or a stamp on a scan) is rendered at 300 dpi and read by OCR instead,
- * so no word is read twice.
+ * (none, or a stamp on a scan) is rendered, at 300 dpi unless it is oversized
+ * (page-size.ts), and read by OCR instead, so no word is read twice.
  */
 export function extractPdf(file: string): Extraction {
   const bytes = readBytes(file);
@@ -67,7 +67,8 @@ export function extractPdf(file: string): Extraction {
   for (const [index, page] of pages.entries()) {
     if (isTextPage(page)) continue;
     const number = String(page.number);
-    const raster = runBinary('pdftoppm', ['-r', '300', '-png', '-f', number, '-l', number, '-'], bytes);
+    const resolution = String(pageResolution(page));
+    const raster = runBinary('pdftoppm', ['-r', resolution, '-png', '-f', number, '-l', number, '-'], bytes);
     if (!raster.ok) return extractionFailure('pdftoppm', raster);
     const read = ocrPage({ bytes: raster.stdout, format: 'png' }, page.number);
     if (!read.ok) return read;

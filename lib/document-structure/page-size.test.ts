@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { uprightArguments } from './page-size';
+import { pageResolution, uprightArguments } from './page-size';
 
 /** A JPEG's first segments: an APP1 segment, optional fill bytes, then a baseline or progressive frame header. */
 function jpegHeader(width: number, height: number, options: { frame?: number; fill?: boolean } = {}): Buffer {
@@ -29,6 +29,26 @@ const hintOf = (bytes: Buffer) => {
 };
 
 describe('structure probe page size', () => {
+  test('a PDF page up to 16 MP is rendered at 300 dpi, A4 included', () => {
+    expect(pageResolution({ width: 595, height: 842 })).toBe(300);
+    expect(pageResolution({ width: 960, height: 960 })).toBe(300);
+  });
+
+  test('an oversized PDF page is rendered at the resolution that keeps it within 16 MP', () => {
+    // An A4 scan whose 300 dpi pixel count was written as its size in points, and the largest page PDF allows.
+    for (const [width, height, dpi] of [
+      [2480, 3509, 97],
+      [14400, 14400, 20],
+    ] as const) {
+      expect(pageResolution({ width, height })).toBe(dpi);
+      expect(((width * dpi) / 72) * ((height * dpi) / 72)).toBeLessThanOrEqual(16_000_000);
+    }
+  });
+
+  test('a PDF page without a size is rendered at 300 dpi', () => {
+    expect(pageResolution({ width: 0, height: 0 })).toBe(300);
+  });
+
   test('the size of a JPEG comes from its frame header, after other segments and fill bytes, baseline or progressive', () => {
     expect(hintOf(jpegHeader(8000, 6000))).toBe('jpeg:size=4619x3465');
     expect(hintOf(jpegHeader(8160, 6120, { frame: 0xc2, fill: true }))).toBe('jpeg:size=4619x3465');
