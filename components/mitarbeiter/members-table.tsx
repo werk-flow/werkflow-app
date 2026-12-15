@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { ListRowActions } from '@/components/ui/row-actions';
 
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -11,7 +12,7 @@ import { Users } from 'lucide-react';
 
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { MemberActionsMenu } from './member-actions-menu';

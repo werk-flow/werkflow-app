@@ -3,7 +3,6 @@ import * as React from 'react';
 
 import { FIELD_WORKER_ROW_LINK_CLASS } from '@/components/ui/field-worker-targets';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { RowActionsGuard } from '@/components/ui/row-actions-guard';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
@@ -70,21 +69,3 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
   },
 );
 ListRow.displayName = 'ListRow';
-
-/**
- * The controls of an interactive row (its action menu, its selection
- * checkbox): a click or key inside them never also opens the row.
- */
-export function ListRowActions({
-  className,
-  children,
-}: {
-  className?: string | undefined;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <RowActionsGuard slot="list-row-actions" className={className}>
-      {children}
-    </RowActionsGuard>
-  );
-}

@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { RowActionsGuard } from '@/components/ui/row-actions-guard';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
@@ -131,7 +130,7 @@ const TableHead = React.forwardRef<
 ));
 TableHead.displayName = 'TableHead';
 
-const TABLE_CELL_CLASS =
+export const TABLE_CELL_CLASS =
   'p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]';
 
 /**
@@ -162,25 +161,6 @@ const TableCell = React.forwardRef<
 ));
 TableCell.displayName = 'TableCell';
 
-/**
- * The cell of an interactive row's own controls (its menu, its expand toggle).
- * Only the controls keep a click from also opening the row; the cell's padding
- * stays the row, so a press there does what the row's pressed paint promises.
- */
-function TableActionsCell({
-  className,
-  children,
-}: {
-  className?: string | undefined;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <td className={cn(TABLE_CELL_CLASS, className)}>
-      <RowActionsGuard className="inline-flex align-middle">{children}</RowActionsGuard>
-    </td>
-  );
-}
-
 const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(
   ({ className, ...props }, ref) => (
     <caption ref={ref} className={cn('mt-4 text-sm text-muted-foreground', className)} {...props} />
@@ -188,14 +168,4 @@ const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttribu
 );
 TableCaption.displayName = 'TableCaption';
 
-export {
-  Table,
-  TableHeader,
-  TableBody,
-  TableFooter,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableActionsCell,
-  TableCaption,
-};
+export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption };

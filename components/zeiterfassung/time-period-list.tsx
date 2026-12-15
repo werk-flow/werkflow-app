@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { CalendarRange } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -14,7 +15,7 @@ import {
   SkeletonTable,
   type SkeletonColumn,
 } from '@/components/ui/skeleton-table';
-import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import {
   formatPeriod,
   PERIOD_STATE_BADGE_VARIANTS,

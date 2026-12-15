@@ -4,10 +4,11 @@ import { createElement, type ReactElement } from 'react';
 import { Folder } from 'lucide-react';
 
 import { Checkbox } from '@/components/ui/checkbox';
+import { ListRowActions } from '@/components/ui/row-actions';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
+import { ListRow } from '@/components/ui/list-row';
 import { formatFileSize } from '@/lib/documents/format';
 import {
   DOCUMENT_CATEGORY_LABELS,

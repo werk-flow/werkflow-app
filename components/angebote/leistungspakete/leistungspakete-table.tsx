@@ -2,9 +2,10 @@
 
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
 import { Badge } from '@/components/ui/badge';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
+import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
+import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { quantityInput } from '@/lib/invoices/draft-form';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import type { PackageLine, PackageListEntry } from '@/lib/price-catalog/packages';

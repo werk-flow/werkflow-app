@@ -1,6 +1,7 @@
 'use client';
 
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { cn } from '@/lib/utils';
 
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
@@ -10,9 +11,9 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { Building2 } from 'lucide-react';
 
-import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
+import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import type { OptimisticListItem } from '@/hooks/use-optimistic-list';

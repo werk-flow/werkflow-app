@@ -14,6 +14,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Badge } from '@/components/ui/badge';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { Banner, type BannerVariant } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,15 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
 import { Spinner } from '@/components/ui/spinner';
-import {
-  Table,
-  TableActionsCell,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
 
 const retry = (): Promise<void> => Promise.resolve();
