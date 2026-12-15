@@ -13,7 +13,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { Banner, type BannerVariant } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -114,7 +114,9 @@ export function ListBlock() {
           {ROWS.filter(({ selected }) => !selected).map(({ label, shown }) => (
             <ListRow key={label} interactive data-shown-state={shown}>
               <span className="min-w-0 truncate text-sm font-medium">{label}</span>
-              <Badge variant="success">Erledigt</Badge>
+              <StatusPill domain="work" state="execution_complete">
+                Erledigt
+              </StatusPill>
             </ListRow>
           ))}
         </Group>
@@ -261,7 +263,11 @@ export function PageBlock() {
               breadcrumbs={[{ label: 'Aufträge', href: '#auftraege' }, { label: 'AUF-2026-0412' }]}
               title="Heizung warten"
               subtitle="Beispiel GmbH"
-              badges={<Badge variant="success">Erledigt</Badge>}
+              badges={
+                <StatusPill domain="work" state="execution_complete">
+                  Erledigt
+                </StatusPill>
+              }
               actions={<Button variant="outline">Bearbeiten</Button>}
             />
             <PageBody>

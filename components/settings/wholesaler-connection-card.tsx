@@ -1,7 +1,7 @@
 'use client';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -49,9 +49,9 @@ export function WholesalerConnectionCard({
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           {wholesaler.name}
-          <Badge variant={connection ? 'success' : 'secondary'}>
+          <StatusPill domain="wholesalerAccess" state={connection ? 'set_up' : 'missing'}>
             {connection ? 'Zugang eingerichtet' : 'Nicht eingerichtet'}
-          </Badge>
+          </StatusPill>
           <InlinePending active={form.isPending} label="Zugang wird gespeichert" />
         </CardTitle>
         <CardDescription>

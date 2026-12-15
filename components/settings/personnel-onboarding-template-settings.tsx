@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -188,13 +188,13 @@ function OnboardingTemplateList({
               {template.description ? ` · ${template.description}` : ''}
             </p>
           </div>
-          <Badge variant="secondary">
+          <StatusPill domain="onboardingTemplate" state={template.state}>
             {template.state === 'published'
               ? 'Veröffentlicht'
               : template.state === 'draft'
                 ? 'Entwurf'
                 : 'Archiviert'}
-          </Badge>
+          </StatusPill>
         </li>
       ))}
     </ul>

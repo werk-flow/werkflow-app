@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { Check, HelpCircle, RotateCcw, X } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -55,17 +55,6 @@ function SnapshotSummary({
   );
 }
 
-function statusClass(status: TimeCorrectionRequest['status']): string {
-  if (status === 'approved') return 'bg-success-soft text-success-soft-foreground';
-  if (status === 'rejected' || status === 'application_failed') {
-    return 'bg-destructive/10 text-destructive';
-  }
-  if (status === 'clarification_required') {
-    return 'bg-warning-soft text-warning-soft-foreground';
-  }
-  return 'bg-muted text-muted-foreground';
-}
-
 type TimeCorrectionRequestCardProps = {
   request: TimeCorrectionRequest;
   mode: 'approvals' | 'history';
@@ -108,9 +97,9 @@ function TimeCorrectionRequestHeader({
         <div className="min-w-0 flex-1">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             {TIME_CORRECTION_KIND_LABELS[request.kind]}
-            <Badge variant="outline" className={statusClass(request.status)}>
+            <StatusPill domain="timeCorrection" state={request.status}>
               {TIME_CORRECTION_STATUS_LABELS[request.status]}
-            </Badge>
+            </StatusPill>
             <InlinePending active={requestBusy} />
           </CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">

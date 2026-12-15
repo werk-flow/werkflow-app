@@ -19,13 +19,6 @@ export const PERIOD_STATE_LABELS: Readonly<Record<TimePeriodState, string>> = {
   reopened: 'Wieder geöffnet',
 };
 
-/** The badge color of a period state: an open period waits for its close, a closed one is done. */
-export const PERIOD_STATE_BADGE_VARIANTS: Readonly<Record<TimePeriodState, 'warning' | 'success'>> = {
-  prepared: 'warning',
-  closed: 'success',
-  reopened: 'warning',
-};
-
 export const FINDING_LABELS: Readonly<Record<TimeFindingKind, string>> = {
   missing_policy: 'Arbeitszeitregel fehlt',
   missing_opening_balance: 'Zeitkonto fehlt',

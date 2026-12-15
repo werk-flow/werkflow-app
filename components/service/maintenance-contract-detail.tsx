@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { SubpageHeader } from '@/components/shared/subpage-header';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -43,7 +43,11 @@ export function MaintenanceContractContent({
       />
       <SubpageHeader
         title={`Wartungsvertrag ${coverage.coverageNumber}`}
-        description={<Badge variant="secondary">{MAINTENANCE_COVERAGE_STATUS_LABELS[coverage.status]}</Badge>}
+        description={
+          <StatusPill domain="maintenanceCoverage" state={coverage.status}>
+            {MAINTENANCE_COVERAGE_STATUS_LABELS[coverage.status]}
+          </StatusPill>
+        }
         actions={
           <Button asChild variant="outline">
             <Link href="/service/wartung">Zur Wartung</Link>
@@ -154,9 +158,9 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
                 <Link href={maintenancePlanSearchHref(plan.planNumber)}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{plan.planNumber}</span>
-                    <Badge variant="secondary">
+                    <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
                       {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
-                    </Badge>
+                    </StatusPill>
                   </div>
                   <span className="text-sm">
                     {plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ') ||
@@ -171,7 +175,9 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
                     </span>
                     {plan.nextDueDate &&
                       isMaintenanceDueOverdue({ dueDate: plan.nextDueDate, status: 'open' }, today) && (
-                        <Badge variant="destructive">Überfällig</Badge>
+                        <StatusPill domain="maintenancePlanDue" state="overdue">
+                          Überfällig
+                        </StatusPill>
                       )}
                   </div>
                 </Link>

@@ -2,7 +2,7 @@
 
 import { Plus } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -126,9 +126,9 @@ function PersonnelLifecycleRequirementRow({
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1">
         <InlinePending active={rowBusy.isBusy(requirement.id)} label="Anforderung wird aktualisiert" />
-        <Badge variant={requirement.state === 'blocked' ? 'destructive' : 'secondary'}>
+        <StatusPill domain="requirement" state={requirement.state}>
           {REQUIREMENT_STATE_LABELS[requirement.state]}
-        </Badge>
+        </StatusPill>
         {canManage ? (
           <>
             <Button

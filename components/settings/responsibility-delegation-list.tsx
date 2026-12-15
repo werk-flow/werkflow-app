@@ -6,7 +6,7 @@ import {
   personName,
 } from '@/components/settings/responsibility-display';
 import { useBanner } from '@/components/ui/banner';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { endResponsibilityDelegation } from '@/lib/responsibilities/actions';
@@ -15,12 +15,12 @@ import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { formatGermanDate } from '@/lib/utils';
 
-const DELEGATION_BADGES = {
-  planned: { label: 'Geplant', variant: 'outline' },
-  active: { label: 'Zeitlich begrenzt', variant: 'outline' },
-  ended: { label: 'Beendet', variant: 'secondary' },
-  removed: { label: 'Entfernt', variant: 'secondary' },
-} as const satisfies Record<DelegationWindowState, { label: string; variant: 'outline' | 'secondary' }>;
+const DELEGATION_LABELS = {
+  planned: 'Geplant',
+  active: 'Zeitlich begrenzt',
+  ended: 'Beendet',
+  removed: 'Entfernt',
+} as const satisfies Record<DelegationWindowState, string>;
 
 /** A window that has not started is removed, so it never takes effect; a running one ends today. */
 const PLANNED_ACTION = { label: 'Entfernen', pending: 'Wird entfernt…' };
@@ -64,7 +64,6 @@ export function DelegationList({
     <ul className="grid gap-2">
       {delegations.map((delegation) => {
         const state = delegationWindowState(delegation, data.businessDate);
-        const badge = DELEGATION_BADGES[state];
         const action = state === 'planned' ? PLANNED_ACTION : state === 'active' ? ACTIVE_ACTION : null;
         return (
           <li
@@ -79,7 +78,9 @@ export function DelegationList({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant={badge.variant}>{badge.label}</Badge>
+              <StatusPill domain="delegation" state={state}>
+                {DELEGATION_LABELS[state]}
+              </StatusPill>
               {canEdit && action ? (
                 <Button
                   type="button"

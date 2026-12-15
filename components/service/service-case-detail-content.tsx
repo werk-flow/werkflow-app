@@ -13,7 +13,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { WorkRequestEntriesSection } from '@/components/auftraege/shared/work-request-entries-section';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -90,7 +90,9 @@ function ServiceCaseDetailHeader({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-sm text-muted-foreground">{item.caseNumber}</span>
-            <Badge variant="secondary">{SERVICE_CASE_STATUS_LABELS[item.status]}</Badge>
+            <StatusPill domain="serviceCase" state={item.status}>
+              {SERVICE_CASE_STATUS_LABELS[item.status]}
+            </StatusPill>
             <span className="text-sm text-muted-foreground">{SERVICE_CASE_URGENCY_LABELS[item.urgency]}</span>
           </div>
           <h2 className="mt-1 break-words text-xl font-semibold">{item.summary}</h2>

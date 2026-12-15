@@ -1,7 +1,16 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
 import { HIDDEN_STATUS_HINT, type StatusVisibility } from './member-status-visibility';
+
+const PRESENCE_LABELS = {
+  working: 'Arbeitet',
+  working_pending: 'Arbeitet (ausstehend)',
+  on_break: 'Macht Pause',
+  clocked_out: 'Nicht eingestempelt',
+} as const;
 
 interface StatusBadgeProps {
   status?: 'clocked_out' | 'working' | 'on_break' | undefined;
@@ -18,57 +27,32 @@ export function StatusBadge({
   visibility = 'visible',
 }: StatusBadgeProps) {
   const effectiveStatus = status ?? (isClockedIn ? 'working' : 'clocked_out');
-
-  // A neutral label, never one that reads as „this person is unavailable“.
-  if (visibility !== 'visible') {
-    const hint = visibility === 'hidden' ? HIDDEN_STATUS_HINT : undefined;
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
-        title={hint}
-      >
-        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />
-        {visibility === 'hidden' ? 'Status nicht sichtbar' : 'Status nicht geladen'}
-        {hint ? <span className="sr-only">. {hint}</span> : null}
-      </span>
-    );
-  }
-
-  // Pending state (working but awaiting approval)
-  if (effectiveStatus === 'working' && isPending) {
-    return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
-        <span className="h-1.5 w-1.5 rounded-full bg-warning animate-live" />
-        Arbeitet (ausstehend)
-      </span>
-    );
-  }
-
-  if (effectiveStatus === 'on_break') {
-    return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
-        <span className="h-1.5 w-1.5 rounded-full bg-warning animate-live" />
-        Macht Pause
-      </span>
-    );
-  }
+  const presence =
+    visibility !== 'visible'
+      ? 'unknown'
+      : effectiveStatus === 'working' && isPending
+        ? 'working_pending'
+        : effectiveStatus;
+  const hint = visibility === 'hidden' ? HIDDEN_STATUS_HINT : undefined;
 
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
-        effectiveStatus === 'working'
-          ? 'bg-success-soft text-success-soft-foreground'
-          : 'bg-muted text-muted-foreground',
-      )}
-    >
-      <span
-        className={cn(
-          'h-1.5 w-1.5 rounded-full',
-          effectiveStatus === 'working' ? 'bg-success animate-live' : 'bg-muted-foreground',
-        )}
-      />
-      {effectiveStatus === 'working' ? 'Arbeitet' : 'Nicht eingestempelt'}
+    <span title={hint} className="inline-flex">
+      <StatusPill domain="presence" state={presence} size="sm">
+        <span
+          className={cn(
+            'mr-0.5 size-1.5 rounded-full',
+            presence !== 'unknown' && presence !== 'clocked_out' && 'animate-live',
+            statusMarkColor('presence', presence),
+          )}
+        />
+        {/* A neutral label, never one that reads as „this person is unavailable“. */}
+        {visibility === 'hidden'
+          ? 'Status nicht sichtbar'
+          : presence === 'unknown'
+            ? 'Status nicht geladen'
+            : PRESENCE_LABELS[presence]}
+        {hint ? <span className="sr-only">. {hint}</span> : null}
+      </StatusPill>
     </span>
   );
 }

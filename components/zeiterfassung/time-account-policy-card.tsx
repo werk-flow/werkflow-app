@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { StarterTimePolicyForm } from '@/components/zeiterfassung/time-account-settings-forms';
 import type { PolicyVersionLine } from '@/lib/time-accounts/policy-versions';
@@ -28,8 +28,16 @@ function PolicyVersionList({ policy }: { policy: TimeAccountSettingsData['polici
             <span>Version {line.version}</span>
             <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
               {versionSpan(line)}
-              {line.status === 'in_force' && <Badge variant="success">Gilt heute</Badge>}
-              {line.status === 'planned' && <Badge>Geplant</Badge>}
+              {line.status === 'in_force' && (
+                <StatusPill domain="timePolicy" state="in_force">
+                  Gilt heute
+                </StatusPill>
+              )}
+              {line.status === 'planned' && (
+                <StatusPill domain="timePolicy" state="planned">
+                  Geplant
+                </StatusPill>
+              )}
             </span>
           </li>
         ))}

@@ -3,7 +3,7 @@
 import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Award, Users } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -26,9 +26,9 @@ function OwnQualificationCard({ definition, record, today }: OwnQualificationCar
           <h3 className="font-medium">{definition.name}</h3>
           <p className="text-xs text-muted-foreground">{getCapabilityKindLabel(definition.kind)}</p>
         </div>
-        <Badge variant={expired ? 'destructive' : future ? 'secondary' : 'outline'}>
+        <StatusPill domain="ownQualification" state={expired ? 'expired' : future ? 'future' : 'valid'}>
           {expired ? 'Abgelaufen' : future ? 'Noch nicht gültig' : 'Gültig'}
-        </Badge>
+        </StatusPill>
       </div>
       <p className="text-sm text-muted-foreground">
         Gültig ab {formatGermanDate(record.validFrom)}
