@@ -19,6 +19,8 @@ type Color = readonly [number, number, number];
 type Theme = Record<string, string>;
 
 const ALIAS = /^var\(--([\w-]+)\)$/;
+/** A token at part of its strength, which paints as that token with alpha over the surface below. */
+const FADED = /^color-mix\(in oklab, var\(--([\w-]+)\) ([\d.]+)%, transparent\)$/;
 
 /** The token that a role names, or the token itself when it has a value of its own. */
 function aliasedToken(theme: Theme, token: string): string {
@@ -34,7 +36,7 @@ function parseTheme(source: string): Theme {
     const value = declaration.value.trim();
     const supported = /^#[\da-f]{6}$/i.test(value);
     if (/^chart-\d+$/.test(name) && !supported) throw new Error(`Unsupported chart color ${name}: ${value}`);
-    if (supported || ALIAS.test(value)) theme[name] = value;
+    if (supported || ALIAS.test(value) || FADED.test(value)) theme[name] = value;
   });
   return theme;
 }
@@ -236,6 +238,9 @@ function measuredPairs(mode: string, theme: Theme): Pair[] {
   ]) {
     if (fg && bg) add('body', fg, bg);
   }
+  const [, ghost, strength] = FADED.exec(theme['hover-ghost'] ?? '') ?? [];
+  for (const surface of surfaces)
+    add('body', 'hover-foreground', ghost ? `${ghost}@${Number(strength) / 100}/${surface}` : 'hover-ghost');
   for (const surface of [...surfaces, 'popover', 'calendar-gutter', 'calendar-cell-off', 'calendar-today'])
     add('label', 'muted-foreground', surface);
   add('label', 'secondary-foreground', 'secondary');
@@ -388,6 +393,15 @@ test('a role that names another token shares its pairs only until it has a value
   ])
     expect(failures[pair], pair).toEqual(['wcag', 'apca']);
   expect(failures).not.toEqual(baseline);
+});
+
+test('the text of a ghost button is measured on its hover, faded or not', () => {
+  const faded = '--hover-ghost: color-mix(in oklab, var(--hover) 50%, transparent);';
+  expect(stylesheet).toContain(faded);
+  const opaque = contrastFailures(stylesheet.replace(faded, '--hover-ghost: #d9d6e2;'));
+  expect(opaque['dark/body/accent-foreground on hover-ghost']).toEqual(['wcag', 'apca']);
+  const mixed = contrastFailures(stylesheet.replace(faded, faded.replace('--hover)', '--hover-foreground)')));
+  expect(mixed['dark/body/accent-foreground on accent-foreground@0.5/card']).toEqual(['wcag', 'apca']);
 });
 
 test('the calendar now marker is measured against off-day rows', () => {

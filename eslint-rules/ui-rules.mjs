@@ -2250,9 +2250,15 @@ const noPointerFocusRingRule = {
 // (`aria-selected:hover:bg-accent`).
 const STATE_COLOR = /^[a-z-]+-(accent|hover)(?:-foreground|-ghost)?(?:\/.+)?$/;
 const SELECTED_VARIANT =
-  /(?:aria-(?:selected|current|checked|pressed)|data-\[?(?:selected|current|range-)|state=(?:active|checked|on|selected)\b)/;
+  /(?:aria-\[?(?:selected|current|checked|pressed)|data-\[?(?:selected|current|range-)|state=(?:active|checked|on|selected)\b)/;
 const POINTED_VARIANT =
   /(?:hover|focus|highlighted|expanded|data-\[?pressed|state=open|(?:^|[:&])(?:(?:group|peer)-)?active(?=$|[:/\]]))/;
+/** Whether a variant names the state; `not-aria-selected` and `data-[selected=false]` name its absence. */
+const namesState = (variants, state) =>
+  variants
+    .replace(/:not\([^)]*\)/g, '')
+    .split(/:(?![^[]*\])/)
+    .some((variant) => !/^(?:(?:group|peer)-)?not-|=['"]?false/.test(variant) && state.test(variant));
 const hoverApartFromSelectedRule = {
   meta: {
     type: 'problem',
@@ -2270,7 +2276,7 @@ const hoverApartFromSelectedRule = {
         const role = STATE_COLOR.exec(utilityOf(token))?.[1];
         if (!role) continue;
         const variants = token.slice(0, token.lastIndexOf(':') + 1);
-        const hovers = POINTED_VARIANT.test(variants) && !SELECTED_VARIANT.test(variants);
+        const hovers = namesState(variants, POINTED_VARIANT) && !namesState(variants, SELECTED_VARIANT);
         if (role === 'accent' && hovers)
           context.report({ node, messageId: 'hoverUsesSelected', data: { token } });
         if (role === 'hover' && !hovers)
