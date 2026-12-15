@@ -14,6 +14,7 @@ import {
 import {
   draftChangedOnDevice,
   draftSendProgress,
+  isDraftOpenInEditor,
   keepDraftOpen,
   sendDraft,
   startDraftSync,
@@ -39,6 +40,7 @@ function createDraftDevice(
     changed: draftChangedOnDevice,
     send: (draftId, expected) => sendDraft(holder, draftId, expected ?? null),
     keepOpen: keepDraftOpen,
+    isOpen: isDraftOpenInEditor,
     subscribe: subscribeToDrafts,
     progress: draftSendProgress,
     start: () => void startDraftSync(holder),

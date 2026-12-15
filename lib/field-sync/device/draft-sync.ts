@@ -119,18 +119,25 @@ export function draftChangedOnDevice(): void {
 
 /**
  * Marks a draft as open in one editor of this tab until the returned function runs: it is not sent
- * by itself meanwhile. Each editor holds its own guard, so a release that comes late, after the
- * draft was opened again, removes only its own.
+ * by itself meanwhile, and the lists leave it out (`isDraftOpenInEditor`). Each editor holds its own
+ * guard, so a release that comes late, after the draft was opened again, removes only its own.
  */
 export function keepDraftOpen(draftId: string): () => void {
   const guard = Symbol(draftId);
   const guards = openInEditor.get(draftId) ?? new Set<symbol>();
   guards.add(guard);
   openInEditor.set(draftId, guards);
+  notify();
   return () => {
     guards.delete(guard);
     if (guards.size === 0 && openInEditor.get(draftId) === guards) openInEditor.delete(draftId);
+    notify();
   };
+}
+
+/** Whether an editor of this tab holds the draft open. */
+export function isDraftOpenInEditor(draftId: string): boolean {
+  return openInEditor.has(draftId);
 }
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });

@@ -29,8 +29,10 @@ export type DraftDevice = {
   changed: () => void;
   /** Sends one draft now because the person asked. */
   send: (draftId: string, expected?: string) => Promise<DraftSendOutcome>;
-  /** Keeps a draft out of the automatic send until the returned function runs. */
+  /** Keeps a draft out of the automatic send and out of the lists until the returned function runs. */
   keepOpen: (draftId: string) => () => void;
+  /** Whether an editor of this tab holds the draft open. */
+  isOpen: (draftId: string) => boolean;
   subscribe: (listener: () => void) => () => void;
   progress: () => DraftSendProgress | null;
   /** Names the holder to the sender and sends what waits, now and on every `online`. */

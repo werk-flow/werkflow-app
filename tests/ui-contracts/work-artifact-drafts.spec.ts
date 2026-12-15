@@ -87,7 +87,28 @@ type DraftStoreHold = {
 declare global {
   interface Window {
     draftStoreHold?: DraftStoreHold;
+    /** Set once the device's draft list showed while the artifact dialog was open. */
+    draftListBehindDialog?: boolean;
   }
+}
+
+/** Records whether the device's draft list ever shows behind the open artifact dialog. */
+async function watchDraftListBehindDialog(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.draftListBehindDialog = false;
+    new MutationObserver(() => {
+      if (
+        document.querySelector('[data-testid="device-drafts"]') &&
+        document.querySelector('[role="dialog"]')
+      )
+        window.draftListBehindDialog = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+/** Whether the list read found the draft on the device: it notes the holder only then. */
+function draftNoted(page: Page): Promise<boolean> {
+  return page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith('werkflow:drafts:')));
 }
 
 /**
@@ -462,6 +483,34 @@ test('a save that reaches the server keeps its one request and leaves no draft o
   await expect(page.getByTestId('device-drafts')).toHaveCount(0);
   expect((await page.evaluate(() => window.uiContractWorkArtifacts.saves)).length).toBe(1);
   expect(sent).toEqual([]);
+});
+
+test('the draft the open dialog edits is not listed behind it, so its save moves nothing on the page', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-artifact-report');
+  await answerSync(page, () => ({ outcome: 'accepted', code: 'accepted' }));
+  await watchDraftListBehindDialog(page);
+  await writeReport(page, 'Wartung Heizung', 0);
+  await expect.poll(() => draftNoted(page)).toBe(true);
+  await page.getByRole('button', { name: 'Als Entwurf speichern', exact: true }).click();
+  const saved = page.getByRole('dialog', { name: 'Wartung Heizung', exact: true });
+  await closeDialog(saved);
+  await expect(page.getByTestId('device-drafts')).toHaveCount(0);
+  expect(await page.evaluate(() => window.draftListBehindDialog)).toBe(false);
+});
+
+test('a draft closed unsaved joins the list only once its dialog closes', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractDraftsOffline = true;
+  });
+  await openContractFixture(page, 'work-artifact-report');
+  await watchDraftListBehindDialog(page);
+  await writeReport(page, 'Wartung Heizung', 0);
+  await expect.poll(() => draftNoted(page)).toBe(true);
+  await closeDialog(page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true }));
+  await expect(draftRow(page, 'Wartung Heizung')).toBeVisible();
+  expect(await page.evaluate(() => window.draftListBehindDialog)).toBe(false);
 });
 
 test('a photo is taken with the camera input: an image file input that asks for the rear camera', async ({

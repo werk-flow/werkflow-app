@@ -93,9 +93,14 @@ type DraftRow = {
   pastLimit: boolean;
 };
 
-/** The drafts this page lists: its own job's, and those of other jobs that wait for the person's decision. */
+/**
+ * The drafts this page lists: its own job's, and those of other jobs that wait for the person's
+ * decision. A draft open in the dialog is not listed behind it, so its save, which takes it off the
+ * device, moves nothing on the page.
+ */
 function listedDrafts({ device, drafts, progress, jobId }: DeviceDraftListProps): DraftRow[] {
   return drafts.flatMap((draft) => {
+    if (device.isOpen(draft.id)) return [];
     const pastLimit = device.isPastUnsentLimit(draft);
     const state = draftState(draft, progress, pastLimit);
     const here = draft.jobId === jobId;
