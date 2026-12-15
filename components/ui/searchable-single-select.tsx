@@ -53,7 +53,7 @@ function SingleSelectNoneOption({
       <div
         className={cn(
           'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-          selected ? 'border-control bg-control text-control-mark' : 'border-input',
+          selected ? 'border-control bg-control text-control-mark' : 'border-input bg-background',
         )}
       >
         {selected && <Check className="size-2.5" />}
@@ -91,7 +91,7 @@ function SingleSelectOption({
       <div
         className={cn(
           'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-          isSelected ? 'border-control bg-control text-control-mark' : 'border-input',
+          isSelected ? 'border-control bg-control text-control-mark' : 'border-input bg-background',
         )}
       >
         {isSelected && <Check className="size-2.5" />}

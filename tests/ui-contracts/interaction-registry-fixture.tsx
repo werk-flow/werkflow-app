@@ -50,7 +50,7 @@ export function InteractionRegistryFixture() {
   return (
     <>
       <section aria-label="Aktionen" className="flex flex-wrap gap-3 p-4">
-        {(['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const).map((variant) => (
+        {(['default', 'outline', 'ghost', 'destructive', 'link'] as const).map((variant) => (
           <Button key={variant} variant={variant}>
             {variant}
           </Button>

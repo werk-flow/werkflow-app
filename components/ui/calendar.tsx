@@ -43,7 +43,10 @@ function calendarClassNames(
       'flex h-(--cell-size) w-full items-center justify-center gap-1.5 text-sm font-medium',
       defaultClassNames.dropdowns,
     ),
-    dropdown_root: cn('focus-field relative rounded-md border border-input', defaultClassNames.dropdown_root),
+    dropdown_root: cn(
+      'focus-field relative rounded-md border border-input bg-background',
+      defaultClassNames.dropdown_root,
+    ),
     dropdown: cn('absolute inset-0 bg-popover opacity-0', defaultClassNames.dropdown),
     caption_label: cn(
       'font-medium select-none',

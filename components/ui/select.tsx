@@ -61,7 +61,7 @@ const SelectTrigger = React.forwardRef<
       className={cn(
         PRESS_FEEDBACK_CLASS,
         FIELD_WORKER_TARGET_CLASS,
-        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm transition-colors',
+        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm transition-colors',
         'placeholder:text-muted-foreground',
         'outline-none focus-field',
         'disabled:cursor-not-allowed disabled:opacity-50',

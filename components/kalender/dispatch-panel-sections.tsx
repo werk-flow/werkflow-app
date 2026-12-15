@@ -43,7 +43,7 @@ export function DispatchPanelHeader({
         )}
       </div>
       <div className="flex items-center gap-1.5">
-        <Button variant={batchMode ? 'secondary' : 'outline'} size="sm" onClick={onToggleBatchMode}>
+        <Button variant={batchMode ? 'selected' : 'outline'} size="sm" onClick={onToggleBatchMode}>
           {batchMode ? 'Auswahl beenden' : 'Verschieben'}
         </Button>
         <Button variant="ghost" size="icon-sm" label="Einsätze schließen" onClick={onClose}>

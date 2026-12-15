@@ -160,7 +160,7 @@ function MonthTextInput({
         if (event.key === 'Enter') handleBlur();
       }}
       className={cn(
-        'border-input placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-transparent py-1 pr-9 pl-3 text-base transition-[color,box-shadow] outline-none md:text-sm',
+        'border-input placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-background py-1 pr-9 pl-3 text-base transition-[color,box-shadow] outline-none md:text-sm',
         'focus-field field-worker-action-space',
         FIELD_WORKER_TARGET_CLASS,
         'aria-invalid:border-destructive',

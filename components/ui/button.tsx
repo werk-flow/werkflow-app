@@ -20,7 +20,6 @@ const buttonVariants = cva(
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive-hover press-destructive',
         outline: 'border bg-background hover:bg-hover hover:text-hover-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         /** A toggle that is on, or the chosen one of several buttons. */
         selected: 'bg-accent text-accent-foreground',
         ghost: 'hover:bg-hover-ghost hover:text-hover-foreground',

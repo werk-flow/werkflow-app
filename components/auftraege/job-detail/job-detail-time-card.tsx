@@ -16,11 +16,11 @@ import { StaleRegion } from '@/components/shared/stale-region';
 
 function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'activeWorkers'>) {
   return (
-    <div className="rounded-md border border-success-line bg-success-soft/80 p-3">
+    <div className="rounded-md border border-success-line bg-success-soft p-3">
       <div className="mb-2 flex items-center gap-2">
         <span className="relative inline-flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-mid opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success-mid" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
         </span>
         <p className="text-xs font-semibold uppercase tracking-wide text-success-soft-foreground">
           Aktiv in Arbeit

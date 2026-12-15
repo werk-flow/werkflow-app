@@ -56,10 +56,13 @@ export function OwnVacationBalanceSummary({
           <>
             <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted">
               <div className="h-full bg-chart-1 transition-all" style={{ width: `${takenPercentage}%` }} />
-              <div
-                className="h-full bg-chart-1/40 transition-all"
-                style={{ width: `${plannedPercentage}%` }}
-              />
+              {/* Planned days are an outline beside the filled days that are taken. */}
+              {plannedPercentage > 0 && (
+                <div
+                  className="h-full border-2 border-chart-1 bg-background transition-all"
+                  style={{ width: `${plannedPercentage}%` }}
+                />
+              )}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>

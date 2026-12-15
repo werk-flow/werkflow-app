@@ -16,7 +16,7 @@ const MEANINGS: Readonly<Record<string, string>> = {
   '--hover': 'Die Fläche unter dem Zeiger, der Tastatur oder einem offenen Menü.',
   '--hover-ghost': 'Ein Button ohne Rahmen unter dem Zeiger.',
   '--accent': 'Was ausgewählt ist: eine Fläche ohne Rahmen.',
-  '--secondary': 'Nebenaktionen.',
+  '--secondary': 'Eine Marke ohne Zustand.',
   '--selection': 'Markierter Text.',
   '--border': 'Trenner und Rahmen.',
   '--input': 'Der Rahmen eines Eingabefelds und eines leeren Kästchens.',

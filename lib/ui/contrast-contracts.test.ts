@@ -7,6 +7,7 @@ import ColorJS from 'colorjs.io';
 import { parse as parseCss } from 'postcss';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
 import { buttonVariants } from '@/components/ui/button';
 import { TimeProgressRing } from '@/components/zeiterfassung/time-progress-ring';
 import { WeeklyHoursChart } from '@/components/zeiterfassung/weekly-hours-chart';
@@ -129,8 +130,10 @@ const PAIRS: readonly Pairs[] = [
     ['line', [`${family}-line`], ['background', `${family}-soft`]],
   ]),
   ['label', ['info-text', 'warning-text', 'success-text'], SURFACES],
-  // A bar on its track: `Progress`, the password meter, and the time ring's overtime.
-  ['mark', ['primary-text', 'success', 'warning', 'destructive'], ['muted']],
+  // A field's error inside a warning.
+  ['label', ['destructive'], ['warning-soft']],
+  // A bar on its track: `Progress`, the password meter, the vacation days, and the time ring's overtime.
+  ['mark', ['primary-text', 'success', 'warning', 'destructive', 'chart-1'], ['muted']],
   ['mark', ['status-overtime'], ['muted@0.4/background']],
   ['label', ['warning-foreground'], ['warning']],
   ['label', ['success-foreground'], ['success']],
@@ -211,19 +214,71 @@ describe.each(Object.entries(themes))('%s palette', (_mode, theme) => {
   });
 });
 
-const componentSources = [...new Glob('{app,components}/**/*.tsx').scanSync({ cwd: root })]
-  .filter((path) => !path.includes('.test.'))
-  .map((path) => ({ path, source: readFileSync(join(root, path), 'utf8') }));
+/** The ground an element's own classes give it at rest, such as `panel` or `success-soft`. */
+const groundOf = (element: ts.JsxOpeningLikeElement): string | undefined =>
+  /(?<![\w:-])bg-([a-z][\w-]*)/.exec(classesOf(element))?.[1];
 
-// One element's own classes only: a button inside a panel is the reviewer's to see.
-test('a panel does not answer the pointer with the hover fill, which is the panel itself in dark', () => {
-  const onPanel = componentSources.filter(({ source }) =>
-    [...source.matchAll(/className=(?:"[^"]*"|\{cn\([\s\S]*?\)\})/g)].some(
-      ([classes]) =>
-        /bg-(?:panel|calendar-cell-off)(?![\w-])/.test(classes) && /hover:bg-hover(?![\w-])/.test(classes),
-    ),
+function classesOf(element: ts.JsxOpeningLikeElement): string {
+  const attribute = element.attributes.properties.find(
+    (property) => ts.isJsxAttribute(property) && property.name.getText() === 'className',
   );
-  expect(onPanel.map(({ path }) => path)).toEqual([]);
+  return attribute?.getText() ?? '';
+}
+
+/** Marks and hover fills whose nearest ground in the same file is one they do not show on. */
+function lostOnTheirGround(path: string, source: string): string[] {
+  const lost: string[] = [];
+  const visit = (node: ts.Node, ground: string | undefined): void => {
+    const element = ts.isJsxElement(node)
+      ? node.openingElement
+      : ts.isJsxSelfClosingElement(node)
+        ? node
+        : null;
+    let inner = ground;
+    if (element) {
+      const classes = classesOf(element);
+      const mid = /(?<![\w:-])bg-([a-z]+-mid)/.exec(classes)?.[1];
+      if (mid && ground && /^(?:muted|hover-ghost|[a-z]+-soft)$/.test(ground))
+        lost.push(`${path}: ${mid} on ${ground}`);
+      inner = groundOf(element) ?? ground;
+      if (/hover:bg-hover(?![\w-])/.test(classes) && /^(?:panel|calendar-cell-off)$/.test(inner ?? ''))
+        lost.push(`${path}: hover on ${inner}`);
+    }
+    ts.forEachChild(node, (child) => visit(child, inner));
+  };
+  visit(ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), undefined);
+  return lost;
+}
+
+// A middle tone holds 3 : 1 on the page, not on a wash or on `muted`. Dark `hover` is `panel` itself.
+test('no dot stands on a wash, and nothing on a panel answers with the panel colour', () => {
+  expect(
+    lostOnTheirGround(
+      'x',
+      '<p className="bg-panel"><b className="hover:bg-hover" /><i className={cn("bg-info-soft")}><s className="bg-info-mid" /></i></p>',
+    ),
+  ).toEqual(['x: hover on panel', 'x: info-mid on info-soft']);
+  const files = [...new Glob('{app,components}/**/*.tsx').scanSync({ cwd: root })].filter(
+    (path) => !path.includes('.test.'),
+  );
+  expect(files.flatMap((path) => lostOnTheirGround(path, readFileSync(join(root, path), 'utf8')))).toEqual(
+    [],
+  );
+});
+
+// The frame of a field or a box is measured on the page, so each brings the page colour along, wherever it lies.
+test('whatever wears the field frame has a ground of its own', () => {
+  const bare = [...new Glob('components/ui/*.tsx').scanSync({ cwd: root })].flatMap((path) =>
+    [
+      ...readFileSync(join(root, path), 'utf8').matchAll(
+        /(['"])(?:(?!\1).)*(?<![\w:-])border-input(?![\w-])(?:(?!\1).)*\1/g,
+      ),
+    ]
+      .map(([classes]) => classes)
+      .filter((classes) => !/(?<![\w:-])bg-(?:background|card|muted)(?![\w-])/.test(classes))
+      .map((classes) => `${path}: ${classes}`),
+  );
+  expect(bare).toEqual([]);
 });
 
 // Work, break and overtime are equally light, so each is read against the page, never against its neighbour.

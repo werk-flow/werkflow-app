@@ -235,7 +235,7 @@ export function SearchableSelectTrigger({
           }
         }}
         className={cn(
-          'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
+          'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
           'focus-field',
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
@@ -286,7 +286,7 @@ function SearchableSelectSearchField({
             onSearchChange?.(e.target.value);
           }}
           className={cn(
-            'h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-field transition-colors field-worker-action-space',
+            'h-8 w-full rounded-md border border-input bg-background pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-field transition-colors field-worker-action-space',
             FIELD_WORKER_TARGET_CLASS,
           )}
         />

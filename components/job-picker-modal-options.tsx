@@ -139,7 +139,7 @@ export function JobPickerRadioMark({ checked }: { checked: boolean }) {
     <div
       className={cn(
         'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-        checked ? 'border-control bg-control text-control-mark' : 'border-input',
+        checked ? 'border-control bg-control text-control-mark' : 'border-input bg-background',
       )}
     >
       {checked && <Check className="h-3 w-3" />}

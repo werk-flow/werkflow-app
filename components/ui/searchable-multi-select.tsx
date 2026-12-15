@@ -52,7 +52,7 @@ function MultiSelectClearRow({
         ),
       )}
     >
-      <div className="flex size-4 shrink-0 items-center justify-center rounded-xs border-2 border-input" />
+      <div className="flex size-4 shrink-0 items-center justify-center rounded-xs border-2 border-input bg-background" />
       <span className="text-muted-foreground">{label}</span>
     </button>
   );
@@ -86,7 +86,7 @@ function MultiSelectOption({
       <div
         className={cn(
           'flex size-4 shrink-0 items-center justify-center rounded-xs border-2 transition-colors',
-          isSelected ? 'border-control bg-control text-control-mark' : 'border-input',
+          isSelected ? 'border-control bg-control text-control-mark' : 'border-input bg-background',
         )}
       >
         {isSelected && <Check className="size-2.5" />}

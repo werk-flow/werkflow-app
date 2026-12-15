@@ -27,7 +27,7 @@ export function StatusBadge({
         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
         title={hint}
       >
-        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />
+        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
         {visibility === 'hidden' ? 'Status nicht sichtbar' : 'Status nicht geladen'}
         {hint ? <span className="sr-only">. {hint}</span> : null}
       </span>
