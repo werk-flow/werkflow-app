@@ -1,8 +1,8 @@
 'use client';
 
-import { StatusPill } from '@/components/ui/badge';
 import { CalendarCheck } from 'lucide-react';
 
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { InlinePending } from '@/components/ui/inline-pending';

@@ -14,7 +14,6 @@ import {
   CALENDAR_HORIZON_WEEKS,
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
-import { cn } from '@/lib/utils';
 
 export type BoardToolbarProps = {
   preferences: CalendarPreferences;
@@ -177,9 +176,9 @@ export function BoardToolbar({
       />
       {filterPopover({ preferences, onChange, teams, showActualTime })}
       <Button
-        variant="outline"
+        variant={preferences.density === 'compact' ? 'selected' : 'outline'}
         size="sm"
-        className={cn('h-9 gap-2', preferences.density === 'compact' && 'bg-accent')}
+        className="h-9 gap-2"
         aria-pressed={preferences.density === 'compact'}
         onClick={() => onChange({ density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}
         aria-label={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}

@@ -309,7 +309,7 @@ function DangerZoneCard({
   deletionScope: OrganizationDeletionScope | 'load_failed' | null;
 }) {
   return (
-    <Card className="border-destructive/30">
+    <Card className="border-destructive-line">
       <CardHeader>
         <CardTitle>Gefahrenzone</CardTitle>
         <CardDescription>

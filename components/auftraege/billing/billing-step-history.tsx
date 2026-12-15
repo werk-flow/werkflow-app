@@ -34,7 +34,7 @@ export function StepHistory({
         />
       )}
       {[...steps].reverse().map((step) => (
-        <div key={step.id} className="space-y-2 rounded-lg border bg-card p-4 text-sm shadow-xs">
+        <div key={step.id} className="space-y-2 rounded-lg border bg-card p-4 text-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <p className="font-medium">
               {`Schritt ${step.number}`}

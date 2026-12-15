@@ -50,7 +50,7 @@ function EntryDetailsBreakControls({ snapshot, draft, breaks, canEdit }: EntryDe
   return (
     <>
       {displayedBreaks.length > 1 && (
-        <div className="rounded-md border border-warning/30 bg-warning-soft px-3 py-3">
+        <div className="rounded-md border border-warning-line bg-warning-soft px-3 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Coffee className="h-4 w-4 text-warning-soft-foreground" />
@@ -64,13 +64,13 @@ function EntryDetailsBreakControls({ snapshot, draft, breaks, canEdit }: EntryDe
       )}
 
       {isAutomaticBreakMode && canEdit && !isOrphan && (
-        <div className="space-y-2 rounded-md border border-warning/20 bg-warning-soft px-3 py-3">
+        <div className="space-y-2 rounded-md border border-warning-line bg-warning-soft px-3 py-3">
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled
-            className="w-full gap-2 border-border/70 bg-background/40 text-muted-foreground opacity-70"
+            className="w-full gap-2 text-muted-foreground opacity-70"
           >
             <Plus className="h-4 w-4" />
             Pause hinzufügen
@@ -127,7 +127,7 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
         !isOrphan &&
         !hasActualBreaks &&
         !isEditing && (
-          <div className="space-y-2 rounded-md border border-border/60 px-3 py-3">
+          <div className="space-y-2 rounded-md border px-3 py-3">
             <div className="flex items-center justify-between">
               <Label>Arbeitsende</Label>
             </div>
@@ -136,7 +136,7 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
         )}
 
       {showBoundaryExplanation && (
-        <div className="rounded-md border border-info/30 bg-info-soft px-3 py-3">
+        <div className="rounded-md border border-info-line bg-info-soft px-3 py-3">
           <div className="flex items-start gap-2">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-info-soft-foreground" />
             <p className="text-xs text-muted-foreground">
@@ -148,7 +148,7 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
       )}
 
       {hasCanonicalSegment && (
-        <div className="rounded-md border border-border/60 bg-panel/30 px-3 py-3">
+        <div className="rounded-md border bg-panel px-3 py-3">
           <p className="text-xs text-muted-foreground">
             Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.
           </p>
@@ -233,7 +233,7 @@ export function EntryDetailsContent({
         <Field
           label="Datum des Arbeitsblocks"
           description="Dieses Datum gilt für alle Zeiten dieses Arbeitsblocks."
-          className="rounded-md border border-border/60 px-3 py-3"
+          className="rounded-md border px-3 py-3"
         >
           <DatePicker value={editedBlockDate} onChange={draft.handleBlockDateChange} />
         </Field>

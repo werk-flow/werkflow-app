@@ -73,7 +73,7 @@ export function DocumentLibraryToolbar({
 
         <Button
           type="button"
-          variant={filterPanelOpen ? 'secondary' : 'outline'}
+          variant={filterPanelOpen ? 'selected' : 'outline'}
           onClick={() => setFilterPanelOpen((current) => !current)}
           className="h-9 shrink-0"
         >

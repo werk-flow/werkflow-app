@@ -219,16 +219,16 @@ export function TimeCorrectionRequestCard({
             <p className="text-xs font-medium text-muted-foreground">Bisher wirksam</p>
             <SnapshotSummary request={request} state="before" />
           </div>
-          <div className="rounded-md border border-warning/30 bg-warning-soft p-3">
+          <div className="rounded-md border border-warning-line bg-warning-soft p-3">
             <p className="text-xs font-medium text-muted-foreground">Vorgeschlagen</p>
             <SnapshotSummary request={request} state="proposed" />
           </div>
         </div>
-        <div className="rounded-md bg-panel/50 p-3 text-sm">
+        <div className="rounded-md bg-panel p-3 text-sm">
           <span className="font-medium">Begründung:</span> {request.revision.reason}
         </div>
         {request.decisionComment ? (
-          <div className="rounded-md border border-warning/30 bg-warning-soft p-3 text-sm">
+          <div className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
             <span className="font-medium">Rückmeldung:</span> {request.decisionComment}
           </div>
         ) : null}

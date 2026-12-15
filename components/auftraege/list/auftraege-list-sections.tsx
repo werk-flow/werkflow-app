@@ -63,14 +63,16 @@ export function AuftraegeStatusFilterPills({
             onClick={() => onChange(opt.value)}
             aria-pressed={isSelected}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+              'inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium transition-colors',
               isSelected
-                ? 'border-primary bg-primary/10 text-primary-text'
+                ? 'border-transparent bg-accent text-accent-foreground'
                 : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
             )}
           >
             {opt.label}
-            <span className={cn('tabular-nums', isSelected ? 'text-primary-text' : 'text-muted-foreground')}>
+            <span
+              className={cn('tabular-nums', isSelected ? 'text-accent-foreground' : 'text-muted-foreground')}
+            >
               {activeStatusCounts[opt.value] || 0}
             </span>
           </PlainButton>

@@ -43,9 +43,8 @@ function dayCellHeader(
         tabIndex={-1}
         data-month-day-number={cell.date}
         className={cn(
-          'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-hover focus-control',
-          cell.isToday &&
-            'bg-calendar-planning-strong font-semibold text-calendar-planning-strong-foreground hover:bg-calendar-planning-strong',
+          'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-hover-ghost focus-control',
+          cell.isToday && 'bg-primary-text font-semibold text-background hover:bg-primary-text',
         )}
         aria-label={`${formatRefusalDate(cell.date)} in der Tagesansicht öffnen`}
         onClick={() => onOpenDay(cellDate)}
@@ -65,7 +64,7 @@ function dayCellHeader(
         <PlainButton
           type="button"
           data-interaction-owner="components/kalender/month-view/month-day-cell.tsx#plan-entry"
-          className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
+          className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
           aria-label={`Termin am ${formatRefusalDate(cell.date)} planen`}
           onClick={() => onAdd(cell.date)}
         >
@@ -116,7 +115,7 @@ export function MonthDayCell(props: MonthDayCellProps): React.JSX.Element {
         className={cn(
           'focus-surface min-w-0 border-r border-calendar-grid',
           (cell.isWeekend || label) && 'bg-calendar-cell-off',
-          cell.isToday && 'bg-calendar-today',
+          cell.isToday && 'border border-primary-text',
           cell.isPast && 'opacity-80 focus-visible:opacity-100',
         )}
         style={{ gridColumn: index + 1, gridRow: '1 / -1' }}

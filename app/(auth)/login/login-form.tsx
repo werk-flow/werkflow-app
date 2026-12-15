@@ -123,7 +123,9 @@ export function LoginForm({ successMessage, inviteCode = '' }: LoginFormProps) {
           would put the credentials into the URL and server logs. */}
       <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
         {successMessage ? (
-          <div className="rounded-lg bg-accent p-3 text-sm text-accent-foreground">{successMessage}</div>
+          <div className="rounded-lg bg-success-soft p-3 text-sm text-success-soft-foreground">
+            {successMessage}
+          </div>
         ) : null}
 
         <FormField

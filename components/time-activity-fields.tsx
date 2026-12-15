@@ -6,7 +6,6 @@ import { AlarmClock, BriefcaseBusiness, Coffee, PhoneCall, Route, Users } from '
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { cn } from '@/lib/utils';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import type {
   TimeInternalActivity,
@@ -67,12 +66,7 @@ export function TimeActivityKindPicker({
             key={option.kind}
             type="button"
             variant="outline"
-            // Selection is drawn inside the box (border + tint), never as an
-            // outer ring: the scrolling body would clip it on the first row.
-            className={cn(
-              'h-auto min-h-16 flex-col gap-1.5 last:odd:col-span-2 sm:last:odd:col-span-1',
-              kind === option.kind && 'border-primary bg-primary/10 hover:bg-primary/10',
-            )}
+            className="h-auto min-h-16 flex-col gap-1.5 last:odd:col-span-2 sm:last:odd:col-span-1 aria-pressed:border-transparent aria-pressed:bg-accent"
             aria-pressed={kind === option.kind}
             onClick={() => onKindChange(option.kind)}
           >
@@ -298,7 +292,7 @@ function TimeStandbyContextField({
 
 export function TimeActivityRecoveryNotice(): ReactElement {
   return (
-    <div className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+    <div className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
       <p className="font-medium">Ungewöhnlich lange Erfassung</p>
       <p className="mt-1">Prüfe den Stand. Du kannst bewusst fortsetzen oder die Erfassung jetzt beenden.</p>
     </div>

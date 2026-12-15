@@ -8,7 +8,7 @@ export function KundenContentSkeleton() {
     <>
       <div className="mb-4 flex items-center justify-between">
         <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-8 w-8 rounded" />
+        <Skeleton className="h-8 w-8" />
       </div>
 
       <ClientsTableSkeleton count={5} />

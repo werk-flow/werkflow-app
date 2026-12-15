@@ -41,7 +41,7 @@ export function WorkHandoverPage({
       ? jobDetailHref({ id: targetId, jobNumber: targetSnapshot.number })
       : projectDetailHref({ id: targetId, projectNumber: targetSnapshot.number });
   return (
-    <PageShell className="bg-muted/20">
+    <PageShell>
       <DetailPageHeader
         breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Übergabeprüfung' }]}
         title={workspace.targetSnapshot.title}

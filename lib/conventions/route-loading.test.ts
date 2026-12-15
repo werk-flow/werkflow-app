@@ -111,9 +111,9 @@ test('the app shell placeholders render Skeleton', () => {
 
 test('the placeholder check catches a raw pulse and passes the same shape through Skeleton', () => {
   const raw = renderToStaticMarkup(
-    createElement('div', { className: 'h-4 w-24 rounded bg-muted animate-pulse' }),
+    createElement('div', { className: 'h-4 w-24 rounded-sm bg-muted animate-pulse' }),
   );
-  const registry = renderToStaticMarkup(createElement(Skeleton, { className: 'h-4 w-24 rounded' }));
+  const registry = renderToStaticMarkup(createElement(Skeleton, { className: 'h-4 w-24 rounded-sm' }));
   expect(rawPulses(raw)).toHaveLength(1);
   expect(rawPulses(registry)).toEqual([]);
   expect(registry).toContain(SKELETON_SLOT);

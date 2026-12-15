@@ -61,7 +61,7 @@ export function AreaNav({
                   PRESS_FEEDBACK_CLASS,
                   FIELD_WORKER_TARGET_CLASS,
                   active
-                    ? 'border-primary text-foreground'
+                    ? 'border-primary-text text-primary-text'
                     : 'border-transparent text-muted-foreground hover:text-foreground',
                 )}
               >

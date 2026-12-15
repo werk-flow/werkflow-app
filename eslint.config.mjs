@@ -492,19 +492,24 @@ const scrollSelectors = [
 //   dynamic units (`dvh`) follow it. A bottom sheet at `max-h-[80vh]` and the
 //   document library's `100vh` floor were found by the UI audit of 2026-10-15.
 // - radius: the scale stops at rounded-lg for every corner (`rounded-t-xl`,
-//   `rounded-[4px]` and the 2xl/3xl spellings were all in use).
+//   `rounded-[4px]` and the 2xl/3xl spellings were all in use), and a bare
+//   `rounded` has no rule at all.
+// - shadow: only `shadow-float` and `shadow-pop` exist; Tailwind's own steps
+//   render nothing.
 // - hex: an arbitrary hex value under any utility (`shadow-[#…]`,
 //   `from-[#…]`) or arbitrary property (`[color:#…]`).
 // - type scale: an arbitrary font size (`text-[10px]`, 88 sites below 12 px)
 //   leaves the scale, and a step the theme does not declare (`text-3xl`) has
 //   no rule at all.
 // - font roles: a page never names a font; the theme and figureClass do.
-// - focus: field indicators use neutral tokens in the registry, so no
+// - focus: the registry's focus utilities own the indicator, so no
 //   `focus…:border-ring` or `border-primary` on focus.
 const viewportHeightMessage =
   'Viewport-height layouts use dynamic viewport units (h-dvh, min-h-dvh, max-h-[80dvh]) so mobile browser chrome cannot crop or extend the page (werkflow-design skill: Density and layout).';
 const radiusMessage =
-  'The radius scale stops at rounded-lg for containers and rounded-md for controls, on every corner; rounded-full stays for avatars, dots and count badges (werkflow-design skill: Shape, depth, and focus).';
+  'The corners are rounded-xs (a ticked box), rounded-sm (a pill, a calendar entry), rounded-md (a control) and rounded-lg (a card, a menu, a dialog); rounded-full stays for avatars, dots and count badges (werkflow-design skill: Shape, type and focus).';
+const shadowMessage =
+  'Only what floats over the page casts a shadow: shadow-float for a message or a floating button, shadow-pop for a menu, a panel or a dialog. A card has a border (werkflow-design skill: Shape, type and focus).';
 const hexClassMessage =
   'Arbitrary hex color classes are banned — use the tokens in app/globals.css (werkflow-design skill: color system).';
 const typeScaleMessage =
@@ -512,10 +517,11 @@ const typeScaleMessage =
 const fontRoleMessage =
   'A font comes with its role: text is the default, a heading element and a card title take the heading font, figureClass (components/ui/figure.ts) the figure font. Numbers that compare stay in the text font with tabular-nums (werkflow-design skill: Shape, type and focus).';
 const focusBorderMessage =
-  'Focus uses neutral tokens in the registry: drop the accent focus border color (werkflow-design skill: Shape and type).';
+  'The focus utilities in the registry draw the indicator: drop the focus border color (werkflow-design skill: Shape, type and focus).';
 const classBans = [
   [String.raw`h-screen|[0-9]vh\b`, viewportHeightMessage],
   [String.raw`(^|[\s:!])rounded(-[a-z]{1,2})?-([2-4]?xl|\[)`, radiusMessage],
+  [String.raw`(^|[\s:!])shadow-([2-4]?xs|sm|md|[2-4]?x?l|lg)(\s|$)`, shadowMessage],
   [String.raw`-\[#|\[[a-z-]+:#`, hexClassMessage],
   [String.raw`(^|[\s:!])text-\[[0-9.]+(px|rem|em)?\]`, typeScaleMessage],
   [String.raw`(^|[\s:!])text-([3-9]|[1-9][0-9])xl\b`, typeScaleMessage],
@@ -525,6 +531,24 @@ const classBanSelectors = ([pattern, message]) => [
   { selector: `Literal[value=/${pattern}/]`, message },
   { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
 ];
+/**
+ * `rounded` is also an English word („each rounded once“), so the bare class fails only where a string holds
+ * classes: in a `className`, in a class helper's call, or beside another utility.
+ */
+const bareRadius = String.raw`(^|[\s:!])rounded(\s|$)`;
+const bareRadiusSelectors = [
+  ...[
+    'JSXAttribute[name.name=/[cC]lassName$/]',
+    'CallExpression[callee.name=/^(cn|cva|plainButtonClassName)$/]',
+  ].flatMap((place) => [
+    { selector: `${place} Literal[value=/${bareRadius}/]`, message: radiusMessage },
+    { selector: `${place} TemplateElement[value.raw=/${bareRadius}/]`, message: radiusMessage },
+  ]),
+  ...classBanSelectors([
+    String.raw`^(?=[\s\S]*(^|[\s:!])(bg|text|border|size|[hwpm][xytrbl]?)-[a-z0-9])[\s\S]*(^|[\s:!])rounded(\s|$)`,
+    radiusMessage,
+  ]),
+];
 /** Off only in the figure role's home, components/ui/figure.ts. */
 const fontRoleSelectors = classBanSelectors([
   String.raw`(^|[\s:!])(font-(sans|serif|mono|heading|figure)\b|font-\[|text-figure-)`,
@@ -532,6 +556,7 @@ const fontRoleSelectors = classBanSelectors([
 ]);
 const stylingSelectors = [
   ...classBans.flatMap(classBanSelectors),
+  ...bareRadiusSelectors,
   ...fontRoleSelectors,
   {
     selector: 'Literal[value=/bg-gradient-/]',

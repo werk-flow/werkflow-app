@@ -31,7 +31,7 @@ export function MaintenanceContractPlansSkeleton() {
       {[0, 1].map((i) => (
         <div key={i} className="space-y-2">
           <Skeleton className="h-5 w-32" />
-          <div className="space-y-2 rounded-lg border p-4 shadow-xs">
+          <div className="space-y-2 rounded-lg border p-4">
             <Skeleton className="h-5 w-36" />
             <Skeleton className="h-5 w-60 max-w-full" />
             <Skeleton className="h-5 w-72 max-w-full" />

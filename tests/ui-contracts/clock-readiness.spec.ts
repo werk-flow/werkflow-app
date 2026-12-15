@@ -224,16 +224,18 @@ test('with the app stylesheet at phone width every clock action is a 44 px targe
       scrollerTop: scroller.top,
       scrollerBottom: scroller.bottom,
       borderColor: style.borderTopColor,
+      background: style.backgroundColor,
       boxShadow: style.boxShadow,
     };
   });
-  // Selection is drawn inside the tile's box (an orange border), never as an
-  // outer ring the scroll container would clip on the first row. The border
-  // check also pins that the global border-color rule stays in the base layer.
+  // Selection is the tile's own fill, never an outer ring the scroll container
+  // would clip on the first row. The border check also pins that the global
+  // border-color rule stays in the base layer.
   expect(geometry.tileTop).toBeGreaterThanOrEqual(geometry.scrollerTop);
   expect(geometry.tileBottom).toBeLessThanOrEqual(geometry.scrollerBottom);
-  expect(geometry.borderColor).toBe('rgb(255, 121, 0)');
-  expect(geometry.boxShadow).not.toContain('rgb(255, 121, 0)');
+  expect(geometry.background).toBe('rgb(233, 246, 255)');
+  expect(geometry.borderColor).toBe('rgba(0, 0, 0, 0)');
+  expect(geometry.boxShadow).toBe('none');
 });
 
 test('unknown clock state blocks real controls and direct calls until the canonical session loads', async ({

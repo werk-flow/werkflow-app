@@ -59,7 +59,7 @@ export function ResponsibilityEffectPreview({
   people: ResponsibilityPerson[];
 }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-panel/30 p-3" data-testid="effective-access-preview">
+    <div className="space-y-3 rounded-lg border bg-panel p-3" data-testid="effective-access-preview">
       <div>
         <p className="text-sm font-medium">Wirkung ab heute</p>
         <p className="text-xs text-muted-foreground">

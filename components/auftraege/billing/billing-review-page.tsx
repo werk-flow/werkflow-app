@@ -40,7 +40,7 @@ export function BillingReviewPage({
   }
   const { review } = result;
   return (
-    <PageShell className="bg-muted/20">
+    <PageShell>
       <DetailPageHeader
         breadcrumbs={[
           { label: 'Aufträge', href: '/auftraege' },

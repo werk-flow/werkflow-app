@@ -8,53 +8,47 @@ import { Block, Columns, Example, Group, note, Row } from './foundation-parts';
 /** The German meaning of a colour role. A token without a line here still shows, marked as unexplained. */
 const MEANINGS: Readonly<Record<string, string>> = {
   '--background': 'Der Grund jeder Seite.',
-  '--foreground': 'Alles, was man liest.',
+  '--foreground': 'Alles, was man liest, und der gewählte Tag im Kalender.',
   '--card': 'Karten und Zeilen auf dem Handy.',
   '--popover': 'Menüs und aufklappende Flächen.',
   '--panel': 'Ein ruhiger Bereich, der Inhalt hält.',
-  '--muted': 'Kleine ruhige Teile wie Avatare und Ladeblöcke, in Tabellen auch die ausgewählte Zeile.',
+  '--muted': 'Kleine ruhige Teile wie Avatare, Ladeblöcke und die Spur eines Balkens.',
   '--hover': 'Die Fläche unter dem Zeiger, der Tastatur oder einem offenen Menü.',
-  '--hover-ghost': 'Ein Button ohne Rahmen unter dem Zeiger, in der dunklen Ansicht halb so stark.',
-  '--accent': 'Was ausgewählt ist.',
-  '--secondary': 'Nebenaktionen und neutrale Zustände.',
+  '--hover-ghost': 'Ein Button ohne Rahmen unter dem Zeiger.',
+  '--accent': 'Was ausgewählt ist: eine Fläche ohne Rahmen.',
+  '--secondary': 'Eine Marke ohne Zustand.',
+  '--selection': 'Markierter Text.',
+  '--border': 'Trenner und Rahmen.',
+  '--input': 'Der Rahmen eines Eingabefelds und eines leeren Kästchens.',
+  '--ring': 'Zeigt, wo die Tastatur steht.',
   '--primary': 'Die eine Hauptaktion je Ansicht.',
+  '--primary-hover': 'Die Hauptaktion unter dem Zeiger.',
+  '--primary-active': 'Die Hauptaktion, gedrückt.',
+  '--primary-text': 'Links, der aktuelle Ort und heute.',
   '--control': 'Ein angekreuztes Kästchen oder eine gewählte Option.',
   '--control-mark': 'Das Häkchen darin.',
-  '--primary-text': 'Links und orangefarbener Text.',
-  '--primary-text-hover': 'Ein Link unter dem Zeiger.',
-  '--primary-text-active': 'Ein gedrückter Link.',
-  '--border': 'Trenner und Rahmen.',
-  '--input': 'Der Rahmen eines Eingabefelds.',
-  '--ring': 'Der farbige Ring um ein Element.',
-  '--focus-indicator': 'Zeigt, wo die Tastatur steht.',
-  '--selection': 'Markierter Text.',
-  '--destructive': 'Fehler und Schritte, die man nicht zurücknehmen kann.',
+  '--neutral': 'Offen: noch nichts entschieden.',
+  '--info': 'Geplant: es hat einen Termin. Auch ein Hinweis ohne Eile.',
+  '--ongoing': 'In Arbeit: es läuft gerade.',
+  '--warning': 'Wartet: jemand muss etwas tun.',
+  '--success': 'Erledigt oder erfolgreich.',
+  '--destructive': 'Problem, Fehler und Schritte, die man nicht zurücknehmen kann.',
   '--destructive-hover': 'Rot unter dem Zeiger.',
   '--destructive-active': 'Rot, gedrückt.',
-  '--destructive-soft': 'Grund einer Fehlermeldung oder eines stornierten Zustands.',
-  '--success': 'Grün: erledigt oder erfolgreich.',
-  '--success-text': 'Grüner Text auf neutralem Grund.',
-  '--success-soft': 'Grund eines erledigten Zustands.',
-  '--warning': 'Gelb: wartet oder braucht Aufmerksamkeit.',
-  '--warning-text': 'Gelber Text auf neutralem Grund.',
-  '--warning-soft': 'Grund eines wartenden Zustands.',
-  '--info': 'Blau: ein Hinweis ohne Dringlichkeit.',
-  '--info-text': 'Blauer Text auf neutralem Grund.',
-  '--info-soft': 'Grund eines Hinweises.',
-  '--ongoing-soft': 'Grund einer Arbeit, die gerade läuft.',
+  '--parked': 'Geparkt: bewusst ohne Termin.',
+  '--info-text': 'Derselbe Ton als Text.',
+  '--success-text': 'Derselbe Ton als Text.',
+  '--warning-text': 'Derselbe Ton als Text.',
   '--viewer-error': 'Fehlertext auf der schwarzen Fläche der Dokumentansicht.',
   '--status-work': 'Arbeitszeit im Zeitring.',
   '--status-break': 'Pause im Zeitring.',
   '--status-overtime': 'Überstunden im Zeitring.',
-  '--calendar-grid': 'Feine Linien im Kalender.',
-  '--calendar-grid-strong': 'Kräftige Linien im Kalender.',
-  '--calendar-gutter': 'Die Randspalte mit Namen und Uhrzeiten.',
+  '--calendar-grid': 'Linien im Kalender.',
   '--calendar-cell-off': 'Ein freier Tag.',
-  '--calendar-today': 'Der heutige Tag.',
   '--calendar-now': 'Die Linie der aktuellen Uhrzeit.',
   '--calendar-planning': 'Ein geplanter Einsatz.',
   '--calendar-planning-border': 'Rahmen eines geplanten Einsatzes.',
-  '--calendar-planning-strong': 'Die Marke von heute und der verknüpfte Einsatz.',
+  '--calendar-planning-strong': 'Die Kante eines geplanten Einsatzes und der verknüpfte Einsatz.',
   '--calendar-note': 'Eine Notiz.',
   '--calendar-note-border': 'Rahmen einer Notiz.',
   '--calendar-absence': 'Eine Abwesenheit.',
@@ -68,11 +62,25 @@ const MEANINGS: Readonly<Record<string, string>> = {
   '--calendar-capacity-over': 'Der Tag ist überplant.',
   '--calendar-drop-valid': 'Hier darf der Einsatz hin.',
   '--calendar-drop-refused': 'Hier darf der Einsatz nicht hin.',
-  '--brand-purple': 'Geparkt, geplant und Urlaub: Symbole und Balken.',
-  '--brand-purple-light': 'Text eines geparkten oder geplanten Zustands, dunkle Ansicht.',
-  '--brand-purple-dark': 'Text eines geparkten oder geplanten Zustands, helle Ansicht.',
-  '--brand-purple-deep': 'Deckt Persönliches auf dem Bild einer Problemmeldung ab.',
+  '--sidebar': 'Der Grund der Navigation.',
+  '--sidebar-accent': 'Der aktive Eintrag.',
+  '--sidebar-border': 'Trenner in der Navigation.',
+  '--sidebar-muted-foreground': 'Was in der Navigation leiser steht.',
+  '--sidebar-primary': 'Das Symbol des aktiven Eintrags.',
+  '--scrollbar-thumb': 'Der Griff der Bildlaufleiste.',
+  '--brand-purple-light': 'Streifen über Persönlichem auf dem Bild einer Problemmeldung.',
+  '--brand-purple-deep': 'Grund dieser Abdeckung.',
 };
+
+/** Every state family and the chart series repeat the same parts. */
+const PART_MEANINGS: readonly (readonly [RegExp, string])[] = [
+  [/-soft$/, 'Grund einer Pille oder eines Blocks.'],
+  [/-line$/, 'Rahmen um diesen Grund.'],
+  [/-mid$/, 'Punkte, Balken und Symbole.'],
+  [/^--chart-\d$/, 'Eine Reihe in einem Diagramm, nie ein Zustand.'],
+];
+const meaning = (name: string): string =>
+  MEANINGS[name] ?? PART_MEANINGS.find(([part]) => part.test(name))?.[1] ?? 'Noch ohne Erklärung.';
 
 const FAMILIES: readonly { title: string; note: string; roles: readonly string[] }[] = [
   {
@@ -87,23 +95,36 @@ const FAMILIES: readonly { title: string; note: string; roles: readonly string[]
       'muted',
       'hover',
       'accent',
-      'control',
       'secondary',
+      'selection',
       'border',
       'input',
       'ring',
-      'focus',
-      'selection',
+      'scrollbar',
     ],
   },
-  { title: 'Hauptaktion und Links', note: 'Orange führt zum nächsten Schritt.', roles: ['primary'] },
   {
-    title: 'Zustände',
-    note: 'Eine Farbe hat überall dieselbe Bedeutung.',
-    roles: ['success', 'warning', 'info', 'destructive', 'ongoing', 'status', 'viewer'],
+    title: 'Hauptaktion, Häkchen und Links',
+    note: 'Orange führt zum nächsten Schritt. Blau führt woanders hin.',
+    roles: ['primary', 'control'],
   },
+  ...[
+    ['Offen', 'neutral'],
+    ['Geplant', 'info'],
+    ['In Arbeit', 'ongoing'],
+    ['Wartet', 'warning'],
+    ['Erledigt', 'success'],
+    ['Problem', 'destructive'],
+    ['Geparkt', 'parked'],
+  ].map(([state, role]) => ({
+    title: `Zustand: ${state}`,
+    note: 'Ton, Grund, Rahmen und Mittelton einer Familie.',
+    roles: [role ?? ''],
+  })),
+  { title: 'Diagramme', note: 'Farben, die nur eine Reihe benennen.', roles: ['chart', 'status'] },
   { title: 'Kalender', note: 'Plan, erfasste Zeit und Abwesenheit im Kalender.', roles: ['calendar'] },
-  { title: 'Marke', note: 'Das Lila der Marke.', roles: ['brand'] },
+  { title: 'Navigation', note: 'In beiden Ansichten dunkel.', roles: ['sidebar'] },
+  { title: 'Feste Farben', note: 'In beiden Ansichten gleich.', roles: ['brand', 'viewer'] },
 ];
 
 type Color = { name: string; value: string; text: { name: string; value: string } | null };
@@ -131,7 +152,7 @@ function Swatch({ name, value, text }: Color) {
           alignItems: 'center',
           background: `var(${name})`,
           border: '1px solid var(--border)',
-          borderRadius: 'var(--radius)',
+          borderRadius: 'var(--radius-lg)',
           color: text ? `var(${text.name})` : undefined,
           display: 'flex',
           flexShrink: 0,
@@ -145,7 +166,7 @@ function Swatch({ name, value, text }: Color) {
       </div>
       <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <p style={{ fontSize: 'var(--text-sm)', fontWeight: 500, margin: 0 }}>{name}</p>
-        <p style={{ fontSize: 'var(--text-sm)', margin: 0 }}>{MEANINGS[name] ?? 'Noch ohne Erklärung.'}</p>
+        <p style={{ fontSize: 'var(--text-sm)', margin: 0 }}>{meaning(name)}</p>
         <p style={note}>
           {value}
           {text && ` · Text darauf ${text.value}`}
@@ -294,12 +315,15 @@ export function SpaceBlock() {
         <Row>
           {utilitySteps('gap', 'column-gap').map(({ name, value }) => (
             <Example key={name} label={`${name} · ${value}`}>
-              <div style={{ background: 'var(--primary)', height: 12, width: value }} />
+              <div style={{ background: 'var(--foreground)', height: 12, width: value }} />
             </Example>
           ))}
         </Row>
       </Group>
-      <Group title="Radien" note="Wie rund eine Ecke ist: klein für Felder, größer für Karten und Dialoge.">
+      <Group
+        title="Radien"
+        note="Wie rund eine Ecke ist: xs für ein Kästchen, sm für eine Pille, md für Felder und Buttons, lg für Karten und Dialoge."
+      >
         <Row>
           {utilitySteps('rounded', 'border-top-left-radius').map(({ name, value }) => (
             <Example key={name} label={`${name} · ${parseFloat(value) > 999 ? 'rund' : value}`}>
@@ -311,13 +335,16 @@ export function SpaceBlock() {
           ))}
         </Row>
       </Group>
-      <Group title="Schatten" note="Nur was über der Seite liegt, wirft einen deutlichen Schatten.">
+      <Group
+        title="Schatten"
+        note="Nur was über der Seite liegt, wirft einen Schatten: float für Meldungen und schwebende Buttons, pop für Menüs und Dialoge."
+      >
         <Row>
           {utilitySteps('shadow', 'box-shadow').map(({ name }) => (
             <Example key={name} label={name}>
               <div
                 className={name}
-                style={{ background: 'var(--card)', borderRadius: 'var(--radius)', height: 48, width: 96 }}
+                style={{ background: 'var(--card)', borderRadius: 'var(--radius-lg)', height: 48, width: 96 }}
               />
             </Example>
           ))}

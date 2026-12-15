@@ -79,7 +79,7 @@ export function ProvisionalTimeSummary({
   const delta = summary.proposedMinutes - summary.beforeMinutes;
   return (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
-      <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
+      <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm">
         <ClockAlert className="mt-0.5 size-4 shrink-0 text-warning-soft-foreground" />
         <div>
           <p className="font-medium">Vorgemerkte Zeit: {formatSignedDuration(delta)}</p>

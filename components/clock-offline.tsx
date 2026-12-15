@@ -162,7 +162,7 @@ export function OfflineClock() {
 
   return (
     <section
-      className="mb-6 w-full max-w-2xl space-y-3 rounded-lg border bg-card p-4 text-left shadow-xs"
+      className="mb-6 w-full max-w-2xl space-y-3 rounded-lg border bg-card p-4 text-left"
       aria-labelledby="offline-clock-heading"
       data-testid="offline-clock"
     >

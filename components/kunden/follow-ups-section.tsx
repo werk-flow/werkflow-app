@@ -91,7 +91,7 @@ function OpenFollowUpRow({
   const overdue = isFollowUpOverdue(followUp.dueAt, followUp.status);
   return (
     <article
-      className={`space-y-2 px-4 py-3 ${focusedFollowUpId === followUp.id ? 'bg-muted/60' : ''}`}
+      className={`space-y-2 px-4 py-3 ${focusedFollowUpId === followUp.id ? 'bg-accent' : ''}`}
       data-follow-up-id={followUp.id}
       data-overdue={overdue ? 'true' : 'false'}
     >

@@ -306,7 +306,7 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
 
   return (
     <section
-      className="space-y-4 rounded-lg border bg-card p-4 shadow-xs"
+      className="space-y-4 rounded-lg border bg-card p-4"
       aria-labelledby="own-personnel-actions-title"
       data-testid="personnel-own-actions"
     >

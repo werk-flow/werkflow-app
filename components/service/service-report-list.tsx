@@ -197,7 +197,7 @@ function ServiceReportPage({
         />
       ) : (
         <div className="@container/maintenance space-y-3">
-          <div className="divide-y overflow-hidden rounded-lg border shadow-xs">
+          <div className="divide-y overflow-hidden rounded-lg border">
             {view.items.map((visit) => (
               <VisitRow key={visit.dueWorkId} visit={visit} actions={actions} />
             ))}

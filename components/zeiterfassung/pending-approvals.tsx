@@ -187,7 +187,7 @@ function pendingApprovalReviews({
 /** An approve or reject failure above the list, while items exist. */
 function PendingApprovalsActionError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   return (
-    <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive flex items-center justify-between">
+    <div className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive flex items-center justify-between">
       <ErrorText>{message}</ErrorText>
       <Button
         variant="ghost"

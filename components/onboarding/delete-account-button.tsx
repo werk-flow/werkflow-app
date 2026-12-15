@@ -81,7 +81,7 @@ export function DeleteAccountButton() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-full bg-destructive/10">
+            <div className="flex size-10 items-center justify-center rounded-full bg-destructive-soft">
               <AlertTriangle className="size-5 text-destructive" />
             </div>
             <AlertDialogTitle>Konto löschen?</AlertDialogTitle>

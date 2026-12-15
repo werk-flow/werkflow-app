@@ -62,7 +62,7 @@ function PickableItem({
   return (
     <PlainButton
       type="button"
-      className="flex w-full items-start justify-between gap-3 px-3 py-3 text-left hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex w-full items-start justify-between gap-3 px-3 py-3 text-left hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
       onClick={() => onAdd(item)}
       disabled={!hasStockForTake}
     >

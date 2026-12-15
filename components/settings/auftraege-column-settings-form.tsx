@@ -145,7 +145,7 @@ function VisibleColumnsFieldset({
           return (
             <label
               key={column.id}
-              className="flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-hover/30"
+              className="flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-hover"
             >
               <Checkbox
                 checked={isChecked}

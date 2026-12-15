@@ -33,9 +33,9 @@ const EVENT_LABELS: Readonly<Record<ServiceCaseDetail['events'][number]['eventTy
 
 export function ServiceCaseOriginSection({ item }: { item: ServiceCaseDetail }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Ursprüngliche Kundenaussage</h2>
-      <blockquote className="mt-3 whitespace-pre-wrap border-l-2 border-primary pl-3 text-sm">
+      <blockquote className="mt-3 whitespace-pre-wrap border-l-2 border-input pl-3 text-sm">
         {item.originalStatement}
       </blockquote>
       {item.originalDetails && (
@@ -59,7 +59,7 @@ export function ServiceCaseOriginSection({ item }: { item: ServiceCaseDetail }):
 
 export function ServiceCaseTriageSection({ item }: { item: ServiceCaseDetail }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Einschätzung</h2>
       <dl className="mt-4 grid gap-4 sm:grid-cols-2">
         <Fact
@@ -78,7 +78,7 @@ export function ServiceCaseTriageSection({ item }: { item: ServiceCaseDetail }):
           />
         )}
       </dl>
-      <p className="mt-4 rounded-md bg-panel/50 px-3 py-2 text-xs text-muted-foreground">
+      <p className="mt-4 rounded-md bg-panel px-3 py-2 text-xs text-muted-foreground">
         Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder
         endgültige Kostenentscheidung.
       </p>
@@ -99,7 +99,7 @@ export function ServiceCaseRelationsSection({
 }): ReactElement {
   const item = workspace.serviceCase;
   return (
-    <section className="rounded-lg border p-4 shadow-xs" data-testid="service-case-relations">
+    <section className="rounded-lg border p-4" data-testid="service-case-relations">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold">Zusammenhänge</h2>
@@ -148,7 +148,7 @@ export function ServiceCaseRelationsSection({
 
 export function ServiceCaseHistorySection({ item }: { item: ServiceCaseDetail }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <div className="flex items-center gap-2">
         <History className="size-4 text-muted-foreground" />
         <h2 className="text-base font-semibold">Verlauf</h2>
@@ -175,7 +175,7 @@ type ServiceCaseSidebarItem = ServiceCaseDetailWorkspace['serviceCase'];
 
 function ServiceCaseEquipmentCard({ item }: { item: ServiceCaseSidebarItem }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Betroffene Anlagen</h2>
       {item.equipment.length ? (
         <div className="mt-3 space-y-2">
@@ -207,7 +207,7 @@ function ServiceCaseEquipmentCard({ item }: { item: ServiceCaseSidebarItem }): R
 /** The linked job, or the way to create one in the job area. */
 function ServiceCaseJobCard({ item }: { item: ServiceCaseSidebarItem }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Operativer Auftrag</h2>
       {item.jobId ? (
         <Button asChild variant="outline" className="mt-3 w-full">
@@ -242,7 +242,7 @@ export function ServiceCaseDetailSidebar({
   const item = workspace.serviceCase;
   return (
     <div className="min-w-0 space-y-4">
-      <section className="rounded-lg border p-4 shadow-xs">
+      <section className="rounded-lg border p-4">
         <h2 className="text-base font-semibold">Kunde & Einsatzort</h2>
         <Link
           href={`/kunden/${item.clientId}`}
@@ -263,7 +263,7 @@ export function ServiceCaseDetailSidebar({
       <WorkBillingPartiesSection kind="service_case" id={item.id} workClientId={item.clientId} />
       <ServiceCaseEquipmentCard item={item} />
       <ServiceCaseJobCard item={item} />
-      <section className="rounded-lg border p-4 shadow-xs" data-testid="service-case-follow-up">
+      <section className="rounded-lg border p-4" data-testid="service-case-follow-up">
         <h2 className="text-base font-semibold">Nächster Schritt</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Plane eine Büro-, Gewährleistungs- oder Kundenrückfrage als bestehende Nachfassaktion.

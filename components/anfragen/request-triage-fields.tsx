@@ -88,7 +88,7 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
       </div>
 
       {urgency === 'notfall' && (
-        <p role="note" className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+        <p role="note" className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
           Notfall: Folge jetzt dem Notfallablauf deines Betriebs.
         </p>
       )}

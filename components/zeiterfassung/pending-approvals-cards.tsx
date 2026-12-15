@@ -142,7 +142,7 @@ function SessionRequestActions({
         label="Ablehnen"
         onClick={onReject}
         title="Ablehnen - Eintrag wird entfernt"
-        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive-soft"
       >
         <X className="h-4 w-4" />
       </Button>
@@ -321,7 +321,7 @@ function ChangeRequestActions({
               ? 'Ablehnen - Eintrag bleibt erhalten'
               : 'Ablehnen'
         }
-        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive-soft"
       >
         <X className="h-4 w-4" />
       </Button>

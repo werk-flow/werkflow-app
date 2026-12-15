@@ -41,7 +41,6 @@ const JobTableRow = memo(
       <TableRow
         interactive
         unconfirmed={cellProps.isSettling}
-        className={cellProps.indented ? 'bg-panel/10' : undefined}
         onClick={() => router.push(detailHref)}
         {...rowIntentPrefetch(() => router.prefetch(detailHref))}
       >
@@ -116,13 +115,7 @@ function ProjectHeaderRow({
   ...cellProps
 }: ProjectHeaderRowProps) {
   return (
-    <TableRow
-      interactive
-      unconfirmed={isSettling}
-      className="bg-panel/30"
-      onClick={onOpen}
-      {...rowIntentPrefetch(onPrefetch)}
-    >
+    <TableRow interactive unconfirmed={isSettling} onClick={onOpen} {...rowIntentPrefetch(onPrefetch)}>
       <UnifiedAuftraegeProjectRowCells
         project={project}
         projectHref={projectHref}

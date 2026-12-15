@@ -213,7 +213,7 @@ function DelegationPeriodFields({
 
 function DelegationEffect({ validFrom, validUntil }: { validFrom: string; validUntil: string }) {
   return (
-    <div className="rounded-md border bg-panel/30 p-3 text-sm sm:col-span-2">
+    <div className="rounded-md border bg-panel p-3 text-sm sm:col-span-2">
       <p className="flex items-center gap-2 font-medium">
         <CalendarClock className="size-4" /> Wirkung
       </p>
@@ -230,7 +230,7 @@ function AbsentSubstituteWarning({ name }: { name: string }) {
     <div
       role="status"
       data-testid="absent-substitute-warning"
-      className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:col-span-2"
+      className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:col-span-2"
     >
       <p className="flex items-start gap-2 font-medium">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" />

@@ -71,7 +71,7 @@ function useFilterBarState(searchQuery: string, onSearchChange: (query: string) 
 function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; onClick: () => void }) {
   return (
     <Button
-      variant={activeCount > 0 ? 'default' : 'outline'}
+      variant={activeCount > 0 ? 'selected' : 'outline'}
       size="sm"
       className="h-9 gap-1.5 shrink-0"
       onClick={onClick}
@@ -79,7 +79,7 @@ function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; 
       <SlidersHorizontal className="size-4" />
       <span className="sr-only sm:not-sr-only">Filter</span>
       {activeCount > 0 && (
-        <span className="flex size-5 items-center justify-center rounded-full bg-primary-foreground text-xs font-bold text-primary">
+        <span className="flex size-5 items-center justify-center rounded-full bg-neutral-soft text-xs font-bold text-neutral-soft-foreground">
           {activeCount}
         </span>
       )}

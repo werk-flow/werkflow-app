@@ -17,7 +17,7 @@ describe('request header pills', () => {
       expect(group, 'one root element holds both pills').not.toBeNull();
       expect(group?.[1]).toContain('flex');
       expect(group?.[2]).toContain('Hoch');
-      expect((group?.[2]?.match(/rounded-full/g) ?? []).length).toBe(2);
+      expect((group?.[2]?.match(/data-slot="badge"/g) ?? []).length).toBe(2);
     });
   }
 });

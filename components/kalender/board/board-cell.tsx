@@ -96,7 +96,8 @@ export const BoardCell = memo(function BoardCell({
       aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${description ? `: ${description}` : ''}`}
       className={cn(
         'focus-surface group/cell relative min-w-0 border-b border-r border-calendar-grid outline-none',
-        off ? 'bg-calendar-cell-off' : column.isToday ? 'bg-calendar-today' : 'bg-background',
+        off ? 'bg-calendar-cell-off' : 'bg-background',
+        column.isToday && 'border-x border-x-primary-text',
         day?.reason === 'holiday' || day?.reason === 'closure' ? 'bg-calendar-holiday' : '',
         unavailability &&
           'bg-[repeating-linear-gradient(-45deg,transparent,transparent_6px,var(--calendar-grid)_6px,var(--calendar-grid)_7px)]',
@@ -122,7 +123,7 @@ export const BoardCell = memo(function BoardCell({
       {canAdd && (
         <PlainButton
           type="button"
-          className="absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
+          className="absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
           aria-label={`Eintrag am ${dateLabel}${row ? ` für ${row.displayName}` : ''} anlegen`}
           onClick={() => actions.onAddEntry({ date: column.date, userId: row?.userId ?? undefined })}
         >

@@ -43,7 +43,7 @@ export function QuickStats({ totalMembers, activeWorkingCount }: QuickStatsProps
       {pendingCount > 0 && (
         <Link
           href="/zeiterfassung?tab=approvals"
-          className="flex items-center gap-2 rounded-lg border border-warning/50 bg-warning-soft px-3 py-2 transition-colors hover:bg-warning/20"
+          className="flex items-center gap-2 rounded-lg border border-warning-line bg-warning-soft px-3 py-2 transition-colors hover:border-warning"
         >
           <AlertCircle className="h-4 w-4 text-warning-soft-foreground" />
           <span className="text-sm">

@@ -431,7 +431,7 @@ export function CalendarDragProvider({ children }: { children: ReactNode }): Rea
         aria-hidden="true"
         data-calendar-drag-ghost=""
         data-state="idle"
-        className={`pointer-events-none fixed left-0 top-0 ${CALENDAR_LAYER_CLASS.drag} flex flex-col justify-center gap-0.5 rounded-md border px-2 py-1 text-xs font-medium shadow-lg will-change-transform data-[state=idle]:border-calendar-planning-border data-[state=idle]:bg-calendar-planning data-[state=idle]:text-calendar-planning-foreground data-[state=valid]:border-calendar-planning-strong data-[state=valid]:bg-calendar-planning data-[state=valid]:text-calendar-planning-foreground data-[state=refused]:border-destructive data-[state=refused]:bg-destructive-soft data-[state=refused]:text-destructive-soft-foreground`}
+        className={`pointer-events-none fixed left-0 top-0 ${CALENDAR_LAYER_CLASS.drag} flex flex-col justify-center gap-0.5 rounded-md border px-2 py-1 text-xs font-medium shadow-float will-change-transform data-[state=idle]:border-calendar-planning-border data-[state=idle]:bg-calendar-planning data-[state=idle]:text-calendar-planning-foreground data-[state=valid]:border-calendar-planning-strong data-[state=valid]:bg-calendar-planning data-[state=valid]:text-calendar-planning-foreground data-[state=refused]:border-destructive data-[state=refused]:bg-destructive-soft data-[state=refused]:text-destructive-soft-foreground`}
       >
         <span data-ghost-label="" className="truncate" />
         <span data-ghost-secondary="" className="truncate text-xs opacity-80" hidden />

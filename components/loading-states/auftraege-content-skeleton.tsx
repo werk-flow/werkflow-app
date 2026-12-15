@@ -11,7 +11,7 @@ export function AuftraegeContentSkeleton() {
           <Skeleton className="h-8 w-28 rounded-full" />
           <Skeleton className="h-8 w-16 rounded-full" />
         </div>
-        <Skeleton className="h-8 w-8 rounded" />
+        <Skeleton className="h-8 w-8" />
       </div>
 
       <AuftraegeTableSkeleton count={5} showActions />

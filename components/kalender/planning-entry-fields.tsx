@@ -52,7 +52,7 @@ export function PlanningEntryKindFields({
         <Button
           type="button"
           aria-pressed={entryKind === 'job_visit'}
-          variant={entryKind === 'job_visit' ? 'secondary' : 'outline'}
+          variant={entryKind === 'job_visit' ? 'selected' : 'outline'}
           onClick={() => onEntryKindChange('job_visit')}
         >
           Auftragsbesuch
@@ -60,7 +60,7 @@ export function PlanningEntryKindFields({
         <Button
           type="button"
           aria-pressed={entryKind === 'internal'}
-          variant={entryKind === 'internal' ? 'secondary' : 'outline'}
+          variant={entryKind === 'internal' ? 'selected' : 'outline'}
           onClick={() => onEntryKindChange('internal')}
         >
           Interner Termin
@@ -221,7 +221,7 @@ export function PlanningEntryConflictWarning({
   return (
     <div
       data-planning-warning
-      className="space-y-3 rounded-lg border border-warning/40 bg-warning-soft p-3"
+      className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3"
       role="status"
     >
       <div>

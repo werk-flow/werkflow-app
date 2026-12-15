@@ -29,7 +29,7 @@ function sessionLabel(interval: ActivityInterval): string {
 
 function FieldWorkPackTimeSessions({ sessions }: { sessions: readonly ActivityInterval[] }) {
   return sessions.length === 0 ? (
-    <p className="mt-4 rounded-md border border-dashed bg-panel/20 px-4 py-5 text-sm text-muted-foreground">
+    <p className="mt-4 rounded-md border border-dashed bg-panel px-4 py-5 text-sm text-muted-foreground">
       Für dich ist noch keine Arbeitszeit mit diesem Auftrag verknüpft.
     </p>
   ) : (
@@ -264,11 +264,7 @@ export function FieldWorkPackTimeSection({
   } = useFieldWorkPackTimeState({ jobId, currentUserId, entries });
 
   return (
-    <section
-      id="zeit"
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-      aria-labelledby="field-time-heading"
-    >
+    <section id="zeit" className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-time-heading">
       {state?.organizationId && (
         <TimeActivityDialog
           open={activityDialogOpen}

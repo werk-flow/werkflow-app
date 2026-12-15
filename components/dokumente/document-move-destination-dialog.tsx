@@ -279,7 +279,7 @@ export function MoveDestinationDialog({
           </div>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 bg-panel/20 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 bg-panel lg:grid-cols-[240px_minmax(0,1fr)]">
           <MoveDestinationSidebar
             mode={mode}
             currentFolderId={currentFolderId}

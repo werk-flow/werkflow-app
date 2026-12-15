@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17455, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 104516, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 103333, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -624,6 +624,24 @@
           "fromDigest": "edfd7b366b9475dda96397ddd57f22eb1cfa7b321fa8f4c7701ad155052e8892",
           "toDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17455, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 104516, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 103333, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-15T165648895Z-d85301"],
+          "reason": "Buttons, pills and list rows carry shorter class names: the ring class for invalid controls drew nothing and the dark: variants are gone. Rows, backend requests and content are unchanged."
         }
       ]
     },
@@ -2027,8 +2045,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 27720, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 487721, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 27377, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 465470, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -2528,6 +2546,24 @@
           },
           "runKeys": ["2026-12-15T120344224Z-1a740d"],
           "reason": "StatusPill writes no data-variant attribute and no hover class for links: 56 characters less on each of the list's 200 pills, 11.2 kB. Pills, rows and visible classes are unchanged."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27720, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 487721, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27377, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 465470, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-15T170345439Z-7bcedb"],
+          "reason": "Buttons, pills and list rows carry shorter class names: the ring class for invalid controls drew nothing and the dark: variants are gone. With the old names put back, the page is within 68 bytes of the base. Rows, backend requests and content are unchanged."
         }
       ]
     },

@@ -197,13 +197,13 @@ export function EntryDetailsBreakCard({
   };
 
   return (
-    <div className="space-y-3 rounded-md border border-warning/30 bg-warning-soft px-3 py-3">
+    <div className="space-y-3 rounded-md border border-warning-line bg-warning-soft px-3 py-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Coffee className="h-4 w-4 text-warning-soft-foreground" />
           <span>Pause</span>
         </div>
-        <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
+        <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-foreground">
           {formatDuration(getBreakDurationMinutes(workBreak))}
         </span>
         {isEditing && canEdit && !isAutomaticBreakMode && (

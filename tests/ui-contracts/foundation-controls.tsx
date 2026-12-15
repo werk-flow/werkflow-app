@@ -40,7 +40,10 @@ type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>['variant']>;
 const BUTTON_PURPOSE: Readonly<Record<ButtonVariant, { label: string; purpose: string }>> = {
   default: { label: 'Auftrag anlegen', purpose: 'Die eine Hauptaktion je Ansicht.' },
   outline: { label: 'Bearbeiten', purpose: 'Eine weitere Aktion, auch in jeder Zeile.' },
-  secondary: { label: 'Entwurf speichern', purpose: 'Eine ruhige Nebenaktion.' },
+  selected: {
+    label: 'Alle Dateien',
+    purpose: 'Der gewählte von mehreren Knöpfen oder ein Schalter, der an ist.',
+  },
   ghost: { label: 'Abbrechen', purpose: 'Eine Aktion, die nicht ablenken soll.' },
   destructive: { label: 'Endgültig löschen', purpose: 'Nur ein Schritt, den man nicht zurücknehmen kann.' },
   link: { label: 'Alle anzeigen', purpose: 'Ein Link, der allein steht.' },

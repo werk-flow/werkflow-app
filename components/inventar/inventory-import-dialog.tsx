@@ -102,7 +102,7 @@ function RepeatNotice({
     return <p className="text-sm text-muted-foreground">{message} Du importierst sie trotzdem.</p>;
   }
   return (
-    <div className="space-y-3 rounded-lg border border-warning bg-warning-soft p-3 text-warning-soft-foreground">
+    <div className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-warning-soft-foreground">
       <p className="text-sm">{message}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" id="inventory-import-repeat" onClick={onConfirm}>

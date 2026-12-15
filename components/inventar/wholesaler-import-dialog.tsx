@@ -221,7 +221,7 @@ function RepeatWarning({
     return <p className="text-sm text-muted-foreground">{message} Du übernimmst sie trotzdem.</p>;
   }
   return (
-    <div className="space-y-3 rounded-lg border border-warning bg-warning-soft p-3 text-warning-soft-foreground">
+    <div className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-warning-soft-foreground">
       <p className="text-sm">{message} Was schon so im Katalog steht, bleibt unverändert.</p>
       <Button
         type="button"

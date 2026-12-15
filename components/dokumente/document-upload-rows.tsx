@@ -95,7 +95,7 @@ export function DocumentUploadProgress({
         aria-valuenow={progressPercentage}
       >
         <div
-          className="h-full rounded-full bg-primary transition-all"
+          className="h-full rounded-full bg-primary-text transition-all"
           style={{ width: `${progressPercentage}%` }}
         />
       </div>

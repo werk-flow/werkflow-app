@@ -168,7 +168,7 @@ function RowActionsMenuList({
       // Focusable but not a tab stop, as in the APG menu pattern: focus rests on its items.
       tabIndex={-1}
       style={position}
-      className="fixed z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+      className="fixed z-50 min-w-40 rounded-lg border bg-popover p-1 text-popover-foreground shadow-pop"
       onKeyDown={onKeyDown}
     >
       {actions.map((action) => (
@@ -180,7 +180,7 @@ function RowActionsMenuList({
             className={cn(
               'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-surface focus-visible:bg-hover focus-visible:text-hover-foreground',
               action.variant === 'destructive' &&
-                'text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive dark:focus-visible:bg-destructive/20',
+                'text-destructive focus-visible:bg-destructive-soft focus-visible:text-destructive-soft-foreground',
             )}
             onClick={() => onSelectAction(action)}
           >

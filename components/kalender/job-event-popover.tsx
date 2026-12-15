@@ -251,7 +251,7 @@ function CardPopover({
         align="start"
         sideOffset={8}
         collisionPadding={16}
-        className="w-80 max-w-[calc(100vw-1.5rem)] p-4 shadow-xl"
+        className="w-80 max-w-[calc(100vw-1.5rem)] p-4"
         data-job-popover=""
         // A dialog opened from inside (the planning warning after a move) returns focus to the card.
         data-focus-return={card.anchor.dataset.focusKey}

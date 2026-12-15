@@ -186,14 +186,14 @@ function BillingStateToggle({
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
       <Button
-        variant={settled ? 'ghost' : 'secondary'}
+        variant={settled ? 'ghost' : 'selected'}
         aria-pressed={!settled}
         onClick={() => onChange('open')}
       >
         Offen {openCount}
       </Button>
       <Button
-        variant={settled ? 'secondary' : 'ghost'}
+        variant={settled ? 'selected' : 'ghost'}
         aria-pressed={settled}
         onClick={() => onChange('settled')}
       >

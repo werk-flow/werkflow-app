@@ -56,7 +56,7 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
   return (
     <section
       aria-labelledby="invoice-deductions-title"
-      className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
+      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-deductions-title">Abzüge</SectionTitle>
       {draft && !invoice.work ? (

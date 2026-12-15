@@ -203,11 +203,7 @@ function SourceRow({ source, form, errors, disabled, onChange }: RowProps) {
     source.cost && `Kosten ${priceLabel(source.cost, source.unitLabel)}`,
   ].filter(Boolean);
   return (
-    <div
-      role="group"
-      aria-label={title}
-      className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
-    >
+    <div role="group" aria-label={title} className="space-y-3 rounded-lg border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium wrap-anywhere">{title}</p>
         <SourceBadge source={source} />
@@ -388,7 +384,7 @@ function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepS
         </section>
       )}
       <SourceSections review={review} row={row} />
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
         <p className="text-sm">
           Netto abrechenbar in diesem Schritt:{' '}
           <span className="font-medium tabular-nums">
@@ -418,7 +414,7 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
     <div className="space-y-8">
       {correcting ? (
         // The box stays with the step list it belongs to; the form inside only lays out its fields.
-        <div className="rounded-lg border bg-card p-4 shadow-xs">
+        <div className="rounded-lg border bg-card p-4">
           <CorrectionForm
             steps={review.steps}
             step={correcting}

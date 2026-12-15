@@ -30,9 +30,9 @@ export function PasswordStepIndicator({ currentStep }: { currentStep: PasswordCh
                 className={cn(
                   'flex size-8 items-center justify-center rounded-full border text-xs font-semibold transition-colors',
                   isComplete
-                    ? 'border-primary bg-primary text-primary-foreground'
+                    ? 'border-primary-text bg-primary-text text-background'
                     : isActive
-                      ? 'border-primary bg-primary/10 text-primary-text'
+                      ? 'border-primary-text bg-background text-primary-text'
                       : 'border-border bg-background text-muted-foreground',
                 )}
               >
@@ -42,7 +42,7 @@ export function PasswordStepIndicator({ currentStep }: { currentStep: PasswordCh
                 <div
                   className={cn(
                     'mt-2 h-10 w-px rounded-full lg:h-12',
-                    isComplete ? 'bg-primary/60' : 'bg-border',
+                    isComplete ? 'bg-primary-text' : 'bg-border',
                   )}
                 />
               ) : null}

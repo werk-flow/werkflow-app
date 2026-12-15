@@ -260,7 +260,7 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
     <div
       className={cn(
         'flex min-h-[calc(100dvh-3rem)] flex-col gap-4 rounded-lg p-2 transition-colors',
-        upload.isDragActive && 'bg-primary/5 outline-1 outline-offset-4 outline-dashed outline-primary/80',
+        upload.isDragActive && 'bg-panel outline-1 outline-offset-4 outline-dashed outline-primary-text',
       )}
       onDragOver={upload.handleDragOver}
       onDragLeave={upload.handleDragLeave}
@@ -278,7 +278,7 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
       />
 
       {initialDocumentUnavailable && (
-        <p role="status" className="rounded-md border bg-panel/40 px-3 py-2 text-sm text-muted-foreground">
+        <p role="status" className="rounded-md border bg-panel px-3 py-2 text-sm text-muted-foreground">
           Das verknüpfte Dokument wurde nicht gefunden oder ist nicht mehr verfügbar.
         </p>
       )}

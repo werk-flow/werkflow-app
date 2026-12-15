@@ -112,7 +112,7 @@ function EquipmentListFilterBar({ filters, onChange }: EquipmentListFiltersProps
       </Select>
       <Button
         type="button"
-        variant={includeArchived ? 'secondary' : 'outline'}
+        variant={includeArchived ? 'selected' : 'outline'}
         onClick={() => onChange({ includeArchived: !includeArchived })}
       >
         Archivierte {includeArchived ? 'ausblenden' : 'anzeigen'}
@@ -211,7 +211,7 @@ function EquipmentPendingTableRow({ draft }: { draft: EquipmentPendingDraft }): 
 function EquipmentTable({ filtered, visiblePending }: EquipmentRowsProps): ReactElement {
   const router = useRouter();
   return (
-    <div className="hidden rounded-lg border shadow-xs md:block">
+    <div className="hidden rounded-lg border md:block">
       <Table>
         <TableHeader>
           <TableRow>

@@ -164,7 +164,7 @@ export function DispatchPanel({
       aria-label="Einsätze"
       tabIndex={-1}
       // `pb-20` keeps the list end and the batch form's submit clear of the clock button.
-      className={`fixed right-0 top-0 bottom-0 ${CALENDAR_LAYER_CLASS.panel} flex w-full max-w-md flex-col border-l bg-background pb-20 shadow-xl outline-none animate-in slide-in-from-right duration-200`}
+      className={`fixed right-0 top-0 bottom-0 ${CALENDAR_LAYER_CLASS.panel} flex w-full max-w-md flex-col border-l bg-background pb-20 shadow-pop outline-none animate-in slide-in-from-right duration-200`}
     >
       <DispatchPanelHeader
         overview={overview}

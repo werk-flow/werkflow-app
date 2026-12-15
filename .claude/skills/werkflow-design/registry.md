@@ -16,7 +16,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Page of WerkFlow support's area | `SupportFrame` in the area's layout (`components/support/`), then the page frame |
 | Columns of a detail page and its skeleton | `DetailColumns` (`components/shared/`) |
 | Form field | `Field`; on an invalid submit, `focusFirstInvalidField` (`lib/ui/field-validation`) |
-| Action or submit | `Button`: `default` for the one primary, `outline` for an action repeated per row, `destructive` only for an irreversible step |
+| Action or submit | `Button`: `default` for the one primary, `outline` for an action repeated per row, `selected` for the chosen of several or a toggle that is on, `destructive` only for an irreversible step |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
 | Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |

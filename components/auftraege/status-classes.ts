@@ -30,7 +30,8 @@ type Enums = Database['public']['Enums'];
 
 const TONES = {
   neutral: 'bg-secondary text-secondary-foreground',
-  accent: 'bg-accent text-accent-foreground',
+  /** A kind or the version that applies now. `bg-accent` is what is selected, so no state wears it. */
+  accent: 'bg-neutral-soft text-neutral-soft-foreground',
   muted: 'bg-muted text-muted-foreground',
   outline: 'border-border text-foreground',
   info: 'bg-info-soft text-info-soft-foreground',
@@ -38,23 +39,20 @@ const TONES = {
   ongoing: 'bg-ongoing-soft text-ongoing-soft-foreground',
   warning: 'bg-warning-soft text-warning-soft-foreground',
   success: 'bg-success-soft text-success-soft-foreground',
-  parked: 'bg-brand-purple/15 text-brand-purple-dark dark:text-brand-purple-light',
+  parked: 'bg-parked-soft text-parked-soft-foreground',
   danger: 'bg-destructive-soft text-destructive-soft-foreground',
-  alert: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
   solidDanger: 'bg-destructive text-destructive-foreground',
-  dangerTint: 'bg-destructive/10 text-destructive',
   plain: 'bg-muted text-foreground',
   faint: 'bg-muted/50 text-muted-foreground',
-  current: 'bg-primary/15 text-primary-text',
   planned: 'bg-calendar-planning text-calendar-planning-foreground',
   // With an edge in their own colour.
-  successEdge: 'border-success/40 bg-success-soft text-success-soft-foreground',
-  warningEdge: 'border-warning/40 bg-warning-soft text-warning-soft-foreground',
-  dangerEdge: 'border-destructive/40 bg-destructive-soft text-destructive-soft-foreground',
+  successEdge: 'border-success-line bg-success-soft text-success-soft-foreground',
+  warningEdge: 'border-warning-line bg-warning-soft text-warning-soft-foreground',
+  dangerEdge: 'border-destructive-line bg-destructive-soft text-destructive-soft-foreground',
   // With the grey edge of an outline.
   successOutline: 'border-border bg-success-soft text-success-soft-foreground',
   warningOutline: 'border-border bg-warning-soft text-warning-soft-foreground',
-  dangerOutline: 'border-border bg-destructive/10 text-destructive',
+  dangerOutline: 'border-border bg-destructive-soft text-destructive-soft-foreground',
   mutedOutline: 'border-border bg-muted text-muted-foreground',
 } as const;
 
@@ -241,8 +239,8 @@ const STATUS_TONES: { readonly [D in StatusDomain]: Readonly<Record<StatusStates
     geschlossen: 'muted',
     hinzugefuegt: 'success',
   },
-  requestUrgency: { niedrig: 'muted', normal: 'accent', hoch: 'warning', notfall: 'alert' },
-  requestCallback: { overdue: 'alert' },
+  requestUrgency: { niedrig: 'muted', normal: 'accent', hoch: 'warning', notfall: 'danger' },
+  requestCallback: { overdue: 'danger' },
 
   offer: {
     entwurf: 'outline',
@@ -349,7 +347,7 @@ const STATUS_TONES: { readonly [D in StatusDomain]: Readonly<Record<StatusStates
     clocked_out: 'muted',
     unknown: 'faint',
   },
-  validity: { current: 'current', scheduled: 'parked', past: 'muted' },
+  validity: { current: 'accent', scheduled: 'parked', past: 'muted' },
   sickness: { reported: 'parked', cancelled: 'muted' },
   schoolDays: { active: 'success', ended: 'neutral', cancelled: 'neutral' },
   delegation: { planned: 'outline', active: 'outline', ended: 'neutral', removed: 'neutral' },
@@ -437,7 +435,7 @@ const STATUS_TONES: { readonly [D in StatusDomain]: Readonly<Record<StatusStates
   vacation: {
     pending: 'warning',
     approved: 'success',
-    rejected: 'dangerTint',
+    rejected: 'danger',
     withdrawn: 'muted',
     cancelled: 'muted',
   },
@@ -453,12 +451,16 @@ export function statusPillColor<D extends StatusDomain>(domain: D, state: Status
   return TONES[STATUS_TONES[domain][state]];
 }
 
-const SCHEDULE_LAMPS = { red: 'bg-destructive', yellow: 'bg-warning', green: 'bg-success' } as const;
+const SCHEDULE_LAMPS = {
+  red: 'bg-destructive-mid',
+  yellow: 'bg-warning-mid',
+  green: 'bg-success-mid',
+} as const;
 export type ScheduleState = keyof typeof SCHEDULE_LAMPS;
 
 /** One lamp of a project's Terminampel: lit in its colour, or dark. */
 export function scheduleLampColor(lamp: ScheduleState, state: ScheduleState): string {
-  return lamp === state ? SCHEDULE_LAMPS[lamp] : 'bg-muted-foreground/20';
+  return lamp === state ? SCHEDULE_LAMPS[lamp] : 'bg-muted';
 }
 
 type MarkStates = {
@@ -505,7 +507,7 @@ const STATUS_MARKS: { readonly [D in keyof MarkStates]: Readonly<Record<MarkStat
     working_pending: 'bg-warning',
     on_break: 'bg-warning',
     clocked_out: 'bg-muted-foreground',
-    unknown: 'bg-muted-foreground/50',
+    unknown: 'bg-muted-foreground',
   },
   upload: { queued: '', uploading: '', done: '', error: 'text-destructive' },
 };

@@ -49,7 +49,7 @@ function PolicyChoiceButtons({
             form={formId}
             name="policyId"
             value={policy.id}
-            variant={employee.assignedPolicyId === policy.id ? 'secondary' : 'outline'}
+            variant={employee.assignedPolicyId === policy.id ? 'selected' : 'outline'}
             size="sm"
             isPending={isPending}
             pendingValue={pendingValue}

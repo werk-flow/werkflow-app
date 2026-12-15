@@ -83,7 +83,7 @@ function PhotoTile({
         type="button"
         size="icon-sm"
         label={`Foto ${position} entfernen`}
-        variant="secondary"
+        variant="outline"
         className="absolute top-1 right-1"
         onClick={onRemove}
       >

@@ -120,7 +120,7 @@ function boardRowHeader(
     <div
       role="rowheader"
       className={cn(
-        'sticky left-0 flex min-w-0 flex-col justify-center border-b border-r border-calendar-grid-strong bg-calendar-gutter px-3 py-1',
+        'sticky left-0 flex min-w-0 flex-col justify-center border-b border-r border-calendar-grid bg-background px-3 py-1',
         CALENDAR_LAYER_CLASS.sticky,
       )}
       style={{ gridColumn: 1, gridRow: '1 / -1' }}

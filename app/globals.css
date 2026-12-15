@@ -16,20 +16,25 @@
 
 /* A press wins over hover/selected recipes and never paints a disabled action. */
 @utility press-feedback {
-  --press-default-bg: color-mix(in oklab, var(--hover) 70%, transparent);
+  --press-default-bg: color-mix(in oklab, var(--foreground) 6%, var(--muted));
   &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
     background-color: var(--press-bg, var(--press-default-bg));
     color: var(--press-fg, var(--hover-foreground));
     transition: none;
   }
   &[data-variant='destructive'] {
-    --press-fg: var(--destructive);
+    --press-bg: var(--destructive-soft);
+    --press-fg: var(--destructive-soft-foreground);
   }
 }
 
 @utility press-primary {
   --press-fg: var(--primary-foreground);
-  --press-bg: color-mix(in oklab, var(--primary) 80%, transparent);
+  --press-bg: var(--primary-active);
+  /* That tone answers the hover tone. A finger never hovers, and against the resting orange it is invisible. */
+  @media (hover: none) {
+    --press-bg: var(--primary-hover);
+  }
 }
 
 @utility press-destructive {
@@ -37,20 +42,9 @@
   --press-fg: var(--destructive-foreground);
 }
 
-@utility press-secondary {
-  --press-fg: var(--secondary-foreground);
-  --press-bg: color-mix(in oklab, var(--secondary) 70%, transparent);
-}
-
-@utility press-outline {
-  @variant dark {
-    --press-bg: color-mix(in oklab, var(--input) 70%, transparent);
-  }
-}
-
 @utility press-link {
   --press-bg: transparent;
-  --press-fg: var(--primary-text-active);
+  --press-fg: color-mix(in oklab, var(--foreground) 50%, var(--primary-text));
 }
 
 /*
@@ -101,125 +95,148 @@
 }
 
 :root {
-  --background: #fafafb;
-  --foreground: #1a1523;
-  --card: #ffffff;
-  --card-foreground: #1a1523;
-  --popover: #ffffff;
-  --popover-foreground: #1a1523;
-  --muted: #f4f3f6;
-  --muted-foreground: #5f5967;
-  --accent: #f1eff5;
-  --accent-foreground: #37304a;
-  --destructive: #b91c1c;
-  --destructive-foreground: #ffffff;
-  --destructive-hover: #b01b1b;
-  --destructive-active: #a71919;
-  --primary: #ff7900;
-  --primary-foreground: #1a1523;
-  --primary-text: #984200;
-  --primary-text-hover: #863b00;
-  --primary-text-active: #773200;
-  --secondary: #f1eff5;
-  --secondary-foreground: #4b4266;
-  --border: #e6e4ea;
-  --input: #dedce3;
-  --ring: #ff7900;
-  --focus-indicator: #6b6574;
-  --radius: 8px;
-  --selection: #d8d2e4;
-  --selection-foreground: #1a1523;
+  color-scheme: light dark;
 
-  /* One token per meaning. A role that names another token still shares its
-     value in both themes; a value of its own goes here and in the dark block.
-     `panel`: a quiet region that holds content; `muted` fills a small part
-     (an avatar, a track, a key cap). `hover`: what the pointer, the keyboard
-     or an open menu is on; `accent` is what is selected. `hover-ghost`: the
-     hover of a ghost button, half as strong in dark. `control`: a ticked
-     checkbox or radio mark; `primary` is the main action. */
-  --panel: var(--muted);
-  --hover: var(--accent);
-  --hover-foreground: var(--accent-foreground);
-  --hover-ghost: var(--hover);
+  /* One token per meaning. A role that names another token shares its value in both themes; a value
+     of its own goes here and in the dark block. `panel`: a quiet region that holds content; `muted`
+     fills a small part (an avatar, a track, a key cap). `hover`: what the pointer, the keyboard or an
+     open menu is on; `accent` is what is selected, a fill without a frame; `hover-ghost`: a button
+     without a frame, which also shows on a hovered row and on a `panel`. */
+  --background: #ffffff;
+  --foreground: #0d2038;
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --panel: #f0f5fa;
+  --muted: #e2e9f1;
+  --muted-foreground: #43556b;
+  --accent: #e9f6ff;
+  --accent-foreground: var(--foreground);
+  --hover: #f4f4f4;
+  --hover-foreground: var(--foreground);
+  --hover-ghost: var(--muted);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --selection: #b5d9ff;
+  --selection-foreground: var(--foreground);
+
+  /* `border` divides and frames. `input` frames what holds a value: a field, a select, an unticked
+     box. `ring` is where the keyboard is. */
+  --border: #d6e1ec;
+  --input: #7a8fa7;
+  --ring: var(--primary-text);
+  --scrollbar-thumb: #aab8c6;
+
+  /* One orange: the main action and a ticked control. What stands on it is dark, and the dark mark
+     shows the state, because the fill alone has 2.1 : 1 on a white page. `primary-text` is the blue of
+     links, of the current place and of today. */
+  --primary: #ff9b43;
+  --primary-hover: #ffae5c;
+  --primary-active: #ff993c;
+  --primary-foreground: #170d04;
+  --primary-text: #004992;
   --control: var(--primary);
   --control-mark: var(--primary-foreground);
 
-  /* Brand colors. Purple is deliberately desaturated for UI use so it reads
-     as a soft undertone next to the orange primary; the logo keeps its own
-     vivid purple inside the SVG assets. */
-  --brand-purple: #6f5f94;
-  --brand-purple-light: #948ab3;
-  --brand-purple-dark: #544a78;
-  --brand-purple-deep: #3e3659;
-
-  /* Semantic status colors (werkflow-design: green success, yellow warning,
-     blue info, red destructive; never brand colors). Each family has a fill
-     with its readable text (`success` + `success-foreground`), a text color
-     for neutral surfaces (`success-text`), and a tinted surface with its text
-     (`success-soft` + `success-soft-foreground`). Components use these
-     tokens; raw palette classes such as bg-green-100 are a lint error
-     (pre-Wave-3 step 2, 2026-09-15). */
-  --success: #15803d;
-  --success-foreground: #ffffff;
-  --success-text: #166534;
-  --success-soft: #dcfce7;
-  --success-soft-foreground: #166534;
-  --warning: #eab308;
-  --warning-foreground: #422006;
-  --warning-text: #854d0e;
-  --warning-soft: #fef9c3;
-  --warning-soft-foreground: #854d0e;
-  --info: #2563eb;
-  --info-foreground: #ffffff;
-  --info-text: #1d4ed8;
-  --info-soft: #dbeafe;
-  --info-soft-foreground: #1e40af;
-  --destructive-soft: #fee2e2;
-  --destructive-soft-foreground: #991b1b;
-  /* Work that is being done (job and project „In Bearbeitung“, work „In
-     Ausführung“). Teal keeps it apart from waiting yellow, info blue and
-     finished green (owner decision 2026-10-03). Only the tinted pair exists;
-     the owner of the status colors is components/auftraege/status-classes.ts. */
-  --ongoing-soft: #ccfbf1;
-  --ongoing-soft-foreground: #115e59;
+  /* The state families. Each has a tone (words, a filled step), a wash (`soft`), a hairline around the
+     wash (`line`) and a middle tone for dots, bars and glyphs (`mid`). `text` and the `foreground` names
+     are the same tone and wash by their use. */
+  --neutral: #31384e;
+  --neutral-soft: #e2e9f1;
+  --neutral-soft-foreground: var(--neutral);
+  --neutral-line: #929aa9;
+  --neutral-mid: #848da6;
+  --info: #2a44c8;
+  --info-text: var(--info);
+  --info-soft: #daebff;
+  --info-soft-foreground: var(--info);
+  --info-line: #89a8ec;
+  --info-mid: #5e86ff;
+  --ongoing: #0a6d8e;
+  --ongoing-soft: #c1f5f2;
+  --ongoing-soft-foreground: var(--ongoing);
+  --ongoing-line: #7bbac8;
+  --ongoing-mid: #2e97bf;
+  --warning: #8d5901;
+  --warning-foreground: var(--warning-soft);
+  --warning-text: var(--warning);
+  --warning-soft: #ffe9a6;
+  --warning-soft-foreground: var(--warning);
+  --warning-line: #cfaa67;
+  --warning-mid: #b9823b;
+  --success: #0c4d00;
+  --success-foreground: var(--success-soft);
+  --success-text: var(--success);
+  --success-soft: #d4f5dc;
+  --success-soft-foreground: var(--success);
+  --success-line: #7fab80;
+  --success-mid: #5e9c54;
+  --destructive: #b0062d;
+  --destructive-foreground: var(--destructive-soft);
+  --destructive-hover: #9c0527;
+  --destructive-active: #8a0421;
+  --destructive-soft: #ffdee4;
+  --destructive-soft-foreground: var(--destructive);
+  --destructive-line: #e49194;
+  --destructive-mid: #f35762;
+  --parked: #7c3990;
+  --parked-soft: #f1e5eb;
+  --parked-soft-foreground: var(--parked);
+  --parked-line: #bf9cc6;
+  --parked-mid: #b772cd;
   /* The document viewer's stage is black in both themes; its error text
      needs a light red that no theme-flipping token provides. */
   --viewer-error: #fca5a5;
 
-  /* The time-progress ring reads the same families. */
-  --status-work: var(--success-text);
-  --status-break: var(--warning-text);
-  --status-overtime: var(--info-text);
+  /* Chart series: they name a series and never a state. */
+  --chart-1: #7b4cc4;
+  --chart-2: #007392;
+  --chart-3: #98354e;
+  --chart-4: #237446;
+  --chart-5: #864e83;
+  --chart-6: #826100;
+  --chart-7: #265dcc;
+  --chart-8: #b52f37;
 
-  /* Calendar tokens (P1-24a). One design language for the board, the day
-     and the month: hairlines from the foreground, cell tints from the
-     neutral and purple families, cards from the purple planning family,
-     actual time from the success family, and one now indicator in the red
-     family (the one non-status use of that hue, decision Q3). Opaque hex
-     for every surface that carries text so the contrast contract can read
-     it; alpha only for lines and tints without text. */
-  --calendar-grid: color-mix(in oklab, var(--foreground) 8%, transparent);
-  --calendar-grid-strong: color-mix(in oklab, var(--foreground) 16%, transparent);
-  --calendar-gutter: #faf9fb;
-  --calendar-cell-off: #f1f0f4;
-  --calendar-today: #f2f0f7;
-  --calendar-now: #dc2626;
-  --calendar-planning: #f4f2f8;
-  --calendar-planning-border: #ded9e8;
-  --calendar-planning-foreground: #3e3659;
-  --calendar-planning-strong: #6f5f94;
-  --calendar-planning-strong-foreground: #ffffff;
-  --calendar-note: #f4f3f6;
-  --calendar-note-border: #a99ec2;
-  --calendar-note-foreground: #37304a;
-  --calendar-absence: #e2deea;
-  --calendar-absence-foreground: #3e3659;
-  --calendar-absence-pending-border: #a99ec2;
-  --calendar-holiday: #ecebf0;
-  --calendar-holiday-foreground: #5f5967;
+  /* The navigation's own ground, dark in both themes. */
+  --sidebar: #102947;
+  --sidebar-foreground: #dce9f6;
+  --sidebar-muted-foreground: #a9c2dc;
+  --sidebar-accent: #20456a;
+  --sidebar-accent-foreground: #f5faff;
+  --sidebar-border: #1d3a5c;
+  --sidebar-primary: #6adfff;
+
+  /* What covers personal data on the picture of a problem report, the same in both themes. */
+  --brand-purple-light: #948ab3;
+  --brand-purple-deep: #3e3659;
+
+  /* The time-progress ring reads the same families. */
+  --status-work: var(--success-mid);
+  --status-break: var(--warning-mid);
+  --status-overtime: var(--info-mid);
+
+  /* The calendar takes the families: a planned visit has a date (info), recorded time is done
+     (success). Today is a frame in the link colour, never a fill. */
+  --calendar-grid: var(--border);
+  --calendar-cell-off: var(--panel);
+  --calendar-now: var(--destructive-mid);
+  --calendar-planning: var(--info-soft);
+  --calendar-planning-border: var(--info-line);
+  --calendar-planning-foreground: var(--foreground);
+  --calendar-planning-strong: var(--info);
+  --calendar-note: var(--background);
+  --calendar-note-border: var(--input);
+  --calendar-note-foreground: var(--foreground);
+  --calendar-absence: var(--muted);
+  --calendar-absence-foreground: var(--muted-foreground);
+  --calendar-absence-pending-border: var(--input);
+  --calendar-holiday: var(--muted);
+  --calendar-holiday-foreground: var(--muted-foreground);
   --calendar-actual: var(--success-soft);
   --calendar-actual-foreground: var(--success-soft-foreground);
-  --calendar-actual-border: color-mix(in oklab, var(--success) 55%, transparent);
+  --calendar-actual-border: var(--success-line);
   --calendar-actual-pending: var(--warning-soft);
   --calendar-actual-pending-foreground: var(--warning-soft-foreground);
   --calendar-break: color-mix(in oklab, var(--foreground) 12%, transparent);
@@ -228,8 +245,8 @@
   --calendar-capacity-full-foreground: var(--info-soft-foreground);
   --calendar-capacity-over: var(--destructive-soft);
   --calendar-capacity-over-foreground: var(--destructive-soft-foreground);
-  --calendar-drop-valid: color-mix(in oklab, var(--success) 14%, transparent);
-  --calendar-drop-refused: color-mix(in oklab, var(--destructive) 14%, transparent);
+  --calendar-drop-valid: color-mix(in oklab, var(--success-mid) 14%, transparent);
+  --calendar-drop-refused: color-mix(in oklab, var(--destructive-mid) 14%, transparent);
 }
 
 /*
@@ -245,6 +262,20 @@
   --font-figure: var(--font-number);
   --font-figure--font-feature-settings: 'ss20';
   --default-mono-font-family: var(--font-text);
+
+  /* Corners. xs: a ticked box or a key cap; sm: a pill, a calendar entry, a menu line; md: a control;
+     lg: a card, a menu, a dialog. */
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Only what floats over the page casts a shadow. float: a bar, a button or a message over the page;
+     pop: a menu, a panel or a dialog. */
+  --shadow-*: initial;
+  --shadow-float: 0 10px 28px rgb(9 20 34 / 0.22), 0 2px 6px rgb(9 20 34 / 0.1);
+  --shadow-pop: 0 16px 40px rgb(9 20 34 / 0.18), 0 2px 6px rgb(9 20 34 / 0.08);
 
   --text-*: initial;
   /* Counters, initials and key caps, never a sentence. */
@@ -362,65 +393,86 @@
   --color-hover: var(--hover);
   --color-hover-foreground: var(--hover-foreground);
   --color-hover-ghost: var(--hover-ghost);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-control: var(--control);
   --color-control-mark: var(--control-mark);
-  --color-destructive-hover: var(--destructive-hover);
-  --color-destructive-active: var(--destructive-active);
-  --color-destructive-soft: var(--destructive-soft);
-  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-  --color-success-text: var(--success-text);
-  --color-success-soft: var(--success-soft);
-  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-soft-foreground: var(--neutral-soft-foreground);
+  --color-neutral-line: var(--neutral-line);
+  --color-neutral-mid: var(--neutral-mid);
+  --color-info: var(--info);
+  --color-info-text: var(--info-text);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-info-line: var(--info-line);
+  --color-info-mid: var(--info-mid);
+  --color-ongoing: var(--ongoing);
+  --color-ongoing-soft: var(--ongoing-soft);
+  --color-ongoing-soft-foreground: var(--ongoing-soft-foreground);
+  --color-ongoing-line: var(--ongoing-line);
+  --color-ongoing-mid: var(--ongoing-mid);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-text: var(--warning-text);
   --color-warning-soft: var(--warning-soft);
   --color-warning-soft-foreground: var(--warning-soft-foreground);
-  --color-info: var(--info);
-  --color-info-foreground: var(--info-foreground);
-  --color-info-text: var(--info-text);
-  --color-info-soft: var(--info-soft);
-  --color-info-soft-foreground: var(--info-soft-foreground);
-  --color-ongoing-soft: var(--ongoing-soft);
-  --color-ongoing-soft-foreground: var(--ongoing-soft-foreground);
+  --color-warning-line: var(--warning-line);
+  --color-warning-mid: var(--warning-mid);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-text: var(--success-text);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-success-line: var(--success-line);
+  --color-success-mid: var(--success-mid);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-active: var(--destructive-active);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
+  --color-destructive-line: var(--destructive-line);
+  --color-destructive-mid: var(--destructive-mid);
+  --color-parked: var(--parked);
+  --color-parked-soft: var(--parked-soft);
+  --color-parked-soft-foreground: var(--parked-soft-foreground);
+  --color-parked-line: var(--parked-line);
+  --color-parked-mid: var(--parked-mid);
   --color-viewer-error: var(--viewer-error);
-  --color-primary-text: var(--primary-text);
-  --color-primary-text-hover: var(--primary-text-hover);
-  --color-primary-text-active: var(--primary-text-active);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-
-  /* Brand colors for direct usage */
-  --color-brand-purple: var(--brand-purple);
-  --color-brand-purple-light: var(--brand-purple-light);
-  --color-brand-purple-dark: var(--brand-purple-dark);
-  --color-brand-purple-deep: var(--brand-purple-deep);
-
-  /* Calendar token classes (bg-calendar-today, border-calendar-grid, ...). */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-primary: var(--sidebar-primary);
   --color-calendar-grid: var(--calendar-grid);
-  --color-calendar-grid-strong: var(--calendar-grid-strong);
-  --color-calendar-gutter: var(--calendar-gutter);
   --color-calendar-cell-off: var(--calendar-cell-off);
-  --color-calendar-today: var(--calendar-today);
   --color-calendar-now: var(--calendar-now);
   --color-calendar-planning: var(--calendar-planning);
   --color-calendar-planning-border: var(--calendar-planning-border);
   --color-calendar-planning-foreground: var(--calendar-planning-foreground);
   --color-calendar-planning-strong: var(--calendar-planning-strong);
-  --color-calendar-planning-strong-foreground: var(--calendar-planning-strong-foreground);
   --color-calendar-note: var(--calendar-note);
   --color-calendar-note-border: var(--calendar-note-border);
   --color-calendar-note-foreground: var(--calendar-note-foreground);
@@ -446,70 +498,65 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0c0b0f;
-    --foreground: #ece9f0;
-    --card: #13121a;
-    --card-foreground: #ddd9e4;
-    --popover: #13121a;
-    --popover-foreground: #ddd9e4;
-    --muted: #1a1920;
-    --muted-foreground: #a7a1b3;
-    --accent: #252230;
-    --accent-foreground: #d9d6e2;
-    --hover-ghost: color-mix(in oklab, var(--hover) 50%, transparent);
-    --destructive: #f87171;
-    --destructive-foreground: #450a0a;
-    --destructive-hover: #ec6b6b;
-    --destructive-active: #df6666;
-    --primary: #ff8c1a;
-    --primary-foreground: #0c0b0f;
-    --primary-text: #ff8c1a;
-    --primary-text-hover: #ff9e3d;
-    --primary-text-active: #ffad5c;
-    --secondary: #252230;
-    --secondary-foreground: #c7c1d6;
-    --border: #262330;
-    --input: #393543;
-    --ring: #ff8c1a;
-    --focus-indicator: #aaa4b5;
-    --selection: #3b3648;
-    --selection-foreground: #ece9f0;
-    --success: #4ade80;
-    --success-foreground: #052e16;
-    --success-text: #4ade80;
-    --success-soft: #052e16;
-    --success-soft-foreground: #86efac;
-    --warning: #facc15;
-    --warning-foreground: #422006;
-    --warning-text: #facc15;
-    --warning-soft: #422006;
-    --warning-soft-foreground: #fde047;
-    --info: #60a5fa;
-    --info-foreground: #172554;
-    --info-text: #60a5fa;
-    --info-soft: #172554;
-    --info-soft-foreground: #93c5fd;
-    --destructive-soft: #450a0a;
-    --destructive-soft-foreground: #fca5a5;
-    --ongoing-soft: #042f2e;
-    --ongoing-soft-foreground: #5eead4;
-    --calendar-gutter: #131218;
-    --calendar-cell-off: #16151c;
-    --calendar-today: #171522;
-    --calendar-now: #f87171;
-    --calendar-planning: #2a2540;
-    --calendar-planning-border: #4a4166;
-    --calendar-planning-foreground: #ddd6ea;
-    --calendar-planning-strong: #948ab3;
-    --calendar-planning-strong-foreground: #1a1626;
-    --calendar-note: #1f1d27;
-    --calendar-note-border: #5d5480;
-    --calendar-note-foreground: #d9d6e2;
-    --calendar-absence: #2f2a43;
-    --calendar-absence-foreground: #ddd6ea;
-    --calendar-absence-pending-border: #6d6390;
-    --calendar-holiday: #1c1a24;
-    --calendar-holiday-foreground: #a7a1b3;
+    --background: #0b1422;
+    --foreground: #f4f9ff;
+    --panel: #111d2f;
+    --muted: #1a2b41;
+    --muted-foreground: #c5d5e8;
+    --accent: #112a47;
+    --hover: #111d2f;
+    --selection: #1b4a80;
+    --border: #203046;
+    --input: #859bb2;
+    --scrollbar-thumb: #405167;
+    --primary: #ffa14b;
+    --primary-hover: #ffb36e;
+    --primary-text: #91d3ff;
+    --neutral: #fcfcfc;
+    --neutral-soft: #253246;
+    --neutral-line: #89919d;
+    --neutral-mid: #9d9d9d;
+    --info: #7fc3ff;
+    --info-soft: #123662;
+    --info-line: #4679ad;
+    --info-mid: #5fa2dc;
+    --ongoing: #60fcfa;
+    --ongoing-soft: #083c43;
+    --ongoing-line: #319699;
+    --ongoing-mid: #00adac;
+    --warning: #fee278;
+    --warning-soft: #423409;
+    --warning-line: #9b863e;
+    --warning-mid: #b69b29;
+    --success: #5ae14f;
+    --success-soft: #11392d;
+    --success-line: #338843;
+    --success-mid: #1eb411;
+    --destructive: #ffa599;
+    --destructive-hover: #ffb1a6;
+    --destructive-active: #ffc0b7;
+    --destructive-soft: #4c1d2e;
+    --destructive-line: #a05c60;
+    --destructive-mid: #dc8479;
+    --parked: #e7a2ff;
+    --parked-soft: #3d2b3d;
+    --parked-line: #8d6398;
+    --parked-mid: #c683dd;
+    --chart-1: #c3a1ff;
+    --chart-2: #55d2ef;
+    --chart-3: #ff9fb7;
+    --chart-4: #70d596;
+    --chart-5: #eaaae8;
+    --chart-6: #e9c056;
+    --chart-7: #90baff;
+    --chart-8: #ff909a;
+    --sidebar: #060d18;
+    --sidebar-foreground: #d6e5f4;
+    --sidebar-muted-foreground: #a3bdd6;
+    --sidebar-accent: #142740;
+    --sidebar-accent-foreground: #f2f8ff;
+    --sidebar-border: #0f1c2d;
+    --sidebar-primary: #57dbff;
   }
 }
 
@@ -522,10 +569,16 @@
   ::before,
   ::after {
     border-color: var(--color-border);
+    scrollbar-width: thin;
   }
 
   svg.lucide {
     stroke-width: 1.75;
+  }
+
+  /* A plain link answers a press itself, also inside a row that answers with its fill. */
+  a[href]:active {
+    color: var(--primary-text);
   }
 
   :is(h1, h2, h3, h4, [role='heading'], [data-slot='card-title']) {
@@ -537,6 +590,10 @@
       letter-spacing: 0;
     }
   }
+}
+
+:root {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 body {
@@ -609,12 +666,12 @@ body.is-dragging * {
   background-image:
     repeating-linear-gradient(
       to right,
-      var(--calendar-grid-strong) 0 1px,
+      var(--calendar-grid) 0 1px,
       transparent 1px var(--calendar-hour-width)
     ),
     repeating-linear-gradient(
       to right,
-      var(--calendar-grid) 0 1px,
+      color-mix(in oklab, var(--calendar-grid) 50%, transparent) 0 1px,
       transparent 1px var(--calendar-subline-width)
     );
 }
@@ -634,16 +691,21 @@ body.is-dragging * {
 }
 
 /* Focus appearance is owned by the registry. Text fields also match
-   :focus-visible after a pointer click, so their indicator stays a border.
-   Segmented fields use their active state for the same quiet border after
-   pointer-submit validation, when a focused group need not match that selector. */
+   :focus-visible after a pointer click, so their indicator is the frame itself:
+   blue and 2 px, inside the field. Segmented fields show it by their active
+   state after pointer-submit validation, when a focused group need not match
+   that selector, and a frame around a bare input or select by its child. */
 @utility focus-field {
   outline: none;
   &:focus-visible,
+  &:has(> :is(input, select):focus-visible),
   &[aria-invalid='true']:focus-visible,
   &[data-active='true'],
   &[data-active='true'][aria-invalid='true'] {
-    border-color: var(--focus-indicator);
+    border-color: var(--ring);
+    box-shadow: inset 0 0 0 1px var(--ring);
+    /* A field fades its shadow; the focus shows in the first frame. */
+    transition: none;
   }
 }
 
@@ -651,7 +713,7 @@ body.is-dragging * {
   outline: none;
   &:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--focus-indicator);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 }
@@ -660,7 +722,7 @@ body.is-dragging * {
   outline: none;
   &:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--focus-indicator);
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
 }

@@ -122,7 +122,7 @@ function PackFacts({ assignment }: { assignment: FieldSyncTodayAssignment }): Re
   const customerLine = contactCustomerLine(assignment.contactName, assignment.customerName);
   return (
     <section
-      className="rounded-lg border bg-card p-4 shadow-xs wrap-anywhere sm:p-5"
+      className="rounded-lg border bg-card p-4 wrap-anywhere sm:p-5"
       aria-labelledby="offline-pack-facts"
     >
       <h2 id="offline-pack-facts" className="text-base font-semibold">
@@ -196,10 +196,7 @@ function PackFacts({ assignment }: { assignment: FieldSyncTodayAssignment }): Re
 
 function PackInstructions({ instructions }: { instructions: FieldSyncTodayAssignment['instructions'] }) {
   return (
-    <section
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-      aria-labelledby="offline-pack-instructions"
-    >
+    <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="offline-pack-instructions">
       <h2 id="offline-pack-instructions" className="text-base font-semibold">
         Anweisungen
       </h2>

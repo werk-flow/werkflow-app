@@ -71,7 +71,7 @@ function ClientSiteEquipmentLinks({ siteId, equipment }: { siteId: string; equip
               key={item.id}
               href={`/service/anlagen/${encodeURIComponent(item.equipmentNumber)}`}
               className={cn(
-                'rounded-md border px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50',
+                'rounded-md border px-2.5 py-1.5 text-xs transition-colors hover:bg-hover',
                 PRESS_FEEDBACK_CLASS,
               )}
             >

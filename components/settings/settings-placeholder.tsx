@@ -14,7 +14,7 @@ export function SettingsPlaceholder() {
       title="Noch keine Einstellungen"
       reason="Für diesen Bereich gibt es noch nichts einzustellen."
       nextStep="Sobald es Einstellungen gibt, findest du sie hier."
-      className="rounded-lg border bg-card shadow-xs"
+      className="rounded-lg border bg-card"
     />
   );
 }

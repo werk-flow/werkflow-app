@@ -24,7 +24,7 @@ export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; 
     <section aria-labelledby="offer-decision-title" className="space-y-3">
       <SectionTitle id="offer-decision-title">Entscheidung des Kunden</SectionTitle>
       {closing && (
-        <div className="space-y-1 rounded-lg border bg-card p-4 text-sm shadow-xs">
+        <div className="space-y-1 rounded-lg border bg-card p-4 text-sm">
           <p className="font-medium">
             {closing.outcome === 'abgelehnt'
               ? `Ablehnung von Revision ${closing.revision} erfasst`
@@ -63,7 +63,7 @@ export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; 
 
 function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance; work: OfferWork | null }) {
   return (
-    <div className="space-y-4 rounded-lg border bg-card p-4 text-sm shadow-xs">
+    <div className="space-y-4 rounded-lg border bg-card p-4 text-sm">
       <div className="space-y-1 wrap-anywhere">
         <p className="flex flex-wrap items-center gap-2 font-medium">
           {`Revision ${acceptance.revision} angenommen von ${acceptance.acceptedByName} am ${formatGermanDate(acceptance.acceptedOn)}`}

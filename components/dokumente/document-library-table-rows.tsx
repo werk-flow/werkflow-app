@@ -40,7 +40,6 @@ import { SelectionCircle } from './document-library-table-selection-circle';
 // State tints layered on top of the `select` interaction: the row's hover
 // itself comes only from `interactive="select"`. A selected row keeps its
 // tint under the pointer; a row being dragged stops reacting to it.
-const SELECTED_ROW_CLASS = 'bg-primary/10 hover:bg-primary/15';
 const DRAGGED_ROW_CLASS = 'cursor-not-allowed opacity-45 saturate-50 hover:bg-transparent';
 
 /** What a folder row and a document row share: selection, pending and drag wiring. */
@@ -174,10 +173,7 @@ export function DocumentLibraryTableFolderRow({
     <DocumentLibraryTableRowShell
       {...rowProps}
       folderDropId={folder.id}
-      className={cn(
-        rowProps.isSelected && SELECTED_ROW_CLASS,
-        isDropTarget && 'bg-primary/20 outline outline-1 outline-primary/60',
-      )}
+      className={cn(isDropTarget && 'bg-panel outline outline-primary-text')}
       selectionLabel={`Ordner ${folder.name} auswählen`}
       icon={<Folder className="size-4 shrink-0 text-muted-foreground" />}
       name={folder.name}
@@ -251,7 +247,7 @@ export function DocumentLibraryTableDocumentRow({
   return (
     <DocumentLibraryTableRowShell
       {...rowProps}
-      className={cn(rowProps.isSelected && SELECTED_ROW_CLASS, isDragActive && DRAGGED_ROW_CLASS)}
+      className={cn(isDragActive && DRAGGED_ROW_CLASS)}
       selectionLabel={`Datei ${document.displayName} auswählen`}
       icon={createElement(getFileIcon(document), {
         className: 'size-4 shrink-0 text-muted-foreground',

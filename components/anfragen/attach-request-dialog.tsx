@@ -78,8 +78,8 @@ function WorkTargetRow({
       aria-checked={checked}
       onClick={() => onSelect(target)}
       className={cn(
-        'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
-        checked ? 'border-primary bg-primary/10' : 'border-transparent hover:bg-hover',
+        'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
+        checked ? 'bg-accent' : 'hover:bg-hover',
       )}
     >
       <JobPickerRadioMark checked={checked} />

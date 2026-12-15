@@ -45,7 +45,7 @@ export const BoardHeader = memo(function BoardHeader({
       <div
         role="columnheader"
         className={cn(
-          'sticky left-0 flex items-end border-b border-r border-calendar-grid-strong bg-calendar-gutter px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground',
+          'sticky left-0 flex items-end border-b border-r border-calendar-grid bg-background px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground',
           CALENDAR_LAYER_CLASS.sticky,
         )}
       >
@@ -61,7 +61,7 @@ export const BoardHeader = memo(function BoardHeader({
             className={cn(
               'relative flex min-w-0 flex-col items-center justify-end gap-0.5 border-b border-r border-calendar-grid px-1 pb-1 pt-1.5',
               (column.isWeekend || label) && 'bg-calendar-cell-off',
-              column.isToday && 'bg-calendar-today',
+              column.isToday && 'border-x border-x-primary-text',
             )}
             title={label ?? undefined}
           >
@@ -69,9 +69,7 @@ export const BoardHeader = memo(function BoardHeader({
             <span
               className={cn(
                 'flex size-6 items-center justify-center rounded-full text-sm tabular-nums',
-                column.isToday
-                  ? 'bg-calendar-planning-strong font-semibold text-calendar-planning-strong-foreground'
-                  : 'font-medium',
+                column.isToday ? 'bg-primary-text font-semibold text-background' : 'font-medium',
               )}
             >
               {Number(column.date.slice(8, 10))}

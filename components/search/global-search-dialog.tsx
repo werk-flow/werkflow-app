@@ -166,12 +166,12 @@ function ResultsSkeleton() {
     <div aria-hidden="true" className="space-y-4">
       {[0, 1].map((group) => (
         <div key={group} className="space-y-1.5">
-          <Skeleton className="h-4 w-24 rounded" />
+          <Skeleton className="h-4 w-24" />
           <div className="divide-y rounded-lg border">
             {[0, 1, 2].map((row) => (
               <div key={row} className="space-y-1.5 px-4 py-2.5">
-                <Skeleton className="h-4 w-48 rounded" />
-                <Skeleton className="h-3 w-32 rounded" />
+                <Skeleton className="h-4 w-48" />
+                <Skeleton className="h-3 w-32" />
               </div>
             ))}
           </div>

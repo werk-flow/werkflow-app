@@ -58,7 +58,7 @@ export function EquipmentPredecessorHistorySection({
   }
 
   return (
-    <section className="rounded-lg border p-4 shadow-xs" aria-labelledby="equipment-predecessor-history">
+    <section className="rounded-lg border p-4" aria-labelledby="equipment-predecessor-history">
       <div className="flex items-center gap-2">
         <History className="size-4 text-muted-foreground" />
         <h2 id="equipment-predecessor-history" className="text-base font-semibold">

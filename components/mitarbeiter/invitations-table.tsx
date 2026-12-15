@@ -70,7 +70,7 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="size-8 rounded" />,
+    skeleton: <Skeleton className="size-8" />,
   },
 ];
 

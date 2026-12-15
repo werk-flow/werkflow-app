@@ -16,7 +16,7 @@ export function BillingNoSubscription() {
           <Link href="/upgrade">Abo abschließen</Link>
         </Button>
       }
-      className="rounded-lg border bg-card shadow-xs"
+      className="rounded-lg border bg-card"
     />
   );
 }

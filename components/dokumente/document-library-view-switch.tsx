@@ -60,7 +60,7 @@ export function DocumentLibraryViewSwitch({
             key={option.value}
             asChild
             size="sm"
-            variant={visibleView === option.value ? 'secondary' : 'outline'}
+            variant={visibleView === option.value ? 'selected' : 'outline'}
             className="min-w-32"
           >
             <Link
@@ -133,12 +133,12 @@ function DocumentLibraryTrashButton({
   return (
     <Button
       size="sm"
-      variant={visibleView === 'trash' ? 'secondary' : 'outline'}
+      variant={visibleView === 'trash' ? 'selected' : 'outline'}
       data-document-trash-drop="true"
       disabled={isMutating || isNavigationPending}
       className={cn(
         'min-w-32',
-        isTrashDragOver && 'border-destructive text-destructive ring-2 ring-destructive/30',
+        isTrashDragOver && 'border-destructive bg-destructive-soft text-destructive-soft-foreground',
       )}
       onClick={() => {
         onNavigate({

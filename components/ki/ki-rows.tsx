@@ -200,7 +200,7 @@ export function KiQuestion({
         {row.options.map((option) => (
           <Button
             key={option}
-            variant={answered === option ? 'default' : 'outline'}
+            variant={answered === option ? 'selected' : 'outline'}
             className="h-auto min-h-9 max-w-full whitespace-normal text-left"
             aria-pressed={answered === option}
             disabled={!open}

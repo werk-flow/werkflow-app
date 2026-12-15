@@ -43,7 +43,7 @@ function WorkContextProjectHeaderRow({
   projectHref,
 }: WorkContextProjectHeaderRowProps): ReactElement {
   return (
-    <TableRow interactive className="bg-panel/30" onClick={() => onToggle(rowId)}>
+    <TableRow interactive onClick={() => onToggle(rowId)}>
       <TableCell className="w-[44px] pr-0">
         <PlainButton
           type="button"
@@ -106,7 +106,7 @@ function WorkContextProjectJobRows({
 
   return (
     <>
-      <TableRow className="bg-panel/10">
+      <TableRow>
         <TableCell className="w-[44px]" />
         <TableCell className="pl-10">
           <div className="flex min-w-0 items-center gap-2">
@@ -160,7 +160,7 @@ function WorkContextProjectJobCard({
 
   return (
     <div className="space-y-2">
-      <div className="rounded-lg border bg-panel/10 px-3 py-2">
+      <div className="rounded-lg border px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -254,7 +254,7 @@ export function WorkContextProjectGroupCard({
 
   return (
     <div className="space-y-2">
-      <ListRow interactive className="items-start gap-2 bg-panel/30" onClick={() => onToggle(rowId)}>
+      <ListRow interactive className="items-start gap-2" onClick={() => onToggle(rowId)}>
         <PlainButton
           type="button"
           onClick={(event) => onToggle(rowId, event)}

@@ -159,7 +159,7 @@ function QualificationWarningNotes({ evaluation }: { evaluation: AssignmentEvalu
               key={coverage.requirement.id}
               role="listitem"
               aria-label={coverage.requirement.capabilityName}
-              className="rounded-md border bg-panel/30 px-3 py-2"
+              className="rounded-md border bg-panel px-3 py-2"
             >
               <p className="font-medium">{coverage.requirement.capabilityName}</p>
               <p className="text-muted-foreground">
@@ -172,7 +172,7 @@ function QualificationWarningNotes({ evaluation }: { evaluation: AssignmentEvalu
       )}
 
       {evaluation.apprenticeWarning.status === 'apprentices_only' && (
-        <div className="rounded-md border bg-panel/30 px-3 py-2">
+        <div className="rounded-md border bg-panel px-3 py-2">
           <p className="font-medium">Ausbildungs-Hinweis</p>
           <p className="text-muted-foreground">
             Die Auswahl besteht ausschließlich aus Personen mit der hinterlegten Beschäftigungsart
@@ -181,7 +181,7 @@ function QualificationWarningNotes({ evaluation }: { evaluation: AssignmentEvalu
         </div>
       )}
       {evaluation.apprenticeWarning.status === 'incomplete' && (
-        <div className="rounded-md border bg-panel/30 px-3 py-2">
+        <div className="rounded-md border bg-panel px-3 py-2">
           <p className="font-medium">Ausbildungs-Hinweis unvollständig</p>
           <p className="text-muted-foreground">
             Für {evaluation.apprenticeWarning.missingConditionNames.join(', ')} ist keine wirksame

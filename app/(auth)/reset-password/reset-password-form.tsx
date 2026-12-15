@@ -238,7 +238,7 @@ export function ResetPasswordForm() {
   if (tokenState === 'invalid') {
     return (
       <div className="grid gap-4">
-        <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-lg bg-destructive-soft p-4 text-sm text-destructive">
           {tokenError ?? INVALID_LINK_MESSAGE}
         </div>
         <div className="flex justify-center">

@@ -8,8 +8,8 @@ export function ActiveWorkIndicator() {
       className="relative ml-2 inline-flex h-2.5 w-2.5 shrink-0"
       title="Jemand arbeitet gerade an diesem Auftrag"
     >
-      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
+      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-mid opacity-75" />
+      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success-mid" />
     </span>
   );
 }

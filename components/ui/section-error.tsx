@@ -51,7 +51,7 @@ export function SectionError({
       role="alert"
       data-slot="section-error"
       className={cn(
-        'flex flex-col gap-3 rounded-lg border border-destructive/30 bg-card p-4 text-sm sm:flex-row sm:items-start sm:justify-between',
+        'flex flex-col gap-3 rounded-lg border border-destructive-line bg-card p-4 text-sm sm:flex-row sm:items-start sm:justify-between',
         className,
       )}
     >

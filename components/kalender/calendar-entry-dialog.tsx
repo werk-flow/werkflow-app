@@ -163,7 +163,7 @@ function EntryDialogMemberState({
   return (
     <>
       {isLoadingData && (
-        <div className="rounded-md bg-panel/40 px-3 py-2 text-xs text-muted-foreground">
+        <div className="rounded-md bg-panel px-3 py-2 text-xs text-muted-foreground">
           Referenzdaten werden geladen. Die vorausgefüllten Felder kannst du schon direkt anpassen.
         </div>
       )}

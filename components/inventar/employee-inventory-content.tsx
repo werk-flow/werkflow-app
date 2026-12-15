@@ -74,7 +74,7 @@ function EmployeeLocationStock({
 }) {
   const rows = location.rows;
   return (
-    <section className="min-w-0 rounded-lg border bg-card p-4 shadow-xs" aria-label={location.name}>
+    <section className="min-w-0 rounded-lg border bg-card p-4" aria-label={location.name}>
       <h2 className="mb-3 font-semibold wrap-anywhere">{location.name}</h2>
       {rows.length === 0 ? (
         location.total ? (

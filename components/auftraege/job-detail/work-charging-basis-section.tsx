@@ -119,7 +119,7 @@ function ChargingBasisVersions({
   superseded: boolean;
 }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
+    <div className="space-y-3 rounded-lg border bg-card p-4 text-sm">
       {superseded && (
         <p className="text-muted-foreground">
           Abgelöst durch den Auftragsumfang aus dem angenommenen Angebot. Die erfassten Fassungen bleiben
@@ -220,7 +220,7 @@ export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
 /** No charging basis yet: the section says why it matters, and recording one is a section action. */
 function NoChargingBasis({ disabled, onRecord }: { disabled: boolean; onRecord: () => void }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-4 shadow-xs">
+    <div className="space-y-3 rounded-lg border bg-card p-4">
       <EmptyState
         size="compact"
         title="Keine Abrechnungsgrundlage erfasst."

@@ -124,7 +124,7 @@ function ReadinessLoading(): React.JSX.Element {
     <div className="space-y-2" role="status" aria-busy="true">
       <span className="sr-only">Bereitschaft wird geprüft.</span>
       {Array.from({ length: 3 }, (_, index) => (
-        <div key={index} className="space-y-2 rounded-md border bg-panel/30 px-3 py-2">
+        <div key={index} className="space-y-2 rounded-md border bg-panel px-3 py-2">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-3 w-64 max-w-full" />
         </div>
@@ -140,7 +140,7 @@ function ReadinessDimensions({ dimensions }: { dimensions: ReadinessDimension[] 
       {dimensions.map((dimension) => (
         <li
           key={dimension.key}
-          className="rounded-md border bg-panel/30 px-3 py-2"
+          className="rounded-md border bg-panel px-3 py-2"
           data-readiness-key={dimension.key}
           data-readiness-state={dimension.state}
         >

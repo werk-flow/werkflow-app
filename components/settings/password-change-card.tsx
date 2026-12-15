@@ -82,7 +82,7 @@ export function PasswordChangeCard() {
 
 function PasswordSecurityRow({ showStart, startFlow }: { showStart: boolean; startFlow: () => void }) {
   return (
-    <div className="rounded-lg border bg-panel/30 p-4">
+    <div className="rounded-lg border bg-panel p-4">
       <p className="text-sm font-medium text-foreground">Sicherheit</p>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">

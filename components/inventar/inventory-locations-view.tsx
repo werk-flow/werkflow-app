@@ -148,7 +148,7 @@ function LocationCard({
           <StockCountStartButton locationId={location.id} locationName={location.name} />
         </div>
       </div>
-      <div className="mb-3 rounded-md bg-panel/40 px-3 py-2 text-sm">
+      <div className="mb-3 rounded-md bg-panel px-3 py-2 text-sm">
         Artikel in diesem Lager:{' '}
         <span className="font-medium tabular-nums">{itemCount.toLocaleString('de-DE')}</span>
       </div>

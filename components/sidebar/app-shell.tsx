@@ -138,8 +138,8 @@ function SidebarSkeleton({ search }: { search: boolean }) {
           {Array.from({ length: 4 }).map((_, i) => (
             <li key={i}>
               <div className="flex items-center gap-3 rounded-md px-3 py-2">
-                <Skeleton className="size-4 rounded" />
-                <Skeleton className="h-4 w-24 rounded" />
+                <Skeleton className="size-4" />
+                <Skeleton className="h-4 w-24" />
               </div>
             </li>
           ))}
@@ -149,8 +149,8 @@ function SidebarSkeleton({ search }: { search: boolean }) {
         <div className="flex items-center gap-3 p-3">
           <Skeleton className="size-9 rounded-full" />
           <div className="flex-1 min-w-0">
-            <Skeleton className="h-4 w-24 mb-1 rounded" />
-            <Skeleton className="h-3 w-32 rounded" />
+            <Skeleton className="h-4 w-24 mb-1" />
+            <Skeleton className="h-3 w-32" />
           </div>
         </div>
       </div>
@@ -277,7 +277,7 @@ function SidebarContent({
                     'flex items-center gap-3 rounded-md px-3 py-1.5 text-action transition-colors',
                     isActive
                       ? 'bg-accent font-semibold text-foreground'
-                      : 'font-medium text-muted-foreground hover:bg-hover/60 hover:text-foreground',
+                      : 'font-medium text-muted-foreground hover:bg-hover hover:text-foreground',
                   )}
                 >
                   {icon}

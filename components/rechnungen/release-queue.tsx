@@ -352,7 +352,7 @@ function PressNoticeList({ notices }: { notices: PressNotices }) {
         </SectionError>
       )}
       {notices.unfiled.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-warning bg-warning-soft p-4 text-sm text-warning-soft-foreground">
+        <div className="space-y-2 rounded-lg border border-warning-line bg-warning-soft p-4 text-sm text-warning-soft-foreground">
           <p>
             <span className="font-medium">Beleg ausstehend.</span> Diese Rechnungen sind ausgestellt, ihr
             Original ist aber noch nicht abgelegt. Öffne sie und wähle „Beleg erstellen“; Nummer und Inhalt

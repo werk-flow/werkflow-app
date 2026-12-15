@@ -152,7 +152,7 @@ export function IssuedInvoiceOriginal({ invoice }: { invoice: InvoiceDetail }) {
   const issuedOn = invoice.issueDate ? formatGermanDate(invoice.issueDate) : '';
   if (invoice.original?.filed) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm">
         <FileCheck2 className="size-5 text-success-text" aria-hidden />
         <p className="min-w-0 flex-1">
           Ausgestellt am {issuedOn}. Das Original ist abgelegt und wird zehn Jahre aufbewahrt.
@@ -164,7 +164,7 @@ export function IssuedInvoiceOriginal({ invoice }: { invoice: InvoiceDetail }) {
     );
   }
   return (
-    <div className="space-y-2 rounded-lg border border-warning bg-warning-soft p-4 text-sm text-warning-soft-foreground">
+    <div className="space-y-2 rounded-lg border border-warning-line bg-warning-soft p-4 text-sm text-warning-soft-foreground">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1">
           <span className="font-medium">Beleg ausstehend.</span> Die Rechnung ist am {issuedOn} ausgestellt,

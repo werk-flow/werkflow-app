@@ -28,7 +28,7 @@ export function SortableTableHead<Column extends string>({
     >
       <PlainButton
         onClick={() => onSort(column)}
-        className="-ml-1 flex items-center gap-1 rounded px-1 py-0.5 transition-colors hover:text-foreground"
+        className="-ml-1 flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors hover:text-foreground"
       >
         {label}
         {isActive ? (

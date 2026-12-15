@@ -132,7 +132,7 @@ export function EquipmentDataSection({
   detailsBusy: boolean;
 }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <div className="flex items-center gap-2">
         <h2 className="text-base font-semibold">Anlagendaten</h2>
         <InlinePending active={detailsBusy} label="Änderungen werden übernommen" />
@@ -182,7 +182,7 @@ export function EquipmentHistoryTimeline<Event extends EquipmentEvent>({
       {events.map((event, index) => (
         <div key={event.id} className="relative grid grid-cols-[1rem_minmax(0,1fr)] gap-3 pb-5 last:pb-0">
           <div className="relative">
-            <span className="absolute left-1/2 top-1.5 size-2 -translate-x-1/2 rounded-full bg-primary" />
+            <span className="absolute left-1/2 top-1.5 size-2 -translate-x-1/2 rounded-full bg-primary-text" />
             {index < events.length - 1 && (
               <span className="absolute left-1/2 top-3 h-[calc(100%+0.5rem)] w-px -translate-x-1/2 bg-border" />
             )}
@@ -238,7 +238,7 @@ export function EquipmentHistorySection({
   sourceBusy: boolean;
 }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <div className="flex items-center gap-2">
         <History className="size-4 text-muted-foreground" />
         <h2 className="text-base font-semibold">Servicehistorie</h2>

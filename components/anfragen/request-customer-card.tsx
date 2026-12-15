@@ -99,7 +99,7 @@ function CallerMatches({
   onAssignMatch: (match: CallerMatch) => void;
 }) {
   return (
-    <div className="rounded-md border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground">
+    <div className="rounded-md border border-info-line bg-info-soft p-3 text-sm text-info-soft-foreground">
       <p className="font-medium">Vielleicht schon Kunde</p>
       <ul className="mt-2 space-y-2">
         {matches.map((match) => (

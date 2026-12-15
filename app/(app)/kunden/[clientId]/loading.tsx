@@ -48,7 +48,7 @@ export default function KundenDetailLoading() {
               <div className="rounded-lg border bg-card p-4 sm:p-5">
                 <Skeleton className="mb-3 h-4 w-24" />
                 <div className="flex flex-col items-center justify-center py-4">
-                  <Skeleton className="size-8 rounded mb-2" />
+                  <Skeleton className="size-8 mb-2" />
                   <Skeleton className="h-3 w-48" />
                   <Skeleton className="mt-1 h-3 w-36" />
                 </div>

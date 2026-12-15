@@ -5,8 +5,11 @@ import { Slot } from '@radix-ui/react-slot';
 import { statusPillColor, type StatusDomain, type StatusRef } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
 
+/** Orange is the main action and `bg-accent` what is selected, so a kind or a number wears neither. */
+const QUIET = 'bg-neutral-soft text-neutral-soft-foreground';
+
 const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-control aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-control aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
       // A badge names what something is: a type, a role, a link, a word beside a name. No variant
@@ -18,9 +21,9 @@ const badgeVariants = cva(
         /** A person's name or another word that reads as plain text. */
         plain: 'bg-muted text-foreground',
         /** A role or a kind. */
-        accent: 'bg-accent text-accent-foreground',
+        accent: QUIET,
         /** What a document is linked to. */
-        tint: 'bg-secondary/10 text-secondary-foreground',
+        tint: QUIET,
       },
     },
     defaultVariants: {
@@ -49,16 +52,16 @@ function Badge({
 
 const COUNT_TONES = {
   /** What the person set or chose here: active filters, picked rows. */
-  filled: 'bg-primary text-primary-foreground',
-  /** The same on a filled button. */
-  inverted: 'bg-primary-foreground text-primary',
+  filled: QUIET,
+  /** The same on an outline button. */
+  inverted: QUIET,
   /** Work that is open behind a link. */
-  soft: 'bg-primary/15 text-primary-text',
-  /** The same on a tab, which fills when the tab is the open one. */
-  tab: 'bg-primary/15 text-primary-text group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground',
+  soft: QUIET,
+  /** The same on a tab, whose strip has the fill of the quiet tone. */
+  tab: 'bg-background text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground',
   /** Questions that wait for an answer. */
   waiting: 'bg-warning-soft text-warning-soft-foreground',
-  parked: 'bg-brand-purple text-white',
+  parked: 'bg-parked text-parked-soft',
 } as const;
 
 const COUNT_SIZES = {
