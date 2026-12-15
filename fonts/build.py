@@ -54,7 +54,10 @@ LATIN = (
     | span(0x2018, 0x201E)
     | set(map(ord, "  †•…‰′″‹›€™←↑→↓↔−≈≠≤≥Σ✓✗⌘⇧"))
 )
-FIGURES = "0123456789:,.+-–—−%/€· \u00a0StdMminhjez"
+# Signs that stand in running text only; no heading carries them.
+TEXT_ONLY = set(map(ord, "†•‰′″←↑↓↔≈≠≤≥Σ⌘⇧"))
+# Numbers, their signs, and the words that stand with them: Std., Min., h, Uhr, jetzt, (g|G)anztägig.
+FIGURES = "0123456789:,.+-–—−%/€· \u00a0StdMminhjezUrGagä"
 
 
 def source(folder, name):
@@ -64,7 +67,7 @@ def source(folder, name):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != SOURCES[name]:
         raise SystemExit(f"{name} is not the source these files were built from.")
-    return TTFont(io.BytesIO(data))
+    return TTFont(io.BytesIO(data), recalcTimestamp=False)
 
 
 def cut(font, characters, features):
@@ -80,7 +83,7 @@ def cut(font, characters, features):
     data = io.BytesIO()
     font.save(data)
     data.seek(0)
-    return TTFont(data)
+    return TTFont(data, recalcTimestamp=False)
 
 
 def alternates(font, feature):
@@ -135,7 +138,7 @@ def text_font(folder):
 
 
 def heading_font(folder):
-    plex = cut(source(folder, "ibmplexsans/IBMPlexSans%5Bwdth,wght%5D.ttf"), LATIN, ["kern"])
+    plex = cut(source(folder, "ibmplexsans/IBMPlexSans%5Bwdth,wght%5D.ttf"), LATIN - TEXT_ONLY, ["kern"])
     plex = instancer.instantiateVariableFont(plex, {"wdth": 100, "wght": 600})
     barlow = source(folder, "barlowcondensed/BarlowCondensed-Bold.ttf")
     set_default_shapes(barlow, ["tnum"])

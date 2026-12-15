@@ -5,7 +5,10 @@ import { cn } from '@/lib/utils';
 /** The title's frame on static host markup, without another component boundary. */
 export function sectionTitleProps(className?: string) {
   return {
-    className: cn('flex items-center gap-1.5 text-base leading-5 font-semibold', className),
+    className: cn(
+      'flex items-center gap-1.5 text-base leading-5 font-semibold text-muted-foreground',
+      className,
+    ),
   };
 }
 

@@ -84,7 +84,9 @@ function monthBlockLine(
   const pending =
     item.block.isPending ||
     item.block.sourceEntries.some((entry) => entry.status === 'pending' || entry.status === 'pending_delete');
-  const label = `${isAdminOrManager ? `${item.name} ` : 'Arbeitszeit '}${formatMinutesOfDay(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}`;
+  const what = isAdminOrManager ? item.name : 'Arbeitszeit';
+  const time = `${formatMinutesOfDay(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}`;
+  const label = `${what} ${time}`;
   return (
     <PlainButton
       type="button"
@@ -118,8 +120,11 @@ function monthBlockLine(
       }}
     >
       <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-      <span className={figureClass('entry', 'truncate')}>
-        {label} · {formatDuration(item.endMinutes - item.startMinutes)}
+      <span className="truncate">
+        {what}{' '}
+        <span className={figureClass('entry')}>
+          {time} · {formatDuration(item.endMinutes - item.startMinutes)}
+        </span>
       </span>
     </PlainButton>
   );

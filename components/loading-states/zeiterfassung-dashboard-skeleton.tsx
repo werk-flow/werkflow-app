@@ -4,7 +4,7 @@ export function ZeiterfassungDashboardSkeleton() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center py-8">
-        <Skeleton className="h-[260px] w-[260px] rounded-full" />
+        <Skeleton className="size-72 rounded-full" />
         <Skeleton className="mt-6 h-6 w-48" />
         <Skeleton className="mt-2 h-4 w-40" />
         <div className="mt-4 flex gap-4">

@@ -27,7 +27,7 @@ test('the theme maps each role to its font, and each font has a stand-in of its 
   const named = [...layout.matchAll(/fallback: \['([^']+)'/g)].map(([, name]) => name);
   const declared = [...css.matchAll(/@font-face \{\s*font-family: '([^']+)'/g)].map(([, name]) => name);
   expect(named).toHaveLength(3);
-  expect(declared).toEqual(named);
+  expect([...new Set(declared)]).toEqual(named);
 });
 
 test('no text step shares its name with a colour: `text-<name>` would set both', () => {

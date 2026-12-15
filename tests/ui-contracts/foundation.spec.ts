@@ -117,6 +117,8 @@ test('a font that arrives late moves nothing: its stand-in is as wide and as hig
   const measure = async (arrived: boolean): Promise<{ width: number; height: number }[]> => {
     await page.setContent(`
       <p style="font: 400 100px/normal var(--font-text)">Murat ist am Montag frei und hat die Qualifikation für Wärmepumpen. Auftrag 2026-0412, Familie Größer.</p>
+      <p style="font: 600 100px/normal var(--font-text)">Kalendereintrag, Position hinzufügen, Ausführung starten, Abbrechen, Speichern, Zeit nachtragen</p>
+      <p style="font: 500 100px/normal var(--font-text)">Mitarbeiter, Zeiterfassung, Qualifikationen, Leistung übernehmen, Nicht begonnen</p>
       <p style="font: 600 100px/normal var(--font-title)">Gas-Brennwerttherme tauschen, Kontakt vor Ort, Dokumente und Bilder, Übergabe an das Büro</p>
       <p style="font: 600 100px/normal var(--font-number); font-feature-settings: 'ss20'">07:30–16:00 142 Std. 30 Min. 1.234,50 03:24</p>`);
     await page.addStyleTag({ path: stylesheet });

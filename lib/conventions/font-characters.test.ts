@@ -14,6 +14,9 @@ function charactersOf(file: string): Set<number> {
   return new Set(fontkit.create(readFileSync(resolve(root, 'fonts', file))).characterSet);
 }
 
+// What the app writes in the figure font beside a number: one word never mixes two fonts.
+const FIGURE_WORDS = '+142:30 Std. 45 Min. · 4,5 h 08:00 Uhr jetzt Ganztägig ganztägig 1.234 % −';
+
 const NAMES = 'Łukasz Yılmaz Şahin Ğ Škoda Dvořák Nguyễn Đặng Țăran Größe ẞ';
 
 // A space, a joiner and a code point without a character draw nothing, so they need no glyph.
@@ -29,3 +32,11 @@ for (const [file, undrawn] of [
     const held = charactersOf(file);
     expect([...used].filter((character) => !held.has(character.codePointAt(0) ?? 0))).toEqual([...undrawn]);
   });
+
+test('the figure font draws every character of the words beside a number', () => {
+  const font = fontkit.create(readFileSync(resolve(root, 'fonts/heading.woff2')));
+  const glyphs = (features: string[]) => font.layout(FIGURE_WORDS.replaceAll(' ', ''), features).glyphs;
+  const plain = glyphs([]);
+  const figures = glyphs(['ss20']);
+  expect(figures.filter((glyph, index) => glyph.id === plain[index]?.id)).toEqual([]);
+});

@@ -305,6 +305,16 @@
   descent-override: 22.4%;
   line-gap-override: 0%;
 }
+/* Buttons and labels: the bold one is closer to their width than the regular one. */
+@font-face {
+  font-family: 'Text Fallback';
+  font-weight: 500 600;
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 102%;
+  ascent-override: 95%;
+  descent-override: 23.6%;
+  line-gap-override: 0%;
+}
 @font-face {
   font-family: 'Heading Fallback';
   src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
