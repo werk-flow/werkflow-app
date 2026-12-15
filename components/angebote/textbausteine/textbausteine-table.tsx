@@ -1,7 +1,7 @@
 'use client';
 
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
@@ -75,7 +75,11 @@ export function TextBlocksCards({ entries, actions, isOptimistic }: TextBlockLis
             <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
             <p className="text-xs text-muted-foreground">{TEXT_BLOCK_KIND_LABELS[entry.kind]}</p>
             <p className="line-clamp-2 text-sm text-muted-foreground">{entry.body}</p>
-            {entry.archived && <Badge variant="outline">Archiviert</Badge>}
+            {entry.archived && (
+              <StatusPill domain="archive" state="archived">
+                Archiviert
+              </StatusPill>
+            )}
           </div>
           <ListRowActions>
             <ArchivableRowMenu

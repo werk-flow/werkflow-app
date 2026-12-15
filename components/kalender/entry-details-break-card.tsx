@@ -1,10 +1,10 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { Coffee, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { EntryDetailsDateTimePicker } from './entry-details-date-time-picker';
@@ -12,8 +12,8 @@ import {
   formatDateTime,
   formatEntryDay,
   getEntryLabel,
-  getStatusConfig,
-  type StatusConfig,
+  getEntryStatus,
+  type EntryStatus,
 } from './entry-details-labels';
 import { buildDraftEntry, getBreakDurationMinutes, type EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
@@ -23,8 +23,8 @@ type EntryDetailsBreakEntries = {
   index: number;
   breakStartEntry: TimeEntry;
   breakEndEntry: TimeEntry | null;
-  breakStartStatus: StatusConfig;
-  breakEndStatus: StatusConfig;
+  breakStartStatus: EntryStatus;
+  breakEndStatus: EntryStatus;
 };
 
 type EntryDetailsBreakEditFieldsProps = EntryDetailsBreakEntries & {
@@ -55,14 +55,11 @@ function EntryDetailsBreakEditFields({
             disableDateEditing
           />
         </div>
-        <span
-          className={cn(
-            'mt-7 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-            breakStartStatus.className,
-          )}
-        >
-          {breakStartStatus.label}
-        </span>
+        <div className="mt-7 flex shrink-0">
+          <StatusPill domain="timeEntry" state={breakStartStatus.state} size="sm">
+            {breakStartStatus.label}
+          </StatusPill>
+        </div>
       </div>
 
       {workBreak.breakEnd ? (
@@ -76,14 +73,11 @@ function EntryDetailsBreakEditFields({
               disableDateEditing
             />
           </div>
-          <span
-            className={cn(
-              'mt-7 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-              breakEndStatus.className,
-            )}
-          >
-            {breakEndStatus.label}
-          </span>
+          <div className="mt-7 flex shrink-0">
+            <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
+              {breakEndStatus.label}
+            </StatusPill>
+          </div>
         </div>
       ) : (
         <div className="space-y-1">
@@ -112,9 +106,9 @@ function EntryDetailsBreakReadView({
       <div className="space-y-1">
         <div className="flex items-center justify-between">
           <Label>{getEntryLabel(breakStartEntry, index)}</Label>
-          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', breakStartStatus.className)}>
+          <StatusPill domain="timeEntry" state={breakStartStatus.state} size="sm">
             {breakStartStatus.label}
-          </span>
+          </StatusPill>
         </div>
         <p className="text-sm">{formatDateTime(new Date(breakStartEntry.timestamp))}</p>
         {breakStartEntry.isManual && <p className="text-xs text-muted-foreground">Manuell eingetragen</p>}
@@ -136,9 +130,9 @@ function EntryDetailsBreakReadView({
                   index,
                 )}
           </Label>
-          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', breakEndStatus.className)}>
+          <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
             {breakEndStatus.label}
-          </span>
+          </StatusPill>
         </div>
         <p className="text-sm">
           {breakEndEntry ? formatDateTime(new Date(breakEndEntry.timestamp)) : 'Noch in Pause'}
@@ -179,8 +173,8 @@ export function EntryDetailsBreakCard({
   onRemoveBreak,
   onBreakChange,
 }: EntryDetailsBreakCardProps) {
-  const breakStartStatus = getStatusConfig(workBreak.breakStartEntry);
-  const breakEndStatus = getStatusConfig(workBreak.breakEndEntry);
+  const breakStartStatus = getEntryStatus(workBreak.breakStartEntry);
+  const breakEndStatus = getEntryStatus(workBreak.breakEndEntry);
   const breakStartEntry =
     workBreak.breakStartEntry ??
     buildDraftEntry(workBreak.key, 'break_start', workBreak.breakStart, entryUserId, entryOrganizationId);

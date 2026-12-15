@@ -1,9 +1,5 @@
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
-import type {
-  InventoryItemType,
-  InventoryMovementHistoryEntry,
-  InventoryOverviewItem,
-} from '@/lib/inventory/types';
+import type { InventoryMovementHistoryEntry } from '@/lib/inventory/types';
 import { INVENTORY_STOCK_UNCHANGED_LABEL } from '@/lib/inventory/types';
 
 /** One end of a movement: a place, or the job or project it links to. */
@@ -65,32 +61,4 @@ export function formatMovementTarget(entry: InventoryMovementHistoryEntry): {
 /** A use and its correction move no stock: they have no Lager and no quantity before or after. */
 export function movesStock(entry: InventoryMovementHistoryEntry): boolean {
   return entry.kind !== 'job_use' && entry.kind !== 'job_use_correction';
-}
-
-/** Low stock, and an article whose unit is outside the unit list („Einheit prüfen“). */
-export const WARNING_BADGE_CLASSES = 'border-warning/40 bg-warning-soft text-warning-soft-foreground';
-
-export function stockStatusClasses(status: InventoryOverviewItem['stockStatus']): string {
-  switch (status) {
-    case 'shortfall':
-    case 'out_of_stock':
-      return 'border-destructive/40 bg-destructive-soft text-destructive-soft-foreground';
-    case 'low_stock':
-      return WARNING_BADGE_CLASSES;
-    case 'in_stock':
-      return 'border-success/40 bg-success-soft text-success-soft-foreground';
-  }
-}
-
-export function itemTypeClasses(type: InventoryItemType): string {
-  switch (type) {
-    case 'material':
-      return 'bg-muted text-muted-foreground';
-    case 'consumable':
-      return 'bg-muted text-muted-foreground';
-    case 'tool':
-      return 'bg-muted text-muted-foreground';
-    case 'asset':
-      return 'bg-muted text-muted-foreground';
-  }
 }

@@ -1,25 +1,14 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { VacationRequestListItem } from '@/lib/vacation/actions';
 import { formatVacationDays } from '@/lib/vacation/balance';
-import {
-  VACATION_PORTION_LABELS,
-  VACATION_STATUS_LABELS,
-  type VacationRequestStatus,
-} from '@/lib/vacation/types';
-import { cn, formatGermanDateRange } from '@/lib/utils';
-
-const STATUS_BADGE_CLASSES: Record<VacationRequestStatus, string> = {
-  pending: 'bg-warning-soft text-warning-soft-foreground',
-  approved: 'bg-success-soft text-success-soft-foreground',
-  rejected: 'bg-destructive/10 text-destructive',
-  withdrawn: 'bg-muted text-muted-foreground',
-  cancelled: 'bg-muted text-muted-foreground',
-};
+import { VACATION_PORTION_LABELS, VACATION_STATUS_LABELS } from '@/lib/vacation/types';
+import { formatGermanDateRange } from '@/lib/utils';
 
 type OwnVacationRequestListProps = {
   requests: VacationRequestListItem[];
@@ -47,14 +36,9 @@ export function OwnVacationRequestList({
                     <span className="text-sm font-medium tabular-nums">
                       {formatGermanDateRange(request.startDate, request.endDate)}
                     </span>
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
-                        STATUS_BADGE_CLASSES[request.status],
-                      )}
-                    >
+                    <StatusPill domain="vacation" state={request.status} size="sm">
                       {VACATION_STATUS_LABELS[request.status]}
-                    </span>
+                    </StatusPill>
                     <InlinePending active={busy.isBusy(request.id)} />
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">

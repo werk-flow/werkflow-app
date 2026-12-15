@@ -11,7 +11,7 @@ import { PARKING_REASON_LABELS, type JobParkingContext } from '@/lib/parking/typ
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 import { CALENDAR_LAYER_CLASS } from './surface/layers';
-import { StatusPill } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];
@@ -34,9 +34,13 @@ function ParkplatzCardAssignees({
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1">
       {job.assignedUserIds.slice(0, 3).map((userId) => (
-        <span key={userId} className="max-w-[100px] truncate rounded-full bg-muted px-1.5 py-0.5 text-xs">
+        <Badge
+          key={userId}
+          variant="plain"
+          className="block max-w-[100px] truncate border-0 px-1.5 font-normal"
+        >
           {memberNames[userId] ?? 'Mitarbeiter'}
-        </span>
+        </Badge>
       ))}
       {job.assignedUserIds.length > 3 && (
         <span className="text-xs text-muted-foreground">+{job.assignedUserIds.length - 3}</span>

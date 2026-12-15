@@ -2,7 +2,11 @@ import type { ReactNode } from 'react';
 import type { StatusDomain, StatusStates } from '@/components/auftraege/status-classes';
 import { StatusPill } from '@/components/ui/badge';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
-import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
+import {
+  MAINTENANCE_COVERAGE_STATUS_LABELS,
+  MAINTENANCE_PLAN_STATUS_LABELS,
+  MAINTENANCE_SCOPE_OUTCOME_LABELS,
+} from '@/lib/maintenance/types';
 import {
   EXTRA_DECISION_LABELS,
   EXTRA_LEAD_STATE_LABELS,
@@ -13,6 +17,28 @@ import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/ty
 import { WORK_ARTIFACT_STATUS_LABELS } from '@/lib/work-artifacts/types';
 import { WORK_HANDOVER_STATE_LABELS } from '@/lib/work-handover/types';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
+import { PHASE_LABELS } from '@/components/on-call/on-call-labels';
+import { STATUS_LABELS as TIME_ENTRY_LABELS } from '@/components/zeiterfassung/entry-history-labels';
+import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
+import { DELIVERY_STATE_LABELS } from '@/lib/delivery/delivery-types';
+import { DISPATCH_RECIPIENT_STATE_LABELS } from '@/lib/dispatch/types';
+import { ARTICLE_PRICE_STATE_LABELS } from '@/lib/inventory/article-terms-format';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { INVENTORY_STOCK_STATUS_LABELS, JOB_MATERIAL_STATUS_LABELS } from '@/lib/inventory/types';
+import { INVOICE_STATUS_LABELS } from '@/lib/invoices/types';
+import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
+import {
+  ACCESS_STATE_LABELS,
+  EMPLOYMENT_LIFECYCLE_LABELS,
+  REQUIREMENT_STATE_LABELS,
+} from '@/lib/personnel/lifecycle';
+import { ACCESS_STATE_LABELS as LIST_ACCESS_LABELS, EMPLOYMENT_STATE_LABELS } from '@/lib/personnel/types';
+import { PROBLEM_REPORT_STATUS_LABELS } from '@/lib/problem-reports/messages';
+import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-messages';
+import { SERVICE_CASE_STATUS_LABELS } from '@/lib/service-cases/types';
+import { PERIOD_STATE_LABELS } from '@/lib/time-accounts/presentation';
+import { TIME_CORRECTION_STATUS_LABELS } from '@/lib/time-corrections/types';
+import { VACATION_STATUS_LABELS } from '@/lib/vacation/types';
 import { Block, Columns, Group, Row } from './foundation-parts';
 
 type Words<D extends StatusDomain> = { title: string; words: Readonly<Record<StatusStates[D], string>> };
@@ -86,6 +112,180 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   request: { title: 'Anfrage', words: REQUEST_STATUS_LABELS },
   requestUrgency: { title: 'Dringlichkeit einer Anfrage', words: REQUEST_URGENCY_LABELS },
   requestCallback: { title: 'Rückruf', words: { overdue: 'Rückruf überfällig' } },
+  offer: { title: 'Angebot', words: { ...OFFER_STATUS_LABELS, expired: 'Abgelaufen' } },
+  offerAcceptance: {
+    title: 'Annahme eines Angebots',
+    words: { late: 'Nach Ablauf der Gültigkeit', withdrawn: 'Zurückgenommen' },
+  },
+  offerRevision: { title: 'Ältere Fassung eines Angebots', words: { replaced: 'Ersetzt durch Revision 2' } },
+  aiDraft: { title: 'Entwurf von WerkFlow KI', words: { draft: 'KI-Entwurf' } },
+  priceVersion: {
+    title: 'Preis oder Kondition über die Zeit',
+    words: { aktuell: 'Gilt heute', kommend: 'Kommt', frueher: 'Früher', ersetzt: 'Ersetzt' },
+  },
+  articlePrice: { title: 'Einkaufspreis eines Artikels', words: ARTICLE_PRICE_STATE_LABELS },
+  archive: { title: 'Archivierter Katalogeintrag', words: { archived: 'Archiviert' } },
+  workTemplate: {
+    title: 'Arbeitsvorlage',
+    words: { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' },
+  },
+  invoice: {
+    title: 'Rechnung',
+    words: {
+      entwurf: INVOICE_STATUS_LABELS.entwurf,
+      submitted: INVOICE_STATUS_LABELS.zur_freigabe,
+      ausgestellt: INVOICE_STATUS_LABELS.ausgestellt,
+      storniert: INVOICE_STATUS_LABELS.storniert,
+    },
+  },
+  invoiceSource: { title: 'Quelle einer Rechnungszeile', words: { archived: 'Archiviert' } },
+  invoiceSeries: { title: 'Nummernkreis', words: { inactive: 'Inaktiv' } },
+  delivery: { title: 'Zustellung einer E-Mail', words: DELIVERY_STATE_LABELS },
+  supplierReference: { title: 'Lieferant eines Artikels', words: { preferred: 'Bevorzugt' } },
+  articleUnit: { title: 'Einheit eines Artikels', words: { check: 'Einheit prüfen' } },
+  stock: { title: 'Bestand', words: INVENTORY_STOCK_STATUS_LABELS },
+  jobMaterial: { title: 'Material eines Auftrags', words: JOB_MATERIAL_STATUS_LABELS },
+  jobMaterialTake: {
+    title: 'Entnahme für einen Auftrag',
+    words: { unplanned: 'Direkt entnommen', reservation_shortened: 'Reservierung gekürzt' },
+  },
+  materialQuantity: {
+    title: 'Menge einer Materialzeile',
+    words: { planned: 'Bedarf 4 Stk.', booked: '3 Stk. entnommen', billable: 'Abrechenbar 3 Stk.' },
+  },
+  purchaseOrder: { title: 'Bestellung', words: PURCHASE_ORDER_STATE_LABELS },
+  stockCount: { title: 'Inventur', words: { open: 'Offen', booked: 'Gebucht' } },
+  importRow: {
+    title: 'Zeile eines Imports',
+    words: { rejected: 'Abgelehnt', missing_location: 'Ohne Lager', new: 'Neu', existing: 'Vorhanden' },
+  },
+  calendarVisit: {
+    title: 'Termin im Kalender',
+    words: {
+      scheduled: 'Geplant',
+      skipped: 'Ausgelassen',
+      cancelled: 'Abgesagt',
+    },
+  },
+  calendarDispatch: { title: 'Einsatz im Kalender', words: CALENDAR_DISPATCH_STATE_LABELS },
+  dispatchRecipient: { title: 'Antwort auf einen Einsatz', words: DISPATCH_RECIPIENT_STATE_LABELS },
+  communicationPreference: {
+    title: 'Kontaktweg eines Kunden',
+    words: { allowed: 'Erlaubt', disallowed: 'Nicht erlaubt', unknown: 'Nicht bekannt' },
+  },
+  followUp: { title: 'Wiedervorlage', words: { overdue: 'Überfällig', reassign: 'Neu zuweisen' } },
+  invitation: {
+    title: 'Einladung',
+    words: { pending: 'Ausstehend', accepted: 'Akzeptiert', expired: 'Abgelaufen', cancelled: 'Storniert' },
+  },
+  employment: { title: 'Beschäftigung in der Mitarbeiterliste', words: EMPLOYMENT_STATE_LABELS },
+  employmentLifecycle: {
+    title: 'Beschäftigung in der Personalakte',
+    words: { ...EMPLOYMENT_LIFECYCLE_LABELS, not_set_up: 'Nicht eingerichtet' },
+  },
+  access: { title: 'Zugang in der Mitarbeiterliste', words: LIST_ACCESS_LABELS },
+  organizationAccess: { title: 'Zugang in der Personalakte', words: ACCESS_STATE_LABELS },
+  requirement: { title: 'Anforderung im Onboarding', words: REQUIREMENT_STATE_LABELS },
+  onboardingTemplate: {
+    title: 'Onboarding-Vorlage',
+    words: { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' },
+  },
+  ownQualification: {
+    title: 'Eigene Qualifikation',
+    words: { valid: 'Gültig', future: 'Noch nicht gültig', expired: 'Abgelaufen' },
+  },
+  presence: {
+    title: 'Anwesenheit',
+    words: {
+      working: 'Arbeitet',
+      working_pending: 'Arbeitet (ausstehend)',
+      on_break: 'Macht Pause',
+      clocked_out: 'Nicht eingestempelt',
+      unknown: 'Status nicht geladen',
+    },
+  },
+  validity: {
+    title: 'Beschäftigungsbedingung oder Arbeitsplan',
+    words: { current: 'Aktuell', scheduled: 'Geplant', past: 'Früher' },
+  },
+  sickness: { title: 'Krankmeldung', words: { reported: 'Aktiv', cancelled: 'Storniert' } },
+  schoolDays: {
+    title: 'Berufsschultage',
+    words: { active: 'Aktiv', ended: 'Beendet', cancelled: 'Storniert' },
+  },
+  onCallShift: { title: 'Bereitschaft', words: PHASE_LABELS },
+  delegation: {
+    title: 'Vertretung',
+    words: { planned: 'Geplant', active: 'Zeitlich begrenzt', ended: 'Beendet', removed: 'Entfernt' },
+  },
+  responsibility: {
+    title: 'Eigene Verantwortung',
+    words: { held: 'Aktuell verantwortlich', not_held: 'Nicht verantwortlich' },
+  },
+  maintenanceDue: { title: 'Fällige Wartung', words: { overdue: 'Überfällig' } },
+  maintenancePlanDue: { title: 'Nächste Wartung im Vertrag', words: { overdue: 'Überfällig' } },
+  openFinding: { title: 'Besuch mit offenen Mängeln', words: MAINTENANCE_SCOPE_OUTCOME_LABELS },
+  maintenancePlan: {
+    title: 'Wartungsplan',
+    words: { ...MAINTENANCE_PLAN_STATUS_LABELS, archived: 'Archiviert' },
+  },
+  maintenanceCoverage: { title: 'Anlage im Wartungsvertrag', words: MAINTENANCE_COVERAGE_STATUS_LABELS },
+  serviceReport: { title: 'Wartungsnachweis', words: MAINTENANCE_SCOPE_OUTCOME_LABELS },
+  serviceCase: { title: 'Servicefall', words: SERVICE_CASE_STATUS_LABELS },
+  contractRenewal: {
+    title: 'Vertrag nach einem Gerätetausch',
+    words: { done: 'Neuer Vertrag und Plan angelegt' },
+  },
+  subscription: {
+    title: 'Abo',
+    words: {
+      active: 'Aktiv',
+      ending: 'Gekündigt zum 31.12.2026',
+      payment_open: 'Zahlung offen',
+      ended: 'Beendet',
+      unknown: 'Wird aktualisiert',
+    },
+  },
+  exportPart: {
+    title: 'Teil eines Datenexports',
+    words: {
+      pending: 'Ausstehend',
+      building: 'Wird erstellt',
+      ready: 'Bereit bis 31.12.2026',
+      failed: 'Fehlgeschlagen',
+      expired: 'Gelöscht',
+    },
+  },
+  wholesalerAccess: {
+    title: 'Zugang zum Großhändler',
+    words: { set_up: 'Zugang eingerichtet', missing: 'Nicht eingerichtet' },
+  },
+  problemReport: { title: 'Problemmeldung', words: PROBLEM_REPORT_STATUS_LABELS },
+  problemReportBucket: { title: 'Einordnung einer Problemmeldung', words: PROBLEM_REPORT_BUCKET_LABELS },
+  clockEvent: {
+    title: 'Stempelung auf dem Gerät',
+    words: {
+      pending: 'Wartet auf Netz',
+      set_aside: 'Beiseitegelegt',
+      failed: 'Nicht übertragen',
+      conflict: 'Konflikt',
+      correction: 'Korrektur nötig',
+      unreadable: 'Nicht lesbar',
+    },
+  },
+  clockActivity: {
+    title: 'Arbeitszeit heute',
+    words: { active: 'arbeitet', break: 'Pause', idle: 'inaktiv' },
+  },
+  timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_LABELS, draft: 'Neu' } },
+  timeRequest: {
+    title: 'Antrag zur Zeiterfassung',
+    words: { session: 'Neuer Eintrag', edit: 'Änderung', delete: 'Löschung' },
+  },
+  timeCorrection: { title: 'Zeitkorrektur', words: TIME_CORRECTION_STATUS_LABELS },
+  timePeriod: { title: 'Zeitperiode', words: PERIOD_STATE_LABELS },
+  timePolicy: { title: 'Arbeitszeitregel', words: { in_force: 'Gilt heute', planned: 'Geplant' } },
+  vacation: { title: 'Urlaubsantrag', words: VACATION_STATUS_LABELS },
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {

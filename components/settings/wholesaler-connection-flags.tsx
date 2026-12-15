@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { WholesalerAccessFlag } from '@/lib/wholesaler-access/connection-input';
 import { NoWholesalers } from './wholesaler-connection-list';
@@ -17,9 +17,9 @@ export function WholesalerAccessFlags({ flags }: { flags: readonly WholesalerAcc
           {flags.map((flag) => (
             <li key={flag.key} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span className="text-sm font-medium">{flag.name}</span>
-              <Badge variant={flag.connected ? 'success' : 'secondary'}>
+              <StatusPill domain="wholesalerAccess" state={flag.connected ? 'set_up' : 'missing'}>
                 {flag.connected ? 'Zugang eingerichtet: ja' : 'Zugang eingerichtet: nein'}
-              </Badge>
+              </StatusPill>
             </li>
           ))}
         </ul>

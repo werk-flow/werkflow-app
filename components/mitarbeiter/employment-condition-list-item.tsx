@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { EMPLOYMENT_TYPE_LABELS, type EmploymentCondition } from '@/lib/personnel/types';
 import { cn, formatGermanDate } from '@/lib/utils';
+import { ValidityPill } from './validity-pill';
 
 function formatNumber(value: number): string {
   return value.toLocaleString('de-DE', { maximumFractionDigits: 2 });
@@ -39,21 +40,7 @@ export function EmploymentConditionListItem({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">{EMPLOYMENT_TYPE_LABELS[condition.employmentType]}</span>
-            {isCurrent && (
-              <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary-text">
-                Aktuell
-              </span>
-            )}
-            {isScheduled && (
-              <span className="inline-flex items-center rounded-full bg-brand-purple/15 px-2 py-0.5 text-xs font-medium text-brand-purple-dark dark:text-brand-purple-light">
-                Geplant
-              </span>
-            )}
-            {!isCurrent && !isScheduled && (
-              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                Früher
-              </span>
-            )}
+            <ValidityPill isCurrent={isCurrent} isScheduled={isScheduled} />
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Gültig ab {formatGermanDate(condition.validFrom)}

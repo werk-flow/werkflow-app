@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { ListRowActions } from '@/components/ui/row-actions';
@@ -195,9 +196,9 @@ function MemberCard({
           >
             {memberName}
           </Link>
-          <span className="shrink-0 inline-flex items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground">
+          <Badge variant="accent" className="border-0 px-1.5">
             {ROLE_LABELS[member.role]}
-          </span>
+          </Badge>
           <InlinePending active={isBusy} />
         </div>
         {personnel ? (
@@ -276,9 +277,9 @@ function MemberTableRow({
       </TableCell>
       <TableCell>{member.email}</TableCell>
       <TableCell className="px-4">
-        <span className="inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">
+        <Badge variant="accent" className="border-0 px-2.5">
           {ROLE_LABELS[member.role]}
-        </span>
+        </Badge>
       </TableCell>
       <MemberStatusCells
         status={status}

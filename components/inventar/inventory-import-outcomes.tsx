@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -25,15 +25,16 @@ import { figureClass } from '@/components/ui/figure';
 // A preview of a large file reveals its rows in steps, so the dialog stays responsive.
 const ROWS_PER_STEP = 100;
 
-function rowBadge(row: ImportRowOutcome): {
-  label: string;
-  variant: 'secondary' | 'outline' | 'warning' | 'destructive';
-} {
-  if (row.outcome === 'rejected') return { label: 'Abgelehnt', variant: 'destructive' };
-  if (row.outcome === 'missing_location') return { label: 'Ohne Lager', variant: 'warning' };
-  return row.matchedBy === null
-    ? { label: 'Neu', variant: 'secondary' }
-    : { label: 'Vorhanden', variant: 'outline' };
+const ROW_STATE_LABELS = {
+  rejected: 'Abgelehnt',
+  missing_location: 'Ohne Lager',
+  new: 'Neu',
+  existing: 'Vorhanden',
+} as const;
+
+function rowState(row: ImportRowOutcome): keyof typeof ROW_STATE_LABELS {
+  if (row.outcome === 'rejected' || row.outcome === 'missing_location') return row.outcome;
+  return row.matchedBy === null ? 'new' : 'existing';
 }
 
 const MATCHED_BY_LABELS = { internal_sku: 'über Artikelnummer', barcode: 'über Barcode' } as const;
@@ -50,7 +51,7 @@ function OutcomeRow({
   lineNumber: number;
   mode: InventoryImportMode;
 }) {
-  const badge = rowBadge(row);
+  const state = rowState(row);
   const problem = importRowProblem(row, fileRow?.unit ?? null);
   const effect = importRowEffect(row, mode);
   const name = row.itemName ?? (fileRow?.name.trim() || 'Ohne Artikelname');
@@ -74,7 +75,9 @@ function OutcomeRow({
             ))}
           {problem && <p className="text-sm text-destructive">{problem}</p>}
         </div>
-        <Badge variant={badge.variant}>{badge.label}</Badge>
+        <StatusPill domain="importRow" state={state}>
+          {ROW_STATE_LABELS[state]}
+        </StatusPill>
       </div>
     </ListRow>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { cn } from '@/lib/utils';
@@ -8,7 +9,7 @@ import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Building2 } from 'lucide-react';
 
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -34,17 +35,12 @@ interface ClientsTableProps {
 
 const PENDING_LABEL = 'Kunde wird gespeichert';
 
-function ClientTypeBadge({ clientType, compact }: { clientType: Client['clientType']; compact?: boolean }) {
+// A plain function, not a component: a wrapper around `Badge` costs one more render in every row.
+function clientTypeBadge(clientType: Client['clientType'], padding: 'px-1.5' | 'px-2.5'): ReactNode {
   return (
-    <span
-      className={
-        compact
-          ? 'inline-flex shrink-0 items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground'
-          : 'inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground'
-      }
-    >
+    <Badge variant="accent" className={cn('border-0', padding)}>
       {CLIENT_TYPE_LABELS[clientType]}
-    </span>
+    </Badge>
   );
 }
 
@@ -74,7 +70,7 @@ function PendingClientCard({ client }: { client: Client }) {
         <div className="flex items-center gap-2">
           <InlinePending active label={PENDING_LABEL} />
           <p className="min-w-0 truncate text-sm font-medium">{client.name}</p>
-          <ClientTypeBadge clientType={client.clientType} compact />
+          {clientTypeBadge(client.clientType, 'px-1.5')}
         </div>
         <ClientContactLine client={client} />
       </div>
@@ -107,7 +103,7 @@ function ClientCard({
           >
             {client.name}
           </Link>
-          <ClientTypeBadge clientType={client.clientType} compact />
+          {clientTypeBadge(client.clientType, 'px-1.5')}
           <InlinePending active={isBusy} />
         </div>
         <ClientContactLine client={client} />
@@ -154,9 +150,7 @@ function ClientTableRow({
           <InlinePending active={isBusy} />
         </span>
       </TableCell>
-      <TableCell className="px-4">
-        <ClientTypeBadge clientType={client.clientType} />
-      </TableCell>
+      <TableCell className="px-4">{clientTypeBadge(client.clientType, 'px-2.5')}</TableCell>
       <TableCell>{client.email || '—'}</TableCell>
       <TableCell>{client.phone || '—'}</TableCell>
       <TableActionsCell>
@@ -225,7 +219,7 @@ export function ClientsTable({ rows, isBusy, actions, isFiltered, onResetSearch 
                   label={PENDING_LABEL}
                   cells={{
                     name: <span className="font-medium">{client.name}</span>,
-                    type: <ClientTypeBadge clientType={client.clientType} />,
+                    type: clientTypeBadge(client.clientType, 'px-2.5'),
                     email: client.email || '—',
                     phone: client.phone || '—',
                     actions: <span className="block size-8" />,

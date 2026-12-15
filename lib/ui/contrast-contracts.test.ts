@@ -2,10 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { buttonVariants } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import ts from 'typescript';
 import ColorJS from 'colorjs.io';
 import { parse as parseCss } from 'postcss';
@@ -428,7 +425,6 @@ test('shared variants consume the measured semantic states', () => {
   for (const token of ['bg-primary', 'text-primary-foreground', 'hover:bg-primary/90', 'press-primary'])
     expect(primary.split(' ')).toContain(token);
   const destructive = buttonVariants({ variant: 'destructive' });
-  const destructiveBadge = renderToStaticMarkup(createElement(Badge, { variant: 'destructive' }, 'Fehler'));
   for (const token of [
     'bg-destructive',
     'text-destructive-foreground',
@@ -438,7 +434,6 @@ test('shared variants consume the measured semantic states', () => {
     expect(destructive.split(' ')).toContain(
       token === 'active:bg-destructive-active' ? 'press-destructive' : token,
     );
-    expect(destructiveBadge).toContain(token);
   }
   for (const token of [
     'text-primary-text',
@@ -448,7 +443,6 @@ test('shared variants consume the measured semantic states', () => {
     expect(buttonVariants({ variant: 'link' }).split(' ')).toContain(
       token === 'active:text-primary-text-active' ? 'press-link' : token,
     );
-    expect(renderToStaticMarkup(createElement(Badge, { variant: 'link' }, 'Öffnen'))).toContain(token);
   }
   for (const name of [
     'primary-text',

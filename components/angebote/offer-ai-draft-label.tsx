@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
 
@@ -11,10 +11,10 @@ import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
 export function OfferAiDraftLabel({ note }: { note: OfferAiDraftNote }) {
   return (
     <div className="space-y-2 rounded-lg border bg-card p-4 text-sm shadow-xs wrap-anywhere">
-      <Badge variant="warning">
+      <StatusPill domain="aiDraft" state="draft">
         <Sparkles />
         KI-Entwurf
-      </Badge>
+      </StatusPill>
       <p className="text-muted-foreground">
         {`${AI_PRODUCT_NAME} hat Titel und Positionen entworfen. Prüf sie und speichere, um den Entwurf zu übernehmen.`}
       </p>

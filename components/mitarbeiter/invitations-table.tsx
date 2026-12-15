@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Mail } from 'lucide-react';
 
@@ -15,7 +17,7 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { InviteActionsMenu } from './invite-actions-menu';
 import type { OrgRole } from '@/lib/roles';
 import { ROLE_LABELS } from '@/lib/roles';
-import { formatBerlin } from '@/lib/utils';
+import { cn, formatBerlin } from '@/lib/utils';
 
 export type Invite = {
   id: string;
@@ -30,24 +32,11 @@ export type Invite = {
 const PENDING_LABEL = 'Einladung wird gesendet';
 
 const STATUS_LABELS = {
-  pending: {
-    label: 'Ausstehend',
-    className: 'bg-warning-soft text-warning-soft-foreground',
-  },
-  accepted: {
-    label: 'Akzeptiert',
-    className: 'bg-success-soft text-success-soft-foreground',
-  },
-  expired: {
-    label: 'Abgelaufen',
-    className: 'bg-muted text-muted-foreground',
-  },
-  cancelled: {
-    label: 'Storniert',
-    className: 'bg-destructive-soft text-destructive-soft-foreground',
-  },
-} satisfies Record<string, { label: string; className: string }>;
-const STATUS_LABEL_BY_CODE: Record<string, { label: string; className: string }> = STATUS_LABELS;
+  pending: 'Ausstehend',
+  accepted: 'Akzeptiert',
+  expired: 'Abgelaufen',
+  cancelled: 'Storniert',
+} as const;
 
 // One column definition for the loaded table and its skeleton (design canon).
 // Invitation rows do nothing on click, so neither rows nor skeletons hover.
@@ -86,22 +75,16 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
 ];
 
 function displayStatusFor(invite: Invite) {
-  const statusInfo = STATUS_LABEL_BY_CODE[invite.status] || STATUS_LABELS.pending;
   const isExpired = invite.status === 'pending' && new Date(invite.expires_at) < new Date();
-  return { isExpired, displayStatus: isExpired ? STATUS_LABELS.expired : statusInfo };
+  return { isExpired, displayStatus: isExpired ? ('expired' as const) : invite.status };
 }
 
-function RoleBadge({ role, compact }: { role: OrgRole; compact?: boolean }) {
+// A plain function, not a component: a wrapper around `Badge` costs one more render in every row.
+function roleBadge(role: OrgRole, padding: 'px-1.5' | 'px-2.5'): ReactNode {
   return (
-    <span
-      className={
-        compact
-          ? 'inline-flex items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground'
-          : 'inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground'
-      }
-    >
+    <Badge variant="accent" className={cn('border-0', padding)}>
       {ROLE_LABELS[role]}
-    </span>
+    </Badge>
   );
 }
 
@@ -113,14 +96,12 @@ function PendingInviteCard({ invite }: { invite: Invite }) {
         <div className="flex items-center gap-2">
           <InlinePending active label={PENDING_LABEL} />
           <p className="min-w-0 font-medium truncate text-sm">{invite.email}</p>
-          <span
-            className={`shrink-0 inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium ${STATUS_LABELS.pending.className}`}
-          >
-            {STATUS_LABELS.pending.label}
-          </span>
+          <StatusPill domain="invitation" state="pending" size="xs">
+            {STATUS_LABELS.pending}
+          </StatusPill>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          <RoleBadge role={invite.invited_role} compact />
+          {roleBadge(invite.invited_role, 'px-1.5')}
         </div>
       </div>
     </ListRow>
@@ -149,15 +130,13 @@ function InviteCard({
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-center gap-2">
           <p className="min-w-0 font-medium truncate text-sm">{invite.email}</p>
-          <span
-            className={`shrink-0 inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium ${displayStatus.className}`}
-          >
-            {displayStatus.label}
-          </span>
+          <StatusPill domain="invitation" state={displayStatus} size="xs">
+            {STATUS_LABELS[displayStatus]}
+          </StatusPill>
           <InlinePending active={busy.isBusy} />
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          <RoleBadge role={invite.invited_role} compact />
+          {roleBadge(invite.invited_role, 'px-1.5')}
           <span className="text-muted-foreground">·</span>
           <span>Eingeladen: {formatBerlin(invite.created_at, 'shortYearDate')}</span>
           <span className="text-muted-foreground">·</span>
@@ -184,13 +163,11 @@ function PendingInviteRow({ invite }: { invite: Invite }) {
       label={PENDING_LABEL}
       cells={{
         email: <span className="font-medium">{invite.email}</span>,
-        role: <RoleBadge role={invite.invited_role} />,
+        role: roleBadge(invite.invited_role, 'px-2.5'),
         status: (
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_LABELS.pending.className}`}
-          >
-            {STATUS_LABELS.pending.label}
-          </span>
+          <StatusPill domain="invitation" state="pending" size="lg">
+            {STATUS_LABELS.pending}
+          </StatusPill>
         ),
         actions: <span className="block size-8" />,
       }}
@@ -218,15 +195,11 @@ function InviteTableRow({
           <InlinePending active={busy.isBusy} />
         </span>
       </TableCell>
+      <TableCell>{roleBadge(invite.invited_role, 'px-2.5')}</TableCell>
       <TableCell>
-        <RoleBadge role={invite.invited_role} />
-      </TableCell>
-      <TableCell>
-        <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${displayStatus.className}`}
-        >
-          {displayStatus.label}
-        </span>
+        <StatusPill domain="invitation" state={displayStatus} size="lg">
+          {STATUS_LABELS[displayStatus]}
+        </StatusPill>
       </TableCell>
       <TableCell className="text-muted-foreground">{formatBerlin(invite.created_at, 'date')}</TableCell>
       <TableCell className="text-muted-foreground">{formatBerlin(invite.expires_at, 'date')}</TableCell>

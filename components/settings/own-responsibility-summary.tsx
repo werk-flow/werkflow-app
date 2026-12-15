@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
@@ -28,9 +28,9 @@ export function OwnResponsibilitySummary({ data }: { data: ResponsibilitySetting
             <section key={responsibility} className="space-y-2 border-b pb-5 last:border-0 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-medium">{RESPONSIBILITY_LABELS[responsibility]}</h2>
-                <Badge variant={holder ? 'secondary' : 'outline'}>
+                <StatusPill domain="responsibility" state={holder ? 'held' : 'not_held'}>
                   {holder ? 'Aktuell verantwortlich' : 'Nicht verantwortlich'}
-                </Badge>
+                </StatusPill>
               </div>
               {holder ? <p className="text-sm text-muted-foreground">{holderSourceLabel(holder)}</p> : null}
               {relatedDelegations.map((delegation) => (

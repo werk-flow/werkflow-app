@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import type { RefObject } from 'react';
 import { Download } from 'lucide-react';
 
@@ -121,12 +122,9 @@ function DocumentDetailsLinks({
       ) : (
         <div className="mt-2 flex flex-wrap gap-1">
           {getLinkBadges(document).map((badge) => (
-            <span
-              key={badge}
-              className="rounded-full bg-secondary/10 px-2 py-0.5 text-xs text-secondary-foreground"
-            >
+            <Badge key={badge} variant="tint" className="shrink whitespace-normal border-0 font-normal">
               {badge}
-            </span>
+            </Badge>
           ))}
         </div>
       )}

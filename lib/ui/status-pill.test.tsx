@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StatusPill } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 
 describe('StatusPill', () => {
   test('refuses a foreign state, a colour, a variant and a class at the typecheck', () => {
@@ -23,6 +23,24 @@ describe('StatusPill', () => {
       </StatusPill>,
     ];
     expect(refused).toHaveLength(4);
+  });
+
+  test('a Badge has no variant in a state colour', () => {
+    const refused = [
+      // @ts-expect-error A reached state is a StatusPill.
+      <Badge key="success" variant="success">
+        Fertig
+      </Badge>,
+      // @ts-expect-error A waiting state is a StatusPill.
+      <Badge key="warning" variant="warning">
+        Ausstehend
+      </Badge>,
+      // @ts-expect-error A failed state is a StatusPill.
+      <Badge key="destructive" variant="destructive">
+        Fehlgeschlagen
+      </Badge>,
+    ];
+    expect(refused).toHaveLength(3);
   });
 
   test('a truncated pill keeps its whole word in the tooltip', () => {

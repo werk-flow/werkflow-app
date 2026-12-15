@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -31,13 +31,12 @@ import { ClientConditionDialog } from './client-condition-dialog';
 
 type VersionState = 'aktuell' | 'kommend' | 'ersetzt' | 'frueher';
 
-const VERSION_BADGES: Record<VersionState, { label: string; variant: 'success' | 'secondary' | 'outline' }> =
-  {
-    aktuell: { label: 'Gilt heute', variant: 'success' },
-    kommend: { label: 'Kommt', variant: 'secondary' },
-    ersetzt: { label: 'Ersetzt', variant: 'outline' },
-    frueher: { label: 'Früher', variant: 'outline' },
-  };
+const VERSION_LABELS: Record<VersionState, string> = {
+  aktuell: 'Gilt heute',
+  kommend: 'Kommt',
+  ersetzt: 'Ersetzt',
+  frueher: 'Früher',
+};
 
 function conditionVersionState(
   condition: CustomerCondition,
@@ -54,14 +53,15 @@ function conditionVersionState(
 
 /** One version: its number, first day, state, the discount per kind of line and its own prices. */
 function ConditionVersion({ condition, state }: { condition: CustomerCondition; state: VersionState }) {
-  const badge = VERSION_BADGES[state];
   return (
     <li className="space-y-2 py-3 first:pt-0 last:pb-0">
       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
         <span>
           Stand {condition.version} · ab {formatGermanDate(condition.validFrom)}
         </span>
-        <Badge variant={badge.variant}>{badge.label}</Badge>
+        <StatusPill domain="priceVersion" state={state}>
+          {VERSION_LABELS[state]}
+        </StatusPill>
       </p>
       <dl className="grid grid-cols-3 gap-2 text-sm">
         {CONDITION_LINE_KINDS.map((kind) => (
