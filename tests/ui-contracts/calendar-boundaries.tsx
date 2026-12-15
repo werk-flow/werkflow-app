@@ -3,6 +3,7 @@ import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import {
   useCalendarRangeData,
   type CalendarInitialData,
@@ -126,6 +127,7 @@ function CalendarReader({
 export function CalendarContractFixture(): React.JSX.Element {
   const [partialSeed, setPartialSeed] = useState(false);
   const [organization, setOrganization] = useState('org-a');
+  const [search, setSearch] = useState('');
   const [activeView, setActiveView] = useState<CalendarView>('month');
   const [showJobs, setShowJobs] = useState(true);
   const [showWorkingHours, setShowWorkingHours] = useState(false);
@@ -138,6 +140,8 @@ export function CalendarContractFixture(): React.JSX.Element {
       <button onClick={() => setPartialSeed(true)}>Teilweise geladene Woche</button>
       {/* Typing here holds the live calendar's event reads (lib/ui/interaction-hold.ts). */}
       <Input aria-label="Notiz" />
+      {/* Typing here holds nothing: the list it filters stays live. */}
+      <SearchInput aria-label="Liste durchsuchen" value={search} onValueChange={setSearch} />
       <CalendarViewTabs
         view={activeView}
         onViewChange={setActiveView}

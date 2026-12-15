@@ -6,6 +6,7 @@ import { Search, X } from 'lucide-react';
 import { Input, type InputProps } from '@/components/ui/input';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Spinner } from '@/components/ui/spinner';
+import { HOLDS_NO_LIVE_UPDATES } from '@/lib/ui/interaction-hold';
 import { cn } from '@/lib/utils';
 
 type SearchInputProps = Omit<InputProps, 'type' | 'value' | 'onChange'> & {
@@ -21,7 +22,8 @@ type SearchInputProps = Omit<InputProps, 'type' | 'value' | 'onChange'> & {
  * The one search field of a list, picker or toolbar: a magnifier at the start,
  * and at the end a clear button once something is typed (or a spinner while a
  * read runs). Clearing returns focus to the field. Name it with `aria-label`,
- * or place it in a `Field` with a hidden label.
+ * or place it in a `Field` with a hidden label. The list it filters stays live
+ * while the user types (lib/ui/interaction-hold.ts).
  */
 export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
   { value, onValueChange, pending = false, wrapperClassName, className, ...props },
@@ -46,6 +48,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         onChange={(event) => onValueChange(event.target.value)}
         className={cn('pl-9 pr-9', className)}
         {...props}
+        {...HOLDS_NO_LIVE_UPDATES}
       />
       {pending ? (
         <Spinner

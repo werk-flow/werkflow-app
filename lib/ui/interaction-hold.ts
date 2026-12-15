@@ -14,7 +14,9 @@ import { useEffect, useRef } from 'react';
  *
  * Typing starts with the first input in a text field and ends when the field
  * loses the focus or leaves the page. A focused field nobody typed in holds
- * nothing, so an autofocused search never stops the page's live updates.
+ * nothing. A search field (components/ui/search-input.tsx) holds nothing even
+ * while typed in: it filters the live list and keeps the focus while the user
+ * watches the result, so a hold would freeze that list until they click away.
  */
 const holders = new Set<symbol>();
 const listeners = new Set<() => void>();
@@ -33,6 +35,8 @@ export function holdLiveUpdates(holder: symbol, held: boolean): void {
 
 const TYPING = Symbol('typing');
 const POINTER_CAPTURE = Symbol('pointer capture');
+/** Spread on a text field whose typing holds no live updates: the search field. */
+export const HOLDS_NO_LIVE_UPDATES = { 'data-holds-no-live-updates': '' } as const;
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'tel', 'url', 'number', 'password']);
 
 function isTextField(target: EventTarget | null): target is HTMLElement {
@@ -58,6 +62,7 @@ function recheckTyping(): void {
 
 function onInput(event: Event): void {
   if (!isTextField(event.target) || typingIn === event.target) return;
+  if ('holdsNoLiveUpdates' in event.target.dataset) return;
   typingIn = event.target;
   removalWatch ??= new MutationObserver(recheckTyping);
   removalWatch.observe(document.body, { childList: true, subtree: true });
