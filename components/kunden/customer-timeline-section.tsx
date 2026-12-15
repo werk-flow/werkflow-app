@@ -140,7 +140,7 @@ function CustomerTimelineHeader({
         ).map(([value, label]) => (
           <Button
             key={value}
-            variant={timelineFilter === value ? 'secondary' : 'ghost'}
+            variant={timelineFilter === value ? 'selected' : 'ghost'}
             size="sm"
             className="h-8"
             aria-pressed={timelineFilter === value}

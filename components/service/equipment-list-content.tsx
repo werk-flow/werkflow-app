@@ -112,7 +112,7 @@ function EquipmentListFilterBar({ filters, onChange }: EquipmentListFiltersProps
       </Select>
       <Button
         type="button"
-        variant={includeArchived ? 'secondary' : 'outline'}
+        variant={includeArchived ? 'selected' : 'outline'}
         onClick={() => onChange({ includeArchived: !includeArchived })}
       >
         Archivierte {includeArchived ? 'ausblenden' : 'anzeigen'}

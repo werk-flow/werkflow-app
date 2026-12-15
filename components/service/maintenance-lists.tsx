@@ -167,7 +167,7 @@ export function MaintenanceDueFilter({
       <Button
         type="button"
         size="sm"
-        variant={overdueOnly ? 'ghost' : 'secondary'}
+        variant={overdueOnly ? 'ghost' : 'selected'}
         aria-pressed={!overdueOnly}
         disabled={busy}
         onClick={() => onChange(false)}
@@ -177,7 +177,7 @@ export function MaintenanceDueFilter({
       <Button
         type="button"
         size="sm"
-        variant={overdueOnly ? 'secondary' : 'ghost'}
+        variant={overdueOnly ? 'selected' : 'ghost'}
         aria-pressed={overdueOnly}
         disabled={busy}
         onClick={() => onChange(true)}

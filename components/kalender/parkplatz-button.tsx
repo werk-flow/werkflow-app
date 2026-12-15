@@ -33,7 +33,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
     return (
       <Button
         ref={buttonRef}
-        variant={isOpen ? 'secondary' : 'ghost'}
+        variant={isOpen ? 'selected' : 'ghost'}
         size="default"
         className="relative h-11 gap-2 sm:h-9"
         onClick={onToggle}

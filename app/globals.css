@@ -31,6 +31,10 @@
 @utility press-primary {
   --press-fg: var(--primary-foreground);
   --press-bg: var(--primary-active);
+  /* That tone answers the hover tone. A finger never hovers, and against the resting orange it is invisible. */
+  @media (hover: none) {
+    --press-bg: var(--primary-hover);
+  }
 }
 
 @utility press-destructive {
@@ -40,7 +44,7 @@
 
 @utility press-link {
   --press-bg: transparent;
-  --press-fg: var(--primary-text);
+  --press-fg: color-mix(in oklab, var(--foreground) 50%, var(--primary-text));
 }
 
 /*

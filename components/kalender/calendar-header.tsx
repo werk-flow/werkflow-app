@@ -130,7 +130,7 @@ function CalendarHeaderActions({
     <div className="flex items-center gap-1 sm:gap-2">
       {isAdminOrManager && onDispatchPanelToggle && (
         <Button
-          variant={dispatchPanelOpen ? 'secondary' : 'ghost'}
+          variant={dispatchPanelOpen ? 'selected' : 'ghost'}
           size="default"
           className="h-11 gap-2 sm:h-9"
           onClick={onDispatchPanelToggle}

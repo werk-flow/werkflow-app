@@ -65,7 +65,9 @@ const MEANINGS: Readonly<Record<string, string>> = {
   '--sidebar': 'Der Grund der Navigation.',
   '--sidebar-accent': 'Der aktive Eintrag.',
   '--sidebar-border': 'Trenner in der Navigation.',
+  '--sidebar-muted-foreground': 'Was in der Navigation leiser steht.',
   '--sidebar-primary': 'Das Symbol des aktiven Eintrags.',
+  '--scrollbar-thumb': 'Der Griff der Bildlaufleiste.',
   '--brand-purple-light': 'Streifen über Persönlichem auf dem Bild einer Problemmeldung.',
   '--brand-purple-deep': 'Grund dieser Abdeckung.',
 };
@@ -98,6 +100,7 @@ const FAMILIES: readonly { title: string; note: string; roles: readonly string[]
       'border',
       'input',
       'ring',
+      'scrollbar',
     ],
   },
   {

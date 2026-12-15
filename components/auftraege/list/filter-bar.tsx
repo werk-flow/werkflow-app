@@ -8,7 +8,6 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/jobs/unified-list';
-import { cn } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { FilterBarActiveChips } from './filter-bar-active-chips';
 import { FilterBarFields } from './filter-bar-fields';
@@ -72,9 +71,9 @@ function useFilterBarState(searchQuery: string, onSearchChange: (query: string) 
 function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; onClick: () => void }) {
   return (
     <Button
-      variant="outline"
+      variant={activeCount > 0 ? 'selected' : 'outline'}
       size="sm"
-      className={cn('h-9 gap-1.5 shrink-0', activeCount > 0 && 'bg-accent')}
+      className="h-9 gap-1.5 shrink-0"
       onClick={onClick}
     >
       <SlidersHorizontal className="size-4" />

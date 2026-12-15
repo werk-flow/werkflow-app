@@ -293,7 +293,7 @@ export function PlanningEntryRecurrenceFields({
                     key={value}
                     type="button"
                     size="sm"
-                    variant={weekdays.includes(value) ? 'secondary' : 'outline'}
+                    variant={weekdays.includes(value) ? 'selected' : 'outline'}
                     className="size-8 p-0"
                     aria-pressed={weekdays.includes(value)}
                     onClick={() =>

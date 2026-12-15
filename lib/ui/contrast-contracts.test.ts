@@ -221,6 +221,7 @@ test('the main and the destructive button consume the measured states', () => {
   for (const token of ['bg-destructive', 'text-destructive-foreground', 'hover:bg-destructive-hover'])
     expect(classes('destructive')).toContain(token);
   expect(stylesheet).toContain('--press-bg: var(--primary-active);');
+  expect(stylesheet).toMatch(/@media \(hover: none\) \{\s*--press-bg: var\(--primary-hover\);/);
   expect(stylesheet).toContain('--press-bg: var(--destructive-active);');
   expect(stylesheet).toContain(
     '--press-default-bg: color-mix(in oklab, var(--foreground) 6%, var(--muted));',
