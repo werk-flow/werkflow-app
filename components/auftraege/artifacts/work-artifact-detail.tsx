@@ -95,67 +95,65 @@ function ArtifactRevisionLinks({
   currentRevision,
   documents,
 }: Pick<ArtifactDetailProps, 'detail' | 'currentRevision' | 'documents'>) {
-  const ofRevision = <Row extends { revision_id: string }>(rows: Row[]) =>
-    rows.filter((row) => row.revision_id === currentRevision.id);
   // A document linked without a description shows its file name, never its id.
   const documentNames = new Map(documents.map((document) => [document.id, document.displayName]));
-  const measurementLines = ofRevision(detail.measurementLines);
   return (
     <>
-      {measurementLines.length > 0 && (
+      {detail.measurementLines.filter((line) => line.revision_id === currentRevision.id).length > 0 && (
         <div className="overflow-hidden rounded-md border">
           <div className="grid grid-cols-[1fr_auto_auto] gap-2 bg-panel/40 px-3 py-2 text-xs font-medium">
             <span>Position</span>
             <span>Menge</span>
             <span>Einheit</span>
           </div>
-          {measurementLines.map((line) => (
-            <div key={line.id} className="grid grid-cols-[1fr_auto_auto] gap-2 border-t px-3 py-2 text-sm">
-              <span>{line.description}</span>
-              <span className="tabular-nums">{formatDecimalDe(line.quantity, 3)}</span>
-              <span>{WORK_ARTIFACT_UNIT_LABELS[line.unit]}</span>
-            </div>
-          ))}
+          {detail.measurementLines
+            .filter((line) => line.revision_id === currentRevision.id)
+            .map((line) => (
+              <div key={line.id} className="grid grid-cols-[1fr_auto_auto] gap-2 border-t px-3 py-2 text-sm">
+                <span>{line.description}</span>
+                <span className="tabular-nums">{formatDecimalDe(line.quantity, 3)}</span>
+                <span>{WORK_ARTIFACT_UNIT_LABELS[line.unit]}</span>
+              </div>
+            ))}
         </div>
       )}
-      <ArtifactLinkList
-        label="Verknüpfte Dokumente"
-        links={ofRevision(detail.documents).map((document) => ({
-          id: document.id,
-          text: `${DOCUMENT_RELATION_LABELS[document.relation]} · ${document.description ?? documentNames.get(document.document_id) ?? 'Dokument'}`,
-        }))}
-      />
-      <ArtifactLinkList
-        label="Quellen"
-        links={ofRevision(detail.sources).map((source) => ({
-          id: source.id,
-          text: `${
-            source.time_segment_id
-              ? 'Aktivitätsabschnitt'
-              : source.time_entry_id
-                ? 'Zeiteintrag'
-                : 'Bestandsbewegung'
-          }${source.description ? ` · ${source.description}` : ''}`,
-        }))}
-      />
-    </>
-  );
-}
-
-/** What the revision is linked to, one line each; nothing when it has no such link. */
-function ArtifactLinkList({ label, links }: { label: string; links: { id: string; text: string }[] }) {
-  if (links.length === 0) return null;
-  return (
-    <div>
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <div className="mt-2 divide-y rounded-md border">
-        {links.map((link) => (
-          <p key={link.id} className="p-3 text-sm">
-            {link.text}
+      {detail.documents.filter((document) => document.revision_id === currentRevision.id).length > 0 && (
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Verknüpfte Dokumente
           </p>
-        ))}
-      </div>
-    </div>
+          <div className="mt-2 divide-y rounded-md border">
+            {detail.documents
+              .filter((document) => document.revision_id === currentRevision.id)
+              .map((document) => (
+                <p key={document.id} className="p-3 text-sm">
+                  {DOCUMENT_RELATION_LABELS[document.relation]} ·{' '}
+                  {document.description ?? documentNames.get(document.document_id) ?? 'Dokument'}
+                </p>
+              ))}
+          </div>
+        </div>
+      )}
+      {detail.sources.filter((source) => source.revision_id === currentRevision.id).length > 0 && (
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Quellen</p>
+          <div className="mt-2 divide-y rounded-md border">
+            {detail.sources
+              .filter((source) => source.revision_id === currentRevision.id)
+              .map((source) => (
+                <p key={source.id} className="p-3 text-sm">
+                  {source.time_segment_id
+                    ? 'Aktivitätsabschnitt'
+                    : source.time_entry_id
+                      ? 'Zeiteintrag'
+                      : 'Bestandsbewegung'}
+                  {source.description && ` · ${source.description}`}
+                </p>
+              ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

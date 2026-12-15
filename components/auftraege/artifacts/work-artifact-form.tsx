@@ -5,15 +5,8 @@ import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Constants } from '@werkflow/database-types';
-import {
-  WORK_ARTIFACT_KIND_LABELS,
-  WORK_ARTIFACT_KINDS,
-  type MeasurementLineInput,
-  type WorkArtifactKind,
-  type WorkArtifactVisibility,
-} from '@/lib/work-artifacts/types';
-import type { WorkArtifactFieldState } from './use-work-artifact-editor';
-import type { WorkArtifactContentDraft } from './work-artifact-content';
+import { WORK_ARTIFACT_KIND_LABELS, WORK_ARTIFACT_KINDS } from '@/lib/work-artifacts/types';
+import type { WorkArtifactEditor } from './use-work-artifact-editor';
 import { TextField } from './work-artifact-form-fields';
 import { WorkArtifactChangeWorkFields } from './work-artifact-change-work-fields';
 import {
@@ -24,65 +17,22 @@ import {
   WorkArtifactWorkReportFields,
 } from './work-artifact-kind-fields';
 
-type ArtifactFormProps = {
-  kind: WorkArtifactKind;
-  setKind: (value: WorkArtifactKind) => void;
-  lockedKind: boolean;
-  visibility: WorkArtifactVisibility;
-  setVisibility: (value: WorkArtifactVisibility) => void;
-  title: string;
-  setTitle: (value: string) => void;
-  capturedAt: string;
-  setCapturedAt: (value: string) => void;
-  content: WorkArtifactContentDraft;
-  patchContent: (patch: Partial<WorkArtifactContentDraft>) => void;
-  measurementLines: MeasurementLineInput[];
-  setMeasurementLines: (lines: MeasurementLineInput[]) => void;
-  requiresCorrectionReason: boolean;
-  correctionReason: string;
-  correctionReasonError: string | null;
-  setCorrectionReason: (value: string) => void;
-  instructionOptions: Array<{ id: string; label: string }>;
-  fieldState: WorkArtifactFieldState;
-  fieldErrors: Readonly<Record<string, string>>;
-};
-
 export function ArtifactForm({
-  kind,
-  setKind,
-  lockedKind,
-  visibility,
-  setVisibility,
-  title,
-  setTitle,
-  capturedAt,
-  setCapturedAt,
-  content,
-  patchContent,
-  measurementLines,
-  setMeasurementLines,
-  requiresCorrectionReason,
-  correctionReason,
-  correctionReasonError,
-  setCorrectionReason,
+  editor,
   instructionOptions,
-  fieldState,
-  fieldErrors,
-}: ArtifactFormProps) {
+}: {
+  editor: WorkArtifactEditor;
+  instructionOptions: Array<{ id: string; label: string }>;
+}) {
+  const { content, patchContent, fieldState } = editor;
   return (
     <div className="space-y-5">
-      <ArtifactKindAndVisibilityFields
-        kind={kind}
-        setKind={setKind}
-        lockedKind={lockedKind}
-        visibility={visibility}
-        setVisibility={setVisibility}
-      />
-      <TextField {...fieldState('title')} label="Titel" value={title} onChange={setTitle} />
+      <ArtifactKindAndVisibilityFields editor={editor} />
+      <TextField {...fieldState('title')} label="Titel" value={editor.title} onChange={editor.setTitle} />
       <Field label="Erfasst am" htmlFor="artifact-captured-date">
         <DateTimeField
-          value={capturedAt}
-          onChange={setCapturedAt}
+          value={editor.capturedAt}
+          onChange={editor.setCapturedAt}
           idPrefix="artifact-captured"
           dateAriaLabel="Erfassungsdatum"
         />
@@ -100,23 +50,14 @@ export function ArtifactForm({
           instructionOptions={instructionOptions}
         />
       )}
-      <ArtifactKindSpecificFields
-        kind={kind}
-        visibility={visibility}
-        content={content}
-        patchContent={patchContent}
-        measurementLines={measurementLines}
-        setMeasurementLines={setMeasurementLines}
-        fieldState={fieldState}
-        fieldErrors={fieldErrors}
-      />
-      {requiresCorrectionReason && (
+      <ArtifactKindSpecificFields editor={editor} />
+      {editor.requiresCorrectionReason && (
         <TextField
           id="artifact-correction-reason"
           label="Grund der neuen Version"
-          value={correctionReason}
-          onChange={setCorrectionReason}
-          error={correctionReasonError}
+          value={editor.correctionReason}
+          onChange={editor.setCorrectionReason}
+          error={editor.correctionReasonError}
           required
           textarea
         />
@@ -125,22 +66,16 @@ export function ArtifactForm({
   );
 }
 
-function ArtifactKindAndVisibilityFields({
-  kind,
-  setKind,
-  lockedKind,
-  visibility,
-  setVisibility,
-}: Pick<ArtifactFormProps, 'kind' | 'setKind' | 'lockedKind' | 'visibility' | 'setVisibility'>) {
+function ArtifactKindAndVisibilityFields({ editor }: { editor: WorkArtifactEditor }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Art" htmlFor="artifact-kind">
         <Select
-          value={kind}
-          disabled={lockedKind}
+          value={editor.kind}
+          disabled={Boolean(editor.detail)}
           onValueChange={(value) => {
             const nextKind = WORK_ARTIFACT_KINDS.find((candidate) => candidate === value);
-            if (nextKind) setKind(nextKind);
+            if (nextKind) editor.setKind(nextKind);
           }}
         >
           <SelectTrigger aria-label="Art des Arbeitsnachweises">
@@ -157,12 +92,12 @@ function ArtifactKindAndVisibilityFields({
       </Field>
       <Field label="Sichtbarkeit" htmlFor="artifact-visibility">
         <Select
-          value={visibility}
+          value={editor.visibility}
           onValueChange={(value) => {
             const nextVisibility = Constants.public.Enums.work_artifact_visibility.find(
               (candidate) => candidate === value,
             );
-            if (nextVisibility) setVisibility(nextVisibility);
+            if (nextVisibility) editor.setVisibility(nextVisibility);
           }}
         >
           <SelectTrigger aria-label="Sichtbarkeit des Arbeitsnachweises">
@@ -182,7 +117,9 @@ function ArtifactInstructionItemField({
   content,
   patchContent,
   instructionOptions,
-}: Pick<ArtifactFormProps, 'content' | 'patchContent' | 'instructionOptions'>) {
+}: Pick<WorkArtifactEditor, 'content' | 'patchContent'> & {
+  instructionOptions: Array<{ id: string; label: string }>;
+}) {
   return (
     <Field label="Zugehörige Aufgabe/Checkliste" htmlFor="artifact-instruction-item">
       <SearchableSelect
@@ -200,26 +137,8 @@ function ArtifactInstructionItemField({
   );
 }
 
-function ArtifactKindSpecificFields({
-  kind,
-  visibility,
-  content,
-  patchContent,
-  measurementLines,
-  setMeasurementLines,
-  fieldState,
-  fieldErrors,
-}: Pick<
-  ArtifactFormProps,
-  | 'kind'
-  | 'visibility'
-  | 'content'
-  | 'patchContent'
-  | 'measurementLines'
-  | 'setMeasurementLines'
-  | 'fieldState'
-  | 'fieldErrors'
->) {
+function ArtifactKindSpecificFields({ editor }: { editor: WorkArtifactEditor }) {
+  const { kind, content, patchContent, fieldState } = editor;
   const fields = { content, patchContent, fieldState };
   return (
     <>
@@ -228,14 +147,14 @@ function ArtifactKindSpecificFields({
       {kind === 'measurement' && (
         <WorkArtifactMeasurementFields
           {...fields}
-          fieldErrors={fieldErrors}
-          measurementLines={measurementLines}
-          setMeasurementLines={setMeasurementLines}
+          fieldErrors={editor.fieldErrors}
+          measurementLines={editor.measurementLines}
+          setMeasurementLines={(lines) => patchContent({ measurementLines: lines })}
         />
       )}
       {kind === 'defect' && <WorkArtifactDefectFields {...fields} />}
       {kind === 'change_work' && <WorkArtifactChangeWorkFields {...fields} />}
-      {visibility === 'customer_facing' && (
+      {editor.visibility === 'customer_facing' && (
         <WorkArtifactCustomerFacingFields content={content} patchContent={patchContent} />
       )}
     </>
