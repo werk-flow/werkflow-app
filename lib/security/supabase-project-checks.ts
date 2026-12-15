@@ -116,6 +116,10 @@ const ACCEPTED_SECURITY_INFO_LINTS: Record<string, string> = {
 
 /** Reviewed WARN or ERROR findings, by cache key. The check fails on an entry the advisor no longer reports. */
 export const ADVISOR_EXCEPTIONS: Record<string, string> = {
+  multiple_permissive_policies_public_ai_memories_authenticated_SELECT:
+    "Two disjoint access paths: the author reads their own person note, and admin and Büro read the organization's shared rules (every document but person).",
+  multiple_permissive_policies_public_ai_memory_versions_authenticated_SELECT:
+    'Two disjoint access paths through the parent memory, as for ai_memories.',
   multiple_permissive_policies_public_inventory_movements_authenticated_SELECT:
     'Two access paths: the assigned field worker and the inventory manager. Merging them into one policy rewrites the RLS of a table that stays small per organization.',
   multiple_permissive_policies_public_inventory_stock_levels_authenticated_SELECT:
