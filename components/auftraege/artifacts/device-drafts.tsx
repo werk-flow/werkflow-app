@@ -40,7 +40,6 @@ function createDraftDevice(
     changed: draftChangedOnDevice,
     send: (draftId, expected) => sendDraft(holder, draftId, expected ?? null),
     keepOpen: keepDraftOpen,
-    isOpen: isDraftOpenInEditor,
     subscribe: subscribeToDrafts,
     progress: draftSendProgress,
     start: () => void startDraftSync(holder),
@@ -78,7 +77,9 @@ export function DeviceDrafts({ currentUserId, jobId, onOpen, onDevice, noteDraft
     read: async () => {
       const drafts = device ? await device.list() : [];
       device?.noteHeld(drafts.length > 0);
-      return { success: true as const, drafts };
+      // A draft open in the dialog is not listed behind it: its save, which takes it off the
+      // device, then moves nothing on the page. It joins the list when the dialog lets it go.
+      return { success: true as const, drafts: drafts.filter((draft) => !isDraftOpenInEditor(draft.id)) };
     },
     deps: [currentUserId, organizationId],
     failureMessage: 'Die Entwürfe auf diesem Gerät konnten nicht gelesen werden.',

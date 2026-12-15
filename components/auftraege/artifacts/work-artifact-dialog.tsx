@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -174,16 +174,11 @@ function useWorkArtifactDialogActions({
   const [setDeviceDraft] = useState(() => (handle: DeviceDraftHandle | null) => {
     deviceDraft.current = handle;
   });
-  // The device that keeps this dialog's new Arbeitsnachweis as a draft, if any.
-  const keepingDevice = targetType === 'job' && artifactId === null && !readOnly ? draftDevice : null;
-  // The dialog holds its draft open until it closes, past the save that takes it off the device:
-  // the page's list behind it never shows the draft, so nothing there moves while the dialog is open.
-  useEffect(() => keepingDevice?.keepOpen(newArtifactId), [keepingDevice, newArtifactId]);
   const keeper =
-    keepingDevice && editor.detail === null ? (
+    draftDevice && targetType === 'job' && artifactId === null && !readOnly && editor.detail === null ? (
       <DeviceDraftKeeper
         editor={editor}
-        device={keepingDevice}
+        device={draftDevice}
         jobId={targetId}
         artifactId={newArtifactId}
         restored={restoredDraft}
