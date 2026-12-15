@@ -576,6 +576,11 @@
     stroke-width: 1.75;
   }
 
+  /* A plain link answers a press itself, also inside a row that answers with its fill. */
+  a[href]:active {
+    color: var(--primary-text);
+  }
+
   :is(h1, h2, h3, h4, [role='heading'], [data-slot='card-title']) {
     font-family: var(--font-heading);
     letter-spacing: -0.012em;
