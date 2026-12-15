@@ -19,6 +19,7 @@ declare global {
       | 'presentation'
       | 'interaction-registry'
       | 'focus'
+      | 'foundation'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'

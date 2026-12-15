@@ -245,6 +245,10 @@ export function useRouter(): {
   };
 }
 
+export function usePathname(): string {
+  return window.location.pathname;
+}
+
 export function useSearchParams(): URLSearchParams {
   return new URLSearchParams();
 }
