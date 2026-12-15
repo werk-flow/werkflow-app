@@ -1,19 +1,7 @@
-import type { ReactNode } from 'react';
-import {
-  PRIORITY_CLASSES,
-  PROJECT_STATUS_CLASSES,
-  REQUEST_STATUS_CLASSES,
-  REQUEST_URGENCY_CLASSES,
-  WORK_EXECUTION_CLASSES,
-} from '@/components/auftraege/status-classes';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
 import { SubpageHeader } from '@/components/shared/subpage-header';
-import { Badge } from '@/components/ui/badge';
 import { figureClass } from '@/components/ui/figure';
-import { JOB_PRIORITY_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
-import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
-import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { colorTokens, rootTokens, utilitySteps } from './foundation-stylesheet';
 import { Block, Columns, Example, Group, note, Row } from './foundation-parts';
 
@@ -192,24 +180,6 @@ function ColorFamilies() {
   ));
 }
 
-function Pills<State extends string>({
-  classes,
-  labels,
-}: {
-  classes: Readonly<Record<State, string>>;
-  labels: Readonly<Record<NoInfer<State>, string>>;
-}): ReactNode {
-  return (
-    <Row>
-      {Object.entries<string>(labels).map(([state, label]) => (
-        <Badge key={state} className={new Map(Object.entries<string>(classes)).get(state)}>
-          {label}
-        </Badge>
-      ))}
-    </Row>
-  );
-}
-
 export function ColorBlock() {
   return (
     <Block
@@ -217,33 +187,6 @@ export function ColorBlock() {
       purpose="Jede Farbe der App mit ihrem Namen und Wert, wie das Stylesheet sie gerade setzt. „Aa“ zeigt die Textfarbe, die darauf steht."
     >
       <ColorFamilies />
-    </Block>
-  );
-}
-
-export function StatusBlock() {
-  return (
-    <Block
-      title="Zustände als Pill"
-      purpose="Welche Farbe welcher Zustand trägt. Farben und Wörter kommen aus derselben Zuordnung wie in Listen und Details."
-    >
-      <Columns width={320}>
-        <Group title="Arbeitsstand">
-          <Pills classes={WORK_EXECUTION_CLASSES} labels={WORK_EXECUTION_LABELS} />
-        </Group>
-        <Group title="Projekt">
-          <Pills classes={PROJECT_STATUS_CLASSES} labels={PROJECT_STATUS_LABELS} />
-        </Group>
-        <Group title="Priorität eines Auftrags">
-          <Pills classes={PRIORITY_CLASSES} labels={JOB_PRIORITY_LABELS} />
-        </Group>
-        <Group title="Anfrage">
-          <Pills classes={REQUEST_STATUS_CLASSES} labels={REQUEST_STATUS_LABELS} />
-        </Group>
-        <Group title="Dringlichkeit einer Anfrage">
-          <Pills classes={REQUEST_URGENCY_CLASSES} labels={REQUEST_URGENCY_LABELS} />
-        </Group>
-      </Columns>
     </Block>
   );
 }

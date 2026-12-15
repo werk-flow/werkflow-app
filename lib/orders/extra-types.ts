@@ -41,19 +41,6 @@ export const EXTRA_PRICE_STATUS_LABELS: Readonly<Record<ExtraPriceStatus, string
   disputed: 'Strittig',
 };
 
-/** The badge variant of each price status and decision, wherever a Nachtrag shows them. */
-export const EXTRA_PRICE_BADGE = {
-  unpriced: 'warning',
-  priced: 'secondary',
-  agreed: 'success',
-  disputed: 'destructive',
-} as const satisfies Record<ExtraPriceStatus, string>;
-export const EXTRA_DECISION_BADGE = {
-  open: 'outline',
-  released: 'success',
-  declined: 'secondary',
-} as const satisfies Record<ExtraDecision, string>;
-
 export const EXTRA_EVENT_LABELS: Readonly<Record<ExtraEventType, string>> = {
   reported: 'Gemeldet',
   confirmed: 'Fachlich bestätigt',

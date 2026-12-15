@@ -22,14 +22,11 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { cn, toLocalDateString } from '@/lib/utils';
+import { toLocalDateString } from '@/lib/utils';
 import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
-import {
-  PRIORITY_CLASSES,
-  getJobStatusClass,
-  getJobStatusLabel,
-} from '@/components/auftraege/status-classes';
+import { jobStatusPill } from '@/components/auftraege/job-status';
+import { StatusPill } from '@/components/ui/badge';
 import { isStartedOccurrence, type CalendarBoardRow } from '@/lib/calendar/board';
 import { reassignmentChanges, type BoardPeople } from '@/lib/calendar/board-model';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';
@@ -143,11 +140,6 @@ function CardPopoverBadges({
   job: CalendarJob;
   inactiveStatusLabel: string | undefined;
 }): React.JSX.Element {
-  const statusInfo = { label: getJobStatusLabel(job), className: getJobStatusClass(job) };
-  const priorityInfo = {
-    label: JOB_PRIORITY_LABELS[job.priority],
-    className: PRIORITY_CLASSES[job.priority],
-  };
   return (
     <div className="mb-3 flex flex-wrap gap-1.5">
       {inactiveStatusLabel ? (
@@ -166,22 +158,10 @@ function CardPopoverBadges({
       )}
       {job.entryKind !== 'internal' && (
         <>
-          <span
-            className={cn(
-              'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
-              statusInfo.className,
-            )}
-          >
-            {statusInfo.label}
-          </span>
-          <span
-            className={cn(
-              'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
-              priorityInfo?.className,
-            )}
-          >
-            {priorityInfo?.label}
-          </span>
+          <StatusPill {...jobStatusPill(job)} size="sm" />
+          <StatusPill domain="priority" state={job.priority} size="sm">
+            {JOB_PRIORITY_LABELS[job.priority]}
+          </StatusPill>
         </>
       )}
     </div>

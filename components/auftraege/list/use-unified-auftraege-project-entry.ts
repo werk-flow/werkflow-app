@@ -1,12 +1,7 @@
 'use client';
 
 import { useActiveJobs } from '@/hooks/use-active-jobs';
-import {
-  calculateTrafficLightFromCounts,
-  getEffectiveProjectStatusFromCounts,
-  type Job,
-  type ProjectWithDetails,
-} from '@/lib/jobs/types';
+import { calculateTrafficLightFromCounts, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { useProjectJobPage } from './use-project-job-page';
 
 type UnifiedAuftraegeProjectEntryOptions = {
@@ -36,7 +31,6 @@ export function useUnifiedAuftraegeProjectEntry({
   const childJobs = childPage.jobs;
   const clientMap = { ...initialClientMap, ...childPage.clientMap };
   const jobAssignmentMap = { ...initialAssignmentMap, ...childPage.assignmentMap };
-  const effectiveStatus = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
   const progress =
     project.jobCount > 0 ? Math.round((project.completedJobCount / project.jobCount) * 100) : 0;
   const trafficLight = calculateTrafficLightFromCounts(project, project.jobCount, project.completedJobCount);
@@ -54,7 +48,6 @@ export function useUnifiedAuftraegeProjectEntry({
     childJobs,
     clientMap,
     jobAssignmentMap,
-    effectiveStatus,
     progress,
     trafficLight,
     allProjectUserIds,

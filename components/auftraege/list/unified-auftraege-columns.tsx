@@ -1,11 +1,10 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import {
   JOB_PRIORITY_LABELS,
   getJobDisplayTitle,
   getProjectDisplayTitle,
-  getEffectiveProjectStatusFromCounts,
   type Job,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
@@ -14,14 +13,8 @@ import {
   isAuftraegeColumnVisible,
   type AuftraegeColumnId,
 } from '@/lib/jobs/auftraege-table-columns';
-import { cn, formatGermanDate } from '@/lib/utils';
-import {
-  getJobStatusClass,
-  getJobStatusLabel,
-  getProjectStatusClass,
-  getProjectStatusLabel,
-  PRIORITY_CLASSES,
-} from '@/components/auftraege/status-classes';
+import { formatGermanDate } from '@/lib/utils';
+import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 
 export type AuftraegeTableColumnId = AuftraegeColumnId | 'selection' | 'actions';
 
@@ -95,15 +88,11 @@ export function jobPendingCells(
     nr: <span className="tabular-nums text-xs text-muted-foreground">{job.jobNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getJobDisplayTitle(job)}</span>,
     kunde: clientName,
-    status: (
-      <Badge variant="secondary" className={getJobStatusClass(job)}>
-        {getJobStatusLabel(job)}
-      </Badge>
-    ),
+    status: <StatusPill {...jobStatusPill(job)} />,
     prioritaet: (
-      <Badge variant="secondary" className={PRIORITY_CLASSES[job.priority]}>
+      <StatusPill domain="priority" state={job.priority}>
         {JOB_PRIORITY_LABELS[job.priority]}
-      </Badge>
+      </StatusPill>
     ),
     datum: <span className="text-muted-foreground">{formatGermanDate(job.plannedDate, { empty: '—' })}</span>,
     actions: '',
@@ -119,17 +108,7 @@ export function projectPendingCells(
     nr: <span className="tabular-nums text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getProjectDisplayTitle(project)}</span>,
     kunde: clientName,
-    status: (
-      <Badge
-        variant="secondary"
-        className={cn(
-          'max-w-48 justify-center truncate',
-          getProjectStatusClass(project, getEffectiveProjectStatusFromCounts(project)),
-        )}
-      >
-        {getProjectStatusLabel(project)}
-      </Badge>
-    ),
+    status: <StatusPill {...projectStatusPill(project)} truncate />,
     prioritaet: '',
     mitarbeiter: '',
     datum: (

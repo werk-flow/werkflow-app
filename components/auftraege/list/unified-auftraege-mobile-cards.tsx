@@ -203,7 +203,6 @@ function ProjectCardBody({
       <UnifiedAuftraegeProjectCardSummary
         project={project}
         clientName={clientName}
-        effectiveStatus={entry.effectiveStatus}
         progress={entry.progress}
         trafficLight={entry.trafficLight}
         expanded={expanded}

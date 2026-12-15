@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState, type ReactElement, type ReactNode } f
 
 import { contactCustomerLine } from '@/components/auftraege/work-pack/contact-customer-line';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -222,7 +222,11 @@ function PackInstructions({ instructions }: { instructions: FieldSyncTodayAssign
               </div>
               <div className="flex shrink-0 gap-1">
                 {item.required && <Badge variant="outline">Pflicht</Badge>}
-                {item.done && <Badge variant="success">Erledigt</Badge>}
+                {item.done && (
+                  <StatusPill domain="instruction" state="done">
+                    Erledigt
+                  </StatusPill>
+                )}
               </div>
             </li>
           ))}

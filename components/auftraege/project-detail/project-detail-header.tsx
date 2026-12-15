@@ -4,7 +4,7 @@ import { MoreVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -19,7 +19,6 @@ import {
   type Project,
   PROJECT_STATUS_LABELS,
 } from '@/lib/jobs/types';
-import { PROJECT_STATUS_CLASSES } from '../status-classes';
 import { TrafficLight } from './project-detail-status';
 
 type ProjectDetailHeaderProps = {
@@ -52,9 +51,9 @@ export function ProjectDetailHeader({
       title={liveProject.name}
       badges={
         <>
-          <Badge variant="secondary" className={PROJECT_STATUS_CLASSES[liveDerivedStatus.status]}>
+          <StatusPill domain="project" state={liveDerivedStatus.status}>
             {PROJECT_STATUS_LABELS[liveDerivedStatus.status]}
-          </Badge>
+          </StatusPill>
           <TrafficLight status={liveDerivedStatus.trafficLight} />
         </>
       }

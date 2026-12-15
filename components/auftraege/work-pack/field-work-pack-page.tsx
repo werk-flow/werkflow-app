@@ -5,7 +5,7 @@ import { DetailPageHeader } from '@/components/shared/detail-page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { FieldWorkPackExecutionSection } from '@/components/auftraege/work-pack/field-work-pack-execution-section';
@@ -15,7 +15,6 @@ import { readJobScope } from '@/lib/orders/reads';
 import { dispatchErrorMessage } from '@/lib/dispatch/types';
 import { getJobByNumber } from '@/lib/jobs/actions';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
-import { WORK_EXECUTION_CLASSES } from '../status-classes';
 import { FieldWorkPackContextSources, FieldWorkPackEquipmentSource } from './field-work-pack-context-sources';
 import { loadFieldWorkPackData, type FieldWorkPackData } from './field-work-pack-data';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
@@ -123,6 +122,7 @@ function FieldWorkPackPageHeader({
   lifecycleResult: FieldWorkPackData['lifecycleResult'];
   kiPanel?: ReactElement;
 }): ReactElement {
+  const executionState = lifecycleResult.success ? lifecycleResult.snapshot.executionState : null;
   return (
     <DetailPageHeader
       breadcrumbs={[
@@ -134,18 +134,9 @@ function FieldWorkPackPageHeader({
       subtitle={`Auftrag ${fieldJob.jobNumber ?? 'Ohne Nummer'}`}
       actions={kiPanel}
       badges={
-        <Badge
-          variant="secondary"
-          className={
-            lifecycleResult.success
-              ? WORK_EXECUTION_CLASSES[lifecycleResult.snapshot.executionState]
-              : undefined
-          }
-        >
-          {lifecycleResult.success
-            ? WORK_EXECUTION_LABELS[lifecycleResult.snapshot.executionState]
-            : 'Arbeitsstand unbekannt'}
-        </Badge>
+        <StatusPill domain="work" state={executionState ?? 'unknown'}>
+          {executionState ? WORK_EXECUTION_LABELS[executionState] : 'Arbeitsstand unbekannt'}
+        </StatusPill>
       }
     />
   );

@@ -1,7 +1,6 @@
 'use client';
 import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -13,11 +12,8 @@ import {
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
 import { type JobWithDetails, JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
-import {
-  getJobStatusClass,
-  getJobStatusLabel,
-  PRIORITY_CLASSES,
-} from '@/components/auftraege/status-classes';
+import { jobStatusPill } from '@/components/auftraege/job-status';
+import { StatusPill } from '@/components/ui/badge';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 
 type JobDetailHeaderProps = {
@@ -73,12 +69,10 @@ export function JobDetailHeader({
       }
       badges={
         <>
-          <Badge variant="secondary" className={getJobStatusClass(liveJob)}>
-            {getJobStatusLabel(liveJob)}
-          </Badge>
-          <Badge variant="secondary" className={PRIORITY_CLASSES[liveJob.priority]}>
+          <StatusPill {...jobStatusPill(liveJob)} />
+          <StatusPill domain="priority" state={liveJob.priority}>
             {JOB_PRIORITY_LABELS[liveJob.priority]}
-          </Badge>
+          </StatusPill>
         </>
       }
       actions={

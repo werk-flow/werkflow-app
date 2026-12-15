@@ -1,6 +1,5 @@
 {
   "pills": [
-    "components/anfragen/request-badges.tsx:59ce064cff11bc11:1",
     "components/dokumente/document-details-dialog.tsx:59ce064cff11bc11:1",
     "components/dokumente/document-library-table-drag-badge.tsx:630b394a28a94bb2:1",
     "components/dokumente/document-library-table-rows.tsx:59ce064cff11bc11:1",
@@ -22,11 +21,8 @@
     "components/kalender/job-event-popover.tsx:59ce064cff11bc11:1",
     "components/kalender/job-event-popover.tsx:59ce064cff11bc11:2",
     "components/kalender/job-event-popover.tsx:59ce064cff11bc11:3",
-    "components/kalender/job-event-popover.tsx:59ce064cff11bc11:4",
-    "components/kalender/job-event-popover.tsx:59ce064cff11bc11:5",
     "components/kalender/parkplatz-button.tsx:f48c992050d49cc5:1",
     "components/kalender/parkplatz-panel.tsx:f910ef0bae9068bb:1",
-    "components/kalender/parkplatz-panel.tsx:f910ef0bae9068bb:2",
     "components/kunden/clients-table.tsx:cb78dae6d8f51e7f:1",
     "components/mitarbeiter/employment-condition-list-item.tsx:59ce064cff11bc11:1",
     "components/mitarbeiter/employment-condition-list-item.tsx:59ce064cff11bc11:2",

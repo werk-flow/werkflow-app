@@ -1,16 +1,10 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { JOB_PRIORITY_LABELS, type Job, type ProjectStatus, type ProjectWithDetails } from '@/lib/jobs/types';
+import { JOB_PRIORITY_LABELS, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { AvatarStack } from './unified-auftraege-display';
-import {
-  getJobStatusClass,
-  getJobStatusLabel,
-  getProjectStatusClass,
-  getProjectStatusLabel,
-  PRIORITY_CLASSES,
-} from '@/components/auftraege/status-classes';
+import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 import { TrafficLight } from '../project-detail/project-detail-status';
 
 type UnifiedAuftraegeJobCardSummaryProps = {
@@ -40,12 +34,10 @@ export function UnifiedAuftraegeJobCardSummary({
       </div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Badge variant="secondary" className={getJobStatusClass(job)}>
-            {getJobStatusLabel(job)}
-          </Badge>
-          <Badge variant="secondary" className={PRIORITY_CLASSES[job.priority]}>
+          <StatusPill {...jobStatusPill(job)} />
+          <StatusPill domain="priority" state={job.priority}>
             {JOB_PRIORITY_LABELS[job.priority]}
-          </Badge>
+          </StatusPill>
         </div>
         {assignedUserIds.length > 0 && (
           <AvatarStack userIds={assignedUserIds} memberLookup={memberLookup} max={3} />
@@ -58,7 +50,6 @@ export function UnifiedAuftraegeJobCardSummary({
 type UnifiedAuftraegeProjectCardSummaryProps = {
   project: ProjectWithDetails;
   clientName: string;
-  effectiveStatus: ProjectStatus;
   progress: number;
   trafficLight: 'green' | 'yellow' | 'red';
   expanded: boolean;
@@ -70,7 +61,6 @@ type UnifiedAuftraegeProjectCardSummaryProps = {
 export function UnifiedAuftraegeProjectCardSummary({
   project,
   clientName,
-  effectiveStatus,
   progress,
   trafficLight,
   expanded,
@@ -93,9 +83,7 @@ export function UnifiedAuftraegeProjectCardSummary({
       </div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary" className={getProjectStatusClass(project, effectiveStatus)}>
-            {getProjectStatusLabel(project)}
-          </Badge>
+          <StatusPill {...projectStatusPill(project)} />
           <div className="flex items-center gap-1.5">
             <Progress
               value={progress}
