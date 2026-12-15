@@ -151,6 +151,20 @@ test('a focused field nobody typed in holds no live change', async ({ page }) =>
   await readCount(page, 2);
 });
 
+test('a search typed into a list’s search field holds no live change while it keeps the focus', async ({
+  page,
+}) => {
+  await resolveRead(page, 0, 'vorher');
+  const search = page.getByLabel('Liste durchsuchen');
+  await search.fill('Rohrbruch');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'aktuell');
+  await expect(page.getByLabel('Daten')).toHaveText('aktuell');
+  await expect(search).toBeFocused();
+});
+
 test('reconnect recovers a write made after an earlier read inside the disconnected gap', async ({
   page,
 }) => {
