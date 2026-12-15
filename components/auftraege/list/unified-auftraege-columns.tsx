@@ -85,7 +85,7 @@ export function jobPendingCells(
 ): Partial<Record<AuftraegeTableColumnId, React.ReactNode>> {
   return {
     selection: '',
-    nr: <span className="font-mono text-xs text-muted-foreground">{job.jobNumber || '—'}</span>,
+    nr: <span className="tabular-nums text-xs text-muted-foreground">{job.jobNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getJobDisplayTitle(job)}</span>,
     kunde: clientName,
     status: <StatusPill {...jobStatusPill(job)} />,
@@ -105,7 +105,7 @@ export function projectPendingCells(
 ): Partial<Record<AuftraegeTableColumnId, React.ReactNode>> {
   return {
     selection: '',
-    nr: <span className="font-mono text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
+    nr: <span className="tabular-nums text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getProjectDisplayTitle(project)}</span>,
     kunde: clientName,
     status: <StatusPill {...projectStatusPill(project)} truncate />,

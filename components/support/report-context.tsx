@@ -36,14 +36,14 @@ export function ReportContext({ context }: { context: ScrubbedProblemReportConte
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
       <dt className="text-muted-foreground">Seite</dt>
-      <dd className="break-words font-mono">{context.routeTemplate}</dd>
+      <dd className="break-words">{context.routeTemplate}</dd>
       <dt className="text-muted-foreground">Gerät</dt>
       <dd>
         {DEVICE_LABELS[context.device.platform]}, {BROWSER_LABELS[context.device.browser]},{' '}
         {context.device.viewport.width} × {context.device.viewport.height}
       </dd>
       <dt className="text-muted-foreground">App-Version</dt>
-      <dd className={context.appVersion === null ? 'text-muted-foreground' : 'break-words font-mono'}>
+      <dd className={context.appVersion === null ? 'text-muted-foreground' : 'break-words'}>
         {context.appVersion ?? REMOVED}
       </dd>
       <dt className="text-muted-foreground">Verbindung</dt>
@@ -57,7 +57,7 @@ export function ReportContext({ context }: { context: ScrubbedProblemReportConte
             {context.recentActions.map((action, index) => (
               <li key={index} className="break-words">
                 {action.controlLabel ? `„${action.controlLabel}“ auf ` : ''}
-                <span className="font-mono">{action.routeTemplate}</span>
+                <span>{action.routeTemplate}</span>
               </li>
             ))}
           </ol>
@@ -70,7 +70,7 @@ export function ReportContext({ context }: { context: ScrubbedProblemReportConte
         ) : (
           <ul className="space-y-0.5">
             {context.clientErrors.map((clientError, index) => (
-              <li key={index} className="break-words font-mono">
+              <li key={index} className="break-words">
                 {[clientError.name, clientError.code, clientError.digest].filter(Boolean).join(' · ') ||
                   REMOVED}{' '}
                 auf {clientError.routeTemplate}

@@ -18,6 +18,7 @@ import {
   type BoardPeople,
   type UnavailableAssignee,
 } from '@/lib/calendar/board-model';
+import { figureClass } from '@/components/ui/figure';
 
 /**
  * The one card anatomy (P1-24a, criterion 4 and the design direction): a
@@ -190,7 +191,7 @@ function cardTitleLine(
         <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">{statusLabel}</span>
       )}
       {size === 'month' && job.jobNumber && (
-        <span className="ml-auto hidden shrink-0 font-mono text-xs opacity-70 sm:inline">
+        <span className="ml-auto hidden shrink-0 tabular-nums text-xs opacity-70 sm:inline">
           {job.jobNumber}
         </span>
       )}
@@ -207,7 +208,7 @@ function cardSubtitleLine(job: CalendarJob, subtitle: string, size: CalendarCard
         size === 'day' ? 'flex-col items-start' : 'items-center',
       )}
     >
-      {job.jobNumber && size !== 'day' && <span className="shrink-0 font-mono">{job.jobNumber}</span>}
+      {job.jobNumber && size !== 'day' && <span className="shrink-0 tabular-nums">{job.jobNumber}</span>}
       {subtitle && (
         <span className={cn('min-w-0', size === 'day' ? 'line-clamp-2 break-words' : 'truncate')}>
           {subtitle}
@@ -304,7 +305,7 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
     >
       {cardTitleLine(job, { size, note, inactive, locked, oneLine, alert })}
       {!oneLine && job.plannedTime && (
-        <span className="text-xs tabular-nums opacity-80">{cardTime(job)}</span>
+        <span className={figureClass('entry', 'opacity-80')}>{cardTime(job)}</span>
       )}
       {!oneLine && (subtitle || job.jobNumber) && cardSubtitleLine(job, subtitle, size)}
       {!oneLine && chips.length > 0 && cardChipRow(chips)}

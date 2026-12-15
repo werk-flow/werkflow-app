@@ -64,7 +64,9 @@ function WorkContextProjectHeaderRow({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {group.project.projectNumber && (
-                <span className="font-mono text-xs text-muted-foreground">{group.project.projectNumber}</span>
+                <span className="tabular-nums text-xs text-muted-foreground">
+                  {group.project.projectNumber}
+                </span>
               )}
               <span className="truncate font-medium">{getProjectDisplayTitle(group.project)}</span>
             </div>
@@ -111,7 +113,7 @@ function WorkContextProjectJobRows({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {jobGroup.job.jobNumber && (
-                  <span className="font-mono text-xs text-muted-foreground">{jobGroup.job.jobNumber}</span>
+                  <span className="tabular-nums text-xs text-muted-foreground">{jobGroup.job.jobNumber}</span>
                 )}
                 <span className="truncate text-sm font-medium">{getJobDisplayTitle(jobGroup.job)}</span>
               </div>
@@ -163,7 +165,7 @@ function WorkContextProjectJobCard({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {jobGroup.job.jobNumber && (
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
                   {jobGroup.job.jobNumber}
                 </span>
               )}
@@ -269,7 +271,7 @@ export function WorkContextProjectGroupCard({
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center gap-2">
             {group.project.projectNumber && (
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
                 {group.project.projectNumber}
               </span>
             )}

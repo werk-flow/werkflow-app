@@ -12,6 +12,7 @@ import {
 import { describeNoTargetToday, type DailyTarget } from '@/lib/personnel/targets';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import type { ZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
+import { figureClass } from '@/components/ui/figure';
 
 type ZeiterfassungTodayTargetNoteProps = {
   todayTarget: DailyTarget | undefined;
@@ -160,10 +161,11 @@ export function ZeiterfassungDashboardHero({
         timelineSegments={totals.liveUncountedStandbyMinutes > 0 ? undefined : ringTimelineSegments}
         // An unknown target draws no overtime ring, never one past 8 h.
         targetMinutes={todayTargetMinutes ?? Number.POSITIVE_INFINITY}
-        size={260}
+        // Wide enough for hours, minutes and seconds at the running step, and for a 320 px screen.
+        size={288}
         strokeWidth={14}
       >
-        <span className="text-4xl font-bold tabular-nums tracking-tight">{liveTime}</span>
+        <span className={figureClass('running')}>{liveTime}</span>
         <span className="mt-1 text-sm text-muted-foreground">Gesamtzeit</span>
       </TimeProgressRing>
 

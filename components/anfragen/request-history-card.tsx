@@ -42,7 +42,7 @@ export function RequestHistoryCard({ events }: { events: RequestEventEntry[] }) 
         <ul className="mt-3 space-y-2">
           {events.map((event) => (
             <li key={event.id} className="flex items-baseline gap-2 text-sm">
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
                 {formatDateTime(event.createdAt)}
               </span>
               <span>

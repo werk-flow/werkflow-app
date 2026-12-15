@@ -24,6 +24,7 @@ import {
   type OpenPeriodSession,
   type TimePeriodDetail,
 } from '@/lib/time-accounts/queries';
+import { figureClass } from '@/components/ui/figure';
 
 /** The period's payroll export: Admin and Büro build it and download its versions. */
 function PayrollExportCard({
@@ -97,19 +98,19 @@ function PeriodSummaryCards({
         <CardHeader className="px-4">
           <CardTitle className="text-sm text-muted-foreground">Mitarbeitende</CardTitle>
         </CardHeader>
-        <CardContent className="px-4 text-2xl font-semibold">{employeeCount}</CardContent>
+        <CardContent className={figureClass('key', 'px-4')}>{employeeCount}</CardContent>
       </Card>
       <Card className="gap-2 py-4">
         <CardHeader className="px-4">
           <CardTitle className="text-sm text-muted-foreground">Freigaben offen</CardTitle>
         </CardHeader>
-        <CardContent className="px-4 text-2xl font-semibold">{unresolvedApprovalCount}</CardContent>
+        <CardContent className={figureClass('key', 'px-4')}>{unresolvedApprovalCount}</CardContent>
       </Card>
       <Card className="gap-2 py-4">
         <CardHeader className="px-4">
           <CardTitle className="text-sm text-muted-foreground">Abschluss blockiert</CardTitle>
         </CardHeader>
-        <CardContent className="px-4 text-2xl font-semibold">{blockedCount}</CardContent>
+        <CardContent className={figureClass('key', 'px-4')}>{blockedCount}</CardContent>
       </Card>
     </div>
   );

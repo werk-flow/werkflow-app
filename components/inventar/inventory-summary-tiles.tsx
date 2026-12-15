@@ -3,6 +3,7 @@ import { Boxes, ClipboardList, PackagePlus, SlidersHorizontal, TriangleAlert } f
 
 import type { InventoryOverview } from '@/lib/inventory/types';
 import { cn } from '@/lib/utils';
+import { figureClass } from '@/components/ui/figure';
 
 // Below `sm` a tile is one line, label left and count right, so the five
 // tiles take three short rows and the item list starts on a phone's first
@@ -29,7 +30,7 @@ function SummaryTile({
         <Icon className="hidden size-4 shrink-0 sm:block" />
         {label}
       </div>
-      <p className="shrink-0 text-sm font-semibold tabular-nums sm:text-lg">{value}</p>
+      <p className={figureClass('tile', 'shrink-0')}>{value}</p>
     </div>
   );
 }

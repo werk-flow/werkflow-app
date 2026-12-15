@@ -184,7 +184,7 @@ function ParkplatzCard({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {job.jobNumber && <span className="font-mono text-xs text-muted-foreground">{job.jobNumber}</span>}
+          {job.jobNumber && <span className="text-xs text-muted-foreground">{job.jobNumber}</span>}
           <StatusPill domain="priority" state={job.priority} size="xs">
             {JOB_PRIORITY_LABELS[job.priority]}
           </StatusPill>

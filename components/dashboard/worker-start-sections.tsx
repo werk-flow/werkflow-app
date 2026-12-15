@@ -15,6 +15,7 @@ import { formatBerlinTime } from '@/lib/utils';
 import type { WorkerStartClockView } from './worker-start-clock';
 import { workerStartRow, type WorkerStartRow } from './worker-start-rows';
 import { EinsaetzeSkeleton, START_ROW_CLASS } from './worker-start-skeleton';
+import { figureClass } from '@/components/ui/figure';
 
 // The three parts of a field worker's start page, from what the page hands
 // them; worker-start-content.tsx reads the device, the clock and the counts.
@@ -37,7 +38,7 @@ function EinsatzRow({ row }: { row: WorkerStartRow }): ReactElement {
     <Button asChild variant="outline" className={START_ROW_CLASS}>
       <Link href={row.href} prefetch={false} data-row-id={row.jobId}>
         <div className="min-w-0 space-y-0.5">
-          <p className="text-sm font-medium tabular-nums">{row.time}</p>
+          <p className={figureClass('row')}>{row.time}</p>
           <p className="text-sm">{row.title}</p>
           {row.customer && <p className="truncate text-xs text-muted-foreground">{row.customer}</p>}
           {row.place && <p className="text-xs wrap-anywhere text-muted-foreground">{row.place}</p>}

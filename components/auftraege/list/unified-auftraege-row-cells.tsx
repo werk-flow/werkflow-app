@@ -110,8 +110,8 @@ export function UnifiedAuftraegeJobRowCells({
         <TableCell
           className={
             indented
-              ? 'whitespace-nowrap pl-8 font-mono text-xs text-muted-foreground'
-              : 'whitespace-nowrap font-mono text-xs text-muted-foreground'
+              ? 'whitespace-nowrap pl-8 tabular-nums text-xs text-muted-foreground'
+              : 'whitespace-nowrap tabular-nums text-xs text-muted-foreground'
           }
         >
           {job.jobNumber || '—'}
@@ -253,7 +253,7 @@ export function UnifiedAuftraegeProjectRowCells({
     <>
       <ProjectRowToggleCell isExpanded={isExpanded} onToggle={onToggle} />
       {isAuftraegeColumnVisible(visibleColumns, 'nr') && (
-        <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+        <TableCell className="whitespace-nowrap tabular-nums text-xs text-muted-foreground">
           {project.projectNumber || '—'}
         </TableCell>
       )}

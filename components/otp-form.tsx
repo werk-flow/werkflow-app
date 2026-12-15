@@ -100,7 +100,7 @@ function OtpCodeField({ code, setCode }: { code: string; setCode: (code: string)
         value={code}
         onChange={setCode}
         maxLength={6}
-        className="font-mono text-lg"
+        className="tabular-nums text-lg"
         pattern="[0-9]*"
       >
         <InputOTPGroup className="gap-2.5 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border">

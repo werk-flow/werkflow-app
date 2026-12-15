@@ -26,7 +26,7 @@
 //   screenshot redraw draws an SVG foreignObject from a data: image
 //   (docs/technical/problem-report-scrubbing.md, rule 8). The report-only
 //   policy still checks whether anything needs blob:.
-// - font-src 'self': next/font/google (app/layout.tsx) self-hosts the fonts
+// - font-src 'self': next/font/local (app/layout.tsx) serves the fonts from our own files
 //   under /_next/static/media; no stylesheet or font loads from a font CDN.
 // - connect-src 'self' Supabase (http(s) and ws(s)) storage: Server Actions
 //   and route handlers are same-origin; the browser Supabase client

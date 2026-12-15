@@ -71,7 +71,7 @@ export function OrgInfoCard({ initialMemberCount }: OrgInfoCardProps) {
           <div className="rounded-lg border bg-panel/50 p-3">
             <p className="mb-1 text-xs text-muted-foreground">Organisationscode</p>
             <div className="flex items-center justify-between gap-2">
-              <code className="text-lg font-mono font-semibold tracking-wider">{organizationCode}</code>
+              <code className="text-lg tabular-nums font-semibold tracking-wider">{organizationCode}</code>
               <Button variant="ghost" size="sm" className="h-8 px-2" onClick={handleCopyCode}>
                 {copied ? <Check className="size-4 text-success-text" /> : <Copy className="size-4" />}
                 <span className="sr-only">Code kopieren</span>

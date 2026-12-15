@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 
+import { showAppFonts } from './app-fonts';
+
 /** Capture the real responsive section and restore the scenario's viewport even on failure. */
 export async function captureResponsiveSection(
   page: Page,
@@ -16,6 +18,7 @@ export async function captureResponsiveSection(
     ]) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expect(section).toBeVisible();
+      await showAppFonts(page);
       // Long lists can return an exact representative row. A screenshot of
       // their full-height panel cannot reveal content clipped by PageBody.
       const target = (await verify?.(viewport.width)) ?? section;

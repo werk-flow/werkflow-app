@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 
@@ -92,8 +93,9 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
             {eyebrow && (
               <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
             )}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="min-w-0 break-words text-lg font-semibold tracking-tight sm:text-xl">{title}</h1>
+            {/* The title's line, also while a skeleton bar stands in for the title. */}
+            <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
+              <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS)}>{title}</h1>
               {badges}
             </div>
             {subtitle && <p className="mt-0.5 break-words text-sm text-muted-foreground">{subtitle}</p>}

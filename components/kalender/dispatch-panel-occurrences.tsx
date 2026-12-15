@@ -137,7 +137,7 @@ function DispatchPanelOccurrenceRow({ entry, rowBusy, dialogs, batch }: Dispatch
             <span className="min-w-0 flex-1 truncate">
               {entry.title}
               {entry.jobNumber && (
-                <span className="ml-1.5 font-mono text-xs text-muted-foreground">{entry.jobNumber}</span>
+                <span className="ml-1.5 tabular-nums text-xs text-muted-foreground">{entry.jobNumber}</span>
               )}
             </span>
             <InlinePending active={rowBusy.isBusy(entry.occurrenceId)} label="Wird aktualisiert" />

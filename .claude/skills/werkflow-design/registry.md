@@ -11,6 +11,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Header action whose dialog lives in suspended content | `PageActionProvider`, `PageActionButton`, `usePageAction` (`components/shared/page-action`) |
 | Header actions that suspended content renders | `PageHeaderSlotProvider`, `PageHeaderSlot`, `PageHeaderActions` (`components/shared/page-action`) |
 | Subpage title, detail card title | `SubpageHeader`, `SectionTitle` (`components/shared/`) |
+| Key figure, running time, time in a calendar entry | `figureClass('entry' \| 'row' \| 'key' \| 'tile' \| 'running')` (`components/ui/figure.ts`), on the element that holds the number; `tile` follows the screen width |
 | Screen outside the app shell | `StandaloneScreen` with `StandaloneTitle` (`components/shared/`) |
 | Page of WerkFlow support's area | `SupportFrame` in the area's layout (`components/support/`), then the page frame |
 | Columns of a detail page and its skeleton | `DetailColumns` (`components/shared/`) |

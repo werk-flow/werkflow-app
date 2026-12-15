@@ -2,6 +2,7 @@ import { Progress } from '@/components/ui/progress';
 import type { DerivedProjectStatus } from '@/lib/jobs/types';
 import { TrafficLight } from './project-detail-status';
 import { SectionTitle } from '@/components/shared/section-title';
+import { figureClass } from '@/components/ui/figure';
 
 type ProjectDetailProgressCardProps = {
   liveDerivedStatus: DerivedProjectStatus;
@@ -15,7 +16,7 @@ export function ProjectDetailProgressCard({ liveDerivedStatus, jobCounts }: Proj
       <div className="flex items-center justify-between">
         <SectionTitle>Fortschritt</SectionTitle>
         <div className="flex items-center gap-2">
-          <span className="text-2xl font-bold tabular-nums">{liveDerivedStatus.progress}%</span>
+          <span className={figureClass('key')}>{liveDerivedStatus.progress}%</span>
           <TrafficLight status={liveDerivedStatus.trafficLight} />
         </div>
       </div>

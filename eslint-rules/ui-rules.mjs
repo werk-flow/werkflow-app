@@ -1945,7 +1945,7 @@ function compositionTokens(node, sourceCode) {
 const BORDER_WIDTH = /^border(?:-[1-9]\d*)?$/;
 const PADDING = /^p[xytrblse]?-(?!0$)/;
 const HEADING_STYLE =
-  /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
+  /^(?:text-(?:2xs|xs|action|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
 function utilityOf(token) {
   return (token.match(/(?:[^:[\]()]|\[[^\]]*\]|\([^)]*\))+$/)?.[0] ?? token).replace(/^!|!$/g, '');
 }
@@ -2104,7 +2104,7 @@ const noNestedCardRule = compositionRule(
   },
 );
 
-const PILL_TYPE = /^text-(?:xs|sm)(?:\/[^ ]+)?$/;
+const PILL_TYPE = /^text-(?:2xs|xs|action|sm)(?:\/[^ ]+)?$/;
 const PILL_PADDING = /^p[xse]?-(?!0$)/;
 const noHandBuiltStatusPillRule = compositionRule(
   'pills',
