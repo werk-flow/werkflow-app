@@ -114,8 +114,6 @@ type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
   /** The German word for the state. */
   children: React.ReactNode;
   size?: keyof typeof PILL_SIZES;
-  /** Cuts a long word at a fixed width and keeps it whole in the tooltip. */
-  truncate?: boolean;
   /** Breaks a long text onto a second line instead of leaving its row. */
   wrap?: boolean;
 };
@@ -133,17 +131,14 @@ function StatusPill<D extends StatusDomain>({
   state,
   children,
   size = 'md',
-  truncate,
   wrap,
 }: StatusPillProps<D>): React.ReactNode {
   return (
     <span
       data-slot="badge"
-      title={truncate && typeof children === 'string' ? children : undefined}
       className={cn(
         PILL,
         PILL_SIZES[size],
-        truncate && 'max-w-48 truncate',
         wrap && 'shrink whitespace-normal',
         statusPillColor(domain, state),
       )}

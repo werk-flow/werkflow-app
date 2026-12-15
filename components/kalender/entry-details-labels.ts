@@ -3,20 +3,13 @@
 import type { StatusStates } from '@/components/auftraege/status-classes';
 import type { FailureFacts } from '@werkflow/copy/action-messages';
 import { calendarRefusalMessage } from '@/lib/calendar/messages';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
 import { formatBerlin, formatLocalCalendarDay } from '@/lib/utils';
 
 /** An entry's state in the status map's domain `timeEntry`, with its word. */
 export type EntryStatus = { state: StatusStates['timeEntry']; label: string };
-
-const STATUS_LABELS = {
-  approved: 'Genehmigt',
-  pending: 'Ausstehend',
-  rejected: 'Abgelehnt',
-  pending_delete: 'Löschung ausstehend',
-  draft: 'Neu',
-} as const;
 
 export function formatDateTime(date: Date): string {
   return formatBerlin(date, 'weekdayDateTime');
@@ -44,8 +37,9 @@ export function formatActionError(failure: string | FailureFacts): string {
 }
 
 export function getEntryStatus(entry?: TimeEntry | null): EntryStatus {
-  const state = entry ? entry.status : 'draft';
-  return { state, label: STATUS_LABELS[state] };
+  return entry
+    ? { state: entry.status, label: TIME_ENTRY_STATUS_LABELS[entry.status] }
+    : { state: 'draft', label: 'Neu' };
 }
 
 export function getEntryLabel(entry: TimeEntry, index = 0): string {

@@ -9,7 +9,7 @@ import { TIME_ACTIVITY_LABELS, type TimeEntry } from '@/lib/time-tracking/types'
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { activityCorrectsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { formatBerlin } from '@/lib/utils';
-import { STATUS_LABELS } from './entry-history-labels';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
 
 // An employee's Verlauf: their days, newest first, each with one row per
@@ -79,7 +79,7 @@ function ActivityRow({
           <p className="flex flex-wrap gap-1.5">
             {interval.status !== 'approved' ? (
               <StatusPill domain="timeEntry" state={interval.status} size="sm">
-                {STATUS_LABELS[interval.status]}
+                {TIME_ENTRY_STATUS_LABELS[interval.status]}
               </StatusPill>
             ) : null}
             {isManual ? (

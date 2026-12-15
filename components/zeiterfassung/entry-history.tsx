@@ -28,7 +28,7 @@ import { useClosedTimePeriods } from './use-closed-time-periods';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { EntryHistoryFilters } from './entry-history-filters';
 import { OwnEntryChanges } from './own-entry-changes';
-import { STATUS_LABELS, getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
+import { getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
 import { historyRange, useHistoryFilters } from './entry-history-range';
 import {
   EntryHistoryActionCell,
@@ -47,6 +47,7 @@ import {
 } from './entry-history-read';
 import { activityDays } from '@/lib/time-tracking/activity-days';
 import { intervalAnchor } from '@/lib/time-tracking/activity-intervals';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { useWithdrawSubmission } from './use-withdraw-submission';
 
 // Settle key for a correction that adds time (no row yet); entry ids are UUIDs.
@@ -201,7 +202,7 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
           <div className="flex items-center justify-between">
             <span className="font-medium">{getEntryTypeLabel(entry)}</span>
             <StatusPill domain="timeEntry" state={entry.status} size="sm">
-              {STATUS_LABELS[entry.status]}
+              {TIME_ENTRY_STATUS_LABELS[entry.status]}
             </StatusPill>
           </div>
           <p className="text-sm font-medium">{getEntryHistoryDisplayName(entry)}</p>
@@ -232,7 +233,7 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell>{formatBerlinDateTime(entry.timestamp)}</TableCell>
               <TableCell>
                 <StatusPill domain="timeEntry" state={entry.status} size="sm">
-                  {STATUS_LABELS[entry.status]}
+                  {TIME_ENTRY_STATUS_LABELS[entry.status]}
                 </StatusPill>
               </TableCell>
               <TableCell>{entry.isManual ? 'Ja' : 'Nein'}</TableCell>

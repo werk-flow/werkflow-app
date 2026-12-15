@@ -2,7 +2,6 @@
 
 import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
 
-
 import { StatusPill } from '@/components/ui/badge';
 import type { ClockDeviceView, UnsentTimeEvent } from '@/lib/field-sync/device/time-outbox';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';

@@ -2045,8 +2045,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 27377, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 465470, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26884, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 438778, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -2564,6 +2564,24 @@
           },
           "runKeys": ["2026-12-15T170345439Z-7bcedb"],
           "reason": "Buttons, pills and list rows carry shorter class names: the ring class for invalid controls drew nothing and the dark: variants are gone. With the old names put back, the page is within 68 bytes of the base. Rows, backend requests and content are unchanged."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27377, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 465470, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26884, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 438778, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-15T230136095Z-4e867c"],
+          "reason": "A state pill no longer carries the badge's focus and icon classes, twice per row of the list; all 50 rows still render."
         }
       ]
     },

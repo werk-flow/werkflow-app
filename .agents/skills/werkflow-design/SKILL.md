@@ -74,10 +74,10 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - Color carries one meaning everywhere; the map lives with the tokens. Orange is the primary action (`primary`) and a ticked mark (`control`), dark content on it. Blue (`primary-text`) is a link, the current place, today and the keyboard focus. `bg-foreground text-background` is a chosen day, month or time segment.
 - `accent` is what is selected: a fill, frameless. `hover` is never `accent`, `panel` (a quiet region) never `muted` (a small fill), and a neutral label takes `neutral-soft`. A hovering row never fills with `panel`: in dark both are one color.
 - A state family has a tone for words, `-soft` for a fill, `-line` for its hairline, `-mid` for a dot or a bar. A chart series takes `chart-*`, never a state's color.
-- A gray, colorless screen fails the rubric's Color & contrast; color as decoration fails it too.
+- A colorless screen fails the rubric's Color & contrast, and so does decorative color.
 - One filled primary action per view and per open dialog. The clock dock is exempt.
 - Every token pair passes WCAG 2.2 AA and the APCA floors in light and dark (`lib/ui/contrast-contracts.test.ts`, no exceptions). A new color is a token for both themes with its pairs in that test. Tokens flip for dark mode, so add no `dark:` class.
-- A state renders as `StatusPill` with its domain and state; the one status map (`components/auftraege/status-classes.ts`) owns the color. A new state gets its color there. No other file maps a state to a color.
+- A state renders as `StatusPill`; the one status map (`components/auftraege/status-classes.ts`) gives it one of seven families: one color, one glyph, one meaning. A kind, number or version stays quiet, without a glyph. No other file colors a state.
 - Text takes a token color at full opacity. Opacity modifiers belong to fills and borders.
 
 ## Shape, type and focus

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { Badge, StatusPill } from '@/components/ui/badge';
 
 describe('StatusPill', () => {
@@ -41,14 +40,5 @@ describe('StatusPill', () => {
       </Badge>,
     ];
     expect(refused).toHaveLength(3);
-  });
-
-  test('a truncated pill keeps its whole word in the tooltip', () => {
-    const pill = renderToStaticMarkup(
-      <StatusPill domain="project" state="in_bearbeitung" truncate>
-        In Bearbeitung · automatisch
-      </StatusPill>,
-    );
-    expect(pill).toContain('title="In Bearbeitung · automatisch"');
   });
 });

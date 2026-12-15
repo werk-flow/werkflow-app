@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import type { StatusDomain, StatusStates } from '@/components/auftraege/status-classes';
+import type { ReactElement, ReactNode } from 'react';
+import type { StatusDomain, StatusRef, StatusStates } from '@/components/auftraege/status-classes';
 import { StatusPill } from '@/components/ui/badge';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import {
@@ -18,7 +18,6 @@ import { WORK_ARTIFACT_STATUS_LABELS } from '@/lib/work-artifacts/types';
 import { WORK_HANDOVER_STATE_LABELS } from '@/lib/work-handover/types';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { PHASE_LABELS } from '@/components/on-call/on-call-labels';
-import { STATUS_LABELS as TIME_ENTRY_LABELS } from '@/components/zeiterfassung/entry-history-labels';
 import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
 import { DELIVERY_STATE_LABELS } from '@/lib/delivery/delivery-types';
 import { DISPATCH_RECIPIENT_STATE_LABELS } from '@/lib/dispatch/types';
@@ -38,6 +37,7 @@ import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-mess
 import { SERVICE_CASE_STATUS_LABELS } from '@/lib/service-cases/types';
 import { PERIOD_STATE_LABELS } from '@/lib/time-accounts/presentation';
 import { TIME_CORRECTION_STATUS_LABELS } from '@/lib/time-corrections/types';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { VACATION_STATUS_LABELS } from '@/lib/vacation/types';
 import { Block, Columns, Group, Row } from './foundation-parts';
 
@@ -166,7 +166,17 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
       cancelled: 'Abgesagt',
     },
   },
-  calendarDispatch: { title: 'Einsatz im Kalender', words: CALENDAR_DISPATCH_STATE_LABELS },
+  calendarDispatch: {
+    title: 'Einsatz im Kalender',
+    words: {
+      nicht_gesendet: `Einsatz ${CALENDAR_DISPATCH_STATE_LABELS.nicht_gesendet}`,
+      ausstehend: `Einsatz ${CALENDAR_DISPATCH_STATE_LABELS.ausstehend}`,
+      bestaetigt: `Einsatz ${CALENDAR_DISPATCH_STATE_LABELS.bestaetigt}`,
+      uebernommen: `Einsatz ${CALENDAR_DISPATCH_STATE_LABELS.uebernommen}`,
+      rueckfrage: `Einsatz ${CALENDAR_DISPATCH_STATE_LABELS.rueckfrage}`,
+      nicht_moeglich: `Einsatz ${CALENDAR_DISPATCH_STATE_LABELS.nicht_moeglich}`,
+    },
+  },
   dispatchRecipient: { title: 'Antwort auf einen Einsatz', words: DISPATCH_RECIPIENT_STATE_LABELS },
   communicationPreference: {
     title: 'Kontaktweg eines Kunden',
@@ -273,7 +283,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     title: 'Arbeitszeit heute',
     words: { active: 'arbeitet', break: 'Pause', idle: 'inaktiv' },
   },
-  timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_LABELS, draft: 'Neu' } },
+  timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_STATUS_LABELS, draft: 'Neu' } },
   timeRequest: {
     title: 'Antrag zur Zeiterfassung',
     words: { session: 'Neuer Eintrag', edit: 'Änderung', delete: 'Löschung' },
@@ -290,30 +300,87 @@ const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[]
   return result;
 };
 
-function DomainPills<D extends StatusDomain>({ domain }: { domain: D }): ReactNode {
-  const { title, words } = DOMAINS[domain];
-  return (
-    <Group title={title}>
-      <Row>
-        {keys(words).map((state) => (
-          <StatusPill<D> key={state} domain={domain} state={state}>
-            {words[state]}
-          </StatusPill>
-        ))}
-      </Row>
-    </Group>
-  );
+function domainPills<D extends StatusDomain>(domain: D): { word: string; pill: ReactElement }[] {
+  const { words } = DOMAINS[domain];
+  return keys(words).map((state) => ({
+    word: words[state],
+    pill: (
+      <StatusPill<D> key={state} domain={domain} state={state}>
+        {words[state]}
+      </StatusPill>
+    ),
+  }));
 }
+
+/** Every state of the map with its word, for lib/ui/status-families.test.tsx. */
+export function statusSamples(): { word: string; pill: ReactElement }[] {
+  return keys(DOMAINS).flatMap((domain) => domainPills(domain));
+}
+
+/** The families with what each one says. The pill of each is a state that bears the family's name or is close to it. */
+const FAMILIES: readonly { name: string; means: string; pill: StatusRef }[] = [
+  {
+    name: 'Offen',
+    means: 'Noch nicht begonnen: Es ist noch nichts passiert.',
+    pill: { domain: 'request', state: 'offen' },
+  },
+  {
+    name: 'Geplant',
+    means: 'Hat einen Termin.',
+    pill: { domain: 'planning', state: 'planned' },
+  },
+  {
+    name: 'In Ausführung',
+    means: 'Läuft gerade, jetzt.',
+    pill: { domain: 'work', state: 'in_progress' },
+  },
+  {
+    name: 'Wartet',
+    means: 'Unterbrochen, oder es wartet auf jemanden.',
+    pill: { domain: 'work', state: 'interrupted' },
+  },
+  {
+    name: 'Erledigt',
+    means: 'Fertig: Es ist nichts mehr zu tun.',
+    pill: { domain: 'instruction', state: 'done' },
+  },
+  {
+    name: 'Geparkt',
+    means: 'Bewusst zurückgestellt, ohne Termin.',
+    pill: { domain: 'job', state: 'geparkt' },
+  },
+  {
+    name: 'Problem',
+    means: 'Etwas läuft schief oder ging nicht durch: Es braucht bald jemanden.',
+    pill: { domain: 'artifact', state: 'rejected' },
+  },
+  {
+    name: 'Ohne Familie',
+    means: 'Eine Art, eine Menge, eine Version, ob etwas gilt, oder ein Zustand, den niemand kennt.',
+    pill: { domain: 'validity', state: 'current' },
+  },
+];
 
 export function StatusBlock(): ReactNode {
   return (
     <Block
       title="Zustände als Pill"
-      purpose="Welche Farbe welcher Zustand trägt. Die Farben kommen aus derselben Zuordnung wie in Listen und Details."
+      purpose="Jeder Zustand gehört zu einer von sieben Familien. Eine Familie hat eine Farbe, ein Zeichen und eine Bedeutung; das Wort darf zu seinem Platz passen."
     >
       <Columns width={320}>
+        {FAMILIES.map(({ name, means, pill }) => (
+          <Group key={name} title={name} note={means}>
+            <Row>
+              <StatusPill {...pill}>{name}</StatusPill>
+            </Row>
+          </Group>
+        ))}
+      </Columns>
+      <Columns width={320}>
         {keys(DOMAINS).map((domain) => (
-          <DomainPills key={domain} domain={domain} />
+          <Group key={domain} title={DOMAINS[domain].title}>
+            <Row>{domainPills(domain).map(({ pill }) => pill)}</Row>
+          </Group>
         ))}
       </Columns>
     </Block>
