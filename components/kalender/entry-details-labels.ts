@@ -14,6 +14,7 @@ const STATUS_LABELS = {
   approved: 'Genehmigt',
   pending: 'Ausstehend',
   rejected: 'Abgelehnt',
+  pending_delete: 'Löschung ausstehend',
   draft: 'Neu',
 } as const;
 
@@ -43,8 +44,7 @@ export function formatActionError(failure: string | FailureFacts): string {
 }
 
 export function getEntryStatus(entry?: TimeEntry | null): EntryStatus {
-  // The Kalender has no word of its own for a waiting deletion: the entry still counts as approved.
-  const state = !entry ? 'draft' : entry.status === 'pending_delete' ? 'approved' : entry.status;
+  const state = entry ? entry.status : 'draft';
   return { state, label: STATUS_LABELS[state] };
 }
 

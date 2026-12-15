@@ -98,6 +98,9 @@ const CountBadge = React.memo(function CountBadge({
   );
 });
 
+const PILL =
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-sm border border-transparent px-2 py-0.5 text-xs font-semibold whitespace-nowrap';
+
 /** `md` is the default. The others have no border and differ in their padding. */
 const PILL_SIZES = {
   md: '',
@@ -118,8 +121,9 @@ type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
 };
 
 /**
- * A state as a pill. Its colour comes from the status map through the domain and the state, so the
- * caller cannot choose one: there is no colour, variant or class to pass.
+ * A state as a pill: its family's glyph and colour, and the word. The family comes from the status map
+ * through the domain and the state, so the caller cannot choose one: there is no colour, icon, variant
+ * or class to pass.
  *
  * It shares this file with `Badge` because the clock dock loads `Badge` on every page: the map then
  * downloads once with the shell. In a file of its own, every page with a pill fetched it again.
@@ -137,7 +141,7 @@ function StatusPill<D extends StatusDomain>({
       data-slot="badge"
       title={truncate && typeof children === 'string' ? children : undefined}
       className={cn(
-        badgeVariants({ variant: null }),
+        PILL,
         PILL_SIZES[size],
         truncate && 'max-w-48 truncate',
         wrap && 'shrink whitespace-normal',

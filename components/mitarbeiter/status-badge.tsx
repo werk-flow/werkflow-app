@@ -1,8 +1,6 @@
 'use client';
 
 import { StatusPill } from '@/components/ui/badge';
-import { statusMarkColor } from '@/components/auftraege/status-classes';
-import { cn } from '@/lib/utils';
 import { HIDDEN_STATUS_HINT, type StatusVisibility } from './member-status-visibility';
 
 const PRESENCE_LABELS = {
@@ -38,13 +36,6 @@ export function StatusBadge({
   return (
     <span title={hint} className="inline-flex">
       <StatusPill domain="presence" state={presence} size="sm">
-        <span
-          className={cn(
-            'mr-0.5 size-1.5 rounded-full',
-            presence !== 'unknown' && presence !== 'clocked_out' && 'animate-live',
-            statusMarkColor('presence', presence),
-          )}
-        />
         {/* A neutral label, never one that reads as „this person is unavailable“. */}
         {visibility === 'hidden'
           ? 'Status nicht sichtbar'

@@ -48,8 +48,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   work: { title: 'Arbeitsstand', words: { ...WORK_EXECUTION_LABELS, unknown: 'Arbeitsstand unbekannt' } },
   job: { title: 'Auftrag aus dem Altbestand', words: JOB_STATUS_LABELS },
   project: { title: 'Projekt', words: PROJECT_STATUS_LABELS },
-  priority: { title: 'Priorität eines Auftrags', words: JOB_PRIORITY_LABELS },
-  fieldPriority: { title: 'Priorität auf dem Einsatz', words: JOB_PRIORITY_LABELS },
+  priority: { title: 'Priorität', words: JOB_PRIORITY_LABELS },
   planning: { title: 'Planung', words: { planned: 'Geplant', unplanned: 'Nicht geplant' } },
   startReadiness: {
     title: 'Startbereitschaft',
@@ -223,14 +222,11 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     words: { held: 'Aktuell verantwortlich', not_held: 'Nicht verantwortlich' },
   },
   maintenanceDue: { title: 'Fällige Wartung', words: { overdue: 'Überfällig' } },
-  maintenancePlanDue: { title: 'Nächste Wartung im Vertrag', words: { overdue: 'Überfällig' } },
-  openFinding: { title: 'Besuch mit offenen Mängeln', words: MAINTENANCE_SCOPE_OUTCOME_LABELS },
   maintenancePlan: {
     title: 'Wartungsplan',
     words: { ...MAINTENANCE_PLAN_STATUS_LABELS, archived: 'Archiviert' },
   },
   maintenanceCoverage: { title: 'Anlage im Wartungsvertrag', words: MAINTENANCE_COVERAGE_STATUS_LABELS },
-  serviceReport: { title: 'Wartungsnachweis', words: MAINTENANCE_SCOPE_OUTCOME_LABELS },
   serviceCase: { title: 'Servicefall', words: SERVICE_CASE_STATUS_LABELS },
   contractRenewal: {
     title: 'Vertrag nach einem Gerätetausch',
