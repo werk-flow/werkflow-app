@@ -116,29 +116,27 @@ function EmbeddedAuftraegeStatusChips({
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {ACTIVE_FILTER_OPTIONS.map((opt) => (
-        <PlainButton
-          key={opt.value}
-          onClick={() => setActiveStatusFilter(opt.value)}
-          aria-pressed={activeStatusFilter === opt.value}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors',
-            activeStatusFilter === opt.value
-              ? 'border-primary bg-primary/10 text-primary-text'
-              : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
-          )}
-        >
-          {opt.label}
-          <span
+      {ACTIVE_FILTER_OPTIONS.map((opt) => {
+        const isSelected = activeStatusFilter === opt.value;
+        return (
+          <PlainButton
+            key={opt.value}
+            onClick={() => setActiveStatusFilter(opt.value)}
+            aria-pressed={isSelected}
             className={cn(
-              'tabular-nums',
-              activeStatusFilter === opt.value ? 'text-primary-text' : 'text-muted-foreground',
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors',
+              isSelected
+                ? 'border-primary bg-primary/10 text-primary-text'
+                : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
             )}
           >
-            {activeStatusCounts[opt.value] || 0}
-          </span>
-        </PlainButton>
-      ))}
+            {opt.label}
+            <span className={cn('tabular-nums', isSelected ? 'text-primary-text' : 'text-muted-foreground')}>
+              {activeStatusCounts[opt.value] || 0}
+            </span>
+          </PlainButton>
+        );
+      })}
     </div>
   );
 }
