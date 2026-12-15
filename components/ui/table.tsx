@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { ROW_ACTIONS_GUARD } from '@/components/ui/list-row';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { RowActionsGuard } from '@/components/ui/row-actions-guard';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
@@ -176,9 +176,7 @@ function TableActionsCell({
 }): React.JSX.Element {
   return (
     <td className={cn(TABLE_CELL_CLASS, className)}>
-      <div {...ROW_ACTIONS_GUARD} className="inline-flex align-middle">
-        {children}
-      </div>
+      <RowActionsGuard className="inline-flex align-middle">{children}</RowActionsGuard>
     </td>
   );
 }

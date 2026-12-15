@@ -3,6 +3,7 @@ import * as React from 'react';
 
 import { FIELD_WORKER_ROW_LINK_CLASS } from '@/components/ui/field-worker-targets';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { RowActionsGuard } from '@/components/ui/row-actions-guard';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
@@ -70,21 +71,6 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
 );
 ListRow.displayName = 'ListRow';
 
-function stopRowEvent(event: React.SyntheticEvent): void {
-  event.stopPropagation();
-}
-
-/**
- * The wrapper of an interactive row's controls (`ListRowActions`, `TableActionsCell`):
- * it only catches their bubbling click and key events, its menu's portaled items
- * included, so it is presentational and the controls keep their own roles.
- */
-export const ROW_ACTIONS_GUARD = {
-  role: 'presentation',
-  onClick: stopRowEvent,
-  onKeyDown: stopRowEvent,
-} as const;
-
 /**
  * The controls of an interactive row (its action menu, its selection
  * checkbox): a click or key inside them never also opens the row.
@@ -97,8 +83,8 @@ export function ListRowActions({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <div {...ROW_ACTIONS_GUARD} data-slot="list-row-actions" className={className}>
+    <RowActionsGuard slot="list-row-actions" className={className}>
       {children}
-    </div>
+    </RowActionsGuard>
   );
 }
