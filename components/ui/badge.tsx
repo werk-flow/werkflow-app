@@ -5,23 +5,25 @@ import { Slot } from '@radix-ui/react-slot';
 import { statusPillColor, type StatusDomain, type StatusRef } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
 
+/** Orange is the main action and `bg-accent` what is selected, so a kind or a number wears neither. */
+const QUIET = 'bg-neutral-soft text-neutral-soft-foreground';
+
 const badgeVariants = cva(
   'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-control aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
-      // A badge names a state, so it never takes the orange action fill: three
-      // status badges had (rendered review of 2026-10-02). States are neutral,
-      // a reached good state is `success`, a state that waits for an approval
-      // `warning`, an error `destructive`.
+      // A badge names what something is: a type, a role, a link, a word beside a name. No variant
+      // carries a state's colour; a state renders with `StatusPill` and a number with `CountBadge`.
       variant: {
         secondary: 'bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90',
-        success: 'bg-success-soft text-success-soft-foreground',
-        warning: 'bg-warning-soft text-warning-soft-foreground',
-        destructive:
-          'bg-destructive text-destructive-foreground focus-control [a&]:hover:bg-destructive-hover [a&]:active:bg-destructive-active',
         outline: 'border-border text-foreground [a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
-        ghost: '[a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
-        link: 'text-primary-text underline-offset-4 [a&]:hover:underline',
+        muted: 'bg-muted text-muted-foreground',
+        /** A person's name or another word that reads as plain text. */
+        plain: 'bg-muted text-foreground',
+        /** A role or a kind. */
+        accent: QUIET,
+        /** What a document is linked to. */
+        tint: QUIET,
       },
     },
     defaultVariants: {
@@ -48,8 +50,62 @@ function Badge({
   );
 }
 
-/** `md` is the default; `sm` and `xs` are the lower pills of the Anfragen and the Kalender. */
-const PILL_SIZES = { md: '', sm: 'border-0', xs: 'border-0 px-1.5' } as const;
+const COUNT_TONES = {
+  /** What the person set or chose here: active filters, picked rows. */
+  filled: QUIET,
+  /** The same on an outline button. */
+  inverted: QUIET,
+  /** Work that is open behind a link. */
+  soft: QUIET,
+  /** The same on a tab, whose strip has the fill of the quiet tone. */
+  tab: 'bg-background text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground',
+  /** Questions that wait for an answer. */
+  waiting: 'bg-warning-soft text-warning-soft-foreground',
+  parked: 'bg-parked text-parked-soft',
+} as const;
+
+const COUNT_SIZES = {
+  /** A circle that grows with its digits. */
+  md: 'inline-flex h-5 min-w-5 items-center justify-center px-1.5 font-semibold',
+  /** As high as its line, inside a button. */
+  inline: 'px-1.5 py-0.5 font-semibold',
+  xs: 'px-1.5',
+  /** A number with its word. */
+  text: 'px-2 py-0.5 font-medium',
+} as const;
+
+type CountBadgeProps = Omit<React.ComponentProps<'span'>, 'children'> & {
+  tone: keyof typeof COUNT_TONES;
+  size?: keyof typeof COUNT_SIZES;
+  children: React.ReactNode;
+};
+
+/**
+ * How many of something there are, on a button, a tab or a link. `className` places it. Memoized,
+ * because the sidebar renders on every page change while its counts stay the same.
+ */
+const CountBadge = React.memo(function CountBadge({
+  tone,
+  size = 'md',
+  className,
+  ...props
+}: CountBadgeProps): React.ReactNode {
+  return (
+    <span
+      className={cn('rounded-full text-xs', COUNT_SIZES[size], COUNT_TONES[tone], className)}
+      {...props}
+    />
+  );
+});
+
+/** `md` is the default. The others have no border and differ in their padding. */
+const PILL_SIZES = {
+  md: '',
+  xs: 'border-0 px-1.5',
+  sm: 'border-0',
+  lg: 'border-0 px-2.5',
+  xl: 'border-0 px-3 py-1',
+} as const;
 
 type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
   /** The German word for the state. */
@@ -57,6 +113,8 @@ type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
   size?: keyof typeof PILL_SIZES;
   /** Cuts a long word at a fixed width and keeps it whole in the tooltip. */
   truncate?: boolean;
+  /** Breaks a long text onto a second line instead of leaving its row. */
+  wrap?: boolean;
 };
 
 /**
@@ -72,6 +130,7 @@ function StatusPill<D extends StatusDomain>({
   children,
   size = 'md',
   truncate,
+  wrap,
 }: StatusPillProps<D>): React.ReactNode {
   return (
     <span
@@ -81,6 +140,7 @@ function StatusPill<D extends StatusDomain>({
         badgeVariants({ variant: null }),
         PILL_SIZES[size],
         truncate && 'max-w-48 truncate',
+        wrap && 'shrink whitespace-normal',
         statusPillColor(domain, state),
       )}
     >
@@ -89,4 +149,4 @@ function StatusPill<D extends StatusDomain>({
   );
 }
 
-export { Badge, badgeVariants, StatusPill, type StatusPillProps };
+export { Badge, badgeVariants, CountBadge, StatusPill, type StatusPillProps };

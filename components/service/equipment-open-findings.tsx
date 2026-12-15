@@ -6,7 +6,7 @@ import Link from 'next/link';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -84,7 +84,9 @@ function OpenFindingEntry({ finding }: { finding: EquipmentOpenFinding }): React
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">Wartungsbesuch am {formatGermanDate(finding.visitDate)}</p>
-        <Badge variant="warning">{MAINTENANCE_SCOPE_OUTCOME_LABELS[finding.outcome]}</Badge>
+        <StatusPill domain="openFinding" state={finding.outcome}>
+          {MAINTENANCE_SCOPE_OUTCOME_LABELS[finding.outcome]}
+        </StatusPill>
       </div>
       <p className="text-xs text-muted-foreground">
         Wartungsplan {finding.planNumber}

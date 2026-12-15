@@ -1,14 +1,11 @@
 'use client';
 
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { cn } from '@/lib/utils';
 import { TimeProgressRing } from './time-progress-ring';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import {
-  describeClockActivity,
-  todayWorkingTime,
-  type ClockActivityTone,
-} from '@/lib/time-tracking/clock-day-summary';
+import { describeClockActivity, todayWorkingTime } from '@/lib/time-tracking/clock-day-summary';
 import { describeNoTargetToday, type DailyTarget } from '@/lib/personnel/targets';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import type { ZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
@@ -110,12 +107,6 @@ function ZeiterfassungTimeBreakdown({ totals }: { totals: ZeiterfassungLiveTotal
   );
 }
 
-const ACTIVITY_TONE_TEXT = {
-  active: 'text-success-text',
-  break: 'text-warning-text',
-  idle: 'text-muted-foreground',
-} as const satisfies Record<ClockActivityTone, string>;
-
 type ZeiterfassungDashboardHeroProps = {
   effectiveState: LiveClockState;
   liveTime: string;
@@ -169,7 +160,9 @@ export function ZeiterfassungDashboardHero({
         <span className="mt-1 text-sm text-muted-foreground">Gesamtzeit</span>
       </TimeProgressRing>
 
-      <p className={cn('mt-6 text-lg font-medium', ACTIVITY_TONE_TEXT[activity.tone])}>{activity.sentence}</p>
+      <p className={cn('mt-6 text-lg font-medium', statusMarkColor('clockActivitySentence', activity.tone))}>
+        {activity.sentence}
+      </p>
 
       {effectiveState.breakPolicy.breakMode === 'automatic' ? (
         <p className="mt-1 text-sm text-muted-foreground">

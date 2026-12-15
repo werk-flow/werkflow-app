@@ -56,13 +56,10 @@ export function describePack(
 
 export type ArticlePriceState = 'current' | 'upcoming' | 'earlier';
 
-export const ARTICLE_PRICE_STATE_BADGES: Record<
-  ArticlePriceState,
-  { label: string; variant: 'success' | 'secondary' | 'outline' }
-> = {
-  current: { label: 'Gilt heute', variant: 'success' },
-  upcoming: { label: 'Kommt', variant: 'secondary' },
-  earlier: { label: 'Früher', variant: 'outline' },
+export const ARTICLE_PRICE_STATE_LABELS: Record<ArticlePriceState, string> = {
+  current: 'Gilt heute',
+  upcoming: 'Kommt',
+  earlier: 'Früher',
 };
 
 /** The state of a recorded price on the read's day; the database marked the one that applies. */

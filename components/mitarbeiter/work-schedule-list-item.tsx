@@ -12,6 +12,7 @@ import {
 import { getWeeklyScheduleMinutes, WEEKDAY_SHORT_LABELS, type WorkSchedule } from '@/lib/personnel/schedule';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { cn, formatGermanDate } from '@/lib/utils';
+import { ValidityPill } from './validity-pill';
 
 function formatScheduleDays(schedule: WorkSchedule): string {
   const parts: string[] = [];
@@ -54,21 +55,7 @@ export function WorkScheduleListItem({
             <span className="text-sm font-medium">
               {formatDuration(getWeeklyScheduleMinutes(schedule))} pro Woche
             </span>
-            {isCurrent && (
-              <span className="inline-flex items-center rounded-full bg-neutral-soft px-2 py-0.5 text-xs font-medium text-neutral-soft-foreground">
-                Aktuell
-              </span>
-            )}
-            {isScheduled && (
-              <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
-                Geplant
-              </span>
-            )}
-            {!isCurrent && !isScheduled && (
-              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                Früher
-              </span>
-            )}
+            <ValidityPill isCurrent={isCurrent} isScheduled={isScheduled} />
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Gültig ab {formatGermanDate(schedule.validFrom)} · {formatScheduleDays(schedule)}

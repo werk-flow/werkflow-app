@@ -26,7 +26,7 @@ import { toLocalDateString } from '@/lib/utils';
 import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { StatusPill } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { isStartedOccurrence, type CalendarBoardRow } from '@/lib/calendar/board';
 import { reassignmentChanges, type BoardPeople } from '@/lib/calendar/board-model';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';
@@ -133,28 +133,17 @@ function CardPopoverTitle({ job, onClose }: { job: CalendarJob; onClose: () => v
 }
 
 /** The occurrence's state, its series mark and, for a job visit, the job's status and priority. */
-function CardPopoverBadges({
-  job,
-  inactiveStatusLabel,
-}: {
-  job: CalendarJob;
-  inactiveStatusLabel: string | undefined;
-}): React.JSX.Element {
+function CardPopoverBadges({ job }: { job: CalendarJob }): React.JSX.Element {
+  const visitState = job.occurrenceStatus ?? 'scheduled';
   return (
     <div className="mb-3 flex flex-wrap gap-1.5">
-      {inactiveStatusLabel ? (
-        <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-          {inactiveStatusLabel}
-        </span>
-      ) : (
-        <span className="inline-flex items-center rounded-full bg-calendar-planning px-2 py-0.5 text-xs font-medium text-calendar-planning-foreground">
-          Geplant
-        </span>
-      )}
+      <StatusPill domain="calendarVisit" state={visitState} size="sm">
+        {PLANNING_OCCURRENCE_STATUS_LABELS[visitState] ?? 'Geplant'}
+      </StatusPill>
       {job.seriesId && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+        <Badge variant="muted" className="border-0">
           <Repeat2 className="size-3" aria-hidden="true" /> Serie
-        </span>
+        </Badge>
       )}
       {job.entryKind !== 'internal' && (
         <>
@@ -270,7 +259,7 @@ function CardPopover({
       >
         <CardPopoverTitle job={job} onClose={close} />
 
-        <CardPopoverBadges job={job} inactiveStatusLabel={inactiveStatusLabel} />
+        <CardPopoverBadges job={job} />
 
         <JobEventFacts job={job} memberNames={memberNames} />
 

@@ -14,7 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -160,14 +160,11 @@ function CancelSchoolDayDialog({ state }: { state: SchoolDaysState }) {
   );
 }
 
-function schoolDayState(
-  schoolDay: SchoolDay,
-  todayIso: string,
-): { label: string; variant: 'success' | 'secondary' } {
-  if (schoolDay.cancelledAt !== null) return { label: 'Storniert', variant: 'secondary' };
-  if (schoolDay.endDate !== null && schoolDay.endDate < todayIso)
-    return { label: 'Beendet', variant: 'secondary' };
-  return { label: 'Aktiv', variant: 'success' };
+const SCHOOL_DAY_LABELS = { active: 'Aktiv', ended: 'Beendet', cancelled: 'Storniert' } as const;
+
+function schoolDayState(schoolDay: SchoolDay, todayIso: string): keyof typeof SCHOOL_DAY_LABELS {
+  if (schoolDay.cancelledAt !== null) return 'cancelled';
+  return schoolDay.endDate !== null && schoolDay.endDate < todayIso ? 'ended' : 'active';
 }
 
 function SchoolDayRow({
@@ -190,7 +187,9 @@ function SchoolDayRow({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="text-sm font-medium tabular-nums">{description}</span>
-        <Badge variant={state.variant}>{state.label}</Badge>
+        <StatusPill domain="schoolDays" state={state}>
+          {SCHOOL_DAY_LABELS[state]}
+        </StatusPill>
       </div>
       {busy ? (
         <InlinePending active />

@@ -1,5 +1,6 @@
 'use client';
 
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
@@ -33,10 +34,10 @@ const DECISION_FAILURES = {
 };
 
 const STATE = {
-  executed: { icon: CircleCheck, text: 'Angelegt', tone: 'text-success-text' },
-  denied: { icon: CircleSlash, text: 'Abgelehnt', tone: 'text-muted-foreground' },
-  failed: { icon: TriangleAlert, text: 'Nicht angelegt. Leg es selbst an.', tone: 'text-warning-text' },
-  expired: { icon: Clock, text: 'Abgelaufen, nichts angelegt', tone: 'text-muted-foreground' },
+  executed: { icon: CircleCheck, text: 'Angelegt' },
+  denied: { icon: CircleSlash, text: 'Abgelehnt' },
+  failed: { icon: TriangleAlert, text: 'Nicht angelegt. Leg es selbst an.' },
+  expired: { icon: Clock, text: 'Abgelaufen, nichts angelegt' },
 } as const;
 // A note's change is remembered, not created, and a goods receipt is booked: their cards say so.
 const KIND_TEXT = {
@@ -160,7 +161,9 @@ function KiChange({
         />
       )}
       {shown && (
-        <p className={cn('flex flex-wrap items-center gap-x-2 text-sm', shown.tone)}>
+        <p
+          className={cn('flex flex-wrap items-center gap-x-2 text-sm', statusMarkColor('aiApproval', state))}
+        >
           <shown.icon className="size-4 shrink-0" aria-hidden="true" />
           {text}
           {state === 'executed' && approval.result && (

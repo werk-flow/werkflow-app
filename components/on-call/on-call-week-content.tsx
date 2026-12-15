@@ -16,7 +16,7 @@ import {
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { SubpageHeader } from '@/components/shared/subpage-header';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { ListRowActions } from '@/components/ui/row-actions';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,7 @@ import { formatGermanDateRange } from '@/lib/utils';
 
 import { OnCallHandoverDialog } from './on-call-handover-dialog';
 import { OnCallHistoryDialog } from './on-call-history-dialog';
-import { ON_CALL_FAILURE_MESSAGES, PHASE_BADGES, phoneHref, shiftSpanLabel } from './on-call-labels';
+import { ON_CALL_FAILURE_MESSAGES, PHASE_LABELS, phoneHref, shiftSpanLabel } from './on-call-labels';
 import { OnCallShiftDialog } from './on-call-shift-dialog';
 
 type OpenDialog =
@@ -145,7 +145,6 @@ function ShiftRow({
   onOpen: (dialog: OpenDialog) => void;
 }): ReactElement {
   const phase = shiftPhase(shift, new Date(now));
-  const badge = PHASE_BADGES[phase];
   const open = phase === 'planned' || phase === 'running';
   const actions: RowActionMenuItem[] = [
     ...(open
@@ -173,7 +172,9 @@ function ShiftRow({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium tabular-nums">{shiftSpanLabel(shift)}</p>
-          <Badge variant={badge.variant}>{badge.label}</Badge>
+          <StatusPill domain="onCallShift" state={phase}>
+            {PHASE_LABELS[phase]}
+          </StatusPill>
           {shift.label && <Badge variant="outline">{shift.label}</Badge>}
         </div>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

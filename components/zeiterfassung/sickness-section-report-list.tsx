@@ -39,7 +39,7 @@ export function OwnSicknessReportList({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium tabular-nums">{formatSicknessRange(report)}</span>
-                    <StatusPill domain="sicknessReport" state={report.status}>
+                    <StatusPill domain="sickness" state={report.status} size="sm">
                       {report.status === 'reported' ? 'Aktiv' : 'Storniert'}
                     </StatusPill>
                     <InlinePending active={settling.isBusy(report.id)} />

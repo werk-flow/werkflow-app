@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { ParkingSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -49,9 +50,9 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
         <ParkingSquare className="size-4" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">Parkplatz</span>
         {count > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-parked px-1 text-xs font-bold text-parked-soft">
+          <CountBadge tone="parked" className="absolute -right-1.5 -top-1.5 px-1 font-bold">
             {count}
-          </span>
+          </CountBadge>
         )}
       </Button>
     );

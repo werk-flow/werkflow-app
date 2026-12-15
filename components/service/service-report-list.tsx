@@ -8,7 +8,7 @@ import { DUE_ROW_CLASS } from '@/components/service/maintenance-lists';
 import { ServiceReportDeliveryDialog } from '@/components/service/service-report-delivery-dialog';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -34,9 +34,6 @@ import { formatGermanDate } from '@/lib/utils';
 // erstellen“, „Versenden“ opens its sends. A report reaches the visit job's
 // documents, where the assigned employee downloads it too.
 
-// A finished visit is a reached good state; an unfinished one is neutral, its next step lives in Aufgaben.
-const OUTCOME_VARIANTS = { complete: 'success', partial: 'secondary', unresolved: 'secondary' } as const;
-
 const REPORT_FAILURES: Readonly<Record<string, string>> = {
   service_report_stale:
     'Inzwischen wurde ein neuerer Servicebericht erstellt. Die Liste zeigt ihn jetzt; versuche es dort erneut.',
@@ -53,9 +50,9 @@ function VisitRow({ visit, actions }: { visit: CompletedVisit; actions: ReportAc
     <ListRow variant="plain" data-testid="service-report-row" className={DUE_ROW_CLASS}>
       <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl/maintenance:block">
         <span className="block font-medium">{formatGermanDate(visit.completedOn)}</span>
-        <Badge variant={OUTCOME_VARIANTS[visit.outcome]}>
+        <StatusPill domain="serviceReport" state={visit.outcome}>
           {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
-        </Badge>
+        </StatusPill>
       </span>
       <span className="min-w-0">
         <span className="block truncate font-medium">{visit.planNumber}</span>

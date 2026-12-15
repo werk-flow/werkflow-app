@@ -1,10 +1,10 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { EntryDetailsDateTimePicker } from './entry-details-date-time-picker';
-import { formatDateTime, formatEntryDay, getEntryLabel, getStatusConfig } from './entry-details-labels';
+import { formatDateTime, formatEntryDay, getEntryLabel, getEntryStatus } from './entry-details-labels';
 
 type EntryDetailsClockEntryCardProps = {
   entry: TimeEntry;
@@ -25,6 +25,7 @@ export function EntryDetailsClockEntryCard({
   isEditing,
   editedBlockDate,
 }: EntryDetailsClockEntryCardProps) {
+  const status = getEntryStatus(entry);
   return (
     <div className="space-y-2 rounded-md border px-3 py-3">
       {isEditing && editedValue ? (
@@ -38,24 +39,19 @@ export function EntryDetailsClockEntryCard({
               disableDateEditing
             />
           </div>
-          <span
-            className={cn(
-              'mt-7 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-              getStatusConfig(entry).className,
-            )}
-          >
-            {getStatusConfig(entry).label}
-          </span>
+          <div className="mt-7 flex shrink-0">
+            <StatusPill domain="timeEntry" state={status.state} size="sm">
+              {status.label}
+            </StatusPill>
+          </div>
         </div>
       ) : (
         <>
           <div className="flex items-center justify-between">
             <Label>{getEntryLabel(entry)}</Label>
-            <span
-              className={cn('rounded-full px-2 py-0.5 text-xs font-medium', getStatusConfig(entry).className)}
-            >
-              {getStatusConfig(entry).label}
-            </span>
+            <StatusPill domain="timeEntry" state={status.state} size="sm">
+              {status.label}
+            </StatusPill>
           </div>
           <p className="text-sm">{originalDate ? formatDateTime(originalDate) : '-'}</p>
         </>

@@ -50,37 +50,47 @@ async function openFoundation(page: Page, width: number, fonts = appFonts()): Pr
 }
 
 for (const width of [375, 1280]) {
-  test(`the Grundlagen page renders at ${width} px in both themes`, async ({ page }, testInfo) => {
-    const failures = await openFoundation(page, width);
+  test.describe(`the Grundlagen page at ${width} px`, () => {
+    // Opening the page is most of the work, so both themes read the one opened page.
+    let page: Page;
+    let failures: string[];
+    test.beforeAll(async ({ browser }) => {
+      page = await browser.newPage();
+      failures = await openFoundation(page, width);
+    });
+    test.afterAll(() => page.close());
+
     for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      const size = await page.evaluate(() => ({
-        width: document.documentElement.scrollWidth,
-        height: document.documentElement.scrollHeight,
-      }));
-      expect(size.width).toBe(width);
-      // A stage cuts off what is taller than itself.
-      const cutOff = await page
-        .getByTestId('stage')
-        .evaluateAll((stages) =>
-          stages.flatMap((stage) =>
-            stage.scrollHeight > stage.clientHeight
-              ? [`${stage.textContent?.slice(0, 40)}: ${stage.scrollHeight} px in ${stage.clientHeight} px`]
-              : [],
-          ),
+      test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        const size = await page.evaluate(() => ({
+          width: document.documentElement.scrollWidth,
+          height: document.documentElement.scrollHeight,
+        }));
+        expect(size.width).toBe(width);
+        // A stage cuts off what is taller than itself.
+        const cutOff = await page
+          .getByTestId('stage')
+          .evaluateAll((stages) =>
+            stages.flatMap((stage) =>
+              stage.scrollHeight > stage.clientHeight
+                ? [`${stage.textContent?.slice(0, 40)}: ${stage.scrollHeight} px in ${stage.clientHeight} px`]
+                : [],
+            ),
+          );
+        expect(cutOff).toEqual([]);
+        // Everything in the first screen: an open menu stands at its button, wherever that is.
+        await page.setViewportSize(size);
+        const path = join(
+          process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
+          'grundlagen',
+          `grundlagen-${width}-${scheme}.png`,
         );
-      expect(cutOff).toEqual([]);
-      // Everything in the first screen: an open menu stands at its button, wherever that is.
-      await page.setViewportSize(size);
-      const path = join(
-        process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
-        'grundlagen',
-        `grundlagen-${width}-${scheme}.png`,
-      );
-      await page.screenshot({ path, animations: 'disabled' });
-      console.log(path);
+        await page.screenshot({ path, animations: 'disabled' });
+        console.log(path);
+        expect(failures).toEqual([]);
+      });
     }
-    expect(failures).toEqual([]);
   });
 }
 

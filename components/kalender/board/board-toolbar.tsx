@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import { CircleHelp, Filter, Rows3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -126,9 +127,9 @@ function filterPopover({
           <Filter className="size-4" aria-hidden="true" />
           <span className="sr-only sm:not-sr-only">Filter</span>
           {activeFilters > 0 && (
-            <span className="rounded-full bg-neutral-soft px-1.5 text-xs text-neutral-soft-foreground">
+            <CountBadge tone="inverted" size="xs">
               {activeFilters}
-            </span>
+            </CountBadge>
           )}
         </Button>
       </PopoverTrigger>

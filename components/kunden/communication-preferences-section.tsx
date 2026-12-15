@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CircleAlert, MessageSquareWarning, Plus } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useBanner } from '@/components/ui/banner';
@@ -96,9 +96,9 @@ function CommunicationPreferencesSummary({ bundle, contacts }: CommunicationPref
                   {preference.sourceNote ? ` · Quelle: ${preference.sourceNote}` : ''}
                 </p>
               </div>
-              <Badge variant={preference.state === 'disallowed' ? 'destructive' : 'outline'}>
+              <StatusPill domain="communicationPreference" state={preference.state}>
                 {STATE_LABELS[preference.state]}
-              </Badge>
+              </StatusPill>
             </div>
           ))}
         </div>

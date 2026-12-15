@@ -10,7 +10,7 @@ import { MapPin, Plus, Siren } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -96,7 +96,9 @@ function ServiceCaseMobileList({
               {draft.clientName} · {draft.siteName}
             </span>
           </span>
-          <Badge variant="secondary">{SERVICE_CASE_STATUS_LABELS[draft.status]}</Badge>
+          <StatusPill domain="serviceCase" state={draft.status}>
+            {SERVICE_CASE_STATUS_LABELS[draft.status]}
+          </StatusPill>
         </ListRow>
       ))}
       {filtered.map((item) => (
@@ -108,7 +110,9 @@ function ServiceCaseMobileList({
                 {item.caseNumber} · {item.clientName} · {item.siteName}
               </span>
             </span>
-            <Badge variant="secondary">{SERVICE_CASE_STATUS_LABELS[item.status]}</Badge>
+            <StatusPill domain="serviceCase" state={item.status}>
+              {SERVICE_CASE_STATUS_LABELS[item.status]}
+            </StatusPill>
           </Link>
         </ListRow>
       ))}
@@ -137,7 +141,11 @@ function ServiceCasePendingTableRow({ draft }: { draft: ServiceCasePendingDraft 
           </span>
         ),
         urgency: SERVICE_CASE_URGENCY_LABELS[draft.urgency],
-        status: <Badge variant="secondary">{SERVICE_CASE_STATUS_LABELS[draft.status]}</Badge>,
+        status: (
+          <StatusPill domain="serviceCase" state={draft.status}>
+            {SERVICE_CASE_STATUS_LABELS[draft.status]}
+          </StatusPill>
+        ),
       }}
     />
   );
@@ -197,7 +205,9 @@ function ServiceCaseTable({
                 </TableCell>
                 <TableCell>{SERVICE_CASE_URGENCY_LABELS[item.urgency]}</TableCell>
                 <TableCell>
-                  <Badge variant="secondary">{SERVICE_CASE_STATUS_LABELS[item.status]}</Badge>
+                  <StatusPill domain="serviceCase" state={item.status}>
+                    {SERVICE_CASE_STATUS_LABELS[item.status]}
+                  </StatusPill>
                 </TableCell>
               </TableRow>
             );

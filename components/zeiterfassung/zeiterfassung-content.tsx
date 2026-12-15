@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -81,12 +82,9 @@ export function ZeiterfassungContent({
             Anträge
             {approvalsCount > 0 && (
               <>
-                <span
-                  aria-hidden="true"
-                  className="ml-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-background px-1.5 text-xs font-semibold text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground"
-                >
+                <CountBadge tone="tab" className="ml-1" aria-hidden="true">
                   {approvalsCount}
-                </span>
+                </CountBadge>
                 <span className="sr-only">{`${approvalsCount} ausstehende Freigaben`}</span>
               </>
             )}

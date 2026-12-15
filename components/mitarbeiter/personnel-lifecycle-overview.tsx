@@ -2,7 +2,7 @@
 
 import { FileDown, UserRoundCheck } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -77,9 +77,9 @@ function EmploymentStatusCard({
     <div className="rounded-md border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium">Beschäftigung</span>
-        <Badge variant="secondary">
+        <StatusPill domain="employmentLifecycle" state={data.employment.state ?? 'not_set_up'}>
           {data.employment.state ? EMPLOYMENT_LIFECYCLE_LABELS[data.employment.state] : 'Nicht eingerichtet'}
-        </Badge>
+        </StatusPill>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">{personnelEmploymentStatusText(data.employment)}</p>
       {canAdministerAccess ? (
@@ -123,15 +123,9 @@ export function PersonnelLifecycleStatusCards({
         <div className="rounded-md border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">Organisationszugang</span>
-            <Badge
-              variant={
-                data.access.state === 'suspended' || data.access.state === 'ended'
-                  ? 'destructive'
-                  : 'secondary'
-              }
-            >
+            <StatusPill domain="organizationAccess" state={data.access.state}>
               {ACCESS_STATE_LABELS[data.access.state]}
-            </Badge>
+            </StatusPill>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             {data.access.scheduledState

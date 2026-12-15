@@ -20,13 +20,11 @@ export const ON_CALL_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   on_call_shift_exists: 'Diese Bereitschaft gibt es schon. Schließe den Dialog und versuche es erneut.',
 };
 
-export const PHASE_BADGES: Readonly<
-  Record<ShiftPhase, { label: string; variant: 'success' | 'secondary' | 'outline' }>
-> = {
-  running: { label: 'Läuft', variant: 'success' },
-  planned: { label: 'Geplant', variant: 'outline' },
-  over: { label: 'Vorbei', variant: 'secondary' },
-  cancelled: { label: 'Abgesagt', variant: 'secondary' },
+export const PHASE_LABELS: Readonly<Record<ShiftPhase, string>> = {
+  running: 'Läuft',
+  planned: 'Geplant',
+  over: 'Vorbei',
+  cancelled: 'Abgesagt',
 };
 
 export const HISTORY_KIND_LABELS: Readonly<Record<OnCallHistoryKind, string>> = {

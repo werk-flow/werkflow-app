@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
 import { CalendarClock, FileCheck2, MapPin } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
@@ -265,7 +265,11 @@ export function MaintenanceDueList({
           >
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl/maintenance:block">
               <span className="block font-medium">{formatMaintenanceDate(due.dueDate)}</span>
-              {due.overdue && <Badge variant="warning">Überfällig</Badge>}
+              {due.overdue && (
+                <StatusPill domain="maintenanceDue" state="overdue">
+                  Überfällig
+                </StatusPill>
+              )}
               <span className="block text-xs text-muted-foreground">
                 {MAINTENANCE_DUE_STATUS_LABELS[due.status]}
               </span>

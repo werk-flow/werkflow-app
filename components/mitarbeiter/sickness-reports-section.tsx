@@ -1,10 +1,10 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useCallback, useState } from 'react';
 import { CalendarCheck, FileCheck, MoreVertical, Pencil, Plus, Thermometer, XCircle } from 'lucide-react';
 
-import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -136,7 +136,7 @@ function SicknessReportRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium tabular-nums">{formatSicknessRange(report)}</span>
-            <StatusPill domain="sicknessReport" state={report.status}>
+            <StatusPill domain="sickness" state={report.status} size="sm">
               {report.status === 'reported' ? 'Aktiv' : 'Storniert'}
             </StatusPill>
           </div>

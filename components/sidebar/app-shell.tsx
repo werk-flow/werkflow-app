@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import {
   useState,
   useEffect,
@@ -283,13 +284,9 @@ function SidebarContent({
                   <span className="flex-1">{item.label}</span>
                   {showBadge && (
                     <>
-                      <span
-                        aria-hidden="true"
-                        data-testid="sidebar-badge"
-                        className="flex h-5 min-w-5 items-center justify-center rounded-full bg-neutral-soft px-1.5 text-xs font-semibold text-neutral-soft-foreground"
-                      >
+                      <CountBadge tone="soft" aria-hidden="true" data-testid="sidebar-badge">
                         {badgeCount}
-                      </span>
+                      </CountBadge>
                       <span className="sr-only">{badgeLabel}</span>
                     </>
                   )}

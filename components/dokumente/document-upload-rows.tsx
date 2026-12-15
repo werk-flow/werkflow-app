@@ -1,5 +1,7 @@
 'use client';
 
+import { cn } from '@/lib/utils';
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { useEffect, useRef, type ReactElement } from 'react';
 import { CheckCircle, FileText, XCircle } from 'lucide-react';
 
@@ -121,11 +123,7 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
                 {row.status === 'uploading' ? (
                   <Spinner className="shrink-0" />
                 ) : (
-                  <StatusIcon
-                    className={
-                      row.status === 'error' ? 'size-4 shrink-0 text-destructive' : 'size-4 shrink-0'
-                    }
-                  />
+                  <StatusIcon className={cn('size-4 shrink-0', statusMarkColor('upload', row.status))} />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{row.file.name}</p>

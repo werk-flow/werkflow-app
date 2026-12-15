@@ -12,7 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -132,7 +132,11 @@ function SupplierReferenceList({
           <div className="min-w-0 space-y-0.5">
             <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
               <span className="break-words">{supplierName(reference.supplierId)}</span>
-              {reference.isPreferred ? <Badge variant="success">Bevorzugt</Badge> : null}
+              {reference.isPreferred ? (
+                <StatusPill domain="supplierReference" state="preferred">
+                  Bevorzugt
+                </StatusPill>
+              ) : null}
             </p>
             <p className="text-sm text-muted-foreground break-words">
               {reference.supplierArticleNumber

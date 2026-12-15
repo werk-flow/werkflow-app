@@ -8,7 +8,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { Archive, ClipboardList, Plus, RotateCcw } from 'lucide-react';
 
 import { usePageAction } from '@/components/shared/page-action';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
@@ -370,17 +370,13 @@ function WorkTemplateRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{template.name}</span>
             <Badge variant="outline">{template.targetType === 'job' ? 'Auftrag' : 'Projekt'}</Badge>
-            <Badge
-              variant={
-                template.archivedAt ? 'secondary' : template.status === 'draft' ? 'outline' : 'success'
-              }
-            >
+            <StatusPill domain="workTemplate" state={template.archivedAt ? 'archived' : template.status}>
               {template.archivedAt
                 ? 'Archiviert'
                 : template.status === 'draft'
                   ? 'Entwurf'
                   : `Version ${template.versionNumber}`}
-            </Badge>
+            </StatusPill>
             <InlinePending active={pending} label={isOptimistic ? 'Wird erstellt' : 'Wird bearbeitet'} />
           </div>
           <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">

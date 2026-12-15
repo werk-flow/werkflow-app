@@ -11,19 +11,12 @@ import {
   type CalendarBoardRow,
   type CapacityState,
 } from '@/lib/calendar/board';
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import type { Unavailability } from '@/lib/planning/availability';
 import type { BoardColumn } from '@/lib/calendar/board-layout';
 import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import type { CalendarSurfaceActions } from './types';
-
-const CAPACITY_CLASS: Record<CapacityState, string> = {
-  off: '',
-  free: 'text-muted-foreground',
-  partial: 'text-muted-foreground',
-  full: 'bg-calendar-capacity-full text-calendar-capacity-full-foreground',
-  overbooked: 'bg-calendar-capacity-over text-calendar-capacity-over-foreground',
-};
 
 export type BoardCellProps = {
   column: BoardColumn;
@@ -53,7 +46,7 @@ function capacityCorner(
       aria-hidden="true"
       className={cn(
         'pointer-events-none absolute bottom-0.5 right-1 rounded-sm px-1 text-xs tabular-nums leading-4',
-        CAPACITY_CLASS[state],
+        statusMarkColor('capacity', state),
         compact && state !== 'overbooked' && state !== 'full' && 'hidden',
       )}
     >

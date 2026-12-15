@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -23,12 +23,16 @@ const offerPath = (entry: OfferListEntry) => `/angebote/${entry.id}`;
 
 export function OfferStatusBadge({ status, validUntil }: { status: OfferStatus; validUntil: string }) {
   if (isOfferExpired({ status, validUntil }, getBusinessTodayIso())) {
-    return <Badge variant="warning">Abgelaufen</Badge>;
+    return (
+      <StatusPill domain="offer" state="expired">
+        Abgelaufen
+      </StatusPill>
+    );
   }
   return (
-    <Badge variant={status === 'angenommen' ? 'success' : status === 'entwurf' ? 'outline' : 'secondary'}>
+    <StatusPill domain="offer" state={status}>
       {OFFER_STATUS_LABELS[status]}
-    </Badge>
+    </StatusPill>
   );
 }
 
