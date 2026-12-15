@@ -60,7 +60,7 @@ function MaintenanceDueHeader(): ReactElement {
     <div
       data-testid="maintenance-due-header"
       className={cn(
-        'hidden gap-4 border-b bg-muted/30 px-4 py-2 text-xs font-medium uppercase tracking-wide @3xl/maintenance:grid',
+        'hidden gap-4 border-b bg-panel/30 px-4 py-2 text-xs font-medium uppercase tracking-wide @3xl/maintenance:grid',
         DUE_GRID_COLUMNS,
       )}
     >
@@ -410,7 +410,7 @@ export function MaintenanceCoverageList({
       <div
         data-testid="maintenance-coverage-header"
         className={cn(
-          'hidden gap-4 border-b bg-muted/30 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground @3xl/maintenance:grid',
+          'hidden gap-4 border-b bg-panel/30 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground @3xl/maintenance:grid',
           COVERAGE_GRID_COLUMNS,
         )}
       >

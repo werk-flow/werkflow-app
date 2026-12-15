@@ -18,8 +18,8 @@ const badgeVariants = cva(
         warning: 'bg-warning-soft text-warning-soft-foreground',
         destructive:
           'bg-destructive text-destructive-foreground focus-control [a&]:hover:bg-destructive-hover [a&]:active:bg-destructive-active',
-        outline: 'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
-        ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        outline: 'border-border text-foreground [a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
+        ghost: '[a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
         link: 'text-primary-text underline-offset-4 [a&]:hover:underline [a&]:hover:text-primary-text-hover [a&]:active:text-primary-text-active',
       },
     },

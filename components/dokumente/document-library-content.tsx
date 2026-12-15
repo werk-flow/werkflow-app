@@ -278,7 +278,7 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
       />
 
       {initialDocumentUnavailable && (
-        <p role="status" className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+        <p role="status" className="rounded-md border bg-panel/40 px-3 py-2 text-sm text-muted-foreground">
           Das verknüpfte Dokument wurde nicht gefunden oder ist nicht mehr verfügbar.
         </p>
       )}

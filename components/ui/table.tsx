@@ -45,7 +45,7 @@ const TableFooter = React.forwardRef<HTMLTableSectionElement, React.HTMLAttribut
   ({ className, ...props }, ref) => (
     <tfoot
       ref={ref}
-      className={cn('border-t bg-muted/50 font-medium [&>tr]:last:border-b-0', className)}
+      className={cn('border-t bg-panel/50 font-medium [&>tr]:last:border-b-0', className)}
       {...props}
     />
   ),
@@ -60,11 +60,11 @@ TableFooter.displayName = 'TableFooter';
 export type TableRowInteractive = boolean | 'select';
 
 export const TABLE_ROW_INTERACTIVE_CLASS = cn(
-  'cursor-pointer transition-colors hover:bg-accent/50',
+  'cursor-pointer transition-colors hover:bg-hover/50',
   PRESS_FEEDBACK_CLASS,
 );
 export const TABLE_ROW_SELECT_CLASS = cn(
-  'group cursor-default transition-colors hover:bg-accent/50',
+  'group cursor-default transition-colors hover:bg-hover/50',
   PRESS_FEEDBACK_CLASS,
 );
 

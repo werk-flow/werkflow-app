@@ -86,7 +86,7 @@ export function JobPickerOptionList({
         onClick={() => setSelectedJobId(null)}
         className={cn(
           'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
-          selectedJobId === null ? 'bg-primary/10 ring-1 ring-primary/20' : 'hover:bg-accent',
+          selectedJobId === null ? 'bg-primary/10 ring-1 ring-primary/20' : 'hover:bg-hover',
         )}
       >
         <JobPickerRadioMark checked={selectedJobId === null} />
@@ -105,7 +105,7 @@ export function JobPickerOptionList({
               onClick={() => setSelectedJobId(job.id)}
               className={cn(
                 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
-                selectedJobId === job.id ? 'bg-primary/10 ring-1 ring-primary/20' : 'hover:bg-accent',
+                selectedJobId === job.id ? 'bg-primary/10 ring-1 ring-primary/20' : 'hover:bg-hover',
               )}
             >
               <JobPickerRadioMark checked={selectedJobId === job.id} />
@@ -139,7 +139,7 @@ export function JobPickerRadioMark({ checked }: { checked: boolean }) {
     <div
       className={cn(
         'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-        checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/30',
+        checked ? 'border-control bg-control text-control-mark' : 'border-muted-foreground/30',
       )}
     >
       {checked && <Check className="h-3 w-3" />}

@@ -117,7 +117,7 @@ export function KiThreadList({
                 PRESS_FEEDBACK_CLASS,
                 thread.id === currentThreadId
                   ? 'bg-accent font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                  : 'text-muted-foreground hover:bg-hover/60 hover:text-foreground',
               )}
             >
               {thread.title ?? 'Neuer Chat'}

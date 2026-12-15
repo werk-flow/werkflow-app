@@ -148,7 +148,7 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
       )}
 
       {hasCanonicalSegment && (
-        <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-3">
+        <div className="rounded-md border border-border/60 bg-panel/30 px-3 py-3">
           <p className="text-xs text-muted-foreground">
             Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.
           </p>

@@ -78,7 +78,7 @@ export function ServiceCaseTriageSection({ item }: { item: ServiceCaseDetail }):
           />
         )}
       </dl>
-      <p className="mt-4 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+      <p className="mt-4 rounded-md bg-panel/50 px-3 py-2 text-xs text-muted-foreground">
         Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder
         endgültige Kostenentscheidung.
       </p>

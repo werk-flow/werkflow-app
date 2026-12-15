@@ -31,7 +31,7 @@ export function DocumentLibrarySelectionActions({
 }: DocumentLibrarySelectionActionsProps) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 text-sm">
-      <div className="flex h-9 items-center gap-1 rounded-full border bg-muted/50 px-2 text-muted-foreground">
+      <div className="flex h-9 items-center gap-1 rounded-full border bg-panel/50 px-2 text-muted-foreground">
         <Button
           type="button"
           variant="ghost"

@@ -250,7 +250,7 @@ const DialogContent = React.forwardRef<
             data-slot="dialog-close"
             disabled={pending}
             className={cn(
-              'absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8',
+              'absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8',
               PRESS_FEEDBACK_CLASS,
             )}
           >

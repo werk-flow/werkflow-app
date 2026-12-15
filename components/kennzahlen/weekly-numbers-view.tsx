@@ -97,7 +97,7 @@ function WeeklyNumbersTable({ weeks }: { weeks: readonly WeeklyNumbers[] }): Rea
         </TableHeader>
         {WEEKLY_NUMBER_SECTIONS.map((section) => (
           <TableBody key={section.id}>
-            <TableRow className="bg-muted/50">
+            <TableRow className="bg-panel/50">
               <TableHead scope="rowgroup" colSpan={weeks.length + 1} className="h-auto py-2">
                 <span className="block font-medium text-foreground">{section.title}</span>
                 <span className="block text-xs font-normal text-muted-foreground">{section.hint}</span>

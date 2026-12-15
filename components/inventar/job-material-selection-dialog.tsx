@@ -96,7 +96,7 @@ function materialDialogEditor(
 
 function LockedItemNotice() {
   return (
-    <div className="rounded-md border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
+    <div className="rounded-md border border-dashed bg-panel/20 px-4 py-6 text-sm text-muted-foreground">
       Der Artikel kann nicht mehr geändert werden, weil für diese Position bereits Entnahmen oder Rückgaben
       gebucht wurden.
     </div>

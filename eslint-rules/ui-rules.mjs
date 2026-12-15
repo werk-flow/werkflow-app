@@ -2243,8 +2243,57 @@ const noPointerFocusRingRule = {
   },
 };
 
+// Hover and selection each have a token, so a theme can move one without the
+// other (globals.css, "One token per meaning"). A style under the pointer, the
+// keyboard or an open menu takes `hover`; what is selected takes `accent`. A
+// selected element may keep its fill under the pointer: there `hover:bg-accent`
+// stands beside the resting `bg-accent` in one class string.
+const STATE_COLOR = /^[a-z-]+-(accent|hover)(?:-foreground|-ghost)?(?:\/.+)?$/;
+const SELECTED_VARIANT =
+  /(?:aria-(?:selected|current|checked|pressed)|data-\[?(?:selected|current|range-)|state=(?:active|checked|on|selected)\b)/;
+const POINTED_VARIANT =
+  /(?:hover|focus|highlighted|expanded|data-\[?pressed|state=open|(?:^|[:&])(?:(?:group|peer)-)?active(?=$|[:/\]]))/;
+const hoverApartFromSelectedRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      hoverUsesSelected:
+        '`{{token}}` paints a hover with the selected token. Use `hover` (`hover:bg-hover`, `hover:text-hover-foreground`); `accent` marks what is selected.',
+      selectedUsesHover:
+        '`{{token}}` paints a state that is not a hover with the hover token. Use `accent` for what is selected; `hover` needs a hover, focus, highlighted or open variant.',
+    },
+  },
+  create(context) {
+    function check(node, value) {
+      const colors = value.split(/\s+/).flatMap((token) => {
+        const role = STATE_COLOR.exec(utilityOf(token))?.[1];
+        if (!role) return [];
+        const pointed = POINTED_VARIANT.test(token.slice(0, token.lastIndexOf(':') + 1));
+        return [{ token, role, pointed, selected: SELECTED_VARIANT.test(token) }];
+      });
+      const restsSelected = colors.some(({ role, pointed }) => role === 'accent' && !pointed);
+      for (const { token, role, pointed, selected } of colors) {
+        if (role === 'accent' && pointed && !selected && !restsSelected)
+          context.report({ node, messageId: 'hoverUsesSelected', data: { token } });
+        if (role === 'hover' && (!pointed || selected))
+          context.report({ node, messageId: 'selectedUsesHover', data: { token } });
+      }
+    }
+    return {
+      Literal(node) {
+        if (typeof node.value === 'string') check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked ?? node.value.raw);
+      },
+    };
+  },
+};
+
 export const uiRules = {
   rules: {
+    'hover-apart-from-selected': hoverApartFromSelectedRule,
     'no-hand-built-status-pill': noHandBuiltStatusPillRule,
     'no-dark-color-classes': noDarkColorClassesRule,
     'no-pointer-focus-ring': noPointerFocusRingRule,

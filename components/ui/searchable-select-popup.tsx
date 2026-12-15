@@ -330,7 +330,7 @@ function SearchableSelectActionRow({
         setOpen(false);
       }}
       className={plainButtonClassName(
-        'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary-text hover:bg-accent transition-colors',
+        'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary-text hover:bg-hover transition-colors',
       )}
     >
       {action.icon}
@@ -362,7 +362,7 @@ function SearchableSelectStatusRows({
             disabled={loading}
             onClick={loadFailure.retry}
             className={plainButtonClassName(
-              'shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50',
+              'shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-hover focus-control disabled:opacity-50',
             )}
           >
             Erneut laden
@@ -375,7 +375,7 @@ function SearchableSelectStatusRows({
           disabled={loading}
           onClick={onLoadMore}
           className={plainButtonClassName(
-            'w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-accent focus-control disabled:opacity-50',
+            'w-full rounded-md px-3 py-2 text-sm text-primary-text outline-none hover:bg-hover focus-control disabled:opacity-50',
           )}
         >
           Weitere Ergebnisse laden

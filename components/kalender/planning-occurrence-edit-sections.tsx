@@ -97,7 +97,7 @@ export function PlanningSeriesScopeField({
           erzeugt einen nachvollziehbaren Serienabschnitt.
         </p>
       )}
-      <div className="space-y-2 rounded-md border bg-muted/20 p-2.5">
+      <div className="space-y-2 rounded-md border bg-panel/20 p-2.5">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">Die Serie ist zunächst 18 Monate im Voraus geplant.</p>
           <Button

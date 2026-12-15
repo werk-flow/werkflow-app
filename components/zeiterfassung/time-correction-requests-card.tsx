@@ -235,7 +235,7 @@ export function TimeCorrectionRequestCard({
             <SnapshotSummary request={request} state="proposed" />
           </div>
         </div>
-        <div className="rounded-md bg-muted/50 p-3 text-sm">
+        <div className="rounded-md bg-panel/50 p-3 text-sm">
           <span className="font-medium">Begründung:</span> {request.revision.reason}
         </div>
         {request.decisionComment ? (

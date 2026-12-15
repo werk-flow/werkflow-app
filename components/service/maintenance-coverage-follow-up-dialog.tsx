@@ -133,7 +133,7 @@ export function MaintenanceCoverageFollowUpDialog({
             submit();
           }}
         >
-          <p className="rounded-md bg-muted px-3 py-2 text-sm">Quelle: {coverage.coverageNumber}</p>
+          <p className="rounded-md bg-panel px-3 py-2 text-sm">Quelle: {coverage.coverageNumber}</p>
           <Field label="Titel" htmlFor="coverage-follow-up-title" required error={titleError}>
             <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
           </Field>

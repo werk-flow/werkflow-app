@@ -18,7 +18,7 @@ export const LIST_ROW_BASE_CLASS =
 /** A row inside a divided container (a card's `divide-y` list): no box of its own. */
 export const LIST_ROW_PLAIN_CLASS = 'block px-4 py-3';
 export const LIST_ROW_INTERACTIVE_CLASS = cn(
-  'cursor-pointer transition-colors hover:bg-accent/50 focus-surface',
+  'cursor-pointer transition-colors hover:bg-hover/50 focus-surface',
   PRESS_FEEDBACK_CLASS,
 );
 

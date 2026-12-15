@@ -31,7 +31,7 @@ export function WorkArtifactRemoteUpdateHint({
   const hasRemoteUpdate = detail !== null && remoteVersion !== undefined && remoteVersion > detail.version;
   if (!hasRemoteUpdate || !detail) return null;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 p-3 text-sm">
+    <div className="flex items-center justify-between gap-3 rounded-md border bg-panel/30 p-3 text-sm">
       <p>Dieser Arbeitsnachweis wurde zwischenzeitlich geändert.</p>
       <Button
         type="button"

@@ -64,7 +64,7 @@ export function AuftraegeStatusFilterPills({
             'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
             activeStatusFilter === opt.value
               ? 'border-primary bg-primary/10 text-primary-text'
-              : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+              : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
           )}
         >
           {opt.label}

@@ -43,7 +43,7 @@ function dayCellHeader(
         tabIndex={-1}
         data-month-day-number={cell.date}
         className={cn(
-          'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-accent focus-control',
+          'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-hover focus-control',
           cell.isToday &&
             'bg-calendar-planning-strong font-semibold text-calendar-planning-strong-foreground hover:bg-calendar-planning-strong',
         )}
@@ -65,7 +65,7 @@ function dayCellHeader(
         <PlainButton
           type="button"
           data-interaction-owner="components/kalender/month-view/month-day-cell.tsx#plan-entry"
-          className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
+          className="ml-auto rounded-md px-1 text-xs text-muted-foreground opacity-0 hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
           aria-label={`Termin am ${formatRefusalDate(cell.date)} planen`}
           onClick={() => onAdd(cell.date)}
         >

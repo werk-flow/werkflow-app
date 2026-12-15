@@ -139,7 +139,7 @@ function ReservationFields({
           unitLabel={getInventoryUnitLabel(line.unit)}
         />
       </Field>
-      <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere">
+      <p className="rounded-md bg-panel px-3 py-2 text-sm wrap-anywhere">
         {line.itemName}: {formatInventoryQuantity(form.amount ?? 0, line.unit, 3)} im Lager{' '}
         {form.place?.name ?? '…'} für diese Position. Der Bestand bleibt, wo er ist; für andere Aufträge ist
         die Menge nicht mehr verfügbar.

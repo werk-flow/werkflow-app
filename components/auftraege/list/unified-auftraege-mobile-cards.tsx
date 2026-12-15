@@ -148,7 +148,7 @@ function ProjectCardToggle({ expanded, onToggle }: ProjectCardToggleProps) {
         e.stopPropagation();
         onToggle();
       }}
-      className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent"
+      className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover"
       aria-label={expanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
       aria-expanded={expanded}
     >
@@ -238,7 +238,7 @@ function ProjectCardHeader({
       unconfirmed={isPending || isSettling}
       role={isPending ? 'status' : undefined}
       aria-label={isPending ? 'Wird gespeichert' : undefined}
-      className={cn('items-start gap-2 bg-muted/30', isPending && 'opacity-70')}
+      className={cn('items-start gap-2 bg-panel/30', isPending && 'opacity-70')}
       onClick={onOpen}
     >
       {isPending ? (

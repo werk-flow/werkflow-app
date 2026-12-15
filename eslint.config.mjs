@@ -299,12 +299,12 @@ const shellSelectors = [
 // module constants, not in the row's className literal.
 const hoverSelectors = [
   {
-    selector: 'Literal[value=/hover:bg-accent.50/]',
+    selector: 'Literal[value=/hover:bg-hover.50/]',
     message:
       'Row hover comes only from TableRow / ListRow `interactive` (design canon, Loading states). Render the row through the primitive (ListRow asChild for links) instead of the class literal.',
   },
   {
-    selector: 'TemplateElement[value.raw=/hover:bg-accent.50/]',
+    selector: 'TemplateElement[value.raw=/hover:bg-hover.50/]',
     message:
       'Row hover comes only from TableRow / ListRow `interactive` (design canon, Loading states). Render the row through the primitive (ListRow asChild for links) instead of the class literal.',
   },
@@ -1503,6 +1503,13 @@ const eslintConfig = defineConfig([
     ignores: ['components/ui/**', '**/*.test.{ts,tsx}', 'lib/testing/**'],
     plugins: { ui: uiRules },
     rules: { 'ui/no-pointer-focus-ring': 'error' },
+  },
+  // Hover and selection are two tokens, registry included.
+  {
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}', 'lib/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', 'lib/testing/**'],
+    plugins: { ui: uiRules },
+    rules: { 'ui/hover-apart-from-selected': 'error' },
   },
   // Product JSX outside the registry itself additionally carries the registry
   // bans (the ui/ primitives legitimately implement what others must not).

@@ -165,7 +165,7 @@ const SettingsNavLink = memo(function SettingsNavLink({
         PRESS_FEEDBACK_CLASS,
         isActive
           ? 'bg-accent text-accent-foreground'
-          : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
+          : 'text-muted-foreground hover:bg-hover/70 hover:text-foreground',
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" />

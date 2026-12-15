@@ -214,7 +214,7 @@ const SelectItem = React.forwardRef<
       PRESS_FEEDBACK_CLASS,
       FIELD_WORKER_TARGET_CLASS,
       'relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none',
-      'focus-surface data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground',
+      'focus-surface data-[highlighted]:bg-hover data-[highlighted]:text-hover-foreground',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}

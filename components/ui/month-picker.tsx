@@ -78,7 +78,7 @@ function MonthGridYearNav({
         aria-label="Vorheriges Jahr"
         onClick={() => setGridYear((year) => year - 1)}
         className={plainButtonClassName(
-          'rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control',
+          'rounded-md p-1 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-control',
         )}
       >
         <ChevronLeft className="size-4" />
@@ -89,7 +89,7 @@ function MonthGridYearNav({
         aria-label="Nächstes Jahr"
         onClick={() => setGridYear((year) => year + 1)}
         className={plainButtonClassName(
-          'rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-control',
+          'rounded-md p-1 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-control',
         )}
       >
         <ChevronRight className="size-4" />
@@ -224,7 +224,7 @@ function MonthGridPopover({
                     'h-9 rounded-md text-sm transition-colors focus-control',
                     isSelected
                       ? 'bg-primary text-primary-foreground press-primary'
-                      : 'hover:bg-accent hover:text-accent-foreground',
+                      : 'hover:bg-hover hover:text-hover-foreground',
                   ),
                 )}
               >

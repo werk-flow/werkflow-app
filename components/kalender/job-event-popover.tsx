@@ -127,7 +127,7 @@ function CardPopoverTitle({ job, onClose }: { job: CalendarJob; onClose: () => v
         type="button"
         aria-label="Terminübersicht schließen"
         onClick={onClose}
-        className="shrink-0 rounded-md p-0.5 transition-colors hover:bg-accent focus-control"
+        className="shrink-0 rounded-md p-0.5 transition-colors hover:bg-hover focus-control"
       >
         <X className="size-3.5" aria-hidden="true" />
       </PlainButton>

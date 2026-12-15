@@ -71,7 +71,7 @@ export function CustomerFollowUpDialog({
             className="space-y-4"
           >
             {followUpDraft.sourceLabel && (
-              <p className="rounded-md bg-muted px-3 py-2 text-sm">Quelle: {followUpDraft.sourceLabel}</p>
+              <p className="rounded-md bg-panel px-3 py-2 text-sm">Quelle: {followUpDraft.sourceLabel}</p>
             )}
             <CustomerFollowUpFields
               followUpDraft={followUpDraft}

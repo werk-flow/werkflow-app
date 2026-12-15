@@ -28,7 +28,7 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
   } = form;
 
   return (
-    <div className="grid gap-3 rounded-md border bg-muted/20 p-3">
+    <div className="grid gap-3 rounded-md border bg-panel/20 p-3">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Anrufer/in (noch kein Kunde)
       </p>

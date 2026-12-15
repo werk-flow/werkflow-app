@@ -14,10 +14,10 @@
 
 /* A press wins over hover/selected recipes and never paints a disabled action. */
 @utility press-feedback {
-  --press-default-bg: color-mix(in oklab, var(--accent) 70%, transparent);
+  --press-default-bg: color-mix(in oklab, var(--hover) 70%, transparent);
   &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
     background-color: var(--press-bg, var(--press-default-bg));
-    color: var(--press-fg, var(--accent-foreground));
+    color: var(--press-fg, var(--hover-foreground));
     transition: none;
   }
   &[data-variant='destructive'] {
@@ -105,10 +105,18 @@
   --card-foreground: #1a1523;
   --popover: #ffffff;
   --popover-foreground: #1a1523;
+  /* One token per meaning. `panel` is a quiet region that holds content, `muted` the fill of a small
+     part (an avatar, a track, a key cap). `accent` is what is selected, `hover` what the pointer,
+     the keyboard or an open menu is on; `hover-ghost` is a ghost button's, which dark mode halves.
+     `control` fills a ticked checkbox or radio mark, `primary` the main action. */
+  --panel: #f4f3f6;
   --muted: #f4f3f6;
   --muted-foreground: #5f5967;
   --accent: #f1eff5;
   --accent-foreground: #37304a;
+  --hover: #f1eff5;
+  --hover-foreground: #37304a;
+  --hover-ghost: var(--hover);
   --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
   --destructive-hover: #b01b1b;
@@ -118,6 +126,8 @@
   --primary-text: #984200;
   --primary-text-hover: #863b00;
   --primary-text-active: #773200;
+  --control: #ff7900;
+  --control-mark: #1a1523;
   --secondary: #f1eff5;
   --secondary-foreground: #4b4266;
   --border: #e6e4ea;
@@ -241,14 +251,20 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-panel: var(--panel);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-hover: var(--hover);
+  --color-hover-foreground: var(--hover-foreground);
+  --color-hover-ghost: var(--hover-ghost);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-control: var(--control);
+  --color-control-mark: var(--control-mark);
   --color-destructive-hover: var(--destructive-hover);
   --color-destructive-active: var(--destructive-active);
   --color-destructive-soft: var(--destructive-soft);
@@ -336,10 +352,14 @@
     --card-foreground: #ddd9e4;
     --popover: #13121a;
     --popover-foreground: #ddd9e4;
+    --panel: #1a1920;
     --muted: #1a1920;
     --muted-foreground: #a7a1b3;
     --accent: #252230;
     --accent-foreground: #d9d6e2;
+    --hover: #252230;
+    --hover-foreground: #d9d6e2;
+    --hover-ghost: color-mix(in oklab, var(--hover) 50%, transparent);
     --destructive: #f87171;
     --destructive-foreground: #450a0a;
     --destructive-hover: #ec6b6b;
@@ -349,6 +369,8 @@
     --primary-text: #ff8c1a;
     --primary-text-hover: #ff9e3d;
     --primary-text-active: #ffad5c;
+    --control: #ff8c1a;
+    --control-mark: #0c0b0f;
     --secondary: #252230;
     --secondary-foreground: #c7c1d6;
     --border: #262330;

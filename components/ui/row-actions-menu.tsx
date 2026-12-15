@@ -178,7 +178,7 @@ function RowActionsMenuList({
             type="button"
             role="menuitem"
             className={cn(
-              'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-surface focus-visible:bg-accent focus-visible:text-accent-foreground',
+              'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-surface focus-visible:bg-hover focus-visible:text-hover-foreground',
               action.variant === 'destructive' &&
                 'text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive dark:focus-visible:bg-destructive/20',
             )}

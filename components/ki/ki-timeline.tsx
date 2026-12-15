@@ -42,7 +42,7 @@ function KiMessage({ organizationId, message }: { organizationId: string; messag
   if (message.role === 'user')
     return (
       <li className="flex justify-end" {...unconfirmedMarker(message.unconfirmed)}>
-        <p className="max-w-2xl rounded-lg bg-muted px-3 py-2 whitespace-pre-wrap break-words">
+        <p className="max-w-2xl rounded-lg bg-panel px-3 py-2 whitespace-pre-wrap break-words">
           {message.text}
         </p>
       </li>

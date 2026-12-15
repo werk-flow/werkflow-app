@@ -300,7 +300,7 @@ export function ManualEntryFormContent({
         <ErrorText>{form.error}</ErrorText>
 
         {form.isOwnBueroEntry ? (
-          <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <p className="rounded-md border bg-panel/30 px-3 py-2 text-sm text-muted-foreground">
             Eigene Nachträge werden zur Freigabe eingereicht. Du kannst sie nicht selbst freigeben.
           </p>
         ) : null}

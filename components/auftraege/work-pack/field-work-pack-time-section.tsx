@@ -29,7 +29,7 @@ function sessionLabel(interval: ActivityInterval): string {
 
 function FieldWorkPackTimeSessions({ sessions }: { sessions: readonly ActivityInterval[] }) {
   return sessions.length === 0 ? (
-    <p className="mt-4 rounded-md border border-dashed bg-muted/20 px-4 py-5 text-sm text-muted-foreground">
+    <p className="mt-4 rounded-md border border-dashed bg-panel/20 px-4 py-5 text-sm text-muted-foreground">
       Für dich ist noch keine Arbeitszeit mit diesem Auftrag verknüpft.
     </p>
   ) : (

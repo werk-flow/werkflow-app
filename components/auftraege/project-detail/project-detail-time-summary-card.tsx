@@ -58,7 +58,7 @@ export function ProjectDetailTimeSummaryCard({
         />
       ) : (
         <StaleRegion stale={timeStale} onRetry={onRetry} className="space-y-4">
-          <div className="rounded-md bg-muted/50 p-3">
+          <div className="rounded-md bg-panel/50 p-3">
             <p className="text-xs text-muted-foreground">Gesamtstunden (alle Aufträge)</p>
             <p className="text-lg font-bold tabular-nums">
               {formatDuration(Math.round(projectTimeSummary.totalMinutes))}
@@ -70,7 +70,7 @@ export function ProjectDetailTimeSummaryCard({
               <PlainButton
                 onClick={() => setShowTimeDetails(!showTimeDetails)}
                 aria-expanded={showTimeDetails}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent transition-colors"
+                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-hover transition-colors"
               >
                 <span>Pro Auftrag ({projectTimeSummary.perJob.length})</span>
                 <ChevronDown

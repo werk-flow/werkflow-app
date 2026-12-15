@@ -32,7 +32,7 @@ export function EmailChangeCompletedNotice({
   onDismiss: () => void;
 }) {
   return (
-    <div className="rounded-lg border bg-muted/30 p-5">
+    <div className="rounded-lg border bg-panel/30 p-5">
       <div className="flex items-start gap-3">
         <div className="rounded-full bg-success-soft p-2 text-success-soft-foreground">
           <CheckCircle2 className="size-5" />
@@ -74,7 +74,7 @@ export function CurrentEmailPanel({
   onStart: () => void;
 }) {
   return (
-    <div className="rounded-lg border bg-muted/30 p-4">
+    <div className="rounded-lg border bg-panel/30 p-4">
       <p className="text-sm font-medium text-foreground">Aktuelle E-Mail-Adresse</p>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">

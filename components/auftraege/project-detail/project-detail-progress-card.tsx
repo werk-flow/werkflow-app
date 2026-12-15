@@ -11,7 +11,7 @@ type ProjectDetailProgressCardProps = {
 
 export function ProjectDetailProgressCard({ liveDerivedStatus, jobCounts }: ProjectDetailProgressCardProps) {
   return (
-    <div className="rounded-lg border bg-muted/30 p-5 sm:p-6">
+    <div className="rounded-lg border bg-panel/30 p-5 sm:p-6">
       <div className="flex items-center justify-between">
         <SectionTitle>Fortschritt</SectionTitle>
         <div className="flex items-center gap-2">

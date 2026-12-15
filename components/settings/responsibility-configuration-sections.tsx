@@ -32,7 +32,7 @@ export function ResponsibilityHolderChecklist({
             <label
               key={person.employeeRecordId}
               htmlFor={checkboxId}
-              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-accent"
+              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-hover"
             >
               <Checkbox
                 id={checkboxId}
@@ -59,7 +59,7 @@ export function ResponsibilityEffectPreview({
   people: ResponsibilityPerson[];
 }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/30 p-3" data-testid="effective-access-preview">
+    <div className="space-y-3 rounded-lg border bg-panel/30 p-3" data-testid="effective-access-preview">
       <div>
         <p className="text-sm font-medium">Wirkung ab heute</p>
         <p className="text-xs text-muted-foreground">

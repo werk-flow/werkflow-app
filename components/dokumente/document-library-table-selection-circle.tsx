@@ -53,8 +53,8 @@ export function SelectionCircle({
       className={cn(
         'flex size-5 cursor-pointer items-center justify-center rounded-full border transition-all',
         checked
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-muted-foreground/50 bg-background text-transparent hover:border-primary',
+          ? 'border-control bg-control text-control-mark'
+          : 'border-muted-foreground/50 bg-background text-transparent hover:border-control',
         checked || alwaysVisible
           ? 'opacity-100'
           : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',

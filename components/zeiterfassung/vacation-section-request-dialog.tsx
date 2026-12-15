@@ -135,7 +135,7 @@ type VacationDaysPreviewStatusProps = {
 function VacationDaysPreviewStatus({ preview, rangePreviewError }: VacationDaysPreviewStatusProps) {
   const { isPreviewing, previewDays, previewError, retryPreview } = preview;
   return (
-    <div aria-live="polite" className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+    <div aria-live="polite" className="rounded-md border bg-panel/30 px-3 py-2 text-sm">
       {isPreviewing ? (
         <span className="flex items-center gap-2 text-muted-foreground">
           <Spinner />

@@ -44,6 +44,7 @@ function readThemePalettes(source: string): { light: Theme; dark: Theme } {
 }
 
 const { light, dark } = readThemePalettes(stylesheet);
+const surfaces = ['background', 'card', 'panel', 'muted', 'accent', 'hover'];
 
 test('theme discovery rejects missing, empty and identical dark palettes', () => {
   for (const darkSource of [
@@ -96,6 +97,9 @@ describe.each([
       ['popover-foreground', 'popover'],
       ['muted-foreground', 'muted'],
       ['accent-foreground', 'accent'],
+      ['hover-foreground', 'hover'],
+      ['muted-foreground', 'panel'],
+      ['control-mark', 'control'],
       ['secondary-foreground', 'secondary'],
       ['selection-foreground', 'selection'],
     ] as const)
@@ -124,7 +128,7 @@ describe.each([
   });
 
   test('primary and destructive controls remain readable in every shared state', () => {
-    for (const surface of ['background', 'card', 'muted', 'accent']) {
+    for (const surface of surfaces) {
       for (const alpha of [1, 0.9, 0.8]) {
         assertReadable(
           color(theme['primary-foreground']),
@@ -138,7 +142,7 @@ describe.each([
   });
 
   test('readable orange text survives links and existing selected/count tints', () => {
-    for (const surface of ['background', 'card', 'muted', 'accent']) {
+    for (const surface of surfaces) {
       for (const foreground of ['primary-text', 'primary-text-hover', 'primary-text-active']) {
         for (const alpha of [0, 0.1, 0.15]) {
           assertReadable(
@@ -156,7 +160,7 @@ describe.each([
     for (const family of ['success', 'warning', 'info']) {
       assertReadable(color(theme[`${family}-foreground`]), color(theme[family]));
       assertReadable(color(theme[`${family}-soft-foreground`]), color(theme[`${family}-soft`]));
-      for (const surface of ['background', 'card', 'muted', 'accent']) {
+      for (const surface of surfaces) {
         assertReadable(color(theme[`${family}-text`]), color(theme[surface]));
       }
     }
@@ -165,7 +169,7 @@ describe.each([
   });
 
   test('error text survives current tinted surfaces and destructive menu focus', () => {
-    for (const surface of ['background', 'card', 'muted', 'accent']) {
+    for (const surface of surfaces) {
       for (const alpha of [0, 0.05, 0.1]) {
         assertReadable(
           color(theme.destructive),
@@ -190,11 +194,33 @@ const floors = {
   label: { wcag: 4.5, apca: 60 },
   nontext: { wcag: 3, apca: 45 },
 };
-const surfaces = ['background', 'card', 'muted', 'accent'];
+// Each key is a role that was split from the token beside it. While both hold
+// one value, their pairs paint the same, and the baseline lists them once under
+// the older token. A pair with a value of its own is measured under its own
+// name, and no baseline entry excuses it.
+const SPLIT_ROLES: Readonly<Record<string, string>> = {
+  hover: 'accent',
+  'hover-foreground': 'accent-foreground',
+  panel: 'muted',
+  control: 'primary',
+  'control-mark': 'primary-foreground',
+};
+
+function paintedPair(theme: Theme, kind: PairKind, foreground: string, background: string): Pair {
+  const olderName = (expression: string): string =>
+    expression.replace(/[a-z][a-z-]*/g, (token) => SPLIT_ROLES[token] ?? token);
+  const samePaint = (`${foreground} ${background}`.match(/[a-z][a-z-]*/g) ?? []).every(
+    (token) => theme[token] === theme[olderName(token)],
+  );
+  return samePaint
+    ? { kind, foreground: olderName(foreground), background: olderName(background) }
+    : { kind, foreground, background };
+}
 
 function measuredPairs(mode: string, theme: Theme): Pair[] {
   const pairs: Pair[] = [];
-  const add = (kind: PairKind, foreground: string, background: string): void => {
+  const add = (kind: PairKind, foregroundRole: string, backgroundRole: string): void => {
+    const { foreground, background } = paintedPair(theme, kind, foregroundRole, backgroundRole);
     if (
       !pairs.some(
         (pair) => pair.kind === kind && pair.foreground === foreground && pair.background === background,
@@ -207,6 +233,7 @@ function measuredPairs(mode: string, theme: Theme): Pair[] {
     ['card-foreground', 'card'],
     ['popover-foreground', 'popover'],
     ['accent-foreground', 'accent'],
+    ['hover-foreground', 'hover'],
     ['selection-foreground', 'selection'],
   ]) {
     if (fg && bg) add('body', fg, bg);
@@ -244,7 +271,8 @@ function measuredPairs(mode: string, theme: Theme): Pair[] {
   ]) {
     if (fg && bg) add('label', fg, bg);
   }
-  return [...pairs, ...nontextPairs(theme)];
+  for (const pair of nontextPairs(theme)) add(pair.kind, pair.foreground, pair.background);
+  return pairs;
 }
 
 function nontextPairs(theme: Theme): Pair[] {
@@ -257,6 +285,9 @@ function nontextPairs(theme: Theme): Pair[] {
   // The control outline sits outside its fill, across a 2px gap.
   for (const surface of [...surfaces, 'popover', 'secondary']) add('focus-indicator', surface);
   for (const surface of ['background', 'card', 'accent']) add('primary', surface);
+  // A ticked mark sits in a form, a card or a row that the pointer is on.
+  for (const surface of ['background', 'card', 'hover']) add('control', surface);
+  add('control-mark', 'control');
   for (const surface of ['background', 'calendar-cell-off']) add('calendar-now', surface);
   // WeeklyHoursChart stacks these fills without gaps. Any segment may be
   // absent, so every pair can touch. APCA also depends on the direction.
@@ -342,6 +373,22 @@ test('a baselined APCA gap cannot hide a new WCAG failure', () => {
     stylesheet.replace('--brand-purple-light: #948ab3;', '--brand-purple-light: #5f5967;'),
   );
   expect(failures['dark/label/brand-purple-light on brand-purple@0.15/card']).toEqual(['wcag', 'apca']);
+  expect(failures).not.toEqual(baseline);
+});
+
+test('a split role is excused by the older token only while it holds its value', () => {
+  const failures = contrastFailures(
+    stylesheet
+      .replace('--hover: #f1eff5;', '--hover: #5f5967;')
+      .replace('--panel: #f4f3f6;', '--panel: #5f5967;')
+      .replace('--control: #ff7900;', '--control: #ffd9b8;'),
+  );
+  for (const pair of [
+    'light/body/hover-foreground on hover',
+    'light/label/muted-foreground on panel',
+    'light/nontext/control on card',
+  ])
+    expect(failures[pair], pair).toEqual(['wcag', 'apca']);
   expect(failures).not.toEqual(baseline);
 });
 

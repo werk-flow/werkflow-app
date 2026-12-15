@@ -407,7 +407,7 @@ function ArchivedClientNotice({
   return (
     <div
       role="status"
-      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted px-4 py-3"
+      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-panel px-4 py-3"
     >
       <p className="text-sm text-muted-foreground">
         Archiviert am {formatBerlinDateTime(archivedAt)}. Der Kunde fehlt in der Kundenliste und in der
