@@ -4,12 +4,12 @@ import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
 
 import { WifiOff } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import type { ClockDeviceView, UnsentTimeEvent } from '@/lib/field-sync/device/time-outbox';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 
-const STOPPED_BADGES: Record<StoppedStatus, string> = {
+const STOPPED_LABELS: Record<StoppedStatus, string> = {
   failed: 'Nicht übertragen',
   conflict: 'Konflikt',
   correction: 'Korrektur nötig',
@@ -35,22 +35,20 @@ export function UnsentStatusBadge({ view }: { view: ClockDeviceView }) {
   // Set-aside records alone wait for nothing: they stay until the person deletes them.
   if (view.events.length === 0)
     return (
-      <Badge variant="outline" data-clock-unsent="set_aside">
-        Beiseitegelegt
-      </Badge>
+      <span data-clock-unsent="set_aside" className="inline-flex">
+        <StatusPill domain="clockEvent" state="set_aside">
+          Beiseitegelegt
+        </StatusPill>
+      </span>
     );
   const status = unsentChainStatus(view);
-  if (status === 'pending')
-    return (
-      <Badge variant="outline" data-clock-unsent={status}>
-        <WifiOff aria-hidden="true" />
-        Wartet auf Netz
-      </Badge>
-    );
   return (
-    <Badge variant={status === 'failed' ? 'destructive' : 'warning'} data-clock-unsent={status}>
-      {STOPPED_BADGES[status]}
-    </Badge>
+    <span data-clock-unsent={status} className="inline-flex">
+      <StatusPill domain="clockEvent" state={status}>
+        {status === 'pending' && <WifiOff aria-hidden="true" />}
+        {status === 'pending' ? 'Wartet auf Netz' : STOPPED_LABELS[status]}
+      </StatusPill>
+    </span>
   );
 }
 

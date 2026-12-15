@@ -3,7 +3,7 @@
 import { FileText, Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -74,7 +74,11 @@ export function KiFileCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{file.name}</p>
           <p className="text-xs text-muted-foreground">{fileFacts(file)}</p>
-          {made && <Badge variant="warning">KI-Entwurf</Badge>}
+          {made && (
+            <StatusPill domain="aiDraft" state="draft">
+              KI-Entwurf
+            </StatusPill>
+          )}
         </div>
         {/* An upload still on its way has no file item yet. */}
         {!unconfirmed && (

@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import { SectionTitle } from '@/components/shared/section-title';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { OFFER_CHANNEL_LABELS, type OfferRevision } from '@/lib/offers/types';
@@ -50,7 +50,9 @@ export function OfferRevisions({
                   <p className="flex flex-wrap items-center gap-2 font-medium">
                     Revision {revision.revision}
                     {replacedBy !== undefined && (
-                      <Badge variant="outline">Ersetzt durch Revision {replacedBy}</Badge>
+                      <StatusPill domain="offerRevision" state="replaced">
+                        Ersetzt durch Revision {replacedBy}
+                      </StatusPill>
                     )}
                   </p>
                   <p className="text-muted-foreground">

@@ -7,6 +7,7 @@ import { ClockActionList } from '@/components/clock-action-list';
 import { loadedClockOutbox } from '@/components/clock-outbox-state';
 import { useClockState } from '@/components/clock-state-context';
 import { useOrganization } from '@/components/organization/organization-context';
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -85,7 +86,8 @@ function statusLine(
       data-clock-status=""
       className={cn(
         'line-clamp-2 min-h-5 min-w-0 break-words text-sm sm:max-w-md',
-        state?.isClockedIn ? 'font-medium text-foreground' : 'text-muted-foreground',
+        state?.isClockedIn && 'font-medium',
+        statusMarkColor('clock', state?.isClockedIn ? 'clocked_in' : 'clocked_out'),
       )}
     >
       {!state ? null : state.isClockedIn ? currentLabel : 'Nicht eingestempelt'}

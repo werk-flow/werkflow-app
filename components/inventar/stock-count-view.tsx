@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -56,9 +56,9 @@ export function StockCountView({ count }: { count: StockCount }) {
             {INVENTORY_LOCATION_TYPE_LABELS[count.locationType]}
           </p>
         </div>
-        <Badge variant={count.status === 'booked' ? 'success' : 'secondary'}>
+        <StatusPill domain="stockCount" state={count.status}>
           {count.status === 'booked' ? 'Gebucht' : 'Offen'}
-        </Badge>
+        </StatusPill>
       </div>
       {count.status === 'booked' ? (
         <BookedCount count={count} />

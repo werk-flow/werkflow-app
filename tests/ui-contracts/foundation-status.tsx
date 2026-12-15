@@ -13,6 +13,16 @@ import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/ty
 import { WORK_ARTIFACT_STATUS_LABELS } from '@/lib/work-artifacts/types';
 import { WORK_HANDOVER_STATE_LABELS } from '@/lib/work-handover/types';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
+import { PHASE_LABELS } from '@/components/on-call/on-call-labels';
+import { STATUS_LABELS as TIME_ENTRY_LABELS } from '@/components/zeiterfassung/entry-history-labels';
+import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
+import { DELIVERY_STATE_LABELS } from '@/lib/delivery/delivery-types';
+import { DISPATCH_RECIPIENT_STATE_LABELS } from '@/lib/dispatch/types';
+import { ARTICLE_PRICE_STATE_LABELS } from '@/lib/inventory/article-terms-format';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { INVENTORY_STOCK_STATUS_LABELS, JOB_MATERIAL_STATUS_LABELS } from '@/lib/inventory/types';
+import { INVOICE_STATUS_LABELS } from '@/lib/invoices/types';
+import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
 import { Block, Columns, Group, Row } from './foundation-parts';
 
 type Words<D extends StatusDomain> = { title: string; words: Readonly<Record<StatusStates[D], string>> };
@@ -86,6 +96,73 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   request: { title: 'Anfrage', words: REQUEST_STATUS_LABELS },
   requestUrgency: { title: 'Dringlichkeit einer Anfrage', words: REQUEST_URGENCY_LABELS },
   requestCallback: { title: 'Rückruf', words: { overdue: 'Rückruf überfällig' } },
+  offer: { title: 'Angebot', words: { ...OFFER_STATUS_LABELS, expired: 'Abgelaufen' } },
+  offerAcceptance: {
+    title: 'Annahme eines Angebots',
+    words: { late: 'Nach Ablauf der Gültigkeit', withdrawn: 'Zurückgenommen' },
+  },
+  offerRevision: { title: 'Ältere Fassung eines Angebots', words: { replaced: 'Ersetzt durch Revision 2' } },
+  aiDraft: { title: 'Entwurf von WerkFlow KI', words: { draft: 'KI-Entwurf' } },
+  priceVersion: {
+    title: 'Preis oder Kondition über die Zeit',
+    words: { aktuell: 'Gilt heute', kommend: 'Kommt', frueher: 'Früher', ersetzt: 'Ersetzt' },
+  },
+  articlePrice: { title: 'Einkaufspreis eines Artikels', words: ARTICLE_PRICE_STATE_LABELS },
+  archive: { title: 'Archivierter Katalogeintrag', words: { archived: 'Archiviert' } },
+  workTemplate: {
+    title: 'Arbeitsvorlage',
+    words: { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' },
+  },
+  invoice: { title: 'Rechnung', words: { ...INVOICE_STATUS_LABELS, submitted: 'Zur Freigabe' } },
+  invoiceSource: { title: 'Quelle einer Rechnungszeile', words: { archived: 'Archiviert' } },
+  invoiceSeries: { title: 'Nummernkreis', words: { inactive: 'Inaktiv' } },
+  delivery: { title: 'Zustellung einer E-Mail', words: DELIVERY_STATE_LABELS },
+  supplierReference: { title: 'Lieferant eines Artikels', words: { preferred: 'Bevorzugt' } },
+  articleUnit: { title: 'Einheit eines Artikels', words: { check: 'Einheit prüfen' } },
+  stock: { title: 'Bestand', words: INVENTORY_STOCK_STATUS_LABELS },
+  jobMaterial: { title: 'Material eines Auftrags', words: JOB_MATERIAL_STATUS_LABELS },
+  jobMaterialTake: {
+    title: 'Entnahme für einen Auftrag',
+    words: { unplanned: 'Direkt entnommen', reservation_shortened: 'Reservierung gekürzt' },
+  },
+  materialQuantity: {
+    title: 'Menge einer Materialzeile',
+    words: { planned: 'Bedarf 4 Stk.', booked: '3 Stk. entnommen', billable: 'Abrechenbar 3 Stk.' },
+  },
+  purchaseOrder: { title: 'Bestellung', words: PURCHASE_ORDER_STATE_LABELS },
+  stockCount: { title: 'Inventur', words: { open: 'Offen', booked: 'Gebucht' } },
+  importRow: {
+    title: 'Zeile eines Imports',
+    words: { rejected: 'Abgelehnt', missing_location: 'Ohne Lager', new: 'Neu', existing: 'Vorhanden' },
+  },
+  calendarVisit: {
+    title: 'Termin im Kalender',
+    words: {
+      scheduled: 'Geplant',
+      skipped: 'Ausgelassen',
+      cancelled: 'Abgesagt',
+    },
+  },
+  calendarDispatch: { title: 'Einsatz im Kalender', words: CALENDAR_DISPATCH_STATE_LABELS },
+  dispatchRecipient: { title: 'Antwort auf einen Einsatz', words: DISPATCH_RECIPIENT_STATE_LABELS },
+  communicationPreference: {
+    title: 'Kontaktweg eines Kunden',
+    words: { allowed: 'Erlaubt', disallowed: 'Nicht erlaubt', unknown: 'Nicht bekannt' },
+  },
+  followUp: { title: 'Wiedervorlage', words: { overdue: 'Überfällig', reassign: 'Neu zuweisen' } },
+  onCallShift: { title: 'Bereitschaft', words: PHASE_LABELS },
+  clockEvent: {
+    title: 'Stempelung auf dem Gerät',
+    words: {
+      pending: 'Wartet auf Netz',
+      set_aside: 'Beiseitegelegt',
+      failed: 'Nicht übertragen',
+      conflict: 'Konflikt',
+      correction: 'Korrektur nötig',
+      unreadable: 'Nicht lesbar',
+    },
+  },
+  timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_LABELS, draft: 'Entwurf' } },
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {

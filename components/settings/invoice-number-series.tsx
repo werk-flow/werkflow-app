@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -321,7 +321,11 @@ function SeriesRow({
     <li className="space-y-2 rounded-lg border p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{series.name}</span>
-        {!series.active && <Badge>Inaktiv</Badge>}
+        {!series.active && (
+          <StatusPill domain="invoiceSeries" state="inactive">
+            Inaktiv
+          </StatusPill>
+        )}
       </div>
       <p className="text-sm text-muted-foreground">
         {series.nextInvoiceNumber === null ? (

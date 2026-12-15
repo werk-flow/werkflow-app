@@ -1,3 +1,4 @@
+import { StatusPill } from '@/components/ui/badge';
 import { DISPATCH_RECIPIENT_STATE_LABELS, type DispatchRecipientView } from '@/lib/dispatch/types';
 
 export function RecipientChips({ recipients }: { recipients: DispatchRecipientView[] }) {
@@ -6,13 +7,17 @@ export function RecipientChips({ recipients }: { recipients: DispatchRecipientVi
       {recipients.map((recipient) => (
         <span
           key={recipient.employeeRecordId}
-          className="rounded-full bg-muted px-1.5 py-0.5 text-xs"
+          className="inline-flex"
           data-recipient-state={recipient.state}
           title={`${recipient.displayName}: ${DISPATCH_RECIPIENT_STATE_LABELS[recipient.state]}${
             recipient.challengeReason ? ` – ${recipient.challengeReason}` : ''
           }`}
         >
-          {recipient.displayName} · {DISPATCH_RECIPIENT_STATE_LABELS[recipient.state]}
+          <StatusPill domain="dispatchRecipient" state={recipient.state} size="xs" wrap>
+            <span className="font-normal">
+              {recipient.displayName} · {DISPATCH_RECIPIENT_STATE_LABELS[recipient.state]}
+            </span>
+          </StatusPill>
         </span>
       ))}
     </div>

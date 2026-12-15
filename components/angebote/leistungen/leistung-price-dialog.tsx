@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -45,13 +45,12 @@ function versionState(
   return version.validFrom > priceDate ? 'kommend' : 'frueher';
 }
 
-const VERSION_BADGES: Record<VersionState, { label: string; variant: 'success' | 'secondary' | 'outline' }> =
-  {
-    aktuell: { label: 'Gilt heute', variant: 'success' },
-    kommend: { label: 'Kommt', variant: 'secondary' },
-    frueher: { label: 'Früher', variant: 'outline' },
-    ersetzt: { label: 'Ersetzt', variant: 'outline' },
-  };
+const VERSION_LABELS: Record<VersionState, string> = {
+  aktuell: 'Gilt heute',
+  kommend: 'Kommt',
+  frueher: 'Früher',
+  ersetzt: 'Ersetzt',
+};
 
 /**
  * The price history of one Leistung and the form for its next price. A
@@ -194,7 +193,9 @@ function LeistungPriceHistory({
                 am {formatGermanDate(version.recordedAt)}
               </p>
             </div>
-            <Badge variant={VERSION_BADGES[state].variant}>{VERSION_BADGES[state].label}</Badge>
+            <StatusPill domain="priceVersion" state={state}>
+              {VERSION_LABELS[state]}
+            </StatusPill>
           </li>
         ))}
       </ul>
@@ -221,7 +222,9 @@ function LeistungPriceHistory({
                   {formatGermanDate(version.recordedAt)}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={VERSION_BADGES[state].variant}>{VERSION_BADGES[state].label}</Badge>
+                  <StatusPill domain="priceVersion" state={state}>
+                    {VERSION_LABELS[state]}
+                  </StatusPill>
                 </TableCell>
               </TableRow>
             ))}

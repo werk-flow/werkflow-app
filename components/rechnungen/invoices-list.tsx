@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -31,12 +31,16 @@ export function InvoiceStatusBadge({
   submitted?: boolean;
 }) {
   if (status === 'entwurf' && submitted) {
-    return <Badge variant="warning">{INVOICE_STATUS_LABELS.zur_freigabe}</Badge>;
+    return (
+      <StatusPill domain="invoice" state="submitted">
+        {INVOICE_STATUS_LABELS.zur_freigabe}
+      </StatusPill>
+    );
   }
   return (
-    <Badge variant={status === 'ausgestellt' ? 'success' : status === 'entwurf' ? 'outline' : 'secondary'}>
+    <StatusPill domain="invoice" state={status}>
       {INVOICE_STATUS_LABELS[status]}
-    </Badge>
+    </StatusPill>
   );
 }
 

@@ -1,7 +1,7 @@
 import { SectionTitle } from '@/components/shared/section-title';
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
 import { TextLink } from '@/components/ui/text-link';
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import type { AcceptedScopeSection, ScopeTotals } from '@/lib/offers/accepted-scope';
 import { SKONTO_NONE_TICKED_LABEL, skontoTierText } from '@/lib/offers/skonto-tiers';
@@ -41,7 +41,9 @@ export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; 
           {withdrawn.map((acceptance) => (
             <li key={acceptance.id} className="space-y-1 rounded-lg border p-4 wrap-anywhere">
               <p className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">Zurückgenommen</Badge>
+                <StatusPill domain="offerAcceptance" state="withdrawn">
+                  Zurückgenommen
+                </StatusPill>
                 {`Annahme von Revision ${acceptance.revision} durch ${acceptance.acceptedByName} am ${formatGermanDate(acceptance.acceptedOn)}`}
               </p>
               {acceptance.withdrawal && (
@@ -65,7 +67,11 @@ function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance;
       <div className="space-y-1 wrap-anywhere">
         <p className="flex flex-wrap items-center gap-2 font-medium">
           {`Revision ${acceptance.revision} angenommen von ${acceptance.acceptedByName} am ${formatGermanDate(acceptance.acceptedOn)}`}
-          {acceptance.late && <Badge variant="warning">Nach Ablauf der Gültigkeit</Badge>}
+          {acceptance.late && (
+            <StatusPill domain="offerAcceptance" state="late">
+              Nach Ablauf der Gültigkeit
+            </StatusPill>
+          )}
         </p>
         <p className="text-muted-foreground">
           {`Per ${ACCEPTANCE_CHANNEL_LABELS[acceptance.channel]}`}

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
@@ -32,7 +32,7 @@ import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/ut
 import { ARTICLE_TERMS_FAILURE_MESSAGES } from './article-supplier-dialog';
 import { OmdArticleFetch } from './omd-refresh-dialog';
 import {
-  ARTICLE_PRICE_STATE_BADGES,
+  ARTICLE_PRICE_STATE_LABELS,
   articlePriceState,
   formatArticlePrice,
   ARTICLE_PRICE_KIND_LABELS,
@@ -344,9 +344,9 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
                     erfasst am {formatGermanDate(price.recordedAt)}
                   </p>
                 </div>
-                <Badge variant={ARTICLE_PRICE_STATE_BADGES[state].variant}>
-                  {ARTICLE_PRICE_STATE_BADGES[state].label}
-                </Badge>
+                <StatusPill domain="articlePrice" state={state}>
+                  {ARTICLE_PRICE_STATE_LABELS[state]}
+                </StatusPill>
               </li>
             ))}
           </ul>
@@ -375,9 +375,9 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
                       {formatGermanDate(price.recordedAt)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={ARTICLE_PRICE_STATE_BADGES[state].variant}>
-                        {ARTICLE_PRICE_STATE_BADGES[state].label}
-                      </Badge>
+                      <StatusPill domain="articlePrice" state={state}>
+                        {ARTICLE_PRICE_STATE_LABELS[state]}
+                      </StatusPill>
                     </TableCell>
                   </TableRow>
                 ))}

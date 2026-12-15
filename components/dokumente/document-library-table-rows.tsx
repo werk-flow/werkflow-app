@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { PlainButton } from '@/components/ui/plain-button';
 import { formatGermanDate as formatDate } from '@/lib/utils';
 import { formatFileSize } from '@/lib/documents/format';
@@ -219,17 +220,14 @@ function DocumentLinkBadgesCell({ document }: DocumentLinkBadgesCellProps): Reac
       ) : (
         <div className="flex max-w-64 flex-wrap gap-1">
           {linkBadges.slice(0, 2).map((badge) => (
-            <span
-              key={badge}
-              className="rounded-full bg-secondary/10 px-2 py-0.5 text-xs text-secondary-foreground"
-            >
+            <Badge key={badge} variant="tint" className="shrink whitespace-normal border-0 font-normal">
               {badge}
-            </span>
+            </Badge>
           ))}
           {linkBadges.length > 2 && (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            <Badge variant="muted" className="border-0 font-normal">
               +{linkBadges.length - 2}
-            </span>
+            </Badge>
           )}
         </div>
       )}

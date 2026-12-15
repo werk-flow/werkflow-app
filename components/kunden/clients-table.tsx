@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { cn } from '@/lib/utils';
@@ -36,15 +37,9 @@ const PENDING_LABEL = 'Kunde wird gespeichert';
 
 function ClientTypeBadge({ clientType, compact }: { clientType: Client['clientType']; compact?: boolean }) {
   return (
-    <span
-      className={
-        compact
-          ? 'inline-flex shrink-0 items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground'
-          : 'inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground'
-      }
-    >
+    <Badge variant="accent" className={compact ? 'border-0 px-1.5' : 'border-0 px-2.5'}>
       {CLIENT_TYPE_LABELS[clientType]}
-    </span>
+    </Badge>
   );
 }
 

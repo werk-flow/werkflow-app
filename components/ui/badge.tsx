@@ -22,6 +22,13 @@ const badgeVariants = cva(
         outline: 'border-border text-foreground [a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
         ghost: '[a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
         link: 'text-primary-text underline-offset-4 [a&]:hover:underline [a&]:hover:text-primary-text-hover [a&]:active:text-primary-text-active',
+        muted: 'bg-muted text-muted-foreground',
+        /** A person's name or another word that reads as plain text. */
+        plain: 'bg-muted text-foreground',
+        /** A role or a kind. */
+        accent: 'bg-accent text-accent-foreground',
+        /** What a document is linked to. */
+        tint: 'bg-secondary/10 text-secondary-foreground',
       },
     },
     defaultVariants: {
@@ -48,8 +55,48 @@ function Badge({
   );
 }
 
-/** `md` is the default; `sm` and `xs` are the lower pills of the Anfragen and the Kalender. */
-const PILL_SIZES = { md: '', sm: 'border-0', xs: 'border-0 px-1.5' } as const;
+const COUNT_TONES = {
+  /** What the person set or chose here: active filters, picked rows. */
+  filled: 'bg-primary text-primary-foreground',
+  /** The same on a filled button. */
+  inverted: 'bg-primary-foreground text-primary',
+  /** Questions that wait for an answer. */
+  waiting: 'bg-warning-soft text-warning-soft-foreground',
+  parked: 'bg-brand-purple text-white',
+} as const;
+
+const COUNT_SIZES = {
+  /** A circle that grows with its digits. */
+  md: 'inline-flex h-5 min-w-5 items-center justify-center px-1.5 font-semibold',
+  /** As high as its line, inside a button. */
+  inline: 'px-1.5 py-0.5 font-semibold',
+  xs: 'px-1.5',
+  /** A number with its word. */
+  text: 'px-2 py-0.5 font-medium',
+} as const;
+
+type CountBadgeProps = Omit<React.ComponentProps<'span'>, 'children'> & {
+  tone: keyof typeof COUNT_TONES;
+  size?: keyof typeof COUNT_SIZES;
+  children: React.ReactNode;
+};
+
+/** How many of something there are, on a button, a tab or a link. `className` places it. */
+function CountBadge({ tone, size = 'md', className, ...props }: CountBadgeProps): React.ReactNode {
+  return (
+    <span
+      className={cn('rounded-full text-xs', COUNT_SIZES[size], COUNT_TONES[tone], className)}
+      {...props}
+    />
+  );
+}
+
+/** `md` is the default. The others have no border and differ in their padding. */
+const PILL_SIZES = {
+  md: '',
+  xs: 'border-0 px-1.5',
+  sm: 'border-0',
+} as const;
 
 type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
   /** The German word for the state. */
@@ -57,6 +104,8 @@ type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
   size?: keyof typeof PILL_SIZES;
   /** Cuts a long word at a fixed width and keeps it whole in the tooltip. */
   truncate?: boolean;
+  /** Breaks a long text onto a second line instead of leaving its row. */
+  wrap?: boolean;
 };
 
 /**
@@ -72,6 +121,7 @@ function StatusPill<D extends StatusDomain>({
   children,
   size = 'md',
   truncate,
+  wrap,
 }: StatusPillProps<D>): React.ReactNode {
   return (
     <span
@@ -81,6 +131,7 @@ function StatusPill<D extends StatusDomain>({
         badgeVariants({ variant: null }),
         PILL_SIZES[size],
         truncate && 'max-w-48 truncate',
+        wrap && 'shrink whitespace-normal',
         statusPillColor(domain, state),
       )}
     >
@@ -89,4 +140,4 @@ function StatusPill<D extends StatusDomain>({
   );
 }
 
-export { Badge, badgeVariants, StatusPill, type StatusPillProps };
+export { Badge, badgeVariants, CountBadge, StatusPill, type StatusPillProps };

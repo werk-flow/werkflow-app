@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import { Send, X } from 'lucide-react';
 
 import type { useBusyIds } from '@/hooks/use-busy-id';
@@ -36,10 +37,10 @@ export function DispatchPanelHeader({
         <Send className="size-5 text-brand-purple" />
         <h2 className="text-base font-semibold">Einsätze</h2>
         {overview && overview.openChallengeCount > 0 && (
-          <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
+          <CountBadge tone="waiting" size="text">
             {overview.openChallengeCount} Rückfrage
             {overview.openChallengeCount === 1 ? '' : 'n'}
-          </span>
+          </CountBadge>
         )}
       </div>
       <div className="flex items-center gap-1.5">

@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { createElement, type ReactNode } from 'react';
 import { ChevronRight, Folder } from 'lucide-react';
 
@@ -16,9 +17,9 @@ export type MoveDestinationMode = 'move' | 'copy';
 
 function renderSelectedItemPill(label: ReactNode): ReactNode {
   return (
-    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+    <Badge variant="muted" className="border-0">
       {label}
-    </span>
+    </Badge>
   );
 }
 

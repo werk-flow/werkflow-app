@@ -3,7 +3,7 @@
 import { useState, type ReactNode, type ComponentProps } from 'react';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,7 +23,6 @@ import {
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
-import { itemTypeClasses, stockStatusClasses, WARNING_BADGE_CLASSES } from './inventory-row-format';
 import { InventoryTransferDialog } from './inventory-transfer-dialog';
 
 type ItemRowActions = {
@@ -35,9 +34,9 @@ type ItemRowActions = {
 function UnitCheckBadge({ unit }: { unit: string }) {
   if (isInventoryUnitCode(unit)) return null;
   return (
-    <Badge variant="outline" className={cn('shrink-0', WARNING_BADGE_CLASSES)}>
+    <StatusPill domain="articleUnit" state="check">
       Einheit prüfen
-    </Badge>
+    </StatusPill>
   );
 }
 
@@ -58,9 +57,9 @@ export function InventoryItemCardBody({
         <p className="min-w-0 truncate text-sm font-medium">{item.name}</p>
         <InlinePending active={busy} />
         <UnitCheckBadge unit={item.unit} />
-        <Badge variant="outline" className={cn('shrink-0', stockStatusClasses(item.stockStatus))}>
+        <StatusPill domain="stock" state={item.stockStatus}>
           {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
-        </Badge>
+        </StatusPill>
       </div>
       <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
         <span>{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</span>
@@ -135,9 +134,7 @@ export function InventoryItemCells({
         </div>
       </TableCell>
       <TableCell>
-        <Badge variant="secondary" className={itemTypeClasses(item.itemType)}>
-          {INVENTORY_ITEM_TYPE_LABELS[item.itemType]}
-        </Badge>
+        <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
       </TableCell>
       <TableCell>
         <StockPlaces item={item} locations={locations} />
@@ -153,9 +150,9 @@ export function InventoryItemCells({
         {formatAvailableQuantity(item, item.unit)}
       </TableCell>
       <TableCell>
-        <Badge variant="outline" className={stockStatusClasses(item.stockStatus)}>
+        <StatusPill domain="stock" state={item.stockStatus}>
           {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
-        </Badge>
+        </StatusPill>
       </TableCell>
       <TableCell>
         <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
@@ -173,11 +170,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
         {item.internalSku && <p className="mt-1 text-xs text-muted-foreground">SKU {item.internalSku}</p>}
       </div>
     ),
-    type: (
-      <Badge variant="secondary" className={itemTypeClasses(item.itemType)}>
-        {INVENTORY_ITEM_TYPE_LABELS[item.itemType]}
-      </Badge>
-    ),
+    type: <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>,
     location: item.locationName ? (
       <span className="text-xs">
         <span className="font-medium">{item.locationName}</span>{' '}
