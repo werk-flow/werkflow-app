@@ -74,7 +74,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - Color carries one meaning everywhere: the primary action, status, an area, focus, a chart series. The meaning map lives with the tokens. `hover` is never `accent` (selected), `control` (a ticked mark) never `primary`, and `panel` (a quiet region) never `muted` (a small fill). A gray, colorless screen fails the rubric's Color & contrast; color as decoration fails it too.
 - One filled primary action per view and per open dialog. The clock dock is exempt.
 - Every token pair passes WCAG 2.2 AA and the APCA floors in light and dark, text and non-text (`lib/ui/contrast-contracts.test.ts`). A new color is a token for both themes with its pairs in that test. Tokens flip for dark mode, so add no `dark:` class.
-- A state renders as `Badge`, colored from the one status map (`components/auftraege/status-classes.ts`). No other file maps a state to a color.
+- A state renders as `StatusPill` with its domain and state; the one status map (`components/auftraege/status-classes.ts`) owns the color. A new state gets its color there. No other file maps a state to a color.
 - Text takes a token color at full opacity. Opacity modifiers belong to fills and borders.
 
 ## Shape, type and focus

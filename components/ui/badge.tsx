@@ -2,6 +2,7 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from '@radix-ui/react-slot';
 
+import { statusPillColor, type StatusDomain, type StatusRef } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
@@ -47,4 +48,45 @@ function Badge({
   );
 }
 
-export { Badge, badgeVariants };
+/** `md` is the default; `sm` and `xs` are the lower pills of the Anfragen and the Kalender. */
+const PILL_SIZES = { md: '', sm: 'border-0', xs: 'border-0 px-1.5' } as const;
+
+type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
+  /** The German word for the state. */
+  children: React.ReactNode;
+  size?: keyof typeof PILL_SIZES;
+  /** Cuts a long word at a fixed width and keeps it whole in the tooltip. */
+  truncate?: boolean;
+};
+
+/**
+ * A state as a pill. Its colour comes from the status map through the domain and the state, so the
+ * caller cannot choose one: there is no colour, variant or class to pass.
+ *
+ * It shares this file with `Badge` because the clock dock loads `Badge` on every page: the map then
+ * downloads once with the shell. In a file of its own, every page with a pill fetched it again.
+ */
+function StatusPill<D extends StatusDomain>({
+  domain,
+  state,
+  children,
+  size = 'md',
+  truncate,
+}: StatusPillProps<D>): React.ReactNode {
+  return (
+    <span
+      data-slot="badge"
+      title={truncate && typeof children === 'string' ? children : undefined}
+      className={cn(
+        badgeVariants({ variant: null }),
+        PILL_SIZES[size],
+        truncate && 'max-w-48 truncate',
+        statusPillColor(domain, state),
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export { Badge, badgeVariants, StatusPill, type StatusPillProps };

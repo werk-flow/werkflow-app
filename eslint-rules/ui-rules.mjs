@@ -2108,7 +2108,7 @@ const PILL_TYPE = /^text-(?:xs|sm)(?:\/[^ ]+)?$/;
 const PILL_PADDING = /^p[xse]?-(?!0$)/;
 const noHandBuiltStatusPillRule = compositionRule(
   'pills',
-  'Render a status with Badge and its color from the status map; do not hand-build a pill.',
+  'Render a status with StatusPill and another short label with Badge; do not hand-build a pill.',
   (node, context, file) => {
     if (file.startsWith('components/ui/')) return false;
     const tag = node.openingElement.name;

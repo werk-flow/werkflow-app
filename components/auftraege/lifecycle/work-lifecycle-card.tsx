@@ -247,9 +247,8 @@ function workLifecycleCardSummary(snapshot: WorkLifecycleSnapshot, isManager: bo
     (dependency) => !dependency.is_satisfied && dependency.effect !== 'warning',
   ).length;
   const canStart = !parking && blockingCount === 0 && snapshot.gates.openStartDependencies === 0;
-  const startReadinessKnown = canStart && !snapshot.readinessLoadFailed;
   const nextAction = getWorkNextAction(snapshot, isManager);
-  return { parking, blockingCount, unmetDependencies, canStart, startReadinessKnown, nextAction };
+  return { parking, blockingCount, unmetDependencies, canStart, nextAction };
 }
 
 export function WorkLifecycleCard({
@@ -262,8 +261,10 @@ export function WorkLifecycleCard({
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
   const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
-  const { parking, blockingCount, unmetDependencies, canStart, startReadinessKnown, nextAction } =
-    workLifecycleCardSummary(snapshot, isManager);
+  const { parking, blockingCount, unmetDependencies, canStart, nextAction } = workLifecycleCardSummary(
+    snapshot,
+    isManager,
+  );
   const ownerNames = useMemo(
     () => new Map(snapshot.ownerOptions.map((owner) => [owner.value, owner.label])),
     [snapshot.ownerOptions],
@@ -284,7 +285,6 @@ export function WorkLifecycleCard({
         pendingState={pendingState}
         nextAction={nextAction}
         canStart={canStart}
-        startReadinessKnown={startReadinessKnown}
         parking={parking}
         blockingCount={blockingCount}
       />

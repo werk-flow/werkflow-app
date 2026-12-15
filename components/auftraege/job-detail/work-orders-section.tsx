@@ -2,13 +2,11 @@ import { AcceptedScopeList, ScopeTotalsList } from '@/components/angebote/offer-
 import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { TextLink } from '@/components/ui/text-link';
 import { billingReviewHref } from '@/lib/orders/billing-types';
 import {
-  EXTRA_DECISION_BADGE,
   EXTRA_DECISION_LABELS,
-  EXTRA_PRICE_BADGE,
   EXTRA_PRICE_STATUS_LABELS,
   type ExtraOfferWork,
   type WorkExtras,
@@ -101,10 +99,12 @@ function ChangeHeading({ change }: { change: OrderChange | OrderRateChange }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="min-w-0 font-medium">{`Nachtrag: ${change.extraTitle}`}</p>
-      <Badge variant={EXTRA_DECISION_BADGE[change.decision]}>{EXTRA_DECISION_LABELS[change.decision]}</Badge>
-      <Badge variant={EXTRA_PRICE_BADGE[change.priceStatus]}>
+      <StatusPill domain="extraDecision" state={change.decision}>
+        {EXTRA_DECISION_LABELS[change.decision]}
+      </StatusPill>
+      <StatusPill domain="extraPrice" state={change.priceStatus}>
         {EXTRA_PRICE_STATUS_LABELS[change.priceStatus]}
-      </Badge>
+      </StatusPill>
     </div>
   );
 }

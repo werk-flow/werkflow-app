@@ -19,7 +19,8 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
 | Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |
-| State label | `Badge` (`secondary`, `success`, `warning`, `destructive`, `outline`; no orange) |
+| State | `StatusPill` (`domain`, `state`; the map picks the color) |
+| Other short label | `Badge` (`secondary`, `outline`; no orange) |
 | Dialog | `DialogContent size` (`sm` to `4xl`, `window`), `DialogBody`, root `pending`; `placement="anchored"` for a sheet above the clock dock; `workspace` for tabbed create forms |
 | Dialog only some roles open (create, edit) | `lazyDialog` (`components/shared/lazy-dialog`): its module downloads on the opener's intent (`PageActionButton` through `usePageActionLoader`, `RowActionsMenu onOpen`) or on first open |
 | Confirmation whose action runs a request | `ConfirmActionDialog` (`components/shared/confirm-action-dialog`): stays open while the request runs and on failure, shows the failure in its footer, closes on success |

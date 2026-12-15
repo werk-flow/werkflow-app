@@ -6,7 +6,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "edfd7b366b9475dda96397ddd57f22eb1cfa7b321fa8f4c7701ad155052e8892",
+        "measurementDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -618,6 +618,12 @@
           },
           "runKeys": ["2026-12-14T145838263Z-ab345c"],
           "reason": "#1022 drops the sort arrow from unsorted columns: the five inactive sortable heads of /auftraege render a 49-byte placeholder span instead of the 386-byte ArrowUpDown SVG, 5 x 337 = 1,685 bytes. The rest moves with the build's chunk lists (104,776 in the queue's build of 300f266, 104,516 here). Same rows and columns; audit:layout:field and every lab step pass."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "edfd7b366b9475dda96397ddd57f22eb1cfa7b321fa8f4c7701ad155052e8892",
+          "toDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -626,7 +632,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "40bdb8092d5215ca09a831d2cd400d0b9344073b6c1ba1131c24e8b2ce1abdf5",
+        "measurementDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -865,6 +871,12 @@
           "fromDigest": "e59e0a248fa1e4dbd09b94e61cdfdf1ea1929ea5c35485dd1c665100daed5891",
           "toDigest": "40bdb8092d5215ca09a831d2cd400d0b9344073b6c1ba1131c24e8b2ce1abdf5",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "40bdb8092d5215ca09a831d2cd400d0b9344073b6c1ba1131c24e8b2ce1abdf5",
+          "toDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -873,7 +885,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "30ac23115108e9bf467de304a62873288f98dc74df976b5b0f72434282e02c9e",
+        "measurementDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1071,6 +1083,12 @@
           "fromDigest": "3dc135b139617f8637dc56fe4d2717fc540f932725c10c3f1dae3edc00f4b13a",
           "toDigest": "30ac23115108e9bf467de304a62873288f98dc74df976b5b0f72434282e02c9e",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "30ac23115108e9bf467de304a62873288f98dc74df976b5b0f72434282e02c9e",
+          "toDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -1079,7 +1097,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "3fca3af1fdcb197415d72dae8b1f9f89ef8bb072cc009571244209fa4ff33a2a",
+        "measurementDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1239,6 +1257,12 @@
           "fromDigest": "80f1ad09944dd1621dcf9f85f0662737021f371e62a13951696e6dbee3316936",
           "toDigest": "3fca3af1fdcb197415d72dae8b1f9f89ef8bb072cc009571244209fa4ff33a2a",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "3fca3af1fdcb197415d72dae8b1f9f89ef8bb072cc009571244209fa4ff33a2a",
+          "toDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -1247,7 +1271,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "e60782cc9f9a84ff7cddeccc6b66140f6c8ff8fa0d6aaf31481ffdd92aea6e9e",
+        "measurementDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1523,6 +1547,12 @@
           "fromDigest": "c325abbd57428815cf12565d656b53523e45bd994ae2d1e45302f7a5f46f2867",
           "toDigest": "e60782cc9f9a84ff7cddeccc6b66140f6c8ff8fa0d6aaf31481ffdd92aea6e9e",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "e60782cc9f9a84ff7cddeccc6b66140f6c8ff8fa0d6aaf31481ffdd92aea6e9e",
+          "toDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -1531,7 +1561,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "2e4ce891cdea8daa5fee17d95253bbf13c92155bcbc8839ceb01600362bd6861",
+        "measurementDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1631,6 +1661,12 @@
           "fromDigest": "61b53160f8c526870100a76ebc55e27efbb03d3184612d971c36a1f274d0ef3a",
           "toDigest": "2e4ce891cdea8daa5fee17d95253bbf13c92155bcbc8839ceb01600362bd6861",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "2e4ce891cdea8daa5fee17d95253bbf13c92155bcbc8839ceb01600362bd6861",
+          "toDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -1639,7 +1675,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "44bb83be70e2cb76eb95b13479e0cef1eb12b64d06bf7e76f1223f4c85ef2df1",
+        "measurementDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1938,6 +1974,12 @@
           "fromDigest": "9fa6f0628a2a8148c011fca9dcfbb12bbea38dbf3c5ecb0691d90494c7d450ea",
           "toDigest": "44bb83be70e2cb76eb95b13479e0cef1eb12b64d06bf7e76f1223f4c85ef2df1",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "44bb83be70e2cb76eb95b13479e0cef1eb12b64d06bf7e76f1223f4c85ef2df1",
+          "toDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -1946,7 +1988,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "edce9e21a511b034d68e776ca78242f1345feb5c66ba1d786a87e9065e77658a",
+        "measurementDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1985,8 +2027,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 27719, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 500192, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 27720, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 487721, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -2462,6 +2504,30 @@
           "fromDigest": "18616583ce6702e8dc6bbcf6c2a7c79dd1c60e8632a77c2d5f5298e7ba45fd42",
           "toDigest": "edce9e21a511b034d68e776ca78242f1345feb5c66ba1d786a87e9065e77658a",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "edce9e21a511b034d68e776ca78242f1345feb5c66ba1d786a87e9065e77658a",
+          "toDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27719, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 500192, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27720, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 487721, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-15T120344224Z-1a740d"],
+          "reason": "StatusPill writes no data-variant attribute and no hover class for links: 56 characters less on each of the list's 200 pills, 11.2 kB. Pills, rows and visible classes are unchanged."
         }
       ]
     },
@@ -2470,7 +2536,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "d4ed0f1e4483cbe5ed12d2b14e7cc49288b3a5c6642ac973ca15789dd52a1094",
+        "measurementDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -2810,6 +2876,12 @@
           "fromDigest": "7b1b16f3f7f0796a1fc7d12882a775e2e0c58635e27699341e02c4944c5a3576",
           "toDigest": "d4ed0f1e4483cbe5ed12d2b14e7cc49288b3a5c6642ac973ca15789dd52a1094",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "d4ed0f1e4483cbe5ed12d2b14e7cc49288b3a5c6642ac973ca15789dd52a1094",
+          "toDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -2818,7 +2890,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "9dcbf65299b9a37fdbf1d14845787e1ae330db09e8bc1c1ec1c630476d18c559",
+        "measurementDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -2950,6 +3022,12 @@
           "fromDigest": "23aad5453c86929e4497085566c816f5a6c2a08e03c0b9151e1aa9f1f5a889c9",
           "toDigest": "9dcbf65299b9a37fdbf1d14845787e1ae330db09e8bc1c1ec1c630476d18c559",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "9dcbf65299b9a37fdbf1d14845787e1ae330db09e8bc1c1ec1c630476d18c559",
+          "toDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -2958,7 +3036,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "5a7b1b7671aad95f0d64a297fee037d20dc31147dc3cecac7d99348119605aa6",
+        "measurementDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3080,6 +3158,12 @@
           "fromDigest": "e051f1e08946524ce8ad848d7c392fab0c4a6a085ecef28c9a9886afab5276da",
           "toDigest": "5a7b1b7671aad95f0d64a297fee037d20dc31147dc3cecac7d99348119605aa6",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "5a7b1b7671aad95f0d64a297fee037d20dc31147dc3cecac7d99348119605aa6",
+          "toDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -3088,7 +3172,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "07d75d2f0d58fee9688927e371ce4eacd4203b7ed593b7124cd6062309a3f8e7",
+        "measurementDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3278,6 +3362,12 @@
           "fromDigest": "f094c914b12d2f863da0fde4303f54e4c16678cc54ea312f49638b1582ebffa3",
           "toDigest": "07d75d2f0d58fee9688927e371ce4eacd4203b7ed593b7124cd6062309a3f8e7",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "07d75d2f0d58fee9688927e371ce4eacd4203b7ed593b7124cd6062309a3f8e7",
+          "toDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -3286,7 +3376,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "f3212ef5b5157e448847d1364ce58b163cb157f4bd3e55cd58c55c7edc699fc1",
+        "measurementDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3386,6 +3476,12 @@
           "fromDigest": "644248a19793e76db613c41c89bae0afd40ae6db4b4692b92ffaaada37be7b53",
           "toDigest": "f3212ef5b5157e448847d1364ce58b163cb157f4bd3e55cd58c55c7edc699fc1",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "f3212ef5b5157e448847d1364ce58b163cb157f4bd3e55cd58c55c7edc699fc1",
+          "toDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -3394,7 +3490,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "31523e92c2235821c656a00849a0846c64cd74d03b554aa186f3e9bb5ba91e2e",
+        "measurementDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3562,6 +3658,12 @@
           "fromDigest": "1f17535769f36341afde980c147cc0c289596e37d8f3aeda54f8b290dd6d6288",
           "toDigest": "31523e92c2235821c656a00849a0846c64cd74d03b554aa186f3e9bb5ba91e2e",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "31523e92c2235821c656a00849a0846c64cd74d03b554aa186f3e9bb5ba91e2e",
+          "toDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -3570,7 +3672,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "9b5d68ff54ca39e3fb3a69ab211818a1ce3be39a3dc618c10f90cb93c5ff1cab",
+        "measurementDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3735,6 +3837,12 @@
           "fromDigest": "12ac7b4248c568424d526d1028f0cb0df81ba8968933f68c1c01bc86cbedcb89",
           "toDigest": "9b5d68ff54ca39e3fb3a69ab211818a1ce3be39a3dc618c10f90cb93c5ff1cab",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "9b5d68ff54ca39e3fb3a69ab211818a1ce3be39a3dc618c10f90cb93c5ff1cab",
+          "toDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -3743,7 +3851,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
+        "measurementDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -4163,6 +4271,12 @@
           "fromDigest": "6aa2bf3e781d0bacf6d124fe34b62f08d84dbd5ba825439bc5e0e12f1ef9a352",
           "toDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
+          "toDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     },
@@ -4171,7 +4285,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "59842f141eddc076db87602efdc95469f40f6dfe97e7c12919bbfcec7015e4d5",
+        "measurementDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -4451,6 +4565,12 @@
           "fromDigest": "5f9d333347e4c5bed120c6d6d20626ac9db951d300492a49580ed0a4beaed12d",
           "toDigest": "59842f141eddc076db87602efdc95469f40f6dfe97e7c12919bbfcec7015e4d5",
           "reason": "The lab test starts the journey click probe (lib/testing/journey-clicks.ts) on the journey's start screen and reads it on the usable result. The probe only reads the DOM and computed visibility, keeps its tally in sessionStorage and wraps the focus method without changing it: it makes no request, renders nothing, commits nothing and mutates no node, so every gated count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "59842f141eddc076db87602efdc95469f40f6dfe97e7c12919bbfcec7015e4d5",
+          "toDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
+          "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
         }
       ]
     }

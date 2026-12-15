@@ -165,7 +165,7 @@ import { SubscribeButton } from '@/app/upgrade/subscribe-button';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
-import { getJobStatusLabel } from '@/components/auftraege/status-classes';
+import { jobStatusPill } from '@/components/auftraege/job-status';
 import { initializeLifecycleBoundary, ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-lifecycle-section';
@@ -205,7 +205,7 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
   return (
     <section aria-label="Arbeitsstand und Auftragsdetails">
       <output aria-label="Auftragsstatus">
-        {getJobStatusLabel({ status: 'nicht_bearbeitet', executionState: routeSnapshot.executionState })}
+        {jobStatusPill({ status: 'nicht_bearbeitet', executionState: routeSnapshot.executionState }).children}
       </output>
       <WorkLifecycleCard
         initialSnapshot={routeSnapshot}

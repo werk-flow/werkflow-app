@@ -11,7 +11,7 @@ import { PARKING_REASON_LABELS, type JobParkingContext } from '@/lib/parking/typ
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 import { CALENDAR_LAYER_CLASS } from './surface/layers';
-import { PRIORITY_CLASSES } from '@/components/auftraege/status-classes';
+import { StatusPill } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];
@@ -185,11 +185,9 @@ function ParkplatzCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {job.jobNumber && <span className="font-mono text-xs text-muted-foreground">{job.jobNumber}</span>}
-          <span
-            className={cn('rounded-full px-1.5 py-0.5 text-xs font-medium', PRIORITY_CLASSES[job.priority])}
-          >
+          <StatusPill domain="priority" state={job.priority} size="xs">
             {JOB_PRIORITY_LABELS[job.priority]}
-          </span>
+          </StatusPill>
         </div>
         {job.clientName && <p className="mt-1 truncate text-xs text-muted-foreground">{job.clientName}</p>}
         <ParkplatzCardAssignees job={job} memberNames={memberNames} />

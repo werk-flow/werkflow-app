@@ -3,17 +3,16 @@
 import { useId } from 'react';
 import { Ban, CheckCircle2, CirclePause, Play, RefreshCw } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
-import type { UnplannedReason } from '@/lib/dispatch/types';
+import type { ReadinessDimension, UnplannedReason } from '@/lib/dispatch/types';
 import {
   WORK_EXECUTION_LABELS,
   type WorkBlocker,
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
-import { WORK_EXECUTION_CLASSES } from '../status-classes';
 
 function StateIcon({ state }: { state: WorkExecutionState }) {
   if (state === 'in_progress') return <Play className="size-4" />;
@@ -29,11 +28,24 @@ const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
   no_assignees: 'Niemand zugewiesen',
 };
 
-function startReadinessLabel(snapshot: WorkLifecycleSnapshot, canStart: boolean): string {
-  if (snapshot.readinessLoadFailed) return 'Startbereitschaft unbekannt';
-  if (!canStart) return 'Nicht startbereit';
-  const unplannedReason = snapshot.readiness?.unplannedReason;
-  return unplannedReason ? UNPLANNED_START_LABELS[unplannedReason] : 'Startbereit';
+const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
+  ok: 'Erfüllt',
+  warning: 'Prüfen',
+  unknown: 'Nicht bewertet',
+};
+
+function startReadinessPill(
+  snapshot: WorkLifecycleSnapshot,
+  canStart: boolean,
+): StatusPillProps<'startReadiness'> {
+  const domain = 'startReadiness';
+  if (snapshot.readinessLoadFailed)
+    return { domain, state: 'unknown', children: 'Startbereitschaft unbekannt' };
+  if (!canStart) return { domain, state: 'not_ready', children: 'Nicht startbereit' };
+  const reason = snapshot.readiness?.unplannedReason;
+  return reason
+    ? { domain, state: 'unplanned', children: UNPLANNED_START_LABELS[reason] }
+    : { domain, state: 'ready', children: 'Startbereit' };
 }
 
 type WorkLifecycleStatusHeaderProps = {
@@ -41,7 +53,6 @@ type WorkLifecycleStatusHeaderProps = {
   pendingState: WorkExecutionState | null;
   nextAction: string;
   canStart: boolean;
-  startReadinessKnown: boolean;
   parking: WorkBlocker | undefined;
   blockingCount: number;
 };
@@ -51,7 +62,6 @@ export function WorkLifecycleStatusHeader({
   pendingState,
   nextAction,
   canStart,
-  startReadinessKnown,
   parking,
   blockingCount,
 }: WorkLifecycleStatusHeaderProps) {
@@ -67,17 +77,23 @@ export function WorkLifecycleStatusHeader({
         <p className="mt-1 text-sm text-muted-foreground">Nächster Schritt: {nextAction}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Badge variant="secondary" className={WORK_EXECUTION_CLASSES[snapshot.executionState]}>
+        <StatusPill domain="work" state={snapshot.executionState}>
           {WORK_EXECUTION_LABELS[snapshot.executionState]}
-        </Badge>
-        <Badge variant="outline">{snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}</Badge>
-        <Badge
-          variant={startReadinessKnown && !snapshot.readiness?.unplannedReason ? 'secondary' : 'outline'}
-        >
-          {startReadinessLabel(snapshot, canStart)}
-        </Badge>
-        {parking && <Badge variant="secondary">Geparkt</Badge>}
-        {blockingCount > 0 && <Badge variant="destructive">{blockingCount} Blocker</Badge>}
+        </StatusPill>
+        <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
+          {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
+        </StatusPill>
+        <StatusPill {...startReadinessPill(snapshot, canStart)} />
+        {parking && (
+          <StatusPill domain="blocker" state="parking">
+            Geparkt
+          </StatusPill>
+        )}
+        {blockingCount > 0 && (
+          <StatusPill domain="blocker" state="blocker">
+            {blockingCount} Blocker
+          </StatusPill>
+        )}
         {snapshot.isLegacy && snapshot.targetType === 'job' && (
           <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
         )}
@@ -113,13 +129,9 @@ export function WorkLifecycleReadinessSection({
             <div key={dimension.key} className="rounded-md border px-3 py-2 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{dimension.label}</span>
-                <Badge variant="outline">
-                  {dimension.state === 'ok'
-                    ? 'Erfüllt'
-                    : dimension.state === 'warning'
-                      ? 'Prüfen'
-                      : 'Nicht bewertet'}
-                </Badge>
+                <StatusPill domain="readinessCheck" state={dimension.state}>
+                  {READINESS_CHECK_LABELS[dimension.state]}
+                </StatusPill>
               </div>
               {/* A warning lists every affected person once; a met or unassessed dimension says it once. */}
               {[

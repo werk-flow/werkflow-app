@@ -8,7 +8,7 @@ import { useState, type Dispatch, type ReactElement, type SetStateAction } from 
 import { useSearchParams } from 'next/navigation';
 import { ClipboardList, Plus } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
@@ -305,7 +305,9 @@ function WorkArtifactList({
               {WORK_ARTIFACT_KIND_LABELS[artifact.kind]} · Version {artifact.currentRevision.revision_number}
             </p>
           </div>
-          <Badge variant="outline">{WORK_ARTIFACT_STATUS_LABELS[artifact.status]}</Badge>
+          <StatusPill domain="artifact" state={artifact.status}>
+            {WORK_ARTIFACT_STATUS_LABELS[artifact.status]}
+          </StatusPill>
         </PlainButton>
       ))}
     </div>

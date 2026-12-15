@@ -213,6 +213,15 @@ test('renamed registry Badge bindings still enforce the status owner', () => {
   }
 });
 
+test('only StatusPill reads a pill color from the map', () => {
+  const readers = listProductSources(['app', 'components', 'hooks', 'lib']).filter(
+    (file) =>
+      file !== STATUS_HOME && readFileSync(resolve(repositoryRoot, file), 'utf8').includes('statusPillColor'),
+  );
+  // Elsewhere: render <StatusPill domain state>, which leaves no color to choose.
+  expect(readers).toEqual(['components/ui/badge.tsx']);
+});
+
 // Job, project and work states take their colors from one owner, so a state
 // keeps one color on every screen. Four local copies of the map once let
 // „In Bearbeitung“ drift; the owner decision of 2026-10-03 gave it its own

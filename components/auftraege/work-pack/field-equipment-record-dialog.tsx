@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -188,9 +188,9 @@ function VisitEntry({ visit }: { visit: FieldHistoryVisit }): ReactElement {
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">Wartungsbesuch am {formatGermanDate(visit.date)}</p>
-        <Badge variant={visit.outcome === 'complete' ? 'success' : 'warning'}>
+        <StatusPill domain="maintenanceOutcome" state={visit.outcome}>
           {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
-        </Badge>
+        </StatusPill>
       </div>
       {visit.equipment.isPredecessor && (
         <p className="text-xs text-muted-foreground">{equipmentLabel(visit.equipment)}</p>

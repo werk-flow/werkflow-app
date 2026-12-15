@@ -1,10 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import type { MetadataField } from '@/components/shared/metadata-section';
 import { type DerivedProjectStatus, type Project, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import { updateProject } from '@/lib/projects/actions';
-import { PROJECT_STATUS_CLASSES } from '../status-classes';
 import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
 
 type ProjectDetailMetadataOptions = {
@@ -27,9 +26,9 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
     {
       label: 'Status',
       value: (
-        <Badge variant="secondary" className={PROJECT_STATUS_CLASSES[liveDerivedStatus.status]}>
+        <StatusPill domain="project" state={liveDerivedStatus.status}>
           {PROJECT_STATUS_LABELS[liveDerivedStatus.status]}
-        </Badge>
+        </StatusPill>
       ),
     },
     ...projectPlannedDateFields(options),
