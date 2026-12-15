@@ -82,7 +82,7 @@ export function MoveDestinationBreadcrumbs({
       <PlainButton
         type="button"
         className={cn(
-          'rounded-md px-2 py-1 font-medium transition-colors hover:bg-hover',
+          'rounded-md px-2 py-1 font-medium transition-colors hover:bg-hover-ghost',
           currentFolderId === null && 'bg-accent',
         )}
         onClick={() => onSelectFolder(null)}
@@ -95,7 +95,7 @@ export function MoveDestinationBreadcrumbs({
           <PlainButton
             type="button"
             className={cn(
-              'truncate rounded-md px-2 py-1 font-medium transition-colors hover:bg-hover',
+              'truncate rounded-md px-2 py-1 font-medium transition-colors hover:bg-hover-ghost',
               folder.id === currentFolderId && 'bg-accent',
             )}
             onClick={() => onSelectFolder(folder.id)}

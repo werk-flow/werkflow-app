@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { Glob } from 'bun';
 import ColorJS from 'colorjs.io';
 import { parse as parseCss } from 'postcss';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { buttonVariants } from '@/components/ui/button';
+import { TimeProgressRing } from '@/components/zeiterfassung/time-progress-ring';
+import { WeeklyHoursChart } from '@/components/zeiterfassung/weekly-hours-chart';
 
 // Tier 2: every pair of colours that the interface stacks, in both themes. There is no list of
 // exceptions: a pair that fails gets another colour or another role. The rendered cascade and
@@ -110,6 +114,8 @@ const PAIRS: readonly Pairs[] = [
   ['mark', ['ring'], SURFACES],
   // `accent` and `hover` have no floor between them: the selected fill is the owner's, and grey against blue tells them apart.
   ['fill', ['panel', 'muted', 'accent', 'hover'], ['background']],
+  // Dark `hover` is `panel`, so what lies on a panel answers the pointer with `hover-ghost`.
+  ['fill', ['hover-ghost'], [...PAGE, 'hover']],
   ['line', ['border'], PAGE],
   ['line', ['scrollbar-thumb'], PAGE],
   // Marked text stays visible on every surface that holds text.
@@ -123,6 +129,9 @@ const PAIRS: readonly Pairs[] = [
     ['line', [`${family}-line`], ['background', `${family}-soft`]],
   ]),
   ['label', ['info-text', 'warning-text', 'success-text'], SURFACES],
+  // A bar on its track: `Progress`, the password meter, and the time ring's overtime.
+  ['mark', ['primary-text', 'success', 'warning', 'destructive'], ['muted']],
+  ['mark', ['status-overtime'], ['muted@0.4/background']],
   ['label', ['warning-foreground'], ['warning']],
   ['label', ['success-foreground'], ['success']],
   ['label', ['parked-soft'], ['parked']],
@@ -200,6 +209,57 @@ describe.each(Object.entries(themes))('%s palette', (_mode, theme) => {
     });
     expect(oranges).toEqual([]);
   });
+});
+
+const componentSources = [...new Glob('{app,components}/**/*.tsx').scanSync({ cwd: root })]
+  .filter((path) => !path.includes('.test.'))
+  .map((path) => ({ path, source: readFileSync(join(root, path), 'utf8') }));
+
+// One element's own classes only: a button inside a panel is the reviewer's to see.
+test('a panel does not answer the pointer with the hover fill, which is the panel itself in dark', () => {
+  const onPanel = componentSources.filter(({ source }) =>
+    [...source.matchAll(/className=(?:"[^"]*"|\{cn\([\s\S]*?\)\})/g)].some(
+      ([classes]) =>
+        /bg-(?:panel|calendar-cell-off)(?![\w-])/.test(classes) && /hover:bg-hover(?![\w-])/.test(classes),
+    ),
+  );
+  expect(onPanel.map(({ path }) => path)).toEqual([]);
+});
+
+// Work, break and overtime are equally light, so each is read against the page, never against its neighbour.
+test('the parts of a day are parted by the page colour', () => {
+  const day = {
+    date: '2026-12-15',
+    label: 'Di',
+    totalMinutes: 720,
+    workMinutes: 480,
+    breakMinutes: 60,
+    overtimeMinutes: 180,
+  };
+  const chart = renderToStaticMarkup(createElement(WeeklyHoursChart, { weekData: [day], todayIndex: 0 }));
+  const bar = /class="([^"]*flex-col-reverse[^"]*)">(.*?)<\/div><\/div>/.exec(chart);
+  expect(bar?.[1]).toContain('gap-0.5');
+  const heights = [...(bar?.[2] ?? '').matchAll(/height:([\d.]+)px/g)].map(([, height]) => Number(height));
+  expect(heights).toHaveLength(3);
+  // A day as long as the axis still fits into it with its gaps.
+  expect(heights.reduce((sum, height) => sum + height, 0) + 2 * 2).toBeLessThanOrEqual(180);
+
+  const ring = renderToStaticMarkup(createElement(TimeProgressRing, { totalMinutes: 480, breakMinutes: 60 }));
+  const arcs = [...ring.matchAll(/stroke="(var[^"]+)" stroke-dasharray="([\d.]+) /g)].map(
+    ([, stroke, length]) => ({
+      stroke,
+      length: Number(length),
+    }),
+  );
+  // Each coloured arc lies on a longer one in the page colour.
+  expect(arcs.map(({ stroke }) => stroke)).toEqual([
+    'var(--background)',
+    'var(--status-break)',
+    'var(--background)',
+    'var(--status-work)',
+  ]);
+  for (const index of [0, 2])
+    expect((arcs[index]?.length ?? 0) - (arcs[index + 1]?.length ?? 0)).toBeCloseTo(4);
 });
 
 test('only the main button wears the orange; a tick wears `control`', () => {

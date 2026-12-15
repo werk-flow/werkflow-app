@@ -4,13 +4,7 @@ const STRENGTH_LABELS = ['Sehr schwach', 'Schwach', 'Ausreichend', 'Gut', 'Sehr 
 
 // Semantic tokens only (werkflow-design): the weak end reads red, the middle
 // yellow, the strong end green; no functional colour literal in JSX.
-const FILL_CLASSES = [
-  'bg-destructive-mid',
-  'bg-warning-mid',
-  'bg-warning-mid',
-  'bg-success-mid',
-  'bg-success-mid',
-] as const;
+const FILL_CLASSES = ['bg-destructive', 'bg-warning', 'bg-warning', 'bg-success', 'bg-success'] as const;
 
 type PasswordStrengthMeterProps = {
   level: number;

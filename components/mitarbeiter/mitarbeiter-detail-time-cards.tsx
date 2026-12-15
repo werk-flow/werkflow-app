@@ -141,7 +141,7 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
  * one failure surface.
  */
 function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDetailLiveTime }) {
-  const { status, weekLoading, weekError, weekStale, targetsStale, refetchWeek } = liveTime;
+  const { weekLoading, weekError, weekStale, targetsStale, refetchWeek } = liveTime;
   const { todayTarget, todayTargetMinutes, todayTargetHint, memberBreakdown, dailyPercentage } = liveTime;
   const noTargetReason = todayTarget ? getNoTargetReason(todayTarget) : null;
   const weekFailed = weekError !== null || weekStale;
@@ -167,12 +167,7 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
             : formatDuration(memberBreakdown.workMinutes)}
         </span>
       </div>
-      <Progress
-        value={dailyPercentage}
-        label="Tagesfortschritt"
-        className="h-2"
-        indicatorClassName={cn('bg-success-mid', status?.status === 'working' && 'opacity-80')}
-      />
+      <Progress value={dailyPercentage} label="Tagesfortschritt" className="h-2" tone="success" />
       {noTargetReason && (
         <p className="text-xs text-muted-foreground">{noTargetReason} – heute keine Sollarbeitszeit.</p>
       )}

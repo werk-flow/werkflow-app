@@ -101,7 +101,7 @@
      of its own goes here and in the dark block. `panel`: a quiet region that holds content; `muted`
      fills a small part (an avatar, a track, a key cap). `hover`: what the pointer, the keyboard or an
      open menu is on; `accent` is what is selected, a fill without a frame; `hover-ghost`: a button
-     without a frame, which also shows on a hovered row. */
+     without a frame, which also shows on a hovered row and on a `panel`. */
   --background: #ffffff;
   --foreground: #0d2038;
   --card: var(--background);

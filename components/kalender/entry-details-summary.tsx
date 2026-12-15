@@ -29,7 +29,7 @@ function DetailCard({
       disabled={!interactive}
       className={cn(
         'flex w-full items-center gap-2 rounded-md bg-panel px-3 py-2 text-left text-sm transition-colors',
-        interactive && 'cursor-pointer hover:bg-hover',
+        interactive && 'cursor-pointer hover:bg-hover-ghost',
       )}
     >
       <span className="text-muted-foreground">{icon}</span>

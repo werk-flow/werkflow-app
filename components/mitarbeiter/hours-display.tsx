@@ -33,7 +33,6 @@ function formatPercentage(percentage: number): string {
 }
 
 export function HoursDisplay({ status, visibility = 'visible', target }: HoursDisplayProps) {
-  const effectiveStatus = status?.status ?? 'clocked_out';
   // The server and the hydrating render show the recorded minutes, the tick
   // adds the running ones after mount, split by the day rule as the detail
   // and the week split them (`memberLiveDay`). It ticks for every running
@@ -58,12 +57,6 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
     () => calculatePercentage(totalMinutes, goalMinutes),
     [goalMinutes, totalMinutes],
   );
-
-  // Determine indicator color based on progress
-  const getIndicatorColor = () => {
-    if (percentage >= 100) return 'bg-success-mid';
-    return 'bg-primary-text';
-  };
 
   if (visibility !== 'visible') {
     const hidden = visibility === 'hidden';
@@ -95,7 +88,7 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
         value={percentage}
         label={`Tagesfortschritt: ${formatPercentage(percentage)}`}
         className="h-2 flex-1"
-        indicatorClassName={cn(getIndicatorColor(), effectiveStatus === 'working' && 'opacity-80')}
+        tone={percentage >= 100 ? 'success' : 'progress'}
       />
       <span
         className={cn(

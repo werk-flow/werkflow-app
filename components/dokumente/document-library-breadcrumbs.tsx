@@ -37,7 +37,7 @@ export function DocumentLibraryBreadcrumbs({
         data-document-breadcrumb-folder-drop-id="root"
         className={cn(
           PRESS_FEEDBACK_CLASS,
-          'rounded-sm border border-transparent px-2 py-1 transition-colors hover:bg-hover hover:text-foreground',
+          'rounded-sm border border-transparent px-2 py-1 transition-colors hover:bg-hover-ghost hover:text-foreground',
           !currentFolderId && 'bg-accent text-foreground cursor-not-allowed',
           dropTargetId === 'root' && 'border-primary-text bg-panel text-foreground',
         )}
@@ -61,7 +61,7 @@ export function DocumentLibraryBreadcrumbs({
             data-document-breadcrumb-folder-drop-id={folder.id}
             className={cn(
               PRESS_FEEDBACK_CLASS,
-              'rounded-sm border border-transparent px-2 py-1 transition-colors hover:bg-hover hover:text-foreground',
+              'rounded-sm border border-transparent px-2 py-1 transition-colors hover:bg-hover-ghost hover:text-foreground',
               currentFolderId === folder.id && 'bg-accent text-foreground cursor-not-allowed',
               dropTargetId === folder.id && 'border-primary-text bg-panel text-foreground',
             )}

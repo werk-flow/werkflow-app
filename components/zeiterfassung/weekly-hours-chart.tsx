@@ -27,6 +27,8 @@ const GRID_HOURS = [2, 4, 6, 8, 10, 12];
 const MIN_AXIS_CEILING_MINUTES = 8 * 60;
 const BAR_HEIGHT = 180;
 const LABEL_AREA = 24;
+/** The page shows between two parts of a bar (`gap-0.5`): their colours are equally light. */
+const PART_GAP = 2;
 
 type WeeklyHoursChartBarsProps = {
   data: DayData[];
@@ -63,11 +65,10 @@ function WeeklyHoursChartBars({ data, todayIndex, narrowBars, minutesToPx }: Wee
           >
             <div
               className={cn(
-                'flex flex-col-reverse overflow-hidden rounded-t-sm',
+                'flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-sm',
                 narrowBars ? 'w-full max-w-[66px]' : 'w-[85%]',
                 isToday && 'ring-1 ring-primary-text',
               )}
-              style={{ height: workPx + breakPx + overtimePx }}
             >
               {workPx > 0 && <div className="w-full shrink-0 bg-success-mid" style={{ height: workPx }} />}
               {breakPx > 0 && <div className="w-full shrink-0 bg-warning-mid" style={{ height: breakPx }} />}
@@ -219,8 +220,8 @@ export function WeeklyHoursChart({
 
   if (!data.length) return null;
 
-  // Helper: convert minutes to px offset from bottom of bar area
-  const minutesToPx = (mins: number) => (mins / maxMinutes) * BAR_HEIGHT;
+  // Helper: convert minutes to px offset from bottom of bar area. A full bar leaves room for its two gaps.
+  const minutesToPx = (mins: number) => (mins / maxMinutes) * (BAR_HEIGHT - 2 * PART_GAP);
 
   return (
     <div className={cn('isolate w-full overflow-hidden', className)}>
