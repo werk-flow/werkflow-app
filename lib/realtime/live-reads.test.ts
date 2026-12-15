@@ -20,6 +20,8 @@ function heldLiveReads(): {
   reading: boolean[];
   setReadKey: (key: string) => void;
   suspend: (on: boolean) => void;
+  holdResults: (on: boolean) => void;
+  heldResults: () => number;
 } {
   const started: HeldRead[] = [];
   const committed: string[] = [];
@@ -27,6 +29,8 @@ function heldLiveReads(): {
   const reading: boolean[] = [];
   let readKey = 'inputs-a';
   let suspended = false;
+  let holding = false;
+  let held = 0;
   const reads = createLiveReads<string>({
     read: (signal) =>
       new Promise<string>((resolve, reject) => {
@@ -48,6 +52,10 @@ function heldLiveReads(): {
     commit: (result) => committed.push(result),
     fail: (error) => failed.push(error),
     holdFollowUp: () => suspended,
+    holdEventResult: () => {
+      if (holding) held += 1;
+      return holding;
+    },
   });
   return {
     reads,
@@ -57,6 +65,8 @@ function heldLiveReads(): {
     reading,
     setReadKey: (key) => (readKey = key),
     suspend: (on) => (suspended = on),
+    holdResults: (on) => (holding = on),
+    heldResults: () => held,
   };
 }
 
@@ -190,6 +200,7 @@ test('a thrown read reports its failure only while it is current', async () => {
     commit: () => undefined,
     fail: (error) => failures.push(error),
     holdFollowUp: () => false,
+    holdEventResult: () => false,
   });
   const first = reads.request('refresh');
   fail(new Error('network'));
@@ -219,6 +230,22 @@ test('an event-only follow-up waits while the view is suspended; a refresh still
   void view.reads.request('refresh');
   await readAt(view.started, 1).answer('dropped');
   expect(view.started, 'A refresh bypasses the suspension, as refresh() always did.').toHaveLength(3);
+});
+
+test('an event result that lands while the user drags or types never commits; a refresh result does', async () => {
+  const view = heldLiveReads();
+  void view.reads.request('event');
+  view.holdResults(true);
+  await readAt(view.started, 0).answer('während der Eingabe');
+  expect(view.committed, 'A read started before the typing must not move the rows under it.').toEqual([]);
+  expect(view.heldResults()).toBe(1);
+
+  const save = view.reads.request('refresh');
+  await readAt(view.started, 1).answer('nach dem Speichern');
+  await save;
+  expect(view.committed, 'The own save still shows its result while the user types.').toEqual([
+    'nach dem Speichern',
+  ]);
 });
 
 test('a replace aborts the read in flight for the same inputs and reads at once', async () => {
@@ -260,6 +287,7 @@ test('a refresh in the microtask after a reader returns drops its answer: nothin
     commit: (result) => result.apply(),
     fail: (error) => failures.push(error),
     holdFollowUp: () => false,
+    holdEventResult: () => false,
   });
   void reads.request('event');
   const first = network[0];

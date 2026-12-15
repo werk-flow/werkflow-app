@@ -99,8 +99,8 @@ let progress: DraftSendProgress | null = null;
 let listening = false;
 /** One send at a time: two triggers never upload the same photo twice. */
 let queue: Promise<unknown> = Promise.resolve();
-/** Each open editor's guard per draft: a draft is open while any editor of it holds one. */
-const openInEditor = new Map<string, Set<symbol>>();
+/** Each open editor's own guard: a draft is open while any guard names it. */
+const openInEditor = new Set<{ draftId: string }>();
 const { subscribe, notify } = createListeners();
 
 /** Tells `listener` whenever a draft or the upload progress changed. Returns the unsubscribe. */
@@ -119,18 +119,22 @@ export function draftChangedOnDevice(): void {
 
 /**
  * Marks a draft as open in one editor of this tab until the returned function runs: it is not sent
- * by itself meanwhile. Each editor holds its own guard, so a release that comes late, after the
- * draft was opened again, removes only its own.
+ * by itself meanwhile, and the lists leave it out (`isDraftOpenInEditor`). Each editor holds its own
+ * guard, so a release that comes late, after the draft was opened again, removes only its own.
  */
 export function keepDraftOpen(draftId: string): () => void {
-  const guard = Symbol(draftId);
-  const guards = openInEditor.get(draftId) ?? new Set<symbol>();
-  guards.add(guard);
-  openInEditor.set(draftId, guards);
+  const guard = { draftId };
+  openInEditor.add(guard);
+  notify();
   return () => {
-    guards.delete(guard);
-    if (guards.size === 0 && openInEditor.get(draftId) === guards) openInEditor.delete(draftId);
+    openInEditor.delete(guard);
+    notify();
   };
+}
+
+/** Whether an editor of this tab holds the draft open. */
+export function isDraftOpenInEditor(draftId: string): boolean {
+  return [...openInEditor].some((guard) => guard.draftId === draftId);
 }
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
@@ -347,7 +351,7 @@ async function sendOne(
   if (!draft.ready) return 'skipped';
   if (
     policy !== 'person' &&
-    (openInEditor.has(draftId) ||
+    (isDraftOpenInEditor(draftId) ||
       draft.refusal !== null ||
       (policy === 'automatic' && isPastUnsentLimit(draft)))
   )

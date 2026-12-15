@@ -82,17 +82,19 @@ export function useCalendarData({
     if (isAdminOrManager && !parkedJobsLoadedRef.current) void fetchParkedJobs();
   }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoadedRef]);
 
-  const { parkingContexts, parkingContextsRef, fetchParkingContexts } = useParkingContexts({
-    isScopeActive,
-    isAdminOrManager,
-    reportReadFailure,
-    organizationId,
-  });
+  const { parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
+    useParkingContexts({
+      isScopeActive,
+      isAdminOrManager,
+      reportReadFailure,
+      organizationId,
+    });
 
   useRealtimeRouterRefresh({ tables: ['organization_members', 'profiles', 'organization_settings'] });
   useLiveView<null>({
     tables: ['work_blockers'],
-    read: async () => ((await fetchParkingContexts()) ? { ok: true, data: null } : { ok: false }),
+    read: async ({ onlyEvents }) =>
+      (await readParkingContexts(onlyEvents)) ? { ok: true, data: null } : { ok: false },
     initialData: null,
     enabled: isAdminOrManager,
     eventFilter: (event) => {

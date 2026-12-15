@@ -20,6 +20,9 @@
  *   applies in `commit`, so a dropped or aborted read changes nothing.
  * - A follow-up only events asked for waits while the view is suspended
  *   (`holdFollowUp`): an open dialog gets its one catch-up read on close.
+ * - A result only events asked for does not commit while the user drags or
+ *   types (`holdEventResult`), even when its read started before: the view
+ *   reads once after the hold, so nothing moves under the pointer or cursor.
  */
 
 /**
@@ -30,7 +33,8 @@ export type LiveReadRequest = 'event' | 'refresh' | 'replace';
 
 export type LiveReadsOptions<Result> = {
   /** Returns the result and writes nothing: `commit` applies it, and only when it may still commit. */
-  read: (signal: AbortSignal) => Promise<Result>;
+  /** `onlyEvents` is true when no save or retry waits for this read: its result may be held (`holdEventResult`). */
+  read: (signal: AbortSignal, onlyEvents: boolean) => Promise<Result>;
   /** The inputs a read requested now reads for, such as a search. */
   readKey: () => string;
   /** True from the first read until no read runs or waits. */
@@ -39,6 +43,8 @@ export type LiveReadsOptions<Result> = {
   fail: (error: unknown) => void;
   /** True when the view is suspended and keeps an event-only follow-up for its catch-up. */
   holdFollowUp: () => boolean;
+  /** True when the view holds an event-only result instead of committing it, and reads once later. */
+  holdEventResult: () => boolean;
 };
 
 export type LiveReads = {
@@ -57,6 +63,8 @@ type InFlightRead = {
   controller: AbortController;
   readKey: string;
   dropResult: boolean;
+  /** Only Realtime events asked for this read: no save or retry waits for its result. */
+  eventOnly: boolean;
   /** Resolves the requests this read answers when it settles. */
   waiters: (() => void)[];
   followUp: PromiseWithResolvers<void> | null;
@@ -74,8 +82,8 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
 
   const run = async (read: InFlightRead): Promise<void> => {
     try {
-      const result = await options.read(read.controller.signal);
-      if (mayCommit(read)) options.commit(result);
+      const result = await options.read(read.controller.signal, read.eventOnly);
+      if (mayCommit(read) && !(read.eventOnly && options.holdEventResult())) options.commit(result);
     } catch (error) {
       if (mayCommit(read)) options.fail(error);
     }
@@ -90,19 +98,21 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
     }
     // A dropped result answered nobody: its requesters wait for the follow-up.
     if (read.dropResult) {
-      start([...read.waiters, read.followUp.resolve]);
+      start([...read.waiters, read.followUp.resolve], false);
       return;
     }
-    start([read.followUp.resolve]);
+    // Only events join a follow-up whose read keeps its result: a refresh drops that result.
+    start([read.followUp.resolve], true);
     answer(read.waiters);
   };
 
   /** Runs a read now for the requests it answers. */
-  const start = (waiters: (() => void)[]): void => {
+  const start = (waiters: (() => void)[], eventOnly: boolean): void => {
     const read: InFlightRead = {
       controller: new AbortController(),
       readKey: options.readKey(),
       dropResult: false,
+      eventOnly,
       waiters,
       followUp: null,
     };
@@ -128,7 +138,7 @@ export function createLiveReads<Result>(options: LiveReadsOptions<Result>): Live
         waiters.push(...current.waiters);
         if (current.followUp) waiters.push(current.followUp.resolve);
       }
-      start(waiters);
+      start(waiters, kind === 'event' && (!current || (current.eventOnly && !current.dropResult)));
       return promise;
     },
     discard: () => {

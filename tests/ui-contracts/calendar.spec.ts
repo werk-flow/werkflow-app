@@ -49,6 +49,108 @@ test('ordinary events share one feature debounce across tables', async ({ page }
   await readCount(page, 2);
 });
 
+// realtime-and-caching.md, "Feedback and stability": another person's change never moves what
+// the user types. The live view holds its event read while the user types and reads once after.
+test('a colleague’s change waits while the user types and is read once the field loses focus', async ({
+  page,
+}) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByLabel('Notiz').fill('Rohrbruch im Keller');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(1_100);
+  await readCount(page, 1);
+  await expect(page.getByLabel('Daten')).toHaveText('vorher');
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'aktuell');
+  await expect(page.getByLabel('Daten')).toHaveText('aktuell');
+});
+
+test('a colleague’s change read before the user typed lands only once the field loses focus', async ({
+  page,
+}) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await page.getByLabel('Notiz').fill('Rohrbruch im Keller');
+  await resolveRead(page, 1, 'unterwegs');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+    .toBe('true');
+  await expect(page.getByLabel('Daten')).toHaveText('vorher');
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  await readCount(page, 3);
+  await resolveRead(page, 2, 'aktuell');
+  await expect(page.getByLabel('Daten')).toHaveText('aktuell');
+});
+
+test('a colleague’s parked job read before the user typed lands only once the field loses focus', async ({
+  page,
+}) => {
+  const parkedReads = (): Promise<number> => page.evaluate(() => window.calendarContract.parkedReads);
+  const resolveParked = (label: string): Promise<void> =>
+    page.evaluate((label) => window.calendarContract.resolveParked(label), label);
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = true;
+  });
+  await resolveRead(page, 0, 'vorher');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'aktuell');
+  await expect.poll(parkedReads).toBe(1);
+  await page.getByLabel('Notiz').fill('Rohrbruch im Keller');
+  await resolveParked('geparkt-unterwegs');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+    .toBe('true');
+  await expect(page.getByLabel('Geparkt')).toHaveText('');
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  await readCount(page, 3);
+  await resolveRead(page, 2, 'aktuell');
+  await expect.poll(parkedReads).toBe(2);
+  await resolveParked('geparkt-aktuell');
+  await expect(page.getByLabel('Geparkt')).toHaveText('geparkt-aktuell');
+});
+
+test('a colleague’s Parkplatz note read before the user typed lands only once the field loses focus', async ({
+  page,
+}) => {
+  const contextReads = (): Promise<number> => page.evaluate(() => window.calendarContract.contextReads);
+  await expect.poll(contextReads).toBe(1);
+  await page.evaluate(() => {
+    window.calendarContract.holdContexts = true;
+  });
+  await page.evaluate(() =>
+    window.calendarContract.emit('work_blockers', { id: 'blocker-geparkt', kind: 'parking' }),
+  );
+  await page.clock.runFor(151);
+  await expect.poll(contextReads).toBe(2);
+  await page.getByLabel('Notiz').fill('Rohrbruch im Keller');
+  await page.evaluate(() => window.calendarContract.resolveContexts('Material fehlt noch'));
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+    .toBe('true');
+  await expect(page.getByLabel('Parkplatz')).toHaveText('');
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  await expect.poll(contextReads).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveContexts('Material ist da'));
+  await expect(page.getByLabel('Parkplatz')).toHaveText('Material ist da');
+});
+
+test('a focused field nobody typed in holds no live change', async ({ page }) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByLabel('Notiz').focus();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+});
+
 test('reconnect recovers a write made after an earlier read inside the disconnected gap', async ({
   page,
 }) => {

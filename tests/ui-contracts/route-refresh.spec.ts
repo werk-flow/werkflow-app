@@ -52,6 +52,40 @@ for (const pauseBeforeSettle of [false, true]) {
   });
 }
 
+// realtime-and-caching.md, "Feedback and stability": another person's change never moves what
+// the user types. The route refresh waits while the user types and runs once after.
+test('a colleague’s change waits while the user types and refreshes once the field loses focus', async ({
+  page,
+}) => {
+  assertWorkspaceTestLock();
+  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
+  if (!bundle) throw new Error('Run through the UI contract runner');
+  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+  const url = 'http://localhost/ui-contracts';
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<html lang="de"><body><div id="root"></div></body></html>',
+    }),
+  );
+  await page.goto(url);
+  await page.evaluate(() => {
+    window.uiContractFixture = 'route-refresh';
+  });
+  await page.addScriptTag({ path: bundle });
+  await expect(page.getByLabel('Serverstand')).toHaveText('vorher');
+  await page.getByLabel('Notiz').fill('Rückruf vereinbart');
+  await page.evaluate(() => window.calendarContract.emit('clients'));
+  await page.clock.runFor(1_100);
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+  await page.getByLabel('Notiz').blur();
+  await page.clock.runFor(151);
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+  await page.clock.runFor(1_100);
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+});
+
 test('the echo of a save that arrives before its response refreshes nothing', async ({ page }) => {
   assertWorkspaceTestLock();
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;

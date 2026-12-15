@@ -37,6 +37,7 @@ import {
 import type { CalendarJob } from '@/lib/jobs/types';
 import { REALTIME_DEBOUNCE_MS, REALTIME_MAX_DEFER_MS } from '@/lib/realtime/events';
 import { createTrailingScheduler } from '@/lib/realtime/scheduler';
+import { liveUpdatesHeld } from '@/lib/ui/interaction-hold';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import type { EntryChangeRequestMap, TimeEntry } from '@/lib/time-tracking/types';
 import { EMPTY_HOLIDAY_CALENDAR, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
@@ -100,7 +101,8 @@ type Generations = Record<CalendarDataset, number>;
  * `superseded`: a newer read, a mutation, a scope change or navigation took
  * over before this read could commit. It is neither a success nor a failure.
  */
-type WindowReadOutcome = 'committed' | 'failed' | 'superseded';
+/** `held`: an event-only result arrived while the user dragged or typed and was not applied. */
+type WindowReadOutcome = 'committed' | 'failed' | 'superseded' | 'held';
 type InFlightRead = {
   scopeKey: string;
   controller: AbortController;
@@ -109,6 +111,8 @@ type InFlightRead = {
   range: CalendarFetchRange;
   /** Upgraded to `freshness` when a catch-up, settlement or refresh shares the read. */
   purpose: WindowReadPurpose;
+  /** Cleared when a caller other than a Realtime event shares the read: its result must land. */
+  holdable: { onlyEvents: boolean };
   promise: Promise<WindowReadOutcome>;
 };
 
@@ -261,6 +265,7 @@ type WindowRead = (
   requestedRange: CalendarFetchRange,
   purpose: WindowReadPurpose,
   invalidatedAt?: number,
+  onlyEvents?: boolean,
 ) => Promise<WindowReadOutcome>;
 
 /** The scope one window read belongs to and the refs it reads and writes. */
@@ -284,10 +289,10 @@ type WindowReadCommit = {
 /** Awaits the pair of one read and commits it, unless a newer read, a mutation or a scope change took over. */
 async function settleWindowRead(
   { organizationId, scopeKey, ownership, stateRef, inFlightRef, onReadFailedRef }: WindowReadScope,
-  { dispatch, setChangeRequestMap, currentGeneration }: WindowReadCommit,
+  { dispatch, setChangeRequestMap, currentGeneration, allocateGeneration }: WindowReadCommit,
   range: CalendarFetchRange,
   generations: Generations,
-  signal: AbortSignal,
+  { signal, holdable }: { signal: AbortSignal; holdable: { onlyEvents: boolean } },
 ): Promise<WindowReadOutcome> {
   const [window, board] = await readWindowPair(organizationId, range, signal);
   if (inFlightRef.current?.generations === generations) inFlightRef.current = null;
@@ -302,6 +307,13 @@ async function settleWindowRead(
     }
     onReadFailedRef.current();
     return 'failed';
+  }
+  if (holdable.onlyEvents && liveUpdatesHeld()) {
+    // Nothing moves under a drag or the cursor: the live view reads once after the hold.
+    for (const dataset of current) {
+      dispatch({ type: 'reads-invalidated', scopeKey, dataset, generation: allocateGeneration(dataset) });
+    }
+    return 'held';
   }
   const data = windowDatasets(window, board);
   for (const dataset of current) {
@@ -335,10 +347,12 @@ function startWindowRead(
     requestedRange,
     purpose,
     invalidatedAt,
+    onlyEvents,
   }: {
     requestedRange: CalendarFetchRange;
     purpose: WindowReadPurpose;
     invalidatedAt: number | undefined;
+    onlyEvents: boolean;
   },
 ): Promise<WindowReadOutcome> {
   const { scopeKey, ownership, stateRef, inFlightRef } = scope;
@@ -366,6 +380,7 @@ function startWindowRead(
     })
   ) {
     if (purpose === 'freshness') running.purpose = 'freshness';
+    if (!onlyEvents) running.holdable.onlyEvents = false;
     return running.promise;
   }
   const generations = {
@@ -383,8 +398,12 @@ function startWindowRead(
   running?.controller.abort();
   const controller = new AbortController();
   const startedAt = performance.now();
-  const promise = settleWindowRead(scope, commit, range, generations, controller.signal);
-  inFlightRef.current = { scopeKey, controller, startedAt, generations, range, purpose, promise };
+  const holdable = { onlyEvents };
+  const promise = settleWindowRead(scope, commit, range, generations, {
+    signal: controller.signal,
+    holdable,
+  });
+  inFlightRef.current = { scopeKey, controller, startedAt, generations, range, purpose, holdable, promise };
   return promise;
 }
 
@@ -452,7 +471,7 @@ function runSettlementRead(
   ownership: CalendarMutationOwnership,
   readWindow: WindowRead,
   neededRef: RefObject<CalendarFetchRange>,
-  readPlanningExtrasRef: RefObject<(() => Promise<boolean>) | undefined>,
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>,
   onReadFailedRef: RefObject<() => void>,
 ): void {
   if (ownership.count > 0) return;
@@ -551,18 +570,20 @@ function useCalendarLiveRead({
   stateRef: RefObject<State>;
   scopeKey: string;
   neededRef: RefObject<CalendarFetchRange>;
-  readPlanningExtrasRef: RefObject<(() => Promise<boolean>) | undefined>;
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>;
   isMutating: boolean;
 }): void {
   useLiveView<null>({
     tables: CALENDAR_TABLES,
-    read: async ({ invalidatedAt }) => {
+    read: async ({ invalidatedAt, onlyEvents }) => {
       const outcome = await followSupersededReads(
-        () => readWindow(neededRef.current, 'freshness', invalidatedAt),
+        () => readWindow(neededRef.current, 'freshness', invalidatedAt, onlyEvents),
         () => ownership.active && stateRef.current.scopeKey === scopeKey,
       );
+      // A held result answers at once, so the live view still sees the hold and schedules its catch-up.
+      if (outcome === 'held') return { ok: true, data: null };
       const extrasOk = ownership.active
-        ? await (readPlanningExtrasRef.current?.() ?? Promise.resolve(true))
+        ? await (readPlanningExtrasRef.current?.(onlyEvents) ?? Promise.resolve(true))
         : false;
       return outcome === 'committed' && extrasOk ? { ok: true, data: null } : { ok: false };
     },
@@ -576,7 +597,7 @@ function useRefreshAll(
   readWindow: WindowRead,
   ownership: CalendarMutationOwnership,
   neededRef: RefObject<CalendarFetchRange>,
-  readPlanningExtrasRef: RefObject<(() => Promise<boolean>) | undefined>,
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>,
 ): () => Promise<void> {
   return useCallback(async () => {
     await readWindow(neededRef.current, 'freshness');
@@ -615,8 +636,15 @@ export type UseCalendarRangeDataOptions = {
    * range-scoped (parked jobs). Their outcome joins the adapter's
    * truthfulness; they never gate range readiness.
    */
-  readPlanningExtras?: () => Promise<boolean>;
+  readPlanningExtras?: PlanningExtrasRead;
 };
+
+/**
+ * Reads the extras and answers whether they are truthful. With `onlyEvents`,
+ * a result that lands while the user drags or types is not applied and
+ * counts as truthful: the live view reads once after the hold.
+ */
+export type PlanningExtrasRead = (onlyEvents?: boolean) => Promise<boolean>;
 
 export type CalendarRangeData = {
   entries: TimeEntry[];
@@ -698,11 +726,11 @@ export function useCalendarRangeData(options: UseCalendarRangeDataOptions): Cale
   }
 
   const readWindow = useCallback<WindowRead>(
-    (requestedRange, purpose, invalidatedAt) =>
+    (requestedRange, purpose, invalidatedAt, onlyEvents = false) =>
       startWindowRead(
         { organizationId, scopeKey, ownership, stateRef, inFlightRef, onReadFailedRef },
         { dispatch, setChangeRequestMap, currentGeneration, allocateGeneration },
-        { requestedRange, purpose, invalidatedAt },
+        { requestedRange, purpose, invalidatedAt, onlyEvents },
       ),
     [organizationId, scopeKey, ownership, allocateGeneration, currentGeneration, stateRef],
   );

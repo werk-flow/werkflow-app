@@ -1,6 +1,7 @@
 import { Suspense, use, useEffect, useState } from 'react';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogTrigger,
@@ -59,6 +60,8 @@ function Reader(): React.JSX.Element {
       <button onClick={() => setEnabled((current) => !current)}>
         {enabled ? 'Aktualisierung pausieren' : 'Aktualisierung fortsetzen'}
       </button>
+      {/* Typing here holds the route refresh (lib/ui/interaction-hold.ts). */}
+      <Input aria-label="Notiz" />
       <Dialog>
         <DialogTrigger asChild>
           <Button>Dialog öffnen</Button>

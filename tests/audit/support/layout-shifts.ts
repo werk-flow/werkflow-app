@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
 
@@ -77,8 +77,18 @@ export async function installShiftRecorder(page: Page): Promise<void> {
   await page.addInitScript(recorderScript);
 }
 
+/** Forgets the shifts recorded so far: a lab step measures from its own start. */
+export async function resetShifts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const state = window.__werkflowShifts;
+    if (!state) return;
+    state.shifts = [];
+    state.usableAt = null;
+  });
+}
+
 /** Marks the page usable: every later shift without an input fails. */
-async function markUsable(page: Page): Promise<void> {
+export async function markUsable(page: Page): Promise<void> {
   await page.evaluate(() => {
     if (window.__werkflowShifts) window.__werkflowShifts.usableAt = performance.now();
   });
@@ -102,7 +112,7 @@ export async function shiftsAfterUsable(page: Page, route: string): Promise<Shif
         requestAnimationFrame(next);
       }),
   );
-  const report = await readShifts(page);
+  const report = await readShifts(page, false);
   // The streaming scores per region, beside the run's evidence, for the skeleton review.
   const directory = runDirectory(currentRunKey());
   mkdirSync(directory, { recursive: true });
@@ -110,8 +120,30 @@ export async function shiftsAfterUsable(page: Page, route: string): Promise<Shif
   return report;
 }
 
-async function readShifts(page: Page): Promise<ShiftReport> {
-  return page.evaluate(() => {
+/**
+ * A lab step's check: no shift after its usable result, also none within
+ * 500 ms of the step's own input, which its usable result follows that
+ * closely. A step the baseline names must still move, or its entry is stale.
+ */
+export async function expectNoShiftAfterUsable(
+  page: Page,
+  stepId: string,
+  baselined: boolean,
+): Promise<void> {
+  const { afterUsable } = await readShifts(page, true);
+  if (!baselined) {
+    expect(afterUsable, `${stepId}: content moved after the step's result was usable`).toEqual([]);
+    return;
+  }
+  expect(
+    afterUsable.length,
+    `${stepId}: nothing moved after usable; remove its entry from lib/testing/lab-shift-baseline.json`,
+  ).toBeGreaterThan(0);
+}
+
+/** The shifts by phase; with `countInput`, a shift after usable counts even within 500 ms of an input. */
+async function readShifts(page: Page, countInput: boolean): Promise<ShiftReport> {
+  return page.evaluate((countInput) => {
     const state = window.__werkflowShifts;
     const report: ShiftReport = { streaming: {}, afterUsable: [] };
     if (!state) return report;
@@ -120,11 +152,11 @@ async function readShifts(page: Page): Promise<ShiftReport> {
       if (state.usableAt === null || shift.startTime < state.usableAt) {
         for (const region of regions)
           report.streaming[region] = Number(((report.streaming[region] ?? 0) + shift.value).toFixed(4));
-      } else if (!shift.hadRecentInput) {
+      } else if (countInput || !shift.hadRecentInput) {
         for (const region of regions)
           report.afterUsable.push({ region, value: Number(shift.value.toFixed(4)) });
       }
     }
     return report;
-  });
+  }, countInput);
 }

@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/actions';
 import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/board-actions';
 import type { CalendarJob } from '@/lib/jobs/types';
+import type { JobParkingContext } from '@/lib/parking/types';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 
 export const CalendarOrganizationContext = createContext('org-a');
@@ -50,13 +51,37 @@ declare global {
       system: (payload: unknown) => void;
       captureLateDelivery: () => () => void;
       emit: (table?: RealtimeTable, row?: Record<string, unknown>) => void;
+      /** While true, each parked-jobs read waits for `resolveParked`. */
+      holdParked: boolean;
+      parkedReads: number;
+      resolveParked: (label: string) => void;
+      /** While true, each Parkplatz context read waits for `resolveContexts`. */
+      holdContexts: boolean;
+      contextReads: number;
+      resolveContexts: (note: string) => void;
     };
   }
 }
+const parkedReads: Array<(label: string) => void> = [];
+const contextReads: Array<(note: string) => void> = [];
 window.calendarContract = {
   reads: [],
   windowSignals: [],
   boardSignals: [],
+  holdParked: false,
+  parkedReads: 0,
+  resolveParked(label) {
+    const resolve = parkedReads.shift();
+    if (!resolve) throw new Error('No held parked-jobs read.');
+    resolve(label);
+  },
+  holdContexts: false,
+  contextReads: 0,
+  resolveContexts(note) {
+    const resolve = contextReads.shift();
+    if (!resolve) throw new Error('No held Parkplatz context read.');
+    resolve(note);
+  },
   resolveRead(index, label, success = true, closureLabel) {
     const pending = reads[index];
     if (!pending) throw new Error(`No held calendar read ${index}.`);
@@ -122,6 +147,39 @@ window.calendarContract = {
       }
   },
 };
+/** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
+export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
+  window.calendarContract.parkedReads += 1;
+  if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
+  return new Promise((resolve) =>
+    parkedReads.push((label) => resolve({ success: true, jobs: [contractJob(label)] })),
+  );
+}
+/** The Parkplatz context read of the calendar fixture; empty at once unless the spec holds it. */
+export function readParkingContextsContract(): Promise<{ success: true; contexts: JobParkingContext[] }> {
+  window.calendarContract.contextReads += 1;
+  if (!window.calendarContract.holdContexts) return Promise.resolve({ success: true, contexts: [] });
+  return new Promise((resolve) =>
+    contextReads.push((note) =>
+      resolve({
+        success: true,
+        contexts: [
+          {
+            jobId: 'job-geparkt',
+            blockerId: 'blocker-geparkt',
+            version: 1,
+            reason: 'material',
+            note,
+            responsibleEmployeeRecordId: null,
+            responsibleName: null,
+            nextReviewDate: null,
+            updatedAt: '2026-09-08T10:00:00Z',
+          },
+        ],
+      }),
+    ),
+  );
+}
 export function fetchCalendarWindow(
   input: CalendarWindowInput,
   signal?: AbortSignal,

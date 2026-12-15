@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 
+import { holdLiveUpdates } from '@/lib/ui/interaction-hold';
+
 import {
   isTableItemSelected,
   type DocumentLibraryTableItem,
@@ -23,12 +25,17 @@ type PointerDropTarget =
   | { kind: 'trash' }
   | null;
 
+/** The row drag follows the pointer on `window` without capturing it, so it holds live updates itself. */
+const ROW_DRAG_HOLD = Symbol('document row drag');
+
 function startDocumentDragState(): void {
   document.body.style.userSelect = 'none';
+  holdLiveUpdates(ROW_DRAG_HOLD, true);
 }
 
 function clearDocumentDragState(): void {
   document.body.style.userSelect = '';
+  holdLiveUpdates(ROW_DRAG_HOLD, false);
 }
 
 function getPointerDropTarget(

@@ -14,6 +14,7 @@ import {
 } from '@/lib/realtime/events';
 import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
+import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
 import { countRealtimeRefresh, useHeldReadFlag, markRouteRefresh } from '@/lib/ui/route-refresh-signal';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { useRealtimeTables } from '@/hooks/use-realtime-tables';
@@ -32,8 +33,9 @@ type UseRealtimeRouterRefreshOptions = {
  * The route-refresh member of the live-view family: server-rendered surfaces
  * reload the route when one of their tables changes. Debounce is the shared
  * REALTIME_DEBOUNCE_MS — there is deliberately no per-surface knob. While any
- * Dialog/AlertDialog/Sheet is open or a route render is pending, refreshes wait
- * so they cannot interrupt that work. One catch-up runs when enabled and idle.
+ * Dialog/AlertDialog/Sheet is open, a route render is pending, or the user
+ * drags or types (lib/ui/interaction-hold.ts), refreshes wait so they cannot
+ * interrupt that work. One catch-up runs when enabled and idle.
  * For narrower client refetches use `useLiveView` (hooks/use-live-view.ts).
  */
 export function useRealtimeRouterRefresh({
@@ -69,7 +71,7 @@ export function useRealtimeRouterRefresh({
       if (event && ownWrites.heldForSave(event, () => scheduleRefresh(event))) return;
       if (event && ownWrites.covers(event)) return;
 
-      if (suspendedRef.current) {
+      if (suspendedRef.current || liveUpdatesHeld()) {
         pendingWhileSuspendedRef.current = true;
         return;
       }
@@ -90,23 +92,25 @@ export function useRealtimeRouterRefresh({
     [refresh, queuedHolder, pendingWhileSuspendedRef],
   );
 
-  useEffect(() => {
-    suspendedRef.current = suspended;
-
-    if (suspended) {
-      // Preserve queued work until the current interaction or render settles.
-      if (schedulerRef.current?.cancel()) {
-        pendingWhileSuspendedRef.current = true;
+  const holdBoundary = useCallback(
+    (held: boolean) => {
+      if (held) {
+        // Preserve queued work until the current interaction or render settles.
+        if (schedulerRef.current?.cancel()) pendingWhileSuspendedRef.current = true;
+        markRouteRefresh(queuedHolder, false);
+        return;
       }
-      markRouteRefresh(queuedHolder, false);
-      return;
-    }
-
-    if (pendingWhileSuspendedRef.current) {
+      if (suspendedRef.current || liveUpdatesHeld() || !pendingWhileSuspendedRef.current) return;
       pendingWhileSuspendedRef.current = false;
       scheduleRefresh();
-    }
-  }, [suspended, scheduleRefresh, queuedHolder, pendingWhileSuspendedRef]);
+    },
+    [scheduleRefresh, queuedHolder, pendingWhileSuspendedRef],
+  );
+  useEffect(() => {
+    suspendedRef.current = suspended;
+    holdBoundary(suspended);
+  }, [suspended, holdBoundary]);
+  useLiveUpdateHoldChanges(holdBoundary);
 
   useEffect(() => {
     return () => {

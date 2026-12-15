@@ -28,10 +28,13 @@ import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries'
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
+import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
   if (kind === 'document-link-employees') return { success: true, employees: [] };
+  if (kind === 'parked-jobs') return readParkedJobsContract();
+  if (kind === 'job-parking-contexts') return readParkingContextsContract();
   if (kind === 'client-relations' && window.uiContractSavedRelations) {
     if (window.uiContractHoldRelations)
       await new Promise<void>((resolve) => {

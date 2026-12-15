@@ -60,7 +60,7 @@ The check sees edits to digest inputs. A change elsewhere that alters what a see
 
 ### Check layout stability
 
-`audit:layout` records every layout shift on each audited page and names the region that moved. A page is usable when no skeleton is left and the main thread settled. A shift after that fails, unless an input came within 500 ms before it. A high streaming score points at a `loading.tsx` or Suspense fallback whose box differs from its content: fix the skeleton, not the measurement.
+`audit:layout` records each audited page's layout shifts by region. A page is usable when no skeleton is left and the main thread settled. A later shift fails, unless an input came within 500 ms before. A lab step fails on any shift after its usable result (`lib/testing/lab-shift-baseline.json`). A high streaming score points at a skeleton whose box differs from its content: fix the skeleton.
 
 ### Database work of a hot read
 
