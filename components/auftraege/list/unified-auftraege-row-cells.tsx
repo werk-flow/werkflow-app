@@ -1,9 +1,10 @@
 'use client';
 import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
-import { TableActionsCell, TableCell } from '@/components/ui/table';
+import { TableCell } from '@/components/ui/table';
 import {
   JOB_PRIORITY_LABELS,
   getJobDisplayTitle,

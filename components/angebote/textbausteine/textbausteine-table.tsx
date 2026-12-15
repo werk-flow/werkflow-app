@@ -2,9 +2,10 @@
 
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
 import { Badge } from '@/components/ui/badge';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
+import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
+import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableActionsCell, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TEXT_BLOCK_KIND_LABELS, type TextBlockListEntry } from '@/lib/price-catalog/text-blocks';
 import { TEXT_BLOCK_COLUMNS } from './textbausteine-columns';
 

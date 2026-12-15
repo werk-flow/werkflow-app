@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 
 import { PlainButton } from '@/components/ui/plain-button';
+import { ListRowActions } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
+import { ListRow } from '@/components/ui/list-row';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import {
   getJobDisplayTitle,

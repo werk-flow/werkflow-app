@@ -5,7 +5,7 @@ import { Clock, Lock, Pencil, Undo2 } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { Button } from '@/components/ui/button';
-import { TableActionsCell } from '@/components/ui/table';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';

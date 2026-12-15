@@ -1,6 +1,7 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
+import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { formatGermanDate as formatDate } from '@/lib/utils';
 import { formatFileSize } from '@/lib/documents/format';
 import type { MouseEvent, ReactElement } from 'react';
@@ -19,8 +20,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow, ListRowActions } from '@/components/ui/list-row';
-import { TableActionsCell, TableCell, TableRow } from '@/components/ui/table';
+import { ListRow } from '@/components/ui/list-row';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { DOCUMENT_CATEGORY_LABELS, type OrganizationDocument } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
 import {

@@ -16,7 +16,6 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'ui/open-dialog-context': `${DRAWS_NOTHING} it tracks whether a dialog is open`,
   'ui/photo-viewer': 'it fills the whole screen with one photo',
   'ui/press-feedback-controller': `${DRAWS_NOTHING} it marks the pressed element`,
-  'ui/row-actions-guard': `${DRAWS_NOTHING} it keeps a row action from opening the row`,
   'ui/scroll-region': `${DRAWS_NOTHING} it marks a region that may scroll sideways`,
   'ui/searchable-multi-select': 'the page shows it through searchable-select',
   'ui/searchable-select-popup': 'it is the open list of SearchableSelect and needs a click',
