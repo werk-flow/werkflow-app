@@ -12,6 +12,8 @@ import { workflowsFolder } from '../testing/ci-workflow';
 // scripts listed here call curl themselves and check each answer before they use it. The helper
 // .github/scripts/vercel-api.sh names no host, so it needs no entry.
 const OWN_STATUS_CHECK: Readonly<Record<string, string>> = {
+  '.github/scripts/health-check.sh':
+    'One check for every provider: each answer but HTTP 200 fails the step with its status, before its body is read.',
   '.github/scripts/release-smoke.sh':
     'Each failed read falls back to an empty value that fails its check, and prints no body.',
 };
