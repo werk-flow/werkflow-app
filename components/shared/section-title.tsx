@@ -5,16 +5,13 @@ import { cn } from '@/lib/utils';
 /** The title's frame on static host markup, without another component boundary. */
 export function sectionTitleProps(className?: string) {
   return {
-    className: cn(
-      'flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground',
-      className,
-    ),
+    className: cn('flex items-center gap-1.5 text-base leading-5 font-semibold', className),
   };
 }
 
 /**
- * The title of a card or section on a detail page („PROFIL“, „DOKUMENTE &
- * BILDER“): small, uppercase and muted, with an optional leading icon. One
+ * The title of a card or section on a detail page („Profil“, „Dokumente &
+ * Bilder“): one step above its text, with an optional leading icon. One
  * spelling for every detail card, so neighbouring cards cannot drift into
  * different title styles. `as` keeps the heading level right for its place.
  */

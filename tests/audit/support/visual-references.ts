@@ -202,12 +202,12 @@ async function viewportText(page: Page): Promise<string> {
 }
 
 /**
- * The app renders in Geist (app/layout.tsx). A capture of a system-font
+ * The app renders in its own fonts (app/layout.tsx). A capture of a system-font
  * fallback would record whatever fonts the machine has installed, so every
  * reference first proves that the body text and the page heading compute to
- * Geist and that a Geist face is loaded.
+ * them and that their faces are loaded.
  */
-async function expectGeistTypography(page: Page): Promise<void> {
+async function expectAppTypography(page: Page): Promise<void> {
   const typography = await page.evaluate(async () => {
     await document.fonts.ready;
     const leadingFamily = (element: Element): string =>
@@ -216,16 +216,18 @@ async function expectGeistTypography(page: Page): Promise<void> {
     return {
       body: leadingFamily(document.body),
       heading: heading ? leadingFamily(heading) : 'no page heading',
-      // document.fonts.check passes when no face matches at all; a loaded Geist face proves the font arrived.
-      loaded: [...document.fonts].some(
-        (face) => face.family.replace(/["']/g, '') === 'Geist' && face.status === 'loaded',
+      // document.fonts.check passes when no face matches at all; a loaded face proves the font arrived.
+      loaded: ['textFont', 'headingFont'].filter((family) =>
+        [...document.fonts].some(
+          (face) => face.family.replace(/["']/g, '') === family && face.status === 'loaded',
+        ),
       ),
     };
   });
-  expect(typography, 'body text and page heading render in a loaded Geist face').toEqual({
-    body: 'Geist',
-    heading: 'Geist',
-    loaded: true,
+  expect(typography, 'body text and page heading render in their loaded fonts').toEqual({
+    body: 'textFont',
+    heading: 'headingFont',
+    loaded: ['textFont', 'headingFont'],
   });
 }
 
@@ -260,7 +262,7 @@ export async function expectReference(
   replacements: readonly (readonly [string, string])[],
   options: { calendarWeek?: boolean; mask?: readonly Locator[] } = {},
 ): Promise<void> {
-  await expectGeistTypography(page);
+  await expectAppTypography(page);
   await normalizeText(page, replacements, options.calendarWeek ?? false);
   // Only an update run writes references; every other run compares as before.
   const update = test.info().config.updateSnapshots !== 'none';

@@ -89,7 +89,7 @@ function ServiceCaseDetailHeader({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm text-muted-foreground">{item.caseNumber}</span>
+            <span className="tabular-nums text-sm text-muted-foreground">{item.caseNumber}</span>
             <Badge variant="secondary">{SERVICE_CASE_STATUS_LABELS[item.status]}</Badge>
             <span className="text-sm text-muted-foreground">{SERVICE_CASE_URGENCY_LABELS[item.urgency]}</span>
           </div>

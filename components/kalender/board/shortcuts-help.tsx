@@ -51,7 +51,7 @@ export function ShortcutsHelp({
             {SHORTCUTS.map(([keys, description]) => (
               <div key={keys} className="contents">
                 <dt>
-                  <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-xs">{keys}</kbd>
+                  <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 text-2xs font-medium">{keys}</kbd>
                 </dt>
                 <dd className="text-muted-foreground">{description}</dd>
               </div>

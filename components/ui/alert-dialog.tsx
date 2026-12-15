@@ -165,7 +165,7 @@ function AlertDialogTitle({ className, ...props }: React.ComponentProps<typeof A
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
       // An e-mail address or a record number is one long word; it wraps instead of widening the layer.
-      className={cn('text-lg font-semibold wrap-anywhere', className)}
+      className={cn('text-xl leading-6 font-semibold wrap-anywhere', className)}
       {...props}
     />
   );

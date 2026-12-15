@@ -11,6 +11,7 @@ import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { DAY_MIN_ITEM_WIDTH } from '@/lib/calendar/day-layout';
 import type { TimeBlockSegment } from '@/lib/calendar/day-rows';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
+import { figureClass } from '@/components/ui/figure';
 
 export type TimeBlockProps = {
   block: CalendarWorkBlock;
@@ -92,7 +93,7 @@ function blockText(facts: {
         ))}
       {!compact && (
         <span className="truncate">
-          <span className="font-medium tabular-nums">
+          <span className={figureClass('entry')}>
             {formatMinutesOfDay(startMinutes)}–
             {block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}
           </span>

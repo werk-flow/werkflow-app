@@ -27,7 +27,7 @@ function OtpCodeInput({
       onChange={onChange}
       maxLength={6}
       pattern="[0-9]*"
-      className="font-mono text-base"
+      className="tabular-nums text-base"
       containerClassName="justify-start"
     >
       <InputOTPGroup className="gap-2.5 *:data-[slot=input-otp-slot]:size-12 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border">

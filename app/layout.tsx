@@ -1,17 +1,36 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import { getOptionalSupabaseUrl } from '@/lib/env/public';
 import { PressFeedback } from '@/components/ui/banner';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
+// Three families in two files (fonts/build.py): the figures ride in the heading file, so a cold
+// start loads two fonts. The fallback faces in globals.css take each family's widths and heights,
+// so a font that arrives late moves nothing.
+const textFont = localFont({
+  src: '../fonts/text.woff2',
+  variable: '--font-text',
+  weight: '400 600',
+  adjustFontFallback: false,
+  fallback: ['Text Fallback', 'system-ui', 'sans-serif'],
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
+const headingFont = localFont({
+  src: '../fonts/heading.woff2',
+  variable: '--font-title',
+  weight: '600',
+  adjustFontFallback: false,
+  fallback: ['Heading Fallback', 'system-ui', 'sans-serif'],
+});
+
+const figureFont = localFont({
+  src: '../fonts/heading.woff2',
+  variable: '--font-number',
+  weight: '600',
+  // The heading font already preloads this file.
+  preload: false,
+  adjustFontFallback: false,
+  fallback: ['Figure Fallback', 'system-ui', 'sans-serif'],
 });
 
 export const metadata: Metadata = {
@@ -32,8 +51,8 @@ export default function RootLayout({
 
   return (
     // The font variables sit on <html>: Tailwind declares --font-sans on :root, where
-    // var(--font-geist-sans) must already resolve, or every element falls back to system-ui.
-    <html lang="de" className={`${geistSans.variable} ${geistMono.variable}`}>
+    // var(--font-text) must already resolve, or every element falls back to system-ui.
+    <html lang="de" className={`${textFont.variable} ${headingFont.variable} ${figureFont.variable}`}>
       <head>
         {supabaseUrl && (
           <>

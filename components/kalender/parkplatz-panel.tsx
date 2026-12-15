@@ -184,7 +184,7 @@ function ParkplatzCard({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {job.jobNumber && <span className="font-mono text-xs text-muted-foreground">{job.jobNumber}</span>}
+          {job.jobNumber && <span className="text-xs text-muted-foreground">{job.jobNumber}</span>}
           <span
             className={cn('rounded-full px-1.5 py-0.5 text-xs font-medium', PRIORITY_CLASSES[job.priority])}
           >

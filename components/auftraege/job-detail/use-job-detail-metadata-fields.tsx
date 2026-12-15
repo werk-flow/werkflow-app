@@ -42,13 +42,13 @@ function buildJobDetailNumberFields(liveJob: JobWithDetails): MetadataField[] {
   return [
     {
       label: 'Auftragsnummer',
-      value: <span className="font-mono text-xs">{liveJob.jobNumber}</span>,
+      value: <span className="tabular-nums text-xs">{liveJob.jobNumber}</span>,
     },
     ...(liveJob.sourceNumber
       ? [
           {
             label: 'Nummer im Altsystem',
-            value: <span className="font-mono text-xs">{liveJob.sourceNumber}</span>,
+            value: <span className="tabular-nums text-xs">{liveJob.sourceNumber}</span>,
           },
         ]
       : []),

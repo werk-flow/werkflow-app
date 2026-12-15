@@ -496,7 +496,9 @@ const scrollSelectors = [
 // - hex: an arbitrary hex value under any utility (`shadow-[#…]`,
 //   `from-[#…]`) or arbitrary property (`[color:#…]`).
 // - type scale: an arbitrary font size (`text-[10px]`, 88 sites below 12 px)
-//   leaves the scale, whose smallest step is text-xs.
+//   leaves the scale, and a step the theme does not declare (`text-3xl`) has
+//   no rule at all.
+// - font roles: a page never names a font; the theme and figureClass do.
 // - focus: field indicators use neutral tokens in the registry, so no
 //   `focus…:border-ring` or `border-primary` on focus.
 const viewportHeightMessage =
@@ -506,7 +508,9 @@ const radiusMessage =
 const hexClassMessage =
   'Arbitrary hex color classes are banned — use the tokens in app/globals.css (werkflow-design skill: color system).';
 const typeScaleMessage =
-  'An arbitrary font size leaves the type scale: the smallest step is text-xs (12 px); hierarchy comes from weight and muted color (werkflow-design skill: Shape, depth, and focus).';
+  'This font size is no step of the type scale in app/globals.css (text-2xs to text-2xl): an arbitrary or undeclared size renders nothing or breaks the hierarchy. The smallest step for a sentence is text-xs (12 px) (werkflow-design skill: Shape, depth, and focus).';
+const fontRoleMessage =
+  'A font comes with its role: text is the default, a heading element and a card title take the heading font, figureClass (components/ui/figure.ts) the figure font. Numbers that compare stay in the text font with tabular-nums (werkflow-design skill: Shape, type and focus).';
 const focusBorderMessage =
   'Focus uses neutral tokens in the registry: drop the accent focus border color (werkflow-design skill: Shape and type).';
 const classBans = [
@@ -514,13 +518,21 @@ const classBans = [
   [String.raw`(^|[\s:!])rounded(-[a-z]{1,2})?-([2-4]?xl|\[)`, radiusMessage],
   [String.raw`-\[#|\[[a-z-]+:#`, hexClassMessage],
   [String.raw`(^|[\s:!])text-\[[0-9.]+(px|rem|em)?\]`, typeScaleMessage],
+  [String.raw`(^|[\s:!])text-([3-9]|[1-9][0-9])xl\b`, typeScaleMessage],
   [String.raw`(focus|focus-visible|focus-within|has-focus):border-(ring|primary)`, focusBorderMessage],
 ];
+const classBanSelectors = ([pattern, message]) => [
+  { selector: `Literal[value=/${pattern}/]`, message },
+  { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
+];
+/** Off only in the figure role's home, components/ui/figure.ts. */
+const fontRoleSelectors = classBanSelectors([
+  String.raw`(^|[\s:!])(font-(sans|serif|mono|heading|figure)\b|font-\[|text-figure-)`,
+  fontRoleMessage,
+]);
 const stylingSelectors = [
-  ...classBans.flatMap(([pattern, message]) => [
-    { selector: `Literal[value=/${pattern}/]`, message },
-    { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
-  ]),
+  ...classBans.flatMap(classBanSelectors),
+  ...fontRoleSelectors,
   {
     selector: 'Literal[value=/bg-gradient-/]',
     message:
@@ -1599,6 +1611,12 @@ const eslintConfig = defineConfig([
     files: ['components/ui/refresh-button.tsx'],
     rules: {
       'no-restricted-syntax': productRestrictions({ allow: transitionSelectors }),
+    },
+  },
+  {
+    files: ['components/ui/figure.ts'],
+    rules: {
+      'no-restricted-syntax': productRestrictions({ allow: fontRoleSelectors }),
     },
   },
   {

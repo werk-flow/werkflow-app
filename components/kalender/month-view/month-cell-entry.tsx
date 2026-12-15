@@ -14,6 +14,7 @@ import type { CalendarSurfaceActions } from '../board/types';
 import type { DragSession } from '../drag-engine/drag-engine';
 import { CalendarCard } from '../surface/calendar-card';
 import { useClock } from '../surface/use-now-tick';
+import { figureClass } from '@/components/ui/figure';
 
 type MonthCellEntryProps = {
   item: MonthCellItem;
@@ -117,7 +118,7 @@ function monthBlockLine(
       }}
     >
       <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-      <span className="truncate tabular-nums">
+      <span className={figureClass('entry', 'truncate')}>
         {label} · {formatDuration(item.endMinutes - item.startMinutes)}
       </span>
     </PlainButton>

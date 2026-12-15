@@ -84,7 +84,7 @@ function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' |
       <Link href={href}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">{job.jobNumber}</span>
+            <span className="tabular-nums text-xs text-muted-foreground">{job.jobNumber}</span>
             <span className="text-sm font-medium inline-flex items-center min-w-0">
               <span className="line-clamp-2 break-words" title={getJobDisplayTitle(job)}>
                 {getJobDisplayTitle(job)}

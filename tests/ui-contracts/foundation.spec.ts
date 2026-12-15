@@ -3,18 +3,29 @@ import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
-const FONTS = resolve(__dirname, '../../node_modules/next/dist/next-devtools/server/font');
+const FONTS = resolve(__dirname, '../../fonts');
 
-/** The app's two typefaces. In the app, next/font serves them and sets these variables. */
-function appFonts(): string {
-  const face = (family: string, file: string): string =>
-    `@font-face { font-family: '${family}'; font-weight: 100 900; src: url(data:font/woff2;base64,${readFileSync(join(FONTS, file)).toString('base64')}); }`;
-  return `${face('Geist', 'geist-latin.woff2')} ${face('Geist Mono', 'geist-mono-latin.woff2')}
-    :root { --font-geist-sans: 'Geist'; --font-geist-mono: 'Geist Mono'; }`;
+/** The roles next/font wires in app/layout.tsx: the variable, the font's file, its stand-in. */
+const ROLES = [
+  { variable: '--font-text', file: 'text.woff2', weight: '400 600', fallback: 'Text Fallback' },
+  { variable: '--font-title', file: 'heading.woff2', weight: '600', fallback: 'Heading Fallback' },
+  { variable: '--font-number', file: 'heading.woff2', weight: '600', fallback: 'Figure Fallback' },
+] as const;
+
+/** The app's fonts from the files it ships. Without them the page stands in its fallback faces. */
+function appFonts(arrived = true): string {
+  const faces = ROLES.map(({ variable, file, weight }) => {
+    const data = readFileSync(join(FONTS, file)).toString('base64');
+    return `@font-face { font-family: '${variable}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${data}); }`;
+  });
+  const roles = ROLES.map(
+    ({ variable, fallback }) => `${variable}: ${arrived ? `'${variable}', ` : ''}'${fallback}', sans-serif;`,
+  );
+  return `${arrived ? faces.join(' ') : ''} :root { ${roles.join(' ')} }`;
 }
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
-async function openFoundation(page: Page, width: number): Promise<string[]> {
+async function openFoundation(page: Page, width: number, fonts = appFonts()): Promise<string[]> {
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
   page.on('console', (message) => {
@@ -24,12 +35,13 @@ async function openFoundation(page: Page, width: number): Promise<string[]> {
   await openContractFixture(page, 'foundation', {
     stylesheet: true,
     // The open alert dialog takes the pointer from the rest of the page; the hover step needs it.
-    extraCss: `${appFonts()} body { pointer-events: auto !important; }`,
+    extraCss: `${fonts} body { pointer-events: auto !important; }`,
     heading: 'Grundlagen',
   });
-  await page.evaluate(() =>
-    Promise.all(['16px Geist', '16px "Geist Mono"'].map((font) => document.fonts.load(font))),
-  );
+  await page.evaluate(async () => {
+    await Promise.all([...document.fonts].map((face) => face.load().catch(() => undefined)));
+    await document.fonts.ready;
+  });
   const layers = page.getByRole('region', { name: 'Fenster und Menüs' });
   // The open alert dialog hides the other layers from assistive technology.
   await expect(layers.getByRole('dialog', { includeHidden: true })).toHaveCount(2);
@@ -97,4 +109,36 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
     await expect.poll(() => paint('Normal')).toBe(shown);
   });
   expect(failures).toEqual([]);
+});
+
+test('a font that arrives late moves nothing: its stand-in is as wide and as high', async ({ page }) => {
+  const stylesheet = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!stylesheet) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  const measure = async (arrived: boolean): Promise<{ width: number; height: number }[]> => {
+    await page.setContent(`
+      <p style="font: 400 100px/normal var(--font-text)">Murat ist am Montag frei und hat die Qualifikation für Wärmepumpen. Auftrag 2026-0412, Familie Größer.</p>
+      <p style="font: 600 100px/normal var(--font-title)">Gas-Brennwerttherme tauschen, Kontakt vor Ort, Dokumente und Bilder, Übergabe an das Büro</p>
+      <p style="font: 600 100px/normal var(--font-number); font-feature-settings: 'ss20'">07:30–16:00 142 Std. 30 Min. 1.234,50 03:24</p>`);
+    await page.addStyleTag({ path: stylesheet });
+    await page.addStyleTag({
+      content: `${appFonts(arrived)} p { position: absolute; white-space: nowrap; }`,
+    });
+    return page.evaluate(async () => {
+      document.body.getBoundingClientRect();
+      await document.fonts.ready;
+      return [...document.querySelectorAll('p')].map((line) => {
+        const { width, height } = line.getBoundingClientRect();
+        return { width, height };
+      });
+    });
+  };
+  const standIns = await measure(false);
+  const ratios = (await measure(true)).map((line, index) => ({
+    width: line.width / (standIns[index]?.width ?? 0),
+    height: line.height / (standIns[index]?.height ?? 0),
+  }));
+  for (const ratio of ratios) {
+    expect(Math.abs(ratio.width - 1), JSON.stringify(ratios)).toBeLessThan(0.02);
+    expect(Math.abs(ratio.height - 1), JSON.stringify(ratios)).toBeLessThan(0.02);
+  }
 });

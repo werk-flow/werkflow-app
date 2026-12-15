@@ -15,6 +15,7 @@ import {
   OVERVIEW_PERIOD_LIMIT,
   type TimeAccountOverview,
 } from '@/lib/time-accounts/overview-queries';
+import { figureClass } from '@/components/ui/figure';
 
 export default async function TimeAccountPage() {
   const overview = await getTimeAccountOverview();
@@ -59,9 +60,7 @@ function TimeAccountOverviewContent({ overview }: { overview: TimeAccountOvervie
             <CardTitle className="text-base">Aktueller Saldo</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-semibold tabular-nums">
-              {formatMinutes(overview.account.currentBalanceMinutes)}
-            </p>
+            <p className={figureClass('key')}>{formatMinutes(overview.account.currentBalanceMinutes)}</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Eröffnet am {formatGermanDate(overview.account.openedOn)}
             </p>

@@ -51,5 +51,5 @@ export function StandaloneScreen({ children }: { children: ReactNode }) {
  * the surrounding layout.
  */
 export function StandaloneTitle({ children }: { children: ReactNode }) {
-  return <h1 className="text-2xl leading-tight font-semibold tracking-tight">{children}</h1>;
+  return <h1 className="text-2xl font-semibold">{children}</h1>;
 }

@@ -79,7 +79,9 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 ## Shape, type and focus
 
-- Radius, elevation and the type scale come from tokens. Size steps carry hierarchy; the smallest size is `text-xs`.
+- Radius, elevation and the type scale come from tokens. Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. Some steps change on phones inside the token, so add no phone variant for size.
+- A page never names a font. Text is the default, a heading element or `CardTitle` takes the heading font, and a key figure, a running time or a calendar time takes `figureClass(step)` (`components/ui/figure.ts`). Numbers in a table or a sentence stay in the text font with `tabular-nums`.
+- The fonts live in `fonts/`, built by `fonts/build.py`. A character the interface draws must be in both files (`lib/conventions/font-characters.test.ts`); a new one is added in the script, then rebuilt.
 - Headings come from `PageHeader` (`h1`), `SubpageHeader` (`h2`) and `SectionTitle`.
 - Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button is `Button size="icon"` with a German `label`: its name and desktop tooltip.
 - Focus indicators live in the registry: fields use `focus-field`, controls `focus-control`, large surfaces `focus-surface` or `PlainButton focusAppearance="surface"`. Rings and outlines show only on `:focus-visible`. Fields show a quiet neutral border, including active segmented fields. Every keyboard focus stays visible at 3:1.

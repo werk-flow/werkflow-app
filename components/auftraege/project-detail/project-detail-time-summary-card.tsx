@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import type { useProjectDetailTime } from './use-project-detail-time';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { figureClass } from '@/components/ui/figure';
 
 type ProjectTimeSummary = ReturnType<typeof useProjectDetailTime>['projectTimeSummary'];
 
@@ -60,7 +61,7 @@ export function ProjectDetailTimeSummaryCard({
         <StaleRegion stale={timeStale} onRetry={onRetry} className="space-y-4">
           <div className="rounded-md bg-panel/50 p-3">
             <p className="text-xs text-muted-foreground">Gesamtstunden (alle Aufträge)</p>
-            <p className="text-lg font-bold tabular-nums">
+            <p className={figureClass('key')}>
               {formatDuration(Math.round(projectTimeSummary.totalMinutes))}
             </p>
           </div>

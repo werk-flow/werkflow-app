@@ -183,7 +183,7 @@ function OrganizationFields({
               {...field}
               autoCapitalize="characters"
               autoComplete="off"
-              className="font-mono uppercase tracking-[0.3em]"
+              className="tabular-nums uppercase tracking-[0.3em]"
               disabled={disabled}
               maxLength={ORGANIZATION_CODE_LENGTH}
               onChange={(event) => field.onChange(event.target.value.toUpperCase().replace(/\s+/g, ''))}

@@ -13,6 +13,7 @@ import { ParkplatzButton } from './parkplatz-button';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { CalendarView } from './calendar-container';
 import { formatLocalCalendarDay } from '@/lib/utils';
+import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
 
 interface CalendarHeaderProps {
   currentDate: Date;
@@ -204,7 +205,7 @@ export function CalendarHeader(props: CalendarHeaderProps) {
   return (
     <header className="sticky top-0 z-10 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 border-b bg-background px-4 py-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-x-6 sm:gap-y-3 sm:px-6 sm:py-3">
       <div className="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
-        <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Kalender</h1>
+        <h1 className={PAGE_TITLE_CLASS}>Kalender</h1>
         <div className="order-last col-span-2 flex min-w-0 items-center justify-between gap-1 sm:order-none sm:flex-wrap sm:justify-start">
           <Button
             variant="ghost"

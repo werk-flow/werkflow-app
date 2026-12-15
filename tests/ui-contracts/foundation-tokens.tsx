@@ -8,7 +8,9 @@ import {
 } from '@/components/auftraege/status-classes';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
+import { SubpageHeader } from '@/components/shared/subpage-header';
 import { Badge } from '@/components/ui/badge';
+import { figureClass } from '@/components/ui/figure';
 import { JOB_PRIORITY_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
@@ -248,6 +250,26 @@ export function StatusBlock() {
 
 const pixels = (rem: string): string => `${parseFloat(rem) * 16} px`;
 
+/** What each step is for. A step without a line here still shows, marked as unexplained. */
+const STEP_USES: Readonly<Record<string, string>> = {
+  '--text-2xs': 'Zähler, Initialen und Tasten, nie ein Satz',
+  '--text-xs': 'Nebentext, Spaltenkopf und Pills',
+  '--text-action': 'Buttons und Navigation',
+  '--text-sm': 'Fließtext und Listenzeilen',
+  '--text-base': 'Abschnittstitel, Eingaben auf dem Handy',
+  '--text-lg': 'Seitentitel im Kopf auf dem Handy',
+  '--text-xl': 'Titel von Unterseiten, Dialogen und Details',
+  '--text-2xl': 'Seitentitel',
+};
+
+const FIGURES: readonly { step: Parameters<typeof figureClass>[0]; use: string; sample: string }[] = [
+  { step: 'running', use: 'Die laufende Zeit', sample: '03:24' },
+  { step: 'key', use: 'Kennzahl einer Karte', sample: '142 Std. 30 Min.' },
+  { step: 'tile', use: 'Kennzahl in einer Kachelreihe', sample: '1.234' },
+  { step: 'row', use: 'Uhrzeit, die eine Zeile anführt', sample: '07:30–16:00' },
+  { step: 'entry', use: 'Uhrzeit im Kalendereintrag', sample: '07:30 · 4,5 h' },
+];
+
 export function TypeBlock() {
   const tokens = [...rootTokens()];
   const sizes = tokens.filter(([name]) => /^--text-[a-z\d]+$/.test(name));
@@ -255,42 +277,66 @@ export function TypeBlock() {
   return (
     <Block
       title="Schrift"
-      purpose="Die Größen und Stärken, die die App benutzt. Größe zeigt, was wichtig ist; darunter die fertigen Überschriften."
+      purpose="Drei Rollen: Text, Überschrift und Ziffern. Jede bringt ihre Schrift selbst mit. Größe zeigt, was wichtig ist."
     >
-      <div style={{ display: 'grid', gap: 12 }}>
-        {sizes.map(([name, value]) => (
-          <div
-            key={name}
-            style={{ alignItems: 'baseline', display: 'flex', flexWrap: 'wrap', gap: '0 16px' }}
-          >
-            <span style={{ ...note, width: 112 }}>
-              {name.slice(2)} · {pixels(value)}
-            </span>
-            <span style={{ fontSize: `var(${name})`, lineHeight: 1.3 }}>Heizung im Keller prüfen</span>
-          </div>
-        ))}
-      </div>
-      <Row>
-        {weights.map(([name, value]) => (
-          <Example key={name} label={`${name.replace('--font-weight-', '')} · ${value}`}>
-            <span style={{ fontWeight: `var(${name})` }}>Auftrag 2026-0412</span>
+      <Group title="Textstufen" note="Auf dem Handy ist Text eine Stufe größer und ein Seitentitel kleiner.">
+        <div style={{ display: 'grid', gap: 12 }}>
+          {sizes.map(([name, value]) => (
+            <div
+              key={name}
+              style={{ alignItems: 'baseline', display: 'flex', flexWrap: 'wrap', gap: '0 16px' }}
+            >
+              <span style={{ ...note, width: 300 }}>
+                {name.slice(2)} · {pixels(value)} · {STEP_USES[name] ?? 'Noch ohne Erklärung.'}
+              </span>
+              <span style={{ fontSize: `var(${name})`, lineHeight: 1.3 }}>Heizung im Keller prüfen</span>
+            </div>
+          ))}
+        </div>
+      </Group>
+      <Group title="Text">
+        <Row>
+          {weights.map(([name, value]) => (
+            <Example key={name} label={`${name.replace('--font-weight-', '')} · ${value}`}>
+              <span style={{ fontWeight: `var(${name})` }}>Auftrag 2026-0412</span>
+            </Example>
+          ))}
+          <Example label="tabular-nums: Ziffern stehen untereinander">
+            <span className="tabular-nums">1.234,50 €</span>
           </Example>
-        ))}
-        <Example label="font-mono">
-          <span className="font-mono text-sm">AUF-2026-0412</span>
-        </Example>
-        <Example label="tabular-nums: Ziffern stehen untereinander">
-          <span className="tabular-nums">1.234,50 €</span>
-        </Example>
-      </Row>
-      <Columns width={280}>
-        <Example label="StandaloneTitle: Titel außerhalb der App, etwa bei der Anmeldung">
-          <StandaloneTitle>Willkommen zurück</StandaloneTitle>
-        </Example>
-        <Example label="SectionTitle: Titel eines Abschnitts oder einer Karte">
-          <SectionTitle as="h3">Kontakt vor Ort</SectionTitle>
-        </Example>
-      </Columns>
+          <Example label="Namen aus ganz Europa">
+            <span>Łukasz Yılmaz, Nguyễn & Škoda, Straße Größenäcker</span>
+          </Example>
+        </Row>
+      </Group>
+      <Group
+        title="Überschriften"
+        note="Jede Überschrift und jeder Kartentitel trägt diese Schrift von selbst."
+      >
+        <Columns width={280}>
+          <Example label="StandaloneTitle: Titel außerhalb der App, etwa bei der Anmeldung">
+            <StandaloneTitle>Willkommen zurück</StandaloneTitle>
+          </Example>
+          <Example label="SubpageHeader: Titel einer Unterseite">
+            <SubpageHeader title="Gas-Brennwerttherme tauschen" />
+          </Example>
+          <Example label="SectionTitle: Titel eines Abschnitts oder einer Karte">
+            <SectionTitle as="h3">Kontakt vor Ort</SectionTitle>
+          </Example>
+        </Columns>
+      </Group>
+      <Group
+        title="Ziffern"
+        note="Laufende Zeit, Kennzahlen und Uhrzeiten im Kalender. Zahlen in Listen und Tabellen bleiben im Text."
+      >
+        <Row>
+          {FIGURES.map(({ step, use, sample }) => (
+            <Example key={step} label={use}>
+              <span className={figureClass(step)}>{sample}</span>
+            </Example>
+          ))}
+        </Row>
+      </Group>
     </Block>
   );
 }

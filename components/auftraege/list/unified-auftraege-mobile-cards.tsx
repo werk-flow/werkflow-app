@@ -85,7 +85,7 @@ const JobCard = memo(function JobCard({
             label={isPending ? 'Wird gespeichert' : SETTLING_LABEL}
           />
           {job.jobNumber && (
-            <span className="max-w-[55%] shrink-0 truncate font-mono text-xs text-muted-foreground">
+            <span className="max-w-[55%] shrink-0 truncate tabular-nums text-xs text-muted-foreground">
               {job.jobNumber}
             </span>
           )}
@@ -189,7 +189,7 @@ function ProjectCardBody({
       <div className="flex items-baseline gap-2">
         <SettlingIndicator active={isSettling} />
         {project.projectNumber && (
-          <span className="max-w-[55%] shrink-0 truncate font-mono text-xs text-muted-foreground">
+          <span className="max-w-[55%] shrink-0 truncate tabular-nums text-xs text-muted-foreground">
             {project.projectNumber}
           </span>
         )}

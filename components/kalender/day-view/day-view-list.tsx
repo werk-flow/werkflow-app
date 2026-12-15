@@ -19,6 +19,7 @@ import { useBoardAbsences } from '../board-absences-context';
 import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
 import { useClock } from '../surface/use-now-tick';
 import type { DayRow, DayRowItem } from '@/lib/calendar/day-rows';
+import { figureClass } from '@/components/ui/figure';
 
 /** A recorded block in the phone's list: activity, span, its segments and what still waits. */
 function dayListBlock(
@@ -34,7 +35,7 @@ function dayListBlock(
             ? 'Pause'
             : TIME_ACTIVITY_LABELS[item.block.startEntry.activityKind ?? 'work']}
         </span>
-        <span className="block text-sm tabular-nums text-muted-foreground">
+        <span className={figureClass('row', 'block text-muted-foreground')}>
           {formatMinutesOfDay(item.startMinutes)}–
           {item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}
         </span>

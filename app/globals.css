@@ -232,6 +232,96 @@
   --calendar-drop-refused: color-mix(in oklab, var(--destructive) 14%, transparent);
 }
 
+/*
+ * Type. Three roles own the fonts: text is the default, every heading takes `heading` from the base
+ * layer below, and a running time, key figure or calendar time takes `figure` from
+ * components/ui/figure.ts. No page names a font (lint). The steps are the whole scale: what is not
+ * here does not exist. A line keeps its height on the phone, so a row keeps its own there too.
+ */
+@theme {
+  --font-*: initial;
+  --font-sans: var(--font-text);
+  --font-heading: var(--font-title);
+  --font-figure: var(--font-number);
+  --font-figure--font-feature-settings: 'ss20';
+  --default-mono-font-family: var(--font-text);
+
+  --text-*: initial;
+  /* Counters, initials and key caps, never a sentence. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  /* Second lines, hints, column heads, pills. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  /* Buttons and navigation. */
+  --text-action: 0.8125rem;
+  --text-action--line-height: 1.25rem;
+  /* Body text and list rows. */
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  /* Section titles, and what one types on the phone. */
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  /* The page title in the phone's header. */
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.75rem;
+  /* Titles of subpages, dialogs and details. */
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  /* Page titles. */
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+
+  /* The figure font runs small, so it has its own steps: a time in a calendar entry, a time in a
+     row, a key figure, the running time. */
+  --text-figure-entry: 0.875rem;
+  --text-figure-entry--line-height: 1rem;
+  --text-figure-row: 1rem;
+  --text-figure-row--line-height: 1.25rem;
+  --text-figure-key: 2rem;
+  --text-figure-key--line-height: 2rem;
+  --text-figure-running: 3.5rem;
+  --text-figure-running--line-height: 1;
+}
+
+/* The phone reads at arm's length and in the sun: text a step larger, titles a step smaller. */
+@variant max-sm {
+  :root {
+    --text-action: 0.875rem;
+    --text-sm: 0.9375rem;
+    --text-2xl: 1.5rem;
+    --text-figure-key: 1.625rem;
+    --text-figure-running: 4rem;
+  }
+}
+
+/* Each font's stand-in until it arrives: a system font at the same widths and heights, on Windows
+   and Apple, Linux, and Android. tests/ui-contracts/foundation.spec.ts measures them. */
+@font-face {
+  font-family: 'Text Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 107.6%;
+  ascent-override: 90%;
+  descent-override: 22.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Heading Fallback';
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 97.2%;
+  ascent-override: 105.5%;
+  descent-override: 28.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Figure Fallback';
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 83.6%;
+  ascent-override: 122.6%;
+  descent-override: 32.9%;
+  line-gap-override: 0%;
+}
+
 @theme inline {
   /* A live status (a running block, a working employee's dot) pulses like a
      skeleton but is not a busy signal: the settle step waits on Skeleton and
@@ -246,8 +336,6 @@
       opacity: 0;
     }
   }
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -426,6 +514,16 @@
 
   svg.lucide {
     stroke-width: 1.75;
+  }
+
+  :is(h1, h2, h3, h4, [role='heading'], [data-slot='card-title']) {
+    font-family: var(--font-heading);
+    letter-spacing: -0.012em;
+
+    [data-slot='badge'] {
+      font-family: var(--font-sans);
+      letter-spacing: 0;
+    }
   }
 }
 

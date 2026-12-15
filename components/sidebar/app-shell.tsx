@@ -273,10 +273,10 @@ function SidebarContent({
                   href={item.href}
                   onClick={handleNavClick}
                   className={cn(
-                    'flex items-center gap-3 rounded-md px-3 py-1.5 text-sm transition-colors',
+                    'flex items-center gap-3 rounded-md px-3 py-1.5 text-action transition-colors',
                     isActive
-                      ? 'bg-accent font-medium text-foreground'
-                      : 'font-normal text-muted-foreground hover:bg-hover/60 hover:text-foreground',
+                      ? 'bg-accent font-semibold text-foreground'
+                      : 'font-medium text-muted-foreground hover:bg-hover/60 hover:text-foreground',
                   )}
                 >
                   {icon}

@@ -308,7 +308,7 @@ const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     // An e-mail address or a record number is one long word; it wraps instead of widening the layer.
-    className={cn('text-lg font-semibold leading-none tracking-tight wrap-anywhere', className)}
+    className={cn('text-xl leading-6 font-semibold wrap-anywhere', className)}
     {...props}
   />
 ));

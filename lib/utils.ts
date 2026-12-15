@@ -1,7 +1,15 @@
 import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
 
 import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
+
+// The theme's own steps (app/globals.css). Without them a step counts as a text colour, and the
+// colour beside it drops it.
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: { text: ['action', 'figure-entry', 'figure-row', 'figure-key', 'figure-running'] },
+  },
+});
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
