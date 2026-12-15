@@ -6,6 +6,7 @@ import {
   ENABLED_AUTH_SWITCHES,
   advisorProblems,
   authConfigProblems,
+  cliAdvisorResponseSchema,
 } from './supabase-project-checks';
 
 function reviewedConfig(): Record<string, unknown> {
@@ -136,5 +137,31 @@ describe('Supabase advisors', () => {
     expect(advisorProblems(reviewedLints.slice(1))).toEqual([
       `stale advisor exception ${reviewedLints[0]?.cache_key}: the advisor no longer reports it.`,
     ]);
+  });
+
+  test("the CLI's camelCase cacheKey reaches the check as the cache key", () => {
+    const output = {
+      message: 'db advisors',
+      results: [
+        {
+          name: 'duplicate_index',
+          title: 'Duplicate Index',
+          level: 'WARN',
+          categories: ['PERFORMANCE'],
+          detail: 'Table \\`public.probe\\` has duplicates',
+          metadata: { name: 'probe' },
+          cacheKey: 'duplicate_index_probe',
+        },
+      ],
+    };
+    const { results } = cliAdvisorResponseSchema.parse(output);
+    expect(advisorProblems([...reviewedLints, ...results])).toEqual([
+      'WARN duplicate_index: Table `public.probe` has duplicates (duplicate_index_probe)',
+    ]);
+  });
+
+  test('CLI output without a cache key is refused, never read as no finding', () => {
+    const output = { results: [{ name: 'duplicate_index', level: 'WARN', categories: [], detail: '' }] };
+    expect(cliAdvisorResponseSchema.safeParse(output).success).toBe(false);
   });
 });

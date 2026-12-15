@@ -29,7 +29,7 @@ export function plannedGroups(
         'step:build',
       ];
     case 'sql':
-      return [...groupList(outputs.selected_sql), 'step:types', 'step:seed'];
+      return [...groupList(outputs.selected_sql), 'step:types', 'step:advisors', 'step:seed'];
     case 'components':
       return groupList(shardGroups);
     case 'invoices':

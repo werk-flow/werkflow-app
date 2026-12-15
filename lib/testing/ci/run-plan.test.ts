@@ -170,6 +170,7 @@ test("a plan records its event's required work before reuse: every job's groups,
     'sql:sql:grants',
     'sql:sql:history',
     'sql:step:types',
+    'sql:step:advisors',
     'sql:step:seed',
   ].toSorted();
   expect(plannedWork('integration', OUTPUTS)).toEqual(work);
@@ -207,7 +208,7 @@ test('a reused job and a reused shard do not run; the key carries the steps and 
     shard: null,
     tree: TREE,
     base: 'e'.repeat(40),
-    groups: ['sql:grants', 'sql:history', 'step:types', 'step:seed'],
+    groups: ['sql:grants', 'sql:history', 'step:types', 'step:advisors', 'step:seed'],
     listGrowthApproved: false,
   });
   expect(run.outputs.component_shards).toBe(JSON.stringify(COMPONENT_SHARDS.slice(1)));
@@ -318,7 +319,13 @@ test("Fast runs exactly the plan's selected lint, static gates and unit groups, 
 });
 
 test("SQL runs the selected SQL groups and its steps, and an empty selection skips it with the plan's reason", () => {
-  expect(plannedGroups('sql', OUTPUTS)).toEqual(['sql:grants', 'sql:history', 'step:types', 'step:seed']);
+  expect(plannedGroups('sql', OUTPUTS)).toEqual([
+    'sql:grants',
+    'sql:history',
+    'step:types',
+    'step:advisors',
+    'step:seed',
+  ]);
   const none = plan('pr', { outputs: { ...OUTPUTS, selected_sql: '' } });
   expect(none.jobs).toEqual(['plan', 'fast', 'check']);
   expect(none.skips.sql).toContain('selects no SQL group');

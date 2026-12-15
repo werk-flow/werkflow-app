@@ -3,8 +3,10 @@ import { z } from '../zod';
 // The reviewed security posture of a Supabase project's Auth configuration and
 // the reviewed exceptions to its database advisors. `bun run auth:check` and
 // `bun run advisors:check` (scripts/check-supabase-project.ts) read DEV through
-// the Management API and fail on any difference. Change an entry only together
-// with the project setting, and say why in the reason.
+// the Management API and fail on any difference; CI's SQL job runs the advisors
+// on the stack of the pull request's migrations (scripts/check-local-advisors.ts).
+// Change an entry only together with the project setting or migration, and say
+// why in the reason.
 
 type AuthExpectation = { value: boolean | number; reason: string };
 
@@ -98,14 +100,23 @@ export function authConfigProblems(config: Record<string, unknown>): string[] {
   return problems;
 }
 
-const advisorLintSchema = z.object({
+const advisorLintFields = {
   name: z.string(),
   level: z.enum(['ERROR', 'WARN', 'INFO']),
   categories: z.array(z.string()),
   detail: z.string(),
-  cache_key: z.string(),
-});
+};
+const advisorLintSchema = z.object({ ...advisorLintFields, cache_key: z.string() });
+/** The Management API's advisor response. */
 export const advisorResponseSchema = z.object({ lints: z.array(advisorLintSchema) });
+/** `supabase db advisors --output-format json`: the same lints, with the cache key spelled `cacheKey`. */
+export const cliAdvisorResponseSchema = z.object({
+  results: z.array(
+    z
+      .object({ ...advisorLintFields, cacheKey: z.string() })
+      .transform(({ cacheKey, ...lint }) => ({ ...lint, cache_key: cacheKey })),
+  ),
+});
 type AdvisorLint = z.infer<typeof advisorLintSchema>;
 
 /** INFO lints of the security advisor that the design produces on purpose. */
