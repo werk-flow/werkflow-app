@@ -113,7 +113,15 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     title: 'Arbeitsvorlage',
     words: { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' },
   },
-  invoice: { title: 'Rechnung', words: { ...INVOICE_STATUS_LABELS, submitted: 'Zur Freigabe' } },
+  invoice: {
+    title: 'Rechnung',
+    words: {
+      entwurf: INVOICE_STATUS_LABELS.entwurf,
+      submitted: INVOICE_STATUS_LABELS.zur_freigabe,
+      ausgestellt: INVOICE_STATUS_LABELS.ausgestellt,
+      storniert: INVOICE_STATUS_LABELS.storniert,
+    },
+  },
   invoiceSource: { title: 'Quelle einer Rechnungszeile', words: { archived: 'Archiviert' } },
   invoiceSeries: { title: 'Nummernkreis', words: { inactive: 'Inaktiv' } },
   delivery: { title: 'Zustellung einer E-Mail', words: DELIVERY_STATE_LABELS },
@@ -162,7 +170,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
       unreadable: 'Nicht lesbar',
     },
   },
-  timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_LABELS, draft: 'Entwurf' } },
+  timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_LABELS, draft: 'Neu' } },
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
