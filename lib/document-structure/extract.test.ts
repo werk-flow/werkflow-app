@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
 import { extractImage, extractPdf } from './extract';
 
@@ -28,4 +28,26 @@ describe('structure probe extraction formats', () => {
     writeFileSync(file, '%!PS-Adobe-3.0\n');
     expect(extractPdf(file)).toEqual({ ok: false, step: 'format', exitCode: null });
   });
+});
+
+test('an oversized scanned PDF page is rendered below 300 dpi, so ImageMagick never gets the huge raster', () => {
+  const folder = temporaryDirectory('structure-probe-oversized-');
+  const log = join(folder, 'pdftoppm.log');
+  for (const [name, body] of [
+    ['pdftotext', `echo '<page width="2480.0" height="3509.0"></page>'`],
+    ['pdftoppm', `echo "$*" > '${log}'; exit 1`],
+  ] as const) {
+    writeFileSync(join(folder, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(folder, name), 0o755);
+  }
+  const file = join(folder, 'scan.pdf');
+  writeFileSync(file, '%PDF-1.4\n');
+  const path = process.env.PATH;
+  process.env.PATH = `${folder}${delimiter}${path ?? ''}`;
+  try {
+    expect(extractPdf(file)).toEqual({ ok: false, step: 'pdftoppm', exitCode: 1 });
+  } finally {
+    process.env.PATH = path;
+  }
+  expect(readFileSync(log, 'utf8')).toBe('-r 97 -png -f 1 -l 1 -\n');
 });

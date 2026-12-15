@@ -19,8 +19,8 @@ import { failedDocumentText, type DocumentOutcome } from '../../lib/document-str
 import { describeToolchain } from '../../lib/document-structure/toolchain';
 import { isAllowedWord } from '../../lib/document-structure/redact';
 
-// The probe on real binaries: the synthetic documents as PDFs, as a scanned
-// PDF and as photos (one turned by its EXIF tag, one of 109 MP, six turned
+// The probe on real binaries: the synthetic documents as PDFs, as scanned
+// PDFs (one with an oversized page) and as photos (one turned by its EXIF tag, one of 109 MP, six turned
 // 90°, 180° or 270° in their pixels with and without a tag, one word on its
 // side, one dim), probed into a fresh temporary folder that is removed
 // afterwards.
@@ -235,12 +235,15 @@ function writeInputs(input: string): { expected: Map<string, string>; rotations:
   );
   expected.set('foto-dunkel.jpg', 'ausschreibung');
   rotations.set('foto-dunkel.jpg', 270);
-  const page = raster('wartungsvertrag', 200);
-  const scan = {
-    jpeg: convertImage(page, ['-colorspace', 'Gray', '-quality', '85', 'jpeg:-']),
-    pixelWidth: page.readUInt32BE(16),
-    pixelHeight: page.readUInt32BE(20),
+  const scanAt = (dpi: number) => {
+    const page = raster('wartungsvertrag', dpi);
+    return {
+      jpeg: convertImage(page, ['-colorspace', 'Gray', '-quality', '85', 'jpeg:-']),
+      pixelWidth: page.readUInt32BE(16),
+      pixelHeight: page.readUInt32BE(20),
+    };
   };
+  const scan = scanAt(200);
   writeFileSync(
     join(input, 'scan.pdf'),
     writePdf([{ ...fixturePdfPage(fixtureNamed('wartungsvertrag')), texts: [], scan }]),
@@ -258,6 +261,14 @@ function writeInputs(input: string): { expected: Map<string, string>; rotations:
     ]),
   );
   expected.set('scan-mit-stempel.pdf', 'wartungsvertrag');
+  // A scanner that writes the pixel count as the page size in points: at
+  // 300 dpi this page is 151 MP, more than ImageMagick's memory limit holds.
+  const oversized = scanAt(300);
+  writeFileSync(
+    join(input, 'scan-uebergross.pdf'),
+    writePdf([{ width: oversized.pixelWidth, height: oversized.pixelHeight, texts: [], scan: oversized }]),
+  );
+  expected.set('scan-uebergross.pdf', 'wartungsvertrag');
   writeFileSync(join(input, 'notiz.heic'), '');
   return { expected, rotations };
 }
@@ -326,7 +337,7 @@ export function runSelfTest(): SelfTestReport {
         name: 'foto-dunkel.jpg: read with the contrast raised',
         ok: structure('foto-dunkel.jpg')?.ocr?.pages.every((page) => page.contrast === 'raised') === true,
       },
-      ...['scan.pdf', 'scan-mit-stempel.pdf'].map((name) => ({
+      ...['scan.pdf', 'scan-mit-stempel.pdf', 'scan-uebergross.pdf'].map((name) => ({
         name: `${name}: page read by OCR`,
         ok: (structure(name)?.ocr ?? null) !== null,
       })),
