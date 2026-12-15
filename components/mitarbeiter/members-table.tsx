@@ -195,7 +195,7 @@ function MemberCard({
           >
             {memberName}
           </Link>
-          <span className="shrink-0 inline-flex items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground">
+          <span className="shrink-0 inline-flex items-center rounded-full bg-neutral-soft px-1.5 py-0.5 text-xs font-medium text-neutral-soft-foreground">
             {ROLE_LABELS[member.role]}
           </span>
           <InlinePending active={isBusy} />
@@ -276,7 +276,7 @@ function MemberTableRow({
       </TableCell>
       <TableCell>{member.email}</TableCell>
       <TableCell className="px-4">
-        <span className="inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">
+        <span className="inline-flex items-center rounded-full bg-neutral-soft px-2.5 py-0.5 text-xs font-medium text-neutral-soft-foreground">
           {ROLE_LABELS[member.role]}
         </span>
       </TableCell>

@@ -42,7 +42,7 @@ export function PersonnelLifecycleOpenWork({ data, canManage, disabled, onHandov
   const { openWork, strandedResponsibilities } = data.transitionInventory;
   if (openWork.length === 0 && strandedResponsibilities.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
       <div className="min-w-0">
         <p className="font-medium">Offene Arbeit</p>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -78,7 +78,7 @@ export function PersonnelLifecycleOpenWorkNote({
 }) {
   if (openWork.length === 0) return null;
   return (
-    <div className="space-y-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+    <div className="space-y-2 rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
       <p className="font-medium">{openWorkSummary(openWork)}</p>
       <p className="text-xs text-muted-foreground">
         Was du nicht übergibst, bleibt zugewiesen. Einsätze nach dem Austrittsdatum erscheinen in den Aufgaben

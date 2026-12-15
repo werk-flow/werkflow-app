@@ -156,7 +156,7 @@ function ContextualProjectDocumentGroups({
             <PlainButton
               type="button"
               onClick={() => onToggleJobGroup(group.jobId)}
-              className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/40"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-hover"
             >
               <ChevronRight
                 className={cn(
@@ -385,7 +385,7 @@ export function ContextualDocumentsSection({
           <ContextualDocumentsSectionToolbar section={section} emphasizeUpload={emphasizeUpload} />
         ) : undefined
       }
-      className={cn(section.isDragActive && 'border-primary bg-primary/5')}
+      className={cn(section.isDragActive && 'border-primary-text bg-panel')}
       onDragOver={section.handleDragOver}
       onDragLeave={() => section.setIsDragActive(false)}
       onDrop={section.handleDrop}

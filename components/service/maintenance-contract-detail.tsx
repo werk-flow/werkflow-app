@@ -142,7 +142,7 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
       {groupContractPlans(plans).map((group) => (
         <section key={group.siteId} aria-label={`Einsatzort ${group.siteName}`} className="space-y-2">
           <h4 className="text-sm font-semibold">{group.siteName}</h4>
-          <div className="divide-y rounded-lg border shadow-xs">
+          <div className="divide-y rounded-lg border">
             {group.plans.map((plan) => (
               <ListRow
                 key={plan.id}

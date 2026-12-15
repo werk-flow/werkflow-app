@@ -8,7 +8,7 @@ export function MitarbeiterContentSkeleton() {
     <>
       {/* Four state tabs (Mitglieder, Einladungen, Teams, Qualifikationen) and the refresh control. */}
       <div className="mb-4 flex min-w-0 items-center justify-between gap-2">
-        <div className="flex h-9 w-fit max-w-full items-center gap-1 overflow-hidden rounded-md bg-muted/50 p-0.5">
+        <div className="flex h-9 w-fit max-w-full items-center gap-1 overflow-hidden rounded-md bg-muted p-0.5">
           <Skeleton className="h-8 w-28" />
           <Skeleton className="h-8 w-28" />
           <Skeleton className="h-8 w-16" />

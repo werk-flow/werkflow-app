@@ -81,7 +81,7 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="size-8 rounded" />,
+    skeleton: <Skeleton className="size-8" />,
   },
 ];
 
@@ -96,8 +96,8 @@ function RoleBadge({ role, compact }: { role: OrgRole; compact?: boolean }) {
     <span
       className={
         compact
-          ? 'inline-flex items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground'
-          : 'inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground'
+          ? 'inline-flex items-center rounded-full bg-neutral-soft px-1.5 py-0.5 text-xs font-medium text-neutral-soft-foreground'
+          : 'inline-flex items-center rounded-full bg-neutral-soft px-2.5 py-0.5 text-xs font-medium text-neutral-soft-foreground'
       }
     >
       {ROLE_LABELS[role]}

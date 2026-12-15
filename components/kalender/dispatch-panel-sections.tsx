@@ -33,7 +33,7 @@ export function DispatchPanelHeader({
       style={{ minHeight: primaryHeaderHeight, height: primaryHeaderHeight }}
     >
       <div className="flex items-center gap-2">
-        <Send className="size-5 text-brand-purple" />
+        <Send className="size-5 text-muted-foreground" />
         <h2 className="text-base font-semibold">Einsätze</h2>
         {overview && overview.openChallengeCount > 0 && (
           <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground">
@@ -74,7 +74,7 @@ export function DispatchPanelChallenges({
         {openChallenges.map(({ entry, recipient, acknowledgementId }) => (
           <div
             key={`${entry.occurrenceId}:${recipient.employeeRecordId}`}
-            className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2"
+            className="rounded-md border border-warning-line bg-warning-soft px-3 py-2"
           >
             <p className="flex items-center gap-1.5 text-sm font-medium">
               <span className="min-w-0 flex-1">

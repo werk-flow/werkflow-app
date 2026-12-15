@@ -59,7 +59,7 @@ function dayRowHeader(
     <div
       role="rowheader"
       className={cn(
-        'sticky left-0 flex shrink-0 flex-col justify-center gap-0.5 border-b border-r border-calendar-grid-strong bg-calendar-gutter px-3 py-1',
+        'sticky left-0 flex shrink-0 flex-col justify-center gap-0.5 border-b border-r border-calendar-grid bg-background px-3 py-1',
         CALENDAR_LAYER_CLASS.sticky,
       )}
       style={{ width: DAY_NAME_COLUMN_PX }}

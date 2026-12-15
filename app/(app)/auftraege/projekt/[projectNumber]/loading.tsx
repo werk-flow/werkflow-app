@@ -66,7 +66,7 @@ function ProjectDetailLoadingWork() {
   return (
     <div className="space-y-6">
       {/* Progress hero */}
-      <div className="rounded-lg border bg-panel/30 p-6">
+      <div className="rounded-lg border bg-panel p-6">
         <div className="flex items-center justify-between">
           <Skeleton className="h-6 w-32" />
           <Skeleton className="h-8 w-14 rounded-full" />

@@ -50,7 +50,7 @@ function DocumentLinkTargetTabs({
           <Icon className="size-4" />
           {tab}
           {selected[type].size > 0 && (
-            <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
+            <span className="ml-1 rounded-full bg-neutral-soft px-1.5 py-0.5 text-xs font-semibold text-neutral-soft-foreground">
               {selected[type].size}
             </span>
           )}

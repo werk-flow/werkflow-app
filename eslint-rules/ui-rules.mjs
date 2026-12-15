@@ -2158,7 +2158,7 @@ const NON_COLOR_VALUES = {
   ring: /^(?:inset|opacity-.+)$/,
   outline: /^(?:none|hidden|solid|dashed|dotted|double|offset-.+)$/,
   decoration: /^(?:auto|solid|double|dotted|dashed|wavy|from-font)$/,
-  shadow: /^(?:none|inner|xs|sm|md|lg|xl|[2-9]xl)$/,
+  shadow: /^(?:none|inner|float|pop)$/,
   'inset-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
   'drop-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
   'text-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,

@@ -77,7 +77,7 @@ export function Stage({ height, children }: { height: number; children?: ReactNo
       style={{
         background: 'var(--muted)',
         border: '1px solid var(--border)',
-        borderRadius: 'var(--radius)',
+        borderRadius: 'var(--radius-lg)',
         height,
         overflow: 'hidden',
         position: 'relative',

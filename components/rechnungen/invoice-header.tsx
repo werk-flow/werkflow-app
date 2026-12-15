@@ -21,7 +21,7 @@ const DELETE_FAILED = INVOICE_FAILURE_MESSAGES.delete_failed ?? '';
 /** Customer, Rechnungsempfänger and the work the draft bills. */
 export function InvoiceFacts({ invoice }: { invoice: InvoiceDetail }) {
   return (
-    <dl className="grid gap-4 rounded-lg border bg-card p-4 text-sm shadow-xs sm:grid-cols-3 sm:p-5">
+    <dl className="grid gap-4 rounded-lg border bg-card p-4 text-sm sm:grid-cols-3 sm:p-5">
       <div className="min-w-0 space-y-1">
         <dt className="text-muted-foreground">Kunde</dt>
         <dd className="wrap-anywhere">

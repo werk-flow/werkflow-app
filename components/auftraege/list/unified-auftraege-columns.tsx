@@ -62,7 +62,7 @@ const AUFTRAEGE_COLUMNS: readonly AuftraegeTableColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="h-8 w-8 rounded" />,
+    skeleton: <Skeleton className="h-8 w-8" />,
   },
 ];
 

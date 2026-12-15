@@ -192,7 +192,7 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
   if (release.submission) {
     const by = release.submission.byName ? ` von ${release.submission.byName}` : '';
     return (
-      <div className="rounded-lg border bg-card p-4 text-sm break-words shadow-xs">
+      <div className="rounded-lg border bg-card p-4 text-sm break-words">
         <span className="font-medium">Zur Freigabe vorgelegt{by}</span> am{' '}
         {formatBerlinDateTime(release.submission.at)}.{' '}
         {isAdmin
@@ -204,7 +204,7 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
   if (!release.returned) return null;
   const by = release.returned.byName ? ` von ${release.returned.byName}` : '';
   return (
-    <div className="rounded-lg border border-warning bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
+    <div className="rounded-lg border border-warning-line bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
       {release.returned.releaseOff ? (
         <>
           <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,

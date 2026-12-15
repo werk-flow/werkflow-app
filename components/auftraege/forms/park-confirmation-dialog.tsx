@@ -71,7 +71,7 @@ export function ParkConfirmationDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
-            <ParkingSquare className="size-5 text-brand-purple" />
+            <ParkingSquare className="size-5 text-parked" />
             {dialogTitle}
           </AlertDialogTitle>
           <AlertDialogDescription asChild>

@@ -86,7 +86,9 @@ function ActivityRow({
                 {STATUS_LABELS[interval.status].label}
               </span>
             ) : null}
-            {isManual ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Nachgetragen</span> : null}
+            {isManual ? (
+              <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs">Nachgetragen</span>
+            ) : null}
           </p>
         ) : null}
       </div>

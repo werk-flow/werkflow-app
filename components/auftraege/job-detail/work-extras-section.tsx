@@ -72,7 +72,7 @@ export function WorkExtrasSection({
           <article
             key={extra.id}
             aria-label={extra.title}
-            className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
+            className="space-y-3 rounded-lg border bg-card p-4 text-sm"
           >
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 font-medium wrap-anywhere">{extra.title}</p>

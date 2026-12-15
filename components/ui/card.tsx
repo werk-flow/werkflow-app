@@ -8,7 +8,7 @@ export function cardProps(className?: string) {
   return {
     'data-slot': 'card',
     className: cn(
-      'focus-surface bg-card text-card-foreground flex flex-col gap-6 rounded-lg border py-6 shadow-xs',
+      'focus-surface bg-card text-card-foreground flex flex-col gap-6 rounded-lg border py-6',
       className,
     ),
   };

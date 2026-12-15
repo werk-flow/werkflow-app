@@ -31,7 +31,7 @@ function MaintenancePendingPlanCard({ draft }: { draft: MaintenancePlanPendingDr
       role="status"
       aria-label="Wird gespeichert"
       data-pending-row=""
-      className="rounded-lg border p-4 opacity-70 shadow-xs"
+      className="rounded-lg border p-4 opacity-70"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -165,7 +165,7 @@ function MaintenancePlanCard({
   ...handlers
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4 shadow-xs">
+    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate font-semibold">{plan.planNumber}</h2>

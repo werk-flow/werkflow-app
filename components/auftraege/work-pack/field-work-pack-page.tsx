@@ -66,7 +66,7 @@ export async function FieldWorkPackPage({
   });
 
   return (
-    <PageShell className="bg-muted/20">
+    <PageShell>
       <UrlFlashBanner paramKey="field_transition" messageTemplate="Arbeitsstand wurde aktualisiert." />
       <FieldWorkPackPageHeader fieldJob={fieldJob} lifecycleResult={lifecycleResult} {...kiPanel} />
 
@@ -145,10 +145,7 @@ function FieldWorkPackPageHeader({
 /** The job's project and the note on separate binding areas, behind a disclosure. */
 function FieldWorkPackReferenceSection({ fieldJob }: { fieldJob: FieldWorkPackJob }): ReactElement {
   return (
-    <section
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-      aria-labelledby="field-reference-heading"
-    >
+    <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-reference-heading">
       <FormDisclosure label="Weitere Auftragsangaben">
         <div className="space-y-2 pt-3 text-sm">
           <h2 id="field-reference-heading" className="sr-only">

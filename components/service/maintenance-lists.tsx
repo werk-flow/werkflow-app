@@ -60,7 +60,7 @@ function MaintenanceDueHeader(): ReactElement {
     <div
       data-testid="maintenance-due-header"
       className={cn(
-        'hidden gap-4 border-b bg-panel/30 px-4 py-2 text-xs font-medium uppercase tracking-wide @3xl/maintenance:grid',
+        'hidden gap-4 border-b bg-panel px-4 py-2 text-xs font-medium uppercase tracking-wide @3xl/maintenance:grid',
         DUE_GRID_COLUMNS,
       )}
     >
@@ -75,7 +75,7 @@ function MaintenanceDueHeader(): ReactElement {
 
 export function MaintenanceDueListSkeleton(): ReactElement {
   return (
-    <div aria-hidden="true" className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
+    <div aria-hidden="true" className="@container/maintenance overflow-hidden rounded-lg border">
       <MaintenanceDueHeader />
       <div className="divide-y">
         {Array.from({ length: 6 }, (_, index) => (
@@ -251,7 +251,7 @@ export function MaintenanceDueList({
   return openDue.length === 0 ? (
     <DueListEmpty hasAnyDue={hasAnyDue} overdueOnly={overdueOnly} onResetFilters={onResetFilters} />
   ) : (
-    <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
+    <div className="@container/maintenance overflow-hidden rounded-lg border">
       <MaintenanceDueHeader />
       <div className="divide-y">
         {openDue.map((due) => (
@@ -406,11 +406,11 @@ export function MaintenanceCoverageList({
       nextStep="Erfasse einen für eine Anlage, ein Haus oder alle Häuser eines Kunden und ordne ihm Wartungspläne zu."
     />
   ) : (
-    <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
+    <div className="@container/maintenance overflow-hidden rounded-lg border">
       <div
         data-testid="maintenance-coverage-header"
         className={cn(
-          'hidden gap-4 border-b bg-panel/30 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground @3xl/maintenance:grid',
+          'hidden gap-4 border-b bg-panel px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground @3xl/maintenance:grid',
           COVERAGE_GRID_COLUMNS,
         )}
       >

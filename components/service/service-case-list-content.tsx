@@ -153,7 +153,7 @@ function ServiceCaseTable({
   router: ReturnType<typeof useRouter>;
 }): ReactElement {
   return (
-    <div className="hidden rounded-lg border shadow-xs md:block">
+    <div className="hidden rounded-lg border md:block">
       <Table>
         <TableHeader>
           <TableRow>

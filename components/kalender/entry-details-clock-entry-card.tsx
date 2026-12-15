@@ -26,7 +26,7 @@ export function EntryDetailsClockEntryCard({
   editedBlockDate,
 }: EntryDetailsClockEntryCardProps) {
   return (
-    <div className="space-y-2 rounded-md border border-border/60 px-3 py-3">
+    <div className="space-y-2 rounded-md border px-3 py-3">
       {isEditing && editedValue ? (
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1">

@@ -59,7 +59,7 @@ export function ProjectDetailTimeSummaryCard({
         />
       ) : (
         <StaleRegion stale={timeStale} onRetry={onRetry} className="space-y-4">
-          <div className="rounded-md bg-panel/50 p-3">
+          <div className="rounded-md bg-panel p-3">
             <p className="text-xs text-muted-foreground">Gesamtstunden (alle Aufträge)</p>
             <p className={figureClass('key')}>
               {formatDuration(Math.round(projectTimeSummary.totalMinutes))}
@@ -118,7 +118,7 @@ function ProjectDetailJobTimeRow({ jobTime }: { jobTime: ProjectTimeSummary['per
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-primary transition-all"
+              className="h-full rounded-full bg-primary-text transition-all"
               style={{ width: `${progressPercentage}%` }}
             />
           </div>

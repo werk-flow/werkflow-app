@@ -236,11 +236,10 @@ export function SearchableSelectTrigger({
         }}
         className={cn(
           'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
-          'dark:bg-input/30',
           'focus-field',
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
-          'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
+          'aria-invalid:border-destructive',
           disabled && 'pointer-events-none cursor-not-allowed opacity-50',
           muted && 'text-muted-foreground',
         )}
@@ -287,7 +286,7 @@ function SearchableSelectSearchField({
             onSearchChange?.(e.target.value);
           }}
           className={cn(
-            'h-8 w-full rounded-md border bg-muted/50 pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors field-worker-action-space',
+            'h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-field transition-colors field-worker-action-space',
             FIELD_WORKER_TARGET_CLASS,
           )}
         />
@@ -386,7 +385,7 @@ function SearchableSelectStatusRows({
 }
 
 const POPUP_CONTENT_CLASS = cn(
-  'z-[120] flex max-h-[min(320px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] max-w-[var(--radix-popover-trigger-width)] flex-col rounded-md border bg-popover p-0 text-popover-foreground shadow-md outline-none',
+  'z-[120] flex max-h-[min(320px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] max-w-[var(--radix-popover-trigger-width)] flex-col rounded-lg border bg-popover p-0 text-popover-foreground shadow-pop outline-none',
   'data-[state=open]:animate-in data-[state=closed]:animate-out',
   'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
   'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',

@@ -45,7 +45,7 @@ export default async function OnboardingStartPage() {
           href="/upgrade"
           aria-label="Organisation erstellen"
           {...cardProps(
-            cn('relative h-full overflow-hidden transition-colors hover:bg-muted/50', PRESS_FEEDBACK_CLASS),
+            cn('relative h-full overflow-hidden transition-colors hover:bg-hover', PRESS_FEEDBACK_CLASS),
           )}
         >
           <CardHeader className="flex flex-col h-full space-y-4">
@@ -70,7 +70,7 @@ export default async function OnboardingStartPage() {
           href="/onboarding/join-organization"
           aria-label="Organisation beitreten"
           {...cardProps(
-            cn('relative h-full overflow-hidden transition-colors hover:bg-muted/50', PRESS_FEEDBACK_CLASS),
+            cn('relative h-full overflow-hidden transition-colors hover:bg-hover', PRESS_FEEDBACK_CLASS),
           )}
         >
           <CardHeader className="flex flex-col h-full space-y-4">

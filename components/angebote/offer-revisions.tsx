@@ -36,7 +36,7 @@ export function OfferRevisions({
           {`Du bearbeitest Revision ${newest.revision + 1}. Bis du sie als gesendet festhältst, bleibt Revision ${newest.revision} die zuletzt gesendete.`}
         </p>
       )}
-      <ul className="divide-y rounded-lg border bg-card shadow-xs">
+      <ul className="divide-y rounded-lg border bg-card">
         {revisions.map((revision, index) => {
           const replacedBy = index > 0 ? revisions[index - 1]?.revision : undefined;
           return (

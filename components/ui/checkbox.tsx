@@ -13,7 +13,7 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        'peer relative size-4 shrink-0 rounded-sm border border-input shadow-xs transition-shadow outline-none focus-control disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[state=checked]:border-control data-[state=checked]:bg-control data-[state=checked]:text-control-mark dark:bg-input/30 dark:aria-invalid:ring-destructive/40',
+        'peer relative size-4 shrink-0 rounded-xs border border-input transition-shadow outline-none focus-control disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-[state=checked]:border-control data-[state=checked]:bg-control data-[state=checked]:text-control-mark',
         FIELD_WORKER_TARGET_CLASS,
         PRESS_FEEDBACK_CLASS,
         'field-checkbox-target',

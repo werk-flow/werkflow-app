@@ -38,7 +38,7 @@ export function ServiceCaseListSkeleton() {
         <Skeleton className="h-9 w-full md:w-60" />
       </div>
       <SkeletonList interactive className="md:hidden" />
-      <SkeletonTable columns={SERVICE_CASE_COLUMNS} interactive className="hidden shadow-xs md:block" />
+      <SkeletonTable columns={SERVICE_CASE_COLUMNS} interactive className="hidden md:block" />
     </>
   );
 }

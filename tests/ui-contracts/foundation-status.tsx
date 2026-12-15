@@ -8,6 +8,7 @@ import {
   EXTRA_LEAD_STATE_LABELS,
   EXTRA_PRICE_STATUS_LABELS,
 } from '@/lib/orders/extra-types';
+import { ACCESS_STATE_LABELS, EMPLOYMENT_STATE_LABELS } from '@/lib/personnel/types';
 import { getCoverageStatusLabel } from '@/lib/qualifications/types';
 import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { WORK_ARTIFACT_STATUS_LABELS } from '@/lib/work-artifacts/types';
@@ -86,6 +87,9 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   request: { title: 'Anfrage', words: REQUEST_STATUS_LABELS },
   requestUrgency: { title: 'Dringlichkeit einer Anfrage', words: REQUEST_URGENCY_LABELS },
   requestCallback: { title: 'Rückruf', words: { overdue: 'Rückruf überfällig' } },
+  employment: { title: 'Beschäftigung', words: EMPLOYMENT_STATE_LABELS },
+  systemAccess: { title: 'Zugang zur App', words: ACCESS_STATE_LABELS },
+  sicknessReport: { title: 'Krankmeldung', words: { reported: 'Aktiv', cancelled: 'Storniert' } },
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {

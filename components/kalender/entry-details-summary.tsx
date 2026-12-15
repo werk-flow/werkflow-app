@@ -28,7 +28,7 @@ function DetailCard({
       onClick={onClick}
       disabled={!interactive}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md bg-panel/50 px-3 py-2 text-left text-sm transition-colors',
+        'flex w-full items-center gap-2 rounded-md bg-panel px-3 py-2 text-left text-sm transition-colors',
         interactive && 'cursor-pointer hover:bg-hover',
       )}
     >
@@ -92,7 +92,7 @@ export function EntryDetailsSummary({
       {!isOrphan && totalWorkMinutes !== null && (
         <div
           className={cn(
-            'rounded-md border border-success/30 bg-success-soft px-3 py-3',
+            'rounded-md border border-success-line bg-success-soft px-3 py-3',
             isActiveBlock && 'animate-live',
           )}
         >

@@ -49,7 +49,7 @@ function DocumentLinkTargetRow({
       type="button"
       onClick={() => onToggle(target)}
       className={cn(
-        'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/60',
+        'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-hover',
         isSelected && 'bg-accent',
       )}
     >

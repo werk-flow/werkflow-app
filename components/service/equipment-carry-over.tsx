@@ -269,7 +269,7 @@ function EquipmentCarryOverSection({
       {plansOverflow && (
         <p
           role="note"
-          className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+          className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
         >
           {REPLACEMENT_TOO_MANY_PLANS_MESSAGE}
         </p>

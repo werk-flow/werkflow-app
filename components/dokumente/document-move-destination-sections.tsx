@@ -16,9 +16,7 @@ export type MoveDestinationMode = 'move' | 'copy';
 
 function renderSelectedItemPill(label: ReactNode): ReactNode {
   return (
-    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-      {label}
-    </span>
+    <span className="rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{label}</span>
   );
 }
 
@@ -38,14 +36,14 @@ export function MoveDestinationSidebar({
   onSelectFolder,
 }: MoveDestinationSidebarProps) {
   return (
-    <aside className="hidden border-r bg-background/80 p-4 text-sm lg:block">
+    <aside className="hidden border-r bg-background p-4 text-sm lg:block">
       <p className="font-medium">{mode === 'copy' ? 'Kopieren nach' : 'Verschieben nach'}</p>
       <div className="mt-4 space-y-2 text-muted-foreground">
         <PlainButton
           type="button"
           className={cn(
-            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted hover:text-foreground',
-            currentFolderId === null && 'bg-muted text-foreground',
+            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-hover hover:text-foreground',
+            currentFolderId === null && 'bg-accent text-foreground',
           )}
           onClick={() => onSelectFolder(null)}
         >
@@ -84,8 +82,8 @@ export function MoveDestinationBreadcrumbs({
       <PlainButton
         type="button"
         className={cn(
-          'rounded-md px-2 py-1 font-medium transition-colors hover:bg-muted',
-          currentFolderId === null && 'bg-muted',
+          'rounded-md px-2 py-1 font-medium transition-colors hover:bg-hover',
+          currentFolderId === null && 'bg-accent',
         )}
         onClick={() => onSelectFolder(null)}
       >
@@ -97,8 +95,8 @@ export function MoveDestinationBreadcrumbs({
           <PlainButton
             type="button"
             className={cn(
-              'truncate rounded-md px-2 py-1 font-medium transition-colors hover:bg-muted',
-              folder.id === currentFolderId && 'bg-muted',
+              'truncate rounded-md px-2 py-1 font-medium transition-colors hover:bg-hover',
+              folder.id === currentFolderId && 'bg-accent',
             )}
             onClick={() => onSelectFolder(folder.id)}
           >
@@ -124,7 +122,7 @@ export function MoveDestinationFolderRow({
   return (
     <div
       className={cn(
-        'grid w-full grid-cols-[minmax(0,1fr)] items-center px-4 py-3 text-left text-sm transition-colors hover:bg-muted/70 sm:grid-cols-[minmax(0,1fr)_140px_160px]',
+        'grid w-full grid-cols-[minmax(0,1fr)] items-center px-4 py-3 text-left text-sm transition-colors hover:bg-hover sm:grid-cols-[minmax(0,1fr)_140px_160px]',
         isDisabled && 'cursor-not-allowed',
       )}
       onDoubleClick={() => {
@@ -168,7 +166,7 @@ export function MoveDestinationDocumentRow({
       className={cn(
         'grid grid-cols-[minmax(0,1fr)] items-center px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_140px_160px]',
         // The documents being moved keep full contrast; the row tint marks them.
-        isSelected ? 'bg-muted/70 text-muted-foreground' : 'text-muted-foreground',
+        isSelected ? 'bg-accent text-muted-foreground' : 'text-muted-foreground',
       )}
       onDoubleClick={() => onOpenDocument(document)}
     >
@@ -222,7 +220,7 @@ export function MoveDestinationFooter({
             aria-valuenow={progress}
           >
             <div
-              className="h-full rounded-full bg-primary transition-all"
+              className="h-full rounded-full bg-primary-text transition-all"
               style={{ width: `${progress}%` }}
             />
           </div>

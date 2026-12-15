@@ -24,7 +24,7 @@ export function DocumentLibraryTableDragBadge({
 }: DocumentLibraryTableDragBadgeProps): ReactElement {
   return (
     <div
-      className="pointer-events-none fixed z-50 inline-flex max-w-70 items-center gap-1.5 truncate rounded-full border bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground shadow-lg"
+      className="pointer-events-none fixed z-50 inline-flex max-w-70 items-center gap-1.5 truncate rounded-full border bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground shadow-float"
       style={{
         left: dragPosition.x + 14,
         top: dragPosition.y + 14,

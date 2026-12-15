@@ -211,7 +211,7 @@ function EquipmentPendingTableRow({ draft }: { draft: EquipmentPendingDraft }): 
 function EquipmentTable({ filtered, visiblePending }: EquipmentRowsProps): ReactElement {
   const router = useRouter();
   return (
-    <div className="hidden rounded-lg border shadow-xs md:block">
+    <div className="hidden rounded-lg border md:block">
       <Table>
         <TableHeader>
           <TableRow>

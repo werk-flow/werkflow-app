@@ -317,9 +317,9 @@ function ClockFabButton({
       size="icon"
       label={isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten'}
       className={cn(
-        'size-14 rounded-full shadow-lg [&>[data-slot=spinner]]:size-6',
-        isClockedIn && !isOnBreak && 'bg-success/90 text-success-foreground hover:bg-success',
-        isOnBreak && 'bg-warning/90 text-warning-foreground hover:bg-warning',
+        'size-14 rounded-full shadow-float [&>[data-slot=spinner]]:size-6',
+        isClockedIn && !isOnBreak && 'bg-success text-success-foreground hover:bg-success',
+        isOnBreak && 'bg-warning text-warning-foreground hover:bg-warning',
       )}
       onClick={onOpen}
       pending={pending}

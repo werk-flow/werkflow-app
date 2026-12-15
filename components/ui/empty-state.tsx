@@ -82,7 +82,7 @@ export function EmptyState(props: EmptyStateProps): ReactElement {
               type="button"
               data-slot="empty-state-reset"
               onClick={props.onReset}
-              className="rounded-sm text-primary-text underline underline-offset-2 outline-none hover:text-primary-text-hover focus-visible:ring-2 focus-visible:ring-ring/50 active:text-primary-text-active"
+              className="rounded-sm text-primary-text underline underline-offset-2 focus-control"
             >
               {resetLabel}
             </button>

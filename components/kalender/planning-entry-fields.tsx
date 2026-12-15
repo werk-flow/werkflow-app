@@ -221,7 +221,7 @@ export function PlanningEntryConflictWarning({
   return (
     <div
       data-planning-warning
-      className="space-y-3 rounded-lg border border-warning/40 bg-warning-soft p-3"
+      className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3"
       role="status"
     >
       <div>

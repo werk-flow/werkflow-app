@@ -6,7 +6,7 @@ import { statusPillColor, type StatusDomain, type StatusRef } from '@/components
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-control aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-control aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
       // A badge names a state, so it never takes the orange action fill: three
@@ -21,7 +21,7 @@ const badgeVariants = cva(
           'bg-destructive text-destructive-foreground focus-control [a&]:hover:bg-destructive-hover [a&]:active:bg-destructive-active',
         outline: 'border-border text-foreground [a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
         ghost: '[a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
-        link: 'text-primary-text underline-offset-4 [a&]:hover:underline [a&]:hover:text-primary-text-hover [a&]:active:text-primary-text-active',
+        link: 'text-primary-text underline-offset-4 [a&]:hover:underline',
       },
     },
     defaultVariants: {

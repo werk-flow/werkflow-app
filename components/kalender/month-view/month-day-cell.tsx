@@ -44,8 +44,7 @@ function dayCellHeader(
         data-month-day-number={cell.date}
         className={cn(
           'flex size-6 shrink-0 items-center justify-center rounded-full text-sm tabular-nums hover:bg-hover focus-control',
-          cell.isToday &&
-            'bg-calendar-planning-strong font-semibold text-calendar-planning-strong-foreground hover:bg-calendar-planning-strong',
+          cell.isToday && 'bg-primary-text font-semibold text-background hover:bg-primary-text',
         )}
         aria-label={`${formatRefusalDate(cell.date)} in der Tagesansicht öffnen`}
         onClick={() => onOpenDay(cellDate)}
@@ -116,7 +115,7 @@ export function MonthDayCell(props: MonthDayCellProps): React.JSX.Element {
         className={cn(
           'focus-surface min-w-0 border-r border-calendar-grid',
           (cell.isWeekend || label) && 'bg-calendar-cell-off',
-          cell.isToday && 'bg-calendar-today',
+          cell.isToday && 'border border-primary-text',
           cell.isPast && 'opacity-80 focus-visible:opacity-100',
         )}
         style={{ gridColumn: index + 1, gridRow: '1 / -1' }}

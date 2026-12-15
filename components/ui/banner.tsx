@@ -55,9 +55,9 @@ function resolveAutoDismissMs(banner: Omit<BannerState, 'id'>): number | null {
 }
 
 const VARIANT_CLASSES: Record<BannerVariant, string> = {
-  success: 'bg-success-soft text-success-soft-foreground ring-success/40',
-  error: 'bg-destructive-soft text-destructive-soft-foreground ring-destructive/40',
-  info: 'bg-info-soft text-info-soft-foreground ring-info/40',
+  success: 'bg-success-soft text-success-soft-foreground ring-success-line',
+  error: 'bg-destructive-soft text-destructive-soft-foreground ring-destructive-line',
+  info: 'bg-info-soft text-info-soft-foreground ring-info-line',
   progress: 'bg-background text-foreground ring-border',
 };
 
@@ -99,7 +99,7 @@ export function Banner({
     >
       <div
         className={cn(
-          'flex gap-3 rounded-lg px-4 py-3 shadow-lg ring-1',
+          'flex gap-3 rounded-lg px-4 py-3 shadow-float ring-1',
           hasAction ? 'items-start sm:items-center' : 'items-center',
           VARIANT_CLASSES[banner.variant],
         )}
@@ -119,7 +119,7 @@ export function Banner({
                 banner.onAction?.();
               }}
               className={cn(
-                'focus-control inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/25 bg-white/40 px-2.5 py-1 text-sm font-semibold transition-colors hover:bg-white/70 dark:bg-white/10 dark:hover:bg-white/20',
+                'focus-control inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/25 bg-background px-2.5 py-1 text-sm font-semibold transition-colors hover:bg-hover',
                 PRESS_FEEDBACK_CLASS,
                 FIELD_WORKER_TARGET_CLASS,
               )}

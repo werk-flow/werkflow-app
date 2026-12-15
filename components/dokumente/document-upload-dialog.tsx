@@ -128,7 +128,7 @@ export function DocumentUploadDialog({
           {notice}
           <DocumentUploadRowList rows={rows} />
           {confirmingCancel && (
-            <ErrorText className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+            <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
               Dateien, die noch nicht hochgeladen sind, gehen verloren.
             </ErrorText>
           )}
@@ -390,7 +390,7 @@ export function DocumentBatchUploadDialog({
       notice={
         oversizedCount > 0 &&
         !queue.hasStarted && (
-          <ErrorText className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
+          <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
             {oversizedCount} Datei(en) sind größer als 50 MB und werden nicht hochgeladen.
           </ErrorText>
         )

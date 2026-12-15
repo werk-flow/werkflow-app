@@ -238,7 +238,7 @@ function ProjectCardHeader({
       unconfirmed={isPending || isSettling}
       role={isPending ? 'status' : undefined}
       aria-label={isPending ? 'Wird gespeichert' : undefined}
-      className={cn('items-start gap-2 bg-panel/30', isPending && 'opacity-70')}
+      className={cn('items-start gap-2', isPending && 'opacity-70')}
       onClick={onOpen}
     >
       {isPending ? (

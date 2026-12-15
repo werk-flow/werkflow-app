@@ -143,7 +143,7 @@ function KiChange({
             <dd
               className={cn(
                 'min-w-0 break-words whitespace-pre-wrap',
-                field.change && cn('rounded px-1', CHANGE[field.change].tone),
+                field.change && cn('rounded-sm px-1', CHANGE[field.change].tone),
               )}
             >
               {field.change && <span aria-hidden="true">{CHANGE[field.change].sign} </span>}

@@ -71,22 +71,26 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 ## Color
 
-- Color carries one meaning everywhere: the primary action, status, an area, focus, a chart series. The meaning map lives with the tokens. `hover` is never `accent` (selected), `control` (a ticked mark) never `primary`, and `panel` (a quiet region) never `muted` (a small fill). A gray, colorless screen fails the rubric's Color & contrast; color as decoration fails it too.
+- Color carries one meaning everywhere; the map lives with the tokens. Orange is the primary action (`primary`) and a ticked mark (`control`), dark content on it. Blue (`primary-text`) is a link, the current place, today and the keyboard focus. `bg-foreground text-background` is a chosen day, month or time segment.
+- `accent` is what is selected: a fill, frameless. `hover` is never `accent`, `panel` (a quiet region) never `muted` (a small fill), and a neutral label takes `neutral-soft`. A hovering row never fills with `panel`: in dark both are one color.
+- A state family has a tone for words, `-soft` for a fill, `-line` for its hairline, `-mid` for a dot or a bar. A chart series takes `chart-*`, never a state's color.
+- A gray, colorless screen fails the rubric's Color & contrast; color as decoration fails it too.
 - One filled primary action per view and per open dialog. The clock dock is exempt.
-- Every token pair passes WCAG 2.2 AA and the APCA floors in light and dark, text and non-text (`lib/ui/contrast-contracts.test.ts`). A new color is a token for both themes with its pairs in that test. Tokens flip for dark mode, so add no `dark:` class.
+- Every token pair passes WCAG 2.2 AA and the APCA floors in light and dark (`lib/ui/contrast-contracts.test.ts`, no exceptions). A new color is a token for both themes with its pairs in that test. Tokens flip for dark mode, so add no `dark:` class.
 - A state renders as `StatusPill` with its domain and state; the one status map (`components/auftraege/status-classes.ts`) owns the color. A new state gets its color there. No other file maps a state to a color.
 - Text takes a token color at full opacity. Opacity modifiers belong to fills and borders.
 
 ## Shape, type and focus
 
-- Radius, elevation and the type scale come from tokens. Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. Some steps change on phones inside the token, so add no phone variant for size.
+- Corners: `rounded-xs` a ticked box or a key cap, `rounded-sm` a pill or a calendar entry, `rounded-md` a control, `rounded-lg` a card, a menu or a dialog. Only what floats casts a shadow: `shadow-float` a message or a button, `shadow-pop` a menu, a panel or a dialog.
+- Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. Some steps change on phones inside the token, so add no phone variant for size.
 - A page never names a font. Text is the default, a heading element or `CardTitle` takes the heading font, and a key figure, a running time or a calendar time takes `figureClass(step)` (`components/ui/figure.ts`). Numbers in a table or a sentence stay in the text font with `tabular-nums`.
 - The fonts live in `fonts/`, built by `fonts/build.py`. A character the interface draws must be in both files (`lib/conventions/font-characters.test.ts`); a new one is added in the script, then rebuilt.
 - Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). The price: when a font misses the first paint, the person sees its stand-in, a system font of the same size, until the app loads again. So a stand-in is part of the design: keep it as wide and as high as its font (`tests/ui-contracts/foundation.spec.ts`).
 - An image of the app calls `showAppFonts` first (`tests/audit/support/app-fonts.ts`). `document.fonts` can say "loaded" while the page still shows the stand-in.
 - Headings come from `PageHeader` (`h1`), `SubpageHeader` (`h2`) and `SectionTitle`.
 - Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button is `Button size="icon"` with a German `label`: its name and desktop tooltip.
-- Focus indicators live in the registry: fields use `focus-field`, controls `focus-control`, large surfaces `focus-surface` or `PlainButton focusAppearance="surface"`. Rings and outlines show only on `:focus-visible`. Fields show a quiet neutral border, including active segmented fields. Every keyboard focus stays visible at 3:1.
+- Focus indicators live in the registry: fields use `focus-field`, controls `focus-control`, large surfaces `focus-surface` or `PlainButton focusAppearance="surface"`. A focused field turns its own frame blue, also after a click; every other outline shows only on `:focus-visible`.
 
 ## Density and layout
 

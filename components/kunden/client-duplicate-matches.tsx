@@ -13,7 +13,7 @@ export function ClientDuplicateMatches({ matches: { matches, moreMatches } }: { 
   return (
     <div
       role="status"
-      className="rounded-md border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground"
+      className="rounded-md border border-info-line bg-info-soft p-3 text-sm text-info-soft-foreground"
     >
       <p className="font-medium">Vielleicht schon Kunde</p>
       <ul className="mt-2 space-y-2">

@@ -277,7 +277,7 @@ export function PlanningEntryRecurrenceFields({
         <Repeat2 className="size-4 text-muted-foreground" /> Wiederholen
       </label>
       {recurring && (
-        <div className="space-y-4 rounded-lg border bg-panel/20 p-3">
+        <div className="space-y-4 rounded-lg border bg-panel p-3">
           <PlanningRecurrenceRhythm
             frequency={frequency}
             onFrequencyChange={onFrequencyChange}

@@ -187,7 +187,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
       className={cn(
         'group/block absolute flex items-center overflow-hidden rounded-md border text-left text-xs outline-none transition-[box-shadow]',
         pending
-          ? 'border-warning/60 bg-warning-soft text-warning-soft-foreground'
+          ? 'border-warning-line bg-warning-soft text-warning-soft-foreground'
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',
         block.isOpen && 'border-dashed',
         canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',

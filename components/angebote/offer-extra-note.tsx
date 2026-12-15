@@ -7,7 +7,7 @@ import type { OfferExtra } from '@/lib/orders/types';
  */
 export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
   return (
-    <div className="space-y-1 rounded-lg border bg-card p-4 text-sm shadow-xs wrap-anywhere">
+    <div className="space-y-1 rounded-lg border bg-card p-4 text-sm wrap-anywhere">
       <p className="font-medium">{`Nachtragsangebot zum Nachtrag „${extra.title}“`}</p>
       <p className="text-muted-foreground">
         {'Auf '}

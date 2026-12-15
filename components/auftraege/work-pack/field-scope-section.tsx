@@ -24,7 +24,7 @@ export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'faile
         <div
           // A change „nach Aufwand“ carries its order's number, so the place keeps keys apart.
           key={`${order.workKind}-${order.offerNumber}-${index}`}
-          className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
+          className="space-y-3 rounded-lg border bg-card p-4 text-sm"
         >
           {order.change ? (
             <p className="font-medium">

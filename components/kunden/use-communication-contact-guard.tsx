@@ -105,7 +105,7 @@ function ContactGuardWarningsAndReason({
     <div className="space-y-4">
       <ul className="space-y-2">
         {warnings?.map((warning) => (
-          <li key={warning} className="flex gap-2 rounded-md border bg-panel/40 px-3 py-2 text-sm">
+          <li key={warning} className="flex gap-2 rounded-md border bg-panel px-3 py-2 text-sm">
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
             {WARNING_TEXT[warning]}
           </li>

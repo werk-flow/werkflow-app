@@ -51,7 +51,7 @@ export function ArtifactDetail({ detail, currentRevision, currentUserId, documen
   const fields = artifactDetailFields(detail, currentRevision);
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 rounded-md border bg-panel/20 p-4 sm:grid-cols-2">
+      <div className="grid gap-3 rounded-md border bg-panel p-4 sm:grid-cols-2">
         <div>
           <p className="text-xs text-muted-foreground">Erfasst am</p>
           <p className="text-sm">{displayDateTime(currentRevision.captured_at)}</p>
@@ -101,7 +101,7 @@ function ArtifactRevisionLinks({
     <>
       {detail.measurementLines.filter((line) => line.revision_id === currentRevision.id).length > 0 && (
         <div className="overflow-hidden rounded-md border">
-          <div className="grid grid-cols-[1fr_auto_auto] gap-2 bg-panel/40 px-3 py-2 text-xs font-medium">
+          <div className="grid grid-cols-[1fr_auto_auto] gap-2 bg-panel px-3 py-2 text-xs font-medium">
             <span>Position</span>
             <span>Menge</span>
             <span>Einheit</span>

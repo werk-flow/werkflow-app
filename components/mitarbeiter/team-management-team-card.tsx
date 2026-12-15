@@ -133,7 +133,7 @@ function TeamManagementCardMembers({
           <div
             key={membership.id}
             data-testid="team-member-row"
-            className="flex items-center justify-between gap-2 rounded-md bg-panel/40 px-3 py-2 text-sm"
+            className="flex items-center justify-between gap-2 rounded-md bg-panel px-3 py-2 text-sm"
           >
             <span className="flex items-center gap-2">
               {employeeById.get(membership.employeeRecordId)?.displayName ?? 'Unbekannt'}

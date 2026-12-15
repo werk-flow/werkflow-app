@@ -67,21 +67,21 @@ export function MitarbeiterDetailTimeCards({ liveTime }: MitarbeiterDetailTimeCa
             {/* Time breakdown indicators */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-xs">
               <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success-mid" />
                 <span className="text-muted-foreground">Arbeit</span>
                 <span className="font-medium tabular-nums">
                   {formatDuration(memberBreakdown.workMinutes)}
                 </span>
               </span>
               <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-warning" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-warning-mid" />
                 <span className="text-muted-foreground">Pause</span>
                 <span className="font-medium tabular-nums">
                   {memberBreakdown.breakMinutes > 0 ? formatDuration(memberBreakdown.breakMinutes) : '0 Min.'}
                 </span>
               </span>
               <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-info" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-info-mid" />
                 <span className="text-muted-foreground">Überstunden heute</span>
                 <span className="font-medium tabular-nums">
                   {!todayTarget
@@ -171,7 +171,7 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
         value={dailyPercentage}
         label="Tagesfortschritt"
         className="h-2"
-        indicatorClassName={cn('bg-success', status?.status === 'working' && 'opacity-80')}
+        indicatorClassName={cn('bg-success-mid', status?.status === 'working' && 'opacity-80')}
       />
       {noTargetReason && (
         <p className="text-xs text-muted-foreground">{noTargetReason} – heute keine Sollarbeitszeit.</p>

@@ -17,7 +17,7 @@ export function EquipmentListSkeleton() {
         <Skeleton className="h-9 w-full md:w-36" />
       </div>
       <SkeletonList interactive className="md:hidden" />
-      <SkeletonTable columns={EQUIPMENT_COLUMNS} interactive className="hidden shadow-xs md:block" />
+      <SkeletonTable columns={EQUIPMENT_COLUMNS} interactive className="hidden md:block" />
     </div>
   );
 }

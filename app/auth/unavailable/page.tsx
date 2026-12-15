@@ -18,7 +18,7 @@ export default function AuthUnavailablePage() {
     <StandaloneScreen>
       <div className="mx-auto max-w-md text-center">
         <div className="mb-6 flex justify-center">
-          <div className="rounded-full bg-destructive/10 p-4">
+          <div className="rounded-full bg-destructive-soft p-4">
             <CloudOff className="size-12 text-destructive" />
           </div>
         </div>

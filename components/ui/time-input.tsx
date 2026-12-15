@@ -27,7 +27,7 @@ function EmptySegmentLine() {
 }
 
 const segmentBaseClass = 'px-1.5 py-1 rounded-sm cursor-pointer transition-colors select-none';
-const segmentActiveClass = 'bg-primary text-primary-foreground';
+const segmentActiveClass = 'bg-foreground text-background';
 const segmentInactiveClass = 'hover:bg-hover';
 
 function TimeInputSegment({
@@ -84,7 +84,7 @@ function TimeInputSegments({
 function timeInputClassName(disabled: boolean | undefined, className: string | undefined) {
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
-    'border-input dark:bg-input/30',
+    'border-input',
     'focus-field',
     FIELD_WORKER_TARGET_CLASS,
     disabled && 'pointer-events-none cursor-not-allowed opacity-50',

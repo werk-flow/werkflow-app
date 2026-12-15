@@ -43,7 +43,7 @@ export function InvoicePrepaymentSkonto({
   return (
     <section
       aria-labelledby="invoice-skonto-title"
-      className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
+      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-skonto-title">Skonto für Anzahlung</SectionTitle>
       {skonto ? (

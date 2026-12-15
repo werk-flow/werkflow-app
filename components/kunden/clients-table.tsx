@@ -39,8 +39,8 @@ function ClientTypeBadge({ clientType, compact }: { clientType: Client['clientTy
     <span
       className={
         compact
-          ? 'inline-flex shrink-0 items-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground'
-          : 'inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground'
+          ? 'inline-flex shrink-0 items-center rounded-full bg-neutral-soft px-1.5 py-0.5 text-xs font-medium text-neutral-soft-foreground'
+          : 'inline-flex items-center rounded-full bg-neutral-soft px-2.5 py-0.5 text-xs font-medium text-neutral-soft-foreground'
       }
     >
       {CLIENT_TYPE_LABELS[clientType]}

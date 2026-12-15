@@ -138,7 +138,7 @@ function DocumentLibraryTrashButton({
       disabled={isMutating || isNavigationPending}
       className={cn(
         'min-w-32',
-        isTrashDragOver && 'border-destructive text-destructive ring-2 ring-destructive/30',
+        isTrashDragOver && 'border-destructive bg-destructive-soft text-destructive-soft-foreground',
       )}
       onClick={() => {
         onNavigate({

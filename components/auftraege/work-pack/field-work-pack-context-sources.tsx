@@ -38,7 +38,7 @@ function FieldWorkPackServiceContext({ job, data }: FieldWorkPackContextProps) {
       description="Die für diesen Auftrag freigegebenen Servicehinweise konnten nicht geladen werden."
     >
       {serviceContextResult.success && serviceContextResult.contexts.length > 0 ? (
-        <section className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+        <section className="rounded-lg border bg-card p-4 sm:p-5">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Siren className="size-4" />
             Serviceeinsatz
@@ -83,7 +83,7 @@ function FieldWorkPackMaintenanceContext({ job, data }: FieldWorkPackContextProp
       description="Die für diesen Auftrag freigegebenen Wartungshinweise konnten nicht geladen werden."
     >
       {maintenanceContextResult.success && maintenanceContextResult.contexts.length > 0 ? (
-        <section className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+        <section className="rounded-lg border bg-card p-4 sm:p-5">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <CalendarClock className="size-4" />
             Wartung
@@ -126,7 +126,7 @@ export function FieldWorkPackEquipmentSource({ job, data }: FieldWorkPackContext
       description="Die ausdrücklich mit diesem Auftrag verknüpften Anlagen konnten nicht geladen werden."
     >
       {equipmentResult.success && equipmentResult.equipment.length > 0 ? (
-        <section className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+        <section className="rounded-lg border bg-card p-4 sm:p-5">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Wrench className="size-4" />
             Anlagen am Einsatzort

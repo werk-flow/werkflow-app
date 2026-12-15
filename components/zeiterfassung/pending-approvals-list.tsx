@@ -79,7 +79,7 @@ function PendingApprovalsSkeleton() {
 // Info banner explaining the new behavior
 function PendingApprovalsInfoBanner() {
   return (
-    <div className="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground mb-3">
+    <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground mb-3">
       <p>
         <strong>Hinweis:</strong> Anträge sind bereits in den Kalendern und Arbeitszeiten der Mitarbeiter
         sichtbar (als „ausstehend“ markiert).

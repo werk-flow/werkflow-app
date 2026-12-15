@@ -62,7 +62,7 @@ function MissingDetailsHint({ details }: { details: CompanyProfileDetails }) {
   return (
     <div
       role="status"
-      className="rounded-md border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground"
+      className="rounded-md border border-info-line bg-info-soft p-3 text-sm text-info-soft-foreground"
     >
       <p>
         Ein Geschäftsbrief nennt üblicherweise Firma mit Rechtsform, Anschrift, Registergericht und

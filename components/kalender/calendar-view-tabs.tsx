@@ -149,11 +149,7 @@ export function CalendarViewTabs({
             </span>
           </label>
           <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 sm:min-h-0">
-            <Checkbox
-              checked={showJobs}
-              onCheckedChange={(checked) => onShowJobsChange(checked === true)}
-              className="data-[state=checked]:border-calendar-planning-strong data-[state=checked]:bg-calendar-planning-strong data-[state=checked]:text-white"
-            />
+            <Checkbox checked={showJobs} onCheckedChange={(checked) => onShowJobsChange(checked === true)} />
             <span className={cn('transition-colors', showJobs ? 'text-foreground' : 'text-muted-foreground')}>
               Termine
             </span>

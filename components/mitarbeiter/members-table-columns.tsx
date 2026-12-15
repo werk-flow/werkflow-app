@@ -58,7 +58,7 @@ const MEMBER_ACTIONS_COLUMN: SkeletonColumn = {
   id: 'actions',
   header: hiddenHeader('Aktionen'),
   className: 'w-[50px]',
-  skeleton: <Skeleton className="size-8 rounded" />,
+  skeleton: <Skeleton className="size-8" />,
 };
 
 export function memberColumns(showActions: boolean): readonly SkeletonColumn[] {
@@ -82,7 +82,7 @@ export function MembersTableSkeleton({ count, showActions }: { count: number; sh
             <Skeleton className="h-4 w-[100px]" />
           </div>
         </div>
-        {showActions && <Skeleton className="size-8 rounded shrink-0" />}
+        {showActions && <Skeleton className="size-8 shrink-0" />}
       </SkeletonList>
       <div className="hidden md:block">
         <Table>

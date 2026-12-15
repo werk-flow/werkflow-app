@@ -230,7 +230,7 @@ function MonthWeekdayHeader(): React.JSX.Element {
     <div
       role="row"
       className={cn(
-        'sticky top-0 grid grid-cols-7 border-b border-calendar-grid-strong bg-background',
+        'sticky top-0 grid grid-cols-7 border-b border-calendar-grid bg-background',
         CALENDAR_LAYER_CLASS.sticky,
       )}
     >

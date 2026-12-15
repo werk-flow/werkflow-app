@@ -20,7 +20,7 @@ export function InvoiceInstalments({
   return (
     <section
       aria-labelledby="invoice-instalments-title"
-      className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
+      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-instalments-title">Anzahlungen und Abschläge</SectionTitle>
       {invoice.work ? (

@@ -211,7 +211,7 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
           <p className="text-sm font-medium">{getEntryHistoryDisplayName(entry)}</p>
           <p className="text-sm text-muted-foreground">{formatBerlinDateTime(entry.timestamp)}</p>
           {entry.isManual && (
-            <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
+            <span className="inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
           )}
           <EntryHistoryRowAction entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
         </ListRow>

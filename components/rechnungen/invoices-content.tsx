@@ -149,7 +149,7 @@ function InvoicesToolbar({
 /** The Admin's hint that invoices wait for release, with the way to the release list. */
 function WaitingForRelease({ count }: { count: number }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-2 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:flex-row sm:items-center sm:justify-between">
       <p>{count === 1 ? 'Eine Rechnung wartet' : `${count} Rechnungen warten`} auf deine Freigabe.</p>
       <Button asChild variant="outline" size="sm">
         <Link href="/rechnungen/freigabe">Zur Freigabe</Link>

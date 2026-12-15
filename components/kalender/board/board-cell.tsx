@@ -103,7 +103,8 @@ export const BoardCell = memo(function BoardCell({
       aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${description ? `: ${description}` : ''}`}
       className={cn(
         'focus-surface group/cell relative min-w-0 border-b border-r border-calendar-grid outline-none',
-        off ? 'bg-calendar-cell-off' : column.isToday ? 'bg-calendar-today' : 'bg-background',
+        off ? 'bg-calendar-cell-off' : 'bg-background',
+        column.isToday && 'border-x border-x-primary-text',
         day?.reason === 'holiday' || day?.reason === 'closure' ? 'bg-calendar-holiday' : '',
         unavailability &&
           'bg-[repeating-linear-gradient(-45deg,transparent,transparent_6px,var(--calendar-grid)_6px,var(--calendar-grid)_7px)]',

@@ -291,7 +291,7 @@ function SiteRoleEditForm(props: SiteRoleEditProps) {
   const form = useSiteRoleEditForm(props);
   const dateLabel = edit.mode === 'end' ? 'Letzter Tag' : 'Gültig ab';
   return (
-    <form onSubmit={form.submit} noValidate className="space-y-4 rounded-md border bg-panel/40 p-3">
+    <form onSubmit={form.submit} noValidate className="space-y-4 rounded-md border bg-panel p-3">
       <p className="text-sm font-medium">{editTitle(edit)}</p>
       {edit.mode === 'assign' && (
         <Field label="Kunde" htmlFor={HOLDER_FIELD_ID} required error={form.holderError}>

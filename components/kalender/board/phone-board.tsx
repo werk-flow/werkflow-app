@@ -112,11 +112,11 @@ function PhoneBoardDay({
   const { people } = useBoardAbsences();
   return (
     <section
-      className={cn('space-y-1.5 px-4 py-2', column.isToday && 'bg-calendar-today')}
+      className={cn('space-y-1.5 px-4 py-2', column.isToday && 'border-y border-primary-text')}
       aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
     >
       <h2 className="flex items-baseline gap-2 text-sm">
-        <span className={cn('font-medium', column.isToday && 'text-calendar-planning-strong')}>
+        <span className={cn('font-medium', column.isToday && 'text-primary-text')}>
           {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
         </span>
         {label && <span className="text-xs text-muted-foreground">{label}</span>}

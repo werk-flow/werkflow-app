@@ -57,7 +57,7 @@ export function EquipmentOpenFindingsSection({
   if (findings.length === 0) return null;
   return (
     <StaleRegion stale={live.isStale} onRetry={live.replace}>
-      <section className="rounded-lg border p-4 shadow-xs" aria-labelledby="equipment-open-findings">
+      <section className="rounded-lg border p-4" aria-labelledby="equipment-open-findings">
         <div className="flex items-center gap-2">
           <AlertTriangle aria-hidden="true" className="size-4 text-warning-text" />
           <h2 id="equipment-open-findings" className="text-base font-semibold">

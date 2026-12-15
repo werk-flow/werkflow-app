@@ -123,7 +123,7 @@ function DocumentDetailsLinks({
           {getLinkBadges(document).map((badge) => (
             <span
               key={badge}
-              className="rounded-full bg-secondary/10 px-2 py-0.5 text-xs text-secondary-foreground"
+              className="rounded-full bg-neutral-soft px-2 py-0.5 text-xs text-neutral-soft-foreground"
             >
               {badge}
             </span>

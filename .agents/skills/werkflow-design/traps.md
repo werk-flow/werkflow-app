@@ -16,7 +16,7 @@ Engineering facts that break a screen in ways a rendered review does not show. L
 - `autoFocus` on a field, or an `onOpenAutoFocus` that only prevents the default, leaves focus on the page behind the dialog.
 - A nested dialog form calls `event.stopPropagation()` in its `onSubmit`. React submit events bubble through portals and would submit the outer form too.
 - New forms use plain `<form onSubmit>`. The react-hook-form consumers of `components/ui/form.tsx` stay as they are.
-- Draw a selected row inside its box (a border and a tint), because a dialog's scroll body clips an outer ring.
+- Mark a selected row with its fill (`bg-accent`), because a dialog's scroll body clips an outer ring.
 - A confirmation whose `onConfirm` answers `Promise.resolve(null)` after starting work fails `ui/confirm-action-stays-open`. A hand-built confirmation calls `event.preventDefault()` first in its `AlertDialogAction`, passes `pending` to the action and `error` to the footer: the primitive closes on activation, so a failure would land in a closed dialog.
 
 ## Styles

@@ -50,11 +50,7 @@ export function JobDetailAssigneesCard({
         <div className="divide-y">
           {assignments.map((a) => (
             <div key={a.userId} className="flex items-center gap-3 py-2">
-              <PersonAvatar
-                person={a}
-                className="size-8"
-                fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
-              />
+              <PersonAvatar person={a} className="size-8" fallbackClassName="text-xs font-medium" />
               <div className="min-w-0 flex-1 break-words">
                 <Link
                   href={`/mitarbeiter/${a.userId}`}

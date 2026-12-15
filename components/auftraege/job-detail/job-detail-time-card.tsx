@@ -16,11 +16,11 @@ import { StaleRegion } from '@/components/shared/stale-region';
 
 function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'activeWorkers'>) {
   return (
-    <div className="rounded-md border border-success/40 bg-success-soft/80 p-3">
+    <div className="rounded-md border border-success-line bg-success-soft/80 p-3">
       <div className="mb-2 flex items-center gap-2">
         <span className="relative inline-flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-mid opacity-75" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success-mid" />
         </span>
         <p className="text-xs font-semibold uppercase tracking-wide text-success-soft-foreground">
           Aktiv in Arbeit
@@ -28,7 +28,7 @@ function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'a
       </div>
       <div className="space-y-2">
         {activeWorkers.map((worker) => (
-          <div key={worker.userId} className="flex items-center gap-3 rounded-md bg-background/80 px-3 py-2">
+          <div key={worker.userId} className="flex items-center gap-3 rounded-md bg-background px-3 py-2">
             <PersonAvatar
               person={worker.person}
               className="size-8"
@@ -60,7 +60,7 @@ function JobDetailTimeProgress({ totalMinutes, progressTargetMinutes }: JobDetai
   const overrunMinutes = totalMinutes > progressTargetMinutes ? totalMinutes - progressTargetMinutes : 0;
 
   return (
-    <div className="rounded-md border bg-panel/30 p-3">
+    <div className="rounded-md border bg-panel p-3">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Fortschritt nach Arbeitsaufwand</p>
@@ -90,16 +90,12 @@ function JobDetailEmployeeMinutes({ perEmployeeMinutes }: Pick<JobDetailTimeSumm
         {perEmployeeMinutes.map((emp) => (
           <div key={emp.userId} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
             <div className="flex min-w-0 items-center gap-2">
-              <PersonAvatar
-                person={emp.person}
-                className="size-7"
-                fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
-              />
+              <PersonAvatar person={emp.person} className="size-7" fallbackClassName="text-xs font-medium" />
               <span className="truncate font-medium">{emp.name}</span>
               {emp.isLive && (
                 <span className="relative inline-flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-mid opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success-mid" />
                 </span>
               )}
             </div>
@@ -147,11 +143,7 @@ function JobDetailSessionTimeline({
             const member = sessionPeople.get(session.clockIn.userId);
             return (
               <div key={session.clockIn.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <PersonAvatar
-                  person={member}
-                  className="size-7"
-                  fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
-                />
+                <PersonAvatar person={member} className="size-7" fallbackClassName="text-xs font-medium" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{getSessionPersonName(member)}</p>
                   <p className="text-xs text-muted-foreground">
@@ -226,7 +218,7 @@ export function JobDetailTimeCard({
               progressTargetMinutes={progressTargetMinutes}
             />
           ) : (
-            <div className="rounded-md border border-dashed bg-panel/20 p-3">
+            <div className="rounded-md border border-dashed bg-panel p-3">
               <p className="text-xs font-medium text-muted-foreground">
                 Kein geplanter Arbeitsaufwand hinterlegt.
               </p>

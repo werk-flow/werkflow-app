@@ -73,10 +73,7 @@ export function SettingsShell({ children }: SettingsShellProps) {
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside
-          aria-label="Einstellungsbereiche"
-          className="hidden w-72 shrink-0 border-r bg-card/40 lg:block"
-        >
+        <aside aria-label="Einstellungsbereiche" className="hidden w-72 shrink-0 border-r lg:block">
           <div className="h-full overflow-y-auto p-4">
             <SettingsNavGroup
               label={GROUP_LABELS.account}
@@ -165,7 +162,7 @@ const SettingsNavLink = memo(function SettingsNavLink({
         PRESS_FEEDBACK_CLASS,
         isActive
           ? 'bg-accent text-accent-foreground'
-          : 'text-muted-foreground hover:bg-hover/70 hover:text-foreground',
+          : 'text-muted-foreground hover:bg-hover hover:text-foreground',
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" />

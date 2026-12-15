@@ -144,7 +144,7 @@ function ParkplatzCard({
       data-parkplatz-card=""
       data-job-id={job.id}
       className={cn(
-        'group relative rounded-lg border bg-card p-3 shadow-xs transition-colors hover:border-brand-purple/40',
+        'group relative rounded-lg border bg-card p-3 transition-colors hover:border-input',
         'cursor-grab active:cursor-grabbing',
       )}
       onPointerDown={(event) => {
@@ -169,7 +169,7 @@ function ParkplatzCard({
       {job.jobNumber && (
         <Link
           href={`/auftraege/${job.jobNumber}`}
-          className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+          className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
           title="Auftragsdetails öffnen"
           aria-label={`Auftragsdetails für ${job.title} öffnen`}
         >
@@ -178,7 +178,7 @@ function ParkplatzCard({
       )}
       <div className="min-w-0">
         <div className="mb-1 flex items-center gap-1.5">
-          <Briefcase className="size-3.5 shrink-0 text-brand-purple" aria-hidden="true" />
+          <Briefcase className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="line-clamp-2 break-words text-sm font-medium" title={job.title}>
             {job.title}
           </span>
@@ -251,13 +251,13 @@ export function ParkplatzPanel({
       data-parkplatz-panel=""
       aria-label="Parkplatz"
       className={cn(
-        'flex w-80 max-w-full shrink-0 flex-col border-l bg-background animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-xl',
+        'flex w-80 max-w-full shrink-0 flex-col border-l bg-background animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-pop',
         CALENDAR_LAYER_CLASS.panel,
       )}
     >
       <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
         <div className="flex items-center gap-2">
-          <ParkingSquare className="size-5 text-brand-purple" aria-hidden="true" />
+          <ParkingSquare className="size-5 text-parked" aria-hidden="true" />
           <h2 className="text-base font-semibold">Parkplatz</h2>
           <span className="text-xs tabular-nums text-muted-foreground">({jobs.length})</span>
         </div>

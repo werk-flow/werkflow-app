@@ -16,7 +16,7 @@ export function TextLink({ className, ...props }: React.ComponentProps<typeof Li
     <Link
       data-slot="text-link"
       className={cn(
-        'rounded-sm text-primary-text underline underline-offset-2 hover:text-primary-text-hover active:text-primary-text-active',
+        'rounded-sm text-primary-text underline underline-offset-2',
         'focus-control',
         PRESS_FEEDBACK_CLASS,
         FIELD_WORKER_TARGET_CLASS,

@@ -66,19 +66,19 @@ function ZeiterfassungTimeBreakdown({ totals }: { totals: ZeiterfassungLiveTotal
     <div className="mt-4 flex flex-col items-center gap-2 text-xs">
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-success" />
+          <span className="inline-block h-2 w-2 rounded-full bg-success-mid" />
           <span className="text-muted-foreground">Arbeitszeit</span>
           <span className="font-medium tabular-nums">{formatDuration(breakdown.workMinutes)}</span>
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-warning" />
+          <span className="inline-block h-2 w-2 rounded-full bg-warning-mid" />
           <span className="text-muted-foreground">Pause</span>
           <span className="font-medium tabular-nums">
             {breakdown.breakMinutes > 0 ? formatDuration(breakdown.breakMinutes) : '0 Min.'}
           </span>
         </span>
         <span className="flex items-center gap-1.5" data-testid="today-overtime">
-          <span className="inline-block h-2 w-2 rounded-full bg-info" />
+          <span className="inline-block h-2 w-2 rounded-full bg-info-mid" />
           <span className="text-muted-foreground">Überstunden heute</span>
           <span className="font-medium tabular-nums">
             {breakdown.overtimeMinutes > 0 ? formatDuration(breakdown.overtimeMinutes) : '0 Min.'}

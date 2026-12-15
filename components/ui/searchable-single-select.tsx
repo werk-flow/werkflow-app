@@ -46,14 +46,14 @@ function SingleSelectNoneOption({
       className={plainButtonClassName(
         cn(
           'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
-          selected ? 'bg-primary/10 text-primary-text' : 'hover:bg-hover',
+          selected ? 'bg-accent' : 'hover:bg-hover',
         ),
       )}
     >
       <div
         className={cn(
           'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-          selected ? 'border-control bg-control text-control-mark' : 'border-muted-foreground/30',
+          selected ? 'border-control bg-control text-control-mark' : 'border-input',
         )}
       >
         {selected && <Check className="size-2.5" />}
@@ -84,14 +84,14 @@ function SingleSelectOption({
       className={plainButtonClassName(
         cn(
           'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-left transition-colors focus-visible:bg-hover focus-control',
-          isSelected ? 'bg-primary/10 text-primary-text' : 'hover:bg-hover',
+          isSelected ? 'bg-accent' : 'hover:bg-hover',
         ),
       )}
     >
       <div
         className={cn(
           'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-          isSelected ? 'border-control bg-control text-control-mark' : 'border-muted-foreground/30',
+          isSelected ? 'border-control bg-control text-control-mark' : 'border-input',
         )}
       >
         {isSelected && <Check className="size-2.5" />}

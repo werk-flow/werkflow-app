@@ -38,8 +38,8 @@ export function OwnVacationBalanceSummary({
 
   return (
     <div className="flex items-start gap-4">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-purple/10">
-        <Palmtree className="h-6 w-6 text-brand-purple" />
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
+        <Palmtree className="h-6 w-6 text-chart-1" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -55,12 +55,9 @@ export function OwnVacationBalanceSummary({
         {balance && entitlementDays !== null ? (
           <>
             <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-chart-1 transition-all" style={{ width: `${takenPercentage}%` }} />
               <div
-                className="h-full bg-brand-purple transition-all"
-                style={{ width: `${takenPercentage}%` }}
-              />
-              <div
-                className="h-full bg-brand-purple/40 transition-all"
+                className="h-full bg-chart-1/40 transition-all"
                 style={{ width: `${plannedPercentage}%` }}
               />
             </div>

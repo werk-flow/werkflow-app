@@ -34,18 +34,18 @@ export function EmploymentConditionListItem({
   onDelete,
 }: EmploymentConditionListItemProps) {
   return (
-    <li className={cn('rounded-md border px-3 py-2.5', isCurrent && 'border-primary/40 bg-primary/5')}>
+    <li className={cn('rounded-md border px-3 py-2.5', isCurrent && 'bg-panel')}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">{EMPLOYMENT_TYPE_LABELS[condition.employmentType]}</span>
             {isCurrent && (
-              <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary-text">
+              <span className="inline-flex items-center rounded-full bg-neutral-soft px-2 py-0.5 text-xs font-medium text-neutral-soft-foreground">
                 Aktuell
               </span>
             )}
             {isScheduled && (
-              <span className="inline-flex items-center rounded-full bg-brand-purple/15 px-2 py-0.5 text-xs font-medium text-brand-purple-dark dark:text-brand-purple-light">
+              <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
                 Geplant
               </span>
             )}

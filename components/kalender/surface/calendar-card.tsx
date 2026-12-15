@@ -278,14 +278,14 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
       data-locked={locked ? '' : undefined}
       aria-label={`${rest['aria-label'] ?? `${job.title}, ${cardTime(job)}${subtitle ? `, ${subtitle}` : ''}`}${locked ? ', begonnen oder vergangen' : ''}${alert ? `, ${alert}` : ''}`}
       className={cn(
-        'group/card relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-md border border-l-2 text-left text-xs leading-snug transition-colors',
+        'group/card relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-sm border border-l-2 text-left text-xs leading-snug transition-colors',
         note
           ? 'border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground'
           : 'border-calendar-planning-border border-l-calendar-planning-strong bg-calendar-planning text-calendar-planning-foreground',
         oneLine ? 'h-6 justify-center px-1.5' : 'px-2 py-1.5',
         !inert && draggable && 'cursor-grab active:cursor-grabbing hover:bg-calendar-planning-border/40',
         inactive && 'opacity-60',
-        selected && 'ring-2 ring-primary',
+        selected && 'ring-2 ring-ring',
         linked && 'shadow-[0_0_0_2px_var(--calendar-planning-strong)]',
         className,
       )}

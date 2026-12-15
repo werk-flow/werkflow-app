@@ -52,7 +52,7 @@ function WorkHandoverOverrideReason({
   const { overrideable, attempted, overrideReason, setOverrideReason } = review;
   const { releaseErrors } = actions;
   return (
-    <div className="space-y-2 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm">
+    <div className="space-y-2 rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
       <p className="font-medium">Offene Prüfpunkte</p>
       <ul className="list-disc space-y-1 pl-5">
         {overrideable.map((gate) => (

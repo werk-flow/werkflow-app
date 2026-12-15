@@ -1,6 +1,8 @@
 import type { CoverageStatus } from '@/lib/qualifications/types';
 import type { IdsBasketDetail } from '@/lib/ids/basket-schemas';
 import type { ReadinessDimension } from '@/lib/dispatch/types';
+import type { AccessState, EmploymentState } from '@/lib/personnel/types';
+import type { SicknessReportStatus } from '@/lib/sickness/types';
 import type { SiteAccessProposalStatus } from '@/lib/site-access-proposals/types';
 import type { Database } from '@werkflow/database-types';
 
@@ -12,7 +14,7 @@ type Enums = Database['public']['Enums'];
 
 const TONES = {
   neutral: 'bg-secondary text-secondary-foreground',
-  accent: 'bg-accent text-accent-foreground',
+  accent: 'bg-neutral-soft text-neutral-soft-foreground',
   muted: 'bg-muted text-muted-foreground',
   outline: 'border-border text-foreground',
   info: 'bg-info-soft text-info-soft-foreground',
@@ -20,9 +22,9 @@ const TONES = {
   ongoing: 'bg-ongoing-soft text-ongoing-soft-foreground',
   warning: 'bg-warning-soft text-warning-soft-foreground',
   success: 'bg-success-soft text-success-soft-foreground',
-  parked: 'bg-brand-purple/15 text-brand-purple-dark dark:text-brand-purple-light',
+  parked: 'bg-parked-soft text-parked-soft-foreground',
   danger: 'bg-destructive-soft text-destructive-soft-foreground',
-  alert: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
+  alert: 'bg-destructive-soft text-destructive-soft-foreground',
   solidDanger: 'bg-destructive text-destructive-foreground',
 } as const;
 
@@ -59,6 +61,10 @@ export type StatusStates = {
   request: Enums['request_status'];
   requestUrgency: Enums['request_urgency'];
   requestCallback: 'overdue';
+  employment: EmploymentState;
+  /** Whether a person can sign in. */
+  systemAccess: AccessState;
+  sicknessReport: SicknessReportStatus;
 };
 
 export type StatusDomain = keyof StatusStates;
@@ -126,6 +132,9 @@ const STATUS_TONES: { readonly [D in StatusDomain]: Readonly<Record<StatusStates
   },
   requestUrgency: { niedrig: 'muted', normal: 'accent', hoch: 'warning', notfall: 'alert' },
   requestCallback: { overdue: 'alert' },
+  employment: { aktiv: 'success', geplant: 'info', ausgeschieden: 'muted' },
+  systemAccess: { mit_zugang: 'neutral', eingeladen: 'warning', ohne_zugang: 'muted' },
+  sicknessReport: { reported: 'info', cancelled: 'muted' },
 };
 
 /** A domain with one of its own states. */
@@ -138,10 +147,14 @@ export function statusPillColor<D extends StatusDomain>(domain: D, state: Status
   return TONES[STATUS_TONES[domain][state]];
 }
 
-const SCHEDULE_LAMPS = { red: 'bg-destructive', yellow: 'bg-warning', green: 'bg-success' } as const;
+const SCHEDULE_LAMPS = {
+  red: 'bg-destructive-mid',
+  yellow: 'bg-warning-mid',
+  green: 'bg-success-mid',
+} as const;
 export type ScheduleState = keyof typeof SCHEDULE_LAMPS;
 
 /** One lamp of a project's Terminampel: lit in its colour, or dark. */
 export function scheduleLampColor(lamp: ScheduleState, state: ScheduleState): string {
-  return lamp === state ? SCHEDULE_LAMPS[lamp] : 'bg-muted-foreground/20';
+  return lamp === state ? SCHEDULE_LAMPS[lamp] : 'bg-muted';
 }

@@ -160,7 +160,7 @@ export function SupportOriginalSection({ report }: { report: SupportReport }) {
         <span className="text-muted-foreground">Gemeldet von </span>
         <span className="font-medium">{original.reporterName}</span>
       </p>
-      <p className="rounded-lg border bg-panel/40 p-3 text-sm break-words whitespace-pre-wrap">
+      <p className="rounded-lg border bg-panel p-3 text-sm break-words whitespace-pre-wrap">
         {original.description}
       </p>
       <ReportContext context={original.context} />

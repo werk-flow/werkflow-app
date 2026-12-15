@@ -69,7 +69,7 @@ export function KiFileCard({
   const made = file.origin === 'agent';
   return (
     <div className={cn('flex flex-col gap-1', made ? 'items-start' : 'items-end')}>
-      <div className="flex w-full max-w-sm items-center gap-3 rounded-lg border bg-background px-3 py-2 shadow-xs">
+      <div className="flex w-full max-w-sm items-center gap-3 rounded-lg border bg-background px-3 py-2">
         <FileTypeIcon mimeType={file.mimeType} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{file.name}</p>

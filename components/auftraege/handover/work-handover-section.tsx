@@ -30,7 +30,7 @@ export function WorkHandoverSummary({
         ? 'Übergabe prüfen'
         : 'Übergabestand ansehen';
   return (
-    <Card className="gap-0 border py-0 shadow-xs" data-testid="work-handover-summary">
+    <Card className="gap-0 border py-0" data-testid="work-handover-summary">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <div>
           <h2 className="font-semibold">Übergabe an das Büro</h2>
@@ -51,10 +51,7 @@ export function FieldWorkHandoverStatus({ status }: { status: WorkHandoverFieldS
   const [error, setError] = useState<string | null>(null);
   const { run: runDocumentTask, isPending: pending } = usePendingTask();
   return (
-    <section
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-      aria-labelledby="field-handover-heading"
-    >
+    <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-handover-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="field-handover-heading" className="font-semibold">

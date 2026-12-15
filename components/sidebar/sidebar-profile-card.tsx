@@ -74,8 +74,8 @@ export function SidebarProfileCard() {
             focusAppearance="surface"
             type="button"
             className={cn(
-              'flex w-full cursor-pointer items-center gap-3 rounded-lg p-3 text-left transition-colors outline-none hover:bg-hover/70',
-              isActive && 'bg-accent/60',
+              'flex w-full cursor-pointer items-center gap-3 rounded-lg p-3 text-left transition-colors outline-none hover:bg-hover',
+              isActive && 'bg-accent',
             )}
             aria-label="Kontomenü öffnen"
           >

@@ -127,7 +127,7 @@ function filterPopover({
           <Filter className="size-4" aria-hidden="true" />
           <span className="sr-only sm:not-sr-only">Filter</span>
           {activeFilters > 0 && (
-            <span className="rounded-full bg-primary-foreground px-1.5 text-xs text-primary">
+            <span className="rounded-full bg-neutral-soft px-1.5 text-xs text-neutral-soft-foreground">
               {activeFilters}
             </span>
           )}

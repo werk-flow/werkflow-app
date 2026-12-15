@@ -28,7 +28,7 @@ export const BoardTeamHeader = memo(function BoardTeamHeader({
           focusAppearance="surface"
           type="button"
           aria-expanded={!collapsed}
-          className="flex h-7 w-full items-center gap-1 border-b border-r border-calendar-grid-strong bg-calendar-gutter px-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+          className="flex h-7 w-full items-center gap-1 border-b border-r border-calendar-grid bg-background px-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
           onClick={() =>
             setCollapsedTeams((previous) => {
               const next = new Set(previous);
@@ -47,7 +47,7 @@ export const BoardTeamHeader = memo(function BoardTeamHeader({
           <span className="ml-auto tabular-nums">{group.rows.length}</span>
         </PlainButton>
       </div>
-      <div className="border-b border-calendar-grid bg-calendar-gutter" aria-hidden="true" />
+      <div className="border-b border-calendar-grid bg-background" aria-hidden="true" />
     </div>
   );
 });

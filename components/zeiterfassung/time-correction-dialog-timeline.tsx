@@ -232,7 +232,7 @@ export function CorrectionTimelineFields({
       {timeline.shortfall ? (
         <p
           role="status"
-          className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+          className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
         >
           {describeBreakShortfall(timeline.shortfall)}
         </p>

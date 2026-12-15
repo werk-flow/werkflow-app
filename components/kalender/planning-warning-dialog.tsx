@@ -27,7 +27,7 @@ function PlanningWarningList({ conflicts }: { conflicts: PlanningConflict[] }): 
       {conflicts.map((conflict, index) => (
         <li
           key={`${conflict.kind}-${conflict.employeeRecordId}-${conflict.localDate}-${index}`}
-          className="rounded-md border bg-panel/30 px-3 py-2"
+          className="rounded-md border bg-panel px-3 py-2"
         >
           <p className="font-medium">
             {conflict.employeeName ? `${conflict.employeeName}: ` : ''}
