@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import { useState, type ReactNode } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 
@@ -79,9 +80,9 @@ export function DocumentLibraryToolbar({
           <SlidersHorizontal className="size-4" />
           <span className="sr-only sm:not-sr-only">Filter</span>
           {activeFilterCount > 0 && (
-            <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
+            <CountBadge tone="filled" size="inline" className="ml-1">
               {activeFilterCount}
-            </span>
+            </CountBadge>
           )}
         </Button>
       </div>

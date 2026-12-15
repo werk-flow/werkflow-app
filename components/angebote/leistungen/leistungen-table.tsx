@@ -2,7 +2,7 @@
 
 import { Archive, ArchiveRestore, Euro, Pencil } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
@@ -177,7 +177,11 @@ export function LeistungenCards({
                 Kostensatz {costRateLabel(entry)}
               </span>
             </div>
-            {entry.archived && <Badge variant="outline">Archiviert</Badge>}
+            {entry.archived && (
+              <StatusPill domain="archive" state="archived">
+                Archiviert
+              </StatusPill>
+            )}
           </div>
           <ListRowActions>
             <RowMenu entry={entry} actions={actions} />

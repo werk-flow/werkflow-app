@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -147,7 +147,11 @@ export function InvoiceLineSourceNote({ source }: { source: DraftLineSource }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <span className="min-w-0 break-words">Aus {lineSourceLabel(source)}</span>
-      {source.archived && <Badge>Archiviert</Badge>}
+      {source.archived && (
+        <StatusPill domain="invoiceSource" state="archived">
+          Archiviert
+        </StatusPill>
+      )}
     </p>
   );
 }

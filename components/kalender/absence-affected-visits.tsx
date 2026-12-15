@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -115,12 +115,9 @@ export function AbsenceAffectedVisits({
                     {visit.jobNumber && <span className="text-muted-foreground"> · {visit.jobNumber}</span>}
                   </p>
                 </div>
-                <Badge
-                  variant={visit.dispatchState === 'nicht_gesendet' ? 'outline' : 'secondary'}
-                  className="shrink-0"
-                >
+                <StatusPill domain="calendarDispatch" state={visit.dispatchState}>
                   Einsatz {CALENDAR_DISPATCH_STATE_LABELS[visit.dispatchState]}
-                </Badge>
+                </StatusPill>
               </li>
             ))}
           </ul>

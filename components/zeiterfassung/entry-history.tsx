@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import { cn, formatBerlinDateTime } from '@/lib/utils';
+import { formatBerlinDateTime } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -199,14 +200,9 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
         >
           <div className="flex items-center justify-between">
             <span className="font-medium">{getEntryTypeLabel(entry)}</span>
-            <span
-              className={cn(
-                'rounded-full px-2 py-0.5 text-xs font-medium',
-                STATUS_LABELS[entry.status].className,
-              )}
-            >
-              {STATUS_LABELS[entry.status].label}
-            </span>
+            <StatusPill domain="timeEntry" state={entry.status} size="sm">
+              {STATUS_LABELS[entry.status]}
+            </StatusPill>
           </div>
           <p className="text-sm font-medium">{getEntryHistoryDisplayName(entry)}</p>
           <p className="text-sm text-muted-foreground">{formatBerlinDateTime(entry.timestamp)}</p>
@@ -235,14 +231,9 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell>{getEntryTypeLabel(entry)}</TableCell>
               <TableCell>{formatBerlinDateTime(entry.timestamp)}</TableCell>
               <TableCell>
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-xs font-medium',
-                    STATUS_LABELS[entry.status].className,
-                  )}
-                >
-                  {STATUS_LABELS[entry.status].label}
-                </span>
+                <StatusPill domain="timeEntry" state={entry.status} size="sm">
+                  {STATUS_LABELS[entry.status]}
+                </StatusPill>
               </TableCell>
               <TableCell>{entry.isManual ? 'Ja' : 'Nein'}</TableCell>
               <TableCell className="text-muted-foreground">

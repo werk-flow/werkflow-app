@@ -1,22 +1,6 @@
-import type { ReactNode } from 'react';
-
+import { StatusPill } from '@/components/ui/badge';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
-import { cn } from '@/lib/utils';
 import { openMaterialQuantity } from './job-material-dialog-model';
-
-function MovementPill({ tone, children }: { tone: 'planned' | 'booked'; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
-        tone === 'planned' && 'bg-info-soft text-info-soft-foreground',
-        tone === 'booked' && 'bg-muted text-muted-foreground',
-      )}
-    >
-      {children}
-    </span>
-  );
-}
 
 /**
  * A material line's quantities. A take is the normal course of a job, so
@@ -52,13 +36,19 @@ export function MaterialQuantityPills({
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {plannedQuantity > 0 && (
-        <MovementPill tone="planned">Bedarf {formatInventoryQuantity(plannedQuantity, unit)}</MovementPill>
+        <StatusPill domain="materialQuantity" state="planned" size="sm">
+          <span className="tabular-nums">Bedarf {formatInventoryQuantity(plannedQuantity, unit)}</span>
+        </StatusPill>
       )}
-      {facts.length > 0 && <MovementPill tone="booked">{facts.join(' · ')}</MovementPill>}
+      {facts.length > 0 && (
+        <StatusPill domain="materialQuantity" state="booked" size="sm" wrap>
+          <span className="tabular-nums">{facts.join(' · ')}</span>
+        </StatusPill>
+      )}
       {billableQuantity !== null && billableQuantity > 0 && (
-        <MovementPill tone="planned">
-          Abrechenbar {formatInventoryQuantity(billableQuantity, unit)}
-        </MovementPill>
+        <StatusPill domain="materialQuantity" state="billable" size="sm">
+          <span className="tabular-nums">Abrechenbar {formatInventoryQuantity(billableQuantity, unit)}</span>
+        </StatusPill>
       )}
     </div>
   );

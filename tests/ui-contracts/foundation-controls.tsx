@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
 import { AreaNav } from '@/components/shared/area-nav';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge, type badgeVariants } from '@/components/ui/badge';
+import { Badge, CountBadge, type badgeVariants } from '@/components/ui/badge';
 import { Button, type buttonVariants } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -53,6 +53,10 @@ const BADGE_PURPOSE: Readonly<Record<BadgeVariant, string>> = {
   outline: 'Angabe ohne Wertung',
   ghost: 'ohne Fläche',
   link: 'führt weiter',
+  muted: 'Nebensache',
+  plain: 'Mara Beispiel',
+  accent: 'Handwerker/in',
+  tint: 'Auftrag: Heizung warten',
 };
 const isButtonVariant = (name: string): name is ButtonVariant => Object.hasOwn(BUTTON_PURPOSE, name);
 const isBadgeVariant = (name: string): name is BadgeVariant => Object.hasOwn(BADGE_PURPOSE, name);
@@ -196,7 +200,7 @@ export function ControlBlock() {
         <Group title="Progress" note="Wie weit etwas ist.">
           <Progress value={60} label="Fortschritt: 60 %" />
         </Group>
-        <Group title="Badge und Avatar" note="Ein Zustand in Worten und eine Person.">
+        <Group title="Badge und Avatar" note="Eine Art, eine Rolle oder ein Name. Ein Zustand ist eine Pill.">
           <Row>
             {Object.keys(BADGE_PURPOSE)
               .filter(isBadgeVariant)
@@ -208,6 +212,28 @@ export function ControlBlock() {
             <Avatar>
               <AvatarFallback className="text-xs">MB</AvatarFallback>
             </Avatar>
+          </Row>
+        </Group>
+        <Group title="CountBadge" note="Wie viele es sind, auf einem Knopf, einem Tab oder einem Link.">
+          <Row>
+            <Example label="filled, inline">
+              <CountBadge tone="filled" size="inline">
+                3
+              </CountBadge>
+            </Example>
+            <Example label="inverted, xs">
+              <CountBadge tone="inverted" size="xs">
+                3
+              </CountBadge>
+            </Example>
+            <Example label="parked">
+              <CountBadge tone="parked">5</CountBadge>
+            </Example>
+            <Example label="waiting, text">
+              <CountBadge tone="waiting" size="text">
+                2 Rückfragen
+              </CountBadge>
+            </Example>
           </Row>
         </Group>
       </Columns>

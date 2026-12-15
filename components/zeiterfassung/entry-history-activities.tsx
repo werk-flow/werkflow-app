@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import type { ActivityDay } from '@/lib/time-tracking/activity-days';
 import { intervalAnchor, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
@@ -7,7 +8,7 @@ import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/ac
 import { TIME_ACTIVITY_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { activityCorrectsTimeOnly } from '@/lib/time-corrections/entry-source';
-import { cn, formatBerlin } from '@/lib/utils';
+import { formatBerlin } from '@/lib/utils';
 import { STATUS_LABELS } from './entry-history-labels';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
 
@@ -77,14 +78,9 @@ function ActivityRow({
         {interval.status !== 'approved' || isManual ? (
           <p className="flex flex-wrap gap-1.5">
             {interval.status !== 'approved' ? (
-              <span
-                className={cn(
-                  'rounded-full px-2 py-0.5 text-xs font-medium',
-                  STATUS_LABELS[interval.status].className,
-                )}
-              >
-                {STATUS_LABELS[interval.status].label}
-              </span>
+              <StatusPill domain="timeEntry" state={interval.status} size="sm">
+                {STATUS_LABELS[interval.status]}
+              </StatusPill>
             ) : null}
             {isManual ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Nachgetragen</span> : null}
           </p>

@@ -1,7 +1,7 @@
 import { AlertTriangle, CircleCheck } from 'lucide-react';
 
 import { AiInlineText } from '@/components/shared/ai-markdown';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { LieferscheinCard } from '@/lib/ui/ki-lieferschein';
@@ -26,7 +26,9 @@ export function KiLieferscheinCard({ card }: { card: LieferscheinCard }): React.
             </p>
           )}
         </div>
-        <Badge variant="warning">KI-Entwurf</Badge>
+        <StatusPill domain="aiDraft" state="draft">
+          KI-Entwurf
+        </StatusPill>
       </header>
       {card.lines.length === 0 ? (
         <EmptyState
@@ -37,33 +39,31 @@ export function KiLieferscheinCard({ card }: { card: LieferscheinCard }): React.
         />
       ) : (
         <ol className="space-y-2">
-          {card.lines.map((line) => {
-            return (
-              <li key={line.nr} className="flex gap-2">
-                {line.fits ? (
-                  <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-text" />
-                ) : (
-                  <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
-                )}
-                <div className="min-w-0 space-y-0.5">
-                  <p className="break-words">
-                    <AiInlineText text={line.delivered} links={false} />
+          {card.lines.map((line) => (
+            <li key={line.nr} className="flex gap-2">
+              {line.fits ? (
+                <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-text" />
+              ) : (
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
+              )}
+              <div className="min-w-0 space-y-0.5">
+                <p className="break-words">
+                  <AiInlineText text={line.delivered} links={false} />
+                </p>
+                {line.match && (
+                  <p className="break-words text-xs text-muted-foreground">
+                    → <AiInlineText text={line.match} links={false} />
                   </p>
-                  {line.match && (
-                    <p className="break-words text-xs text-muted-foreground">
-                      → <AiInlineText text={line.match} links={false} />
-                    </p>
-                  )}
-                  {line.problems.map((problem) => (
-                    <p key={problem} className="text-xs text-warning-text">
-                      {problem}
-                    </p>
-                  ))}
-                  <span className="sr-only">{line.fits ? ', passt' : ', prüfen'}</span>
-                </div>
-              </li>
-            );
-          })}
+                )}
+                {line.problems.map((problem) => (
+                  <p key={problem} className="text-xs text-warning-text">
+                    {problem}
+                  </p>
+                ))}
+                <span className="sr-only">{line.fits ? ', passt' : ', prüfen'}</span>
+              </div>
+            </li>
+          ))}
         </ol>
       )}
       {card.left === null ? (

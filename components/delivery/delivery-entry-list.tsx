@@ -3,7 +3,7 @@
 import { Send } from 'lucide-react';
 import { useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -30,12 +30,6 @@ import { RETRY_EXPIRED_UNCLEAR } from './delivery-messages';
 // cancelled invoice, passes no host and lists its sends read-only.
 
 const RETRY_FAILED = 'Die E-Mail konnte nicht erneut gesendet werden. Bitte versuche es erneut.';
-
-const STATE_BADGE: Record<DeliveryState, 'secondary' | 'success' | 'destructive'> = {
-  sending: 'secondary',
-  sent: 'success',
-  failed: 'destructive',
-};
 
 /**
  * A host's „Erneut senden“, its action's `run` from useServerAction; it
@@ -159,7 +153,9 @@ function DeliveryRow({
       aria-busy={isPending || undefined}
     >
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:gap-3">
-        <Badge variant={STATE_BADGE[entry.state]}>{DELIVERY_STATE_LABELS[entry.state]}</Badge>
+        <StatusPill domain="delivery" state={entry.state}>
+          {DELIVERY_STATE_LABELS[entry.state]}
+        </StatusPill>
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="text-sm font-medium wrap-anywhere">{deliveryTitle(entry)}</p>
           <p className="text-xs text-muted-foreground wrap-anywhere">{deliveryMeta(entry)}</p>

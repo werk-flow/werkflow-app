@@ -1,7 +1,7 @@
 'use client';
 
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
@@ -107,7 +107,11 @@ export function PackagesCards({ entries, actions, isOptimistic }: PackageListPro
             <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
             <PackageLineSummary entry={entry} />
             <p className="text-xs text-muted-foreground">Fassung {entry.version}</p>
-            {entry.archived && <Badge variant="outline">Archiviert</Badge>}
+            {entry.archived && (
+              <StatusPill domain="archive" state="archived">
+                Archiviert
+              </StatusPill>
+            )}
           </div>
           <ListRowActions>
             <PackageRowMenu entry={entry} actions={actions} />

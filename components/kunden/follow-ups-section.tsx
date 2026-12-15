@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { CalendarClock, Check, ExternalLink, Pencil, Plus, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -101,14 +101,15 @@ function OpenFollowUpRow({
             <p className="font-medium">{followUp.title}</p>
             <InlinePending active={isBusy(followUp.id)} />
             {overdue && (
-              <Badge
-                variant="outline"
-                className="border-warning/40 bg-warning-soft text-warning-soft-foreground"
-              >
+              <StatusPill domain="followUp" state="overdue">
                 Überfällig
-              </Badge>
+              </StatusPill>
             )}
-            {!followUp.ownerIsActiveManager && <Badge variant="outline">Neu zuweisen</Badge>}
+            {!followUp.ownerIsActiveManager && (
+              <StatusPill domain="followUp" state="reassign">
+                Neu zuweisen
+              </StatusPill>
+            )}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {followUp.ownerName} · fällig {formatBerlinDateTime(followUp.dueAt)}

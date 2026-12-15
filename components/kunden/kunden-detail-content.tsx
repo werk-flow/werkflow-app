@@ -2,7 +2,7 @@
 
 import { Archive, ArchiveRestore, Briefcase, MoreVertical, Trash2 } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -326,9 +326,9 @@ function KundenDetailHeader({
             {CLIENT_TYPE_LABELS[client.clientType]}
           </Badge>
           {archivedAt && (
-            <Badge variant="outline" className="text-xs">
+            <StatusPill domain="archive" state="archived">
               Archiviert
-            </Badge>
+            </StatusPill>
           )}
         </>
       }

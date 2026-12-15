@@ -4,23 +4,11 @@ import type { EntryWithProfile } from './entry-history-read';
 
 // The labels of the Verlauf's entry rows (entry-history.tsx).
 
-export const STATUS_LABELS: Record<TimeEntryStatus, { label: string; className: string }> = {
-  approved: {
-    label: 'Genehmigt',
-    className: 'bg-success-soft text-success-soft-foreground',
-  },
-  pending: {
-    label: 'Ausstehend',
-    className: 'bg-warning-soft text-warning-soft-foreground',
-  },
-  rejected: {
-    label: 'Abgelehnt',
-    className: 'bg-destructive-soft text-destructive-soft-foreground',
-  },
-  pending_delete: {
-    label: 'Löschung ausstehend',
-    className: 'bg-warning-soft text-warning-soft-foreground',
-  },
+export const STATUS_LABELS: Record<TimeEntryStatus, string> = {
+  approved: 'Genehmigt',
+  pending: 'Ausstehend',
+  rejected: 'Abgelehnt',
+  pending_delete: 'Löschung ausstehend',
 };
 
 export function getEntryTypeLabel(entry: TimeEntry): string {

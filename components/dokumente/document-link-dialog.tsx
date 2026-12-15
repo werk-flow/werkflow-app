@@ -1,5 +1,6 @@
 'use client';
 
+import { CountBadge } from '@/components/ui/badge';
 import { type ReactElement } from 'react';
 import { LinkIcon, Wrench } from 'lucide-react';
 
@@ -50,9 +51,9 @@ function DocumentLinkTargetTabs({
           <Icon className="size-4" />
           {tab}
           {selected[type].size > 0 && (
-            <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
+            <CountBadge tone="filled" size="inline" className="ml-1">
               {selected[type].size}
-            </span>
+            </CountBadge>
           )}
         </Button>
       ))}

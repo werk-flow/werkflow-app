@@ -2,7 +2,7 @@
 
 import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
+import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { TextLink } from '@/components/ui/text-link';
@@ -16,23 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE, openPlannedQuantity } from './job-material-reservation-model';
-import { WARNING_BADGE_CLASSES } from './inventory-row-format';
 import { MaterialQuantityPills } from './material-movement-pill';
-
-function statusClasses(status: JobMaterialLine['status']): string {
-  switch (status) {
-    case 'planned':
-      return 'bg-info-soft text-info-soft-foreground';
-    case 'partially_taken':
-      return 'bg-warning-soft text-warning-soft-foreground';
-    case 'taken':
-      return 'bg-success-soft text-success-soft-foreground';
-    case 'returned':
-      return 'bg-success-soft text-success-soft-foreground';
-    case 'cancelled':
-      return 'bg-muted text-muted-foreground';
-  }
-}
 
 export function MaterialLineRow({
   line,
@@ -115,18 +99,18 @@ function MaterialLineSummary({
         <Badge variant="secondary" className="text-xs">
           {INVENTORY_ITEM_TYPE_LABELS[line.itemType]}
         </Badge>
-        <Badge variant="secondary" className={statusClasses(line.status)}>
+        <StatusPill domain="jobMaterial" state={line.status}>
           {JOB_MATERIAL_STATUS_LABELS[line.status]}
-        </Badge>
+        </StatusPill>
         {line.isUnplanned && (
-          <Badge variant="outline" className="text-xs">
+          <StatusPill domain="jobMaterialTake" state="unplanned">
             Direkt entnommen
-          </Badge>
+          </StatusPill>
         )}
         {line.reservationShortened && (
-          <Badge variant="outline" className={cn('text-xs', WARNING_BADGE_CLASSES)}>
+          <StatusPill domain="jobMaterialTake" state="reservation_shortened">
             Reservierung gekürzt
-          </Badge>
+          </StatusPill>
         )}
       </div>
       <MaterialQuantityPills
