@@ -13,6 +13,22 @@ const MAX_PAGE_PIXELS = 16_000_000;
 
 type PixelSize = { width: number; height: number };
 
+const PAGE_DPI = 300;
+const POINTS_PER_INCH = 72;
+
+/**
+ * The resolution a scanned PDF page is rendered at: 300 dpi, or less when its
+ * page size, in points, would then exceed the cap. ImageMagick cannot decode a
+ * PNG smaller, so the raster must fit before it gets there. Some scanners
+ * write a page's pixel count as its size in points: an A4 scan is then a page
+ * of 87 by 124 cm, which 300 dpi turns into 151 MP.
+ */
+export function pageResolution({ width, height }: { width: number; height: number }): number {
+  const squareInches = (width * height) / POINTS_PER_INCH ** 2;
+  if (squareInches * PAGE_DPI ** 2 <= MAX_PAGE_PIXELS) return PAGE_DPI;
+  return Math.max(1, Math.floor(Math.sqrt(MAX_PAGE_PIXELS / squareInches)));
+}
+
 // Start-of-frame markers C0–CF carry the size; C4, C8 and CC are other segments.
 const isFrameMarker = (marker: number) =>
   marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
