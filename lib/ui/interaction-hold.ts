@@ -31,14 +31,13 @@ export function holdLiveUpdates(holder: symbol, held: boolean): void {
   notify();
 }
 
-// The hold's own two holders. Every byte here ships with each page's chunk, so they carry no description.
-const TYPING = Symbol();
-const POINTER_CAPTURE = Symbol();
-const TEXT_INPUT_TYPE = /^(text|search|email|tel|url|number|password)$/;
+const TYPING = Symbol('typing');
+const POINTER_CAPTURE = Symbol('pointer capture');
+const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'tel', 'url', 'number', 'password']);
 
 function isTextField(target: EventTarget | null): target is HTMLElement {
   if (target instanceof HTMLTextAreaElement) return !target.readOnly;
-  if (target instanceof HTMLInputElement) return TEXT_INPUT_TYPE.test(target.type) && !target.readOnly;
+  if (target instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(target.type) && !target.readOnly;
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
@@ -77,8 +76,11 @@ function onPointerCapture(event: PointerEvent): void {
   holdLiveUpdates(POINTER_CAPTURE, capturedPointers.size > 0);
 }
 
-/** Listens on the document; a second call adds nothing, as the browser keeps one listener per type, function and phase. */
+let installed = false;
+
 function install(): void {
+  if (installed || typeof document === 'undefined') return;
+  installed = true;
   document.addEventListener('input', onInput, true);
   document.addEventListener('focusout', onFocusOut, true);
   document.addEventListener('focusin', recheckTyping, true);
