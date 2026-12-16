@@ -32,27 +32,34 @@ type Enums = Database['public']['Enums'];
 // are drawn by `app/globals.css`, so a pill needs no extra element and no page downloads an icon.
 const FAMILIES = {
   /** Nothing has happened yet. */
-  open: 'glyph glyph-open bg-neutral-soft text-neutral-soft-foreground',
+  open: ['glyph-open', 'bg-neutral-soft text-neutral-soft-foreground'],
   /** It has a date. */
-  planned: 'glyph glyph-planned bg-info-soft text-info-soft-foreground',
+  planned: ['glyph-planned', 'bg-info-soft text-info-soft-foreground'],
   /** Someone or something is at it right now. */
-  running: 'glyph glyph-running bg-ongoing-soft text-ongoing-soft-foreground',
+  running: ['glyph-running', 'bg-ongoing-soft text-ongoing-soft-foreground'],
   /** Interrupted, or it waits for somebody. */
-  waiting: 'glyph glyph-waiting bg-warning-soft text-warning-soft-foreground',
+  waiting: ['glyph-waiting', 'bg-warning-soft text-warning-soft-foreground'],
   /** Nothing is left to do. */
-  done: 'glyph glyph-done bg-success-soft text-success-soft-foreground',
+  done: ['glyph-done', 'bg-success-soft text-success-soft-foreground'],
   /** Set aside on purpose, without a date. */
-  parked: 'glyph glyph-parked bg-parked-soft text-parked-soft-foreground',
+  parked: ['glyph-parked', 'bg-parked-soft text-parked-soft-foreground'],
   /** It goes wrong or did not go through: somebody has to look at it soon. */
-  problem: 'glyph glyph-problem bg-destructive-soft text-destructive-soft-foreground',
-  /**
-   * No family, so no glyph: a kind, a number, a version, whether something is in force or no longer is,
-   * or a state that nobody knows.
-   */
-  quiet: 'bg-neutral-soft text-neutral-soft-foreground',
+  problem: ['glyph-problem', 'bg-destructive-soft text-destructive-soft-foreground'],
 } as const;
 
-type Family = keyof typeof FAMILIES;
+/**
+ * No family, so no glyph: a kind, a number, a version, whether something is in force or no longer is,
+ * or a state that nobody knows.
+ */
+const QUIET = 'bg-neutral-soft text-neutral-soft-foreground';
+
+export type StatusFamily = keyof typeof FAMILIES;
+type Family = StatusFamily | 'quiet';
+
+/** A family's glyph in its colours, or `glyph` in them: a marker's own sign on the family's disc. */
+export function familyColor(family: StatusFamily, glyph: string = FAMILIES[family][0]): string {
+  return `glyph ${glyph} ${FAMILIES[family][1]}`;
+}
 
 /** Every domain whose states show as a pill, with its states. A new state fails the map below. */
 export type StatusStates = {
@@ -60,7 +67,8 @@ export type StatusStates = {
   work: Enums['work_execution_state'] | 'unknown';
   job: Enums['job_status'];
   project: Enums['project_status'];
-  priority: Enums['job_priority'];
+  /** „Hoch“ is a marker (`jobPriorityMark`). */
+  priority: Exclude<Enums['job_priority'], 'hoch'>;
   planning: 'planned' | 'unplanned';
   startReadiness: 'ready' | 'not_ready' | 'unplanned' | 'unknown';
   readinessCheck: ReadinessDimension['state'];
@@ -82,8 +90,8 @@ export type StatusStates = {
   /** A received shop basket: ordered in the shop, or only a basket the office still orders. */
   shopBasket: IdsBasketDetail['returnKind'];
   request: Enums['request_status'];
-  requestUrgency: Enums['request_urgency'];
-  requestCallback: 'overdue';
+  /** „Hoch“ and „Notfall“ are markers. */
+  requestUrgency: Exclude<Enums['request_urgency'], 'hoch' | 'notfall'>;
 
   // Angebote, Rechnungen and what both bill from
   offer: OfferStatus | 'expired';
@@ -120,7 +128,6 @@ export type StatusStates = {
 
   // Kunden
   communicationPreference: CommunicationPreferenceState;
-  followUp: 'overdue' | 'reassign';
 
   // Mitarbeiter
   invitation: Enums['invite_status'];
@@ -140,7 +147,6 @@ export type StatusStates = {
   responsibility: 'held' | 'not_held';
 
   // Service
-  maintenanceDue: 'overdue';
   maintenancePlan: Enums['maintenance_plan_status'] | 'archived';
   maintenanceCoverage: Enums['maintenance_coverage_status'];
   serviceCase: Enums['service_case_status'];
@@ -154,8 +160,8 @@ export type StatusStates = {
   problemReportBucket: ProblemReportBucket;
 
   // Zeiterfassung
-  /** The clock events on this device; `set_aside` is a chain that only the person can delete. */
-  clockEvent: StoppedStatus | 'pending' | 'set_aside';
+  /** The clock events on this device; `set_aside` is a chain that only the person can delete. „Konflikt“ is a marker. */
+  clockEvent: Exclude<StoppedStatus, 'conflict'> | 'pending' | 'set_aside';
   clockActivity: ClockActivityTone;
   timeEntry: Enums['time_entry_status'] | 'draft';
   timeCorrection: Enums['time_correction_status'];
@@ -179,7 +185,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   },
   job: { nicht_bearbeitet: 'open', in_bearbeitung: 'running', fertig: 'done', geparkt: 'parked' },
   project: { nicht_begonnen: 'open', in_bearbeitung: 'running', abgeschlossen: 'done', geparkt: 'parked' },
-  priority: { niedrig: 'quiet', mittel: 'quiet', hoch: 'quiet' },
+  priority: { niedrig: 'quiet', mittel: 'quiet' },
   planning: { planned: 'planned', unplanned: 'open' },
   startReadiness: { ready: 'done', not_ready: 'waiting', unplanned: 'open', unknown: 'quiet' },
   readinessCheck: { ok: 'done', warning: 'waiting', unknown: 'quiet' },
@@ -224,8 +230,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     geschlossen: 'done',
     hinzugefuegt: 'done',
   },
-  requestUrgency: { niedrig: 'quiet', normal: 'quiet', hoch: 'quiet', notfall: 'problem' },
-  requestCallback: { overdue: 'problem' },
+  requestUrgency: { niedrig: 'quiet', normal: 'quiet' },
 
   offer: {
     entwurf: 'open',
@@ -292,7 +297,6 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
 
   // „Nicht erlaubt“ has to stop the person who is about to write or call.
   communicationPreference: { allowed: 'quiet', disallowed: 'problem', unknown: 'quiet' },
-  followUp: { overdue: 'problem', reassign: 'waiting' },
 
   invitation: { pending: 'waiting', accepted: 'done', expired: 'problem', cancelled: 'problem' },
   employment: { aktiv: 'quiet', geplant: 'planned', ausgeschieden: 'quiet' },
@@ -337,7 +341,6 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   delegation: { planned: 'planned', active: 'quiet', ended: 'quiet', removed: 'quiet' },
   responsibility: { held: 'quiet', not_held: 'quiet' },
 
-  maintenanceDue: { overdue: 'problem' },
   maintenancePlan: {
     draft: 'open',
     active: 'quiet',
@@ -384,7 +387,6 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     pending: 'waiting',
     set_aside: 'parked',
     failed: 'problem',
-    conflict: 'problem',
     correction: 'waiting',
     unreadable: 'problem',
   },
@@ -422,7 +424,8 @@ export type StatusRef<D extends StatusDomain = StatusDomain> = {
 
 /** For `StatusPill` alone (lib/conventions/status-colors.test.ts). */
 export function statusPillColor<D extends StatusDomain>(domain: D, state: StatusStates[D]): string {
-  return FAMILIES[STATUS_FAMILIES[domain][state]];
+  const family: Family = STATUS_FAMILIES[domain][state];
+  return family === 'quiet' ? QUIET : familyColor(family);
 }
 
 const SCHEDULE_LAMPS = {

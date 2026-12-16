@@ -35,6 +35,7 @@ type PageReport = {
   nestedCards: number;
   unnamedSidewaysScrollers: string[];
   regionsNotAllowedHere: string[];
+  cutMarkers: string[];
 };
 
 /**
@@ -175,6 +176,27 @@ async function measurePage(page: Page): Promise<PageReport> {
       );
     });
     const unnamed = scrollers.filter((element) => !element.closest('[data-scroll-region]'));
+    // A marker's disc is 22 px and whole, its edge included: no line, cell or card around it cuts it.
+    // What scrolls may hide a disc, because it can come back.
+    const cutMarkers = Array.from(document.querySelectorAll('[data-slot="marker-disc"]')).filter((disc) => {
+      const box = disc.getBoundingClientRect();
+      if (box.width === 0) return false;
+      if (Math.abs(box.width - 22) > 0.1 || Math.abs(box.height - 22) > 0.1) return true;
+      for (let parent = disc.parentElement; parent; parent = parent.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(parent);
+        if (/auto|scroll/.test(`${overflowX} ${overflowY}`)) return false;
+        if (overflowX === 'visible' && overflowY === 'visible') continue;
+        const edge = parent.getBoundingClientRect();
+        if (
+          box.left < edge.left - 0.1 ||
+          box.right > edge.right + 0.1 ||
+          box.top < edge.top - 0.1 ||
+          box.bottom > edge.bottom + 0.1
+        )
+          return true;
+      }
+      return false;
+    });
     const notAllowed = Array.from(body?.querySelectorAll<HTMLElement>('[data-scroll-region]') ?? [])
       .filter((region) => region.scrollWidth > region.clientWidth + 1)
       .filter((region) => {
@@ -192,6 +214,7 @@ async function measurePage(page: Page): Promise<PageReport> {
       regionsNotAllowedHere: notAllowed
         .slice(0, 3)
         .map((region) => `${region.getAttribute('data-scroll-region')} ${name(region)}`),
+      cutMarkers: cutMarkers.slice(0, 3).map((disc) => name(disc.parentElement ?? disc)),
       documentOverflowX: Math.max(0, root.scrollWidth - window.innerWidth),
       documentOverflowY: Math.max(0, root.scrollHeight - window.innerHeight),
       pageBodyOverflowX: body ? Math.max(0, body.scrollWidth - body.clientWidth) : 0,
@@ -210,7 +233,7 @@ async function measurePage(page: Page): Promise<PageReport> {
   }, NAMED_SCROLL_REGIONS);
 }
 
-/** The sideways measures that hold at every width: no page scroll, nothing past the page body, no control out of its card. */
+/** The measures that hold at every width: no page scroll, nothing past the page body, no control out of its card, no cut marker. */
 export async function expectNoSidewaysOverflow(page: Page, label: string): Promise<void> {
   await nextFrames(page);
   const report = await measurePage(page);
@@ -230,6 +253,7 @@ export async function expectNoSidewaysOverflow(page: Page, label: string): Promi
     report.regionsNotAllowedHere,
     `${label}: a scroll region the canon does not allow at this width`,
   ).toEqual([]);
+  expect(report.cutMarkers, `${label}: a marker is cut or not 22 px`).toEqual([]);
 }
 
 /** The phone-only measures on top of the sideways ones: no native controls, no visible table. */

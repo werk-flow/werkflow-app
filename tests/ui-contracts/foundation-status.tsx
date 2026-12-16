@@ -48,7 +48,10 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   work: { title: 'Arbeitsstand', words: { ...WORK_EXECUTION_LABELS, unknown: 'Arbeitsstand unbekannt' } },
   job: { title: 'Auftrag aus dem Altbestand', words: JOB_STATUS_LABELS },
   project: { title: 'Projekt', words: PROJECT_STATUS_LABELS },
-  priority: { title: 'Priorität', words: JOB_PRIORITY_LABELS },
+  priority: {
+    title: 'Priorität, außer „Hoch“',
+    words: { mittel: JOB_PRIORITY_LABELS.mittel, niedrig: JOB_PRIORITY_LABELS.niedrig },
+  },
   planning: { title: 'Planung', words: { planned: 'Geplant', unplanned: 'Nicht geplant' } },
   startReadiness: {
     title: 'Startbereitschaft',
@@ -109,8 +112,10 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     words: { bestellt: 'Im Shop bestellt', warenkorb: 'Nur Warenkorb' },
   },
   request: { title: 'Anfrage', words: REQUEST_STATUS_LABELS },
-  requestUrgency: { title: 'Dringlichkeit einer Anfrage', words: REQUEST_URGENCY_LABELS },
-  requestCallback: { title: 'Rückruf', words: { overdue: 'Rückruf überfällig' } },
+  requestUrgency: {
+    title: 'Dringlichkeit einer Anfrage, außer „Hoch“ und „Notfall“',
+    words: { niedrig: REQUEST_URGENCY_LABELS.niedrig, normal: REQUEST_URGENCY_LABELS.normal },
+  },
   offer: { title: 'Angebot', words: { ...OFFER_STATUS_LABELS, expired: 'Abgelaufen' } },
   offerAcceptance: {
     title: 'Annahme eines Angebots',
@@ -182,7 +187,6 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     title: 'Kontaktweg eines Kunden',
     words: { allowed: 'Erlaubt', disallowed: 'Nicht erlaubt', unknown: 'Nicht bekannt' },
   },
-  followUp: { title: 'Wiedervorlage', words: { overdue: 'Überfällig', reassign: 'Neu zuweisen' } },
   invitation: {
     title: 'Einladung',
     words: { pending: 'Ausstehend', accepted: 'Akzeptiert', expired: 'Abgelaufen', cancelled: 'Storniert' },
@@ -231,7 +235,6 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     title: 'Eigene Verantwortung',
     words: { held: 'Aktuell verantwortlich', not_held: 'Nicht verantwortlich' },
   },
-  maintenanceDue: { title: 'Fällige Wartung', words: { overdue: 'Überfällig' } },
   maintenancePlan: {
     title: 'Wartungsplan',
     words: { ...MAINTENANCE_PLAN_STATUS_LABELS, archived: 'Archiviert' },
@@ -274,7 +277,6 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
       pending: 'Wartet auf Netz',
       set_aside: 'Beiseitegelegt',
       failed: 'Nicht übertragen',
-      conflict: 'Konflikt',
       correction: 'Korrektur nötig',
       unreadable: 'Nicht lesbar',
     },

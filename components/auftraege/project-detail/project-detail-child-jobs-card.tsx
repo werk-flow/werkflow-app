@@ -2,15 +2,16 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { StatusPill } from '@/components/ui/badge';
+import { LiveDot } from '@/components/ui/live-dot';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
-import { getJobDisplayTitle, type Job, type Project, JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
+import { getJobDisplayTitle, type Job, type Project } from '@/lib/jobs/types';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { formatGermanDate } from '@/lib/utils';
-import { ActiveWorkIndicator } from '../list/unified-auftraege-display';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 
 type ProjectDetailChildJobsCardProps = {
@@ -85,14 +86,12 @@ function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' |
               <span className="line-clamp-2 break-words" title={getJobDisplayTitle(job)}>
                 {getJobDisplayTitle(job)}
               </span>
-              {activeJobIds.has(job.id) && <ActiveWorkIndicator />}
+              {activeJobIds.has(job.id) && <LiveDot className="ml-2" />}
             </span>
           </div>
           <div className="mt-0.5 flex items-center gap-2">
             <StatusPill {...jobStatusPill(job)} />
-            <StatusPill domain="priority" state={job.priority}>
-              {JOB_PRIORITY_LABELS[job.priority]}
-            </StatusPill>
+            {jobPriorityMark(job.priority)}
             {job.plannedDate && (
               <span className="text-xs text-muted-foreground">
                 {formatGermanDate(job.plannedDate, { empty: '—' })}

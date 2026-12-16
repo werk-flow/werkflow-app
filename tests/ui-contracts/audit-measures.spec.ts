@@ -79,6 +79,20 @@ test('the page measure fails on an unnamed sideways scroller and passes a named 
   );
 });
 
+test('the page measure fails on a marker that its line cuts or that has another size', async ({ page }) => {
+  const line = (height: number, size: number) =>
+    `<div style="overflow:hidden;height:${height}px"><span style="display:flex"><span data-slot="marker-disc" style="flex:none;width:${size}px;height:${size}px;margin:-1px 0"></span>Konflikt</span></div>`;
+  for (const body of [line(20, 22), `<div style="padding:4px">${line(30, 20)}</div>`]) {
+    await show(page, body);
+    await expect(expectNoSidewaysOverflow(page, 'cut')).rejects.toThrow(/a marker is cut or not 22 px/);
+  }
+  await show(
+    page,
+    `<div style="padding:4px;overflow:hidden">${line(22, 22).replace('overflow:hidden', '')}</div>`,
+  );
+  await expectNoSidewaysOverflow(page, 'whole');
+});
+
 test('the axe pass fails on an unnamed button and passes a named one', async ({ page }) => {
   await show(page, '<button></button>');
   await expect(expectNoAxeViolations(page, 'unnamed')).rejects.toThrow(/button-name/);

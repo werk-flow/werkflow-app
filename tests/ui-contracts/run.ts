@@ -11,6 +11,7 @@ import { REACT_COMPILER_OPTIONS } from '@/lib/react-compiler';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
+import { startVisualBrowser } from '@/lib/testing/runner/visual-browser';
 import { readUiContractReport } from './report';
 import { CONTRACT_SUPABASE_PUBLISHABLE_KEY, CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 
@@ -35,6 +36,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   let bundleSha256: string | undefined;
   let childExitCode: number | null = null;
   await writeFile(manifestPath, JSON.stringify({ ...manifest, status: 'running' }, null, 2));
+  // markers.spec.ts also renders in WebKit, which only the pinned image holds.
+  const specs = process.argv.slice(2).filter((argument) => argument.endsWith('.spec.ts'));
+  const needsWebkit =
+    !process.argv.includes('--list') &&
+    (!specs.length || specs.some((spec) => spec.endsWith('/markers.spec.ts')));
+  let webkit: Awaited<ReturnType<typeof startVisualBrowser>> | undefined;
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
     const build = await Bun.build({
@@ -696,6 +703,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     });
     const cssPath = join(directory, 'app.css');
     await writeFile(cssPath, stylesheet.build(new Scanner({ sources: stylesheet.sources }).scan()));
+    if (needsWebkit) {
+      webkit = await startVisualBrowser(repository);
+      for (const [signal, code] of [
+        ['SIGINT', 130],
+        ['SIGTERM', 143],
+      ] as const)
+        process.once(signal, () => {
+          webkit?.stop();
+          process.exit(code);
+        });
+    }
     const child = Bun.spawn(
       [
         process.execPath,
@@ -713,6 +731,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           WERKFLOW_UI_CONTRACT_BUNDLE: bundle.path,
           WERKFLOW_UI_CONTRACT_CSS: cssPath,
           WERKFLOW_UI_CONTRACT_RUN_DIRECTORY: runDirectory,
+          WERKFLOW_UI_CONTRACT_WEBKIT: webkit?.environment.PW_TEST_CONNECT_WS_ENDPOINT,
         },
         stdout: 'pipe',
         stderr: 'pipe',
@@ -822,6 +841,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
       );
     throw error;
   } finally {
+    webkit?.stop();
     // mkdtemp owns this exact directory; no repository or user files are removed.
     await rm(directory, { recursive: true, force: true });
   }

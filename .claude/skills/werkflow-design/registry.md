@@ -21,6 +21,9 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Search field | `SearchInput`, named with `aria-label` |
 | Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |
 | State | `StatusPill` (`domain`, `state`; the map picks the color) |
+| Exception on an item | `Marker` (`name`, or a free one its `family`); a job's priority `jobPriorityMark` |
+| What an item is | `KindIcon` (`kind`) |
+| Someone works on it now | `LiveDot` |
 | Short label that is no state: a type, a role, a link, a name | `Badge` (`secondary`, `outline`, `muted`, `plain`, `accent`, `tint`; no variant carries a state's color) |
 | Count on a button, tab or link | `CountBadge` (`tone`, `size`) |
 | Dialog | `DialogContent size` (`sm` to `4xl`, `window`), `DialogBody`, root `pending`; `placement="anchored"` for a sheet above the clock dock; `workspace` for tabbed create forms |

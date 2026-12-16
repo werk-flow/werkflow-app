@@ -1,0 +1,110 @@
+import type { ReactElement, ReactNode } from 'react';
+import type { StatusFamily } from '@/components/auftraege/status-classes';
+import { KindIcon, type KindName } from '@/components/ui/kind-icon';
+import { LiveDot } from '@/components/ui/live-dot';
+import { Marker, type MarkerName } from '@/components/ui/marker';
+import { Block, Columns, Example, Group, Row } from './foundation-parts';
+
+/** Typed by the list: a marker that the list gains fails the typecheck until it has its words here. */
+const MARKERS: Readonly<Record<MarkerName, { word: string; means: string }>> = {
+  emergency: { word: 'Notfall', means: 'Es braucht sofort jemanden.' },
+  high: { word: 'Hoch', means: 'Dringender als der Rest. Keine Familie sagt das, also keine Farbe.' },
+  undated: { word: 'Ohne Termin', means: 'Wartet darauf, dass jemand es einplant.' },
+  material: { word: 'Wartet auf Material', means: 'Ohne das Material geht es nicht weiter.' },
+  conflict: { word: 'Konflikt', means: 'Zwei Angaben widersprechen sich.' },
+  overdue: { word: 'Überfällig', means: 'Die Frist ist vorbei.' },
+  proposal: { word: 'Vorschlag', means: 'Von WerkFlow KI, noch von niemandem bestätigt.' },
+  fulfilled: { word: 'Erfüllt', means: 'Eine Bedingung, die stimmt.' },
+  review: { word: 'Prüfen', means: 'Eine Bedingung, die sich jemand ansehen muss.' },
+};
+
+/** A marker outside the list names its family. */
+const FREE: Readonly<Record<StatusFamily, string>> = {
+  open: 'Noch nicht begonnen',
+  planned: 'Hat einen Termin',
+  running: 'Läuft gerade',
+  waiting: 'Neu zuweisen',
+  done: 'Alles da',
+  parked: 'Zurückgestellt',
+  problem: '2 Fotos fehlen',
+};
+
+const KINDS: Readonly<Record<KindName, string>> = {
+  vacation: 'Urlaub',
+  sickness: 'Krankmeldung',
+  onCall: 'Bereitschaft',
+  organization: 'Organisation',
+};
+
+const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
+  const result: Key[] = [];
+  for (const key in record) result.push(key);
+  return result;
+};
+
+/** Every marker of the list with its word, for lib/ui/status-families.test.tsx. */
+export function markerSamples(): { word: string; means: string; mark: ReactElement }[] {
+  return keys(MARKERS).map((name) => ({
+    ...MARKERS[name],
+    mark: (
+      <Marker key={name} name={name}>
+        {MARKERS[name].word}
+      </Marker>
+    ),
+  }));
+}
+
+export function MarkerBlock(): ReactNode {
+  return (
+    <Block
+      title="Marker, Art-Symbole und Live-Punkt"
+      purpose="Ein Marker nennt eine Ausnahme an einem Eintrag, der seinen Zustand behält. Ein Art-Symbol sagt, was ein Eintrag ist. Der Live-Punkt sagt, dass gerade jemand arbeitet."
+    >
+      <Columns width={320}>
+        {markerSamples().map(({ word, means, mark }) => (
+          <Group key={word} title={word} note={means}>
+            <Row>{mark}</Row>
+          </Group>
+        ))}
+      </Columns>
+      <Group
+        title="Freier Marker"
+        note="Für Worte, die nicht in der Liste stehen. Er nennt die Familie, deren Bedeutung er teilt."
+      >
+        <Row>
+          {keys(FREE).map((family) => (
+            <Marker key={family} family={family}>
+              {FREE[family]}
+            </Marker>
+          ))}
+        </Row>
+      </Group>
+      <Columns width={320}>
+        <Group title="In einer zweiten Zeile" note="Die Worte sind kleiner, die Scheibe bleibt gleich groß.">
+          <Row>
+            <Marker name="overdue" secondary>
+              Überfällig
+            </Marker>
+            <Marker name="high" secondary>
+              Hoch
+            </Marker>
+          </Row>
+        </Group>
+        <Group title="Live-Punkt" note="Jetzt arbeitet jemand daran. Er ist kein Zustand.">
+          <Row>
+            <LiveDot />
+          </Row>
+        </Group>
+      </Columns>
+      <Group title="Art-Symbole" note="Grau, denn eine Art ist kein Zustand.">
+        <Row>
+          {keys(KINDS).map((kind) => (
+            <Example key={kind} label={KINDS[kind]}>
+              <KindIcon kind={kind} />
+            </Example>
+          ))}
+        </Row>
+      </Group>
+    </Block>
+  );
+}

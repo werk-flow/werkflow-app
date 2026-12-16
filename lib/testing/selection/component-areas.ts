@@ -106,6 +106,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'lazy-dialog',
       'list-navigation',
       'locator-observation',
+      'markers',
       'office-start',
       'offline-retry',
       'offline-today',

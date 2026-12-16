@@ -1,7 +1,8 @@
 'use client';
 
+import { KindIcon } from '@/components/ui/kind-icon';
 import { memo, useEffect, useState, type ReactElement } from 'react';
-import { Phone, Siren } from 'lucide-react';
+import { Phone } from 'lucide-react';
 
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -108,9 +109,7 @@ const OnCallNowContent = memo(function OnCallNowContent({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <Siren className="size-5 text-muted-foreground" aria-hidden="true" />
-          </div>
+          <KindIcon kind="onCall" />
           <div className="min-w-0">
             <CardTitle className="text-lg">Bereitschaft jetzt</CardTitle>
             <CardDescription>Wer außerhalb der Arbeitszeit erreichbar ist.</CardDescription>

@@ -1,4 +1,4 @@
-// Rule test: state colors and family glyphs have one owner; legacy mappings can only disappear.
+// Rule test: state colors and signs have one owner; legacy mappings can only disappear.
 // check:changed scans {app,components,hooks,lib}/**/*.{ts,tsx} lib/ui/status-map-baseline.json
 import { isColorUtility } from '../../eslint-rules/ui-rules.mjs';
 import { expect, test } from 'bun:test';
@@ -213,23 +213,28 @@ test('renamed registry Badge bindings still enforce the status owner', () => {
   }
 });
 
-test('only StatusPill reads a pill color from the map', () => {
-  const readers = listProductSources(['app', 'components', 'hooks', 'lib']).filter(
-    (file) =>
-      file !== STATUS_HOME && readFileSync(resolve(repositoryRoot, file), 'utf8').includes('statusPillColor'),
+/** The product sources that a pattern matches. */
+const filesWith = (pattern: RegExp): string[] =>
+  listProductSources(['app', 'components', 'hooks', 'lib']).filter((file) =>
+    pattern.test(readFileSync(resolve(repositoryRoot, file), 'utf8')),
   );
-  // Elsewhere: render <StatusPill domain state>, which leaves no color to choose.
-  expect(readers).toEqual(['components/ui/badge.tsx']);
+
+test('only the registry reads a state color from the map', () => {
+  // Elsewhere: render <StatusPill domain state> or <Marker name>, which leave no color to choose.
+  expect(filesWith(/\bstatusPillColor\b/)).toEqual([STATUS_HOME, 'components/ui/badge.tsx']);
+  expect(filesWith(/\bfamilyColor\b/)).toEqual([STATUS_HOME, 'components/ui/marker.tsx']);
 });
 
-test('only the status map names a family glyph', () => {
+test('each sign has one owner', () => {
   // A glyph without its family's color, or on something that is no state, would read as that state.
-  const users = listProductSources(['app', 'components', 'hooks', 'lib']).filter((file) =>
-    /\bglyph-(?:open|planned|running|waiting|done|parked|problem)\b/.test(
-      readFileSync(resolve(repositoryRoot, file), 'utf8'),
-    ),
-  );
-  expect(users).toEqual([STATUS_HOME]);
+  // Elsewhere: render <StatusPill>, <Marker> or <KindIcon>, and add a missing name to its list.
+  expect(filesWith(/\bglyph-(?:open|planned|running|waiting|done|parked|problem)\b/)).toEqual([STATUS_HOME]);
+  expect(filesWith(/\bglyph-(?!(?:open|planned|running|waiting|done|parked|problem)\b)/)).toEqual([
+    'components/ui/kind-icon.tsx',
+    'components/ui/marker.tsx',
+  ]);
+  // The dot for running work: render <LiveDot>. Another pulse is `animate-live`.
+  expect(filesWith(/\banimate-ping\b/)).toEqual(['components/ui/live-dot.tsx']);
 });
 
 // Job, project and work states take their colors from one owner, so a state
