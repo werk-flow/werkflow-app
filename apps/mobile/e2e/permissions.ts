@@ -27,11 +27,11 @@ export function androidPermissions(dump: string): string[] {
   return names(/^uses-permission(?:-sdk-\d+)?: name='([^']+)'/gm).filter((name) => !own.includes(name));
 }
 
-/** The usage descriptions of an Info.plist, as `plutil -convert json` prints it. */
+/** The usage descriptions of an Info.plist, as `plutil -convert json` prints it, `…UsageDescriptionDictionary` included. */
 export function iosUsageDescriptions(infoPlist: unknown): string[] {
   if (typeof infoPlist !== 'object' || infoPlist === null)
     throw new Error('The Info.plist is no dictionary.');
-  return Object.keys(infoPlist).filter((key) => key.endsWith('UsageDescription'));
+  return Object.keys(infoPlist).filter((key) => key.includes('UsageDescription'));
 }
 
 /** Why the app's permissions fail the list: each one it does not name, and each entry the app no longer holds. */
