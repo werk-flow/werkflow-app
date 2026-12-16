@@ -1,5 +1,5 @@
 {
-  "app_private.carry_maintenance_plan_to_equipment(maintenance_plans, bigint, uuid, uuid, date, text, uuid, text, uuid)::maintenance_due_work": "Legacy carry-over checks due-work state before its later locked loop; serialize the first decision.",
+  "app_private.carry_maintenance_plan_to_equipment(maintenance_plans, bigint, uuid, uuid, date, text, uuid, text, uuid)::maintenance_due_work": "Reviewed: the items it moves are locked for update before the first read (equipment_replacement_concurrency.sql); the others stay, so a change to them counts as one made after the carry-over.",
   "app_private.check_invoice_deduction_issued()::invoices": "Legacy deduction trigger checks invoice status without the invoice lock; serialize with issue.",
   "app_private.check_storno_original_cancelled()::invoices": "Legacy deferred guard checks the original's state without its row lock; serialize all invoice writers.",
   "app_private.guard_final_invoice()::invoices": "Legacy final-invoice guard checks other invoices under a branch-local settings lock; prove or align all writers.",

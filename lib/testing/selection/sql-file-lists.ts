@@ -157,6 +157,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
 /** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */
 export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
+  'equipment_replacement_concurrency.sql',
   'equipment_replacement_ends_plans.sql',
 ];
 
