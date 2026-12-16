@@ -86,7 +86,7 @@ export function FieldWorkPackOverview({
             Kunde, Einsatzort und Arbeitsziel auf einen Blick.
           </p>
         </div>
-        <StatusPill domain="fieldPriority" state={job.priority}>
+        <StatusPill domain="priority" state={job.priority}>
           Priorität {JOB_PRIORITY_LABELS[job.priority]}
         </StatusPill>
       </div>

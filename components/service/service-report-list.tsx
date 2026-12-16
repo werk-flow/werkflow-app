@@ -50,7 +50,7 @@ function VisitRow({ visit, actions }: { visit: CompletedVisit; actions: ReportAc
     <ListRow variant="plain" data-testid="service-report-row" className={DUE_ROW_CLASS}>
       <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl/maintenance:block">
         <span className="block font-medium">{formatGermanDate(visit.completedOn)}</span>
-        <StatusPill domain="serviceReport" state={visit.outcome}>
+        <StatusPill domain="maintenanceOutcome" state={visit.outcome}>
           {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
         </StatusPill>
       </span>

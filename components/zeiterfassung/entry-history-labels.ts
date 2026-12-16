@@ -1,15 +1,8 @@
-import type { TimeEntry, TimeEntryStatus } from '@/lib/time-tracking/types';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { ENTRY_TYPE_LABELS } from './own-entry-changes';
 import type { EntryWithProfile } from './entry-history-read';
 
 // The labels of the Verlauf's entry rows (entry-history.tsx).
-
-export const STATUS_LABELS: Record<TimeEntryStatus, string> = {
-  approved: 'Genehmigt',
-  pending: 'Ausstehend',
-  rejected: 'Abgelehnt',
-  pending_delete: 'Löschung ausstehend',
-};
 
 export function getEntryTypeLabel(entry: TimeEntry): string {
   const activityLabels = {

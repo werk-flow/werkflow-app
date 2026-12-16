@@ -175,7 +175,7 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
                     </span>
                     {plan.nextDueDate &&
                       isMaintenanceDueOverdue({ dueDate: plan.nextDueDate, status: 'open' }, today) && (
-                        <StatusPill domain="maintenancePlanDue" state="overdue">
+                        <StatusPill domain="maintenanceDue" state="overdue">
                           Überfällig
                         </StatusPill>
                       )}

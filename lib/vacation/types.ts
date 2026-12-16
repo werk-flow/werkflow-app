@@ -25,7 +25,7 @@ export function toVacationDayPortion(value: string): VacationDayPortion {
 }
 
 export const VACATION_STATUS_LABELS: Record<VacationRequestStatus, string> = {
-  pending: 'Offen',
+  pending: 'Ausstehend',
   approved: 'Genehmigt',
   rejected: 'Abgelehnt',
   withdrawn: 'Zurückgezogen',

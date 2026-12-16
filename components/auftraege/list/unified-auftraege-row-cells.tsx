@@ -212,7 +212,7 @@ function ProjectRowStatusCell({ project, progress, trafficLight }: ProjectRowSta
   return (
     <TableCell>
       <div className="flex items-center gap-2">
-        <StatusPill {...projectStatusPill(project)} truncate />
+        <StatusPill {...projectStatusPill(project)} />
         <div className="flex items-center gap-1.5">
           <Progress
             value={progress}

@@ -1,5 +1,3 @@
-import { Sparkles } from 'lucide-react';
-
 import { StatusPill } from '@/components/ui/badge';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
@@ -12,7 +10,6 @@ export function OfferAiDraftLabel({ note }: { note: OfferAiDraftNote }) {
   return (
     <div className="space-y-2 rounded-lg border bg-card p-4 text-sm wrap-anywhere">
       <StatusPill domain="aiDraft" state="draft">
-        <Sparkles />
         KI-Entwurf
       </StatusPill>
       <p className="text-muted-foreground">

@@ -1,4 +1,4 @@
-// Rule test: state colors have one owner; legacy mappings can only disappear.
+// Rule test: state colors and family glyphs have one owner; legacy mappings can only disappear.
 // check:changed scans {app,components,hooks,lib}/**/*.{ts,tsx} lib/ui/status-map-baseline.json
 import { isColorUtility } from '../../eslint-rules/ui-rules.mjs';
 import { expect, test } from 'bun:test';
@@ -220,6 +220,16 @@ test('only StatusPill reads a pill color from the map', () => {
   );
   // Elsewhere: render <StatusPill domain state>, which leaves no color to choose.
   expect(readers).toEqual(['components/ui/badge.tsx']);
+});
+
+test('only the status map names a family glyph', () => {
+  // A glyph without its family's color, or on something that is no state, would read as that state.
+  const users = listProductSources(['app', 'components', 'hooks', 'lib']).filter((file) =>
+    /\bglyph-(?:open|planned|running|waiting|done|parked|problem)\b/.test(
+      readFileSync(resolve(repositoryRoot, file), 'utf8'),
+    ),
+  );
+  expect(users).toEqual([STATUS_HOME]);
 });
 
 // Job, project and work states take their colors from one owner, so a state

@@ -2,8 +2,6 @@
 
 import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
 
-import { WifiOff } from 'lucide-react';
-
 import { StatusPill } from '@/components/ui/badge';
 import type { ClockDeviceView, UnsentTimeEvent } from '@/lib/field-sync/device/time-outbox';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
@@ -45,7 +43,6 @@ export function UnsentStatusBadge({ view }: { view: ClockDeviceView }) {
   return (
     <span data-clock-unsent={status} className="inline-flex">
       <StatusPill domain="clockEvent" state={status}>
-        {status === 'pending' && <WifiOff aria-hidden="true" />}
         {status === 'pending' ? 'Wartet auf Netz' : STOPPED_LABELS[status]}
       </StatusPill>
     </span>

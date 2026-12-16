@@ -84,7 +84,7 @@ function OpenFindingEntry({ finding }: { finding: EquipmentOpenFinding }): React
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">Wartungsbesuch am {formatGermanDate(finding.visitDate)}</p>
-        <StatusPill domain="openFinding" state={finding.outcome}>
+        <StatusPill domain="maintenanceOutcome" state={finding.outcome}>
           {MAINTENANCE_SCOPE_OUTCOME_LABELS[finding.outcome]}
         </StatusPill>
       </div>

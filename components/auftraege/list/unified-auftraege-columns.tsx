@@ -108,7 +108,7 @@ export function projectPendingCells(
     nr: <span className="tabular-nums text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getProjectDisplayTitle(project)}</span>,
     kunde: clientName,
-    status: <StatusPill {...projectStatusPill(project)} truncate />,
+    status: <StatusPill {...projectStatusPill(project)} />,
     prioritaet: '',
     mitarbeiter: '',
     datum: (
