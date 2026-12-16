@@ -166,7 +166,7 @@ export const periodWorldArbitrary: fc.Arbitrary<PeriodWorld> = yearMonthArbitrar
   });
 });
 
-const versionId = (policyId: string, start: string): string => `${policyId}@${start}`;
+export const versionId = (policyId: string, start: string): string => `${policyId}@${start}`;
 
 function versionStartsOf(world: PeriodWorld, policyId: string): string[] {
   if (policyId === DEFAULT_POLICY) return world.defaultVersionStarts ?? [];

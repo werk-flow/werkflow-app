@@ -1,0 +1,69 @@
+name: Mobile toolchain
+description: >-
+  The pinned device tools and the compiler caches of one phone platform, for a job that runs
+  apps/mobile/e2e/run.ts. It only restores a cache; mobile.yml saves them on main.
+inputs:
+  platform:
+    description: android or ios
+    required: true
+outputs:
+  cache-paths:
+    description: The folders the build fills
+    value: ${{ steps.cache.outputs.paths }}
+  cache-key:
+    description: The cache key of this commit's native inputs
+    value: ${{ steps.cache.outputs.key }}
+  cache-hit:
+    description: Whether that exact cache was restored
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    # Expo's fingerprint covers every native input: the packages with native code, app.config.ts and
+    # its plugins. A JavaScript change keeps it. Gradle and Xcode check each entry themselves, so an
+    # older cache only costs time.
+    - name: Name the cache
+      id: cache
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        APP_VARIANT: staging
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        native=$(../../node_modules/.bin/fingerprint fingerprint:generate --platform "$PLATFORM" | jq -er .hash)
+        if [ "$PLATFORM" = ios ]; then
+          toolchain=$(xcodebuild -version | tail -1 | tr ' ' '-')
+          paths=$'~/Library/Caches/CocoaPods\n~/Library/Caches/werkflow-xcode'
+        else
+          toolchain=$(basename "$JAVA_HOME_17_X64")
+          paths=$'~/.gradle/wrapper\n~/.gradle/caches/modules-2\n~/.gradle/caches/build-cache-1'
+        fi
+        {
+          echo "prefix=mobile-$PLATFORM-v1-"
+          echo "key=mobile-$PLATFORM-v1-$toolchain-$native"
+          echo "paths<<END"
+          echo "$paths"
+          echo "END"
+        } | tee -a "$GITHUB_OUTPUT"
+
+    - name: Restore the compiler caches
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.cache.outputs.paths }}
+        key: ${{ steps.cache.outputs.key }}
+        restore-keys: ${{ steps.cache.outputs.prefix }}
+
+    - name: Open KVM to the runner's user
+      if: inputs.platform == 'android'
+      shell: bash
+      run: sudo chmod 0666 /dev/kvm
+
+    - name: Install the pinned emulator
+      if: inputs.platform == 'android'
+      shell: bash
+      run: bun apps/mobile/e2e/tools.ts emulator
+
+    - name: Install the pinned Maestro
+      shell: bash
+      run: bun apps/mobile/e2e/tools.ts maestro

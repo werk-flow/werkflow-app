@@ -437,7 +437,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ],
     ['documents', 'work'],
   ],
-  ['payroll-export-recovery', ['payroll_export_recovery.sql'], ['time']],
+  ['payroll-export-recovery', sql.PAYROLL_EXPORT_SQL_FILES, ['time']],
   ['time-settings-atomic-writes', ['time_settings_atomic_writes.sql'], ['time']],
   ['work-atomic-writes', ['work_atomic_writes.sql'], ['work']],
   ['work-creation-writes', ['work_creation_writes.sql'], ['work', 'customers', 'documents', 'service']],

@@ -80,7 +80,7 @@ console.info('[verify] passed in 0.1 min (fake): ' + report);
 // PLAN_APPENDS: another run appends this receipt line to the file PLAN_LEDGER while the planner runs.
 if (process.env.PLAN_APPENDS) appendFileSync(process.env.PLAN_LEDGER, process.env.PLAN_APPENDS + '\\n');
 // PLAN_OUTPUT replaces the selection below.
-appendFileSync(process.env.GITHUB_OUTPUT, process.env.PLAN_OUTPUT ?? 'browser=false\\nfull=false\\nfull_reason=\\nshards=[]\\nmidnight_until=\\nstatic=static:migration-order\\nsql=sql:grants\\nselected_lint=\\nselected_static=static:migration-order\\nselected_unit=\\nselected_sql=sql:grants\\nselected_components=ui:contracts:work\\ncomponent_shards=[{"shard":1,"groups":"ui:contracts:work"}]\\nselected_invoices=\\n');
+appendFileSync(process.env.GITHUB_OUTPUT, process.env.PLAN_OUTPUT ?? 'browser=false\\nfull=false\\nfull_reason=\\nshards=[]\\nmidnight_until=\\nstatic=static:migration-order\\nsql=sql:grants\\nselected_lint=\\nselected_static=static:migration-order\\nselected_unit=\\nselected_sql=sql:grants\\nselected_components=ui:contracts:work\\ncomponent_shards=[{"shard":1,"groups":"ui:contracts:work"}]\\nselected_invoices=\\nselected_devices=\\n');
 `,
   );
   writeFileSync(
@@ -111,6 +111,7 @@ export const EMPTY_OUTPUTS = {
   selected_components: '',
   component_shards: '[]',
   selected_invoices: '',
+  selected_devices: '',
 };
 
 /** A passed plan of `RUN_URL` for the tree in `root`, whose Fast runs only the migration-order gate and the build. */

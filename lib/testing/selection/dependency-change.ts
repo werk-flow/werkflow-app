@@ -242,32 +242,53 @@ function entryRequirements(
   return lock.workspaces[folder] ?? {};
 }
 
+/** Every lock key the package at `root` installs, itself and peers included. */
+function installedBy(lock: Lock, root: string): Set<string> {
+  const pending = lock.packages[root] ? [root] : [];
+  const seen = new Set<string>();
+  for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const entry = lock.packages[key];
+    if (!entry) continue;
+    const { dependencies, optionalDependencies, peerDependencies } = entryRequirements(lock, entry);
+    const names = [
+      ...Object.keys({ ...dependencies, ...optionalDependencies }),
+      ...Object.keys(peerDependencies ?? {}).filter(
+        (name) => !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
+      ),
+    ];
+    for (const name of names) {
+      const resolved = resolveKey(lock, key, name);
+      if (resolved) pending.push(resolved);
+    }
+  }
+  return seen;
+}
+
+/**
+ * Why a `bun.lock` change moves what the workspace package `name` installs, or undefined: a moved
+ * package of its tree in either version, changed settings such as `overrides`, or a lock that
+ * cannot be read or does not hold the workspace.
+ */
+export function workspaceLockChange(before: string, after: string, name: string): string | undefined {
+  const [left, right] = [readLock(before), readLock(after)];
+  if (!left || !right) return 'bun.lock cannot be read';
+  if (left.settings !== right.settings) return 'bun.lock: its overrides, patches or other settings changed';
+  const trees = [installedBy(left.lock, name), installedBy(right.lock, name)];
+  if (trees.some((tree) => !tree.size)) return `bun.lock does not hold ${name}`;
+  const moved = [...new Set(trees.flatMap((tree) => [...tree]))].find(
+    (key) => JSON.stringify(left.lock.packages[key]) !== JSON.stringify(right.lock.packages[key]),
+  );
+  return moved && `bun.lock: ${moved}`;
+}
+
 /** For every lock key, the root packages whose installed tree holds it, peers included. */
 function rootsByKey(lock: Lock): Map<string, Set<string>> {
   const owners = new Map<string, Set<string>>();
   const roots = new Set(SECTIONS.flatMap((section) => Object.keys(lock.workspaces['']?.[section] ?? {})));
-  for (const root of roots) {
-    const pending = lock.packages[root] ? [root] : [];
-    const seen = new Set<string>();
-    for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
-      if (seen.has(key)) continue;
-      seen.add(key);
-      owners.set(key, (owners.get(key) ?? new Set()).add(root));
-      const entry = lock.packages[key];
-      if (!entry) continue;
-      const { dependencies, optionalDependencies, peerDependencies } = entryRequirements(lock, entry);
-      const names = [
-        ...Object.keys({ ...dependencies, ...optionalDependencies }),
-        ...Object.keys(peerDependencies ?? {}).filter(
-          (name) => !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
-        ),
-      ];
-      for (const name of names) {
-        const resolved = resolveKey(lock, key, name);
-        if (resolved) pending.push(resolved);
-      }
-    }
-  }
+  for (const root of roots)
+    for (const key of installedBy(lock, root)) owners.set(key, (owners.get(key) ?? new Set()).add(root));
   return owners;
 }
 

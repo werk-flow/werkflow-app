@@ -9,12 +9,14 @@ name: CI
 #   E-invoices, each running only the groups the plan selects for the diff
 #   (lib/testing/selection/fast-tier.ts, e-invoice-selection.ts). A job whose selection is empty is
 #   skipped with the plan's reason.
-# - The merge queue's run (`integration`) adds Component contracts and the plan's browser shards.
+# - The merge queue's run (`integration`) adds Component contracts, the plan's browser shards and,
+#   when the diff reaches the phone app, its two device jobs.
 #   These run once per PR, on the PR on top of main and of every PR ahead of it (owner decision D1,
 #   werk-flow/werkflow-planning#503).
 # - A push to main runs the same, unless a green queue run passed its exact tree: then Check cites
 #   that run and no other job runs.
-# - A call with `full` (the nightly run, main's full run, the release gate) runs every browser group.
+# - A call with `full` (the nightly run, main's full run, the release gate) runs every browser group
+#   and never the device jobs, so the phone holds back no web release.
 # `Plan` maps the diff to browser groups (lib/testing/selection/ci-plan.ts) and fails open: an
 # unreadable diff or a tooling change runs every browser group. `Midnight wait` holds the browser
 # shards around Berlin midnight, so a run never starts a group inside the window
@@ -244,6 +246,41 @@ jobs:
           # A rerun of the job keeps its own attempt's folder beside the earlier ones.
           overwrite: true
 
+  # The phone app as a Release build, driven on an emulator and a simulator, when a landing reaches it
+  # (lib/testing/selection/device-selection.ts). mobile.yml runs the same steps nightly and keeps the
+  # caches these two read. GitHub gives this public repository both runners at no cost.
+  android:
+    name: Android app
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'android')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/mobile
+        with:
+          platform: android
+      - uses: ./.github/actions/ci-job
+        with:
+          job: android
+
+  ios:
+    name: iOS app
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'ios')
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/mobile
+        with:
+          platform: ios
+      - uses: ./.github/actions/ci-job
+        with:
+          job: ios
+
   sql:
     name: SQL
     needs: plan
@@ -344,7 +381,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [plan, fast, sql, components, invoices, midnight, browser]
+    needs: [plan, fast, sql, components, invoices, android, ios, midnight, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

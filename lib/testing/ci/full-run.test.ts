@@ -245,6 +245,7 @@ test('a full-run failure counts as unselected unless CI selected its group on a 
       { shard: 2, groups: 'ui:contracts:time' },
     ]),
     selected_invoices: '',
+    selected_devices: '',
   };
   // The integration run reuses the second component shard and the second browser shard.
   const runPlan = planRun({

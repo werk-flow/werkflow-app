@@ -24,7 +24,11 @@ export default function UeberScreen() {
     ['Server', new URL(FIELD_SYNC_OPERATIONS_PATH, APP_VARIANTS[variant].backendUrl).href],
   ];
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+    <ScrollView
+      testID="screen-ueber"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.content}
+    >
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         WerkFlow
       </Text>

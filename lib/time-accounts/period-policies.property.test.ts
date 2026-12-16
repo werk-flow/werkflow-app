@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { addLocalDays } from '@werkflow/domain/berlin';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
+import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 import {
   expectedVersionOn,
   inOwnPeriodProcess,
@@ -8,6 +10,7 @@ import {
   PERIOD_ORGANIZATION,
   periodWorldArbitrary,
   seedPeriodWorld,
+  versionId,
   workforceOf,
 } from '@/lib/testing/fixtures/period-preparation-world';
 
@@ -41,6 +44,65 @@ if (ownProcess)
             );
         }),
       );
+    });
+
+    // 60 versions of 25 credit and 21 supplement rules are more rows than one response holds,
+    // and a cut response reports no error (werk-flow/werkflow-planning#198).
+    test('gives the version in force all its rules when the versions hold more rows than one response', async () => {
+      const month = berlinMonth(2026, 6);
+      const starts = Array.from({ length: 60 }, (_, index) => addLocalDays(month.start, index - 59));
+      const rulesPerVersion = (count: number, rule: (index: number) => Record<string, unknown>) =>
+        starts.flatMap((start) =>
+          Array.from({ length: count }, (_, index) => ({
+            id: `${start}-${index}`,
+            organization_id: PERIOD_ORGANIZATION,
+            policy_version_id: versionId('policy-default', start),
+            ...rule(index),
+          })),
+        );
+      seedPeriodWorld(
+        {
+          month,
+          employees: [],
+          defaultVersionStarts: starts,
+          employeePolicyVersionStarts: { 'policy-own-1': [], 'policy-own-2': [] },
+        },
+        {
+          time_account_policy_credit_rules: rulesPerVersion(25, () => ({
+            activity_kind: 'work',
+            credit_percentage: 100,
+          })),
+          time_account_policy_supplement_rules: rulesPerVersion(21, () => ({
+            supplement_kind: 'night',
+            activity_kind: 'work',
+            enabled: true,
+          })),
+        },
+      );
+      const calendar = await resolvePoliciesForPeriod(PERIOD_ORGANIZATION, month.start, month.end, [
+        'record-1',
+      ]);
+      const policy = calendar.get('record-1')?.get(month.end);
+      expect(policy?.id).toBe(versionId('policy-default', month.start));
+      expect(policy?.creditRules).toHaveLength(25);
+      expect(policy?.supplementRules[0]?.eligibleActivityKinds).toHaveLength(21);
+    });
+
+    test('gives the latest version when a policy has more versions than one response holds', async () => {
+      const month = berlinMonth(2026, 6);
+      const starts = Array.from({ length: ROW_PAGE_SIZE + 1 }, (_, index) =>
+        addLocalDays(month.start, index - ROW_PAGE_SIZE),
+      );
+      seedPeriodWorld({
+        month,
+        employees: [],
+        defaultVersionStarts: starts,
+        employeePolicyVersionStarts: { 'policy-own-1': [], 'policy-own-2': [] },
+      });
+      const calendar = await resolvePoliciesForPeriod(PERIOD_ORGANIZATION, month.start, month.end, [
+        'record-1',
+      ]);
+      expect(calendar.get('record-1')?.get(month.end)?.id).toBe(versionId('policy-default', month.start));
     });
 
     test('keeps earlier days unchanged when policy versions are added after the month', async () => {
