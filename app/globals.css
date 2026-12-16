@@ -28,6 +28,32 @@
   }
 }
 
+/* The navigation's dark ground, in both themes. The controls on it keep their own recipes: each
+   role they name takes the rail's colour here. */
+@utility rail {
+  --background: var(--sidebar);
+  --foreground: var(--sidebar-foreground);
+  --muted: var(--sidebar-accent);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --accent: var(--sidebar-accent);
+  --accent-foreground: var(--sidebar-accent-foreground);
+  --neutral-soft: var(--sidebar-accent);
+  --neutral-soft-foreground: var(--sidebar-accent-foreground);
+  --hover: color-mix(in oklab, var(--sidebar-accent) 50%, var(--sidebar));
+  --hover-ghost: var(--hover);
+  --hover-foreground: var(--sidebar-accent-foreground);
+  --border: var(--sidebar-border);
+  --color-border: var(--sidebar-border);
+  --ring: var(--sidebar-primary);
+  background-color: var(--sidebar);
+  color: var(--sidebar-foreground);
+  /* A count on the active entry stands out from the entry's own fill. */
+  & [aria-current='page'] {
+    --neutral-soft: var(--sidebar);
+    --neutral-soft-foreground: var(--sidebar-primary);
+  }
+}
+
 @utility press-primary {
   --press-fg: var(--primary-foreground);
   --press-bg: var(--primary-active);

@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 /**
  * Full-page skeleton used as the PPR Suspense fallback for the app layout.
@@ -16,36 +17,9 @@ export function AppShellSkeleton() {
       </header>
       <aside
         aria-label="Seitenleiste"
-        className="hidden md:flex h-full w-64 shrink-0 flex-col border-r bg-card"
+        className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
       >
-        <div className="flex items-center justify-center px-4 py-5">
-          <Skeleton className="h-9 w-40" />
-        </div>
-        <div className="border-t" />
-        <div className="space-y-2 p-4">
-          <Skeleton className="h-11 w-full rounded-md" />
-          <Skeleton className="h-9 w-full rounded-md" />
-        </div>
-        <div className="border-t" />
-        <nav aria-label="Hauptnavigation" className="flex-1 p-4">
-          <div className="space-y-1">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex items-center gap-3 rounded-md px-3 py-2">
-                <Skeleton className="size-4" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-            ))}
-          </div>
-        </nav>
-        <div className="mt-auto border-t">
-          <div className="flex items-center gap-3 p-3">
-            <Skeleton className="size-9 rounded-full" />
-            <div className="flex-1 min-w-0">
-              <Skeleton className="h-4 w-24 mb-1" />
-              <Skeleton className="h-3 w-32" />
-            </div>
-          </div>
-        </div>
+        <SidebarSkeleton search />
       </aside>
       <div className="min-h-0 flex-1 overflow-hidden">
         <main className="h-full overflow-hidden p-4 sm:p-6">

@@ -279,7 +279,7 @@ export const TIME_OPENERS = {
     layer: vacationRejectDialog,
   },
   // The report dialog opens from the app shell on every page, like the clock button: the
-  // phone header's icon, the desktop sidebar's row. One opener per audit, the field
+  // phone header's icon, the desktop sidebar's icon. One opener per audit, the field
   // worker's and the office's.
   'reports.field': { trigger: async ({ page }) => problemReportButton(page), layer: problemReportDialog },
   'reports.office': { trigger: async ({ page }) => problemReportButton(page), layer: problemReportDialog },

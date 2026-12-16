@@ -99,10 +99,10 @@ export function MobileDrawer({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'tween', duration: 0.25, ease: 'easeOut' }}
-              className="fixed left-0 top-0 z-50 h-full w-72 flex-col border-r bg-card shadow-pop md:hidden flex"
+              className="rail fixed top-0 left-0 z-50 flex h-full w-72 flex-col gap-1 border-r px-2.5 py-2 shadow-pop md:hidden"
             >
               {/* Close button */}
-              <div className="absolute right-2 top-2 z-10">
+              <div className="absolute top-1 right-1 z-10">
                 <Button
                   variant="ghost"
                   size="icon"

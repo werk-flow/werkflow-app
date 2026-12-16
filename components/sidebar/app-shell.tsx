@@ -17,7 +17,6 @@ import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Menu } from 'lucide-react';
 
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { logError } from '@/lib/logging';
@@ -34,7 +33,8 @@ import type { AttentionCounts } from '@/lib/attention/types';
 import { MobileDrawer } from './mobile-drawer';
 import { OrgSwitchOverlay } from './org-switch-overlay';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
-import { isNavItemActive, navItemsFor, type NavItem } from './sidebar-nav-items';
+import { isNavItemActive, navItemsFor, type NavGroupName, type NavItem } from './sidebar-nav-items';
+import { SidebarLogoImage, SidebarSkeleton } from './sidebar-skeleton';
 
 const OrganizationSwitcher = dynamic(
   () => import('@/components/organization/organization-switcher').then((mod) => mod.OrganizationSwitcher),
@@ -105,84 +105,6 @@ export function useSidebar() {
   return context;
 }
 
-// Sidebar skeleton shown while providers are hydrating
-function SidebarSkeleton({ search }: { search: boolean }) {
-  return (
-    <>
-      <div className="flex items-center justify-center px-4 py-5">
-        <Image
-          src="/logo-text-light.svg"
-          alt="WerkFlow"
-          width={160}
-          height={35}
-          className="h-9 w-auto dark:hidden"
-          priority
-        />
-        <Image
-          src="/logo-text-dark.svg"
-          alt="WerkFlow"
-          width={160}
-          height={35}
-          className="hidden h-9 w-auto dark:block"
-          priority
-        />
-      </div>
-      <Separator />
-      <div className="space-y-2 p-4">
-        <Skeleton className="h-11 w-full rounded-md" />
-        {search && <Skeleton className="h-9 w-full rounded-md border border-input" />}
-      </div>
-      <Separator />
-      <nav aria-label="Hauptnavigation" className="flex-1 p-4">
-        <ul className="space-y-1">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <li key={i}>
-              <div className="flex items-center gap-3 rounded-md px-3 py-2">
-                <Skeleton className="size-4" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="mt-auto border-t">
-        <div className="flex items-center gap-3 p-3">
-          <Skeleton className="size-9 rounded-full" />
-          <div className="flex-1 min-w-0">
-            <Skeleton className="h-4 w-24 mb-1" />
-            <Skeleton className="h-3 w-32" />
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function SidebarLogo({ onClick }: { onClick: () => void }) {
-  return (
-    <div className="flex items-center justify-center px-4 py-5">
-      <Link href="/dashboard" className="flex items-center" onClick={onClick}>
-        <Image
-          src="/logo-text-light.svg"
-          alt="WerkFlow"
-          width={160}
-          height={35}
-          className="h-9 w-auto dark:hidden"
-          priority
-        />
-        <Image
-          src="/logo-text-dark.svg"
-          alt="WerkFlow"
-          width={160}
-          height={35}
-          className="hidden h-9 w-auto dark:block"
-          priority
-        />
-      </Link>
-    </div>
-  );
-}
-
 /** What the phone menu does on a navigation and on its report row. */
 type SidebarPresses = { onNavigate?: (() => void) | undefined; onReport?: (() => void) | undefined };
 
@@ -194,132 +116,138 @@ type SidebarPresses = { onNavigate?: (() => void) | undefined; onReport?: (() =>
 export type ServerNavEntry = {
   href: string;
   label: string;
+  group: NavGroupName;
   icon: React.ReactNode;
   organizationIds: readonly string[];
 };
 
 const ServerNavEntryContext = createContext<ServerNavEntry | undefined>(undefined);
 
-type SidebarRow = { item: Pick<NavItem, 'href' | 'label' | 'activePrefix'>; icon: React.ReactNode };
+type SidebarRow = {
+  item: Pick<NavItem, 'href' | 'label' | 'group' | 'activePrefix'>;
+  icon: React.ReactNode;
+};
+type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
-function useSidebarRows(): SidebarRow[] {
+function useSidebarGroups(): SidebarGroup[] {
   const { activeOrg } = useOrganization();
   const serverEntry = useContext(ServerNavEntryContext);
   const rows = navItemsFor(activeOrg?.role).map(
-    (item): SidebarRow => ({ item, icon: <item.icon className="size-4" /> }),
+    (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
   if (serverEntry && activeOrg && serverEntry.organizationIds.includes(activeOrg.orgId)) {
-    const { href, label, icon } = serverEntry;
+    const { href, label, group, icon } = serverEntry;
     rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, {
-      item: { href, label },
+      item: { href, label, group },
       icon,
     });
   }
-  return rows;
+  const groups: SidebarGroup[] = [];
+  for (const row of rows) {
+    const last = groups.at(-1);
+    if (last?.name === row.item.group) last.rows.push(row);
+    else groups.push({ name: row.item.group, rows: [row] });
+  }
+  return groups;
+}
+
+/** How much waits behind a link, with its words. The counts already exclude what the viewer cannot act on. */
+function openWorkAt(
+  href: string,
+  counts: ReturnType<typeof useAttentionCounts>,
+): { count: number; words: string } | undefined {
+  if (href === '/aufgaben')
+    return {
+      count: counts.actionableCount + counts.unreadNotificationCount,
+      words: 'offene Aufgaben und Benachrichtigungen',
+    };
+  if (href === '/zeiterfassung') return { count: counts.approvalsCount, words: 'ausstehende Freigaben' };
+  return undefined;
 }
 
 // Sidebar content component (shared between desktop and mobile). The phone
-// header carries the search, so only the desktop sidebar shows it.
-function SidebarContent({
-  onNavigate,
-  onReport,
-  search = false,
-}: SidebarPresses & { search?: boolean | undefined }) {
+// header carries the search and the report icon, so only the desktop sidebar shows them.
+function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { desktop: boolean }) {
   const pathname = usePathname();
-  const { actionableCount, approvalsCount, unreadNotificationCount } = useAttentionCounts();
-  const sidebarRows = useSidebarRows();
-
-  const activePath = pathname;
-
-  function handleNavClick() {
-    onNavigate?.();
-  }
+  const counts = useAttentionCounts();
+  const groups = useSidebarGroups();
+  const handleNavClick = () => onNavigate?.();
 
   return (
     <>
-      <SidebarLogo onClick={handleNavClick} />
-
-      <Separator />
-
-      {/* Organization Switcher */}
-      <div className="space-y-2 p-4">
-        <OrganizationSwitcher />
-        {search && <GlobalSearchButton placement="sidebar" />}
+      <div className="flex h-8 shrink-0 items-center justify-between px-2">
+        <Link href="/dashboard" onClick={handleNavClick} className="flex items-center rounded-sm">
+          <SidebarLogoImage />
+        </Link>
+        {desktop && <ProblemReportButton placement="sidebar" />}
       </div>
 
-      <Separator />
+      <OrganizationSwitcher />
+      {desktop && <GlobalSearchButton placement="sidebar" />}
 
-      {/* Navigation */}
-      <nav aria-label="Hauptnavigation" className="flex-1 p-4">
-        <ul className="space-y-1">
-          {sidebarRows.map(({ item, icon }) => {
-            const isActive = isNavItemActive(item, activePath);
-            // Badges are viewer-scoped: the counts already exclude everything
-            // the viewer cannot act on, so no extra role gate is needed.
-            const badgeCount =
-              item.href === '/aufgaben'
-                ? actionableCount + unreadNotificationCount
-                : item.href === '/zeiterfassung'
-                  ? approvalsCount
-                  : 0;
-            const showBadge = badgeCount > 0;
-            const badgeLabel =
-              item.href === '/aufgaben'
-                ? `${badgeCount} offene Aufgaben und Benachrichtigungen`
-                : `${badgeCount} ausstehende Freigaben`;
-
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={handleNavClick}
-                  className={cn(
-                    'flex items-center gap-3 rounded-md px-3 py-1.5 text-action transition-colors',
-                    isActive
-                      ? 'bg-accent font-semibold text-foreground'
-                      : 'font-medium text-muted-foreground hover:bg-hover hover:text-foreground',
-                  )}
-                >
-                  {icon}
-                  <span className="flex-1">{item.label}</span>
-                  {showBadge && (
-                    <>
-                      <CountBadge tone="soft" aria-hidden="true" data-testid="sidebar-badge">
-                        {badgeCount}
-                      </CountBadge>
-                      <span className="sr-only">{badgeLabel}</span>
-                    </>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <nav
+        aria-label="Hauptnavigation"
+        className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pt-1"
+      >
+        {groups.map(({ name, rows }) => (
+          <div key={name}>
+            {name !== 'Start' && (
+              <p aria-hidden="true" className="h-4.5 px-2 text-xs font-medium text-muted-foreground">
+                {name}
+              </p>
+            )}
+            <ul aria-label={name}>
+              {rows.map(({ item, icon }) => {
+                const isActive = isNavItemActive(item, pathname);
+                const open = openWorkAt(item.href, counts);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={handleNavClick}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        // The phone's menu scrolls and is pressed with a finger; the desktop shows every link at once.
+                        'flex h-9 items-center gap-2.5 rounded-md px-2 text-action md:h-7.5',
+                        isActive
+                          ? 'bg-accent font-semibold text-accent-foreground'
+                          : 'font-medium hover:bg-hover',
+                      )}
+                    >
+                      <span className={isActive ? 'text-sidebar-primary' : 'text-muted-foreground'}>
+                        {icon}
+                      </span>
+                      <span className="flex-1">{item.label}</span>
+                      {open && open.count > 0 && (
+                        <>
+                          <CountBadge tone="soft" aria-hidden="true" data-testid="sidebar-badge">
+                            {open.count}
+                          </CountBadge>
+                          <span className="sr-only">{`${open.count} ${open.words}`}</span>
+                        </>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <ProblemReportButton placement="sidebar" onPress={onReport} />
-
-      {/* Profile card */}
-      <div className="mt-auto border-t">
-        <SidebarProfileCard />
+      {/* The line marks where the phone's scrolling links end: what follows is always in sight. */}
+      <div className="border-t pt-1">
+        {!desktop && <ProblemReportButton placement="menu" onPress={onReport} />}
+        <SidebarProfileCard onNavigate={onNavigate} />
       </div>
     </>
   );
 }
 
 // Wraps SidebarContent with a loading check for provider hydration
-function DynamicSidebarContent({
-  onNavigate,
-  onReport,
-  search,
-}: SidebarPresses & { search?: boolean | undefined }) {
+function DynamicSidebarContent({ desktop, ...presses }: SidebarPresses & { desktop: boolean }) {
   const { isLoading } = useOrganization();
-
-  if (isLoading) {
-    return <SidebarSkeleton search={search ?? false} />;
-  }
-
-  return <SidebarContent onNavigate={onNavigate} onReport={onReport} search={search} />;
+  return isLoading ? <SidebarSkeleton search={desktop} /> : <SidebarContent {...presses} desktop={desktop} />;
 }
 
 // Desktop sidebar
@@ -329,9 +257,9 @@ function DesktopSidebar() {
     <aside
       aria-label="Seitenleiste"
       data-app-shell=""
-      className="hidden md:flex h-full w-64 shrink-0 flex-col border-r bg-card"
+      className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
     >
-      <DynamicSidebarContent search />
+      <DynamicSidebarContent desktop />
     </aside>
   );
 }
@@ -422,7 +350,9 @@ export function AppShell({
               <MobileHeader />
               <DesktopSidebar />
               <MobileDrawer isOpen={isOpen} onClose={closeDrawer}>
-                {(report) => <DynamicSidebarContent onNavigate={closeDrawer} onReport={report} />}
+                {(report) => (
+                  <DynamicSidebarContent desktop={false} onNavigate={closeDrawer} onReport={report} />
+                )}
               </MobileDrawer>
               <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
                 <main

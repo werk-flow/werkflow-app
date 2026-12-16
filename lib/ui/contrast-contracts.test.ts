@@ -158,6 +158,16 @@ const PAIRS: readonly Pairs[] = [
   ['mark', ['calendar-now'], ['background', 'calendar-cell-off']],
   ['label', ['sidebar-foreground', 'sidebar-muted-foreground'], ['sidebar']],
   ['label', ['sidebar-foreground', 'sidebar-accent-foreground'], ['sidebar-accent']],
+  // A hovered entry is half the active one's fill.
+  [
+    'label',
+    ['sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-accent-foreground'],
+    ['sidebar-accent@0.5/sidebar'],
+  ],
+  // The search field's glyph.
+  ['mark', ['sidebar-muted-foreground'], ['sidebar-accent']],
+  // The count on the active entry.
+  ['label', ['sidebar-primary'], ['sidebar']],
   ['mark', ['sidebar-primary'], ['sidebar', 'sidebar-accent']],
   ['mark', ['primary'], ['sidebar']],
   ['fill', ['sidebar-accent'], ['sidebar']],
