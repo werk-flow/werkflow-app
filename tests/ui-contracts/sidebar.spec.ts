@@ -129,7 +129,7 @@ for (const [role, action, dialog] of [
     await page.keyboard.press('Enter');
     await expect(actions).toHaveText([action]);
     // Opening hands the focus to the search, and Tab goes on from there.
-    await expect(page.getByRole('textbox', { name: 'Organisation suchen …' })).toBeFocused();
+    await expect(page.getByRole('textbox', { name: 'Name suchen …' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(actions).toBeFocused();
     await page.keyboard.press('Enter');
