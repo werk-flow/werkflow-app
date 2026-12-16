@@ -8,6 +8,8 @@ tags:
 ---
 - launchApp:
     clearState: true
+# The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This
+# wait ends as soon as the screen shows.
 - extendedWaitUntil:
     visible:
       id: screen-heute
