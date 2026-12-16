@@ -35,8 +35,15 @@ test('a permission off the list fails, and so does a listed one the app no longe
 });
 
 test('iOS names a usage description per Info.plist key, and an unreadable plist fails', () => {
-  const plist = { CFBundleName: 'WerkFlow', NSCameraUsageDescription: 'Fotos für den Auftrag.' };
-  expect(iosUsageDescriptions(plist)).toEqual(['NSCameraUsageDescription']);
+  const plist = {
+    CFBundleName: 'WerkFlow',
+    NSCameraUsageDescription: 'Fotos für den Auftrag.',
+    NSLocationTemporaryUsageDescriptionDictionary: { Einsatz: 'Standort für deinen Einsatz.' },
+  };
+  expect(iosUsageDescriptions(plist)).toEqual([
+    'NSCameraUsageDescription',
+    'NSLocationTemporaryUsageDescriptionDictionary',
+  ]);
   expect(() => iosUsageDescriptions(null)).toThrow('no dictionary');
 });
 

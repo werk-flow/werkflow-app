@@ -235,6 +235,13 @@ test('an action change runs what the CI jobs that use it run', () => {
   expect(invoices.tooling.invoices).toBe(
     'Tooling input changed: .github/actions/setup/action.yml, used by invoices',
   );
+  // An action only the device jobs use can change nothing a browser shard serves.
+  const mobile = planFor(['.github/actions/mobile/action.yml'], {
+    groups: sampled,
+    durations: sampledDurations,
+    actionJobs: { mobile: ['android', 'ios'] },
+  });
+  expect([ids(mobile), mobile.tooling.browser]).toEqual([[], undefined]);
 });
 
 test("a dependency change that moves only lint and type packages selects no group, and a development tool's the dependency set", () => {
