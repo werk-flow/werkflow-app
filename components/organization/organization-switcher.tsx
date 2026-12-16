@@ -42,7 +42,7 @@ export function OrganizationSwitcher() {
         value={activeOrgId ?? ''}
         onChange={(value) => void handleChange(value)}
         placeholder="Organisation wählen"
-        searchPlaceholder="Organisation suchen …"
+        searchPlaceholder="Name suchen …"
         emptyMessage="Keine Organisation gefunden"
         disabled={isLoading || isSwitchingOrg || memberships.length === 0}
         // Admins create organizations; everyone else joins one with its code.

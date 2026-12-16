@@ -13,10 +13,11 @@ import {
 } from '@/components/ui/searchable-select-popup';
 import { useSearchableSelectPopup } from '@/components/ui/use-searchable-select-popup';
 
-/** The first letters of the first two words: „Musterbetrieb Haustechnik GmbH“ is MH. */
+/** The first letters of the first two words: „Müller & Söhne GmbH“ is MS. */
 function initialsOf(name: string): string {
   return name
     .split(/\s+/)
+    .filter((word) => /^[\p{L}\p{N}]/u.test(word))
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join('');

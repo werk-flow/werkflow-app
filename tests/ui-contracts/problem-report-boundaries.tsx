@@ -211,7 +211,7 @@ function PhoneMenu(): ReactElement {
     <>
       <Button onClick={() => setIsOpen(true)}>Menü öffnen</Button>
       <MobileDrawer isOpen={isOpen} onClose={close}>
-        {(report) => <ProblemReportButton placement="sidebar" onPress={report} />}
+        {(report) => <ProblemReportButton placement="menu" onPress={report} />}
       </MobileDrawer>
     </>
   );

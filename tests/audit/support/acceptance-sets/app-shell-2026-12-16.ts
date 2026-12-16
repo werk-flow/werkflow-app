@@ -27,6 +27,15 @@ acceptanceSet({
       schemes: ['light', 'dark'],
       act: async (scope) => showOrganizationSwitcher(scope.page()),
     },
+    {
+      id: 'admin-menu',
+      role: 'admin',
+      route: '/aufgaben',
+      view: { kind: 'page' },
+      widths: [375],
+      schemes: ['light', 'dark'],
+      act: async (scope) => showOrganizationSwitcher(scope.page()),
+    },
   ],
   standalone: [],
 });

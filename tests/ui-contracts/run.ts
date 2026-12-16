@@ -290,7 +290,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^next\/image$/ }, (args) => {
-              if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
+              if (/components\/sidebar\/(app-shell|sidebar-skeleton)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
             });
             builder.onResolve({ filter: /^(next\/navigation|@\/lib\/org\/actions)$/ }, (args) => {
