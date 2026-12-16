@@ -250,8 +250,9 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   supplierReference: { preferred: 'quiet' },
   articleUnit: { check: 'waiting' },
   stock: { in_stock: 'done', low_stock: 'waiting', shortfall: 'problem', out_of_stock: 'problem' },
+  // Planned material is a need, with or without a date: nobody has taken it yet.
   jobMaterial: {
-    planned: 'planned',
+    planned: 'open',
     partially_taken: 'waiting',
     taken: 'done',
     returned: 'done',

@@ -326,7 +326,7 @@ export const INVENTORY_HISTORY_KIND_LABELS: Record<InventoryHistoryKind, string>
 };
 
 export const JOB_MATERIAL_STATUS_LABELS: Record<JobMaterialStatus, string> = {
-  planned: 'Geplant',
+  planned: 'Nicht entnommen',
   partially_taken: 'Teilweise entnommen',
   taken: 'Entnommen',
   returned: 'Zurückgegeben',
