@@ -100,7 +100,13 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
             !hasPath && 'pr-(--shell-actions)',
           )}
         >
-          <div className={cn('min-w-0 flex-1 basis-40', !hasPath && 'pt-2 md:pt-0')}>
+          <div
+            className={cn(
+              'min-w-0 flex-1 basis-40',
+              // Beside the phone's search and report, a short title shares its line with the page's button.
+              !hasPath && 'max-md:basis-[min-content] max-md:pt-2',
+            )}
+          >
             {eyebrow && (
               <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
             )}
@@ -114,9 +120,9 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
           {/* Phones: every header action is at least 44 px in both directions
               (design canon, touch targets); desktop keeps the compact sizes.
               `button` also covers a Button inside a menu trigger, whose
-              `data-slot` the trigger replaces. */}
+              `data-slot` the trigger replaces. A placeholder has the size of its button. */}
           {actions && (
-            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 [&_:is(button,[data-slot=button])]:min-h-11 [&_:is(button,[data-slot=button])]:min-w-11 sm:[&_:is(button,[data-slot=button])]:min-h-0 sm:[&_:is(button,[data-slot=button])]:min-w-0">
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 [&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 [&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11 sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-0 sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-0">
               {actions}
             </div>
           )}
