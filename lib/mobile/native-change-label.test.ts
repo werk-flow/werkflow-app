@@ -13,11 +13,11 @@ interface PullRequest {
   head?: string;
   fork?: string;
   labels?: string[];
-  files?: { filename: string; previous_filename?: string }[];
+  files?: undefined | { filename: string; previous_filename?: string }[];
 }
 interface World {
   pullRequests: PullRequest[];
-  artifact?: { text: string; size?: number; expired?: boolean };
+  artifact?: undefined | { text: string; size?: number; expired?: boolean };
   /** A path whose answer is a 502. */
   broken?: string;
 }
@@ -63,8 +63,8 @@ function github({ pullRequests, artifact, broken }: World) {
       }
       if (kind === 'pulls' && pullRequest) return Response.json(answerOf(pullRequest));
       if (kind === 'issues' && held && method === 'POST') {
-        expect(body).toEqual({ labels: [expect.any(String)] });
-        for (const label of Array.isArray(body?.labels) ? body.labels : []) held.add(String(label));
+        expect(body?.labels).toHaveLength(1);
+        for (const label of body?.labels ?? []) held.add(label);
         return Response.json([]);
       }
       if (kind === 'issues' && held && method === 'DELETE') {

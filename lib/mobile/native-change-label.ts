@@ -11,25 +11,22 @@ import {
   RESULT_MAX_BYTES,
 } from './native-change';
 
-type Json = Readonly<Record<string, unknown>>;
 /** Calls GitHub's API at a path below its root. `redirect` is not followed, so no token leaves GitHub. */
 export type GitHubRequest = (
   method: 'GET' | 'POST' | 'DELETE',
   path: string,
-  body?: Json,
+  body?: { labels: string[] },
 ) => Promise<Response>;
 
 const PAGE = 100;
 /** GitHub lists no more files of a pull request than this. */
 const LISTED_FILES = 3000;
 
-const isJson = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** The value at a path of GitHub's answer, or undefined. */
 export function at(value: unknown, ...path: string[]): unknown {
   let found = value;
-  for (const key of path) found = isJson(found) ? found[key] : undefined;
+  for (const key of path)
+    found = typeof found === 'object' && found !== null ? Reflect.get(found, key) : undefined;
   return found;
 }
 
@@ -54,7 +51,7 @@ function listAt(value: unknown, ...path: string[]): readonly unknown[] {
   return found;
 }
 
-async function read(github: GitHubRequest, path: string): Promise<unknown> {
+async function readAnswer(github: GitHubRequest, path: string): Promise<unknown> {
   const answer = await github('GET', path);
   if (!answer.ok) throw new Error(`GitHub answered ${answer.status} to GET ${path}.`);
   return answer.json();
@@ -71,7 +68,7 @@ export async function touchesNativeInput(
 ): Promise<boolean> {
   for (let page = 1; page <= LISTED_FILES / PAGE; page += 1) {
     const path = `/repos/${repository}/pulls/${pullRequest}/files?per_page=${PAGE}&page=${page}`;
-    const files = listAt(await read(github, path));
+    const files = listAt(await readAnswer(github, path));
     const names = files.flatMap((file) => [textAt(file, 'filename'), at(file, 'previous_filename')]);
     if (names.some((name) => typeof name === 'string' && isNativeInput(name))) return true;
     if (files.length < PAGE) return false;
@@ -83,11 +80,11 @@ export async function touchesNativeInput(
 async function labelOfResult(
   github: GitHubRequest,
   repository: string,
-  run: Json,
+  run: unknown,
 ): Promise<string | undefined> {
   if (at(run, 'conclusion') !== 'success') return NATIVE_CHANGE_UNKNOWN;
   const list = `/repos/${repository}/actions/runs/${numberAt(run, 'id')}/artifacts?name=${RESULT_FILE}&per_page=${PAGE}`;
-  const artifacts = listAt(await read(github, list), 'artifacts');
+  const artifacts = listAt(await readAnswer(github, list), 'artifacts');
   const [artifact] = artifacts;
   if (artifacts.length !== 1 || at(artifact, 'expired') !== false) return NATIVE_CHANGE_UNKNOWN;
   if (numberAt(artifact, 'size_in_bytes') > RESULT_MAX_BYTES) return NATIVE_CHANGE_UNKNOWN;
@@ -117,7 +114,7 @@ async function setLabel(
   head: string,
   wanted: string | undefined,
 ): Promise<string> {
-  const current = await read(github, `/repos/${repository}/pulls/${pullRequest}`);
+  const current = await readAnswer(github, `/repos/${repository}/pulls/${pullRequest}`);
   if (textAt(current, 'head', 'sha') !== head)
     return `#${pullRequest} has a newer head, so it keeps its labels`;
   const held = listAt(current, 'labels').map((label) => textAt(label, 'name'));
@@ -147,15 +144,14 @@ export async function labelNativeChange(
   repository: string,
   run: unknown,
 ): Promise<string[]> {
-  if (!isJson(run) || run.event !== 'pull_request')
-    throw new Error('The event holds no run of a pull request.');
+  if (at(run, 'event') !== 'pull_request') throw new Error('The event holds no run of a pull request.');
   const head = textAt(run, 'head_sha');
   // A deleted fork has no pull request left to label.
-  if (run.head_repository === null) return [`${head} comes from a repository that is gone`];
+  if (at(run, 'head_repository') === null) return [`${head} comes from a repository that is gone`];
   const fork = textAt(run, 'head_repository', 'full_name');
   const branch = `${textAt(run, 'head_repository', 'owner', 'login')}:${textAt(run, 'head_branch')}`;
   const open = listAt(
-    await read(
+    await readAnswer(
       github,
       `/repos/${repository}/pulls?state=open&head=${encodeURIComponent(branch)}&per_page=${PAGE}`,
     ),

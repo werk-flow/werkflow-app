@@ -22,7 +22,7 @@ function pathOf({ id, filePath, reasons }: Fingerprint['sources'][number]): stri
   const path = filePath ?? (reasons.includes('expoConfigPlugins') ? id : undefined);
   return path === undefined ? undefined : join('apps/mobile', path);
 }
-const nameOf = (entry: Fingerprint['sources'][number]): string => pathOf(entry) ?? entry.id ?? entry.type;
+const sourceName = (entry: Fingerprint['sources'][number]): string => pathOf(entry) ?? entry.id ?? entry.type;
 
 /** Why a fingerprint misses a part of the app, or is built from a file that does not start the check. */
 export function fingerprintProblems(
@@ -31,7 +31,7 @@ export function fingerprintProblems(
   /** Whether fingerprint.config.js must have added its sources. The base's version may know others. */
   configured: boolean,
 ): string[] {
-  const ids = new Set(sources.map(nameOf));
+  const ids = new Set(sources.map(sourceName));
   const missing = ['expoConfig', `expoAutolinkingConfig:${platform}`, `rncoreAutolinkingConfig:${platform}`]
     .filter((id) => !ids.has(id))
     .map((id) => `Expo left out ${id}: the command behind it failed`);
@@ -46,7 +46,8 @@ export function fingerprintProblems(
 
 /** The sources that differ between two fingerprints, named from the repository's root and sorted. */
 export function changedSources(base: Fingerprint, head: Fingerprint): string[] {
-  const hashes = ({ sources }: Fingerprint) => new Map(sources.map((entry) => [nameOf(entry), entry.hash]));
+  const hashes = ({ sources }: Fingerprint) =>
+    new Map(sources.map((entry) => [sourceName(entry), entry.hash]));
   const before = hashes(base);
   const after = hashes(head);
   return [...new Set([...before.keys(), ...after.keys()])]
