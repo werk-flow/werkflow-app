@@ -23,7 +23,7 @@ export function AppShellSkeleton() {
         </div>
         <div className="border-t" />
         <div className="space-y-2 p-4">
-          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-11 w-full rounded-md" />
           <Skeleton className="h-9 w-full rounded-md" />
         </div>
         <div className="border-t" />

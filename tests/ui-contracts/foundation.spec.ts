@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { nextFrames } from '../audit/support/layout-measure';
 import { openContractFixture } from './open-fixture';
 
 const FONTS = resolve(__dirname, '../../fonts');
@@ -113,6 +114,8 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
       page
         .getByRole('row', { name: new RegExp(`^${label}`) })
         .evaluate((row) => getComputedStyle(row).backgroundColor);
+    // The step before changed the theme: a colour still on its way to the dark one is no state's.
+    await nextFrames(page, { finishColorTransitions: true });
     const [normal, shown] = [await paint('Normal'), await paint('Zeiger darüber')];
     expect(shown).not.toBe(normal);
     await page.getByRole('row', { name: /^Normal/ }).hover();

@@ -45,6 +45,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Settle a list fed by server props | `useSettleOnChange`, passed as `useServerAction`'s `settle` |
 | Read a client component starts | `useClientRead`; its `failure` renders through `SectionError failure` or a select's `loadFailure` |
 | Entity choice | `SearchableSelect`, `SearchableMultiSelect` fed by `useJobEntityOptions` |
+| Switching the place the person works in, such as the organization | `SwitcherSelect`: one control, the action that adds a further place ends its list |
 | Entity choice with create | `SelectWithCreate`, `ClientSelectWithCreate`, `LocationSelectWithCreate` |
 | Employees, jobs | `EmployeeMultiSelect`, `JobMultiSelect` (`components/auftraege/shared/`) |
 | Fixed enum under ten options | `Select` |

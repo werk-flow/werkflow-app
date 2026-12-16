@@ -25,6 +25,7 @@ import { RefreshButton } from '@/components/ui/refresh-button';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { SearchInput } from '@/components/ui/search-input';
 import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
+import { SwitcherSelect } from '@/components/ui/switcher-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -317,6 +318,21 @@ function ValueFields() {
               options={PEOPLE}
               selectedIds={PEOPLE.map(({ value }) => value)}
               onSelectionChange={ignore}
+            />
+          </Field>
+          <Field label="SwitcherSelect">
+            <SwitcherSelect
+              id="foundation-switcher"
+              options={[{ value: 'nord', label: 'Betrieb Nord', description: 'Admin' }]}
+              value="nord"
+              onChange={ignore}
+              ariaLabel="Betrieb wählen"
+              listLabel="Deine Betriebe"
+              placeholder="Betrieb wählen"
+              searchPlaceholder="Betrieb suchen …"
+              emptyMessage="Kein Betrieb gefunden"
+              disabled={false}
+              action={{ label: 'Betrieb anlegen', icon: <Plus className="size-4" />, onClick: ignore }}
             />
           </Field>
           <Field label="SelectWithCreate" error="Wähle eine Person.">

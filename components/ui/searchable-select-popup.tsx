@@ -392,9 +392,28 @@ const POPUP_CONTENT_CLASS = cn(
   'data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2',
 );
 
+type SearchableSelectPopupProps = Pick<
+  SearchableSelectBaseProps,
+  'onSearchChange' | 'action' | 'loadFailure' | 'onLoadMore'
+> & {
+  state: SearchableSelectPopupState;
+  searchPlaceholder: string;
+  emptyMessage: string;
+  ariaLabel: string | undefined;
+  field: FieldContext;
+  loading: boolean;
+  multiselectable?: boolean;
+  actionPlacement?: 'above' | 'below';
+  /** Sizes the popup where its trigger is too narrow for the options. */
+  className?: string;
+  beforeList?: React.ReactNode;
+  children: React.ReactNode;
+};
+
 /**
  * Body-portaled popup: search field, optional action, `beforeList` row, the
- * listbox holding `children` as options, then status rows and load-more.
+ * listbox holding `children` as options, then status rows and load-more. An
+ * action that is no part of the search ends the popup (`actionPlacement="below"`).
  */
 export function SearchableSelectPopup({
   state,
@@ -408,20 +427,15 @@ export function SearchableSelectPopup({
   loadFailure,
   onLoadMore,
   multiselectable = false,
+  actionPlacement = 'above',
+  className,
   beforeList,
   children,
-}: Pick<SearchableSelectBaseProps, 'onSearchChange' | 'action' | 'loadFailure' | 'onLoadMore'> & {
-  state: SearchableSelectPopupState;
-  searchPlaceholder: string;
-  emptyMessage: string;
-  ariaLabel: string | undefined;
-  field: FieldContext;
-  loading: boolean;
-  multiselectable?: boolean;
-  beforeList?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+}: SearchableSelectPopupProps) {
   const { search, setSearch, setOpen, listRef, inputRef, triggerRef, listboxId, filtered } = state;
+  const actionRow = action && (
+    <SearchableSelectActionRow action={action} triggerRef={triggerRef} setOpen={setOpen} />
+  );
   return (
     // Body portal + viewport collision handling — see the invariant comment above.
     <PopoverPrimitive.Portal>
@@ -430,7 +444,7 @@ export function SearchableSelectPopup({
         sideOffset={4}
         collisionPadding={8}
         avoidCollisions
-        className={POPUP_CONTENT_CLASS}
+        className={cn(POPUP_CONTENT_CLASS, className)}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onKeyDown={(event) =>
           handleSelectKeyDown(
@@ -454,7 +468,7 @@ export function SearchableSelectPopup({
           searchPlaceholder={searchPlaceholder}
         />
 
-        {action && <SearchableSelectActionRow action={action} triggerRef={triggerRef} setOpen={setOpen} />}
+        {actionPlacement === 'above' && actionRow}
 
         {beforeList}
 
@@ -476,6 +490,7 @@ export function SearchableSelectPopup({
         </div>
         {/* Status rows and the load-more control sit beside the listbox, so its children stay options. */}
         <SearchableSelectStatusRows loading={loading} loadFailure={loadFailure} onLoadMore={onLoadMore} />
+        {actionPlacement === 'below' && actionRow && <div className="border-t p-1">{actionRow}</div>}
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
+import { ROLE_LABELS } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import breaches from '@/lib/ui/sidebar-fit-baseline.json';
@@ -93,8 +94,8 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(sidebar.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link')).toHaveCount(
       navItemsFor(role).length + 1,
     );
-    // The organization switcher has settled: its action row below the select is drawn.
-    await expect(sidebar.getByRole('button', { name: /^Organisation (erstellen|beitreten)$/ })).toBeVisible();
+    // The organization switcher has settled: its trigger took the place of its skeleton.
+    await expect(sidebar.getByRole('combobox', { name: 'Organisation wählen' })).toBeVisible();
     const overflow = await sidebar.evaluate(sidebarOverflow);
     if (breach)
       expect(
@@ -102,5 +103,45 @@ for (const role of Constants.public.Enums.org_role) {
         `the ${role} sidebar fits now: remove it from lib/ui/sidebar-fit-baseline.json`,
       ).toBeGreaterThan(0);
     else expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
+  });
+}
+
+// Creating and joining belong to the organization: the switcher's list ends with the one the role
+// may do, and no other link in the sidebar repeats it (werk-flow/werkflow-planning#857).
+for (const [role, action, dialog] of [
+  ['admin', 'Organisation erstellen', 'Neue Organisation erstellen'],
+  ['buero', 'Organisation beitreten', 'Organisation beitreten'],
+  ['employee', 'Organisation beitreten', 'Organisation beitreten'],
+] as const) {
+  test(`the ${role} switches, and reaches „${action}“, inside the organization switcher by keyboard`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript((member) => {
+      window.sidebarFitRole = member;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const switcher = page.getByRole('combobox', { name: 'Organisation wählen' });
+    await expect(switcher).toContainText(`Musterbetrieb Haustechnik GmbH${ROLE_LABELS[role]}`);
+    const actions = page.getByRole('button', { name: /^Organisation (erstellen|beitreten)$/ });
+    await expect(actions).toHaveCount(0);
+
+    await switcher.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('listbox', { name: 'Organisation wählen' }).getByRole('option', { selected: true }),
+    ).toContainText('Musterbetrieb Haustechnik GmbH');
+    await page.keyboard.press('Escape');
+    await expect(switcher).toBeFocused();
+    await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+
+    await page.keyboard.press('Enter');
+    await expect(actions).toHaveText([action]);
+    // Opening hands the focus to the search, and Tab goes on from there.
+    await expect(page.getByRole('textbox', { name: 'Organisation suchen …' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(actions).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
   });
 }
