@@ -19,8 +19,8 @@ import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 // employee record for update. Job-project copies hold for share or stronger against project moves. Retry
 // claims follow a raising actor guard, precede every return and run on every path as a standalone perform or
 // assignment. They bind the operation, actor and request to the key. State decisions hold a share-or-stronger
-// row lock or compare that same state on write. unlocked-state-reads.json records older findings and reviewed
-// indirect locks; it only shrinks. Reviewed-set action rules: reviewed-set-actions.test.ts.
+// row lock or compare that same state on write. unlocked-state-reads.json lists the reviewed reads, each with the
+// reason it needs no lock; it only shrinks. Reviewed-set action rules: reviewed-set-actions.test.ts.
 
 /** Reviewed version bumps, keyed `function::table`, with the reason the rule does not fit. Shrink only. */
 const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
