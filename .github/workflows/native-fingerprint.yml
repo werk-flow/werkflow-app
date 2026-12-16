@@ -1,0 +1,122 @@
+name: Native fingerprint
+
+# Says whether a pull request changes the phone app's native fingerprint on Android or iOS
+# (docs/technical/architecture.md, "Native changes"). It is information for merging, so `Check` does
+# not read it. It runs the pull request's code, so it holds no secret and a read-only token;
+# native-change-label.yml turns its result into the label from main.
+#
+# It starts on every head and without a path filter: a filtered run and a run that never started
+# look the same on the pull request, and a head that drops its native change must lose the label.
+# `scope` then ends the run in seconds when no native input changed.
+on:
+  # Any base, as ci.yml. After a new base the pull request takes a new head (retarget-notice.yml).
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: native-fingerprint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: Native inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # list the changed files
+    outputs:
+      owed: ${{ steps.scope.outputs.owed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            lib/mobile
+            scripts/ci
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Look for a native input
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/native-change.ts scope
+
+  fingerprint:
+    name: Fingerprint (${{ matrix.platform }})
+    needs: scope
+    if: needs.scope.outputs.owed == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on the OS that builds it: a macOS fingerprint differs from the Linux build's.
+        include:
+          - platform: android
+            runner: ubuntu-24.04
+          - platform: ios
+            runner: macos-26
+    # Each leg sets only its own platform's.
+    outputs:
+      android: ${{ steps.compare.outputs.android }}
+      ios: ${{ steps.compare.outputs.ios }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the merge commit and its base
+      - uses: ./.github/actions/setup
+      - name: Compare with the base
+        id: compare
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: bun scripts/ci/native-fingerprint.ts "$PLATFORM"
+
+  # Its name states the result among the pull request's checks, where a failed run is red. It runs
+  # for every head, because GitHub shows a skipped job's name as the bare expression.
+  result:
+    name: >-
+      Native change: ${{ needs.scope.outputs.owed == 'false' && 'none'
+      || needs.fingerprint.result != 'success' && 'unknown'
+      || needs.fingerprint.outputs.android == 'true' && needs.fingerprint.outputs.ios == 'true' && 'Android and iOS'
+      || needs.fingerprint.outputs.android == 'true' && 'Android'
+      || needs.fingerprint.outputs.ios == 'true' && 'iOS'
+      || 'none' }}
+    needs: [scope, fingerprint]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write the result
+        env:
+          OWED: ${{ needs.scope.outputs.owed }}
+          RESULT: ${{ needs.fingerprint.result }}
+          ANDROID: ${{ needs.fingerprint.outputs.android }}
+          IOS: ${{ needs.fingerprint.outputs.ios }}
+        run: |
+          if test "$OWED" = false; then
+            echo 'No native input changed.'
+            exit 0
+          fi
+          if test "$RESULT" != success; then
+            echo '::error title=Native fingerprint::No fingerprint for both platforms, so a native change is possible.'
+            exit 1
+          fi
+          printf '{"android":%s,"ios":%s}\n' "$ANDROID" "$IOS" | tee native-change.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.scope.outputs.owed == 'true'
+        with:
+          # Without an archive the file's name counts, but `overwrite` deletes the artifact named here.
+          name: native-change.json
+          path: native-change.json
+          archive: false # the label workflow reads the bytes and unpacks nothing
+          overwrite: true # a rerun replaces it
+          if-no-files-found: error
+          retention-days: 7
