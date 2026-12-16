@@ -1,0 +1,43 @@
+name: Native change label
+
+# Labels a pull request with the result of native-fingerprint.yml (docs/technical/architecture.md,
+# "Native changes"): `Native Change`, or `Native Change: unknown` when a native input changed and no
+# valid result for the current head says whether a fingerprint did.
+#
+# It runs from main beside a token that may write to pull requests, and acts on the run of a pull
+# request's code. So it checks out main alone, installs nothing, puts no event field into a shell or
+# an expression, and takes the pull request and its head from GitHub. The artifact is data of at
+# most 64 bytes (lib/mobile/native-change.ts).
+on:
+  workflow_run:
+    workflows: [Native fingerprint]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  label:
+    name: Label
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # read the run's artifact
+      contents: read # check out main
+      pull-requests: write # set the label
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            lib/mobile
+            scripts/ci
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+      - name: Label the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/ci/native-change.ts label
