@@ -175,6 +175,7 @@ test('a font that misses the first paint moves nothing, and the next load shows 
       const requested = fontRequests;
       await page.reload();
       await expectOwnFonts(page);
+      await twoFrames(page);
       expect(await positions(page)).toHaveLength(1);
       expect(fontRequests, 'the cache answered').toBe(requested);
     });
