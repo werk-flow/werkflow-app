@@ -122,6 +122,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_project_signals.sql',
   'inventory_transfers.sql',
   'inventory_transfers_concurrency.sql',
+  'inventory_access_after_locks_concurrency.sql',
   'inventory_reservations.sql',
   'inventory_reservations_concurrency.sql',
   'inventory_purchase_orders.sql',
