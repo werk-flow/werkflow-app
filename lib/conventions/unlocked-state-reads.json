@@ -29,7 +29,6 @@
   "public.record_organization_export_download(uuid, uuid, uuid)::organization_export_parts": "Legacy export download reads ready state without its part lock; serialize with expiry and cleanup.",
   "public.replace_installed_equipment(uuid, uuid, uuid, bigint, jsonb, timestamp with time zone, text, uuid, uuid, jsonb)::installed_equipment": "Reviewed: the preceding ordered bulk lock holds the predecessor and its components before the component-choice state checks; the row selector uses a union rather than plain id equality.",
   "public.reserve_ai_run(uuid, uuid, uuid, text, bigint)::ai_runs": "Legacy retry reads run status under the settings lock; verify that finalization shares serialization or lock the run.",
-  "public.reserve_payroll_export(uuid, uuid, uuid, uuid, text, text, uuid, uuid, text)::time_periods": "Legacy payroll reservation reads the period state without its lock; serialize with reopening.",
   "public.reserve_work_artifact_signature_upload(uuid, uuid, uuid, uuid)::work_artifacts": "Legacy signature reservation reads artifact status without its lock; serialize with voiding.",
   "public.review_time_entries(uuid, uuid, uuid[], text, uuid[])::time_entries": "Reviewed: lock_time_entry_batch locks all selected entry rows before the pending-state predicate.",
   "public.set_job_material_reservation(uuid, uuid, uuid, uuid, uuid, numeric)::jobs": "Reviewed: the jobs row is locked for share in the job branch before the cancelled-state predicate.",
