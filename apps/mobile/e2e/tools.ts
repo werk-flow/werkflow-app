@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   renameSync,
+  rmSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -67,6 +68,7 @@ async function ensureTool(tool: Tool): Promise<void> {
     throw new Error(`${PINNED[tool].url} has SHA-256 ${found}, not the pinned ${PINNED[tool].sha256}.`);
   sh('unzip', ['-q', archive, '-d', join(work, 'unpacked')]);
   renameSync(join(work, 'unpacked'), folder);
+  rmSync(work, { recursive: true });
 }
 
 /** Why this machine cannot run the pinned Android emulator, or undefined. */
