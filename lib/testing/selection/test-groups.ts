@@ -446,7 +446,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['work-atomic-writes', ['work_atomic_writes.sql'], ['work']],
   ['work-creation-writes', ['work_creation_writes.sql'], ['work', 'customers', 'documents', 'service']],
   ['unpark-into-schedule', ['unpark_into_schedule.sql'], ['work', 'planning']],
-  ['job-plan-bridge', ['job_plan_bridge.sql'], ['work', 'planning']],
+  ['job-plan-bridge', ['job_plan_bridge.sql', 'job_plan_projection_concurrency.sql'], ['work', 'planning']],
   ['responsibility-delegation-end', ['responsibility_delegation_end.sql'], ['personnel']],
   ['work-leads', ['work_leads.sql'], ['work', 'personnel']],
   ['on-call-shifts', ['on_call_shifts.sql'], ['service', 'personnel']],
