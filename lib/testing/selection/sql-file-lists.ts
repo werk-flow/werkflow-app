@@ -151,3 +151,9 @@ export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
   'equipment_replacement_ends_plans.sql',
 ];
+
+/** A payroll export after a failed or abandoned one, and against a reopen of its month (`sql:payroll-export-recovery`). */
+export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
+  'payroll_export_recovery.sql',
+  'payroll_export_reopen_concurrency.sql',
+];
