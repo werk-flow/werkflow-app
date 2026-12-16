@@ -3,7 +3,7 @@ import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } fro
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant.ts';
-import { androidDevice, androidSdk, iosSimulator, output } from './devices.ts';
+import { androidDevice, androidSdk, iosSimulator, output, waitForIos } from './devices.ts';
 import {
   ALLOWED_ANDROID_PERMISSIONS,
   ALLOWED_IOS_USAGE_DESCRIPTIONS,
@@ -128,18 +128,22 @@ const iosAppPermissions = (): string[] =>
     JSON.parse(output('plutil', ['-convert', 'json', '-o', '-', join(iosApp(), 'Info.plist')])),
   );
 
-if (build) (platform === 'android' ? buildAndroid : buildIos)();
-
-const problems =
-  platform === 'android'
-    ? permissionProblems(androidAppPermissions(), ALLOWED_ANDROID_PERMISSIONS)
-    : permissionProblems(iosAppPermissions(), ALLOWED_IOS_USAGE_DESCRIPTIONS);
-for (const problem of problems)
-  console.error(`::error title=Permissions::${problem} (apps/mobile/e2e/permissions.ts).`);
-
-const device = platform === 'android' ? await androidDevice(logs) : iosSimulator();
-console.info(`[mobile] device: ${device.id}`);
+let device = platform === 'ios' ? iosSimulator() : undefined;
 try {
+  if (build) (platform === 'android' ? buildAndroid : buildIos)();
+
+  const problems =
+    platform === 'android'
+      ? permissionProblems(androidAppPermissions(), ALLOWED_ANDROID_PERMISSIONS)
+      : permissionProblems(iosAppPermissions(), ALLOWED_IOS_USAGE_DESCRIPTIONS);
+  for (const problem of problems)
+    console.error(`::error title=Permissions::${problem} (apps/mobile/e2e/permissions.ts).`);
+  // The flows still run, so one job reports both.
+  if (problems.length) process.exitCode = 1;
+
+  if (device) waitForIos(device.id);
+  device ??= await androidDevice(logs);
+  console.info(`[mobile] device: ${device.id}`);
   if (platform === 'android')
     logged('install', join(androidSdk(), 'platform-tools/adb'), ['-s', device.id, 'install', '-r', APK]);
   else logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
@@ -151,6 +155,5 @@ try {
   ]);
   console.info(readFileSync(join(logs, 'flows.log'), 'utf8'));
 } finally {
-  device.stop();
+  device?.stop();
 }
-if (problems.length) process.exitCode = 1;

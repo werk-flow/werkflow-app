@@ -3,7 +3,11 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { androidPermissions, iosUsageDescriptions, permissionProblems } from './permissions';
+import {
+  androidPermissions,
+  iosUsageDescriptions,
+  permissionProblems,
+} from '../../apps/mobile/e2e/permissions';
 
 test('a permission off the list fails, and so does a listed one the app no longer holds', () => {
   const dump = [
@@ -37,7 +41,7 @@ test('iOS names a usage description per Info.plist key, and an unreadable plist 
 });
 
 test('every flow names the user flow it covers', () => {
-  const folder = join(import.meta.dir, 'flows');
+  const folder = join(import.meta.dir, '../../apps/mobile/e2e/flows');
   const flows = readdirSync(folder);
   expect(flows.length).toBeGreaterThan(0);
   for (const flow of flows)

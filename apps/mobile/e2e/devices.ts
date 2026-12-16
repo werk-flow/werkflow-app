@@ -108,7 +108,10 @@ const simulatorsSchema = z.object({
   devices: z.record(z.string(), z.array(z.object({ udid: z.string(), name: z.string(), state: z.string() }))),
 });
 
-/** The booted iPhone simulator, or the first iPhone of the newest iOS this Xcode has, once iOS has started on it. */
+/**
+ * The booted iPhone simulator, or the first iPhone of the newest iOS this Xcode has, starting. A new
+ * simulator's first start takes minutes, so the build runs beside it; `waitForIos` waits for its end.
+ */
 export function iosSimulator(): Device {
   const { devices } = simulatorsSchema.parse(
     JSON.parse(output('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])),
@@ -121,6 +124,9 @@ export function iosSimulator(): Device {
   if (booted) return { id: booted.udid, stop: () => undefined };
   const [phone] = phones;
   if (!phone) throw new Error('This Xcode has no iPhone simulator.');
-  output('xcrun', ['simctl', 'bootstatus', phone.udid, '-b']);
+  output('xcrun', ['simctl', 'boot', phone.udid]);
   return { id: phone.udid, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
 }
+
+/** Returns once iOS has started on the simulator. */
+export const waitForIos = (id: string): void => void output('xcrun', ['simctl', 'bootstatus', id]);

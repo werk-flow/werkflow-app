@@ -474,7 +474,7 @@ test('a run off GitHub Actions starts no device job and fails, so it never stand
   const outcome = await runCommit(input(), w.deps, new AbortController().signal);
   expect(started(w).filter((name) => /android|ios/.test(name))).toEqual([]);
   expect(report(w)).toMatchObject({ android: { result: 'failure' }, ios: { result: 'failure' } });
-  expect(outcome.exitCode).toBe(1);
+  expect(outcome.exitCode, w.log.join('\n')).toBe(1);
   for (const job of ['android', 'ios'])
     expect(w.ledger.filter((receipt) => receipt.job === job).map((receipt) => receipt.status)).toEqual([
       'running',

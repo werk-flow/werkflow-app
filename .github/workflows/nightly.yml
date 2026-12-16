@@ -114,6 +114,8 @@ jobs:
   mobile:
     name: Phone app
     if: ${{ !inputs.alert_proof }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/mobile.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
