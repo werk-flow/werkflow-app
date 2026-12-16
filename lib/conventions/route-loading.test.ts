@@ -51,9 +51,11 @@ test('every page, inside the app shell and outside it, has a skeleton of its own
 
 // A segment's loading.tsx wraps every route below it. While a child route's own segment is not there
 // yet, the person sees the parent's skeleton first and the child's after it: the Übergabe opened on
-// the job page's columns (werk-flow/werkflow-app#1054). A page with routes below it therefore shows
-// its own skeleton. A `(page)` route group around it would narrow the boundary as well, but each
-// group is one more level the router renders: 20 to 32 components on every job page.
+// the job page's columns (werk-flow/werkflow-app#1054). Two ways out:
+// - The page shows its own skeleton. Every navigation to it then carries the skeleton's markup, about
+//   9 kB for a job, so this fits a page that few journeys open or whose skeleton is small.
+// - The child routes move into a route group beside the page, as `auftraege/(uebergabe)` does. The
+//   group is one more router level, 20 to 32 rendered components, and only the child pages pay it.
 /** Each loading.tsx folder whose boundary also covers another page. */
 function coveringFolders(loading: readonly string[], allPages: readonly string[]): string[] {
   const pageFolders = allPages.map((page) => dirname(page));
@@ -118,7 +120,9 @@ test('a loading file renders a skeleton instead of re-exporting another route', 
   const reExports = loadingFiles.filter((name) =>
     /from ['"]@\/app\//.test(readFileSync(resolve(appRoot, name), 'utf8')),
   );
-  expect(reExports).toEqual([]);
+  // The project-scoped job detail is the same page component as the
+  // standalone job detail, so it shares that route's loading file.
+  expect(reExports).toEqual(['(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading.tsx']);
 });
 
 // Busy signals (werkflow-design skill, "Loading states"): a placeholder is

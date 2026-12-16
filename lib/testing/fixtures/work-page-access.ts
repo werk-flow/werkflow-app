@@ -150,10 +150,10 @@ const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
 const { default: ProjectHandoverPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/uebergabe/page'
+  '@/app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/uebergabe/page'
 );
 const { default: ProjectJobHandoverPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe/page'
+  '@/app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/page'
 );
 const { default: EquipmentDetailPage } = await import('@/app/(app)/service/anlagen/[equipmentNumber]/page');
 const { default: ServiceCasesPage } = await import('@/app/(app)/service/faelle/page');

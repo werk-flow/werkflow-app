@@ -30,7 +30,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/auftraege/[jobNumber]',
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'components/loading-states/job-detail-page-skeleton.tsx',
+    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
   },
   {
     route: '/auftraege/projekt/[projectNumber]',

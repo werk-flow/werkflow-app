@@ -1,4 +1,4 @@
-import { Suspense, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import { redirect } from 'next/navigation';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -29,7 +29,7 @@ import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
-import { JobDetailPageSkeleton } from '@/components/loading-states/job-detail-page-skeleton';
+import NestedJobDetailLoading from './loading';
 
 interface NestedJobDetailPageProps {
   params: Promise<{ projectNumber: string; jobNumber: string }>;
@@ -216,8 +216,13 @@ function nestedJobDetailRegions(
   } satisfies Partial<ComponentProps<typeof JobDetailContent>>;
 }
 
-async function NestedJobDetailData({ params }: NestedJobDetailPageProps) {
-  const { projectNumber, jobNumber } = await params;
+async function NestedJobDetailData({
+  projectNumber,
+  jobNumber,
+}: {
+  projectNumber: string;
+  jobNumber: string;
+}) {
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/auftraege');
 
@@ -258,7 +263,7 @@ async function NestedJobDetailData({ params }: NestedJobDetailPageProps) {
   if (!projectResult.success || !jobResult.success) {
     return (
       <RouteRedirect href="/auftraege">
-        <JobDetailPageSkeleton />
+        <NestedJobDetailLoading />
       </RouteRedirect>
     );
   }
@@ -277,7 +282,7 @@ async function NestedJobDetailData({ params }: NestedJobDetailPageProps) {
   if (job.project?.id !== project.id) {
     return (
       <RouteRedirect href="/auftraege">
-        <JobDetailPageSkeleton />
+        <NestedJobDetailLoading />
       </RouteRedirect>
     );
   }
@@ -300,10 +305,8 @@ async function NestedJobDetailData({ params }: NestedJobDetailPageProps) {
   );
 }
 
-export default function NestedJobDetailPage({ params }: NestedJobDetailPageProps) {
-  return (
-    <Suspense fallback={<JobDetailPageSkeleton />}>
-      <NestedJobDetailData params={params} />
-    </Suspense>
-  );
+export default async function NestedJobDetailPage({ params }: NestedJobDetailPageProps) {
+  const { projectNumber, jobNumber } = await params;
+
+  return <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />;
 }
