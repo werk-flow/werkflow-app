@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -352,7 +352,7 @@ function TextBlocksEmpty({
       <EmptyState
         title="Noch keine Textbausteine"
         reason="Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen."
-        nextStep="Lege den ersten über „Textbaustein anlegen“ an."
+        action={<PageActionButton variant="outline">Ersten Textbaustein anlegen</PageActionButton>}
       />
     );
   }

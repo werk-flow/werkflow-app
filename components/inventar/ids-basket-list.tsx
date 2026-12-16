@@ -22,6 +22,7 @@ const basketHref = (id: string) => `/inventar/warenkoerbe/${id}`;
 export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }) {
   if (baskets.status === 'failed')
     return <RegionLoadError title="Die empfangenen Warenkörbe konnten nicht geladen werden" />;
+  // Hidden while empty: only companies with a shop connection receive baskets.
   if (baskets.baskets.length === 0) return null;
   return (
     <section className="space-y-2" aria-labelledby="ids-waiting-baskets">

@@ -83,7 +83,7 @@ test('a route 403 for an organization change discards billing details while a tr
   await page.evaluate(() => window.maintenanceBillingAccess.failRead('organization_changed'));
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(invoice).toHaveCount(0);
-  await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung.', { exact: true })).toBeVisible();
+  await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung', { exact: true })).toBeVisible();
 });
 
 test('losing the office role unmounts the billing reader and its open decision dialog', async ({ page }) => {
@@ -95,7 +95,7 @@ test('losing the office role unmounts the billing reader and its open decision d
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toHaveCount(0);
   await expect(main.getByText('Im Vertrag enthalten', { exact: false })).toHaveCount(0);
-  await expect(main.getByText('Du hast keinen Zugriff auf die Wartung.', { exact: true })).toBeVisible();
+  await expect(main.getByText('Du hast keinen Zugriff auf die Wartung', { exact: true })).toBeVisible();
 });
 
 test('a definitive organization_changed write refusal closes the dialog and discards retained rows', async ({
@@ -142,7 +142,7 @@ test('an untyped action rejection keeps the failed save visible until the next d
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await page.getByRole('button', { name: 'Abrechnung aktualisieren', exact: true }).click();
   await expect(invoice).toHaveCount(0);
-  await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung.', { exact: true })).toBeVisible();
+  await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung', { exact: true })).toBeVisible();
 });
 
 test('a failed initial workspace keeps tab navigation and the healthy billing reader available', async ({

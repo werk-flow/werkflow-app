@@ -878,7 +878,7 @@ test('a first look whose device store never answers ends in the clock’s failur
     ACCEPTED,
     /^Nicht bereit/,
   );
-  const failure = clockDock(page).getByText('Der Zeitstatus konnte nicht sicher geladen werden.');
+  const failure = clockDock(page).getByText('Der Zeitstatus konnte nicht sicher geladen werden');
   await expect(failure).toHaveCount(0);
 
   // One bounded wait for the outbox's answer.

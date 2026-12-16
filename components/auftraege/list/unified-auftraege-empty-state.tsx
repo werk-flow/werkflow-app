@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react';
+
 import { EmptyState } from '@/components/ui/empty-state';
 
 type UnifiedAuftraegeEmptyStateProps = {
@@ -5,12 +7,15 @@ type UnifiedAuftraegeEmptyStateProps = {
   resetFilters: (() => void) | undefined;
   isArchive: boolean;
   isAdminOrManager: boolean;
+  /** The office's create step as an outline button; a section that never starts empty has none. */
+  createAction: ReactElement | undefined;
 };
 
 export function UnifiedAuftraegeEmptyState({
   resetFilters,
   isArchive,
   isAdminOrManager,
+  createAction,
 }: UnifiedAuftraegeEmptyStateProps) {
   if (resetFilters)
     return (
@@ -38,7 +43,7 @@ export function UnifiedAuftraegeEmptyState({
     <EmptyState
       title="Noch keine Einträge"
       reason="Deine Organisation hat noch keinen Auftrag und kein Projekt."
-      nextStep="Lege das Erste über „Erstellen“ an."
+      {...(createAction ? { action: createAction } : { nextStep: 'Aufträge legst du unter „Aufträge“ an.' })}
     />
   );
 }

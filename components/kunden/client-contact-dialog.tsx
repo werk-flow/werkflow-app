@@ -124,6 +124,7 @@ function ClientContactSiteFields({
   // An archived Objekt takes no new contact, but the one the contact already
   // has stays shown by name.
   const options = sites.filter((site) => site.isActive || site.id === draft.siteId);
+  // Hidden while empty: the customer has no site to choose.
   if (options.length === 0 && !draft.siteId) return null;
   return (
     <div className="grid items-start gap-4 sm:grid-cols-2">

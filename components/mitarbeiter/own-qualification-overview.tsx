@@ -63,9 +63,11 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
   const today = getBusinessTodayIso();
   if (!profile) {
     return (
-      <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-        Für dein Konto ist noch kein Mitarbeiterdatensatz verknüpft.
-      </p>
+      <EmptyState
+        title="Noch keine Personalakte"
+        reason="Dein Konto ist noch mit keiner Personalakte verknüpft, deshalb fehlen hier Teams und Qualifikationen."
+        nextStep="Gib dem Büro Bescheid, es verknüpft sie."
+      />
     );
   }
 
@@ -77,7 +79,12 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
           <h2 className="text-sm font-semibold">Meine Teams</h2>
         </div>
         {profile.teamNames.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Du bist aktuell keinem Team zugeordnet.</p>
+          <EmptyState
+            size="compact"
+            title="Noch kein Team."
+            reason="Du bist gerade keinem Team zugeordnet."
+            nextStep="Teams stellt das Büro zusammen."
+          />
         ) : (
           <div className="flex flex-wrap gap-2">
             {profile.teamNames.map((name) => (

@@ -319,11 +319,13 @@ function EquipmentEmptyState({
   total,
   query,
   onChangeFilters,
+  onCreate,
 }: {
   hasAnyEquipment: boolean;
   total: number;
   query: EquipmentListFilters;
   onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
+  onCreate: () => void;
 }): ReactElement {
   // `total` 0, not only an empty page: a page past the end of active equipment is no archive case.
   if (
@@ -353,7 +355,11 @@ function EquipmentEmptyState({
     <EmptyState
       title="Noch keine Anlagen"
       reason="Hier stehen die bei deinen Kunden eingebauten Heizungen, Wärmepumpen und Geräte."
-      nextStep="Erfasse die erste über „Anlage erfassen“."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Erste Anlage erfassen
+        </Button>
+      }
     />
   );
 }
@@ -394,6 +400,7 @@ function EquipmentListResults({
   });
   const page = live.data ?? initialPage;
   const { showBanner } = useBanner();
+  const [createOpen, setCreateOpen] = useState(false);
   const [pendingCreates, setPendingCreates] = useState<EquipmentPendingDraft[]>([]);
   const liveRefresh = live.refresh;
   const liveInvalidate = live.invalidate;
@@ -430,6 +437,7 @@ function EquipmentListResults({
           total={page.total}
           query={query}
           onChangeFilters={onChangeFilters}
+          onCreate={() => setCreateOpen(true)}
         />
       ) : (
         <>
@@ -444,7 +452,14 @@ function EquipmentListResults({
         busy={busy}
         onPageChange={onPageChange}
       />
+      {createOpen && <EquipmentCreateDialog onOpenChange={setCreateOpen} />}
     </UsableContent>
+  );
+}
+
+function EquipmentCreateDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }): ReactElement {
+  return (
+    <EquipmentFormDialog open onOpenChange={onOpenChange} mode="create" onSubmitted={submissions.announce} />
   );
 }
 
@@ -456,9 +471,7 @@ export function EquipmentCreateButton(): ReactElement {
         <Plus className="size-4" />
         Anlage erfassen
       </Button>
-      {open && (
-        <EquipmentFormDialog open onOpenChange={setOpen} mode="create" onSubmitted={submissions.announce} />
-      )}
+      {open && <EquipmentCreateDialog onOpenChange={setOpen} />}
     </>
   );
 }

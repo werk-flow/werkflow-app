@@ -296,9 +296,11 @@ export function ServiceCaseListContent({
 function ServiceCaseEmptyState({
   hasAnyCase,
   onResetFilters,
+  onCreate,
 }: {
   hasAnyCase: boolean;
   onResetFilters: () => void;
+  onCreate: () => void;
 }): ReactElement {
   return hasAnyCase ? (
     <EmptyState
@@ -310,9 +312,38 @@ function ServiceCaseEmptyState({
     <EmptyState
       title="Noch keine Servicefälle"
       reason="Ein Servicefall entsteht, wenn eine Störung oder Reparatur gemeldet wird."
-      nextStep="Erfasse den ersten, sobald ein Kunde anruft."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Servicefall erfassen
+        </Button>
+      }
     />
   );
+}
+
+/** The cases on their way to the server, until the list holds them. */
+function usePendingServiceCases(
+  cases: ServiceCasePage['cases'],
+  { refresh, invalidate }: { refresh: () => Promise<void>; invalidate: () => void },
+): ServiceCasePendingDraft[] {
+  const { showBanner } = useBanner();
+  const [pendingCreates, setPendingCreates] = useState<ServiceCasePendingDraft[]>([]);
+  useEffect(() => {
+    const listener = ({ draft, result }: ServiceCaseCreateSubmission) => {
+      invalidate();
+      setPendingCreates((current) => [...current, draft]);
+      void result
+        .then(async (outcome) => {
+          if (outcome.success) await refresh();
+          else showBanner({ variant: 'error', message: outcome.message });
+        })
+        .finally(() => setPendingCreates((current) => current.filter((item) => item.id !== draft.id)));
+    };
+    return submissions.subscribe(listener);
+  }, [invalidate, refresh, showBanner]);
+  // The list is newest first, so a new record leads; a Realtime read that
+  // arrives before the settle read drops the placeholder by id.
+  return pendingCreates.filter((draft) => !cases.some((item) => item.id === draft.id));
 }
 
 /** One committed page: its live read, the pending creations and the page controls. */
@@ -349,26 +380,8 @@ function ServiceCaseListResults({
     },
   });
   const page = live.data ?? initialPage;
-  const { showBanner } = useBanner();
-  const [pendingCreates, setPendingCreates] = useState<ServiceCasePendingDraft[]>([]);
-  const liveRefresh = live.refresh;
-  const liveInvalidate = live.invalidate;
-  useEffect(() => {
-    const listener = ({ draft, result }: ServiceCaseCreateSubmission) => {
-      liveInvalidate();
-      setPendingCreates((current) => [...current, draft]);
-      void result
-        .then(async (outcome) => {
-          if (outcome.success) await liveRefresh();
-          else showBanner({ variant: 'error', message: outcome.message });
-        })
-        .finally(() => setPendingCreates((current) => current.filter((item) => item.id !== draft.id)));
-    };
-    return submissions.subscribe(listener);
-  }, [liveInvalidate, liveRefresh, showBanner]);
-  // The list is newest first, so a new record leads; a Realtime read that
-  // arrives before the settle read drops the placeholder by id.
-  const visiblePending = pendingCreates.filter((draft) => !page.cases.some((item) => item.id === draft.id));
+  const [createOpen, setCreateOpen] = useState(false);
+  const visiblePending = usePendingServiceCases(page.cases, live);
 
   return (
     <>
@@ -379,7 +392,11 @@ function ServiceCaseListResults({
         />
       )}
       {page.cases.length === 0 && visiblePending.length === 0 ? (
-        <ServiceCaseEmptyState hasAnyCase={page.hasAnyCase} onResetFilters={onResetFilters} />
+        <ServiceCaseEmptyState
+          hasAnyCase={page.hasAnyCase}
+          onResetFilters={onResetFilters}
+          onCreate={() => setCreateOpen(true)}
+        />
       ) : (
         <>
           <ServiceCaseMobileList visiblePending={visiblePending} filtered={page.cases} />
@@ -393,6 +410,9 @@ function ServiceCaseListResults({
         busy={busy}
         onPageChange={onPageChange}
       />
+      {createOpen && (
+        <ServiceCaseFormDialog open onOpenChange={setCreateOpen} onSubmitted={submissions.announce} />
+      )}
     </>
   );
 }

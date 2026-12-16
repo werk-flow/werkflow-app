@@ -5,7 +5,7 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
-import { Archive, Plus, RotateCcw } from 'lucide-react';
+import { Archive, RotateCcw } from 'lucide-react';
 
 import { usePageAction } from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -250,8 +250,7 @@ function WorkTemplateList({
         title="Noch keine Arbeitsvorlagen"
         reason="WerkFlow bringt keine fertigen Standardvorlagen mit. Eine Vorlage spart dir bei wiederkehrenden Aufträgen und Projekten das Abtippen."
         action={
-          <Button onClick={onCreate}>
-            <Plus className="size-4" />
+          <Button variant="outline" onClick={onCreate}>
             Erste Vorlage erstellen
           </Button>
         }

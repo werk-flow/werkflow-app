@@ -84,6 +84,7 @@ export function JoinRequestsSection({ requests }: { requests: PendingJoinRequest
   const { showBanner } = useBanner();
   const { refresh } = useRouterRefresh();
 
+  // Hidden while empty: nobody asked to join; the header invites people.
   if (list.items.length === 0) return null;
 
   const decide = (request: PendingJoinRequest, approve: boolean) =>

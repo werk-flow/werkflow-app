@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
@@ -110,10 +111,12 @@ function ReservationFields({
   form: ReturnType<typeof useReservationForm>;
 }) {
   return places.length === 0 ? (
-    <p className="text-sm text-muted-foreground">
-      In keinem Lager ist dieser Artikel frei. Buche zuerst Bestand ein oder gib eine andere Reservierung
-      frei.
-    </p>
+    <EmptyState
+      size="compact"
+      title="Kein freier Bestand."
+      reason="In keinem Lager ist dieser Artikel frei."
+      nextStep="Buche zuerst Bestand ein oder gib eine andere Reservierung frei."
+    />
   ) : (
     <>
       <Field label="Lager" htmlFor="reservation-place" required error={form.placeError}>
@@ -158,6 +161,7 @@ function HeldPlaces({
   form: ReturnType<typeof useReservationForm>;
 }) {
   const held = places.filter((place) => place.held > 0);
+  // Hidden while empty: the form above reserves; there is nothing to release.
   if (held.length === 0) return null;
   return (
     <div className="space-y-2">

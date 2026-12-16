@@ -21,6 +21,7 @@ export function GoodsReceiptHistory({
         Die Bestellung und ihre Positionen sind aktuell.
       </RegionLoadError>
     );
+  // Hidden while empty: each position says what is still open.
   if (receipts.length === 0) return null;
   return (
     <section className="space-y-3" aria-labelledby="order-receipts">

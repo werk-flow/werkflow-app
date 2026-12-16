@@ -2,7 +2,8 @@ import { cache, Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
 import { MaintenanceContentSkeleton } from '@/components/loading-states/maintenance-page-skeleton';
-import { MaintenanceContent, MaintenanceCreateButtons } from '@/components/service/maintenance-content';
+import { MaintenanceContent } from '@/components/service/maintenance-content';
+import { MaintenanceCreateButtons } from '@/components/service/maintenance-create';
 import { ServiceReportList } from '@/components/service/service-report-list';
 import { ServiceReportListSkeleton } from '@/components/service/service-report-list-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';

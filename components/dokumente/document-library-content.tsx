@@ -220,6 +220,7 @@ function DocumentLibraryContentMain({
           trash: isTrashView,
           inFolder: currentFolderId !== null,
           onReset: filtered ? navigation.resetSearch : null,
+          onUpload: () => library.upload.fileInputRef.current?.click(),
         }}
         folders={folders}
         documents={documents}

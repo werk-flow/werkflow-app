@@ -50,7 +50,6 @@ export function OnCallWeekContent({
   const settle = useSettleOnChange(week);
   const now = useWallClockTick(60_000);
   const close = () => setDialog(null);
-  const sunday = addLocalDays(week.monday, 6);
   // The clock, not the read, decides what runs: a shift that starts while the page is open can be handed over.
   const running = runningShifts(week, now);
 
@@ -75,29 +74,16 @@ export function OnCallWeekContent({
           </div>
         }
       />
-      <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline" size="icon" label="Vorige Woche">
-          <Link href={`${WEEK_PATH}?woche=${addLocalDays(week.monday, -7)}`}>
-            <ChevronLeft aria-hidden="true" />
-          </Link>
-        </Button>
-        <p className="min-w-0 text-sm font-medium tabular-nums">
-          {formatGermanDateRange(week.monday, sunday)}
-        </p>
-        <Button asChild variant="outline" size="icon" label="Nächste Woche">
-          <Link href={`${WEEK_PATH}?woche=${addLocalDays(week.monday, 7)}`}>
-            <ChevronRight aria-hidden="true" />
-          </Link>
-        </Button>
-        <Button asChild variant="ghost">
-          <Link href={WEEK_PATH}>Diese Woche</Link>
-        </Button>
-      </nav>
+      <WeekNavigation monday={week.monday} />
       {week.shifts.length === 0 ? (
         <EmptyState
           title="Noch keine Bereitschaft in dieser Woche"
           reason="Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt."
-          nextStep="Plane über „Bereitschaft planen“, wer erreichbar ist."
+          action={
+            <Button variant="outline" onClick={() => setDialog({ kind: 'plan' })}>
+              Erste Bereitschaft planen
+            </Button>
+          }
         />
       ) : (
         <div className="divide-y rounded-lg border">
@@ -116,6 +102,29 @@ export function OnCallWeekContent({
         onClose={close}
       />
     </div>
+  );
+}
+
+function WeekNavigation({ monday }: { monday: string }): ReactElement {
+  return (
+    <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
+      <Button asChild variant="outline" size="icon" label="Vorige Woche">
+        <Link href={`${WEEK_PATH}?woche=${addLocalDays(monday, -7)}`}>
+          <ChevronLeft aria-hidden="true" />
+        </Link>
+      </Button>
+      <p className="min-w-0 text-sm font-medium tabular-nums">
+        {formatGermanDateRange(monday, addLocalDays(monday, 6))}
+      </p>
+      <Button asChild variant="outline" size="icon" label="Nächste Woche">
+        <Link href={`${WEEK_PATH}?woche=${addLocalDays(monday, 7)}`}>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      </Button>
+      <Button asChild variant="ghost">
+        <Link href={WEEK_PATH}>Diese Woche</Link>
+      </Button>
+    </nav>
   );
 }
 

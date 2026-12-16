@@ -298,6 +298,7 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
     ) : null;
   }
   const { requirements, documents, prestart } = view.data;
+  // Hidden while empty: an extra section of Aufgaben, whose list says that all is done.
   if (!forceVisible && requirements.length === 0 && documents.length === 0) return null;
 
   const actions: OwnPersonnelActionsContext = { view, runBusy, showBanner, setError };

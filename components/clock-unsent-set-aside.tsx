@@ -151,6 +151,7 @@ export function SetAsideRecords({
   /** Opens the deletion question for exactly this record. */
   onDelete: (rows: UnsentTimeEvent[]) => void;
 }) {
+  // Hidden while empty: every record on the device is readable.
   if (records.length === 0) return null;
   return (
     <div className="space-y-2" data-clock-set-aside="">

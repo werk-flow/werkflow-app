@@ -426,9 +426,7 @@ for (const failure of ['http-error', 'wrong-organization'] as const) {
     );
     await mountClock(page);
     await expect(
-      page
-        .getByRole('alert')
-        .getByText('Der Zeitstatus konnte nicht sicher geladen werden.', { exact: true }),
+      page.getByRole('alert').getByText('Der Zeitstatus konnte nicht sicher geladen werden', { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Zeiterfassung starten', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Direkter Startversuch' }).click();

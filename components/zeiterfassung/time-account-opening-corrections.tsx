@@ -162,6 +162,7 @@ export function OpeningDateCorrections({
   accounts: TimeAccountSettingsData['accounts'];
   suggestedStartDate: string;
 }) {
+  // Hidden while empty: the page asks to open the accounts first; there is no date to correct.
   if (accounts.length === 0) return null;
   return (
     <div className="space-y-3 border-t pt-4">

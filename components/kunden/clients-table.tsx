@@ -6,6 +6,7 @@ import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
 import { cn } from '@/lib/utils';
 
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -27,6 +28,8 @@ interface ClientsTableProps {
   /** A search is active, so an empty list means "no match", not "nothing yet". */
   isFiltered: boolean;
   onResetSearch: () => void;
+  /** Opens the create dialog from a list without any customer. */
+  onCreate: () => void;
   rows: OptimisticListItem<CustomerListItem>[];
   isBusy: (clientId: string) => boolean;
   actions: ClientRowActions;
@@ -159,34 +162,62 @@ function ClientTableRow({
   );
 }
 
+/** Why the list is empty: no match, an empty archive, or the first customer still to come. */
+function ClientsEmptyState({
+  isArchivedView,
+  isFiltered,
+  onResetSearch,
+  onCreate,
+}: Pick<ClientsTableProps, 'isFiltered' | 'onResetSearch' | 'onCreate'> &
+  Pick<ClientRowActions, 'isArchivedView'>) {
+  if (isArchivedView && !isFiltered)
+    return (
+      <EmptyState
+        title="Noch keine archivierten Kunden"
+        reason="Du hast noch keinen Kunden archiviert."
+        nextStep="Archivieren geht über das Aktionsmenü eines Kunden; Aufträge und Verlauf bleiben dabei erhalten."
+      />
+    );
+  return isFiltered ? (
+    <EmptyState
+      title="Keine Kunden gefunden"
+      reason="Zu deiner Suche passt kein Kunde."
+      resetLabel="Suche leeren"
+      onReset={onResetSearch}
+    />
+  ) : (
+    <EmptyState
+      title="Noch keine Kunden"
+      reason="Deine Organisation hat noch keinen Kunden."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Kunden anlegen
+        </Button>
+      }
+    />
+  );
+}
+
 // No loading prop on purpose: the list never turns into a skeleton over data
 // it already has (feedback canon); `ClientsTableSkeleton` (clients-table-frame.tsx) serves loading.tsx.
 // A record the user just created rides along as an optimistic row.
-export function ClientsTable({ rows, isBusy, actions, isFiltered, onResetSearch }: ClientsTableProps) {
-  if (rows.length === 0) {
-    if (actions.isArchivedView && !isFiltered)
-      return (
-        <EmptyState
-          title="Noch keine archivierten Kunden"
-          reason="Du hast noch keinen Kunden archiviert."
-          nextStep="Archivieren geht über das Aktionsmenü eines Kunden; Aufträge und Verlauf bleiben dabei erhalten."
-        />
-      );
-    return isFiltered ? (
-      <EmptyState
-        title="Keine Kunden gefunden"
-        reason="Zu deiner Suche passt kein Kunde."
-        resetLabel="Suche leeren"
-        onReset={onResetSearch}
-      />
-    ) : (
-      <EmptyState
-        title="Noch keine Kunden"
-        reason="Deine Organisation hat noch keinen Kunden."
-        nextStep="Lege oben deinen ersten Kunden an."
+export function ClientsTable({
+  rows,
+  isBusy,
+  actions,
+  isFiltered,
+  onResetSearch,
+  onCreate,
+}: ClientsTableProps) {
+  if (rows.length === 0)
+    return (
+      <ClientsEmptyState
+        isArchivedView={actions.isArchivedView}
+        isFiltered={isFiltered}
+        onResetSearch={onResetSearch}
+        onCreate={onCreate}
       />
     );
-  }
 
   return (
     <>

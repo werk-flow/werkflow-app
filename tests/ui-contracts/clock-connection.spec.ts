@@ -222,7 +222,7 @@ test('a clock read that fails after the send keeps the clock-in apart from the s
   server.state = RECORDED_START;
   server.stateFails = true;
   release();
-  await expect(clockDock(page).getByText('Der Zeitstatus konnte nicht sicher geladen werden.')).toBeVisible();
+  await expect(clockDock(page).getByText('Der Zeitstatus konnte nicht sicher geladen werden')).toBeVisible();
   // Without network the held clock stays usable: a tap goes into the outbox behind the sent start.
   await setConnection(page, server, false);
   await expect(page.getByLabel('Zeitstatus')).toHaveText(/^Bereit/);
@@ -291,7 +291,7 @@ test('a start whose outbox code cannot load shows its failure with a retry, no c
     /^Nicht bereit/,
   );
   await recordScreens(page);
-  const failure = clockDock(page).getByText('Der Zeitstatus konnte nicht sicher geladen werden.');
+  const failure = clockDock(page).getByText('Der Zeitstatus konnte nicht sicher geladen werden');
   await expect(failure).toBeVisible();
   // A successful clock read never ends it: the server's clock may stand before the waiting work.
   await page.getByRole('button', { name: 'Zeitstatus aktualisieren', exact: true }).click();

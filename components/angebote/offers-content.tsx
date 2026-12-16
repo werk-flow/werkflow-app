@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -81,7 +81,7 @@ export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage 
           <EmptyState
             title="Noch keine Angebote"
             reason="Deine Organisation hat noch kein Angebot geschrieben."
-            nextStep="Lege das erste über „Angebot anlegen“ an."
+            action={<PageActionButton variant="outline">Erstes Angebot anlegen</PageActionButton>}
           />
         )
       ) : (

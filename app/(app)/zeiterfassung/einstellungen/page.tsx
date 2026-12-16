@@ -21,10 +21,12 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 function TimeAccountAdjustmentCard({
   settings,
   today,
+  canOpenAccounts = false,
   children,
 }: {
   settings: TimeAccountSettingsData;
   today: string;
+  canOpenAccounts?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -34,7 +36,11 @@ function TimeAccountAdjustmentCard({
         <CardDescription>{children}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <AdjustmentRequestForms accounts={settings.accounts} today={today} />
+        <AdjustmentRequestForms
+          accounts={settings.accounts}
+          today={today}
+          canOpenAccounts={canOpenAccounts}
+        />
         <PendingTimeAccountAdjustments pendingAdjustments={settings.pendingAdjustments} />
       </CardContent>
     </Card>
@@ -63,7 +69,7 @@ function TimeAccountSettingsContent({
       <TimePolicyCard policies={settings.policies} suggestedStartDate={settings.suggestedStartDate} />
       <EmployeeTimePolicyAssignmentCard settings={settings} today={today} />
       <MissingTimeAccountsCard settings={settings} />
-      <TimeAccountAdjustmentCard settings={settings} today={today}>
+      <TimeAccountAdjustmentCard settings={settings} today={today} canOpenAccounts>
         Korrekturen, Verfall und Auszahlung werden beantragt und erst nach einer getrennten Freigabe in den
         Saldo übernommen.
       </TimeAccountAdjustmentCard>

@@ -1,11 +1,12 @@
 'use client';
 
 import { Save } from 'lucide-react';
+import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Label } from '@/components/ui/label';
-import { TextLink } from '@/components/ui/text-link';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
 import type { WorkHandoverActions } from './work-handover-actions';
@@ -27,20 +28,19 @@ function WorkHandoverNextStep({
   href: string;
 }) {
   return (
-    <p className="rounded-md border p-3 text-sm text-muted-foreground">
-      Noch nichts zum Übergeben. Gib zuerst{' '}
-      {targetType === 'job' ? (
-        <>
-          im <TextLink href={href}>Auftrag</TextLink> einen Arbeitsnachweis für die Kundendokumentation frei.
-        </>
-      ) : (
-        <>
-          im <TextLink href={href}>Projekt</TextLink> einen Arbeitsnachweis für die Kundendokumentation frei
-          oder übergib einen seiner Aufträge.
-        </>
-      )}{' '}
-      Danach wählst du ihn hier aus und gibst die Übergabe frei.
-    </p>
+    <EmptyState
+      title="Noch keine Unterlagen zum Übergeben"
+      reason={
+        targetType === 'job'
+          ? 'Gib zuerst im Auftrag einen Arbeitsnachweis für die Kundendokumentation frei. Danach wählst du ihn hier aus.'
+          : 'Gib zuerst im Projekt einen Arbeitsnachweis für die Kundendokumentation frei oder übergib einen seiner Aufträge. Danach wählst du hier aus.'
+      }
+      action={
+        <Button variant="outline" asChild>
+          <Link href={href}>{targetType === 'job' ? 'Auftrag öffnen' : 'Projekt öffnen'}</Link>
+        </Button>
+      }
+    />
   );
 }
 

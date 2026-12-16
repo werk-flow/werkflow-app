@@ -1,13 +1,11 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { FileCheck2, Plus } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { useBanner } from '@/components/ui/banner';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { TabsContent } from '@/components/ui/tabs';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -28,9 +26,9 @@ import {
   MaintenanceWorkspaceFailure,
   type MaintenanceTab,
 } from './maintenance-tabs-shell';
-import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
 import { MaintenanceCoverageDocumentsDialog } from './maintenance-coverage-documents-dialog';
 import { MaintenanceCoverageFollowUpDialog } from './maintenance-coverage-follow-up-dialog';
+import { MaintenanceCreateDialogs, type MaintenanceCreation } from './maintenance-create';
 import { MaintenanceDueActionDialog } from './maintenance-due-action-dialog';
 import {
   MaintenanceCoverageList,
@@ -41,8 +39,7 @@ import {
 } from './maintenance-lists';
 import { MaintenancePlanCards, type PlanAction } from './maintenance-plan-cards';
 import { MaintenancePlanDialogs } from './maintenance-plan-dialogs';
-import { MaintenancePlanDialog } from './maintenance-plan-dialog';
-import { maintenanceSubmissions, useMaintenancePendingCreates } from './use-maintenance-pending-creates';
+import { useMaintenancePendingCreates } from './use-maintenance-pending-creates';
 
 type MaintenanceList = keyof typeof MAINTENANCE_PAGE_PARAMS;
 
@@ -132,6 +129,7 @@ function useMaintenanceDialogTargets() {
   const [contractPlan, setContractPlan] = useState<MaintenancePlanItem | null>(null);
   const [planAction, setPlanAction] = useState<PlanAction | null>(null);
   const [dueAction, setDueAction] = useState<DueAction | null>(null);
+  const [create, setCreate] = useState<MaintenanceCreation | null>(null);
   return {
     coverageDocuments,
     setCoverageDocuments,
@@ -145,6 +143,8 @@ function useMaintenanceDialogTargets() {
     setPlanAction,
     dueAction,
     setDueAction,
+    create,
+    setCreate,
   };
 }
 
@@ -175,6 +175,7 @@ function MaintenanceDueTab({
   onPageChange,
   onOverdueOnlyChange,
   onResetFilters,
+  onOpenPlans,
   isBusy,
   onDueActionClick,
 }: {
@@ -184,6 +185,7 @@ function MaintenanceDueTab({
   onPageChange: (page: number) => void;
   onOverdueOnlyChange: (overdueOnly: boolean) => void;
   onResetFilters: () => void;
+  onOpenPlans: () => void;
   isBusy: (id: string) => boolean;
   onDueActionClick: (action: DueAction) => void;
 }): ReactElement {
@@ -203,6 +205,7 @@ function MaintenanceDueTab({
         hasAnyDue={workspace.totals.due.hasAny}
         overdueOnly={query.overdueOnly}
         onResetFilters={onResetFilters}
+        onOpenPlans={onOpenPlans}
         isBusy={isBusy}
         onDueActionClick={onDueActionClick}
       />
@@ -239,6 +242,7 @@ function MaintenanceCoveragesTab({
         pendingCoverages={pendingCoverages}
         onFollowUpClick={targets.setCoverageFollowUp}
         onDocumentsClick={targets.setCoverageDocuments}
+        onCreate={() => targets.setCreate('coverage')}
       />
       <ListPagination
         label="Wartungsverträge"
@@ -286,6 +290,7 @@ function MaintenanceTabs({
               onPageChange={(page) => onPageChange('due', page)}
               onOverdueOnlyChange={onOverdueOnlyChange}
               onResetFilters={() => onResetSearch(true)}
+              onOpenPlans={() => onTabChange('plans')}
               isBusy={isBusy}
               onDueActionClick={targets.setDueAction}
             />
@@ -300,6 +305,7 @@ function MaintenanceTabs({
               onEditClick={targets.setEditPlan}
               onContractClick={targets.setContractPlan}
               onActionClick={targets.setPlanAction}
+              onCreate={() => targets.setCreate('plan')}
             />
             <ListPagination
               label="Wartungspläne"
@@ -364,6 +370,11 @@ function MaintenanceWorkspaceDialogs({
         />
       )}
       <MaintenancePlanDialogs targets={targets} catalogs={catalogs} settleOn={settleOn} />
+      <MaintenanceCreateDialogs
+        create={targets.create}
+        onClose={() => targets.setCreate(null)}
+        templates={catalogs?.templates ?? null}
+      />
       {dueAction && (
         <MaintenanceDueActionDialog
           open
@@ -458,43 +469,5 @@ function MaintenanceWorkspaceView({
         />
       )}
     </>
-  );
-}
-
-/** The toolbar actions; the page renders them beside the h2, ahead of the workspace. */
-export function MaintenanceCreateButtons({
-  templates,
-}: {
-  /** Null: the catalog read failed, and the plan dialog's template field shows it. */
-  templates: MaintenanceCatalogs['templates'] | null;
-}): ReactElement {
-  const [planDialogOpen, setPlanDialogOpen] = useState(false);
-  const [coverageDialogOpen, setCoverageDialogOpen] = useState(false);
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => setCoverageDialogOpen(true)}>
-        <FileCheck2 className="size-4" />
-        Wartungsvertrag erfassen
-      </Button>
-      <Button type="button" onClick={() => setPlanDialogOpen(true)}>
-        <Plus className="size-4" />
-        Wartungsplan anlegen
-      </Button>
-      {planDialogOpen && (
-        <MaintenancePlanDialog
-          open
-          onOpenChange={setPlanDialogOpen}
-          templates={templates}
-          onSubmitted={maintenanceSubmissions.announce}
-        />
-      )}
-      {coverageDialogOpen && (
-        <MaintenanceCoverageDialog
-          open
-          onOpenChange={setCoverageDialogOpen}
-          onSubmitted={maintenanceSubmissions.announce}
-        />
-      )}
-    </div>
   );
 }

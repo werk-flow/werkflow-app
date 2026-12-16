@@ -1,6 +1,7 @@
 'use client';
 
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
+import { PageActionButton } from '@/components/shared/page-action';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatBerlinDateTime as formatReceivedAt } from '@/lib/utils';
 import { useState } from 'react';
@@ -317,7 +318,7 @@ export function AnfragenContent({ entries, total, hasAnyRequest, query }: Anfrag
           <EmptyState
             title="Noch keine Anfragen"
             reason="Anfragen entstehen, wenn ein Kunde anruft oder schreibt."
-            nextStep="Erfasse die nächste direkt beim Anruf über „Anfrage erfassen“."
+            action={<PageActionButton variant="outline">Erste Anfrage erfassen</PageActionButton>}
           />
         ) : (
           <EmptyState

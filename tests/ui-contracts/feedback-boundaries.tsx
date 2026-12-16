@@ -139,7 +139,7 @@ function TimeAccountOpeningHost(): React.JSX.Element {
 
 function TimeAccountAdjustmentHost(): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
-  return <AdjustmentRequestForms accounts={accounts} today="2026-11-02" />;
+  return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
 }
 
 const readOpeningSettings = () => ({

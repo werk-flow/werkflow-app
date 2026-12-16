@@ -81,7 +81,12 @@ export function PurchaseOrderListView({
       ) : (
         <div className="space-y-4" aria-busy={navigation.busy} inert={navigation.busy}>
           {orders.rows.length === 0 ? (
-            <OrdersEmptyState filtered={filtered} navigation={navigation} />
+            <OrdersEmptyState
+              filtered={filtered}
+              navigation={navigation}
+              onCreate={onCreate}
+              createPending={createPending}
+            />
           ) : (
             <>
               <OrderCards rows={orders.rows} />
@@ -165,9 +170,13 @@ function OrderFilterBar({
 function OrdersEmptyState({
   filtered,
   navigation,
+  onCreate,
+  createPending,
 }: {
   filtered: boolean;
   navigation: ReturnType<typeof useListNavigation>;
+  onCreate: () => void;
+  createPending: boolean;
 }) {
   return filtered ? (
     <EmptyState
@@ -179,7 +188,11 @@ function OrdersEmptyState({
     <EmptyState
       title="Noch keine Bestellungen"
       reason="Hier hältst du fest, was du beim Großhandel bestellt hast, für einen Auftrag, ein Projekt oder ein Lager."
-      nextStep="Lege die erste über „Bestellung anlegen“ an."
+      action={
+        <Button variant="outline" onClick={onCreate} pending={createPending}>
+          Erste Bestellung anlegen
+        </Button>
+      }
     />
   );
 }

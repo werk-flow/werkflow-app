@@ -351,7 +351,7 @@ world.rpc = (request) =>
   request.name === 'read_maintenance_workspace_page'
     ? { data: null, error: { message: 'workspace unavailable' } }
     : workingRpc(request);
-const { MaintenanceCreateButtons } = await import('@/components/service/maintenance-content');
+const { MaintenanceCreateButtons } = await import('@/components/service/maintenance-create');
 for (const q of ['workspace-read-fails', 'workspace-search-fails']) {
   const tree = await renderTree(() => MaintenancePage({ searchParams: Promise.resolve({ q }) }));
   assert.ok(

@@ -281,6 +281,7 @@ function ClockHotKeys({
   busy: boolean;
   onActivate: (action: ClockAction) => void;
 }) {
+  // Hidden while empty: the clock button itself stays and opens every action.
   if (hotKeys.length === 0) return null;
   return (
     <div className="flex min-w-0 gap-2">

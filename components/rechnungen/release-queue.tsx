@@ -200,6 +200,7 @@ function BatchSkontoConfirmation({ entries }: { entries: readonly ReleaseQueueEn
   const discounts = entries.flatMap(({ id, clientName, skonto }) =>
     skonto === null ? [] : [{ id, clientName, skonto }],
   );
+  // Hidden while empty: none of the chosen invoices takes off a Skonto.
   if (discounts.length === 0) return null;
   return (
     <AlertDialogBody>

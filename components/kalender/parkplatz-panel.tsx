@@ -31,6 +31,7 @@ function ParkplatzCardAssignees({
   job,
   memberNames,
 }: Pick<ParkplatzPanelProps, 'memberNames'> & { job: CalendarJob }): React.JSX.Element | null {
+  // Hidden while empty: parked work needs no person yet.
   if (job.assignedUserIds.length === 0) return null;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1">

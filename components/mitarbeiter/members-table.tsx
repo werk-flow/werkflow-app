@@ -1,5 +1,6 @@
 'use client';
 
+import { PageActionButton } from '@/components/shared/page-action';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
@@ -398,7 +399,7 @@ export function MembersTable({
       <EmptyState
         title="Noch keine Mitarbeiter"
         reason="Außer dir ist noch niemand in der Organisation."
-        nextStep="Lade dein Team über „Mitarbeiter einladen“ ein."
+        action={<PageActionButton variant="outline">Team einladen</PageActionButton>}
       />
     );
   }

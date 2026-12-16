@@ -172,6 +172,7 @@ function NewExtraOffer({
 
 /** The Nachtrag's Nachtragsangebote, each linked to its page with its state. */
 function ExtraOffers({ extra }: { extra: OfficeOrderExtra }) {
+  // Hidden while empty: the Nachtrag's own row offers the next step.
   if (extra.offers.length === 0) return null;
   return (
     <ul className="space-y-1">

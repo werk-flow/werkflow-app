@@ -834,7 +834,7 @@ export async function endResponsibilityDelegationViaSettings(
 export const PEOPLE_LIFECYCLE_COPY = {
   noTemplate: 'Noch keine Vorlage eingerichtet.',
   noAccessRule: 'Noch keine kontrollierte Zugangsregel.',
-  noPlanDerived: 'Nicht eingerichtet. Es wurde kein Plan aus Bestandsdaten abgeleitet.',
+  noPlanDerived: 'Noch kein Einarbeitungsplan.',
   noOpenRequirements: 'Keine offenen Anforderungen.',
   receiptConfirmed: 'Der Erhalt der Dokumentversion wurde bestätigt.',
 } as const;

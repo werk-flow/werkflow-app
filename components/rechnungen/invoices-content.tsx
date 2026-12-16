@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -80,7 +80,7 @@ export function InvoicesContent({
           <EmptyState
             title="Noch keine Rechnungen"
             reason="Deine Organisation hat noch keine Rechnung geschrieben."
-            nextStep="Erstelle die erste über „Rechnung erstellen“."
+            action={<PageActionButton variant="outline">Erste Rechnung erstellen</PageActionButton>}
           />
         )
       ) : (

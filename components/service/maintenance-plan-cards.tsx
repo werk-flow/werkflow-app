@@ -195,12 +195,14 @@ export function MaintenancePlanCards({
   onEditClick,
   onContractClick,
   onActionClick,
+  onCreate,
 }: {
   plans: MaintenancePlanItem[];
   /** False while the organization has no plan at all, whatever the search. */
   hasAnyPlan: boolean;
   onResetSearch: () => void;
   pendingPlans: MaintenancePlanPendingDraft[];
+  onCreate: () => void;
 } & PlanCardHandlers): ReactElement {
   if (plans.length === 0 && pendingPlans.length === 0 && hasAnyPlan) {
     return (
@@ -216,7 +218,11 @@ export function MaintenancePlanCards({
     <EmptyState
       title="Noch keine Wartungspläne"
       reason="Ein Plan sagt, welche Anlage wann gewartet wird, und erzeugt daraus die Fälligkeiten."
-      nextStep="Lege den ersten aus Kunde, Einsatzort, Anlagen und einer veröffentlichten Arbeitsvorlage an."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Wartungsplan anlegen
+        </Button>
+      }
     />
   ) : (
     <div className="grid gap-3 lg:grid-cols-2">

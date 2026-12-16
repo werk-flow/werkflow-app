@@ -75,6 +75,7 @@ function ExceptionRegion({
       />
     );
   }
+  // Hidden while empty: the all-clear above says that nothing waits.
   if (sections.length === 0 && !attention.isStale) return null;
   return (
     <StaleRegion stale={attention.isStale} onRetry={attention.replace} className="space-y-6">

@@ -151,6 +151,7 @@ function AuftraegeSecondarySection({
   sectionTableProps,
 }: AuftraegeSecondarySectionProps) {
   const { pagination } = sectionTableProps;
+  // Hidden while empty: Parkplatz and Archiv are side lists; the main list explains an empty page.
   if (!(pagination ? pagination.pages[section].sectionTotal > 0 : rawEntries.length > 0)) return null;
   return (
     <AuftraegeCollapsibleSection

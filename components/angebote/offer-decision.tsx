@@ -19,6 +19,7 @@ export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; 
   const standing = decisions.acceptances.find((acceptance) => !acceptance.withdrawal);
   const withdrawn = decisions.acceptances.filter((acceptance) => acceptance.withdrawal);
   const { closing } = decisions;
+  // Hidden while empty: the offer's state says that the customer has not decided.
   if (!standing && !closing && withdrawn.length === 0) return null;
   return (
     <section aria-labelledby="offer-decision-title" className="space-y-3">

@@ -136,6 +136,7 @@ function ClientSiteRoleSummary({
 
 /** The Mieter and Zugangskontakte of an Objekt with a phone to call. */
 function ClientSiteContacts({ siteContacts }: { siteContacts: ClientContact[] }) {
+  // Hidden while empty: most sites have no contact of their own.
   if (siteContacts.length === 0) return null;
   return (
     <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
@@ -277,6 +278,7 @@ function ClientSiteArchivedList({
   isPendingRow,
   onToggleSiteActive,
 }: Pick<ClientSitesCardProps, 'inactiveSites' | 'isAdminOrManager' | 'isPendingRow' | 'onToggleSiteActive'>) {
+  // Hidden while empty: an archive nobody filled is not missed.
   if (inactiveSites.length === 0) return null;
   return (
     <div className="mt-3 border-t pt-3">

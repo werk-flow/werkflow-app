@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -310,7 +310,7 @@ function LeistungenEmpty({
       <EmptyState
         title="Noch keine Leistungen"
         reason="Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten."
-        nextStep="Lege die erste über „Leistung anlegen“ an."
+        action={<PageActionButton variant="outline">Erste Leistung anlegen</PageActionButton>}
       />
     );
   }

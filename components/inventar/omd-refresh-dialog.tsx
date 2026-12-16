@@ -151,6 +151,7 @@ export function OmdStopNote({ stopped }: { stopped: OmdStop | null }) {
 
 /** The articles a fetch asked for and the wholesaler refused, each with its reason. */
 export function OmdRefusedArticles({ refused }: { refused: Refused }) {
+  // Hidden while empty: the wholesaler answered for every article.
   if (refused.length === 0) return null;
   return (
     <section aria-label="Nicht abgefragte Artikel" className="space-y-3">

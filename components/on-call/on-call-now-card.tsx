@@ -122,6 +122,7 @@ const OnCallNowContent = memo(function OnCallNowContent({
             ))}
           </ul>
         )}
+        {/* Hidden while empty: the card names who is on call now, whoever reads it. */}
         {own.length > 0 && (
           <div className="space-y-1">
             <h3 className="text-sm font-medium">Deine nächste Bereitschaft</h3>
