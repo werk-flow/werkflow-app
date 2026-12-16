@@ -189,7 +189,8 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     unconfirmed: 'waiting',
     expired: 'problem',
     not_yet_valid: 'planned',
-    missing: 'open',
+    // Nobody assigned holds it, the weakest coverage there is: somebody has to record it or plan someone else.
+    missing: 'waiting',
   },
   instruction: { done: 'done' },
   artifact: {
