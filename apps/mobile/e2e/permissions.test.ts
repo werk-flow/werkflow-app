@@ -7,11 +7,12 @@ import { androidPermissions, iosUsageDescriptions, permissionProblems } from './
 
 test('a permission off the list fails, and so does a listed one the app no longer holds', () => {
   const dump = [
-    "package: name='de.werkflow.app'",
+    'package: app.werkflow.mobile',
+    'permission: app.werkflow.mobile.OWN',
+    "uses-permission: name='app.werkflow.mobile.OWN'",
     "uses-permission: name='android.permission.INTERNET'",
     "uses-permission: name='android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28'",
     "uses-permission-sdk-23: name='android.permission.CAMERA'",
-    "permission: name='de.werkflow.app.OWN'",
   ].join('\n');
   const found = androidPermissions(dump);
   expect(found).toEqual([
