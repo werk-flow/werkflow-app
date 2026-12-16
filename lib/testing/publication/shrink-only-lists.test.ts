@@ -1,14 +1,14 @@
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
-// check:changed scans lib/ui/{forbidden-action,primary-actions,sidebar-fit,status-map}-baseline.json
+// check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
 // check:changed scans supabase/tests/{hot_read_volume,security_boundaries}.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{form-validation-focus,live-view-reads,live-view-stale,navigation-refresh}.test.ts
 // check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,related-writes,reviewed-set-actions}.test.ts
 // check:changed scans lib/conventions/{route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts
-// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/{empty-state-copy,sidebar-nav-groups}}.test.ts
+// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/empty-state-copy}.test.ts
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
@@ -300,23 +300,4 @@ test('a SQL object list keys by its literal keys, so a new or computed key is gr
   expect(growth(list, base, base.replace("'a-read'", "lower('A-READ')"))).toEqual([
     `sql reads (planted.sql) gained "lower('A-READ')"`,
   ]);
-});
-
-test('the sidebar lists refuse a new overflowing role and a new ungrouped link', () => {
-  const registered = (id: string): ShrinkOnlyList => {
-    const list = SHRINK_ONLY_LISTS.find((candidate) => candidate.id === id);
-    if (!list) throw new Error(`${id} is not registered`);
-    return list;
-  };
-  const fit = registered('sidebar fit breaches');
-  expect(growth(fit, '["admin"]', '["admin", "buero"]')).toEqual([
-    'sidebar fit breaches (lib/ui/sidebar-fit-baseline.json) gained "buero"',
-  ]);
-  expect(growth(fit, '["admin", "buero"]', '["admin"]')).toEqual([]);
-  const links = registered('ungrouped sidebar links');
-  const list = (hrefs: string): string => `const UNGROUPED_LINKS: readonly string[] = [${hrefs}];\n`;
-  expect(growth(links, list(`'/dashboard'`), list(`'/dashboard', '/lager'`))).toEqual([
-    'ungrouped sidebar links (lib/ui/sidebar-nav-groups.test.ts) gained "/lager"',
-  ]);
-  expect(growth(links, list(`'/dashboard', '/lager'`), list(`'/lager'`))).toEqual([]);
 });

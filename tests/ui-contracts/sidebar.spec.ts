@@ -3,7 +3,6 @@ import { Constants } from '@werkflow/database-types';
 import { ROLE_LABELS } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import breaches from '@/lib/ui/sidebar-fit-baseline.json';
 import { openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
@@ -41,9 +40,7 @@ test('sidebar warms only an intended destination and never reenables automatic p
 });
 
 // The sidebar shows every link and the profile card without scrolling at 1280 × 800, for every
-// role (werk-flow/werkflow-planning#912). lib/ui/sidebar-fit-baseline.json names each role whose
-// sidebar does not fit yet; it only shrinks, and a role that fits must leave it. The contract
-// renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
+// role (werk-flow/werkflow-planning#912). The contract renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
 // sidebar a member of a released organization gets.
 
 /**
@@ -82,8 +79,7 @@ test('the fit measure catches a sidebar that scrolls its links and one that runs
 });
 
 for (const role of Constants.public.Enums.org_role) {
-  const breach = breaches.includes(role);
-  test(`the ${role} sidebar ${breach ? 'is a known overflow' : 'fits'} at 1280 × 800`, async ({ page }) => {
+  test(`the ${role} sidebar fits at 1280 × 800`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.addInitScript((member) => {
@@ -97,12 +93,7 @@ for (const role of Constants.public.Enums.org_role) {
     // The organization switcher has settled: its trigger took the place of its skeleton.
     await expect(sidebar.getByRole('combobox', { name: 'Organisation wählen' })).toBeVisible();
     const overflow = await sidebar.evaluate(sidebarOverflow);
-    if (breach)
-      expect(
-        overflow,
-        `the ${role} sidebar fits now: remove it from lib/ui/sidebar-fit-baseline.json`,
-      ).toBeGreaterThan(0);
-    else expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
+    expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
   });
 }
 

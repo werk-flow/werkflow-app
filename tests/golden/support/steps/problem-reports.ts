@@ -20,7 +20,7 @@ const PROBLEM_REPORT_COPY = {
   ownReports: 'Meine Meldungen',
 } as const;
 
-/** The one visible „Problem melden“: the phone header's icon or the desktop sidebar's row. */
+/** The one visible „Problem melden“: the phone header's icon or the desktop sidebar's icon. */
 export function problemReportButton(page: Page): Locator {
   return page.getByRole('button', { name: PROBLEM_REPORT_COPY.button, exact: true });
 }

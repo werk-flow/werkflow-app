@@ -13,7 +13,8 @@ export function aiNavEntry(organizationIds: readonly string[]): ServerNavEntry {
   return {
     href: '/ki',
     label: AI_PRODUCT_NAME,
-    icon: <Sparkles className="size-4" />,
+    group: 'Start',
+    icon: <Sparkles className="size-4.5" />,
     organizationIds,
   };
 }

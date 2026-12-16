@@ -1,40 +1,38 @@
 import { expect, test } from 'bun:test';
+import { Constants } from '@werkflow/database-types';
 
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 
-// Rule test: every sidebar link sits in a group, so the sidebar reads as a few named areas
-// instead of one flat list (werk-flow/werkflow-planning#912, owner rule O13). The groups are the
-// new sidebar's (werk-flow/werkflow-planning#857): it gives each link its `group`, empties this
-// list, and then makes `group` a required field, so an ungrouped link no longer type-checks.
+// Rule test: the sidebar reads as a few named areas instead of one flat list
+// (werk-flow/werkflow-planning#912). `group` is a required field, so a link without one does not
+// type-check; this holds what the type cannot: an area is one block, and WerkFlow KI sits in one.
 
-/** Links without a group yet, in the order of sidebar-nav-items.ts, then WerkFlow KI. Shrink-only. */
-const UNGROUPED_LINKS: readonly string[] = [
-  '/dashboard',
-  '/aufgaben',
-  '/kalender',
-  '/zeiterfassung',
-  '/qualifikationen',
-  '/anfragen',
-  '/auftraege',
-  '/dokumente',
-  '/inventar',
-  '/angebote',
-  '/rechnungen',
-  '/service/faelle',
-  '/arbeitsvorlagen',
-  '/mitarbeiter',
-  '/kunden',
-  '/kennzahlen',
-  '/ki',
-];
+/** The sidebar of a role, as its areas in order with their links. */
+function areas(role: Parameters<typeof navItemsFor>[0]): [string, string[]][] {
+  const blocks: [string, string[]][] = [];
+  for (const { group, href } of navItemsFor(role)) {
+    const last = blocks.at(-1);
+    if (last?.[0] === group) last[1].push(href);
+    else blocks.push([group, [href]]);
+  }
+  return blocks;
+}
 
-test('every sidebar link has a group, except the listed ungrouped ones', () => {
-  // The admin sees every link the sidebar has; the server adds WerkFlow KI's in a released organization.
-  const links = [...navItemsFor('admin'), aiNavEntry([])];
-  const ungrouped = links.filter((link) => !('group' in link)).map((link) => link.href);
-  // A grouped link must leave the list, so the list never names one that has its group.
-  expect(ungrouped, 'a new link carries a group; a grouped link leaves UNGROUPED_LINKS').toEqual([
-    ...UNGROUPED_LINKS,
+test.each([...Constants.public.Enums.org_role])('every area of the %s sidebar is one block', (role) => {
+  const names = areas(role).map(([name]) => name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names[0]).toBe('Start');
+});
+
+test('WerkFlow KI joins the area of the link it follows', () => {
+  const tasks = navItemsFor('employee').find(({ href }) => href === '/aufgaben');
+  expect(tasks?.group).toBe(aiNavEntry([]).group);
+});
+
+test('a field worker reads one area of their own, the calendar first', () => {
+  expect(areas('employee')).toEqual([
+    ['Start', ['/dashboard', '/aufgaben']],
+    ['Meine Arbeit', ['/kalender', '/auftraege', '/zeiterfassung', '/inventar', '/qualifikationen']],
   ]);
 });
