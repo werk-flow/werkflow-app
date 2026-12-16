@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Expo loads this file as CommonJS */
 const { createRequire } = require('node:module');
 const { dirname, relative, sep } = require('node:path');
-/* eslint-enable @typescript-eslint/no-require-imports */
+/* eslint-enable @typescript-eslint/no-require-imports -- nothing below needs it */
 
 /** A package's folder, found from the package that depends on it. */
 const folderOf = (/** @type {string} */ name, from = __filename) =>
