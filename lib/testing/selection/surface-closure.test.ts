@@ -5,7 +5,7 @@ import { Glob } from 'bun';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sourceImportGraph } from '../evidence/group-evidence';
-import { renderedSurfaceFiles, SHARED_SURFACE_LIMIT, surfaceRoots } from './surface-closure';
+import { renderedSurfaceFiles, routeFiles, SHARED_SURFACE_LIMIT, surfaceRoots } from './surface-closure';
 import { SURFACE_GROUPS, surfaceTests, surfaceTargets } from './surface-groups';
 import { SKELETON_ROUND_PARTS } from '../skeleton-geometry/rounds';
 
@@ -26,9 +26,12 @@ test('every audited page and dialog selects the sweep that audits it', () => {
     for (const piece of surfaceTests(group)) {
       // A route the inventory names without its page would select nothing, so the next page could fall outside.
       if (piece.defaultView) {
-        const page = `app/(app)${piece.route}/page.tsx`;
-        expect(existsSync(join(ROOT, page)), `${piece.route} has ${page}`).toBe(true);
-        expect(rendered, `${group} renders ${page}`).toContain(page);
+        const files = routeFiles(ROOT, piece.route);
+        expect(
+          files.filter((file) => file.endsWith('/page.tsx')),
+          `${piece.route} has one page`,
+        ).toHaveLength(1);
+        expect(rendered, `${group} renders ${piece.route}`).toEqual(expect.arrayContaining(files));
       }
       for (const dialog of piece.dialogs) {
         const component = dialog.key.slice(0, dialog.key.indexOf('#'));

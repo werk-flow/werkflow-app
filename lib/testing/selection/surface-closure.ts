@@ -19,9 +19,12 @@ const RENDERED = /^(?:app|components|hooks)\//;
  */
 export const SHARED_SURFACE_LIMIT = 5;
 
-/** The files of an audited route under app/(app)/: its page and, when it has one, its skeleton. */
-function routeFiles(repositoryRoot: string, route: string): string[] {
-  return ['page.tsx', 'loading.tsx']
+/**
+ * The files of an audited route under app/(app)/: its page and, when it has one, its skeleton. A route
+ * with child routes keeps both in a `(page)` group (lib/conventions/route-loading.test.ts).
+ */
+export function routeFiles(repositoryRoot: string, route: string): string[] {
+  return ['page.tsx', 'loading.tsx', '(page)/page.tsx', '(page)/loading.tsx']
     .map((name) => `app/(app)${route}/${name}`)
     .filter((file) => existsSync(join(repositoryRoot, file)));
 }

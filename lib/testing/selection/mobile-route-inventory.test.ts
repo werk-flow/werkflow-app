@@ -12,7 +12,13 @@ test('every authenticated page has a phone audit case or a tested redirect', () 
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) visit(path);
-      else if (entry.name === 'page.tsx') pages.push('/' + relative(root, directory).replaceAll('\\', '/'));
+      else if (entry.name === 'page.tsx')
+        pages.push(
+          '/' +
+            relative(root, directory)
+              .replaceAll('\\', '/')
+              .replace(/\/\(page\)$/, ''),
+        );
     }
   }
   visit(root);
