@@ -8,6 +8,8 @@ const KINDS = {
   vacation: 'glyph-vacation',
   sickness: 'glyph-sickness',
   onCall: 'glyph-on-call',
+  job: 'glyph-job',
+  workTime: 'glyph-work-time',
   organization: 'glyph-organization',
 } as const;
 

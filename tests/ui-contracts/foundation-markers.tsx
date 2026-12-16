@@ -33,6 +33,8 @@ const KINDS: Readonly<Record<KindName, string>> = {
   vacation: 'Urlaub',
   sickness: 'Krankmeldung',
   onCall: 'Bereitschaft',
+  job: 'Auftrag',
+  workTime: 'Arbeitszeit',
   organization: 'Organisation',
 };
 

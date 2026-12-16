@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   Activity,
+  Briefcase,
   Building2,
   CalendarClock,
   CalendarDays,
@@ -24,6 +25,7 @@ import {
   Thermometer,
   TreePalm,
   TriangleAlert,
+  Watch,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -51,6 +53,8 @@ const GLYPHS: Readonly<Record<string, LucideIcon>> = {
   vacation: TreePalm,
   sickness: Thermometer,
   'on-call': PhoneIncoming,
+  job: Briefcase,
+  'work-time': Watch,
   organization: Building2,
 };
 

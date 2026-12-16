@@ -445,8 +445,6 @@ type MarkStates = {
   capacity: CapacityState;
   /** The clock dock's sentence. */
   clock: 'clocked_in' | 'clocked_out';
-  /** The round icon of the Arbeitszeit card. */
-  clockActivityIcon: ClockActivityTone;
   /** The day's sentence above the Arbeitszeit. */
   clockActivitySentence: ClockActivityTone;
   upload: 'queued' | 'uploading' | 'done' | 'error';
@@ -468,11 +466,6 @@ const STATUS_MARKS: { readonly [D in keyof MarkStates]: Readonly<Record<MarkStat
     overbooked: 'bg-calendar-capacity-over text-calendar-capacity-over-foreground',
   },
   clock: { clocked_in: 'text-foreground', clocked_out: 'text-muted-foreground' },
-  clockActivityIcon: {
-    active: 'bg-ongoing-soft text-ongoing-soft-foreground',
-    break: 'bg-warning-soft text-warning-soft-foreground',
-    idle: 'bg-muted text-muted-foreground',
-  },
   clockActivitySentence: {
     active: 'text-ongoing',
     break: 'text-warning-text',
