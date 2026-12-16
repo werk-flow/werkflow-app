@@ -76,32 +76,40 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: bun scripts/ci/native-fingerprint.ts "$PLATFORM"
 
-  # Its name states the result among the pull request's checks, where a failed run is red.
+  # Its name states the result among the pull request's checks, where a failed run is red. It runs
+  # for every head, because GitHub shows a skipped job's name as the bare expression.
   result:
     name: >-
-      Native change: ${{ needs.fingerprint.result != 'success' && 'unknown'
+      Native change: ${{ needs.scope.outputs.owed == 'false' && 'none'
+      || needs.fingerprint.result != 'success' && 'unknown'
       || needs.fingerprint.outputs.android == 'true' && needs.fingerprint.outputs.ios == 'true' && 'Android and iOS'
       || needs.fingerprint.outputs.android == 'true' && 'Android'
       || needs.fingerprint.outputs.ios == 'true' && 'iOS'
       || 'none' }}
     needs: [scope, fingerprint]
-    if: ${{ !cancelled() && needs.scope.outputs.owed == 'true' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Write the result
         env:
+          OWED: ${{ needs.scope.outputs.owed }}
           RESULT: ${{ needs.fingerprint.result }}
           ANDROID: ${{ needs.fingerprint.outputs.android }}
           IOS: ${{ needs.fingerprint.outputs.ios }}
         run: |
+          if test "$OWED" = false; then
+            echo 'No native input changed.'
+            exit 0
+          fi
           if test "$RESULT" != success; then
             echo '::error title=Native fingerprint::No fingerprint for both platforms, so a native change is possible.'
             exit 1
           fi
           printf '{"android":%s,"ios":%s}\n' "$ANDROID" "$IOS" | tee native-change.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.scope.outputs.owed == 'true'
         with:
           path: native-change.json
           archive: false # the label workflow reads the bytes and unpacks nothing

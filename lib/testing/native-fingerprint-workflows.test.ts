@@ -45,13 +45,16 @@ test('the label workflow checks out main, installs nothing and hands no event fi
 
 test('the result step writes a result the label workflow accepts, and fails without both fingerprints', () => {
   const folder = temporaryDirectory('native-fingerprint-');
-  const write = (RESULT: string, ANDROID: string, IOS: string) =>
-    check.runStep('result', 'Write the result', { cwd: folder, env: { RESULT, ANDROID, IOS } });
-  const failed = write('failure', 'true', '');
-  expect(failed.passed).toBe(false);
-  expect(failed.output).toContain('a native change is possible');
+  const write = (OWED: string, RESULT: string, ANDROID = '', IOS = '') =>
+    check.runStep('result', 'Write the result', { cwd: folder, env: { OWED, RESULT, ANDROID, IOS } });
+  expect(write('false', 'skipped').passed).toBe(true);
+  // The last one is a scope job that failed.
+  for (const failed of [write('true', 'failure', 'true'), write('true', 'cancelled'), write('', 'skipped')]) {
+    expect(failed.passed).toBe(false);
+    expect(failed.output).toContain('a native change is possible');
+  }
   expect(existsSync(join(folder, RESULT_FILE))).toBe(false);
-  expect(write('success', 'false', 'true').passed).toBe(true);
+  expect(write('true', 'success', 'false', 'true').passed).toBe(true);
   const text = readFileSync(join(folder, RESULT_FILE), 'utf8');
   expect(parseResult(text)).toEqual({ android: false, ios: true });
   expect('{"android":false,"ios":false}\n'.length).toBeLessThanOrEqual(RESULT_MAX_BYTES);
