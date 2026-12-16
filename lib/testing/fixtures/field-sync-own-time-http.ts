@@ -55,6 +55,18 @@ function entry(
     ...fields,
   };
 }
+/** More calculated months than the Zeitkonto lists, each with a result of one person. */
+function calculatedMonths(prefix: string, employeeRecordId: string) {
+  return Array.from({ length: 25 }, (_, index) => ({
+    id: `${prefix}-${index}`,
+    organization_id: ORGANIZATION_A,
+    period_start_date: '2024-01-01',
+    period_end_date: '2024-01-31',
+    state: 'closed',
+    current_calculation_id: `${prefix}-calculation-${index}`,
+    'calculation.results.employee_record_id': employeeRecordId,
+  }));
+}
 const record = (id: string, userId: string) => ({
   id,
   organization_id: ORGANIZATION_A,
@@ -140,7 +152,11 @@ const world = installActionWorld({
       period_end_date: '2026-11-30',
       state: 'closed',
       current_calculation_id: novemberCalculation,
+      // The in-memory admin reads a nested embed's filter from its dotted name.
+      'calculation.results.employee_record_id': callerRecord,
     },
+    // Months from before the caller joined: only a coworker has a result in them.
+    ...calculatedMonths('before-joining', otherRecord),
   ],
   time_period_employee_results: [
     {
@@ -300,6 +316,19 @@ assert.deepEqual(
   'the Zeitkonto page and the phone agree',
 );
 assert.deepEqual(pageAccount.data.events, time.timeAccount.events);
+
+// „Ältere Monate“ counts the caller's own months, never the organization's months before they joined.
+assert.deepEqual(
+  [pageAccount.data.hasMorePeriods, time.timeAccount.hasMorePeriods],
+  [false, false],
+  'months of other people are no older months of the caller',
+);
+const periodRows = tableRows(world, 'time_periods');
+const ownOlderMonths = calculatedMonths('own-older', callerRecord);
+periodRows.push(...ownOlderMonths);
+asBearer('employee');
+assert.equal((await readOwnTime()).timeAccount.hasMorePeriods, true, 'the caller has older months');
+periodRows.splice(-ownOlderMonths.length);
 
 // The content version is the weak ETag; read time stays outside it.
 const etag = response.headers.get('etag');

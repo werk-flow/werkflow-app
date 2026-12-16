@@ -571,3 +571,7 @@ Decided for werk-flow/werkflow-planning#718 (review point A4, agreed with E16 on
 - **Once.** The envelope's operation id is the decision's id. The database function claims it after its actor check with the shared write attempt claim ([code quality](../technical/code-quality.md), "Write related rows"); the claimed request is the payload without the server's wording and capture method. The same request from the same person answers `replayed`, also after the revision moved on or the person lost the job: the decision arrived. Another request or another person under that id, or an id another action holds, answers `rejected` with `idempotency_conflict`. The decision and the signature are one write, all or nothing.
 - **Outside this kind.** „Kunde nicht angetroffen“ and „Kunde lehnt ab“ decide no revision. They belong to the visit outcome (werk-flow/werkflow-planning#722).
 - **Not added.** No outcome code and no read. The web phone view sends no customer decision; there it stays online.
+
+## Amendment 2026-12-16: the Zeitkonto's months are the caller's own
+
+Replaces the months of "Zeitkonto" in [reading the caller's own time](#amendment-2026-12-04-reading-the-callers-own-time). The read answers the caller's own newest 24 calculated months, and its flag says that the caller has older ones. Months of the organization before the person joined, or after they left, count for neither. The `Zeitkonto` page reads the same.
