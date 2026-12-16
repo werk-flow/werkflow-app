@@ -26,6 +26,7 @@ import {
   type RunOptions,
   type RunRecord,
 } from '../lib/testing/notified-run';
+import { startUserService } from '../lib/testing/user-service';
 
 // Runs a long command detached and wakes the thread that started it when it
 // ends (lib/testing/notified-run.ts). The foreground part stays until the log
@@ -204,33 +205,19 @@ function startSystemdSupervisor(record: RunRecord): string | null {
 
 function startSystemdUnit(record: RunRecord, inputPath: string): string | null {
   const unit = `run-notified-${basename(dirname(record.recordPath))}.service`;
-  // ExecStart expands dollar signs in arguments. Use literal paths on all systemd versions.
-  const literalPath = (path: string) => path.replaceAll('$', () => '$$');
-  const result = spawnSync(
-    'systemd-run',
+  const started = startUserService(
+    [process.execPath, import.meta.path, SYSTEMD_SUPERVISE_FLAG, record.recordPath],
     [
-      '--user',
-      '--collect',
-      '--quiet',
-      // Wait for exec, so a failed start falls back and a command's exit does not.
-      '--service-type=exec',
       `--unit=${unit}`,
-      '--same-dir',
       `--property=UMask=0${process.umask().toString(8)}`,
       // The supervisor forwards SIGTERM to its child when the unit stops.
       '--property=KillMode=mixed',
       `--property=StandardInput=file:${inputPath}`,
       `--property=StandardOutput=append:${record.log}`,
       '--property=StandardError=inherit',
-      '--',
-      process.execPath,
-      literalPath(import.meta.path),
-      SYSTEMD_SUPERVISE_FLAG,
-      literalPath(record.recordPath),
     ],
-    { stdio: 'ignore' },
   );
-  return result.status === 0 ? unit : null;
+  return started ? unit : null;
 }
 
 function restoreEnvironmentFromStdin(): void {
