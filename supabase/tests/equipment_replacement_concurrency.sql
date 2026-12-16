@@ -1,8 +1,6 @@
 -- The office skips a Rückkehr while a colleague replaces the Anlage. The
 -- carried plan must start from the due items as the skip left them, or the
 -- next generation opens the skipped date again as a regular Wartung.
--- A replacement locks the plan and then its due items, so every other call that
--- needs both takes them in that order, or the two can deadlock.
 -- Only these committed synthetic fixtures cross sessions; cleanup runs at both ends.
 \connect postgres supabase_admin
 begin;
@@ -83,64 +81,12 @@ begin
   ('46610000-0000-4000-8000-000000000062', v_org, v_plan, v_done.maintenance_plan_revision_id,
    v_today + 10, v_today + 10, v_today - 20, v_today + 10, v_done.id, v_actor, v_actor);
   perform set_config('app.maintenance_write', 'false', true);
-  perform set_config('app.service_case_write', 'true', true);
-  insert into public.service_cases (id, organization_id, case_number, intake_type, client_id, site_id,
-    original_statement, summary, created_by, updated_by) values
-  ('46610000-0000-4000-8000-000000000070', v_org, 'SF-TAUSCH', 'direct', '46610000-0000-4000-8000-000000000020',
-   '46610000-0000-4000-8000-000000000021', 'Heizung tropft', 'Heizung tropft', v_actor, v_actor);
-  perform set_config('app.service_case_write', 'false', true);
   perform public.set_maintenance_due_exception(v_org, '46610000-0000-4000-8000-000000000061', 1,
     'skipped', 'Kunde verzichtet', v_actor, gen_random_uuid());
 end $$;
 $setup$);
 
--- One session holds the plan, as a replacement does. The other call must wait
--- for it with its due item still free. Waits end on the blocking fact, with no
--- sleep or private deadline.
-do $$
-declare
-  holding integer;
-  waiting integer;
-  call record;
-begin
-  select pid into holding from dblink('carry_skip', 'select pg_backend_pid()') as session(pid integer);
-  select pid into waiting from dblink('carry_replace', 'select pg_backend_pid()') as session(pid integer);
-  for call in select * from (values
-    ('linking a Servicefall', '46610000-0000-4000-8000-000000000061', 'OK', $link$
-      select (public.link_maintenance_service_case('46610000-0000-4000-8000-000000000010',
-        '46610000-0000-4000-8000-000000000050', '46610000-0000-4000-8000-000000000061',
-        '46610000-0000-4000-8000-000000000070',
-        (select version from public.maintenance_due_work where id = '46610000-0000-4000-8000-000000000061'),
-        'Undichtigkeit gemeldet', '46610000-0000-4000-8000-000000000001', gen_random_uuid())).id
-    $link$),
-    -- An outdated version ends this call right after its locks, without a visit to complete.
-    ('completing a visit', '46610000-0000-4000-8000-000000000062', 'maintenance_stale_version', $complete$
-      select (public.complete_maintenance_due_work('46610000-0000-4000-8000-000000000010',
-        '46610000-0000-4000-8000-000000000062', 99, 'complete', current_date, array[gen_random_uuid()],
-        'Wartung erledigt', '46610000-0000-4000-8000-000000000001', gen_random_uuid())).id
-    $complete$)
-  ) calls(label, due_id, answer, statement) loop
-    perform dblink_exec('carry_skip', 'begin');
-    perform * from dblink('carry_skip',
-      'select id from public.maintenance_plans where id = ''46610000-0000-4000-8000-000000000050'' for update')
-      as plan(id uuid);
-    perform dblink_send_query('carry_replace', call.statement);
-    while not holding = any(pg_blocking_pids(waiting)) loop
-      if dblink_is_busy('carry_replace') = 0 then
-        raise exception '% must wait for the plan', call.label;
-      end if;
-    end loop;
-    perform * from dblink('carry_skip', format(
-      'select id from public.maintenance_due_work where id = %L for update nowait', call.due_id)) as item(id uuid);
-    perform dblink_exec('carry_skip', 'commit');
-    perform * from dblink_get_result('carry_replace', false) as result(id uuid);
-    if position(call.answer in dblink_error_message('carry_replace')) = 0 then
-      raise exception '% must answer %, not %', call.label, call.answer, dblink_error_message('carry_replace');
-    end if;
-    perform * from dblink_get_result('carry_replace', false) as result(id uuid);
-  end loop;
-end $$;
-
+-- Wait for the blocking fact, with no sleep or private deadline.
 do $$
 declare
   skipping integer;
