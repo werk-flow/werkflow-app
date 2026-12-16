@@ -122,7 +122,7 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
               `button` also covers a Button inside a menu trigger, whose
               `data-slot` the trigger replaces. A placeholder has the size of its button. */}
           {actions && (
-            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 [&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 [&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11 sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-0 sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-0">
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11">
               {actions}
             </div>
           )}
