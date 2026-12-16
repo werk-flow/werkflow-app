@@ -2,9 +2,11 @@
 -- first prepared keeps the month from closing over it
 -- (werk-flow/werkflow-planning#519). The month has no period row yet, so the
 -- write has no row to lock. While it is still uncommitted, the month is
--- prepared and closed: the close waits for the write and then refuses.
+-- prepared and closed: the close waits for the write and then refuses. A write
+-- still running in May, which never gets a row, refuses the close of June at
+-- once, and June still can't close over it after it committed.
 --
--- The sessions need committed rows, so this file writes two synthetic
+-- The sessions need committed rows, so this file writes four synthetic
 -- organizations through dblink connections and deletes them at the start (a run
 -- that broke off) and at the end. The main session only orchestrates and rolls back.
 \connect postgres supabase_admin
@@ -21,7 +23,9 @@ create temporary table first_close_cleanup (statement text) on commit drop;
 insert into first_close_cleanup values ($cleanup$
 do $$
 declare
-  v_orgs constant uuid[] := array['51900000-0000-4000-8000-000000000010', '51900000-0000-4000-8000-000000000011'];
+  v_orgs constant uuid[] := array[
+    '51900000-0000-4000-8000-000000000010', '51900000-0000-4000-8000-000000000011',
+    '51900000-0000-4000-8000-000000000012', '51900000-0000-4000-8000-000000000013'];
   v_table record;
 begin
   perform set_config('session_replication_role', 'replica', true);
@@ -42,13 +46,15 @@ $cleanup$);
 select dblink_exec('first_close_setup', statement) from first_close_cleanup;
 
 -- Each organization: an Admin and a Büro member, both with a Zeitkonto from
--- June on, and no period yet. Büro proposed 60 minutes for the own account.
+-- June on, in the last two from May on, and no period yet. Büro proposed 60
+-- minutes for the own account.
 select dblink_exec('first_close_setup', $setup$
 do $$
 declare
   v_admin constant uuid := '51900000-0000-4000-8000-000000000001';
   v_office constant uuid := '51900000-0000-4000-8000-000000000002';
   v_org uuid;
+  v_month date;
   v_record record;
   v_account public.time_accounts;
 begin
@@ -64,21 +70,25 @@ begin
    '{"first_name":"Max","last_name":"Mustermann"}'::jsonb, now(), now());
   insert into public.organizations (id, name, admin_id, unique_code) values
   ('51900000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Zeiterfassung', v_admin, 'FIRSTCLA'),
-  ('51900000-0000-4000-8000-000000000011', 'Haustechnik Sonnenberg Zeitkonto', v_admin, 'FIRSTCLB');
-  foreach v_org in array
-    array['51900000-0000-4000-8000-000000000010', '51900000-0000-4000-8000-000000000011']::uuid[]
+  ('51900000-0000-4000-8000-000000000011', 'Haustechnik Sonnenberg Zeitkonto', v_admin, 'FIRSTCLB'),
+  ('51900000-0000-4000-8000-000000000012', 'Haustechnik Sonnenberg Zeiterfassung Mai', v_admin, 'FIRSTCLC'),
+  ('51900000-0000-4000-8000-000000000013', 'Haustechnik Sonnenberg Zeitkonto Mai', v_admin, 'FIRSTCLD');
+  for v_org, v_month in
+    select organization.id, case when organization.unique_code in ('FIRSTCLA', 'FIRSTCLB')
+      then date '2026-06-01' else date '2026-05-01' end
+    from public.organizations organization where organization.admin_id = v_admin
   loop
     insert into public.organization_members (organization_id, user_id, role) values (v_org, v_office, 'buero');
-    update public.employee_records set entry_date = '2026-06-01' where organization_id = v_org;
+    update public.employee_records set entry_date = v_month where organization_id = v_org;
     for v_record in select id, user_id from public.employee_records where organization_id = v_org loop
-      perform public.open_time_account(v_org, v_record.id, 0, '2026-06-01', 'Test-Eröffnung',
+      perform public.open_time_account(v_org, v_record.id, 0, v_month, 'Test-Eröffnung',
         v_admin, gen_random_uuid(), repeat('a', 64));
     end loop;
     select account.* into v_account from public.time_accounts account
     join public.employee_records record on record.id = account.employee_record_id
     where account.organization_id = v_org and record.user_id = v_office;
     perform public.submit_time_account_adjustment(v_org, v_account.id, v_account.version,
-      'manual_adjustment', 60, '2026-06-15', 'Nachtrag', v_office, gen_random_uuid(), repeat('b', 64));
+      'manual_adjustment', 60, v_month + 14, 'Nachtrag', v_office, gen_random_uuid(), repeat('b', 64));
   end loop;
 end $$
 $setup$);
@@ -86,9 +96,10 @@ $setup$);
 create temporary table first_close_pid on commit drop as
 select pid from dblink('first_close_close', 'select pg_backend_pid()') as closing(pid integer);
 
--- The writes under test, the refusal the close must give, and what is lost without it.
+-- The writes under test, whether the close waits for them, the refusal it must
+-- give once they committed, and what is lost without it.
 create temporary table first_close_writes (
-  organization_id uuid, write text, refusal text, loss text
+  organization_id uuid, write text, waits boolean, refusal text, loss text
 ) on commit drop;
 insert into first_close_writes values
 ('51900000-0000-4000-8000-000000000010', $write$
@@ -100,7 +111,7 @@ begin
   where organization_id = '51900000-0000-4000-8000-000000000010'
     and user_id = '51900000-0000-4000-8000-000000000002';
 end $$
-$write$, 'period_open_sessions', 'a clock-in is open inside the closed month'),
+$write$, true, 'period_open_sessions', 'a clock-in is open inside the closed month'),
 ('51900000-0000-4000-8000-000000000011', $write$
 do $$
 declare
@@ -111,13 +122,25 @@ begin
   perform public.decide_time_account_adjustment(v_request.organization_id, v_request.id, v_request.version,
     'approved', 'Geprüft', '51900000-0000-4000-8000-000000000001', gen_random_uuid());
 end $$
-$write$, 'stale_calculation', 'the approved minutes are missing from the closed month');
+$write$, true, 'stale_calculation', 'the approved minutes are missing from the closed month');
+-- The same two writes in May.
+insert into first_close_writes
+select '51900000-0000-4000-8000-000000000012'::uuid,
+  -- The other person clocks in, since one person has one open session at most.
+  replace(replace(replace(write, '000000000010', '000000000012'), '000000000002', '000000000001'),
+    '2026-06-30 23:00+02', '2026-05-31 23:00+02'),
+  false, refusal, 'a clock-in from May is open at the end of the closed month'
+from first_close_writes where organization_id = '51900000-0000-4000-8000-000000000010'
+union all
+select '51900000-0000-4000-8000-000000000013'::uuid, replace(write, '000000000011', '000000000013'),
+  false, refusal, 'the minutes approved for May are missing from the balance of the closed month'
+from first_close_writes where organization_id = '51900000-0000-4000-8000-000000000011';
 
 do $$
 declare
   v_pid constant integer := (select pid from first_close_pid);
   v_case record;
-  v_deadline timestamptz;
+  v_close text;
   v_message text;
   v_state text;
 begin
@@ -143,29 +166,45 @@ begin
 end $body$
 $prepare$, v_case.organization_id));
 
-    perform dblink_send_query('first_close_close', format($close$
+    -- A write in May refuses the close while it runs, and again once it committed.
+    v_close := format($close$
       select public.close_time_period('51900000-0000-4000-8000-000000000001', organization_id, id,
         gen_random_uuid(), repeat('d', 64))
       from public.time_periods where organization_id = %L
-$close$, v_case.organization_id));
-    v_deadline := clock_timestamp() + interval '10 seconds';
-    while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-      if dblink_is_busy('first_close_close') = 0 then
-        raise exception 'June closed without waiting for a write that began before it: %', v_case.loss;
+$close$, v_case.organization_id);
+    if not v_case.waits then
+      perform dblink_send_query('first_close_close', v_close);
+      while dblink_is_busy('first_close_close') = 1 loop
+        if cardinality(pg_blocking_pids(v_pid)) > 0 then
+          raise exception 'the close of June holds the month while it waits for a write in May: %', v_case.loss;
+        end if;
+      end loop;
+      perform * from dblink_get_result('first_close_close', false) as result(close_id uuid);
+      v_message := dblink_error_message('first_close_close');
+      perform * from dblink_get_result('first_close_close', false) as result(close_id uuid);
+      if v_message not like '%stale_calculation%' then
+        raise exception 'the close of June answered % while a write in May ran: %', v_message, v_case.loss;
       end if;
-      if clock_timestamp() > v_deadline then
-        raise exception 'the close neither waited for the write nor answered';
-      end if;
-    end loop;
+      perform dblink_exec('first_close_write', 'commit');
+    end if;
 
-    -- A second write of the same transaction still passes: the close waits before it locks the period.
-    perform dblink_exec('first_close_write', format($again$
+    perform dblink_send_query('first_close_close', v_close);
+    if v_case.waits then
+      while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+        if dblink_is_busy('first_close_close') = 0 then
+          raise exception 'June closed without waiting for a write that began before it: %', v_case.loss;
+        end if;
+      end loop;
+
+      -- A second write of the same transaction still passes: the close waits before it locks the period.
+      perform dblink_exec('first_close_write', format($again$
 do $body$
 begin
   perform app_private.assert_time_facts_period_open(%L, '2026-06-30', '2026-06-30');
 end $body$
 $again$, v_case.organization_id));
-    perform dblink_exec('first_close_write', 'commit');
+      perform dblink_exec('first_close_write', 'commit');
+    end if;
 
     perform * from dblink_get_result('first_close_close', false) as result(close_id uuid);
     v_message := dblink_error_message('first_close_close');
