@@ -21,11 +21,12 @@ import {
   plannerOutputs,
   runnerModules,
 } from '../selection/ci-plan';
+import { deviceReason } from '../selection/device-selection';
 import { E_INVOICE_STEP, eInvoiceReason } from '../selection/e-invoice-selection';
 import { fastTierPlan } from '../selection/fast-tier';
 import type { GroupDurations } from '../selection/group-durations';
 import { getTestGroups, type TestGroup } from '../selection/test-groups';
-import { CI_DAG, CI_EVENTS, CI_JOBS, type CiEvent } from './dag';
+import { CI_DAG, CI_EVENTS, CI_JOBS, type CiEvent, DEVICE_STEPS, isDeviceJob } from './dag';
 import { GROUP_KIND_JOBS, INVENTORY_KEYS, type InventoryKey, SCHEDULE_NAMES, SCHEDULES } from './inventory';
 import { CI_PROFILES, type CiProfile, placementOf, type Timing } from './profiles';
 import type { RunPlan } from './results';
@@ -126,6 +127,7 @@ function dryRun(input: {
     fullReason: browser.fullReason,
     toolingReason: browser.tooling.invoices,
   });
+  const devices = deviceReason({ graph: GRAPH, changedFiles, dependency: undefined, actionJobs: {} });
   const hold =
     input.at && input.event !== 'pr' && browser.shards.length ? ciBrowserHoldUntil(input.at) : undefined;
   const outputs = plannerOutputs({
@@ -133,6 +135,7 @@ function dryRun(input: {
     plan: browser,
     fast,
     selectedInvoices: invoices ? E_INVOICE_STEP : '',
+    selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
     midnightUntil: hold ? hold.toISOString() : '',
     componentShards: componentShards(fast.components, DURATIONS),
   });
@@ -152,6 +155,7 @@ const DOCS = ['docs/technical/testing.md'];
 const CODE = ['components/work/card.tsx', 'lib/jobs/status.ts', 'supabase/migrations/20261122000000_x.sql'];
 const TOOLING = ['scripts/ci/job.ts'];
 const PRODUCT = ['app/(app)/auftraege/page.tsx'];
+const PHONE = ['apps/mobile/src/app/index.tsx'];
 /** 23:50 Berlin: inside the midnight start window, so the full run's shards wait. */
 const LATE_EVENING = new Date('2026-11-23T22:50:00Z');
 
@@ -162,13 +166,13 @@ const RUNS: readonly DryRun[] = [
   dryRun({
     name: 'queue batch of 4',
     event: 'integration',
-    changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT],
+    changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT, ...PHONE],
     raises: ['queue-run-completed'],
   }),
   dryRun({
     name: 'push that lands the batch',
     event: 'main',
-    changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT],
+    changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT, ...PHONE],
     passedTree: 'https://ci.example/runs/batch',
     raises: ['main-run-completed'],
   }),
@@ -300,7 +304,9 @@ test('the dry runs keep the fleet design: a PR runs the fast tier, the queue the
   for (const name of ['docs-only PR', 'code PR', 'tooling PR']) expect(runOf(name).plan.shards).toEqual([]);
   expect(runOf('queue batch of 4').plan.shards.length).toBeGreaterThan(0);
   expect(runOf('push that lands the batch').plan.jobs).toEqual(['plan', 'check']);
-  expect(runOf('full run of main').plan.jobs).toEqual([...CI_JOBS]);
+  expect(runOf('queue batch of 4').plan.jobs).toEqual(expect.arrayContaining(['android', 'ios']));
+  // The release waits for the full run, so the phone's jobs stay out of it.
+  expect(runOf('full run of main').plan.jobs).toEqual(CI_JOBS.filter((job) => !isDeviceJob(job)));
 });
 
 test("the full run's work holds every fixture group in the job its kind names, and no group CI never runs", () => {

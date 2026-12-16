@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ciBrowserHoldUntil, midnightProofHoldUntil } from '../lib/testing/runner/group-schedule';
+import { DEVICE_STEPS } from '../lib/testing/ci/dag';
 import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
 import { integrationCost } from '../lib/testing/selection/integration-cost';
 import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
@@ -16,7 +17,8 @@ import { prepareSelection } from './ci/selection';
 // runs a sample, owner decision D3) and `midnight_until` to $GITHUB_OUTPUT when set, and the fast
 // tier's selection (lib/testing/selection/fast-tier.ts): `selected_components`, `component_shards`,
 // `selected_unit`, `selected_sql`, `selected_static` and `selected_lint`, and `selected_invoices`
-// (lib/testing/selection/e-invoice-selection.ts), each group list comma-separated and empty when
+// (lib/testing/selection/e-invoice-selection.ts) and `selected_devices`
+// (lib/testing/selection/device-selection.ts), each group list comma-separated and empty when
 // the run needs none.
 // scripts/ci/job.ts plan runs it and decides which jobs the run executes; with CI_EVENT=pr it
 // sets no midnight hold.
@@ -26,10 +28,10 @@ if ((flag !== '--base' && flag !== '--full') || !value)
   throw new Error('Usage: bun scripts/ci-plan.ts --base <commit> | --full "<reason>"');
 
 const selection = await prepareSelection(repository);
-const { groups, plan, fast, invoices, durations } = selection(
+const { groups, plan, fast, invoices, devices, durations } = selection(
   flag === '--base' ? { kind: 'change', base: value, head: 'HEAD' } : { kind: 'full', reason: value },
 );
-for (const line of planLog(plan, fast.reasons, invoices)) console.info(line);
+for (const line of planLog(plan, fast.reasons, invoices, devices)) console.info(line);
 const now = new Date();
 const proofMinutes = process.env.MIDNIGHT_PROOF_MINUTES;
 const holdUntil = proofMinutes
@@ -74,6 +76,7 @@ try {
       plan,
       fast,
       selectedInvoices: invoices ? E_INVOICE_STEP : '',
+      selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
       midnightUntil,
       componentShards: componentShards(fast.components, durations),
     }),

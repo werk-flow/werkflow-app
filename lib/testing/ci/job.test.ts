@@ -454,7 +454,14 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
     const head = git(root, 'rev-parse', 'HEAD');
     const integration = integrationAttempt(root, folder, head, {
       jobs: ['plan', 'fast', 'components', 'check'],
-      skips: { sql: 'None.', invoices: 'None.', midnight: 'None.', browser: 'None.' },
+      skips: {
+        sql: 'None.',
+        invoices: 'None.',
+        android: 'None.',
+        ios: 'None.',
+        midnight: 'None.',
+        browser: 'None.',
+      },
       shards: [],
       outputs: {
         ...EMPTY_OUTPUTS,
@@ -509,6 +516,8 @@ test("off GitHub, Check fails without a scheduler report when this run's Plan is
       sql: reason,
       components: reason,
       invoices: reason,
+      android: reason,
+      ios: reason,
       midnight: reason,
       browser: reason,
     };
@@ -565,6 +574,8 @@ test("Check's start reaches the ledger before its end, so a cancelled Check stil
       sql: reason,
       components: reason,
       invoices: reason,
+      android: reason,
+      ios: reason,
       midnight: reason,
       browser: reason,
     };
