@@ -3,7 +3,7 @@
 import { PlainButton } from '@/components/ui/plain-button';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, MessageSquareWarning, Settings, User } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -34,16 +34,25 @@ function ProfileMenu({
   email,
   isSigningOut,
   onNavigate,
+  onCloseAutoFocus,
   onSignOut,
 }: {
   fullName: string;
   email: string;
   isSigningOut: boolean;
   onNavigate: (href: string) => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSignOut: () => void;
 }) {
   return (
-    <DropdownMenuContent align="start" alignOffset={8} side="top" sideOffset={8} className="w-56">
+    <DropdownMenuContent
+      align="start"
+      alignOffset={8}
+      side="top"
+      sideOffset={8}
+      className="w-56"
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
       <DropdownMenuLabel className="flex flex-col gap-0.5">
         <span className="truncate font-medium">{fullName}</span>
         <span className="truncate text-xs leading-5 font-normal text-muted-foreground">{email}</span>
@@ -79,6 +88,7 @@ export function SidebarProfileCard({ onNavigate }: { onNavigate?: (() => void) |
   const router = useRouter();
   const { isSigningOut, signOut } = useSignOut();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const closedDrawer = useRef(false);
 
   if (profileLoading || !profile) {
     return <ProfileCardSkeleton />;
@@ -124,7 +134,14 @@ export function SidebarProfileCard({ onNavigate }: { onNavigate?: (() => void) |
           isSigningOut={isSigningOut}
           onNavigate={(href) => {
             setIsMenuOpen(false);
+            closedDrawer.current = onNavigate !== undefined;
+            onNavigate?.();
             router.push(href);
+          }}
+          onCloseAutoFocus={(event) => {
+            // The phone's drawer leaves with this menu and gives the focus back itself.
+            if (closedDrawer.current) event.preventDefault();
+            closedDrawer.current = false;
           }}
           onSignOut={() => {
             setIsMenuOpen(false);

@@ -173,3 +173,20 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(more).toBeFocused();
   });
 }
+
+// Every way out of the menu closes it, so the page the person chose is the one they see.
+for (const way of ['Einstellungen', 'Meine Meldungen']) {
+  test(`„${way}“ in the account menu closes the phone's menu`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'employee';
+    });
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const more = page.getByRole('button', { name: 'Mehr', exact: true });
+    await more.click();
+    await page.getByRole('button', { name: 'Kontomenü öffnen' }).click();
+    await page.getByRole('menuitem', { name: way }).click();
+    await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+}
