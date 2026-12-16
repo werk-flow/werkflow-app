@@ -177,23 +177,21 @@ async function measurePage(page: Page): Promise<PageReport> {
     });
     const unnamed = scrollers.filter((element) => !element.closest('[data-scroll-region]'));
     // A marker's disc is 22 px and whole, its edge included: no line, cell or card around it cuts it.
-    // What scrolls may hide a disc, because it can come back.
+    // What scrolls on an axis may hide a disc there, because it can come back; the other axis still cuts.
     const cutMarkers = Array.from(document.querySelectorAll('[data-slot="marker-disc"]')).filter((disc) => {
       const box = disc.getBoundingClientRect();
       if (box.width === 0) return false;
       if (Math.abs(box.width - 22) > 0.1 || Math.abs(box.height - 22) > 0.1) return true;
-      for (let parent = disc.parentElement; parent; parent = parent.parentElement) {
+      let [across, down] = [true, true];
+      for (let parent = disc.parentElement; parent && (across || down); parent = parent.parentElement) {
         const { overflowX, overflowY } = getComputedStyle(parent);
-        if (/auto|scroll/.test(`${overflowX} ${overflowY}`)) return false;
-        if (overflowX === 'visible' && overflowY === 'visible') continue;
+        if (/auto|scroll/.test(overflowX) && parent.scrollWidth > parent.clientWidth) across = false;
+        if (/auto|scroll/.test(overflowY) && parent.scrollHeight > parent.clientHeight) down = false;
         const edge = parent.getBoundingClientRect();
-        if (
-          box.left < edge.left - 0.1 ||
-          box.right > edge.right + 0.1 ||
-          box.top < edge.top - 0.1 ||
-          box.bottom > edge.bottom + 0.1
-        )
-          return true;
+        const cutAcross = box.left < edge.left - 0.1 || box.right > edge.right + 0.1;
+        const cutDown = box.top < edge.top - 0.1 || box.bottom > edge.bottom + 0.1;
+        if (across && overflowX !== 'visible' && cutAcross) return true;
+        if (down && overflowY !== 'visible' && cutDown) return true;
       }
       return false;
     });

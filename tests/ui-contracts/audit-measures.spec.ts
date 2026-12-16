@@ -82,10 +82,19 @@ test('the page measure fails on an unnamed sideways scroller and passes a named 
 test('the page measure fails on a marker that its line cuts or that has another size', async ({ page }) => {
   const line = (height: number, size: number) =>
     `<div style="overflow:hidden;height:${height}px"><span style="display:flex"><span data-slot="marker-disc" style="flex:none;width:${size}px;height:${size}px;margin:-1px 0"></span>Konflikt</span></div>`;
-  for (const body of [line(20, 22), `<div style="padding:4px">${line(30, 20)}</div>`]) {
+  // A page body scrolls down only, so it still cuts a marker at its side.
+  const pageBody = (margin: string) =>
+    `<div style="overflow-x:hidden;overflow-y:auto;height:40px"><div style="height:200px"></div><span data-slot="marker-disc" style="display:block;width:22px;height:22px;margin:${margin}"></span></div>`;
+  for (const body of [
+    line(20, 22),
+    `<div style="padding:4px">${line(30, 20)}</div>`,
+    pageBody('0 0 0 -1px'),
+  ]) {
     await show(page, body);
     await expect(expectNoSidewaysOverflow(page, 'cut')).rejects.toThrow(/a marker is cut or not 22 px/);
   }
+  await show(page, pageBody('0'));
+  await expectNoSidewaysOverflow(page, 'further down');
   await show(
     page,
     `<div style="padding:4px;overflow:hidden">${line(22, 22).replace('overflow:hidden', '')}</div>`,

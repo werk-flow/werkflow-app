@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { transformAsync } from '@babel/core';
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
@@ -40,7 +40,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   const specs = process.argv.slice(2).filter((argument) => argument.endsWith('.spec.ts'));
   const needsWebkit =
     !process.argv.includes('--list') &&
-    (!specs.length || specs.some((spec) => spec.endsWith('/markers.spec.ts')));
+    (!specs.length || specs.some((spec) => basename(spec) === 'markers.spec.ts'));
   let webkit: Awaited<ReturnType<typeof startVisualBrowser>> | undefined;
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
