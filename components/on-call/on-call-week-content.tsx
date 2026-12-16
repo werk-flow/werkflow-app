@@ -9,7 +9,7 @@ import {
   History,
   Pencil,
   Plus,
-  Siren,
+  PhoneIncoming,
   XCircle,
 } from 'lucide-react';
 
@@ -104,7 +104,7 @@ export function OnCallWeekContent({
       </nav>
       {week.shifts.length === 0 ? (
         <EmptyState
-          icon={Siren}
+          icon={PhoneIncoming}
           title="Noch keine Bereitschaft in dieser Woche"
           reason="Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt."
           nextStep="Plane über „Bereitschaft planen“, wer erreichbar ist."

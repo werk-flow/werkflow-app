@@ -1,0 +1,235 @@
+import { expect, test, webkit, type Browser, type Locator, type Page } from '@playwright/test';
+import { openContractFixture } from './open-fixture';
+
+// Nothing cuts a marker or a sign, read from pixels. WebKit cuts an svg to its rounded content box and
+// Chromium does not, so an iPhone once showed cut signs that every Chromium check passed.
+
+/** Device pixels per CSS pixel: enough to see a cut of half a pixel. */
+const SCALE = 2;
+const DISC = '[data-slot="marker-disc"]';
+const SIGN = `${DISC}, [data-slot="kind-icon"], [data-slot="marker"].glyph`;
+
+/** Takes away everything that could cut a glyph or its disc, except the disc's own circle. */
+const WITHOUT_CUTS = `
+  main section, main section *, main section *::before { clip-path: none !important; contain: none !important; overflow: visible !important; }
+  ${DISC} *, ${DISC}::before { border-radius: 0 !important; }`;
+
+/** The other blocks of the page only cost time here. */
+const ONLY_SIGNS =
+  'main section:not([aria-label="Marker, Art-Symbole und Live-Punkt"], [aria-label="Zustände als Pill"]) { display: none; }';
+
+/** One sign as the browser paints it, with 1 CSS px of ground around it. */
+type Picture = { name: string; width: number; height: number; rgba: Buffer };
+
+/** Every sign of a block in one screenshot, cut out one by one. The block stands in the first screen. */
+async function pictures(page: Page, block: Locator, selector: string): Promise<Picture[]> {
+  const boxes = await block.evaluate((element, signs) => {
+    element.scrollIntoView({ block: 'start' });
+    return [...element.querySelectorAll<HTMLElement>(signs)].map((sign) => {
+      // On whole pixels, so two pictures of one sign differ only where something is cut.
+      if (sign.style.position !== 'relative') {
+        const place = sign.getBoundingClientRect();
+        sign.style.position = 'relative';
+        sign.style.left = `${Math.round(place.x) - place.x}px`;
+        sign.style.top = `${Math.round(place.y) - place.y}px`;
+      }
+      const { x, y, width, height } = sign.getBoundingClientRect();
+      const glyph = /glyph-[\w-]+/.exec(sign.className)?.[0] ?? '';
+      return {
+        name: `${glyph} „${sign.textContent || sign.parentElement?.textContent}“`,
+        x,
+        y,
+        width,
+        height,
+      };
+    });
+  }, selector);
+  expect(boxes.length).toBeGreaterThan(0);
+  const png = await page.screenshot({ animations: 'disabled', scale: 'device' });
+  const cut = await page.evaluate(
+    async ({ source, signs, scale }) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      return signs.map(({ name, x, y, ...box }) => {
+        const width = Math.round((box.width + 2) * scale);
+        const height = Math.round((box.height + 2) * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) throw new Error('No canvas.');
+        context.drawImage(image, -Math.round((x - 1) * scale), -Math.round((y - 1) * scale));
+        const { data } = context.getImageData(0, 0, width, height);
+        // A sign below the screen has no picture.
+        if (data.some((channel, index) => index % 4 === 3 && channel !== 255))
+          throw new Error(`${name} does not stand in the first screen.`);
+        let bytes = '';
+        for (const channel of data) bytes += String.fromCharCode(channel);
+        return { name, width, height, bytes: btoa(bytes) };
+      });
+    },
+    { source: `data:image/png;base64,${png.toString('base64')}`, signs: boxes, scale: SCALE },
+  );
+  return cut.map(({ bytes, ...sign }) => ({ ...sign, rgba: Buffer.from(bytes, 'base64') }));
+}
+
+/** How far two pixels are apart, in the colour channel that differs most. */
+const apart = (a: Buffer, b: Buffer): number =>
+  Math.max(...[0, 1, 2].map((channel) => Math.abs((a[channel] ?? 0) - (b[channel] ?? 0))));
+
+/** Reads a pixel at `x`/`y` CSS px from the sign's centre. */
+const pixel = ({ width, height, rgba }: Picture, x: number, y: number): Buffer => {
+  const column = Math.floor(width / 2 + x * SCALE);
+  const row = Math.floor(height / 2 + y * SCALE);
+  return rgba.subarray((row * width + column) * 4, (row * width + column + 1) * 4);
+};
+
+/** What is wrong with the disc: its edge is whole and in one colour, and a glyph stands inside it. */
+function discFaults(disc: Picture): string[] {
+  const faults: string[] = [];
+  const ground = pixel(disc, 11.5, 11.5);
+  const wash = pixel(disc, 10.4, 0);
+  if (apart(wash, ground) < 4) faults.push('no disc');
+  // A circle just inside the edge and one just outside it.
+  for (let degree = 0; degree < 360; degree += 3) {
+    const [x, y] = [Math.cos((degree * Math.PI) / 180), Math.sin((degree * Math.PI) / 180)];
+    if (apart(pixel(disc, x * 10.4, y * 10.4), wash) > 3) faults.push(`edge cut or crossed at ${degree}°`);
+    if (apart(pixel(disc, x * 11.6, y * 11.6), ground) > 3) faults.push(`painted outside at ${degree}°`);
+  }
+  let ink = 0;
+  for (let y = -7; y < 7; y += 1 / SCALE)
+    for (let x = -7; x < 7; x += 1 / SCALE) if (apart(pixel(disc, x, y), wash) > 60) ink += 1;
+  if (ink < 15) faults.push('no glyph');
+  return faults;
+}
+
+/**
+ * How many pixels of a glyph are gone from a picture. A glyph on a fraction of a pixel comes out up to 60
+ * apart at its edges, a stroke that is gone over 130.
+ */
+function lostPixels(a: Picture, b: Picture): number {
+  expect([b.width, b.height]).toEqual([a.width, a.height]);
+  let changed = 0;
+  for (let index = 0; index < a.rgba.length; index += 4)
+    if (apart(a.rgba.subarray(index, index + 4), b.rgba.subarray(index, index + 4)) > 95) changed += 1;
+  return changed;
+}
+
+/** Every sign of a block that is cut, or whose disc is not whole. */
+async function cutSigns(page: Page, block: Locator, selector: string): Promise<string[]> {
+  const shown = await pictures(page, block, selector);
+  const style = await page.addStyleTag({ content: WITHOUT_CUTS });
+  const whole = await pictures(page, block, selector);
+  await style.evaluate((element) => element.parentNode?.removeChild(element));
+  return shown.flatMap((sign, index) => {
+    const uncut = whole[index];
+    const cut = uncut ? lostPixels(sign, uncut) : 0;
+    const faults = [
+      ...(cut ? [`${cut} pixels cut away`] : []),
+      ...(sign.width === 24 * SCALE ? discFaults(sign) : []),
+    ];
+    return faults.length ? [`${sign.name}: ${faults.slice(0, 4).join(', ')}`] : [];
+  });
+}
+
+const markers = (page: Page): Locator =>
+  page.getByRole('region', { name: 'Marker, Art-Symbole und Live-Punkt' });
+
+const ENGINES = {
+  chromium: null,
+  webkit: () => {
+    const endpoint = process.env.WERKFLOW_UI_CONTRACT_WEBKIT;
+    if (!endpoint)
+      throw new Error('WebKit runs in the pinned image: name markers.spec.ts to run.ts in full.');
+    return webkit.connect(endpoint, { exposeNetwork: '<loopback>' });
+  },
+} as const satisfies Record<string, (() => Promise<Browser>) | null>;
+
+for (const [engine, connect] of Object.entries(ENGINES)) {
+  test.describe(`signs in ${engine}`, () => {
+    let connected: Browser | undefined;
+    let page: Page;
+    test.beforeAll(async ({ browser }) => {
+      connected = await connect?.();
+      page = await (connected ?? browser).newPage({
+        deviceScaleFactor: SCALE,
+        viewport: { width: 1100, height: 760 },
+      });
+      await openContractFixture(page, 'foundation', {
+        stylesheet: true,
+        extraCss: ONLY_SIGNS,
+        heading: 'Grundlagen',
+      });
+    });
+    test.afterAll(async () => {
+      await page.close();
+      await connected?.close();
+    });
+
+    test('a marker has one size and no line grows with it', async () => {
+      const sizes = await markers(page)
+        .locator(DISC)
+        .evaluateAll((discs) => [
+          ...new Set(
+            discs.map((disc) => {
+              const { width, height } = disc.getBoundingClientRect();
+              const glyph = getComputedStyle(disc, '::before');
+              return `disc ${width}x${height}, glyph ${glyph.width} ${glyph.height}`;
+            }),
+          ),
+        ]);
+      expect(sizes).toEqual(['disc 22x22, glyph 14px 14px']);
+      const lines = await markers(page)
+        .locator('[data-slot="marker"]')
+        .evaluateAll((markers) =>
+          markers.flatMap((marker) => {
+            const { height } = marker.getBoundingClientRect();
+            const line = Math.max(20, Number.parseFloat(getComputedStyle(marker).lineHeight));
+            return height < line + 0.1 ? [] : [`${marker.textContent}: ${height} px in a line of ${line} px`];
+          }),
+        );
+      expect(lines).toEqual([]);
+    });
+
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`nothing cuts a marker or a kind icon in the ${scheme} theme`, async () => {
+        await page.emulateMedia({ colorScheme: scheme });
+        expect(await cutSigns(page, markers(page), SIGN)).toEqual([]);
+      });
+
+      test(`a pill does not cut its glyph in the ${scheme} theme`, async () => {
+        await page.emulateMedia({ colorScheme: scheme });
+        const block = page.getByRole('region', { name: 'Zustände als Pill' });
+        // Its first columns show one pill of each family.
+        const pills = block.locator('> div').filter({ hasText: 'Ohne Familie' });
+        expect(await cutSigns(page, pills, '.glyph')).toEqual([]);
+      });
+    }
+
+    test('the check sees a cut edge', async () => {
+      // The line hides 1 px of the disc above and below.
+      const line = await page.addStyleTag({
+        content: '[data-slot="marker"] { height: 20px; overflow: hidden; }',
+      });
+      expect((await cutSigns(page, markers(page), SIGN)).join()).toContain('edge cut');
+      await line.evaluate((element) => element.parentNode?.removeChild(element));
+    });
+
+    test('the check sees a glyph that only WebKit cuts', async () => {
+      // A rounded svg in the disc, as the signs once were drawn.
+      await page.addStyleTag({ content: `${DISC}:has(svg)::before { display: none; }` });
+      await markers(page)
+        .locator('[data-slot="marker"]')
+        .filter({ hasText: 'Notfall' })
+        .locator(DISC)
+        .evaluate((disc) => {
+          disc.innerHTML =
+            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" style="border-radius: 9999px; overflow: visible"><path d="M3 3h18v18H3z"/></svg>';
+        });
+      const found = (await cutSigns(page, markers(page), SIGN)).join();
+      if (engine === 'webkit') expect(found).toContain('pixels cut away');
+      else expect(found).not.toContain('pixels cut away');
+    });
+  });
+}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { CalendarClock, Check, ExternalLink, Pencil, Plus, X } from 'lucide-react';
-import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -100,16 +100,8 @@ function OpenFollowUpRow({
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-medium">{followUp.title}</p>
             <InlinePending active={isBusy(followUp.id)} />
-            {overdue && (
-              <StatusPill domain="followUp" state="overdue">
-                Überfällig
-              </StatusPill>
-            )}
-            {!followUp.ownerIsActiveManager && (
-              <StatusPill domain="followUp" state="reassign">
-                Neu zuweisen
-              </StatusPill>
-            )}
+            {overdue && <Marker name="overdue">Überfällig</Marker>}
+            {!followUp.ownerIsActiveManager && <Marker family="waiting">Neu zuweisen</Marker>}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {followUp.ownerName} · fällig {formatBerlinDateTime(followUp.dueAt)}

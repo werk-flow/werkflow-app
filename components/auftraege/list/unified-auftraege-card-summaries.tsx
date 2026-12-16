@@ -1,9 +1,10 @@
 import { StatusPill } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { JOB_PRIORITY_LABELS, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { AvatarStack } from './unified-auftraege-display';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 import { TrafficLight } from '../project-detail/project-detail-status';
 
@@ -35,9 +36,7 @@ export function UnifiedAuftraegeJobCardSummary({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <StatusPill {...jobStatusPill(job)} />
-          <StatusPill domain="priority" state={job.priority}>
-            {JOB_PRIORITY_LABELS[job.priority]}
-          </StatusPill>
+          {jobPriorityMark(job.priority)}
         </div>
         {assignedUserIds.length > 0 && (
           <AvatarStack userIds={assignedUserIds} memberLookup={memberLookup} max={3} />

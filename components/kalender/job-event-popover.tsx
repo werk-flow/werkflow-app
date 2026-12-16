@@ -24,7 +24,8 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { toLocalDateString } from '@/lib/utils';
 import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
-import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
+import type { CalendarJob } from '@/lib/jobs/types';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { isStartedOccurrence, type CalendarBoardRow } from '@/lib/calendar/board';
@@ -148,9 +149,7 @@ function CardPopoverBadges({ job }: { job: CalendarJob }): React.JSX.Element {
       {job.entryKind !== 'internal' && (
         <>
           <StatusPill {...jobStatusPill(job)} size="sm" />
-          <StatusPill domain="priority" state={job.priority} size="sm">
-            {JOB_PRIORITY_LABELS[job.priority]}
-          </StatusPill>
+          {jobPriorityMark(job.priority)}
         </>
       )}
     </div>

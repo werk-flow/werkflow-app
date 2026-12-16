@@ -2,9 +2,10 @@
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Play, ArrowLeftRight, Briefcase } from 'lucide-react';
+import { Play, ArrowLeftRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { SearchInput } from '@/components/ui/search-input';
 import {
   Dialog,
@@ -186,9 +187,7 @@ export function JobPickerModal({
       <DialogContent size="md">
         <DialogHeader>
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-              <Briefcase className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            </div>
+            <KindIcon kind="job" />
             <div>
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription>

@@ -107,7 +107,7 @@ A prefetch loads a route's static shell, loading state and code before the click
 
 - A cold start renders its route twice: the document and the join catch-up's refresh, which covers writes made before the database listener was ready.
 - The clock button shows „—“ until it hydrates; a guess would flash a false state.
-- The live pulse (`animate-live`, `animate-ping`) stays where a block, a person or a job runs right now. The browser draws every frame while one shows, on the compositor alone. No page of the frames-at-rest test shows one.
+- The live pulse (`animate-live`, `LiveDot`) stays where a block, a person or a job runs right now. The browser draws every frame while one shows, on the compositor alone. No page of the frames-at-rest test shows one.
 - There is no real-user telemetry. It needs the owner's consent for the analytics it implies.
 
 ## Taste defaults

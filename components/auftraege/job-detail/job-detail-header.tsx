@@ -11,8 +11,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { type JobWithDetails, JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
+import type { JobWithDetails } from '@/lib/jobs/types';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
+import { LiveDot } from '@/components/ui/live-dot';
 import { StatusPill } from '@/components/ui/badge';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 
@@ -56,23 +58,13 @@ export function JobDetailHeader({
       title={
         <span className="inline-flex items-start gap-1 overflow-visible">
           <span className="line-clamp-2 break-words">{displayTitle}</span>
-          {isJobActive && (
-            <span
-              className="relative ml-1 mr-1 inline-flex h-3 w-3 shrink-0"
-              title="Jemand arbeitet gerade an diesem Auftrag"
-            >
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-mid opacity-75" />
-              <span className="relative inline-flex h-3 w-3 rounded-full bg-success-mid" />
-            </span>
-          )}
+          {isJobActive && <LiveDot className="mx-1" />}
         </span>
       }
       badges={
         <>
           <StatusPill {...jobStatusPill(liveJob)} />
-          <StatusPill domain="priority" state={liveJob.priority}>
-            {JOB_PRIORITY_LABELS[liveJob.priority]}
-          </StatusPill>
+          {jobPriorityMark(liveJob.priority)}
         </>
       }
       actions={
