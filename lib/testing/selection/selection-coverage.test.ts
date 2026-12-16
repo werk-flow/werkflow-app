@@ -68,6 +68,7 @@ function fixturePlan(
         tailwindScans: () => false,
       }),
       invoices: undefined,
+      devices: undefined,
       durations,
     }),
     { jobInputs: new Set<string>() },

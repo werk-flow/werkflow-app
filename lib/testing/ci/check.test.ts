@@ -460,24 +460,22 @@ test("a rerun of failed jobs keeps its Plan, so Check passes on the first attemp
 
 test('a missing, failed or skipped device job fails Check once the plan selects it', () => {
   const devices = ['android', 'ios'] as const;
-  const phonePlan = result('plan', {
-    plan: {
-      ...RUN_PLAN,
-      jobs: [...RUN_PLAN.jobs, ...devices],
-      skips: omit(RUN_PLAN.skips, devices),
-      outputs: { ...RUN_PLAN.outputs, selected_devices: Object.values(DEVICE_STEPS).join() },
-    },
-  });
+  const plan: RunPlan = {
+    ...RUN_PLAN,
+    jobs: [...RUN_PLAN.jobs, ...devices],
+    skips: omit(RUN_PLAN.skips, devices),
+    outputs: { ...RUN_PLAN.outputs, selected_devices: Object.values(DEVICE_STEPS).join() },
+  };
+  const phonePlan = result('plan', { plan });
   const ended = (job: 'android' | 'ios', outcome: 'passed' | 'failed') =>
     result(job, { status: outcome, groups: [{ id: DEVICE_STEPS[job], outcome, durationMs: 1 }] });
-  const scheduled = (results: Partial<Record<CiJob, string>>) =>
+  const scheduled = (states: Partial<Record<CiJob, string>>) =>
     parseScheduler(
       JSON.stringify(
         Object.fromEntries(
-          [...phonePlan.plan!.jobs.filter((job) => job !== 'check')].map((job) => [
-            job,
-            { result: results[job] ?? 'success' },
-          ]),
+          plan.jobs
+            .filter((job) => job !== 'check')
+            .map((job) => [job, { result: states[job] ?? 'success' }]),
         ),
       ),
     );

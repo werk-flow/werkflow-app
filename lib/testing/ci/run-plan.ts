@@ -172,7 +172,7 @@ function plannedShards(outputs: Readonly<Record<string, string>>): {
  */
 export function plannedWork(event: CiEvent, outputs: Readonly<Record<string, string>>): string[] {
   const shards = plannedShards(outputs);
-  const skips = emptySelectionSkips(outputs);
+  const skips = selectionSkips(event, outputs);
   return WORK_JOBS.filter((job) => CI_DAG[job].events.includes(event) && !skips[job])
     .flatMap((job) => {
       const split = job === 'browser' || job === 'components' ? shards[job] : undefined;
@@ -184,8 +184,11 @@ export function plannedWork(event: CiEvent, outputs: Readonly<Record<string, str
     .toSorted();
 }
 
-/** Why the SQL, e-invoice and device jobs skip when the planner selected nothing for them. */
-function emptySelectionSkips(outputs: Readonly<Record<string, string>>): Partial<Record<CiJob, string>> {
+/** Why the SQL, e-invoice and device jobs skip: the planner selected nothing for them, or the event runs no device. */
+function selectionSkips(
+  event: CiEvent,
+  outputs: Readonly<Record<string, string>>,
+): Partial<Record<CiJob, string>> {
   const skips: Partial<Record<CiJob, string>> = {};
   if (!groupList(outputs.selected_sql).length)
     skips.sql =
@@ -194,7 +197,10 @@ function emptySelectionSkips(outputs: Readonly<Record<string, string>>): Partial
     skips.invoices =
       'The plan selects no e-invoice check: no change reaches the invoice core, the renderer, what they import or the dependencies (lib/testing/selection/e-invoice-selection.ts).';
   for (const job of CI_JOBS.filter(isDeviceJob))
-    if (!plannedGroups(job, outputs).length)
+    if (!CI_DAG[job].events.includes(event))
+      skips[job] =
+        'The phone app is built and driven once per landing, in the integration run, and nightly on main by mobile.yml (werk-flow/werkflow-planning#697).';
+    else if (!plannedGroups(job, outputs).length)
       skips[job] =
         'The plan selects no device job: no change reaches the phone app (lib/testing/selection/device-selection.ts).';
   return skips;
@@ -235,7 +241,7 @@ export function planRun(input: {
           listGrowthApproved: input.listGrowthApproved,
         })
       : undefined;
-  const skips = emptySelectionSkips(outputs);
+  const skips = selectionSkips(input.event, outputs);
   const reusedJobs: NonNullable<RunPlan['reused']> = [];
   /** The planned shards that no passed result stands for, and why the job skips when none is left. */
   const shardsToRun = (job: CiJob, planned: CiShard[], none: string): CiShard[] => {
@@ -270,10 +276,6 @@ export function planRun(input: {
   if (!runsComponents)
     skips.components =
       'Component contracts run in the integration run, before merge (owner decision 2026-11-27, werk-flow/werkflow-planning#503).';
-  for (const job of CI_JOBS.filter(isDeviceJob))
-    if (!CI_DAG[job].events.includes(input.event))
-      skips[job] =
-        'The phone app is built and driven once per landing, in the integration run, and nightly on main by mobile.yml (werk-flow/werkflow-planning#697).';
   for (const job of WORK_JOBS) {
     if (skips[job] || job === 'browser' || job === 'components') continue;
     const receipt = reusedBy(job);

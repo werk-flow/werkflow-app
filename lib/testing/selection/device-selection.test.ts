@@ -57,9 +57,10 @@ test('the workflow, the actions and the job body of the device jobs select them,
   ])
     expect(reason([file]), file).toContain(`(${file})`);
   expect(reason(undefined)).toBe('The diff against the base could not be read');
-  const [root] = deviceGraphRoots(files);
-  const unresolved = new Map([...graph, ['packages/contracts/src/index.ts', [UNKNOWN_IMPORT_DEPENDENCY]]]);
-  unresolved.set(root!, ['packages/contracts/src/index.ts']);
+  const unresolved = new Map([
+    ['apps/mobile/src/app/_layout.tsx', ['packages/contracts/src/index.ts']],
+    ['packages/contracts/src/index.ts', [UNKNOWN_IMPORT_DEPENDENCY]],
+  ]);
   expect(reason(['packages/database-types/database.types.ts'], unresolved)).toContain('packages/');
 });
 
