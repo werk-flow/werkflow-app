@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseResult, RESULT_FILE, RESULT_MAX_BYTES } from '../mobile/native-change';
+import { z } from '../zod';
 import { readWorkflow } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
@@ -41,6 +42,31 @@ test('the label workflow checks out main, installs nothing and hands no event fi
   expect(step(1, 'with', 'no-cache')).toBe(true);
   expect(step(2, 'run')).toBe('bun scripts/ci/native-change.ts label');
   expect(step(2, 'env')).toEqual({ GH_TOKEN: '${{ github.token }}' });
+});
+
+test("one label job at a time writes a branch's labels, and none is cut off", () => {
+  expect(label.at('concurrency')).toEqual({
+    group:
+      'native-change-label-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}',
+    'cancel-in-progress': false,
+  });
+});
+
+test('a patch of a package that builds the app counts, though its version stays', async () => {
+  const config: unknown = await import('../../apps/mobile/fingerprint.config.js');
+  const sources = z
+    .object({
+      default: z.object({
+        extraSources: z.array(z.object({ type: z.literal('dir'), filePath: z.string() })),
+      }),
+    })
+    .parse(config).default.extraSources;
+  const app = join(import.meta.dir, '../../apps/mobile');
+  const hashed = sources.map(({ filePath }): unknown =>
+    JSON.parse(readFileSync(join(app, filePath, 'package.json'), 'utf8')),
+  );
+  for (const name of ['react-native', '@react-native/gradle-plugin', '@expo/prebuild-config', 'xcode'])
+    expect(hashed).toContainEqual(expect.objectContaining({ name }));
 });
 
 test('the result step writes a result the label workflow accepts, and fails without both fingerprints', () => {

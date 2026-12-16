@@ -6,21 +6,26 @@ const { createRequire } = require('node:module');
 const { dirname, relative, sep } = require('node:path');
 /* eslint-enable @typescript-eslint/no-require-imports -- nothing below needs it */
 
-/** A package's folder, found from the package that depends on it. */
-const folderOf = (/** @type {string} */ name, from = __filename) =>
-  dirname(createRequire(from).resolve(`${name}/package.json`));
-const expo = folderOf('expo');
-const expoFile = `${expo}/package.json`;
+/** The package.json of a package, as the packages on the way to it resolve it. */
+const packageFile = (/** @type {string[]} */ ...path) =>
+  path.reduce((from, name) => createRequire(from).resolve(`${name}/package.json`), __filename);
 
 /**
  * The packages that write the native projects or compile into them, which Expo leaves out or reads
  * by version alone. A minor update of one, or a patch in patches/, changes the build.
  */
 const builders = [
-  folderOf('react-native'),
-  folderOf('@expo/config-plugins', expoFile),
-  folderOf('@expo/prebuild-config', `${folderOf('@expo/cli', expoFile)}/package.json`),
-  folderOf('expo-modules-autolinking', expoFile),
+  packageFile('react-native'),
+  packageFile('react-native', '@react-native/codegen'),
+  packageFile('react-native', '@react-native/gradle-plugin'),
+  packageFile('expo', 'expo-modules-autolinking'),
+  packageFile('expo', '@expo/cli', '@expo/prebuild-config'),
+  packageFile('expo', '@expo/cli', '@expo/prebuild-config', '@expo/image-utils'),
+  packageFile('expo', '@expo/config-plugins'),
+  // They write the property lists, the Xcode project and the Android manifest.
+  packageFile('expo', '@expo/config-plugins', '@expo/plist'),
+  packageFile('expo', '@expo/config-plugins', 'xcode'),
+  packageFile('expo', '@expo/config-plugins', 'xml2js'),
 ];
 
 /** @type {import('expo/fingerprint').Config} */
@@ -28,9 +33,9 @@ const config = {
   // Expo's default reads a native module by its version, and a patch does not change the version.
   nativeModuleSourceType: 'files',
   configPluginSourceType: 'files',
-  extraSources: builders.map((folder) => ({
+  extraSources: builders.map((file) => ({
     type: 'dir',
-    filePath: relative(__dirname, folder).split(sep).join('/'),
+    filePath: relative(__dirname, dirname(file)).split(sep).join('/'),
     reasons: ['nativeBuilder'],
   })),
   // The balanced preset's skips, then two files that only a committed android/ or ios/ reads.

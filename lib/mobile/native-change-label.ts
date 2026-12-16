@@ -19,6 +19,8 @@ export type GitHubRequest = (
 ) => Promise<Response>;
 
 const PAGE = 100;
+/** The check's workflow, which GitHub finds by its file. */
+const CHECK = 'native-fingerprint.yml';
 /** GitHub lists no more files of a pull request than this. */
 const LISTED_FILES = 3000;
 
@@ -50,6 +52,14 @@ function listAt(value: unknown, ...path: string[]): readonly unknown[] {
     throw new Error(`GitHub's answer has no list at ${path.join('.') || 'its root'}.`);
   return found;
 }
+
+/** A pull request's branch, in this repository or in a fork. */
+interface Branch {
+  repository: string;
+  name: string;
+}
+const isOf = (branch: Branch, run: unknown): boolean =>
+  at(run, 'head_branch') === branch.name && at(run, 'head_repository', 'full_name') === branch.repository;
 
 async function readAnswer(github: GitHubRequest, path: string): Promise<unknown> {
   const answer = await github('GET', path);
@@ -104,6 +114,31 @@ async function labelOfResult(
 }
 
 /**
+ * The newest run of the check for one head of a branch, or undefined while there is none. GitHub's
+ * list may lag behind the event that woke this job, so the event's own run counts beside it.
+ */
+async function newestRun(
+  github: GitHubRequest,
+  repository: string,
+  branch: Branch,
+  head: string,
+  woken: unknown,
+): Promise<unknown> {
+  const path = `/repos/${repository}/actions/workflows/${CHECK}/runs?event=pull_request&head_sha=${head}&per_page=${PAGE}`;
+  const order = (run: unknown) => [
+    numberAt(run, 'id'),
+    numberAt(run, 'run_attempt'),
+    at(run, 'status') === 'completed' ? 1 : 0,
+  ];
+  return [...listAt(await readAnswer(github, path), 'workflow_runs'), woken]
+    .filter((run) => at(run, 'head_sha') === head && isOf(branch, run))
+    .sort((left, right) => {
+      const [first, second] = [order(left), order(right)];
+      return second.map((value, index) => value - (first[index] ?? 0)).find((step) => step !== 0) ?? 0;
+    })[0];
+}
+
+/**
  * Gives a pull request the one label of the two, or neither, unless its head has moved on. The
  * wanted label comes first, so no moment in between reads as "no native change".
  */
@@ -134,39 +169,48 @@ async function setLabel(
 }
 
 /**
- * Labels the open pull requests whose current head a finished run of the fingerprint check tested,
- * and says what it did. The run's head names them. A run cannot tell which of several it belongs
- * to, so its result then counts for none. A pull request that touches no native input needs no
- * result. Any failure on the way leaves "unknown" and fails.
+ * Labels the open pull requests of the branch whose check just finished, and says what it did. The
+ * run only wakes this job: the label follows the newest run for each pull request's current head,
+ * because jobs may start late, out of order or not at all when GitHub drops a waiting one for a
+ * newer one. A head whose check still runs keeps its labels, since that run wakes the next job.
+ *
+ * A run cannot tell which of several pull requests on one branch it belongs to, so it then counts
+ * for none. A pull request that touches no native input needs no result. Any failure on the way
+ * leaves "unknown" and fails.
  */
 export async function labelNativeChange(
   github: GitHubRequest,
   repository: string,
-  run: unknown,
+  woken: unknown,
 ): Promise<string[]> {
-  if (at(run, 'event') !== 'pull_request') throw new Error('The event holds no run of a pull request.');
-  const head = textAt(run, 'head_sha');
+  if (at(woken, 'event') !== 'pull_request') throw new Error('The event holds no run of a pull request.');
   // A deleted fork has no pull request left to label.
-  if (at(run, 'head_repository') === null) return [`${head} comes from a repository that is gone`];
-  const fork = textAt(run, 'head_repository', 'full_name');
-  const branch = `${textAt(run, 'head_repository', 'owner', 'login')}:${textAt(run, 'head_branch')}`;
-  const open = listAt(
-    await readAnswer(
-      github,
-      `/repos/${repository}/pulls?state=open&head=${encodeURIComponent(branch)}&per_page=${PAGE}`,
-    ),
-  ).filter(
-    (candidate) =>
-      at(candidate, 'head', 'sha') === head && at(candidate, 'head', 'repo', 'full_name') === fork,
+  if (at(woken, 'head_repository') === null) return ['The run comes from a repository that is gone'];
+  const branch: Branch = {
+    repository: textAt(woken, 'head_repository', 'full_name'),
+    name: textAt(woken, 'head_branch'),
+  };
+  const owner = textAt(woken, 'head_repository', 'owner', 'login');
+  const query = `state=open&head=${encodeURIComponent(`${owner}:${branch.name}`)}&per_page=${PAGE}`;
+  const open = listAt(await readAnswer(github, `/repos/${repository}/pulls?${query}`)).filter(
+    (candidate) => at(candidate, 'head', 'repo', 'full_name') === branch.repository,
   );
-  if (open.length === 0) return [`No open pull request has the head ${head}`];
   const done: string[] = [];
   const failures: unknown[] = [];
-  for (const pullRequest of open.map((candidate) => numberAt(candidate, 'number'))) {
+  for (const candidate of open) {
+    const pullRequest = numberAt(candidate, 'number');
+    const head = textAt(candidate, 'head', 'sha');
     let wanted: string | undefined = NATIVE_CHANGE_UNKNOWN;
     try {
       if (!(await touchesNativeInput(github, repository, pullRequest))) wanted = undefined;
-      else if (open.length === 1) wanted = await labelOfResult(github, repository, run);
+      else {
+        const run = await newestRun(github, repository, branch, head, woken);
+        if (run !== undefined && at(run, 'status') !== 'completed') {
+          done.push(`#${pullRequest}: the check of its head still runs`);
+          continue;
+        }
+        if (run !== undefined && open.length === 1) wanted = await labelOfResult(github, repository, run);
+      }
     } catch (error) {
       failures.push(error);
     }

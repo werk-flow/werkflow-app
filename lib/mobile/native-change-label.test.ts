@@ -18,6 +18,8 @@ interface PullRequest {
 interface World {
   pullRequests: PullRequest[];
   artifact?: undefined | { text: string; size?: number; expired?: boolean };
+  /** The check's runs GitHub lists. The event's own run may still be missing. */
+  runs?: object[];
   /** A path whose answer is a 502. */
   broken?: string;
 }
@@ -25,6 +27,8 @@ interface World {
 const NATIVE = [{ filename: 'apps/mobile/app.config.ts' }];
 const run = (fields: object = {}) => ({
   id: 7,
+  run_attempt: 1,
+  status: 'completed',
   event: 'pull_request',
   conclusion: 'success',
   head_sha: HEAD,
@@ -34,7 +38,7 @@ const run = (fields: object = {}) => ({
 });
 
 /** GitHub's API over one world. It keeps the labels the code sets and the calls it makes. */
-function github({ pullRequests, artifact, broken }: World) {
+function github({ pullRequests, artifact, runs = [], broken }: World) {
   const labels = new Map(pullRequests.map(({ number, labels: held = [] }) => [number, new Set(held)]));
   const calls: string[] = [];
   const answerOf = ({ number, head = HEAD, fork = 'owner/repo' }: PullRequest) => ({
@@ -50,6 +54,8 @@ function github({ pullRequests, artifact, broken }: World) {
       /^\/repos\/owner\/repo\/(pulls|issues|actions\/runs|actions\/artifacts)\/?(\d+)?\/?(.*)$/.exec(
         url.pathname,
       ) ?? [];
+    if (url.pathname === '/repos/owner/repo/actions/workflows/native-fingerprint.yml/runs')
+      return Promise.resolve(Response.json({ workflow_runs: runs }));
     const pullRequest = pullRequests.find(({ number }) => number === Number(id));
     const held = labels.get(Number(id));
     const answer = (): Response => {
@@ -71,7 +77,7 @@ function github({ pullRequests, artifact, broken }: World) {
         const known = held.delete(decodeURIComponent(rest.replace(/^labels\//, '')));
         return new Response('', { status: known ? 200 : 404 });
       }
-      if (kind === 'actions/runs' && id === '7') {
+      if (kind === 'actions/runs') {
         const { text = '', size = text.length, expired = false } = artifact ?? {};
         return Response.json({ artifacts: artifact ? [{ id: 3, size_in_bytes: size, expired }] : [] });
       }
@@ -129,12 +135,12 @@ test.each([
   ['is a shell command', '$(gh pr merge 6)'],
 ])('a forged artifact that %s is unknown and touches no other pull request', async (_, text) => {
   const world = github({
-    pullRequests: [{ number: 5 }, { number: 6, head: 'b'.repeat(40) }],
+    pullRequests: [{ number: 5 }, { number: 6, fork: 'stranger/repo' }],
     artifact: { text },
   });
   await label(world);
   expect(world.labelsOf(5)).toEqual([NATIVE_CHANGE_UNKNOWN]);
-  expect(world.calls.some((call) => call.includes('/6'))).toBe(false);
+  expect(world.calls.some((call) => /\/6\b/.test(call))).toBe(false);
 });
 
 test('an artifact over the size limit is refused before it is downloaded', async () => {
@@ -144,23 +150,80 @@ test('an artifact over the size limit is refused before it is downloaded', async
   expect(world.calls.some((call) => call.endsWith('/zip'))).toBe(false);
 });
 
-test('a run for an older head, or from another repository, changes no label', async () => {
-  for (const other of [{ head: 'b'.repeat(40) }, { fork: 'stranger/repo' }]) {
-    const world = github({
-      pullRequests: [{ number: 5, labels: [NATIVE_CHANGE], ...other }],
-      artifact: { text: UNCHANGED },
-    });
-    expect(await label(world)).toEqual([`No open pull request has the head ${HEAD}`]);
-    expect(world.labelsOf(5)).toEqual([NATIVE_CHANGE]);
+const NEXT = 'b'.repeat(40);
+
+test('a run from a repository with the same branch name changes no label', async () => {
+  const world = github({
+    pullRequests: [{ number: 5, labels: [NATIVE_CHANGE], fork: 'stranger/repo' }],
+    artifact: { text: UNCHANGED },
+  });
+  expect(await label(world)).toEqual([]);
+  expect(world.labelsOf(5)).toEqual([NATIVE_CHANGE]);
+  expect(await label(world, { head_repository: null })).toHaveLength(1);
+});
+
+test('a late run of an older head never decides: the newest run of the current head does', async () => {
+  const pullRequests = [{ number: 5, head: NEXT, labels: [NATIVE_CHANGE] }];
+  const artifact = { text: UNCHANGED };
+  // The newer head's check still runs, failed, or does not exist yet.
+  const running = github({
+    pullRequests,
+    artifact,
+    runs: [run({ id: 8, head_sha: NEXT, status: 'in_progress', conclusion: null })],
+  });
+  expect(await label(running)).toEqual(['#5: the check of its head still runs']);
+  expect(running.labelsOf(5)).toEqual([NATIVE_CHANGE]);
+  for (const runs of [[run({ id: 8, head_sha: NEXT, conclusion: 'failure' })], []]) {
+    const unread = github({ pullRequests, artifact, runs });
+    await label(unread);
+    expect(unread.labelsOf(5)).toEqual([NATIVE_CHANGE_UNKNOWN]);
   }
-  expect(await label(github({ pullRequests: [] }), { head_repository: null })).toHaveLength(1);
+  // GitHub dropped the newer head's own label job for this late one, which then does its work.
+  const dropped = github({
+    pullRequests: [{ number: 5, head: NEXT }],
+    artifact: { text: CHANGED },
+    runs: [run({ id: 8, head_sha: NEXT }), run()],
+  });
+  await label(dropped);
+  expect(dropped.labelsOf(5)).toEqual([NATIVE_CHANGE]);
+  expect(dropped.calls).toContainEqual(expect.stringContaining('/actions/runs/8/artifacts'));
+});
+
+test('a later attempt or run of the same head outranks the one that woke the job', async () => {
+  for (const later of [{ run_attempt: 2 }, { id: 8 }]) {
+    const world = github({
+      pullRequests: [{ number: 5 }],
+      artifact: { text: UNCHANGED },
+      runs: [run({ ...later, conclusion: 'failure' })],
+    });
+    await label(world);
+    expect(world.labelsOf(5)).toEqual([NATIVE_CHANGE_UNKNOWN]);
+  }
+  // GitHub's list still shows the finished run as running.
+  const lagging = github({
+    pullRequests: [{ number: 5 }],
+    artifact: { text: CHANGED },
+    runs: [run({ status: 'in_progress', conclusion: null })],
+  });
+  await label(lagging);
+  expect(lagging.labelsOf(5)).toEqual([NATIVE_CHANGE]);
+});
+
+test('a run of another branch on the same commit counts for nothing', async () => {
+  const world = github({
+    pullRequests: [{ number: 5 }],
+    artifact: { text: CHANGED },
+    runs: [run({ id: 8, head_branch: 'other', conclusion: 'failure' })],
+  });
+  await label(world);
+  expect(world.labelsOf(5)).toEqual([NATIVE_CHANGE]);
 });
 
 test('a head that moves while the result is read keeps the labels for the newer run', async () => {
   const pullRequest: PullRequest = { number: 5, labels: [NATIVE_CHANGE] };
   const world = github({ pullRequests: [pullRequest], artifact: { text: UNCHANGED } });
   const request: GitHubRequest = (method, path, body) => {
-    if (path.endsWith('/zip')) pullRequest.head = 'b'.repeat(40);
+    if (path.endsWith('/zip')) pullRequest.head = NEXT;
     return world.request(method, path, body);
   };
   expect(await labelNativeChange(request, 'owner/repo', run())).toEqual([
@@ -169,7 +232,7 @@ test('a head that moves while the result is read keeps the labels for the newer 
   expect(world.labelsOf(5)).toEqual([NATIVE_CHANGE]);
 });
 
-test('two pull requests on one head are unknown, because the run cannot say whose it is', async () => {
+test('two pull requests on one branch are unknown, because the run cannot say whose it is', async () => {
   const world = github({
     pullRequests: [{ number: 5 }, { number: 6, files: [{ filename: 'docs/README.md' }] }],
     artifact: { text: UNCHANGED },
@@ -192,7 +255,7 @@ test('without a native input a pull request loses both labels, whatever the run 
 });
 
 test('an unreadable answer leaves "unknown" and fails the run', async () => {
-  for (const broken of ['/files', '/artifacts?', '/zip']) {
+  for (const broken of ['/files', '/workflows/', '/artifacts?', '/zip']) {
     const world = github({
       pullRequests: [{ number: 5, labels: [NATIVE_CHANGE] }],
       artifact: { text: UNCHANGED },

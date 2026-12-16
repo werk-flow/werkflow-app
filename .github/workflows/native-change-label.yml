@@ -5,8 +5,8 @@ name: Native change label
 # valid result for the current head says whether a fingerprint did.
 #
 # It runs from main beside a token that may write to pull requests, and acts on the run of a pull
-# request's code. So it checks out main alone, installs nothing, puts no event field into a shell or
-# an expression, and takes the pull request and its head from GitHub. The artifact is data of at
+# request's code. So it checks out main alone, installs nothing, puts no event field into a
+# step, and takes the pull request and its head from GitHub. The artifact is data of at
 # most 64 bytes (lib/mobile/native-change.ts).
 on:
   workflow_run:
@@ -14,6 +14,12 @@ on:
     types: [completed]
 
 permissions: {}
+
+# One job at a time writes a branch's labels, so a late one never undoes a newer one. GitHub may drop
+# a waiting job for a newer one; any job labels by the pull request's current head, so none is lost.
+concurrency:
+  group: native-change-label-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 
 jobs:
   label:
