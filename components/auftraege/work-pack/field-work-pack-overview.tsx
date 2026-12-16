@@ -6,7 +6,7 @@ import { useEffect, useRef, type ReactElement } from 'react';
 
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useBanner } from '@/components/ui/banner';
-import { StatusPill } from '@/components/ui/badge';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { Button } from '@/components/ui/button';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { contactCustomerLine } from './contact-customer-line';
@@ -86,9 +86,7 @@ export function FieldWorkPackOverview({
             Kunde, Einsatzort und Arbeitsziel auf einen Blick.
           </p>
         </div>
-        <StatusPill domain="priority" state={job.priority}>
-          Priorität {JOB_PRIORITY_LABELS[job.priority]}
-        </StatusPill>
+        {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
       </div>
 
       <FieldWorkPackOverviewFacts job={job} siteAccess={siteAccess} />

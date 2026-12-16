@@ -1,6 +1,7 @@
 'use client';
 
-import { Palmtree, Plus } from 'lucide-react';
+import { KindIcon } from '@/components/ui/kind-icon';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { OwnVacationOverview } from '@/lib/vacation/actions';
@@ -38,9 +39,7 @@ export function OwnVacationBalanceSummary({
 
   return (
     <div className="flex items-start gap-4">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
-        <Palmtree className="h-6 w-6 text-chart-1" />
-      </div>
+      <KindIcon kind="vacation" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="text-sm font-medium">Urlaubsanspruch {overview?.year}</span>

@@ -5,6 +5,7 @@ import { ListBlock, MessageBlock, PageBlock, PageTitle, RegionBlock } from './fo
 import { ButtonBlock, ControlBlock, FieldBlock } from './foundation-controls';
 import { LayerBlock } from './foundation-layers';
 import { exposeInteractionStates } from './foundation-stylesheet';
+import { MarkerBlock } from './foundation-markers';
 import { StatusBlock } from './foundation-status';
 import { ColorBlock, SpaceBlock, TypeBlock } from './foundation-tokens';
 
@@ -36,6 +37,7 @@ export function FoundationPage(): React.JSX.Element {
         <PageBody maxWidth="wide">
           <ColorBlock key={dark ? 'dark' : 'light'} />
           <StatusBlock />
+          <MarkerBlock />
           <TypeBlock />
           <SpaceBlock />
           <ButtonBlock />

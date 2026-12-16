@@ -1,5 +1,6 @@
 'use client';
 
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 import { StatusPill } from '@/components/ui/badge';
 import { useCallback, type ReactNode } from 'react';
@@ -99,11 +100,7 @@ function buildJobDetailIdentityFields({
     },
     {
       label: 'Priorität',
-      value: (
-        <StatusPill domain="priority" state={liveJob.priority}>
-          {JOB_PRIORITY_LABELS[liveJob.priority]}
-        </StatusPill>
-      ),
+      value: jobPriorityMark(liveJob.priority),
       editableConfig: isAdminOrManager
         ? {
             type: 'select',
