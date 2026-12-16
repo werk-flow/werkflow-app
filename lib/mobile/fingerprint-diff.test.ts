@@ -39,10 +39,13 @@ test('a config file that failed to load is no proof on the head, and the base ma
   expect(fingerprintProblems(unconfigured, 'ios', false)).toEqual([]);
 });
 
-test('a source outside the files that start the check is refused', () => {
-  const token = file('../../packages/design-tokens/src/colors.ts');
-  expect(fingerprintProblems(fingerprint([...COMPLETE, token]), 'ios', true)).toEqual([
+test('a source outside the files that start the check is refused, compiled by Expo or not', () => {
+  const path = '../../packages/design-tokens/src/colors';
+  const compiled = { ...contents(`${path}.js`), reasons: ['expoConfigPlugins'] };
+  const sources = [...COMPLETE, file(`${path}.ts`), compiled];
+  expect(fingerprintProblems(fingerprint(sources), 'ios', true)).toEqual([
     'packages/design-tokens/src/colors.ts is part of the fingerprint, but lib/mobile/native-change.ts does not name it',
+    'packages/design-tokens/src/colors.js is part of the fingerprint, but lib/mobile/native-change.ts does not name it',
   ]);
 });
 

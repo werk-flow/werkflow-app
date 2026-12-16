@@ -17,8 +17,12 @@ export type Fingerprint = z.infer<typeof fingerprintSchema>;
 
 export const parseFingerprint = (output: string): Fingerprint => fingerprintSchema.parse(JSON.parse(output));
 
-const nameOf = ({ type, id, filePath }: Fingerprint['sources'][number]): string =>
-  id ?? (filePath ? join('apps/mobile', filePath) : type);
+/** The file or folder behind a source, from the repository's root. Expo names a module it compiled, such as a TypeScript plugin, by `id`. */
+function pathOf({ id, filePath, reasons }: Fingerprint['sources'][number]): string | undefined {
+  const path = filePath ?? (reasons.includes('expoConfigPlugins') ? id : undefined);
+  return path === undefined ? undefined : join('apps/mobile', path);
+}
+const nameOf = (entry: Fingerprint['sources'][number]): string => pathOf(entry) ?? entry.id ?? entry.type;
 
 /** Why a fingerprint misses a part of the app, or is built from a file that does not start the check. */
 export function fingerprintProblems(
@@ -34,8 +38,7 @@ export function fingerprintProblems(
   if (configured && !sources.some(({ reasons }) => reasons.includes('nativeBuilder')))
     missing.push('Expo left out the sources of apps/mobile/fingerprint.config.js: the file failed to load');
   const unwatched = sources
-    .filter(({ filePath }) => filePath !== undefined)
-    .map(nameOf)
+    .flatMap((entry) => pathOf(entry) ?? [])
     .filter((file) => !/(^|\/)node_modules\//.test(file) && !isNativeInput(file))
     .map((file) => `${file} is part of the fingerprint, but lib/mobile/native-change.ts does not name it`);
   return [...missing, ...unwatched];

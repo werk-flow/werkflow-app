@@ -233,6 +233,6 @@ test('a native input counts on every page and under its old name, and an unliste
 test('the inputs are the app, its patches and what decides its packages', () => {
   const files = ['apps/mobile/plugins/x.ts', 'patches/a.patch', 'bun.lock', 'package.json', 'bunfig.toml'];
   for (const file of files) expect(isNativeInput(file), file).toBe(true);
-  for (const file of ['app/page.tsx', 'packages/database-types/package.json', 'docs/apps/mobile/x.md'])
+  for (const file of ['app/page.tsx', 'packages/database-types/package.json', 'lib/mobile/native-project.ts'])
     expect(isNativeInput(file), file).toBe(false);
 });
