@@ -99,15 +99,15 @@ const CountBadge = React.memo(function CountBadge({
 });
 
 const PILL =
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-sm border border-transparent px-2 py-0.5 text-xs font-semibold whitespace-nowrap';
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-sm px-2 py-0.75 text-xs font-semibold whitespace-nowrap';
 
-/** `md` is the default. The others have no border and differ in their padding. */
+/** `md` is the default. The others differ in their padding. */
 const PILL_SIZES = {
   md: '',
-  xs: 'border-0 px-1.5',
-  sm: 'border-0',
-  lg: 'border-0 px-2.5',
-  xl: 'border-0 px-3 py-1',
+  xs: 'px-1.5 py-0.5',
+  sm: 'py-0.5',
+  lg: 'px-2.5 py-0.5',
+  xl: 'px-3 py-1',
 } as const;
 
 type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {

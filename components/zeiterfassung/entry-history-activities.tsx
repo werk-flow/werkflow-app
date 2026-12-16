@@ -5,11 +5,10 @@ import { ListRow } from '@/components/ui/list-row';
 import type { ActivityDay } from '@/lib/time-tracking/activity-days';
 import { intervalAnchor, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
-import { TIME_ACTIVITY_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
+import { TIME_ACTIVITY_LABELS, TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { activityCorrectsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { formatBerlin } from '@/lib/utils';
-import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
 
 // An employee's Verlauf: their days, newest first, each with one row per

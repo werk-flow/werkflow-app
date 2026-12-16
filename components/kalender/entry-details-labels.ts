@@ -3,9 +3,8 @@
 import type { StatusStates } from '@/components/auftraege/status-classes';
 import type { FailureFacts } from '@werkflow/copy/action-messages';
 import { calendarRefusalMessage } from '@/lib/calendar/messages';
-import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
+import { TIME_ENTRY_STATUS_LABELS, type TimeEntry, type WorkSession } from '@/lib/time-tracking/types';
 import { formatBerlin, formatLocalCalendarDay } from '@/lib/utils';
 
 /** An entry's state in the status map's domain `timeEntry`, with its word. */

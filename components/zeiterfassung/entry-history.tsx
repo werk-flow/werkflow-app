@@ -18,7 +18,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import { TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { correctsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -47,7 +47,6 @@ import {
 } from './entry-history-read';
 import { activityDays } from '@/lib/time-tracking/activity-days';
 import { intervalAnchor } from '@/lib/time-tracking/activity-intervals';
-import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
 import { useWithdrawSubmission } from './use-withdraw-submission';
 
 // Settle key for a correction that adds time (no row yet); entry ids are UUIDs.

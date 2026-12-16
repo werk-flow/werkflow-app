@@ -37,7 +37,7 @@ import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-mess
 import { SERVICE_CASE_STATUS_LABELS } from '@/lib/service-cases/types';
 import { PERIOD_STATE_LABELS } from '@/lib/time-accounts/presentation';
 import { TIME_CORRECTION_STATUS_LABELS } from '@/lib/time-corrections/types';
-import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/entry-status-labels';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
 import { VACATION_STATUS_LABELS } from '@/lib/vacation/types';
 import { Block, Columns, Group, Row } from './foundation-parts';
 
