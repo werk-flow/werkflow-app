@@ -16,6 +16,14 @@ export const SERVICE_SQL_FILES: readonly string[] = [
   'maintenance_contracts.sql',
 ];
 
+/** Writes into a closed month, against its first close, and the rules a closed month freezes (`sql:closed-period-writes`). */
+export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
+  'closed_period_writes.sql',
+  'first_period_close_concurrency.sql',
+  'standby_working_time_rules.sql',
+  'standby_allowance_rules.sql',
+];
+
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
 export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
   'maintenance_missed_visits.sql',
