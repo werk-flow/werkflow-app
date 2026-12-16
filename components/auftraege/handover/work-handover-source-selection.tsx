@@ -1,11 +1,10 @@
 'use client';
 
+import type { ReactElement } from 'react';
 import { Save } from 'lucide-react';
-import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Label } from '@/components/ui/label';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
@@ -14,39 +13,14 @@ import { FeedbackText } from './work-handover-feedback';
 
 type WorkHandoverSourceSelectionProps = {
   initialWorkspace: WorkHandoverWorkspace;
-  workHref: string;
+  nextStep: ReactElement;
   review: WorkHandoverReview;
   actions: WorkHandoverActions;
 };
 
-/** The empty selection names what the reviewer does first, where. */
-function WorkHandoverNextStep({
-  targetType,
-  href,
-}: {
-  targetType: WorkHandoverWorkspace['targetType'];
-  href: string;
-}) {
-  return (
-    <EmptyState
-      title="Noch keine Unterlagen zum Übergeben"
-      reason={
-        targetType === 'job'
-          ? 'Gib zuerst im Auftrag einen Arbeitsnachweis für die Kundendokumentation frei. Danach wählst du ihn hier aus.'
-          : 'Gib zuerst im Projekt einen Arbeitsnachweis für die Kundendokumentation frei oder übergib einen seiner Aufträge. Danach wählst du hier aus.'
-      }
-      action={
-        <Button variant="outline" asChild>
-          <Link href={href}>{targetType === 'job' ? 'Auftrag öffnen' : 'Projekt öffnen'}</Link>
-        </Button>
-      }
-    />
-  );
-}
-
 export function WorkHandoverSourceSelection({
   initialWorkspace,
-  workHref,
+  nextStep,
   review,
   actions,
 }: WorkHandoverSourceSelectionProps) {
@@ -87,7 +61,7 @@ export function WorkHandoverSourceSelection({
           })}
         </div>
       ) : (
-        <WorkHandoverNextStep targetType={initialWorkspace.targetType} href={workHref} />
+        nextStep
       )}
       {(initialWorkspace.availableSources.length > 0 || initialWorkspace.staleSourceCount > 0) && (
         <Button
