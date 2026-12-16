@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Fragment, type ReactNode } from 'react';
-import { Building2 } from 'lucide-react';
 
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -168,7 +167,6 @@ export function ClientsTable({ rows, isBusy, actions, isFiltered, onResetSearch 
     if (actions.isArchivedView && !isFiltered)
       return (
         <EmptyState
-          icon={Building2}
           title="Noch keine archivierten Kunden"
           reason="Du hast noch keinen Kunden archiviert."
           nextStep="Archivieren geht über das Aktionsmenü eines Kunden; Aufträge und Verlauf bleiben dabei erhalten."
@@ -176,7 +174,6 @@ export function ClientsTable({ rows, isBusy, actions, isFiltered, onResetSearch 
       );
     return isFiltered ? (
       <EmptyState
-        icon={Building2}
         title="Keine Kunden gefunden"
         reason="Zu deiner Suche passt kein Kunde."
         resetLabel="Suche leeren"
@@ -184,7 +181,6 @@ export function ClientsTable({ rows, isBusy, actions, isFiltered, onResetSearch 
       />
     ) : (
       <EmptyState
-        icon={Building2}
         title="Noch keine Kunden"
         reason="Deine Organisation hat noch keinen Kunden."
         nextStep="Lege oben deinen ersten Kunden an."

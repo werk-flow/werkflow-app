@@ -18,7 +18,7 @@ export function GoodsReceiptHistory({
   if (receipts === null)
     return (
       <RegionLoadError title="Die Wareneingänge konnten nicht geladen werden">
-        Die Bestellung und ihre Positionen sind aktuell. Versuche es noch einmal.
+        Die Bestellung und ihre Positionen sind aktuell.
       </RegionLoadError>
     );
   if (receipts.length === 0) return null;

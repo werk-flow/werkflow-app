@@ -54,7 +54,7 @@ export function StaleRegion({
             pending={retry.isPending}
             className="shrink-0"
           >
-            Erneut laden
+            Erneut versuchen
           </Button>
         </div>
       )}

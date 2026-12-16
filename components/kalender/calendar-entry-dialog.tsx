@@ -168,9 +168,7 @@ function EntryDialogMemberState({
         </div>
       )}
       {hasDataLoadFailed && (
-        <SectionError onRetry={memberView.replace}>
-          Die Mitarbeiter konnten nicht geladen werden.
-        </SectionError>
+        <SectionError title="Die Mitarbeiter konnten nicht geladen werden" onRetry={memberView.replace} />
       )}
     </>
   );

@@ -39,7 +39,6 @@ export function LocationsView({
   if (shownLocations.length === 0) {
     return (
       <EmptyState
-        icon={Warehouse}
         title="Noch keine Lager"
         reason="Ohne Lager weiß WerkFlow nicht, wo dein Bestand liegt."
         nextStep="Lege das erste über „Lager anlegen“ an, auch ein Fahrzeug zählt."

@@ -252,11 +252,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
   ]);
 
   if (requestError) {
-    return (
-      <RegionLoadError title="Die Anfrage konnte nicht geladen werden">
-        Die Anfrage ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Anfrage konnte nicht geladen werden" />;
   }
   if (!requestRow) notFound();
 
@@ -275,7 +271,6 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
     return (
       <RegionLoadError title="Die Anfrage konnte nicht geladen werden">
         Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.
-        Versuche es in einem Moment erneut.
       </RegionLoadError>
     );
   }

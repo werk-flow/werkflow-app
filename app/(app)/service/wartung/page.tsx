@@ -87,9 +87,7 @@ async function CompletedVisits({ searchParams }: { searchParams: SearchParams })
     page: parseListPage(typeof value === 'string' ? value : undefined),
   });
   if (!result.success) {
-    return (
-      <RegionLoadError>Die abgeschlossenen Wartungsbesuche konnten nicht geladen werden.</RegionLoadError>
-    );
+    return <RegionLoadError title="Die abgeschlossenen Wartungsbesuche konnten nicht geladen werden" />;
   }
   return <ServiceReportList initial={result.page} />;
 }
@@ -110,13 +108,15 @@ async function MaintenanceWorkspace({ searchParams }: { searchParams: SearchPara
     if (result.error === 'not_authorized') redirect('/auftraege');
     if (result.error === 'not_authenticated') redirect('/login');
     return (
-      <RegionLoadError>
-        {result.error === 'no_active_org'
-          ? 'Es ist keine aktive Organisation ausgewählt.'
-          : result.error === 'not_a_member'
-            ? 'Du bist kein Mitglied der ausgewählten Organisation.'
-            : 'Die Wartungsübersicht konnte nicht geladen werden.'}
-      </RegionLoadError>
+      <RegionLoadError
+        title={
+          result.error === 'no_active_org'
+            ? 'Es ist keine aktive Organisation ausgewählt.'
+            : result.error === 'not_a_member'
+              ? 'Du bist kein Mitglied der ausgewählten Organisation.'
+              : 'Die Wartungsübersicht konnte nicht geladen werden.'
+        }
+      />
     );
   }
   // A failed catalog read leaves the lists in place: the dialog field that needs it shows the failure.

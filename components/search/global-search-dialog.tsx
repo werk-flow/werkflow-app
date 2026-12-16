@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
-import { SearchX } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { Button } from '@/components/ui/button';
@@ -133,7 +132,6 @@ function ResultGroups({
   if (shown.every((group) => group.status === 'loaded' && group.hits.length === 0))
     return (
       <EmptyState
-        icon={SearchX}
         title="Keine Treffer gefunden"
         reason="Zu deiner Suche passt nichts, was du sehen darfst."
         nextStep="Prüfe die Schreibweise oder suche nach einer Nummer, Telefonnummer oder Straße."

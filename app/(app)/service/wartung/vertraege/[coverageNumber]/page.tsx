@@ -38,11 +38,7 @@ async function ContractDetail({ params, searchParams }: Props) {
     )
       notFound();
     if (result.error === 'not_authenticated') redirect('/login');
-    return (
-      <RegionLoadError title="Der Wartungsvertrag konnte nicht geladen werden">
-        Versuche es erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Wartungsvertrag konnte nicht geladen werden" />;
   }
   return (
     <MaintenanceContractContent key={result.detail.coverage.id} detail={result.detail}>
@@ -55,12 +51,7 @@ async function ContractDetail({ params, searchParams }: Props) {
 
 async function ContractPlans({ coverageNumber, page }: { coverageNumber: string; page: number }) {
   const result = await getMaintenanceContractPlans({ coverageNumber, page });
-  if (!result.success)
-    return (
-      <RegionLoadError title="Die Wartungspläne konnten nicht geladen werden">
-        Versuche es erneut.
-      </RegionLoadError>
-    );
+  if (!result.success) return <RegionLoadError title="Die Wartungspläne konnten nicht geladen werden" />;
   if (result.planPage.page !== page)
     redirect(`${maintenanceContractHref(coverageNumber)}?page=${result.planPage.page}`);
   return <MaintenanceContractPlans planPage={result.planPage} />;

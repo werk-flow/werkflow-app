@@ -1,7 +1,7 @@
 'use client';
 
 import { EmptyState } from '@/components/ui/empty-state';
-import { Briefcase, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
@@ -165,11 +165,9 @@ export function EmbeddedAuftraegeSection({
     return (
       <>
         <EmptyState
-          icon={Briefcase}
           title={emptyTitle}
           reason={emptyReason}
           {...(createButton ? { action: createButton } : { nextStep: 'Aufträge legt das Büro an.' })}
-          className="rounded-lg border border-dashed bg-card"
         />
         {createDialogs}
       </>

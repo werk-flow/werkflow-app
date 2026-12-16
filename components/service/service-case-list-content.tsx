@@ -6,7 +6,7 @@ import { SectionError } from '@/components/ui/section-error';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactElement } from 'react';
-import { MapPin, Plus, Siren } from 'lucide-react';
+import { MapPin, Plus } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -302,14 +302,12 @@ function ServiceCaseEmptyState({
 }): ReactElement {
   return hasAnyCase ? (
     <EmptyState
-      icon={Siren}
       title="Keine Servicefälle gefunden"
       reason="Zu Suche und Status passt kein Servicefall."
       onReset={onResetFilters}
     />
   ) : (
     <EmptyState
-      icon={Siren}
       title="Noch keine Servicefälle"
       reason="Ein Servicefall entsteht, wenn eine Störung oder Reparatur gemeldet wird."
       nextStep="Erfasse den ersten, sobald ein Kunde anruft."
@@ -375,9 +373,10 @@ function ServiceCaseListResults({
   return (
     <>
       {live.isStale && (
-        <SectionError onRetry={live.replace}>
-          Die angezeigten Servicefälle konnten nicht aktualisiert werden.
-        </SectionError>
+        <SectionError
+          title="Die angezeigten Servicefälle konnten nicht aktualisiert werden"
+          onRetry={live.replace}
+        />
       )}
       {page.cases.length === 0 && visiblePending.length === 0 ? (
         <ServiceCaseEmptyState hasAnyCase={page.hasAnyCase} onResetFilters={onResetFilters} />

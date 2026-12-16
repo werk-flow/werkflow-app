@@ -289,11 +289,11 @@ test('a failed signature read offers its retry', async ({ page }) => {
   await saveButton(dialog).click();
 
   const recorded = dialog.getByRole('region', { name: 'Kundenentscheidung' });
-  await expect(recorded).toContainText('Die Unterschrift konnte nicht geladen werden.');
+  await expect(recorded).toContainText('Die Unterschrift konnte nicht geladen werden');
   await page.evaluate(() => {
     window.uiContractWorkArtifacts.failSignatureView = false;
   });
-  await recorded.getByRole('button', { name: 'Erneut laden' }).click();
+  await recorded.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(recorded.getByRole('img', { name: 'Unterschrift von Erika Beispiel' })).toBeVisible();
 });
 
@@ -309,11 +309,11 @@ test('an image that fails to load after its URL read offers a retry with a fresh
   await saveButton(dialog).click();
 
   const recorded = dialog.getByRole('region', { name: 'Kundenentscheidung' });
-  await expect(recorded).toContainText('Die Unterschrift konnte nicht geladen werden.');
+  await expect(recorded).toContainText('Die Unterschrift konnte nicht geladen werden');
   await page.evaluate(() => {
     window.uiContractWorkArtifacts.brokenSignatureImage = false;
   });
-  await recorded.getByRole('button', { name: 'Erneut laden' }).click();
+  await recorded.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(recorded.getByRole('img', { name: 'Unterschrift von Erika Beispiel' })).toBeVisible();
 });
 

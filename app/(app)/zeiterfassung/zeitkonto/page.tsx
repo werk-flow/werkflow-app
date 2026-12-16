@@ -36,9 +36,7 @@ export default async function TimeAccountPage() {
       {overview.success ? (
         <TimeAccountOverviewContent overview={overview.data} />
       ) : (
-        <RegionLoadError title="Dein Zeitkonto konnte nicht geladen werden">
-          Saldo und Monatswerte sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Dein Zeitkonto konnte nicht geladen werden" />
       )}
     </div>
   );

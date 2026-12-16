@@ -120,8 +120,8 @@ export function WorkLifecycleReadinessSection({
         Einsatzbereitschaft
       </h3>
       {snapshot.readinessLoadFailed ? (
-        <SectionError onRetry={onRetry}>
-          Die Einsatzbereitschaft konnte nicht geladen werden. Es wird nichts als erfüllt angenommen.
+        <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
+          Es wird nichts als erfüllt angenommen.
         </SectionError>
       ) : snapshot.readiness ? (
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

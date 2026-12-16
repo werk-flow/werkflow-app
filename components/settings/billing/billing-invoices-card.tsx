@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Download, ReceiptText } from 'lucide-react';
+import { Download } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -64,7 +64,7 @@ export function BillingInvoicesCard({
       <CardContent className="px-0">
         {invoices.length === 0 ? (
           <EmptyState
-            icon={ReceiptText}
+            className="px-6"
             title="Noch keine Rechnungen"
             reason="WerkFlow hat dir noch nichts berechnet."
             nextStep="Jede Rechnung erscheint hier, sobald sie gestellt ist."

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
-import { CalendarClock, FileCheck2, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
@@ -204,7 +204,6 @@ function DueListEmpty({
   if (hasAnyDue && overdueOnly)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine überfällige Fälligkeit gefunden"
         reason="Zu deiner Auswahl liegt keine offene Fälligkeit vor heute."
         resetLabel="Alle Fälligkeiten zeigen"
@@ -214,7 +213,6 @@ function DueListEmpty({
   if (hasAnyDue)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Fälligkeiten gefunden"
         reason="Zu deiner Suche gibt es auf dieser Seite keine offene Fälligkeit."
         resetLabel="Suche leeren"
@@ -223,7 +221,6 @@ function DueListEmpty({
     );
   return (
     <EmptyState
-      icon={CalendarClock}
       title="Keine offenen Wartungsfälligkeiten"
       reason="Fälligkeiten entstehen nur aus aktiven Wartungsplänen."
       nextStep="Aktiviere unter „Pläne“ einen Wartungsplan; dann entstehen die Fälligkeiten der nächsten 18 Monate."
@@ -390,7 +387,6 @@ export function MaintenanceCoverageList({
   if (coverages.length === 0 && pendingCoverages.length === 0 && hasAnyCoverage) {
     return (
       <EmptyState
-        icon={FileCheck2}
         title="Keine Wartungsverträge gefunden"
         reason="Zu deiner Suche gibt es auf dieser Seite keinen Wartungsvertrag."
         resetLabel="Suche leeren"
@@ -400,7 +396,6 @@ export function MaintenanceCoverageList({
   }
   return coverages.length === 0 && pendingCoverages.length === 0 ? (
     <EmptyState
-      icon={FileCheck2}
       title="Noch keine Wartungsverträge"
       reason="Ein Vertrag hält fest, welche Anlagen eines Kunden du regelmäßig wartest."
       nextStep="Erfasse einen für eine Anlage, ein Haus oder alle Häuser eines Kunden und ordne ihm Wartungspläne zu."

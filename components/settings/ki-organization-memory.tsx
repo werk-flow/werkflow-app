@@ -211,9 +211,7 @@ export function KiOrganizationMemory({
           ))}
         </StaleRegion>
       ) : (
-        <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden">
-          Es ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-        </RegionLoadError>
+        <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden" />
       )}
     </div>
   );

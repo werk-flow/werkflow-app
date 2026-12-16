@@ -102,9 +102,7 @@ export function ZeiterfassungContent({
             initialOverview={initialOverview}
           />
         ) : (
-          <RegionLoadError title="Deine Arbeitszeit konnte nicht geladen werden">
-            Stempelstatus und Wochenübersicht sind gerade nicht abrufbar. Versuche es in einem Moment erneut.
-          </RegionLoadError>
+          <RegionLoadError title="Deine Arbeitszeit konnte nicht geladen werden" />
         )}
       </TabsContent>
 

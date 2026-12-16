@@ -58,7 +58,7 @@ type UnifiedAuftraegeChildPaginationProps = {
 /** Paging (or the load error) of an expanded project's child jobs. */
 export function UnifiedAuftraegeChildPagination({ childPage }: UnifiedAuftraegeChildPaginationProps) {
   return childPage.error ? (
-    <SectionError onRetry={childPage.retry}>{childPage.error}</SectionError>
+    <SectionError title={childPage.error} onRetry={childPage.retry} />
   ) : (
     <ListPagination
       label="Projektaufträge"

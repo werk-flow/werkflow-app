@@ -61,11 +61,7 @@ function OnCallNow({
   }
   // A first read that failed leaves no data and no stale mark: the card shows the failure, never a lasting skeleton.
   if (live.isLoading) return <OnCallNowSkeleton />;
-  return (
-    <SectionError title="Die Bereitschaft konnte nicht geladen werden" onRetry={live.replace}>
-      Wer gerade Bereitschaft hat, ist gerade nicht abrufbar. Versuche es in einem Moment erneut.
-    </SectionError>
-  );
+  return <SectionError title="Die Bereitschaft konnte nicht geladen werden" onRetry={live.replace} />;
 }
 
 /** setTimeout holds at most 2^31 - 1 ms; a later change waits in steps. */

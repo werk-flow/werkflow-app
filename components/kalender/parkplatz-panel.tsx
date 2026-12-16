@@ -273,7 +273,6 @@ export function ParkplatzPanel({
       <div className="flex-1 space-y-2 overflow-y-auto p-3 pb-24">
         {jobs.length === 0 ? (
           <EmptyState
-            icon={ParkingSquare}
             title="Noch keine geparkten Aufträge"
             reason="Geparkt ist, was du bewusst noch nicht einplanst."
             nextStep="Ziehe Aufträge hierher, um sie zu parken."

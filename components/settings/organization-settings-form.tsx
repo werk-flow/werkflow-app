@@ -129,7 +129,7 @@ function OrganizationDetailsCard({
         <div className="space-y-1">
           <p className="text-sm font-medium text-foreground">Mitglieder</p>
           {memberCount === null ? (
-            <RegionLoadError>Die Mitgliederzahl konnte nicht geladen werden.</RegionLoadError>
+            <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
           ) : (
             <p className="text-sm text-muted-foreground tabular-nums">{memberCount}</p>
           )}
@@ -321,9 +321,7 @@ function DangerZoneCard({
           Diese Aktion sollte nur genutzt werden, wenn die Organisation wirklich nicht mehr benötigt wird.
         </p>
         {deletionScope === 'load_failed' ? (
-          <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden">
-            Versuche es in einem Moment erneut.
-          </RegionLoadError>
+          <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden" />
         ) : (
           <DeleteOrgDialog orgName={orgName} scope={canEdit ? deletionScope : null} />
         )}

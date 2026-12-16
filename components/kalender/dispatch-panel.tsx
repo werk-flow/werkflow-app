@@ -79,7 +79,7 @@ function DispatchPanelList({
 }): React.JSX.Element {
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-4">
-      {loadError && <SectionError onRetry={() => void retry()}>{loadError}</SectionError>}
+      {loadError && <SectionError title={loadError} onRetry={() => void retry()} />}
       {!overview && !loadError && <DispatchPanelLoading />}
 
       <StaleRegion stale={isStale} onRetry={retry} className="space-y-5">

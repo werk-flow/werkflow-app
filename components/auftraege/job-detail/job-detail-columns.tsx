@@ -215,7 +215,7 @@ export function JobDetailMainColumn({
           currentUserActor={currentUserActor}
         />
       ) : (
-        <RegionLoadError>Arbeitsanweisungen konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Arbeitsanweisungen konnten nicht geladen werden" />
       )}
 
       {initialArtifacts ? (
@@ -234,7 +234,7 @@ export function JobDetailMainColumn({
           recordedVisit={artifactRecordedVisit}
         />
       ) : (
-        <RegionLoadError>Arbeitsnachweise konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
       {isAdminOrManager && <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />}
@@ -334,7 +334,7 @@ export function JobDetailSideColumn({
           waitingIdsBaskets={waitingIdsBaskets}
         />
       ) : (
-        <RegionLoadError>Material und Inventar konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
       )}
       {isAdminOrManager && <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />}
 
@@ -349,7 +349,7 @@ export function JobDetailSideColumn({
           canManage={isAdminOrManager}
         />
       ) : (
-        <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
       )}
 
       {/* Zeiterfassung und Aktivität */}

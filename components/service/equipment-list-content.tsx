@@ -6,7 +6,7 @@ import { SectionError } from '@/components/ui/section-error';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactElement } from 'react';
-import { MapPin, Plus, Wrench } from 'lucide-react';
+import { MapPin, Plus } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -335,7 +335,6 @@ function EquipmentEmptyState({
   ) {
     return (
       <EmptyState
-        icon={Wrench}
         title="Keine aktiven Anlagen"
         reason="Alle Anlagen sind archiviert."
         onReset={() => onChangeFilters({ includeArchived: true })}
@@ -345,7 +344,6 @@ function EquipmentEmptyState({
   }
   return hasAnyEquipment ? (
     <EmptyState
-      icon={Wrench}
       title="Keine Anlagen gefunden"
       reason={`Zu Suche und Filtern passt keine Anlage.${query.includeArchived ? '' : ' Archivierte Anlagen sind ausgeblendet.'}`}
       // The archive scope stays: it is a view the user chose, and clearing it could empty the list again.
@@ -353,7 +351,6 @@ function EquipmentEmptyState({
     />
   ) : (
     <EmptyState
-      icon={Wrench}
       title="Noch keine Anlagen"
       reason="Hier stehen die bei deinen Kunden eingebauten Heizungen, Wärmepumpen und Geräte."
       nextStep="Erfasse die erste über „Anlage erfassen“."
@@ -422,9 +419,10 @@ function EquipmentListResults({
   return (
     <UsableContent name="anlagen" count={page.equipment.length}>
       {live.isStale && (
-        <SectionError onRetry={live.replace}>
-          Die angezeigten Anlagendaten konnten nicht aktualisiert werden.
-        </SectionError>
+        <SectionError
+          title="Die angezeigten Anlagendaten konnten nicht aktualisiert werden"
+          onRetry={live.replace}
+        />
       )}
       {page.equipment.length === 0 && visiblePending.length === 0 ? (
         <EquipmentEmptyState

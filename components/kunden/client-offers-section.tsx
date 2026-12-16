@@ -21,10 +21,9 @@ export function ClientOffersSection({ clientId, offers }: { clientId: string; of
         <SectionTitle>Angebote</SectionTitle>
       </div>
       {!offers ? (
-        <RegionLoadError>Die Angebote dieses Kunden konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Angebote dieses Kunden konnten nicht geladen werden" />
       ) : offers.entries.length === 0 ? (
         <EmptyState
-          icon={FileText}
           title="Keine Angebote"
           reason="Für diesen Kunden gibt es noch kein Angebot."
           nextStep="Ein Angebot legst du unter Angebote an und wählst dort diesen Kunden."

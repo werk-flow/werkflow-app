@@ -1,4 +1,4 @@
-import { Search, Wrench } from 'lucide-react';
+import { Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
@@ -143,13 +143,11 @@ export function RegionBlock() {
       <Group title="Leer" note="Was fehlt, warum, und genau ein nächster Schritt.">
         <Columns width={280}>
           <EmptyState
-            icon={Wrench}
             title="Noch keine Aufträge"
             reason="Hier erscheinen Aufträge, sobald einer angelegt ist."
             action={<Button variant="outline">Auftrag anlegen</Button>}
           />
           <EmptyState
-            icon={Search}
             title="Keine Aufträge gefunden"
             reason="Kein Auftrag passt zu deinem Filter."
             onReset={ignore}
@@ -180,12 +178,21 @@ export function RegionBlock() {
           </Example>
         </Columns>
       </Group>
-      <Group title="Fehler" note="Der Rest der Seite bleibt benutzbar.">
+      <Group
+        title="Fehler"
+        note="Was nicht geladen wurde, was trotzdem geht, und der Weg zurück. Ohne „Erneut versuchen“ steht dort, was zuerst zu erledigen ist."
+      >
         <Columns width={320}>
-          <SectionError title="Termine" onRetry={retry}>
-            Die Termine konnten nicht geladen werden.
+          <SectionError title="Die Termine konnten nicht geladen werden" onRetry={retry} />
+          <RegionLoadError title="Das Material konnte nicht geladen werden">
+            Die übrigen Angaben zum Auftrag sind aktuell.
+          </RegionLoadError>
+          <SectionError title="Die Rechnung lässt sich noch nicht ausstellen">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Die Steuernummer fehlt.</li>
+              <li>Eine Position hat keinen Preis.</li>
+            </ul>
           </SectionError>
-          <RegionLoadError title="Material">Das Material konnte nicht geladen werden.</RegionLoadError>
           <StaleRegion stale onRetry={retry}>
             <ListRow>
               <span className="text-sm">Pumpe tauschen</span>

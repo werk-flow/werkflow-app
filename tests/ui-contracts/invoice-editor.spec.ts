@@ -184,8 +184,8 @@ test('a failed delivery proposal can be retried from its region', async ({ page 
   await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, 'load_failed');
-  await expect(visibleText(page, 'Die Versandvorschläge konnten nicht geladen werden.')).toBeVisible();
-  await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await expect(visibleText(page, 'Die Versandvorschläge konnten nicht geladen werden')).toBeVisible();
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, null);
   await expect(page.getByRole('heading', { name: 'Rechnung per E-Mail senden' })).toBeVisible();

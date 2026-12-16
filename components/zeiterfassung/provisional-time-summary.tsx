@@ -70,9 +70,11 @@ export function ProvisionalTimeSummary({
   // A failed read is not "no pending corrections": say so and offer a retry.
   if (!summary) {
     return (
-      <SectionError className="mb-4" onRetry={view.replace}>
-        Offene Korrekturen und Nachträge konnten nicht geladen werden.
-      </SectionError>
+      <SectionError
+        title="Offene Korrekturen und Nachträge konnten nicht geladen werden"
+        className="mb-4"
+        onRetry={view.replace}
+      />
     );
   }
   if (summary.count + summary.submissionCount === 0) return null;

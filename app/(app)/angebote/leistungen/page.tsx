@@ -35,9 +35,7 @@ async function LeistungenData({
     return (
       <>
         <PageActionUnavailable />
-        <RegionLoadError title="Leistungen konnten nicht geladen werden">
-          Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Leistungen konnten nicht geladen werden" />
       </>
     );
   }

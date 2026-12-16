@@ -69,9 +69,10 @@ function ExceptionRegion({
   if (attention.isLoading) return <OfficeStartSkeleton />;
   if (!sections) {
     return (
-      <SectionError onRetry={attention.replace}>
-        Was deine Entscheidung braucht, konnte nicht geladen werden. Bitte versuche es erneut.
-      </SectionError>
+      <SectionError
+        title="Was deine Entscheidung braucht, konnte nicht geladen werden"
+        onRetry={attention.replace}
+      />
     );
   }
   if (sections.length === 0 && !attention.isStale) return null;

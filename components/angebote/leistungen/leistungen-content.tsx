@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Undo2, Wrench } from 'lucide-react';
+import { Undo2 } from 'lucide-react';
 
 import { usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -308,7 +308,6 @@ function LeistungenEmpty({
   if (!hasAnyLeistung) {
     return (
       <EmptyState
-        icon={Wrench}
         title="Noch keine Leistungen"
         reason="Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten."
         nextStep="Lege die erste über „Leistung anlegen“ an."
@@ -318,7 +317,6 @@ function LeistungenEmpty({
   const archiveOnly = query.view === 'archiviert' && !query.search;
   return (
     <EmptyState
-      icon={Wrench}
       title="Keine Leistungen gefunden"
       reason={
         archiveOnly ? 'Du hast noch keine Leistung archiviert.' : 'Zu Suche und Ansicht passt keine Leistung.'

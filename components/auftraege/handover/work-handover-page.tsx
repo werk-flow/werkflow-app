@@ -27,11 +27,7 @@ export function WorkHandoverPage({
 }): ReactElement {
   if (!result.success) {
     if (HANDOVER_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return (
-      <RegionLoadError title="Die Übergabe konnte nicht geladen werden">
-        Die Übergabeprüfung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />;
   }
   const { workspace } = result;
   const { targetType, targetId, targetSnapshot } = workspace;

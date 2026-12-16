@@ -96,7 +96,7 @@ const SYNCHRONOUS_TABLES = [
   'components/angebote/leistungen/leistung-price-dialog.tsx',
   // The price history of one article, rendered from the inventory page's
   // payload inside the article dialog; the page's skeleton covers the read,
-  // and a failed read shows „Erneut laden“ in the tab.
+  // and a failed read shows „Erneut versuchen“ in the tab.
   'components/inventar/article-prices-panel.tsx',
 ];
 

@@ -41,11 +41,7 @@ async function EquipmentList({ searchParams }: { searchParams: SearchParams }) {
     ) {
       redirect('/login');
     }
-    return (
-      <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden">
-        Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" />;
   }
   return <EquipmentListContent initialPage={result.page} query={query} />;
 }

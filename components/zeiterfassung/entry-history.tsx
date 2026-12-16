@@ -4,7 +4,6 @@ import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRef, useState } from 'react';
-import { Clock } from 'lucide-react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
@@ -286,7 +285,6 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
   if (layout === 'entries' ? data.entries.length === 0 : data.days.length === 0) {
     return (
       <EmptyState
-        icon={Clock}
         title="Keine Einträge gefunden"
         reason="Im gewählten Zeitraum passt kein Eintrag zu den Filtern."
         onReset={onResetFilters}
@@ -327,13 +325,10 @@ function EntryHistoryRegion({
   onResetFilters,
   ...actionProps
 }: EntryHistoryRegionProps) {
-  const loadError = (
-    <SectionError onRetry={view.replace}>Die Einträge konnten nicht geladen werden.</SectionError>
-  );
+  const loadError = <SectionError title="Die Einträge konnten nicht geladen werden" onRetry={view.replace} />;
 
   return !hasRange ? (
     <EmptyState
-      icon={Clock}
       title="Zeitraum wählen"
       reason="Ohne Von- und Bis-Datum zeigt die Liste keine Einträge."
       resetLabel="Standardzeitraum zeigen"

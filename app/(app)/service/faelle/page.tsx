@@ -38,11 +38,7 @@ async function ServiceCaseList({ searchParams }: { searchParams: SearchParams })
   if (!result.success) {
     if (result.error === 'not_authorized') redirect('/auftraege');
     if (['not_authenticated', 'no_active_org', 'not_a_member'].includes(result.error)) redirect('/login');
-    return (
-      <RegionLoadError title="Servicefälle konnten nicht geladen werden">
-        Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Servicefälle konnten nicht geladen werden" />;
   }
   return <ServiceCaseListContent initialPage={result.page} query={query} />;
 }

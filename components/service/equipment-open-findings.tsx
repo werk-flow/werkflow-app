@@ -48,11 +48,7 @@ export function EquipmentOpenFindingsSection({
   if (!findings && live.isLoading) return null;
   // A failed first read, or a failed refresh of an empty list, has nothing to keep on screen.
   if (!findings || (findings.length === 0 && live.isStale)) {
-    return (
-      <SectionError title="Offene Mängel konnten nicht geladen werden" onRetry={live.replace}>
-        Versuche es in einem Moment erneut.
-      </SectionError>
-    );
+    return <SectionError title="Offene Mängel konnten nicht geladen werden" onRetry={live.replace} />;
   }
   if (findings.length === 0) return null;
   return (

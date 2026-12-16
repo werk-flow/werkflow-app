@@ -82,7 +82,7 @@ test('an ordinary document keeps every target and retries a failed target read',
       window.optionContract.requests.findIndex((request) => request.kind === 'jobs'),
     ),
   );
-  await dialog.getByRole('button', { name: 'Erneut laden' }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect
     .poll(() =>
       page.evaluate(() => window.optionContract.requests.filter((request) => request.kind === 'jobs').length),

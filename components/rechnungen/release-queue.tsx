@@ -102,7 +102,6 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
   if (entries.length === 0 && notices === NO_NOTICES) {
     return (
       <EmptyState
-        icon={Stamp}
         title="Keine Rechnung wartet auf Freigabe"
         reason="Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier."
         done

@@ -34,11 +34,7 @@ export default async function OrganizationSettingsPage() {
   const memberCount = await getCachedMemberCount(activeMembership.orgId).catch(() => null);
 
   if (error && error.code !== 'PGRST116') {
-    return (
-      <RegionLoadError title="Die Organisation konnte nicht geladen werden">
-        Die Organisationsdaten sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Organisation konnte nicht geladen werden" />;
   }
   if (!organization) redirect('/dashboard');
 

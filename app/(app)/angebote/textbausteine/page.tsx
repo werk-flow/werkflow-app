@@ -32,9 +32,7 @@ async function TextBlocksData({
     return (
       <>
         <PageActionUnavailable />
-        <RegionLoadError title="Textbausteine konnten nicht geladen werden">
-          Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Textbausteine konnten nicht geladen werden" />
       </>
     );
   }

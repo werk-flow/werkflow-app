@@ -1,6 +1,5 @@
 'use client';
 
-import { ReceiptText } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -69,7 +68,6 @@ export function InvoicesContent({
       {entries.length === 0 ? (
         hasAnyInvoice ? (
           <EmptyState
-            icon={ReceiptText}
             title="Keine Rechnungen gefunden"
             reason="Zu Suche und Status passt keine Rechnung."
             onReset={() => {
@@ -80,7 +78,6 @@ export function InvoicesContent({
           />
         ) : (
           <EmptyState
-            icon={ReceiptText}
             title="Noch keine Rechnungen"
             reason="Deine Organisation hat noch keine Rechnung geschrieben."
             nextStep="Erstelle die erste über „Rechnung erstellen“."

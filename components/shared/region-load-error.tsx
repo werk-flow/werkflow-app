@@ -15,18 +15,15 @@ export function RegionLoadError({
   className,
   children,
 }: {
-  title?: string;
+  /** What failed, such as „Die Rechnungen konnten nicht geladen werden“. */
+  title: string;
   className?: string;
-  children: ReactNode;
+  /** What still works, or what the failure means for the next step. */
+  children?: ReactNode;
 }): ReactElement {
   const { refresh, isPending } = useRouterRefresh();
   return (
-    <SectionError
-      {...(title ? { title } : {})}
-      {...(className ? { className } : {})}
-      onRetry={refresh}
-      retryPending={isPending}
-    >
+    <SectionError title={title} className={className} onRetry={refresh} retryPending={isPending}>
       {children}
     </SectionError>
   );

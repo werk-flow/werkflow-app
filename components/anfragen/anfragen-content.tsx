@@ -6,7 +6,6 @@ import { formatBerlinDateTime as formatReceivedAt } from '@/lib/utils';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Inbox } from 'lucide-react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -316,14 +315,12 @@ export function AnfragenContent({ entries, total, hasAnyRequest, query }: Anfrag
       {entries.length === 0 ? (
         !hasAnyRequest ? (
           <EmptyState
-            icon={Inbox}
             title="Noch keine Anfragen"
             reason="Anfragen entstehen, wenn ein Kunde anruft oder schreibt."
             nextStep="Erfasse die nächste direkt beim Anruf über „Anfrage erfassen“."
           />
         ) : (
           <EmptyState
-            icon={Inbox}
             title="Keine Anfragen gefunden"
             reason="Zu Suche und Status passt keine Anfrage."
             onReset={() => {

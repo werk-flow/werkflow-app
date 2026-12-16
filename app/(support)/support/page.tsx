@@ -28,11 +28,7 @@ async function QueueData({ searchParams }: { searchParams: QueueSearchParams }) 
   const result = await listSupportProblemReports(query);
   if (!result.success) {
     if (isSupportRefusal(result.error)) notFound();
-    return (
-      <RegionLoadError title="Die Meldungen konnten nicht geladen werden">
-        Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Meldungen konnten nicht geladen werden" />;
   }
   return <SupportQueue page={result.page} query={query} />;
 }

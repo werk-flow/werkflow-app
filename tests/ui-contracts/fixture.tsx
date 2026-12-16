@@ -551,7 +551,7 @@ function LiveViewEnableFixture(): React.JSX.Element {
       <output aria-label="Lesestatus">{view.isStale ? 'Veraltet' : 'Aktuell'}</output>
       {/* A first read that failed: the region's retry, as the live sections render it. */}
       {view.data === undefined && view.error !== null && (
-        <SectionError onRetry={view.replace}>{view.error}</SectionError>
+        <SectionError title={view.error} onRetry={view.replace} />
       )}
       {requests.map((request, index) => (
         <div key={index}>

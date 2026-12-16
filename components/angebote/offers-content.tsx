@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -69,7 +69,6 @@ export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage 
       {entries.length === 0 ? (
         hasAnyOffer ? (
           <EmptyState
-            icon={FileText}
             title="Keine Angebote gefunden"
             reason="Zu Suche, Status und Kunde passt kein Angebot."
             onReset={() => {
@@ -80,7 +79,6 @@ export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage 
           />
         ) : (
           <EmptyState
-            icon={FileText}
             title="Noch keine Angebote"
             reason="Deine Organisation hat noch kein Angebot geschrieben."
             nextStep="Lege das erste über „Angebot anlegen“ an."

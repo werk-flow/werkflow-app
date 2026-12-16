@@ -80,9 +80,7 @@ export function WorkLeadSection({
           onOpen={members ? () => setDialogOpen(true) : null}
         />
       ) : (
-        <RegionLoadError title="Projektleitung nicht geladen">
-          Die Projektleitung konnte gerade nicht geladen werden.
-        </RegionLoadError>
+        <RegionLoadError title="Die Projektleitung konnte nicht geladen werden" />
       )}
       {panel && members && dialogOpen && (
         <WorkLeadDialog

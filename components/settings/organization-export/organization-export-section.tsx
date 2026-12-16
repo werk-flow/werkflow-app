@@ -1,7 +1,6 @@
 'use client';
 
 import type { FormEvent } from 'react';
-import { Archive } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -65,7 +64,6 @@ export function OrganizationExportSection({ exports }: { exports: OrganizationEx
       <StartExportCard onStart={builder.start} isPending={builder.isRunning} error={builder.startRefusal} />
       {exports.length === 0 ? (
         <EmptyState
-          icon={Archive}
           title="Noch keine Exporte"
           reason="Du hast die Daten deiner Organisation noch nie exportiert."
           nextStep="Starte oben einen Export, um alles herunterzuladen."

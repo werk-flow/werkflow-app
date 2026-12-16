@@ -10,11 +10,7 @@ import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { resolveActionContext } from '@/lib/org/action-context';
 
-const loadError = (
-  <RegionLoadError title="Die Notiz konnte nicht geladen werden">
-    Sie ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-  </RegionLoadError>
-);
+const loadError = <RegionLoadError title="Die Notiz konnte nicht geladen werden" />;
 
 // The person's own note for WerkFlow KI in the active organization
 // (werk-flow/werkflow-planning#538). A switched-off WerkFlow KI still lets the

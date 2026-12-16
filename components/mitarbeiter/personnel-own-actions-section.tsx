@@ -294,9 +294,7 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
   if (view.isLoading) return forceVisible ? <Skeleton className="h-28 w-full" /> : null;
   if (!view.data) {
     return forceVisible ? (
-      <SectionError onRetry={view.replace}>
-        Deine persönlichen Aufgaben konnten nicht geladen werden.
-      </SectionError>
+      <SectionError title="Deine persönlichen Aufgaben konnten nicht geladen werden" onRetry={view.replace} />
     ) : null;
   }
   const { requirements, documents, prestart } = view.data;

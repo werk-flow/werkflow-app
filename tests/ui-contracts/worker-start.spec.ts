@@ -261,7 +261,7 @@ test('a device that cannot be read shows its failure with a retry, never an empt
   await page.evaluate((day) => {
     window.workerStartContract.device = { stored: day };
   }, TWO_EINSAETZE);
-  await failure.getByRole('button', { name: 'Erneut laden' }).click();
+  await failure.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(einsaetze(page).getByRole('link')).toHaveCount(2);
 });
 
@@ -451,7 +451,7 @@ test('„Bereitschaft jetzt“ whose first read fails shows its failure with a r
   await page.evaluate(() => {
     window.workerStartOnCallFails = false;
   });
-  await failure.getByRole('button', { name: 'Erneut laden' }).click();
+  await failure.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(MAIN(page).getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
   await expect(failure).toHaveCount(0);
 });

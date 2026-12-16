@@ -9,9 +9,10 @@ export function OriginRequestLine({ originRequest }: { originRequest: OriginRequ
   if (!originRequest) return null;
   if (originRequest === 'failed') {
     return (
-      <RegionLoadError className="mb-4">
-        Die Anfrage, aus der das entstanden ist, konnte nicht geladen werden.
-      </RegionLoadError>
+      <RegionLoadError
+        title="Die Anfrage, aus der das entstanden ist, konnte nicht geladen werden"
+        className="mb-4"
+      />
     );
   }
   return (

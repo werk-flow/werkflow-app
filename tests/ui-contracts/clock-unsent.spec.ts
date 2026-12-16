@@ -397,7 +397,7 @@ test('a late chain of a session the server still holds open is settled by one gu
   server.state = CLOCKED_OUT_STATE;
   await correct.click();
   await answerTransition(page);
-  await expect(section).toContainText('Deine erfassten Zeiten konnten nicht geladen werden.');
+  await expect(section).toContainText('Deine erfassten Zeiten konnten nicht geladen werden');
   await expect(clockStatus(page)).toHaveText('Nicht eingestempelt');
   await expect(form).toHaveCount(0);
   expect(await unsentOnDevice(page)).toHaveLength(1);
@@ -863,7 +863,7 @@ test('a running job during an open first look offers no action, queues nothing, 
   expect(server.sent).toEqual([]);
 });
 
-test('a first look whose device store never answers ends in the clock’s failure with „Erneut laden“, never in a clock without controls', async ({
+test('a first look whose device store never answers ends in the clock’s failure with „Erneut versuchen“, never in a clock without controls', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-12T07:00:00.000Z') });
@@ -885,7 +885,7 @@ test('a first look whose device store never answers ends in the clock’s failur
   await page.clock.fastForward(10_000);
 
   await expect(failure).toBeVisible();
-  await expect(clockDock(page).getByRole('button', { name: 'Erneut laden', exact: true })).toBeEnabled();
+  await expect(clockDock(page).getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Zeiterfassung starten', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.clockContract.transitions)).toEqual([]);
   expect(server.sent).toEqual([]);

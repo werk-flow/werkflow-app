@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Package, Undo2 } from 'lucide-react';
+import { Undo2 } from 'lucide-react';
 
 import { usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -272,7 +272,6 @@ function PackagesEmpty({
   if (!hasAnyPackage) {
     return (
       <EmptyState
-        icon={Package}
         title="Noch keine Leistungspakete"
         reason="Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung."
         nextStep="Lege das erste über „Leistungspaket anlegen“ an."
@@ -282,7 +281,6 @@ function PackagesEmpty({
   const archiveOnly = query.view === 'archiviert' && !query.search;
   return (
     <EmptyState
-      icon={Package}
       title="Keine Leistungspakete gefunden"
       reason={
         archiveOnly

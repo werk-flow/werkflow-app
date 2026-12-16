@@ -1,4 +1,3 @@
-import { BarChart3 } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -173,7 +172,6 @@ export function WeeklyNumbersView({ weeks }: { weeks: readonly WeeklyNumbers[] }
   if (hasNoNumbers(weeks)) {
     return (
       <EmptyState
-        icon={BarChart3}
         title="Noch keine Wochenzahlen"
         reason="Die Zahlen entstehen aus Anfragen, Aufträgen, Übergaben und Zeiten, und davon gibt es noch nichts."
         nextStep="Sobald dein Team in WerkFlow arbeitet, erscheint hier jede Woche."

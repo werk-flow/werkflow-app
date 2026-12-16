@@ -26,7 +26,7 @@ Before you place a control or choose a flow, name the role, its task and the nex
 
 1. Build the frame from `PageShell`, `PageHeader` with the German title and `PageBody`, the data behind `Suspense`. In an area with subpages, the area's `layout.tsx` owns `PageHeader` and `AreaNav`; the subpage renders `SubpageHeader`.
 2. Render the skeleton from the page's own frame and column definitions in the route's `loading.tsx`. A new top-level route gets an entry in `components/sidebar/org-switch-overlay.tsx`.
-3. Return `RegionLoadError` when a server read fails. A client section uses `SectionError`.
+3. Return `RegionLoadError` when a server read fails. A client section uses `SectionError`. Its `title` names what is missing; its sentence says what still works, by default „Alles andere kannst du weiter nutzen.“
 4. Register the route in `lib/testing/selection/mobile-route-inventory.ts` and `surface-groups.ts`, its in-page tabs in `page-tab-inventory.ts`, its page family in `tests/audit/support/visual-families.ts`. A screen outside the app shell goes to `standalone-route-inventory.ts` and uses `StandaloneScreen` and `StandaloneTitle`.
 5. Run `bun run lint <files>` and `bun run test:unit lib/conventions/route-loading.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/detail-columns.test.ts lib/testing/selection/`.
 
@@ -45,7 +45,7 @@ A dialog opens with focus on its first control; one that starts later to protect
 
 1. The data side follows [realtime and caching](../../../docs/technical/realtime-and-caching.md). Define the columns once; the table header and the skeleton both read them.
 2. Render `SortableTableHead` and `TableRow interactive` on the desktop, and the same rows as `ListRow` cards below the tablet breakpoint, with every column's information.
-3. Render `EmptyState` with a `reason` and exactly one next step; its type refuses anything else. `action` is a control the role may use, `nextStep` a sentence for a role that cannot act here, `onReset` the filter reset of a search without a match (title „Keine … gefunden“), and `done` a list that is empty because the work is done, such as Aufgaben. An empty source reads „Noch keine …“.
+3. Render `EmptyState` with a `reason` and exactly one next step; its type refuses anything else. `action` is a control the role may use, an `outline` button, `nextStep` a sentence for a role that cannot act here, `onReset` the filter reset of a search without a match (title „Keine … gefunden“), and `done` a list that is empty because the work is done, such as Aufgaben. An empty source reads „Noch keine …“. It starts at the left edge without an icon; in a container without padding, pass the padding.
 4. Page with `ListPagination` and `parseListPage`.
 5. Run `bun run test:unit lib/ui/row-contracts.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/empty-state-copy.test.ts lib/ui/list-pagination-render.test.tsx`. Look at the list at 375 px.
 

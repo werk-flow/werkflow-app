@@ -35,11 +35,7 @@ export async function FieldWorkPackPage({
   const jobResult = await getJobByNumber(decodeURIComponent(jobNumber));
   // A missing or foreign job leaves the page; a failed read must not look like one.
   if (!jobResult.success && (jobResult.error === 'fetch_failed' || jobResult.error === 'unexpected_error')) {
-    return (
-      <RegionLoadError title="Der Auftrag konnte nicht geladen werden">
-        Der Auftrag ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
   if (!jobResult.success) redirect('/auftraege');
 

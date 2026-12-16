@@ -84,9 +84,7 @@ export default async function TimeAccountSettingsPage() {
       {settings.success ? (
         <TimeAccountSettingsContent settings={settings.data} access={access} />
       ) : (
-        <RegionLoadError title="Die Zeitregeln konnten nicht geladen werden">
-          Regeln, Zeitkonten und Lohnarten sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Die Zeitregeln konnten nicht geladen werden" />
       )}
     </div>
   );

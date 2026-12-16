@@ -190,9 +190,13 @@ function MitarbeiterMembersTab({
   return (
     <TabsContent value="members" className="mt-4">
       {statusFailed ? (
-        <SectionError className="mb-4" onRetry={() => void retryStatus()} retryPending={isStatusRetryPending}>
-          Der Arbeitsstatus konnte nicht geladen werden. Wer gerade arbeitet, ist deshalb vielleicht nicht
-          aktuell.
+        <SectionError
+          title="Der Arbeitsstatus konnte nicht geladen werden"
+          className="mb-4"
+          onRetry={() => void retryStatus()}
+          retryPending={isStatusRetryPending}
+        >
+          Wer gerade arbeitet, ist deshalb vielleicht nicht aktuell.
         </SectionError>
       ) : null}
       <MembersTable

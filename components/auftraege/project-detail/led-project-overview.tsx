@@ -89,9 +89,7 @@ export function LedJobsSection({
         Deine Projektleitung
       </SectionTitle>
       {overview === 'failed' ? (
-        <RegionLoadError title="Aufträge nicht geladen">
-          Die Aufträge deiner Projektleitung konnten gerade nicht geladen werden.
-        </RegionLoadError>
+        <RegionLoadError title="Die Aufträge deiner Projektleitung konnten nicht geladen werden" />
       ) : overview.jobs.length === 0 ? (
         <EmptyState
           size="compact"

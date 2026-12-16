@@ -346,7 +346,7 @@ export function ClientSitesCard({
       </div>
 
       {equipmentLoadFailed && (
-        <RegionLoadError className="mb-3">Anlagen und Geräte konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" className="mb-3" />
       )}
 
       {activeSites.length === 0 ? (

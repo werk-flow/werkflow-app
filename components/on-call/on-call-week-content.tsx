@@ -2,16 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ReactElement } from 'react';
-import {
-  ArrowLeftRight,
-  ChevronLeft,
-  ChevronRight,
-  History,
-  Pencil,
-  Plus,
-  PhoneIncoming,
-  XCircle,
-} from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, History, Pencil, Plus, XCircle } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
@@ -104,7 +95,6 @@ export function OnCallWeekContent({
       </nav>
       {week.shifts.length === 0 ? (
         <EmptyState
-          icon={PhoneIncoming}
           title="Noch keine Bereitschaft in dieser Woche"
           reason="Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt."
           nextStep="Plane über „Bereitschaft planen“, wer erreichbar ist."

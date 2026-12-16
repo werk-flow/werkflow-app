@@ -5,7 +5,7 @@ import { openContractFixture } from './open-fixture';
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
 // pack reads as a sentence before it saves, a new price carries its price
 // quantity and first day, an article without terms says so, and a failed read
-// offers „Erneut laden“ in its tab.
+// offers „Erneut versuchen“ in its tab.
 
 async function openArticle(page: Page, label: string) {
   await openContractFixture(page, 'article-terms');
@@ -134,14 +134,14 @@ test('an article without suppliers or prices says so in each tab', async ({ page
   await expect(dialog.getByText('Kein Preis für heute.')).toHaveCount(2);
 });
 
-test('a failed read of the terms offers „Erneut laden“ in each tab, and the master data stay usable', async ({
+test('a failed read of the terms offers „Erneut versuchen“ in each tab, and the master data stay usable', async ({
   page,
 }) => {
   const dialog = await openArticle(page, 'Artikel mit Lesefehler');
   await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
   for (const tab of ['Lieferanten', 'Preise']) {
     await dialog.getByRole('tab', { name: tab, exact: true }).click();
-    const retry = dialog.getByRole('button', { name: 'Erneut laden', exact: true });
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen', exact: true });
     await expect(retry).toBeVisible();
     await retry.click();
   }

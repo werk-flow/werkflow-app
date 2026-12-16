@@ -38,9 +38,7 @@ export async function InvoiceDeliverySection({
         <SectionTitle as="h2" id="invoice-delivery-title">
           Versand
         </SectionTitle>
-        <RegionLoadError title="Der Versand konnte nicht geladen werden">
-          Die Versendungen dieser Rechnung sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Der Versand konnte nicht geladen werden" />
       </section>
     );
   }

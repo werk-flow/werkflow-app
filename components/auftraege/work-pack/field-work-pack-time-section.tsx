@@ -285,18 +285,21 @@ export function FieldWorkPackTimeSection({
 
       {statusError && (
         <SectionError
+          title="Der aktuelle Zeitstatus konnte nicht sicher geladen werden"
           className="mt-3"
           onRetry={() => void runStatusRetry(retryStatus)}
           retryPending={isRetryingStatus}
         >
-          Der aktuelle Zeitstatus konnte nicht sicher geladen werden. Die Zeiterfassung ist erst nach dem
-          erneuten Laden wieder verfügbar.
+          Die Zeiterfassung ist erst nach dem erneuten Laden wieder verfügbar.
         </SectionError>
       )}
       {loadError ? (
-        <SectionError className="mt-4" onRetry={refreshRoute} retryPending={isRefreshing}>
-          Deine bisherigen Zeiten zu diesem Auftrag konnten nicht geladen werden.
-        </SectionError>
+        <SectionError
+          title="Deine bisherigen Zeiten zu diesem Auftrag konnten nicht geladen werden"
+          className="mt-4"
+          onRetry={refreshRoute}
+          retryPending={isRefreshing}
+        />
       ) : (
         <FieldWorkPackTimeSessions sessions={sessions} />
       )}

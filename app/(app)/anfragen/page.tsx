@@ -29,9 +29,7 @@ async function AnfragenData({
     return null;
   });
   if (!page) {
-    return (
-      <RegionLoadError>Die Anfragen konnten nicht geladen werden. Bitte versuche es erneut.</RegionLoadError>
-    );
+    return <RegionLoadError title="Die Anfragen konnten nicht geladen werden" />;
   }
   return <AnfragenContent {...page} query={query} />;
 }
@@ -48,7 +46,7 @@ async function CreateRequestDialogData({
   const assignees = await getManagerAssigneeOptions(admin, activeOrgId);
 
   if (!assignees.success) {
-    return <RegionLoadError>Die Zuständigen für neue Anfragen konnten nicht geladen werden.</RegionLoadError>;
+    return <RegionLoadError title="Die Zuständigen für neue Anfragen konnten nicht geladen werden" />;
   }
   return <CreateRequestDialog assignees={assignees.options} currentUserId={currentUserId} />;
 }
