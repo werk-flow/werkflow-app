@@ -1,0 +1,126 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { z } from '@werkflow/contracts/zod';
+import { EMULATOR, SYSTEM_IMAGE } from './tools.ts';
+
+/** The trimmed output of a command; a failure throws with its errors. */
+export function output(command: string, args: readonly string[]): string {
+  const ran = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (ran.status !== 0)
+    throw new Error(
+      `${command} ${args.join(' ')} ended with ${ran.error?.message ?? ran.status}: ${ran.stderr}`,
+    );
+  return ran.stdout.trim();
+}
+
+/** A device the flows run on. `stop` ends one this run started, and leaves yours alone. */
+type Device = { id: string; stop: () => void };
+
+/** The Android SDK, which holds adb and aapt2. */
+export function androidSdk(): string {
+  const sdk = process.env.ANDROID_HOME;
+  if (!sdk) throw new Error('ANDROID_HOME names no Android SDK.');
+  return sdk;
+}
+const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
+
+/** The ids `adb devices` lists as ready. */
+const attachedDevices = (): string[] =>
+  [...adb('devices').matchAll(/^(\S+)\tdevice$/gm)].flatMap((match) => match[1] ?? []);
+
+const AVD = 'werkflow-e2e';
+/** The emulator's hardware: a mid-size phone. */
+const AVD_CONFIG = {
+  AvdId: AVD,
+  'abi.type': 'x86_64',
+  'disk.dataPartition.size': '4G',
+  'hw.cpu.arch': 'x86_64',
+  'hw.cpu.ncore': '4',
+  'hw.keyboard': 'yes',
+  'hw.lcd.density': '420',
+  'hw.lcd.height': '2400',
+  'hw.lcd.width': '1080',
+  'hw.ramSize': '4096',
+  'image.sysdir.1': SYSTEM_IMAGE,
+  'tag.id': 'google_apis',
+} as const;
+
+/** The attached device or emulator, or a fresh pinned emulator, once Android has started on it. */
+export async function androidDevice(logs: string): Promise<Device> {
+  const [attached] = attachedDevices();
+  if (attached) return { id: attached, stop: () => undefined };
+  if (!existsSync(EMULATOR) || !existsSync(SYSTEM_IMAGE))
+    throw new Error(
+      'No Android device is attached and the pinned emulator is missing. Start an emulator, or run `bun apps/mobile/e2e/tools.ts emulator` on Linux with /dev/kvm.',
+    );
+  const avds = join(homedir(), '.android/avd');
+  const folder = join(avds, `${AVD}.avd`);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(avds, `${AVD}.ini`), `avd.ini.encoding=UTF-8\npath=${folder}\ntarget=android-36\n`);
+  writeFileSync(
+    join(folder, 'config.ini'),
+    Object.entries(AVD_CONFIG)
+      .map(([key, value]) => `${key}=${value}\n`)
+      .join(''),
+  );
+  const log = join(logs, 'emulator.log');
+  const file = openSync(log, 'w');
+  const emulator = spawn(
+    EMULATOR,
+    [
+      '-avd',
+      AVD,
+      '-sysdir',
+      SYSTEM_IMAGE,
+      '-wipe-data',
+      '-no-window',
+      '-no-audio',
+      '-no-boot-anim',
+      '-no-snapshot',
+      '-no-metrics',
+      '-gpu',
+      'swiftshader',
+    ],
+    { stdio: ['ignore', file, file] },
+  );
+  const id = 'emulator-5554';
+  const started = (): boolean =>
+    attachedDevices().includes(id) &&
+    spawnSync(
+      join(androidSdk(), 'platform-tools/adb'),
+      ['-s', id, 'shell', 'getprop', 'sys.boot_completed'],
+      {
+        encoding: 'utf8',
+      },
+    ).stdout.trim() === '1';
+  // The job's own timeout ends a start that never completes.
+  while (!started()) {
+    if (emulator.exitCode !== null || emulator.signalCode !== null)
+      throw new Error(`The emulator ended before Android started:\n${readFileSync(log, 'utf8')}`);
+    await Bun.sleep(1_000);
+  }
+  return { id, stop: () => emulator.kill() };
+}
+
+const simulatorsSchema = z.object({
+  devices: z.record(z.string(), z.array(z.object({ udid: z.string(), name: z.string(), state: z.string() }))),
+});
+
+/** The booted iPhone simulator, or the first iPhone of the newest iOS this Xcode has, once iOS has started on it. */
+export function iosSimulator(): Device {
+  const { devices } = simulatorsSchema.parse(
+    JSON.parse(output('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])),
+  );
+  const phones = Object.entries(devices)
+    .filter(([runtime]) => runtime.includes('.iOS-'))
+    .toSorted(([left], [right]) => right.localeCompare(left, 'en', { numeric: true }))
+    .flatMap(([, list]) => list.filter((device) => device.name.startsWith('iPhone')));
+  const booted = phones.find((device) => device.state === 'Booted');
+  if (booted) return { id: booted.udid, stop: () => undefined };
+  const [phone] = phones;
+  if (!phone) throw new Error('This Xcode has no iPhone simulator.');
+  output('xcrun', ['simctl', 'bootstatus', phone.udid, '-b']);
+  return { id: phone.udid, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
+}

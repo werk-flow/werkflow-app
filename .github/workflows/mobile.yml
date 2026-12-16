@@ -1,0 +1,65 @@
+name: Mobile
+
+# Both device jobs outside a ci.yml run: the nightly calls it on main, and a branch that must prove
+# a change of these jobs calls it from a workflow of its own (docs/technical/architecture.md, "Run
+# the app on a device"). ci.yml's `android` and `ios` jobs run the same toolchain action and the
+# same script for a landing. It needs no secret and no token beyond reading the code.
+on:
+  workflow_call:
+    inputs:
+      save_cache:
+        description: Keep the compiler caches this run filled. Only main's are readable by a queue run
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - id: mobile
+        uses: ./.github/actions/mobile
+        with:
+          platform: android
+      - name: Build the app and run its flows
+        run: bun apps/mobile/e2e/run.ts android
+      - if: failure()
+        uses: ./.github/actions/upload-evidence
+        with:
+          name: mobile-android
+      - name: Keep the compiler caches
+        if: inputs.save_cache && steps.mobile.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.mobile.outputs.cache-paths }}
+          key: ${{ steps.mobile.outputs.cache-key }}
+
+  ios:
+    name: iOS app
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - id: mobile
+        uses: ./.github/actions/mobile
+        with:
+          platform: ios
+      - name: Build the app and run its flows
+        run: bun apps/mobile/e2e/run.ts ios
+      - if: failure()
+        uses: ./.github/actions/upload-evidence
+        with:
+          name: mobile-ios
+      - name: Keep the compiler caches
+        if: inputs.save_cache && steps.mobile.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.mobile.outputs.cache-paths }}
+          key: ${{ steps.mobile.outputs.cache-key }}

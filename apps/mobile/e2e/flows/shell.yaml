@@ -1,0 +1,26 @@
+# The shell opens, its three destinations open, and Über WerkFlow shows. It finds screens by their
+# testID and tabs by their accessibility label, so a change of looks does not break it.
+appId: ${APP_ID}
+name: Shell
+# The user flow it covers, which the parity check reads (werk-flow/werkflow-planning#699).
+tags:
+  - E16-F01
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- tapOn: Zeit
+- assertVisible:
+    id: screen-zeit
+- tapOn: Mehr
+- assertVisible:
+    id: screen-mehr
+- tapOn: Über WerkFlow
+- assertVisible:
+    id: screen-ueber
+- tapOn: Heute
+- assertVisible:
+    id: screen-heute
