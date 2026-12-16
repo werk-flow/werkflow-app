@@ -284,10 +284,6 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     words: { active: 'arbeitet', break: 'Pause', idle: 'inaktiv' },
   },
   timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_STATUS_LABELS, draft: 'Neu' } },
-  timeRequest: {
-    title: 'Antrag zur Zeiterfassung',
-    words: { session: 'Neuer Eintrag', edit: 'Änderung', delete: 'Löschung' },
-  },
   timeCorrection: { title: 'Zeitkorrektur', words: TIME_CORRECTION_STATUS_LABELS },
   timePeriod: { title: 'Zeitperiode', words: PERIOD_STATE_LABELS },
   timePolicy: { title: 'Arbeitszeitregel', words: { in_force: 'Gilt heute', planned: 'Geplant' } },

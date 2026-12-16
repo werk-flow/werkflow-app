@@ -158,8 +158,6 @@ export type StatusStates = {
   clockEvent: StoppedStatus | 'pending' | 'set_aside';
   clockActivity: ClockActivityTone;
   timeEntry: Enums['time_entry_status'] | 'draft';
-  /** What a waiting request asks for. */
-  timeRequest: 'session' | 'edit' | 'delete';
   timeCorrection: Enums['time_correction_status'];
   timePeriod: Enums['time_period_state'];
   timePolicy: 'in_force' | 'planned';
@@ -397,7 +395,6 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     pending_delete: 'waiting',
     draft: 'open',
   },
-  timeRequest: { session: 'quiet', edit: 'quiet', delete: 'quiet' },
   timeCorrection: {
     submitted: 'waiting',
     clarification_required: 'waiting',

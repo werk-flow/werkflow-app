@@ -1,6 +1,6 @@
 'use client';
 
-import { StatusPill } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { useState } from 'react';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
@@ -34,13 +34,14 @@ const REQUEST_TYPES = {
   delete: { label: 'Löschung', icon: Trash2 },
 } as const;
 
+/** What the request asks for: a kind and no state, so it is quiet and keeps its own icon. */
 function RequestTypeBadge({ type }: { type: keyof typeof REQUEST_TYPES }) {
   const { label, icon: Icon } = REQUEST_TYPES[type];
   return (
-    <StatusPill domain="timeRequest" state={type} size="sm">
+    <Badge variant="accent">
       <Icon />
       {label}
-    </StatusPill>
+    </Badge>
   );
 }
 
