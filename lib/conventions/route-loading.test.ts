@@ -39,6 +39,46 @@ test('every page, inside the app shell and outside it, has a loading.tsx in its 
   expect(missing).toEqual([]);
 });
 
+// A segment's loading.tsx wraps every route below it. While a child route's own segment is not there
+// yet, the person sees the parent's skeleton first and the child's after it: the Übergabe opened on
+// the job page's columns (werk-flow/werkflow-app#1054). A page with routes below it therefore lives
+// with its loading.tsx in a `(page)` group, whose boundary covers that page alone.
+/** Each loading.tsx folder whose boundary also covers a route with a loading.tsx of its own. */
+function coveringFolders(files: readonly string[]): string[] {
+  const folders = files.map((file) => dirname(file));
+  return folders.filter((folder) => folders.some((other) => other.startsWith(`${folder}/`))).sort();
+}
+
+// The areas that still wait for their move (werk-flow/werkflow-planning#858). Entries only leave.
+const COVERING_LOADING_FOLDERS: readonly string[] = [
+  '(app)/anfragen',
+  '(app)/angebote',
+  '(app)/einstellungen',
+  '(app)/einstellungen/organisation',
+  '(app)/inventar',
+  '(app)/ki',
+  '(app)/kunden',
+  '(app)/mitarbeiter',
+  '(app)/rechnungen',
+  '(app)/service/anlagen',
+  '(app)/service/faelle',
+  '(app)/service/wartung',
+  '(app)/zeiterfassung',
+  '(app)/zeiterfassung/perioden',
+  '(support)/support',
+  'upgrade',
+];
+
+test("no loading.tsx covers another route's loading.tsx", () => {
+  expect(coveringFolders(routeFiles('loading.tsx'))).toEqual([...COVERING_LOADING_FOLDERS]);
+});
+
+test('the boundary check reports a parent route and passes its (page) group', () => {
+  const child = 'x/[id]/child/loading.tsx';
+  expect(coveringFolders(['x/[id]/loading.tsx', child])).toEqual(['x/[id]']);
+  expect(coveringFolders(['x/[id]/(page)/loading.tsx', child, 'x/[idea]/loading.tsx'])).toEqual([]);
+});
+
 test('the redirect-only exceptions still only redirect', () => {
   for (const page of REDIRECT_ONLY_PAGES) {
     const source = readFileSync(resolve(appRoot, page), 'utf8');
@@ -55,7 +95,7 @@ test('a loading file renders a skeleton instead of re-exporting another route', 
   );
   // The project-scoped job detail is the same page component as the
   // standalone job detail, so it shares that route's loading file.
-  expect(reExports).toEqual(['(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading.tsx']);
+  expect(reExports).toEqual(['(app)/auftraege/projekt/[projectNumber]/[jobNumber]/(page)/loading.tsx']);
 });
 
 // Busy signals (werkflow-design skill, "Loading states"): a placeholder is

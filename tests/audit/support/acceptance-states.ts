@@ -63,7 +63,7 @@ async function refuseForeignPrefetches(page: Page, targetPath: string): Promise<
 }
 
 /** Calls `window.next.router[method](url)`, the app router that Next.js exposes on the page. */
-async function appRouter(page: Page, method: 'prefetch' | 'push', url: string): Promise<void> {
+export async function appRouter(page: Page, method: 'prefetch' | 'push', url: string): Promise<void> {
   await page.evaluate(
     ({ name, target }) => {
       const next: unknown = Reflect.get(window, 'next');

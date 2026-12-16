@@ -213,6 +213,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'REVIEWED_RESULT_EXCEPTIONS',
   ),
   variable('form focus exceptions', 'lib/conventions/form-validation-focus.test.ts', 'REVIEWED_EXCEPTIONS'),
+  variable(
+    'covering loading boundaries',
+    'lib/conventions/route-loading.test.ts',
+    'COVERING_LOADING_FOLDERS',
+  ),
   variable('double renders', 'lib/conventions/route-render-owner.test.ts', 'REVIEWED_DOUBLE_RENDERS'),
   variable(
     'navigation refreshes',

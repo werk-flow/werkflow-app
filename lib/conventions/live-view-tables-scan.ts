@@ -67,8 +67,10 @@ export function liveTableProbe(input: {
       const coverage = routeSubscriptions(program, root);
       if (!coverage.refreshes) continue;
       const missing = [...readers.tables(root, true)].filter((table) => !coverage.tables.has(table)).sort();
-      if (missing.length)
-        findings.push({ file: source.fileName, line: 1, hook: 'route', site: source.fileName, missing });
+      if (!missing.length) continue;
+      // The `(page)` group only narrows a loading boundary (route-loading.test.ts), so a page keeps its site.
+      const site = source.fileName.replace('/(page)/', '/');
+      findings.push({ file: source.fileName, line: 1, hook: 'route', site, missing });
     }
     return findings;
   }

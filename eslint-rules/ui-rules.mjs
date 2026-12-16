@@ -1980,7 +1980,9 @@ function compositionRule(
       messages: { composition: message + ' [{{key}}]' },
     },
     create(context) {
-      const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/');
+      // The `(page)` group only narrows a loading boundary (lib/conventions/route-loading.test.ts), so a
+      // file keeps its keys when its route moves into one.
+      const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/').replace('/(page)/', '/');
       const occurrences = new Map();
       return {
         [visitor](node) {
