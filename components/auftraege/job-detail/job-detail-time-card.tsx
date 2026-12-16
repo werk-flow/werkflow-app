@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, Clock } from 'lucide-react';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { LiveDot } from '@/components/ui/live-dot';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,24 +17,15 @@ import { StaleRegion } from '@/components/shared/stale-region';
 
 function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'activeWorkers'>) {
   return (
-    <div className="rounded-md border border-success-line bg-success-soft p-3">
+    <div className="rounded-md border bg-panel p-3">
       <div className="mb-2 flex items-center gap-2">
-        <span className="relative inline-flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
-        </span>
-        <p className="text-xs font-semibold uppercase tracking-wide text-success-soft-foreground">
-          Aktiv in Arbeit
-        </p>
+        <LiveDot />
+        <p className="text-xs font-semibold uppercase tracking-wide">Aktiv in Arbeit</p>
       </div>
       <div className="space-y-2">
         {activeWorkers.map((worker) => (
           <div key={worker.userId} className="flex items-center gap-3 rounded-md bg-background px-3 py-2">
-            <PersonAvatar
-              person={worker.person}
-              className="size-8"
-              fallbackClassName="bg-success-soft text-xs font-medium text-success-soft-foreground"
-            />
+            <PersonAvatar person={worker.person} className="size-8" fallbackClassName="text-xs font-medium" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{worker.name}</p>
               <p className="text-xs text-muted-foreground">
@@ -92,12 +84,7 @@ function JobDetailEmployeeMinutes({ perEmployeeMinutes }: Pick<JobDetailTimeSumm
             <div className="flex min-w-0 items-center gap-2">
               <PersonAvatar person={emp.person} className="size-7" fallbackClassName="text-xs font-medium" />
               <span className="truncate font-medium">{emp.name}</span>
-              {emp.isLive && (
-                <span className="relative inline-flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-mid opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success-mid" />
-                </span>
-              )}
+              {emp.isLive && <LiveDot />}
             </div>
             <span className="shrink-0 tabular-nums text-muted-foreground">
               {formatDurationOrDash(Math.round(emp.minutes))}

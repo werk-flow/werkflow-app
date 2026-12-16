@@ -68,15 +68,16 @@ const BODY = `<body class="font-sans">
     requestAnimationFrame(record);
   </script></body></html>`;
 
-/** Every geometry the page had in a frame, in order: one entry means nothing ever moved. */
-function positions(page: Page): Promise<unknown> {
-  return page.evaluate(() => Reflect.get(window, 'positions'));
-}
-
 async function twoFrames(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))),
   );
+}
+
+/** Every geometry the page had in a frame, in order: one entry means nothing ever moved. The page records in frames, so a read waits for them. */
+async function positions(page: Page): Promise<unknown> {
+  await twoFrames(page);
+  return page.evaluate(() => Reflect.get(window, 'positions'));
 }
 
 /** Each text is as wide as in its font's own file, loaded under a name of its own. */
@@ -159,7 +160,6 @@ test('a font that misses the first paint moves nothing, and the next load shows 
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
-      await twoFrames(page);
       expect(await positions(page), 'every geometry the page had').toHaveLength(1);
     });
 

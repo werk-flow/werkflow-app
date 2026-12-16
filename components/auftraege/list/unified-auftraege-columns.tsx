@@ -2,7 +2,6 @@ import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import {
-  JOB_PRIORITY_LABELS,
   getJobDisplayTitle,
   getProjectDisplayTitle,
   type Job,
@@ -14,6 +13,7 @@ import {
   type AuftraegeColumnId,
 } from '@/lib/jobs/auftraege-table-columns';
 import { formatGermanDate } from '@/lib/utils';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 
 export type AuftraegeTableColumnId = AuftraegeColumnId | 'selection' | 'actions';
@@ -89,11 +89,7 @@ export function jobPendingCells(
     bezeichnung: <span className="font-medium">{getJobDisplayTitle(job)}</span>,
     kunde: clientName,
     status: <StatusPill {...jobStatusPill(job)} />,
-    prioritaet: (
-      <StatusPill domain="priority" state={job.priority}>
-        {JOB_PRIORITY_LABELS[job.priority]}
-      </StatusPill>
-    ),
+    prioritaet: jobPriorityMark(job.priority),
     datum: <span className="text-muted-foreground">{formatGermanDate(job.plannedDate, { empty: '—' })}</span>,
     actions: '',
   };

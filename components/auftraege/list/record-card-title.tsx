@@ -1,8 +1,8 @@
 import Link from 'next/link';
 
+import { LiveDot } from '@/components/ui/live-dot';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
-import { ActiveWorkIndicator } from './unified-auftraege-display';
 
 /**
  * A card title's link; its click opens the record and never reaches the card. As a field
@@ -40,7 +40,7 @@ export function RecordCardTitle({
           </Link>
         )}
       </p>
-      {active && <ActiveWorkIndicator />}
+      {active && <LiveDot className="ml-2" />}
     </>
   );
 }

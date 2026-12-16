@@ -6,12 +6,13 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
-import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
+import type { CalendarJob } from '@/lib/jobs/types';
 import { PARKING_REASON_LABELS, type JobParkingContext } from '@/lib/parking/types';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 import { CALENDAR_LAYER_CLASS } from './surface/layers';
-import { Badge, StatusPill } from '@/components/ui/badge';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
+import { Badge } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];
@@ -189,9 +190,7 @@ function ParkplatzCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {job.jobNumber && <span className="text-xs text-muted-foreground">{job.jobNumber}</span>}
-          <StatusPill domain="priority" state={job.priority} size="xs">
-            {JOB_PRIORITY_LABELS[job.priority]}
-          </StatusPill>
+          {jobPriorityMark(job.priority, { size: 'xs' })}
         </div>
         {job.clientName && <p className="mt-1 truncate text-xs text-muted-foreground">{job.clientName}</p>}
         <ParkplatzCardAssignees job={job} memberNames={memberNames} />

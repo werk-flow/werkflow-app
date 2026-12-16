@@ -6,6 +6,7 @@ import { ClipboardList } from 'lucide-react';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { SubpageHeader } from '@/components/shared/subpage-header';
 import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -166,18 +167,16 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
                     {plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ') ||
                       'Anlagen nicht erfasst'}
                   </span>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">
                       {plan.intervalMonths === 1 ? 'Jeden Monat' : `Alle ${plan.intervalMonths} Monate`}
                     </span>
-                    <span>
+                    <span className="text-muted-foreground">
                       Nächste Fälligkeit: {formatGermanDate(plan.nextDueDate, { empty: 'Nicht festgelegt' })}
                     </span>
                     {plan.nextDueDate &&
                       isMaintenanceDueOverdue({ dueDate: plan.nextDueDate, status: 'open' }, today) && (
-                        <StatusPill domain="maintenanceDue" state="overdue">
-                          Überfällig
-                        </StatusPill>
+                        <Marker name="overdue">Überfällig</Marker>
                       )}
                   </div>
                 </Link>

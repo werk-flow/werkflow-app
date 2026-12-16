@@ -1,5 +1,6 @@
 'use client';
 
+import { KindIcon } from '@/components/ui/kind-icon';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useState } from 'react';
 import { Thermometer } from 'lucide-react';
@@ -141,9 +142,7 @@ function SicknessReportCard({
           </div>
         ) : (
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
-              <Thermometer className="h-6 w-6 text-muted-foreground" />
-            </div>
+            <KindIcon kind="sickness" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">Krank oder verhindert?</p>
               <p className="mt-1 text-xs text-muted-foreground">
