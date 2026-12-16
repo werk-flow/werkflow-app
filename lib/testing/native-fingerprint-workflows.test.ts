@@ -85,3 +85,12 @@ test('the result step writes a result the label workflow accepts, and fails with
   expect(parseResult(text)).toEqual({ android: false, ios: true });
   expect('{"android":false,"ios":false}\n'.length).toBeLessThanOrEqual(RESULT_MAX_BYTES);
 });
+
+test('a rerun replaces its own artifact, so one result is left', () => {
+  expect(check.at('jobs', 'result', 'steps', 1, 'with')).toMatchObject({
+    name: RESULT_FILE,
+    path: RESULT_FILE,
+    archive: false,
+    overwrite: true,
+  });
+});
