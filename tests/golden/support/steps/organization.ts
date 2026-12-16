@@ -6,7 +6,7 @@ import { confirmTestUserEmail } from '../seed';
 import type { TestUser } from '../world';
 import { hydrated, hydratedAndSettled, settledBeforeTimeout } from './interaction';
 import { openMemberDetailFromList } from './personnel';
-import { listEntry, openDialogWithRetry, openMenuItem, pendingRow, SHARED_COPY, visibleText } from './shared';
+import { listEntry, openMenuItem, pendingRow, SHARED_COPY, visibleText } from './shared';
 
 /** Copy of accounts, organizations, membership and the member list. */
 const ORGANIZATION_COPY = {
@@ -223,18 +223,33 @@ const ORGANIZATION_DIALOG_COPY = {
 const AVATAR_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-/** The switcher action of an admin: „Organisation erstellen“. */
-export function createOrganizationButton(page: Page): Locator {
-  return page.getByRole('button', { name: ORGANIZATION_COPY.createOrganization, exact: true });
+/** The switcher on screen: the sidebar's, or the one in a phone's open menu sheet. */
+export function shownOrganizationSwitcher(page: Page): Locator {
+  return page.locator('#organization-switcher').filter({ visible: true });
+}
+
+/** Opens the organization switcher, on a phone in its menu sheet, and returns its list's one action. */
+async function switcherAction(page: Page, name: string): Promise<Locator> {
+  await showOrganizationSwitcher(page);
+  const action = page.getByRole('button', { name, exact: true });
+  await hydratedAndSettled(page);
+  await shownOrganizationSwitcher(page).click();
+  await expect(action).toBeVisible();
+  return action;
+}
+
+/** The switcher's action of an admin: „Organisation erstellen“. */
+export function openCreateOrganizationAction(page: Page): Promise<Locator> {
+  return switcherAction(page, ORGANIZATION_COPY.createOrganization);
 }
 
 export function createOrganizationDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: ORGANIZATION_DIALOG_COPY.createTitle, exact: true });
 }
 
-/** The switcher action of a member without an admin membership: „Organisation beitreten“. */
-export function joinOrganizationButton(page: Page): Locator {
-  return page.getByRole('button', { name: ORGANIZATION_COPY.joinOrganization, exact: true });
+/** The switcher's action of a member without an admin membership: „Organisation beitreten“. */
+export function openJoinOrganizationAction(page: Page): Promise<Locator> {
+  return switcherAction(page, ORGANIZATION_COPY.joinOrganization);
 }
 
 export function joinOrganizationDialog(page: Page): Locator {
@@ -288,13 +303,11 @@ export function answerNextFileChooserWithAvatar(page: Page): void {
   });
 }
 
-/** Opens the join dialog from the dashboard and returns it. */
+/** Opens the join dialog from the organization switcher and returns it. */
 export async function openJoinOrganizationDialog(page: Page): Promise<Locator> {
-  const dialog = page.getByRole('dialog');
-  await openDialogWithRetry({
-    trigger: page.getByRole('button', { name: ORGANIZATION_COPY.joinOrganization }),
-    dialog,
-  });
+  await (await openJoinOrganizationAction(page)).click();
+  const dialog = joinOrganizationDialog(page);
+  await expect(dialog).toBeVisible();
   return dialog;
 }
 

@@ -458,21 +458,6 @@ export async function retryDialogTransaction(input: {
   await expect(input.dialog).toHaveCount(0);
 }
 
-export async function openDialogWithRetry(input: {
-  trigger: Locator;
-  dialog: Locator;
-  attempts?: number;
-}): Promise<void> {
-  const attempts = input.attempts ?? 3;
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    await input.trigger.click();
-    if (await settledBeforeTimeout(input.dialog.waitFor({ state: 'visible', timeout: 2_500 }))) {
-      return;
-    }
-  }
-  throw new Error('Dialog did not open after bounded retries');
-}
-
 /** Finds the labelled input whose current DOM value matches exactly. */
 export async function inputByValue(
   container: Page | Locator,

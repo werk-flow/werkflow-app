@@ -40,7 +40,7 @@ const OrganizationSwitcher = dynamic(
   () => import('@/components/organization/organization-switcher').then((mod) => mod.OrganizationSwitcher),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-9 w-full rounded-md border border-input" />,
+    loading: () => <Skeleton className="h-11 w-full rounded-md" />,
   },
 );
 
@@ -129,7 +129,7 @@ function SidebarSkeleton({ search }: { search: boolean }) {
       </div>
       <Separator />
       <div className="space-y-2 p-4">
-        <Skeleton className="h-9 w-full rounded-md border border-input" />
+        <Skeleton className="h-11 w-full rounded-md" />
         {search && <Skeleton className="h-9 w-full rounded-md border border-input" />}
       </div>
       <Separator />
