@@ -20,6 +20,13 @@ test('the check starts on every head of a pull request and may only read', () =>
   expect(check.at('jobs', 'result', 'permissions')).toEqual({});
 });
 
+test("the jobs that run the pull request's code keep no token in their checkout", () => {
+  for (const job of ['scope', 'fingerprint']) {
+    expect(check.at('jobs', job, 'steps', 0, 'uses')).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+    expect(check.at('jobs', job, 'steps', 0, 'with', 'persist-credentials')).toBe(false);
+  }
+});
+
 test('the label workflow follows the check and holds one write permission', () => {
   expect(label.at('on')).toEqual({
     workflow_run: { workflows: [check.text('name')], types: ['completed'] },
