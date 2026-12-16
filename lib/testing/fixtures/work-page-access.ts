@@ -145,7 +145,9 @@ const world = await installPageWorld({
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
-const { default: ProjectDetailPage } = await import('@/app/(app)/auftraege/projekt/[projectNumber]/page');
+const { default: ProjectDetailPage } = await import(
+  '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/page'
+);
 const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );

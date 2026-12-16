@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 51, "tolerance": 1 },
+        "requests": { "reference": 53, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 4511, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 23857, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -660,32 +660,6 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
-        },
-        {
-          "kind": "ratchet",
-          "target": "requests",
-          "from": { "reference": 53, "tolerance": 1 },
-          "to": { "reference": 51, "tolerance": 1 },
-          "runKeys": ["2026-12-16T213728117Z-fa7031"],
-          "reason": null
-        },
-        {
-          "kind": "floor-accept",
-          "target": "route:/auftraege",
-          "from": {
-            "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-            "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "rows": null
-          },
-          "to": {
-            "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 4511, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-            "decodedBytes": { "reference": 23857, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "rows": null
-          },
-          "runKeys": ["2026-12-16T213728117Z-fa7031"],
-          "reason": "The job list's loading file is gone: its skeleton is the fallback inside the list page, so its markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },
@@ -976,8 +950,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14476, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1177,24 +1151,6 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
-        },
-        {
-          "kind": "floor-accept",
-          "target": "action:/auftraege/[jobNumber]",
-          "from": {
-            "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "rows": null
-          },
-          "to": {
-            "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 14476, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "rows": null
-          },
-          "runKeys": ["2026-12-16T213728117Z-fa7031"],
-          "reason": "The job list's loading file is gone: its skeleton is the fallback inside the list page, so its markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },
@@ -1223,8 +1179,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15630, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 44032, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1387,24 +1343,6 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
-        },
-        {
-          "kind": "floor-accept",
-          "target": "action:/auftraege/[jobNumber]",
-          "from": {
-            "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "rows": null
-          },
-          "to": {
-            "requests": { "reference": 1, "tolerance": 0 },
-            "encodedBytes": { "reference": 15630, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "decodedBytes": { "reference": 44032, "tolerance": { "relative": 0.01, "absolute": 512 } },
-            "rows": null
-          },
-          "runKeys": ["2026-12-16T213728117Z-fa7031"],
-          "reason": "The job list's loading file is gone: its skeleton is the fallback inside the list page, so its markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },

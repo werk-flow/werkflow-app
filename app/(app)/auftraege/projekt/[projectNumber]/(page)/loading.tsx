@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 
-export function ProjectDetailPageSkeleton() {
+export default function ProjectDetailLoading() {
   return (
     <PageShell>
       <PageHeader

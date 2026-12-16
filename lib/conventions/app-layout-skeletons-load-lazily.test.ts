@@ -13,7 +13,6 @@ import {
   resolveProductModule,
   type SourceHost,
 } from './module-imports';
-import { ownSkeletonOf } from './page-skeletons';
 import { listProductSources, parseProductSource } from './product-sources';
 
 const APP_LAYOUT = 'app/(app)/layout.tsx';
@@ -119,16 +118,8 @@ describe('the (app) layout loads route skeletons lazily', () => {
     const loadingFiles = listProductSources(['app']).filter((file) =>
       /^app\/\(app\)\/(.+\/)?loading\.tsx$/.test(file),
     );
-    const pageSkeletons = listProductSources(['app']).flatMap((file) => {
-      if (!/^app\/\(app\)\/(.+\/)?page\.tsx$/.test(file)) return [];
-      const skeleton = ownSkeletonOf(file, repositorySources(file) ?? '');
-      return (skeleton && resolveProductModule(file, skeleton.specifier, repositorySources)) ?? [];
-    });
     expect(loadingFiles.length).toBeGreaterThan(0);
-    expect(pageSkeletons.length).toBeGreaterThan(0);
-    expect(
-      staticallyReachedSkeletons(APP_LAYOUT, [...loadingFiles, ...pageSkeletons], repositorySources),
-    ).toEqual([]);
+    expect(staticallyReachedSkeletons(APP_LAYOUT, loadingFiles, repositorySources)).toEqual([]);
   });
 
   const files: Record<string, string> = {

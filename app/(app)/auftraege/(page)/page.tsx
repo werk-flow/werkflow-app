@@ -9,7 +9,6 @@ import { getOrganizationUserPreferencesForView } from '@/lib/data/cached';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
-import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -61,8 +60,11 @@ async function AuftraegeData({
     />
   );
 }
-
-async function AuftraegeForMember({ searchParams }: { searchParams: Promise<ListSearchParams> }) {
+export default async function AuftraegePage({
+  searchParams = Promise.resolve({}),
+}: {
+  searchParams?: Promise<ListSearchParams>;
+}) {
   const { user, membership } = await resolvePageMembership();
 
   if (!membership) {
@@ -123,17 +125,5 @@ async function AuftraegeForMember({ searchParams }: { searchParams: Promise<List
         </PageBody>
       </PageShell>
     </PageActionProvider>
-  );
-}
-
-export default function AuftraegePage({
-  searchParams = Promise.resolve({}),
-}: {
-  searchParams?: Promise<ListSearchParams>;
-}) {
-  return (
-    <Suspense fallback={<AuftraegePageSkeleton />}>
-      <AuftraegeForMember searchParams={searchParams} />
-    </Suspense>
   );
 }
