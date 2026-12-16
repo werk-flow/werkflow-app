@@ -86,7 +86,7 @@ export const SCHEDULES = {
   },
   'nightly-mobile': {
     runs: 'The phone app built and driven on an Android emulator and an iOS simulator (apps/mobile/e2e/run.ts).',
-    sources: ['nightly.yml#mobile', 'mobile.yml#android', 'mobile.yml#ios'],
+    sources: ['nightly.yml#mobile'],
     trigger: { on: 'time', dispatch: true },
   },
   'main-full-run': {
@@ -246,6 +246,8 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'rollback.yml#alert': "Reports the rollback's failure.",
   'rulesets.yml#watch': 'Reads the live GitHub rulesets, a setting outside the code: no check of a commit.',
   'nightly.yml#proof': "Proves the nightly's alert path.",
+  'mobile.yml#android': 'The body of nightly.yml#mobile, which calls it.',
+  'mobile.yml#ios': 'The body of nightly.yml#mobile, which calls it.',
   'mustang-cache.yml#seed': "Keeps Mustang's pinned jar in main's Actions cache: no check.",
   'staging.yml#migrate': 'Migrates DEV after a merge.',
   'staging.yml#deploy': 'Deploys staging after a merge.',
