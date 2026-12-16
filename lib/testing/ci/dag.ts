@@ -20,11 +20,22 @@ export const CI_JOBS = [
   'sql',
   'components',
   'invoices',
+  'android',
+  'ios',
   'midnight',
   'browser',
   'check',
 ] as const;
 export type CiJob = (typeof CI_JOBS)[number];
+
+/**
+ * The jobs that build the phone app and drive it on a device, with the step each records. They need
+ * hardware only GitHub's own runners of this public repository give them: KVM, and macOS with Xcode.
+ * So scripts/ci/run-commit.ts starts them on no other runner and fails a run that planned them.
+ */
+export const DEVICE_STEPS = { android: 'step:android-app', ios: 'step:ios-app' } as const;
+export type DeviceJob = keyof typeof DEVICE_STEPS;
+export const isDeviceJob = (job: CiJob): job is DeviceJob => Object.hasOwn(DEVICE_STEPS, job);
 
 /**
  * The environment steps of scripts/ci/prepare.ts, which every runner takes before a job body: the
@@ -73,6 +84,11 @@ type CiJobSpec = {
 
 /** Owner decision D1 (werk-flow/werkflow-planning#503): browser groups run once per PR, in the integration run. */
 const AFTER_REVIEW: readonly CiEvent[] = ['integration', 'main', 'full'];
+/**
+ * The device jobs run once per landing too, and never in a full run: release.yml ships only after a
+ * green one, and the phone must not hold back a web release. nightly.yml runs them on main instead.
+ */
+const LANDING: readonly CiEvent[] = ['integration', 'main'];
 
 export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
   plan: {
@@ -122,6 +138,26 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     timeoutMinutes: 20,
     githubToken: false,
   },
+  // The phone app as a Release build, driven on an emulator and a simulator (mobile.yml runs the same
+  // toolchain action and script nightly).
+  android: {
+    name: 'Android app',
+    needs: ['plan'],
+    events: LANDING,
+    reusable: true,
+    prepare: ['install'],
+    timeoutMinutes: 45,
+    githubToken: false,
+  },
+  ios: {
+    name: 'iOS app',
+    needs: ['plan'],
+    events: LANDING,
+    reusable: true,
+    prepare: ['install'],
+    timeoutMinutes: 60,
+    githubToken: false,
+  },
   midnight: {
     name: 'Midnight wait',
     needs: ['plan'],
@@ -143,7 +179,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
   },
   check: {
     name: 'Check',
-    needs: ['plan', 'fast', 'sql', 'components', 'invoices', 'midnight', 'browser'],
+    needs: ['plan', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'],
     events: CI_EVENTS,
     reusable: false,
     prepare: ['install'],

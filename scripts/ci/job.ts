@@ -21,7 +21,15 @@ import {
 } from '../../lib/testing/ci/full-run';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
 import { heldShardsUnreachable } from '../../lib/testing/ci/midnight-hold';
-import { CI_EVENTS, CI_JOBS, type CiJob, partGroups, partOf } from '../../lib/testing/ci/dag';
+import {
+  CI_EVENTS,
+  CI_JOBS,
+  type CiJob,
+  DEVICE_STEPS,
+  type DeviceJob,
+  partGroups,
+  partOf,
+} from '../../lib/testing/ci/dag';
 import { parseMirrorMessage } from '../../lib/testing/ci/mirror-message';
 import {
   type CiResult,
@@ -48,7 +56,7 @@ import { repository, run, step, verify } from './run';
 
 // One CI job's body, the same on GitHub Actions (.github/workflows/ci.yml) and on any other runner
 // (docs/technical/testing.md, "CI"). lib/testing/ci/dag.ts holds the jobs, their needs and events.
-// Usage: bun scripts/ci/job.ts <plan|fast|sql|components|invoices|midnight|browser|check>
+// Usage: bun scripts/ci/job.ts <plan|fast|sql|components|invoices|android|ios|midnight|browser|check>
 // `midnight` waits for the plan's hold only on GitHub Actions. Any other runner starts it when
 // `bun scripts/ci/schedule.ts due` names its run, and a start before the hold ends fails.
 // The job exits 0 when it passed. It reads plain environment variables only:
@@ -478,6 +486,15 @@ async function invoices(): Promise<boolean> {
   return everyGroupPassed();
 }
 
+/**
+ * The phone app as a Release build, driven on a device of one platform (apps/mobile/e2e/run.ts). It
+ * fails on a machine without one. Its logs stay under .agent-logs/mobile/.
+ */
+async function device(job: DeviceJob): Promise<boolean> {
+  record([await step(DEVICE_STEPS[job], [[process.execPath, ['apps/mobile/e2e/run.ts', job]]])]);
+  return everyGroupPassed();
+}
+
 /** Why this GitHub Actions run's browser shards can no longer start, or undefined to keep holding. */
 function shardsUnreachableOnActions(): string | undefined {
   const { GITHUB_REPOSITORY: repositoryName, GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt } = environment;
@@ -668,6 +685,8 @@ const bodies: Record<CiJob, () => Promise<boolean> | boolean> = {
   sql,
   components,
   invoices,
+  android: () => device('android'),
+  ios: () => device('ios'),
   midnight,
   browser,
   check,

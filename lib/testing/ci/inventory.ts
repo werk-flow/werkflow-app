@@ -84,6 +84,11 @@ export const SCHEDULES = {
     sources: ['nightly.yml#quarantine'],
     trigger: { on: 'time', dispatch: true },
   },
+  'nightly-mobile': {
+    runs: 'The phone app built and driven on an Android emulator and an iOS simulator (apps/mobile/e2e/run.ts).',
+    sources: ['nightly.yml#mobile', 'mobile.yml#android', 'mobile.yml#ios'],
+    trigger: { on: 'time', dispatch: true },
+  },
   'main-full-run': {
     runs: "A full run of main's head when untested changes landed (fullRunDue).",
     sources: [

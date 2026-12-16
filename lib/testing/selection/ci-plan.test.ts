@@ -682,6 +682,7 @@ test('the planner log prints every reason and file name as one JSON string, so a
     },
     { [`ui:${forged}`]: `Tailwind scans ${forged}\r::warning::also` },
     `The renderer, the invoice core or their dependencies changed (${forged})`,
+    `The phone app changed (${forged})`,
   );
   expect(lines.length).toBeGreaterThan(0);
   for (const line of lines) {
@@ -689,7 +690,8 @@ test('the planner log prints every reason and file name as one JSON string, so a
     expect(line.trimStart().startsWith('::')).toBe(false);
   }
   expect(lines.join('\n')).toContain(JSON.stringify(`own test (${forged})`));
-  expect(lines.at(-1)).toContain(
+  expect(lines.at(-1)).toContain(`Phone app: ${JSON.stringify(`The phone app changed (${forged})`)}`);
+  expect(lines.at(-2)).toContain(
     `E-invoices: ${JSON.stringify(`The renderer, the invoice core or their dependencies changed (${forged})`)}`,
   );
 });

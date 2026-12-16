@@ -1,5 +1,5 @@
 // Which jobs a CI run executes, and why each other job does not (scripts/ci/job.ts plan).
-import { CI_DAG, CI_JOBS, type CiEvent, type CiJob } from './dag';
+import { CI_DAG, CI_JOBS, type CiEvent, type CiJob, DEVICE_STEPS, isDeviceJob } from './dag';
 import type { CiShard, RunPlan } from './results';
 import type { ReuseKey } from './reuse';
 
@@ -34,6 +34,9 @@ export function plannedGroups(
       return groupList(shardGroups);
     case 'invoices':
       return groupList(outputs.selected_invoices);
+    case 'android':
+    case 'ios':
+      return groupList(outputs.selected_devices).filter((step) => step === DEVICE_STEPS[job]);
     case 'browser':
       return [...groupList(shardGroups), 'step:server'];
     case 'plan':
@@ -114,6 +117,7 @@ const PLANNER_OUTPUTS = [
   'selected_components',
   'component_shards',
   'selected_invoices',
+  'selected_devices',
 ];
 
 /**
@@ -180,7 +184,7 @@ export function plannedWork(event: CiEvent, outputs: Readonly<Record<string, str
     .toSorted();
 }
 
-/** Why the SQL and e-invoice jobs skip when the planner selected nothing for them. */
+/** Why the SQL, e-invoice and device jobs skip when the planner selected nothing for them. */
 function emptySelectionSkips(outputs: Readonly<Record<string, string>>): Partial<Record<CiJob, string>> {
   const skips: Partial<Record<CiJob, string>> = {};
   if (!groupList(outputs.selected_sql).length)
@@ -189,6 +193,10 @@ function emptySelectionSkips(outputs: Readonly<Record<string, string>>): Partial
   if (!groupList(outputs.selected_invoices).length)
     skips.invoices =
       'The plan selects no e-invoice check: no change reaches the invoice core, the renderer, what they import or the dependencies (lib/testing/selection/e-invoice-selection.ts).';
+  for (const job of CI_JOBS.filter(isDeviceJob))
+    if (!plannedGroups(job, outputs).length)
+      skips[job] =
+        'The plan selects no device job: no change reaches the phone app (lib/testing/selection/device-selection.ts).';
   return skips;
 }
 
@@ -262,6 +270,10 @@ export function planRun(input: {
   if (!runsComponents)
     skips.components =
       'Component contracts run in the integration run, before merge (owner decision 2026-11-27, werk-flow/werkflow-planning#503).';
+  for (const job of CI_JOBS.filter(isDeviceJob))
+    if (!CI_DAG[job].events.includes(input.event))
+      skips[job] =
+        'The phone app is built and driven once per landing, in the integration run, and nightly on main by mobile.yml (werk-flow/werkflow-planning#697).';
   for (const job of WORK_JOBS) {
     if (skips[job] || job === 'browser' || job === 'components') continue;
     const receipt = reusedBy(job);

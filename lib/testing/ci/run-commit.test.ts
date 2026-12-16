@@ -42,10 +42,12 @@ const OUTPUTS: Record<string, string> = {
   selected_components: 'ui:contracts:work',
   component_shards: JSON.stringify([{ shard: 1, groups: 'ui:contracts:work' }]),
   selected_invoices: '',
+  selected_devices: '',
 };
+const NO_PHONE = { android: 'No phone change.', ios: 'No phone change.' };
 const PLAN: RunPlan = {
   jobs: ['plan', 'fast', 'sql', 'components', 'browser', 'check'],
-  skips: { invoices: 'No e-invoice check.', midnight: 'No hold.' },
+  skips: { ...NO_PHONE, invoices: 'No e-invoice check.', midnight: 'No hold.' },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
     { shard: 2, groups: 'audit:lab:calendar' },
@@ -55,7 +57,7 @@ const PLAN: RunPlan = {
 const HELD: RunPlan = {
   ...PLAN,
   jobs: [...PLAN.jobs, 'midnight'],
-  skips: { invoices: 'No e-invoice check.' },
+  skips: { ...NO_PHONE, invoices: 'No e-invoice check.' },
   outputs: { ...OUTPUTS, midnight_until: new Date(START + 30 * MINUTE).toISOString() },
 };
 
@@ -292,6 +294,8 @@ test('Plan and Check run on the host, every planned job and shard through the ex
     sql: { result: 'success' },
     components: { result: 'success' },
     invoices: { result: 'skipped' },
+    android: { result: 'skipped' },
+    ios: { result: 'skipped' },
     midnight: { result: 'skipped' },
     browser: { result: 'success' },
   });
@@ -457,6 +461,27 @@ test('the executor never runs more jobs at once than the runner allows', async (
   expect(started(w)).toHaveLength(7);
 });
 
+test('a run off GitHub Actions starts no device job and fails, so it never stands for a phone proof', async () => {
+  const w = world({
+    plan: {
+      ...PLAN,
+      jobs: [...PLAN.jobs, 'android', 'ios'],
+      skips: { invoices: 'No e-invoice check.', midnight: 'No hold.' },
+      outputs: { ...OUTPUTS, selected_devices: 'step:android-app,step:ios-app' },
+    },
+    exits: { check: 1 },
+  });
+  const outcome = await runCommit(input(), w.deps, new AbortController().signal);
+  expect(started(w).filter((name) => /android|ios/.test(name))).toEqual([]);
+  expect(report(w)).toMatchObject({ android: { result: 'failure' }, ios: { result: 'failure' } });
+  expect(outcome.exitCode).toBe(1);
+  for (const job of ['android', 'ios'])
+    expect(w.ledger.filter((receipt) => receipt.job === job).map((receipt) => receipt.status)).toEqual([
+      'running',
+      'failed',
+    ]);
+});
+
 test("a job's start reaches the ledger before it runs, and its end only as its own result of this run and Plan", async () => {
   const seenAtStart: string[] = [];
   const w = world({
@@ -476,7 +501,7 @@ test("a job's start reaches the ledger before it runs, and its end only as its o
         result(unit, at, { ...own, planIdentity: undefined, status: 'running', completedAt: null }),
     },
     exits: { sql: 1, 'components-1': 1, check: 1 },
-    plan: { ...PLAN, jobs: [...PLAN.jobs, 'invoices'], skips: { midnight: 'No hold.' } },
+    plan: { ...PLAN, jobs: [...PLAN.jobs, 'invoices'], skips: { ...NO_PHONE, midnight: 'No hold.' } },
     onStart: (unit) => {
       if (unit.job === 'sql')
         seenAtStart.push(
