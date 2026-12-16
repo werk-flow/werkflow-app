@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 53, "tolerance": 1 },
+        "requests": { "reference": 51, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -69,7 +69,7 @@
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
           "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 23846, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -660,6 +660,32 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 53, "tolerance": 1 },
+          "to": { "reference": 51, "tolerance": 1 },
+          "runKeys": ["2026-12-16T120150914Z-bedff9"],
+          "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 23846, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T120150914Z-bedff9"],
+          "reason": "The phone header left the app shell, so its loading placeholder is no longer in each page response"
         }
       ]
     },

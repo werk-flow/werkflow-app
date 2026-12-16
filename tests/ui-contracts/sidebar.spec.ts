@@ -136,3 +136,40 @@ for (const [role, action, dialog] of [
     await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
   });
 }
+
+// The phone keeps every link two taps away: three beside the clock and all of them in „Mehr“.
+const PHONE_TABS = {
+  admin: ['Aufgaben', 'Aufträge', 'Kalender'],
+  buero: ['Aufgaben', 'Aufträge', 'Kalender'],
+  employee: ['Dashboard', 'Kalender', 'Aufgaben'],
+} as const;
+
+for (const role of Constants.public.Enums.org_role) {
+  test(`the ${role} reaches three links from the phone's tab bar and every link from „Mehr“`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((member) => {
+      window.sidebarFitRole = member;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
+    expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
+    const more = bar.getByRole('button', { name: 'Mehr', exact: true });
+    // Four equal targets around the middle, which the clock's button takes.
+    for (const target of [...(await bar.getByRole('link').all()), more]) {
+      const box = await target.boundingBox();
+      expect(box?.width).toBe(75);
+      expect(box?.height).toBe(72);
+    }
+
+    await more.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
+    await expect(menu.getByRole('link')).toHaveCount(navItemsFor(role).length + 1);
+    await expect(page.getByRole('button', { name: 'Menü schließen' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+}

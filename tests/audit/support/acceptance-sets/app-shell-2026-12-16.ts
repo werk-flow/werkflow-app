@@ -19,6 +19,14 @@ acceptanceSet({
     ...captures('buero'),
     ...captures('employee'),
     {
+      id: 'admin-calendar',
+      role: 'admin',
+      route: '/kalender',
+      view: { kind: 'page' },
+      widths: [375],
+      schemes: ['light', 'dark'],
+    },
+    {
       id: 'employee-menu',
       role: 'employee',
       route: '/aufgaben',
