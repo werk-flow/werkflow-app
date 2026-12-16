@@ -1,10 +1,11 @@
 -- A scheduled suspension that falls due while a stock or order write waits for
 -- its lock (werk-flow/werkflow-planning#846, migration
 -- 20271204110012_check_inventory_access_after_locks.sql). The first session
--- holds the row a write needs. Once the write waits, the Büro member's
--- scheduled suspension falls due and the first session commits. The write then
--- gets its lock and must refuse: its own transaction began before the
--- suspension, so the transaction's start time would still let it through.
+-- holds the row a write needs, for an order its change signal, the last row it
+-- takes. Once the write waits, the Büro member's scheduled suspension falls due
+-- and the first session commits. The write then gets its lock and must refuse:
+-- its own transaction began before the suspension, so the transaction's start
+-- time would still let it through.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -97,17 +98,20 @@ cross join (values
     'select id from public.job_material_lines where job_id = ''84600000-0000-4000-8000-000000000050'' for update',
     'select public.remove_job_material_line(%1$L, %2$L, %3$L)'),
   ('create_purchase_order',
-    'select id from public.inventory_locations where id = ''84600000-0000-4000-8000-000000000031'' for update',
+    'select organization_id from public.inventory_page_signals
+      where organization_id = ''84600000-0000-4000-8000-000000000010'' for update',
     $call$select public.create_purchase_order(%1$L, %2$L, '84600000-0000-4000-8000-0000000000b2',
       '84600000-0000-4000-8000-000000000060', null, null, '84600000-0000-4000-8000-000000000031', 'bestellt',
       null, null, '[{"shortText": "Dichtband", "quantity": 1, "unitText": "Rolle"}]')$call$),
   ('book_goods_receipt',
-    'select id from public.inventory_purchase_orders where operation_id = ''84600000-0000-4000-8000-0000000000a1'' for update',
+    'select organization_id from public.inventory_page_signals
+      where organization_id = ''84600000-0000-4000-8000-000000000010'' for update',
     $call$select public.book_goods_receipt(%1$L, %2$L, %4$L, '84600000-0000-4000-8000-0000000000b3',
       jsonb_build_array(jsonb_build_object('orderLineId', %5$L, 'quantity', 1, 'unit', 'piece')),
       jsonb_build_array(jsonb_build_object('orderLineId', %5$L, 'receivedBaseQuantity', 0)))$call$),
   ('cancel_purchase_order',
-    'select id from public.inventory_purchase_orders where operation_id = ''84600000-0000-4000-8000-0000000000a2'' for update',
+    'select organization_id from public.inventory_page_signals
+      where organization_id = ''84600000-0000-4000-8000-000000000010'' for update',
     $call$select public.cancel_purchase_order(%1$L, %2$L, (select id from public.inventory_purchase_orders
       where operation_id = '84600000-0000-4000-8000-0000000000a2'))$call$)
 ) written(name, held, call);
@@ -122,7 +126,7 @@ declare
 begin
   for v_case in select * from access_cases loop
     perform dblink_exec('access_first', 'begin');
-    perform * from dblink('access_first', v_case.held) as held(id uuid);
+    perform * from dblink('access_first', v_case.held) as held(answer text);
     perform dblink_send_query('access_second', format('select pg_temp.attempt(%L)', v_case.call));
     -- The runner bounds the file, so no deadline of its own.
     while not v_first = any(pg_blocking_pids(v_second)) loop

@@ -4,9 +4,11 @@
 -- Each of these functions checked the caller's access once, at the
 -- transaction's start time, and then waited for rows another call held. A
 -- scheduled suspension that fell due during that wait went unseen, and the
--- write went through. Each now checks once more at clock_timestamp() when no
--- lock is left to wait for, as app_private.lock_person_memory does since
--- 20271204110002_check_person_note_access_after_lock.sql.
+-- write went through. Each now checks once more at clock_timestamp() before it
+-- returns, as app_private.lock_person_memory does after its lock since
+-- 20271204110002_check_person_note_access_after_lock.sql. Only the end is after
+-- every wait: the orders' change signal, their last statement, waits for its
+-- own row. A refusal rolls the write back.
 -- book_goods_receipt also loses its first check at the transaction's start
 -- time, which app_private.lock_inventory_manager had already answered.
 --
@@ -80,12 +82,6 @@ begin
     perform 1 from public.inventory_stock_levels stock where stock.organization_id = p_organization_id
       and stock.item_id = p_item_id and stock.location_id = v_location for update;
   end loop;
-  -- Again after the last lock: a scheduled suspension can fall due while this waits.
-  if not app_private.p1_24_has_effective_access(
-    p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
-  ) then
-    raise exception 'not_authorized';
-  end if;
   select stock.quantity_on_hand into v_from from public.inventory_stock_levels stock
     where stock.organization_id = p_organization_id and stock.item_id = p_item_id and stock.location_id = p_from_location_id;
   select stock.quantity_on_hand into v_to from public.inventory_stock_levels stock
@@ -104,6 +100,12 @@ begin
       v_from, v_from - v_quantity, p_actor_id, v_note, p_operation_id, p_operation_id),
     (p_organization_id, p_item_id, p_to_location_id, 'transfer_in', v_quantity,
       v_to, v_to + v_quantity, p_actor_id, v_note, null, p_operation_id);
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
+  if not app_private.p1_24_has_effective_access(
+    p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
+  ) then
+    raise exception 'not_authorized';
+  end if;
   return p_operation_id;
 end $$;
 
@@ -187,12 +189,6 @@ begin
   select * into v_current from public.inventory_reservations reservation
   where reservation.job_material_line_id = p_line_id and reservation.location_id = p_location_id
   for update;
-  -- Again after the last lock: a scheduled suspension can fall due while this waits.
-  if not app_private.p1_24_has_effective_access(
-    p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
-  ) then
-    raise exception 'not_authorized';
-  end if;
   if coalesce(v_current.quantity, 0) = v_quantity then return v_quantity; end if;
 
   if v_quantity > coalesce(v_current.quantity, 0) then
@@ -227,6 +223,12 @@ begin
   end if;
   -- The line is published: other sessions read the new availability.
   update public.job_material_lines line set updated_at = now() where line.id = p_line_id;
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
+  if not app_private.p1_24_has_effective_access(
+    p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
+  ) then
+    raise exception 'not_authorized';
+  end if;
   return v_quantity;
 end;
 $$;
@@ -243,6 +245,7 @@ as $$
 declare
   v_line public.job_material_lines;
   v_reservation public.inventory_reservations;
+  v_outcome text;
 begin
   perform 1 from public.organization_members member
     where member.organization_id = p_organization_id and member.user_id = p_actor_id
@@ -281,19 +284,21 @@ begin
     perform app_private.lower_inventory_reservation(v_reservation, v_reservation.quantity,
       'line_removed', p_actor_id, null);
   end loop;
-  -- Again after the last lock: a scheduled suspension can fall due while this waits.
+  if v_line.taken_quantity > 0 or v_line.returned_quantity > 0 then
+    update public.job_material_lines line set status = 'cancelled', updated_at = now()
+    where line.id = p_line_id;
+    v_outcome := 'cancelled';
+  else
+    delete from public.job_material_lines line where line.id = p_line_id;
+    v_outcome := 'deleted';
+  end if;
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
   if not app_private.p1_24_has_effective_access(
     p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
   ) then
     raise exception 'not_authorized';
   end if;
-  if v_line.taken_quantity > 0 or v_line.returned_quantity > 0 then
-    update public.job_material_lines line set status = 'cancelled', updated_at = now()
-    where line.id = p_line_id;
-    return 'cancelled';
-  end if;
-  delete from public.job_material_lines line where line.id = p_line_id;
-  return 'deleted';
+  return v_outcome;
 end;
 $$;
 
@@ -536,13 +541,13 @@ begin
     end if;
   end loop;
 
-  -- Again after the last lock: a scheduled suspension can fall due while this waits.
+  perform app_private.signal_inventory_orders(p_organization_id);
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
   if not app_private.p1_24_has_effective_access(
     p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
   ) then
     raise exception 'not_authorized';
   end if;
-  perform app_private.signal_inventory_orders(p_organization_id);
   return v_order_id;
 end;
 $$;
@@ -609,16 +614,16 @@ begin
     perform public.remove_job_material_line(p_organization_id, p_actor_id, v_line_id);
   end loop;
 
-  -- Again after the last lock: a scheduled suspension can fall due while this waits.
+  update public.inventory_purchase_orders purchase_order
+  set state = 'storniert', cancelled_by = p_actor_id, cancelled_at = now(), updated_at = now()
+  where purchase_order.id = v_order.id;
+  perform app_private.signal_inventory_orders(p_organization_id);
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
   if not app_private.p1_24_has_effective_access(
     p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
   ) then
     raise exception 'not_authorized';
   end if;
-  update public.inventory_purchase_orders purchase_order
-  set state = 'storniert', cancelled_by = p_actor_id, cancelled_at = now(), updated_at = now()
-  where purchase_order.id = v_order.id;
-  perform app_private.signal_inventory_orders(p_organization_id);
   return 'storniert';
 end;
 $$;
@@ -962,13 +967,13 @@ begin
       ) then 'teilweise_geliefert' else 'geliefert' end,
       updated_at = now()
   where purchase_order.id = v_order.id;
-  -- Again after the last lock: a scheduled suspension can fall due while this waits.
+  perform app_private.signal_inventory_orders(p_organization_id);
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
   if not app_private.p1_24_has_effective_access(
     p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
   ) then
     raise exception 'not_authorized';
   end if;
-  perform app_private.signal_inventory_orders(p_organization_id);
   return v_receipt_id;
 end;
 $$;
