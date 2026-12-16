@@ -115,7 +115,8 @@ const config: KnipConfig = {
     },
   },
   // Deno functions have their own import graph.
-  ignore: ['supabase/functions/**'],
+  // Expo's fingerprint loads its configuration by name.
+  ignore: ['supabase/functions/**', 'apps/mobile/fingerprint.config.js'],
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],
