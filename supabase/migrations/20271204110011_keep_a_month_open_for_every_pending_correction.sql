@@ -66,20 +66,33 @@ begin
   for update;
   -- An earlier month that was never prepared counts into this one through an open
   -- session or the account balance, so a write still running there refuses the
-  -- close. It doesn't wait: such a write may hold this period's row already.
+  -- close, and a new one waits for it. First come the rows the base function
+  -- writes or refers to: a write holds one of them before it asks for its month,
+  -- so waiting for a row with the months in hand would be a deadlock. Trying the
+  -- months doesn't wait either: such a write may hold this period's row already.
   if not exists (
     select 1 from public.time_period_events event
     where event.organization_id = p_organization_id and event.operation_id = p_operation_id
-  ) and exists (
-    select 1
-    from generate_series(
-      timestamp '2000-01-01', period_record.period_start_date - interval '1 month', interval '1 month'
-    ) as month(start_date)
-    where not pg_try_advisory_xact_lock(hashtextextended(
-      p_organization_id::text || ':p1-23-unprepared-month:' || month.start_date::date::text, 0
-    ))
   ) then
-    raise exception 'stale_calculation';
+    perform 1 from public.time_accounts account
+    where account.organization_id = p_organization_id
+    order by account.employee_record_id
+    for update;
+    perform 1 from public.employee_records employee
+    where employee.organization_id = p_organization_id
+    order by employee.id
+    for key share;
+    if exists (
+      select 1
+      from generate_series(
+        timestamp '2000-01-01', period_record.period_start_date - interval '1 month', interval '1 month'
+      ) as month(start_date)
+      where not pg_try_advisory_xact_lock(hashtextextended(
+        p_organization_id::text || ':p1-23-unprepared-month:' || month.start_date::date::text, 0
+      ))
+    ) then
+      raise exception 'stale_calculation';
+    end if;
   end if;
   -- A replay of a completed close returns its result from the base function.
   -- No session of the period can be open then: this check refused the close
