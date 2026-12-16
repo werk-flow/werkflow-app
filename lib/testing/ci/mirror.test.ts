@@ -8,7 +8,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { workflowsFolder } from '../ci-workflow';
 import { planIdentityOf } from './check';
-import { CI_DAG, CI_JOBS, CI_TOOLS, HOST_GROUPS, partGroups, partOf, partSteps, partUnitFiles } from './dag';
+import {
+  CI_DAG,
+  CI_JOBS,
+  isDeviceJob,
+  CI_TOOLS,
+  HOST_GROUPS,
+  partGroups,
+  partOf,
+  partSteps,
+  partUnitFiles,
+} from './dag';
 import { type ExpectedResult, foreignResult, joinFastParts, mirrorBranch, staleBranches } from './mirror';
 import { mirrorMessage, mirrorVariables, parseMirrorMessage } from './mirror-message';
 import type { CiResult, RunPlan } from './results';
@@ -231,7 +241,8 @@ const stepsOf = (job: string): Record<string, unknown>[] => {
   const steps = at('jobs', job, 'steps');
   return Array.isArray(steps) ? steps.filter(isRecord) : [];
 };
-const MIRROR_JOBS = CI_JOBS.filter((job) => job !== 'plan' && job !== 'check');
+// No mirror job has a phone: run-commit.ts fails a run that planned a device job.
+const MIRROR_JOBS = CI_JOBS.filter((job) => job !== 'plan' && job !== 'check' && !isDeviceJob(job));
 
 test('the mirror workflow runs only on a push to ci/**, reads the repository only and holds no secret', () => {
   expect(at('on')).toEqual({ push: { branches: ['ci/**'] } });
@@ -256,7 +267,7 @@ test('the mirror workflow runs only on a push to ci/**, reads the repository onl
   }).toThrow('no folder of .github');
 });
 
-test("the mirror workflow holds the DAG's jobs but Plan and Check, each with its name and timeout, picked by the branch", () => {
+test("the mirror workflow holds the DAG's jobs but Plan, Check and the device jobs, each with its name and timeout, picked by the branch", () => {
   const jobs = at('jobs');
   expect(isRecord(jobs) ? Object.keys(jobs).sort() : []).toEqual([...MIRROR_JOBS].sort());
   for (const job of MIRROR_JOBS) {

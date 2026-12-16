@@ -108,6 +108,18 @@ jobs:
           WERKFLOW_PROPERTY_RUNS: '500'
         run: bun run test:properties
 
+  # The phone app on an emulator and a simulator, every night whatever the full run did, so a changed
+  # runner image shows up. It fills the compiler caches a landing's device jobs read. It is no part
+  # of the full run: the release reads only `Full run / Check`, so the phone never blocks it.
+  mobile:
+    name: Phone app
+    if: ${{ !inputs.alert_proof }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile.yml
+    with:
+      save_cache: ${{ github.ref == 'refs/heads/main' }}
+
   proof:
     name: Alert proof
     if: ${{ inputs.alert_proof }}
@@ -121,7 +133,7 @@ jobs:
 
   alert:
     name: Alert
-    needs: [decide, full, quarantine, proof]
+    needs: [decide, full, quarantine, mobile, proof]
     # Only main speaks for the nightly, and a run a person cancelled says nothing about it. Nothing
     # needs this job and the release gate reads only `Full run / Check`, so it changes no release.
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.alert_proof) }}
@@ -147,7 +159,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           SKIPPED_FULL_RUN: ${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}
         # A night that skipped the full run speaks only for a failed job of its own (the quarantine
-        # list and deeper properties): a green one would close an alert that a full run opened,
+        # list, deeper properties and the phone app): a green one would close an alert that a full run opened,
         # without running one.
         run: |
           if test "$SKIPPED_FULL_RUN" = true && ! grep -qE 'failure|cancelled' <<< "$RESULTS"; then

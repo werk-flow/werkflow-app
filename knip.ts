@@ -36,6 +36,8 @@ const TOOLING = [
   'eslint-rules/**',
   'scripts/**',
   'tests/**',
+  // Run by the device jobs and by hand (docs/technical/architecture.md, "Run the app on a device").
+  'apps/mobile/e2e/**',
 ];
 
 const config: KnipConfig = {
