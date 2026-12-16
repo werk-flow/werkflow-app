@@ -2,6 +2,8 @@
 // filters a query really sends, so a write that omits an ownership filter
 // changes the rows it would change in Postgres. Only the builder calls the
 // boundary fixtures use are implemented.
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
+
 type Row = Record<string, unknown>;
 export type InMemoryTables = Record<string, Row[]>;
 type QueryResult = { data: unknown; error: { code: string; message?: string } | null; count: number | null };
@@ -311,7 +313,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       };
     if (this.cardinality === 'many')
       return {
-        data: this.page ? affected.slice(this.page.from, this.page.to + 1) : affected,
+        data: this.operation === 'select' ? this.responseRows(affected) : affected,
         error: null,
         count: affected.length,
       };
@@ -323,6 +325,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         count: null,
       };
     return { data: affected[0] ?? null, error: null, count: null };
+  }
+
+  /** The requested page of a read, cut at `max_rows` without an error, as PostgREST cuts it. */
+  private responseRows(rows: Row[]): Row[] {
+    const from = this.page?.from ?? 0;
+    return rows.slice(from, Math.min(this.page ? this.page.to + 1 : rows.length, from + ROW_PAGE_SIZE));
   }
 
   /** A `!inner` embed keeps its parent only while one embedded row passes every filter on it (PostgREST). */
