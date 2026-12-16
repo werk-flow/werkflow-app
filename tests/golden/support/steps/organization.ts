@@ -6,7 +6,7 @@ import { confirmTestUserEmail } from '../seed';
 import type { TestUser } from '../world';
 import { hydrated, hydratedAndSettled, settledBeforeTimeout } from './interaction';
 import { openMemberDetailFromList } from './personnel';
-import { listEntry, openMenuItem, pendingRow, SHARED_COPY, visibleText } from './shared';
+import { listEntry, openDialogWithRetry, openMenuItem, pendingRow, SHARED_COPY, visibleText } from './shared';
 
 /** Copy of accounts, organizations, membership and the member list. */
 const ORGANIZATION_COPY = {
@@ -305,9 +305,8 @@ export function answerNextFileChooserWithAvatar(page: Page): void {
 
 /** Opens the join dialog from the organization switcher and returns it. */
 export async function openJoinOrganizationDialog(page: Page): Promise<Locator> {
-  await (await openJoinOrganizationAction(page)).click();
   const dialog = joinOrganizationDialog(page);
-  await expect(dialog).toBeVisible();
+  await openDialogWithRetry({ trigger: await openJoinOrganizationAction(page), dialog });
   return dialog;
 }
 
