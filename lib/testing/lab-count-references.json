@@ -2045,8 +2045,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 26884, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 438778, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26702, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 433828, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -2582,6 +2582,24 @@
           },
           "runKeys": ["2026-12-15T230136095Z-4e867c"],
           "reason": "A state pill no longer carries the badge's focus and icon classes, twice per row of the list; all 50 rows still render."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26884, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 438778, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26702, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 433828, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-16T023323738Z-6fe8f9"],
+          "reason": "A state pill no longer carries an invisible border: 25 characters less, 200 times in the document (50 rows, two pills, markup and data); all 50 rows still render."
         }
       ]
     },
