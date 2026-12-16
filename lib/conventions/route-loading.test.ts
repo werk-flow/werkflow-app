@@ -1,6 +1,6 @@
 // check:changed scans app/**/{page,loading}.tsx
 import { expect, mock, test } from 'bun:test';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
@@ -9,14 +9,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { ownSkeletonOf } from './page-skeletons';
 
-// Loading canon (werkflow-design skill): every route segment ships its own
-// `loading.tsx` whose skeleton mirrors that page. Without one, a page inherits
-// the nearest ancestor's skeleton and shows another page's layout while it
-// loads (the four handover routes and ten settings subpages, 2026-10-01). The
-// screens outside the app shell count too: sign-in shared one card skeleton
-// for five forms and onboarding one block for four screens (UI audit of
-// 2026-10-15). API routes render no page.
+// Loading canon (werkflow-design skill): every page ships a skeleton that mirrors it, in a
+// `loading.tsx` in its own folder or as the fallback of its own outermost Suspense. Without one, a
+// page inherits the nearest ancestor's skeleton and shows another page's layout while it loads (the
+// four handover routes and ten settings subpages, 2026-10-01). The screens outside the app shell
+// count too: sign-in shared one card skeleton for five forms and onboarding one block for four
+// screens (UI audit of 2026-10-15). API routes render no page.
 
 const appRoot = resolve(import.meta.dir, '../../app');
 
@@ -31,22 +31,36 @@ const routeFiles = (fileName: string): string[] =>
 
 const pages = routeFiles('page.tsx');
 
-test('every page, inside the app shell and outside it, has a loading.tsx in its own folder', () => {
+const loadingFiles = routeFiles('loading.tsx');
+
+/** The pages that show their own skeleton, with the component and the module it comes from. */
+const ownSkeletons = pages.flatMap((page) => {
+  const skeleton = ownSkeletonOf(page, readFileSync(resolve(appRoot, page), 'utf8'));
+  return skeleton ? [{ page, ...skeleton }] : [];
+});
+
+test('every page, inside the app shell and outside it, has a skeleton of its own', () => {
   const missing = pages.filter(
     (page) =>
-      !REDIRECT_ONLY_PAGES.includes(page) && !existsSync(resolve(appRoot, dirname(page), 'loading.tsx')),
+      !REDIRECT_ONLY_PAGES.includes(page) &&
+      !loadingFiles.includes(`${dirname(page)}/loading.tsx`) &&
+      !ownSkeletons.some((skeleton) => skeleton.page === page),
   );
   expect(missing).toEqual([]);
 });
 
 // A segment's loading.tsx wraps every route below it. While a child route's own segment is not there
 // yet, the person sees the parent's skeleton first and the child's after it: the Übergabe opened on
-// the job page's columns (werk-flow/werkflow-app#1054). A page with routes below it therefore lives
-// with its loading.tsx in a `(page)` group, whose boundary covers that page alone.
-/** Each loading.tsx folder whose boundary also covers a route with a loading.tsx of its own. */
-function coveringFolders(files: readonly string[]): string[] {
-  const folders = files.map((file) => dirname(file));
-  return folders.filter((folder) => folders.some((other) => other.startsWith(`${folder}/`))).sort();
+// the job page's columns (werk-flow/werkflow-app#1054). A page with routes below it therefore shows
+// its own skeleton. A `(page)` route group around it would narrow the boundary as well, but each
+// group is one more level the router renders: 20 to 32 components on every job page.
+/** Each loading.tsx folder whose boundary also covers another page. */
+function coveringFolders(loading: readonly string[], allPages: readonly string[]): string[] {
+  const pageFolders = allPages.map((page) => dirname(page));
+  return loading
+    .map((file) => dirname(file))
+    .filter((folder) => pageFolders.some((other) => other.startsWith(`${folder}/`)))
+    .sort();
 }
 
 // The areas that still wait for their move (werk-flow/werkflow-planning#858). Entries only leave.
@@ -69,14 +83,25 @@ const COVERING_LOADING_FOLDERS: readonly string[] = [
   'upgrade',
 ];
 
-test("no loading.tsx covers another route's loading.tsx", () => {
-  expect(coveringFolders(routeFiles('loading.tsx'))).toEqual([...COVERING_LOADING_FOLDERS]);
+test('no loading.tsx covers another page', () => {
+  expect(coveringFolders(loadingFiles, pages)).toEqual([...COVERING_LOADING_FOLDERS]);
 });
 
-test('the boundary check reports a parent route and passes its (page) group', () => {
-  const child = 'x/[id]/child/loading.tsx';
-  expect(coveringFolders(['x/[id]/loading.tsx', child])).toEqual(['x/[id]']);
-  expect(coveringFolders(['x/[id]/(page)/loading.tsx', child, 'x/[idea]/loading.tsx'])).toEqual([]);
+test('the boundary check reports a parent route, and the page check only a page that shows its skeleton at once', () => {
+  const below = ['x/[id]/page.tsx', 'x/[id]/child/page.tsx', 'x/[idea]/page.tsx'];
+  expect(coveringFolders(['x/[id]/loading.tsx', 'x/[id]/child/loading.tsx'], below)).toEqual(['x/[id]']);
+  expect(coveringFolders(['x/[id]/child/loading.tsx', 'x/[idea]/loading.tsx'], below)).toEqual([]);
+
+  const page = (head: string, fallback: string): string =>
+    `import { XSkeleton } from '@/x';\n${head} X() { return (<Suspense fallback={${fallback}}><Data /></Suspense>); }`;
+  const skeletonOf = (head: string, fallback: string) => ownSkeletonOf('page.tsx', page(head, fallback));
+  expect(skeletonOf('export default function', '<XSkeleton />')).toEqual({
+    component: 'XSkeleton',
+    specifier: '@/x',
+  });
+  expect(skeletonOf('export default async function', '<XSkeleton />')).toBeNull();
+  expect(skeletonOf('export default function', 'null')).toBeNull();
+  expect(skeletonOf('function', '<XSkeleton />')).toBeNull();
 });
 
 test('the redirect-only exceptions still only redirect', () => {
@@ -90,12 +115,10 @@ test('the redirect-only exceptions still only redirect', () => {
 });
 
 test('a loading file renders a skeleton instead of re-exporting another route', () => {
-  const reExports = routeFiles('loading.tsx').filter((name) =>
+  const reExports = loadingFiles.filter((name) =>
     /from ['"]@\/app\//.test(readFileSync(resolve(appRoot, name), 'utf8')),
   );
-  // The project-scoped job detail is the same page component as the
-  // standalone job detail, so it shares that route's loading file.
-  expect(reExports).toEqual(['(app)/auftraege/projekt/[projectNumber]/[jobNumber]/(page)/loading.tsx']);
+  expect(reExports).toEqual([]);
 });
 
 // Busy signals (werkflow-design skill, "Loading states"): a placeholder is
@@ -116,23 +139,29 @@ function rawPulses(markup: string): string[] {
     .filter((tag) => !tag.includes(SKELETON_SLOT));
 }
 
-/** A loading file's default export: a function component that takes no props. */
+/** A skeleton: a function component that takes no props. */
 function isPropLessComponent(value: unknown): value is () => ReactElement {
   return typeof value === 'function';
 }
 
-async function renderDefault(path: string): Promise<string> {
-  const loaded: unknown = await import(path);
+async function renderExport(specifier: string, name: string): Promise<string> {
+  const loaded: unknown = await import(specifier);
   const component =
-    typeof loaded === 'object' && loaded !== null && 'default' in loaded ? loaded.default : undefined;
-  if (!isPropLessComponent(component)) throw new Error(`${path} has no default component`);
-  return renderToStaticMarkup(createElement(component));
+    typeof loaded === 'object' && loaded !== null
+      ? Object.entries(loaded).find(([key]) => key === name)
+      : null;
+  if (!isPropLessComponent(component?.[1])) throw new Error(`${specifier} has no component ${name}`);
+  return renderToStaticMarkup(createElement(component[1]));
 }
 
-test('every loading file renders registry skeletons only', async () => {
+test('every page skeleton renders registry skeletons only', async () => {
+  const skeletons = [
+    ...loadingFiles.map((name) => ({ name, specifier: resolve(appRoot, name), component: 'default' })),
+    ...ownSkeletons.map(({ page, specifier, component }) => ({ name: page, specifier, component })),
+  ];
   const findings: string[] = [];
-  for (const name of routeFiles('loading.tsx')) {
-    const markup = await renderDefault(resolve(appRoot, name));
+  for (const { name, specifier, component } of skeletons) {
+    const markup = await renderExport(specifier, component);
     if (!markup.includes(SKELETON_SLOT)) findings.push(`${name}: no Skeleton`);
     for (const pulse of rawPulses(markup)) findings.push(`${name}: ${pulse}`);
   }

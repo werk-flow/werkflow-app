@@ -18,16 +18,16 @@ function kindOf(route: Route): RouteRequestKind {
 }
 
 /**
- * The placeholders each frame paints while a navigation to `child` waits for the child's own
+ * Checks that no frame paints a placeholder while a navigation to `child` waits for the child's own
  * segment and the router already holds the segments of `parent`, a route above it. A link to the
  * parent on any page brings that state about by chance; here the parent is prefetched first and
  * every answer for the child is held. A loading boundary of the parent that covers the child paints
  * the parent's skeleton in this moment.
  */
-export async function placeholdersBeforeChildSegment(
+export async function expectNoParentSkeleton(
   page: Page,
   { parent, child }: { parent: string; child: string },
-): Promise<number[]> {
+): Promise<void> {
   const held: Route[] = [];
   let holding = true;
   const hold = (route: Route): Promise<void> => {
@@ -65,7 +65,11 @@ export async function placeholdersBeforeChildSegment(
       .toContain('route-refresh');
     await nextFrames(page);
     const frames = await stopSkeletonGeometry(page);
-    return frames.map((frame) => Object.values(frame.skeletons).flat().length);
+    expect(frames.length, 'the recorder read frames').toBeGreaterThan(0);
+    expect(
+      Math.max(...frames.map((frame) => Object.values(frame.skeletons).flat().length)),
+      `the placeholders of ${parent} before ${child}`,
+    ).toBe(0);
   } finally {
     holding = false;
     inFlight.stop();

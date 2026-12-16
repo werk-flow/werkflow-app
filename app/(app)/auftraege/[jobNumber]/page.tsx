@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { logError } from '@/lib/logging';
 
@@ -30,7 +31,7 @@ import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
-import JobDetailLoading from './loading';
+import { JobDetailPageSkeleton } from '@/components/loading-states/job-detail-page-skeleton';
 
 interface JobDetailPageProps {
   params: Promise<{ jobNumber: string }>;
@@ -203,12 +204,13 @@ function jobReadRefusal(error: string) {
   }
   return (
     <RouteRedirect href="/auftraege">
-      <JobDetailLoading />
+      <JobDetailPageSkeleton />
     </RouteRedirect>
   );
 }
 
-async function JobDetailData({ jobNumber }: { jobNumber: string }) {
+async function JobDetailData({ params }: JobDetailPageProps) {
+  const { jobNumber } = await params;
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/auftraege');
 
@@ -289,8 +291,10 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   );
 }
 
-export default async function JobDetailPage({ params }: JobDetailPageProps) {
-  const { jobNumber } = await params;
-
-  return <JobDetailData jobNumber={jobNumber} />;
+export default function JobDetailPage({ params }: JobDetailPageProps) {
+  return (
+    <Suspense fallback={<JobDetailPageSkeleton />}>
+      <JobDetailData params={params} />
+    </Suspense>
+  );
 }

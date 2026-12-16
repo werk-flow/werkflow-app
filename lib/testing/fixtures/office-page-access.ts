@@ -97,7 +97,7 @@ const { default: AnfrageDetailPage } = await import('@/app/(app)/anfragen/[reque
 const { default: KundenDetailPage } = await import('@/app/(app)/kunden/[clientId]/page');
 const { default: DokumentePage } = await import('@/app/(app)/dokumente/page');
 const { default: InventoryPage } = await import('@/app/(app)/inventar/page');
-const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/(page)/page');
+const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
 

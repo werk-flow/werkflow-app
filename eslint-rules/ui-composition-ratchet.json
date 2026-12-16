@@ -2,13 +2,6 @@
   "boxes": [
     "app/(app)/anfragen/[requestId]/loading.tsx:07fff82136845d20:1",
     "app/(app)/anfragen/[requestId]/loading.tsx:07fff82136845d20:2",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:07fff82136845d20:1",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:1",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:2",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:3",
-    "app/(app)/auftraege/projekt/[projectNumber]/loading.tsx:07fff82136845d20:1",
-    "app/(app)/auftraege/projekt/[projectNumber]/loading.tsx:0f809d6ce620a772:1",
-    "app/(app)/auftraege/projekt/[projectNumber]/loading.tsx:6c733d370e0bdfb0:1",
     "app/(app)/kunden/[clientId]/loading.tsx:07fff82136845d20:1",
     "app/(app)/kunden/[clientId]/loading.tsx:07fff82136845d20:2",
     "app/(app)/kunden/[clientId]/loading.tsx:07fff82136845d20:3",

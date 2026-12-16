@@ -22,7 +22,7 @@ const routes = readdirSync(appRoot, { recursive: true, encoding: 'utf8' })
   .map((name) => name.replaceAll('\\', '/'))
   .filter((name) => name === 'page.tsx' || name.endsWith('/page.tsx'))
   .map((page) => {
-    const folder = dirname(page).replace(/\/\(page\)$/, '');
+    const folder = dirname(page);
     const segments = folder === '.' ? [] : folder.split('/');
     return '/' + segments.map((segment) => (segment.startsWith('[') ? 'beispiel' : segment)).join('/');
   });

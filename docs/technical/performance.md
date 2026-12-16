@@ -115,7 +115,7 @@ A prefetch loads a route's static shell, loading state and code before the click
 Tier 3 defaults. Diverge after the owner tried the alternative.
 
 - Reveal finished units: a whole row, list or card.
-- A route shows its `loading.tsx` skeleton in the first frame. A delayed skeleton needs a measured load distribution that shows most loads finish before the delay.
+- A route shows its own skeleton in the first frame. A delayed skeleton needs a measured load distribution that shows most loads finish before the delay.
 - An idle animation uses only `transform` and `opacity` and stops under `prefers-reduced-motion`.
 - Main-thread work over 50 ms leaves the interaction path: split it, defer it, or move it to a worker.
 - A list row, board row or day cell re-renders only when something it shows changed: its memo compares every prop (`lib/ui/memo-equality.ts`).

@@ -22,7 +22,7 @@ type DetailPage = {
   route: (typeof DYNAMIC_PHONE_ROUTES)[number];
   /** The components that render the route's columns, one per page variant. */
   pages: readonly string[];
-  /** The file that renders the skeleton of the route's loading.tsx. */
+  /** The file that renders the route's skeleton. */
   skeleton: string;
 };
 
@@ -30,12 +30,12 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/auftraege/[jobNumber]',
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/[jobNumber]/(page)/loading.tsx',
+    skeleton: 'components/loading-states/job-detail-page-skeleton.tsx',
   },
   {
     route: '/auftraege/projekt/[projectNumber]',
     pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
+    skeleton: 'components/loading-states/project-detail-page-skeleton.tsx',
   },
   {
     route: '/kunden/[clientId]',

@@ -1,10 +1,11 @@
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 
-export default function ProjectDetailLoading() {
+export function ProjectDetailPageSkeleton() {
   return (
     <PageShell>
       <PageHeader
@@ -37,7 +38,7 @@ function ProjectDetailLoadingFacts() {
   return (
     <div className="space-y-6">
       {/* Metadata card */}
-      <div className="rounded-lg border bg-card p-4 sm:p-5">
+      <Card className="block p-4 sm:p-5">
         <Skeleton className="mb-3 h-4 w-20" />
         <div className="grid gap-3">
           {Array.from({ length: 7 }).map((_, i) => (
@@ -47,9 +48,9 @@ function ProjectDetailLoadingFacts() {
             </div>
           ))}
         </div>
-      </div>
+      </Card>
       {/* Client card */}
-      <div className="rounded-lg border bg-card p-4">
+      <Card className="block p-4">
         <div className="flex items-start gap-3">
           <Skeleton className="size-5" />
           <div className="space-y-1">
@@ -57,7 +58,7 @@ function ProjectDetailLoadingFacts() {
             <Skeleton className="h-3 w-48" />
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -66,7 +67,7 @@ function ProjectDetailLoadingWork() {
   return (
     <div className="space-y-6">
       {/* Progress hero */}
-      <div className="rounded-lg border bg-panel p-6">
+      <Card className="block bg-panel p-6">
         <div className="flex items-center justify-between">
           <Skeleton className="h-6 w-32" />
           <Skeleton className="h-8 w-14 rounded-full" />
@@ -76,9 +77,9 @@ function ProjectDetailLoadingWork() {
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-4 w-28" />
         </div>
-      </div>
+      </Card>
       {/* Child jobs: a list of link rows, so the placeholders hover too */}
-      <div className="rounded-lg border bg-card">
+      <Card className="block p-0">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <Skeleton className="h-5 w-48" />
           <Skeleton className="h-7 w-20" />
@@ -96,7 +97,7 @@ function ProjectDetailLoadingWork() {
             </div>
           </div>
         </SkeletonList>
-      </div>
+      </Card>
       {/* Placeholder sections */}
       <Skeleton className="h-24 w-full rounded-lg" />
       <Skeleton className="h-24 w-full rounded-lg" />

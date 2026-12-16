@@ -3,7 +3,7 @@
 // runs with its props. Import a page only after `installPageWorld`.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { Fragment, isValidElement, type ReactElement } from 'react';
+import { Fragment, isValidElement, Suspense, type ReactElement } from 'react';
 import { installActionWorld, type ActionWorld } from './action-boundary-world';
 
 export type Render = () => Promise<ReactElement> | ReactElement;
@@ -106,7 +106,8 @@ export async function renderTree(
 /** How the page refused: a redirect, a not-found, or a client-side route redirect. */
 export async function refusal(page: Render, sync?: SyncServerComponents): Promise<string> {
   try {
-    const [root] = await renderTree(page, sync);
+    // A page's own Suspense draws nothing, so the first element in it is the page.
+    const root = (await renderTree(page, sync)).find(({ type }) => type !== Suspense);
     const href = field(root, 'props', 'href');
     assert.equal(typeof href, 'string', 'the page rendered');
     return `route-redirect:${String(href)}`;

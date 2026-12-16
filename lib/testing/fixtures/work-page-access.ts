@@ -144,12 +144,10 @@ const world = await installPageWorld({
 });
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');
-const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/(page)/page');
-const { default: ProjectDetailPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/page'
-);
+const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
+const { default: ProjectDetailPage } = await import('@/app/(app)/auftraege/projekt/[projectNumber]/page');
 const { default: ProjectJobPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/(page)/page'
+  '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
 const { default: ProjectHandoverPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/uebergabe/page'

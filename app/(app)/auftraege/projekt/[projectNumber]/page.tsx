@@ -15,7 +15,7 @@ import { UrlFlashBanner } from '@/components/ui/banner';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
-import ProjectDetailLoading from './loading';
+import { ProjectDetailPageSkeleton } from '@/components/loading-states/project-detail-page-skeleton';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
@@ -389,7 +389,8 @@ async function readProjectOriginRequest({
       : null;
 }
 
-async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
+async function ProjectDetailData({ params }: ProjectDetailPageProps) {
+  const { projectNumber } = await params;
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/auftraege');
 
@@ -434,7 +435,7 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   if (!result.success) {
     return (
       <RouteRedirect href="/auftraege">
-        <ProjectDetailLoading />
+        <ProjectDetailPageSkeleton />
       </RouteRedirect>
     );
   }
@@ -470,8 +471,10 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   );
 }
 
-export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
-  const { projectNumber } = await params;
-
-  return <ProjectDetailData projectNumber={projectNumber} />;
+export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
+  return (
+    <Suspense fallback={<ProjectDetailPageSkeleton />}>
+      <ProjectDetailData params={params} />
+    </Suspense>
+  );
 }

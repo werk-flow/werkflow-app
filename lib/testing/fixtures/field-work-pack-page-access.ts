@@ -374,9 +374,9 @@ const world = await installPageWorld({
   employee_records: [],
 });
 
-const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/(page)/page');
+const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { default: ProjectJobPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/(page)/page'
+  '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
 const { JobDetailContent } = await import('@/components/auftraege/job-detail/job-detail-content');
 const { FieldWorkPackEquipmentSource } = await import(
