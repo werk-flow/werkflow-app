@@ -116,3 +116,4 @@ After sign-in a user enters the app, or onboarding without an organization. A co
 The [conceptual data model](data-model.md) owns the domain model. Keep no column-by-column schema in docs.
 
 The app caches a few identity-keyed reads across requests, reads everything else per request after authorization, and uses Realtime events as signals to read again. Add no client fetching or polling where server rendering, invalidation and the Realtime hooks serve. [Realtime and caching](realtime-and-caching.md) owns the rules.
+
