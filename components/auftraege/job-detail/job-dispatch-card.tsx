@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react';
 import { CalendarCheck, MessageSquare } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_TEXT_CLASS } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { skeletonProps } from '@/components/ui/skeleton';
 import { DISPATCH_RECIPIENT_STATE_LABELS, type EmployeeDispatchCard } from '@/lib/dispatch/types';
-import { formatBerlin, formatBerlinTime } from '@/lib/utils';
+import { cn, formatBerlin, formatBerlinTime } from '@/lib/utils';
 
 const UNSCHEDULED_LABEL = 'Ohne festen Termin – bitte Rücksprache mit dem Büro.';
 const ACKNOWLEDGE_LABEL = 'Einsatz bestätigen';
@@ -59,12 +59,12 @@ export const JOB_DISPATCH_CARD_SKELETON = dispatchCardFrame(
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <div
         {...skeletonProps(
-          'flex min-h-11 flex-1 items-center justify-center px-4 text-sm font-medium sm:flex-none',
+          cn(BUTTON_TEXT_CLASS, 'flex min-h-11 flex-1 items-center justify-center px-4 sm:flex-none'),
         )}
       >
         <span className="invisible whitespace-nowrap">{ACKNOWLEDGE_LABEL}</span>
       </div>
-      <div {...skeletonProps('flex min-h-11 items-center gap-2 px-4 text-sm font-medium')}>
+      <div {...skeletonProps(cn(BUTTON_TEXT_CLASS, 'flex min-h-11 items-center gap-2 px-4'))}>
         <span className="invisible size-4" />
         <span className="invisible whitespace-nowrap">{CHALLENGE_LABEL}</span>
       </div>
