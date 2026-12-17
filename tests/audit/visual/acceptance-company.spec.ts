@@ -29,6 +29,11 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
         for (const scheme of ['light', 'dark'] as const) {
           await page.emulateMedia({ colorScheme: scheme });
           await expectReady(page, scope, 'page');
+          if (screen.reveal)
+            await scope
+              .getByText(screen.reveal, { exact: true })
+              .filter({ visible: true })
+              .scrollIntoViewIfNeeded();
           await writeCapture(page, testInfo, SET, capture, screen.route, width, scheme, null, false);
         }
       }

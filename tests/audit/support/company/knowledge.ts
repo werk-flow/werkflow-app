@@ -175,7 +175,7 @@ type CompanyDocument = {
   name: string;
   category: 'photo' | 'contract' | 'invoice' | 'offer' | 'report' | 'other';
   folder?: string;
-  link?: readonly ['job' | 'project' | 'client', string];
+  link?: readonly ['job' | 'project' | 'client' | 'request', string];
   by?: string;
 };
 
@@ -202,6 +202,7 @@ const DOCUMENTS: readonly CompanyDocument[] = [
     link: ['job', 'backstube'],
     by: 'kim',
   },
+  { name: 'Wasserfleck im Treppenhaus, Haus 6.png', category: 'photo', link: ['request', 'wasserfleck'] },
   { name: 'Laborauftrag Trinkwasserprobe.pdf', category: 'other', link: ['client', 'vollmer'] },
 ];
 
