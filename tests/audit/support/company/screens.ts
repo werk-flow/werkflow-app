@@ -7,6 +7,7 @@ import type { TestWorld } from '../../../golden/support/world';
 import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { seedCompany } from './company';
+import { prepareMonth } from './month';
 import { CompanyRecords } from './records';
 
 /** What an address needs: the run's business date and the ids of the company's rows. */
@@ -19,9 +20,16 @@ export type CompanyScreen = {
   route: InventoriedRoute;
   /** The address behind the route's pattern, or a tab of the page. */
   at?: (company: Company) => string;
+  /** What the opened page still needs, such as a month only the page can calculate. */
+  prepare?: (page: Page, world: TestWorld) => Promise<void>;
   shows: readonly [string, ...string[]];
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
+};
+
+const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
+  await prepareMonth(page, world);
+  await page.reload();
 };
 
 const year = (company: Company): string => company.today.slice(0, 4);
@@ -115,7 +123,6 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       'Keine Abrechnungsgrundlage erfasst',
       'Keine Qualifikationen geplant',
       'Noch kein direktes Projektmaterial erfasst',
-      'Noch keine Arbeitszeiten für dieses Projekt erfasst',
     ],
   },
   {
@@ -163,6 +170,67 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       'Noch keine Dokumente vorhanden',
     ],
   },
+  { id: 'admin-zeiterfassung', role: 'admin', route: '/zeiterfassung', shows: ['Davon Arbeit'] },
+  {
+    id: 'buero-zeiterfassung-antraege',
+    role: 'buero',
+    route: '/zeiterfassung',
+    at: () => '/zeiterfassung?tab=approvals',
+    shows: ['Mehmet Yıldırım', 'Tobias Engelhardt', 'Aleksandra Wojciechowska'],
+  },
+  {
+    id: 'employee-zeiterfassung',
+    role: 'employee',
+    route: '/zeiterfassung',
+    shows: ['Du arbeitest gerade.'],
+  },
+  {
+    id: 'employee-zeiterfassung-verlauf',
+    role: 'employee',
+    route: '/zeiterfassung',
+    at: () => '/zeiterfassung?tab=history',
+    shows: ['Trinkwasserstränge Haus 3 erneuern', 'Material aus dem Lager geholt'],
+  },
+  {
+    id: 'admin-zeitkonto',
+    role: 'admin',
+    route: '/zeiterfassung/zeitkonto',
+    prepare: withMonth,
+    shows: ['Übernahme aus der bisherigen Stundenliste'],
+  },
+  {
+    id: 'employee-zeitkonto',
+    role: 'employee',
+    route: '/zeiterfassung/zeitkonto',
+    prepare: withMonth,
+    shows: ['Übernahme aus der bisherigen Stundenliste'],
+  },
+  {
+    id: 'admin-perioden',
+    role: 'admin',
+    route: '/zeiterfassung/perioden',
+    prepare: withMonth,
+    shows: ['Vorbereitet'],
+  },
+  {
+    id: 'admin-periode',
+    role: 'admin',
+    route: '/zeiterfassung/perioden/[periodId]',
+    // The month has no address before the page prepared it, so the list opens first.
+    at: () => '/zeiterfassung/perioden',
+    prepare: async (page, world) => {
+      await withMonth(page, world);
+      await page.getByRole('main').getByRole('link', { name: 'Öffnen', exact: true }).click();
+      await page.waitForURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
+    },
+    shows: ['Aleksandra Wojciechowska'],
+  },
+  {
+    id: 'admin-zeiterfassung-einstellungen',
+    role: 'admin',
+    route: '/zeiterfassung/einstellungen',
+    shows: ['Gilt heute'],
+  },
 ];
 
 const savedRecords = z.record(z.string(), z.string());
@@ -185,6 +253,7 @@ export async function openCompanyScreen(
 ): Promise<Locator> {
   const company = await companyFor(world);
   await openSurface(page, { route: screen.at?.(company) ?? screen.route });
+  await screen.prepare?.(page, world);
   const scope = page.getByRole('main').locator('[data-page-body]');
   await expectData(scope, screen);
   return scope;
