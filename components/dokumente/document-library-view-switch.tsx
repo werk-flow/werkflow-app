@@ -13,6 +13,7 @@ import type {
 } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
 import { hasInternalRowDrag } from './document-drop-entries';
+import { DocumentLibraryViewRow } from './document-library-layout';
 import { getViewHref, shouldUseDefaultLinkBehavior } from './document-library-links';
 import type { DocumentLocationTarget } from './use-document-library-navigation';
 
@@ -53,45 +54,42 @@ export function DocumentLibraryViewSwitch({
   onTrashDrop,
 }: DocumentLibraryViewSwitchProps) {
   return (
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-      <div className="flex flex-wrap gap-2">
-        {primaryViewOptions.map((option) => (
-          <Button
-            key={option.value}
-            asChild
-            size="sm"
-            variant={visibleView === option.value ? 'selected' : 'outline'}
-            className="min-w-32"
+    <DocumentLibraryViewRow
+      views={primaryViewOptions.map((option) => (
+        <Button
+          key={option.value}
+          asChild
+          size="sm"
+          variant={visibleView === option.value ? 'selected' : 'outline'}
+          className="min-w-32"
+        >
+          <Link
+            href={getViewHref({
+              view: option.value,
+              searchQuery,
+              category,
+              linkFilter,
+            })}
+            onClick={(event) => {
+              if (shouldUseDefaultLinkBehavior(event)) return;
+              event.preventDefault();
+              onNavigate({
+                href: getViewHref({
+                  view: option.value,
+                  searchQuery,
+                  category,
+                  linkFilter,
+                }),
+                targetView: option.value,
+                targetFolderId: null,
+              });
+            }}
           >
-            <Link
-              href={getViewHref({
-                view: option.value,
-                searchQuery,
-                category,
-                linkFilter,
-              })}
-              onClick={(event) => {
-                if (shouldUseDefaultLinkBehavior(event)) return;
-                event.preventDefault();
-                onNavigate({
-                  href: getViewHref({
-                    view: option.value,
-                    searchQuery,
-                    category,
-                    linkFilter,
-                  }),
-                  targetView: option.value,
-                  targetFolderId: null,
-                });
-              }}
-            >
-              {option.label}
-            </Link>
-          </Button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
+            {option.label}
+          </Link>
+        </Button>
+      ))}
+      trash={
         <DocumentLibraryTrashButton
           visibleView={visibleView}
           searchQuery={searchQuery}
@@ -102,8 +100,8 @@ export function DocumentLibraryViewSwitch({
           onTrashDragOverChange={onTrashDragOverChange}
           onTrashDrop={onTrashDrop}
         />
-      </div>
-    </div>
+      }
+    />
   );
 }
 
