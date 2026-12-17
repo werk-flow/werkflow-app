@@ -248,6 +248,42 @@ export type TimeEventCapture = {
   wipeGeneration: string;
 };
 
+/** The outbox with one captured clock action behind its chain, or null when it holds or recorded that action already. */
+function outboxWithEvent(
+  current: TimeOutbox,
+  holder: OutboxHolder,
+  capture: TimeEventCapture,
+): TimeOutbox | null {
+  const { command, base } = capture;
+  if (current.events.some((kept) => kept.operationId === command.operationId)) return null;
+  if (current.clock?.recorded?.includes(command.operationId)) return null;
+  const last = current.events.at(-1);
+  const event: StoredTimeEvent = {
+    version: STORED_RECORD_VERSION,
+    operationId: command.operationId,
+    ...holder,
+    sequence: (last?.sequence ?? 0) + 1,
+    capturedAt: capture.capturedAt.toISOString(),
+    action: command.action,
+    selection: command.selection,
+    expected: last ? null : { sessionId: command.expectedSessionId, version: command.expectedVersion },
+    triedOnline: capture.triedOnline,
+    verdict: null,
+  };
+  if (last) return { clock: current.clock, events: [...current.events, event] };
+  // A fresher clock replaces the record, never the ids it remembers as recorded.
+  const kept = base && {
+    ...clockToKeep(holder, base, capture.wipeGeneration),
+    recorded: current.clock?.recorded,
+  };
+  const { after, afterAt } = current.clock ?? {};
+  const settledSinceRead =
+    after && (!capture.readAt || !afterAt || Date.parse(afterAt) > capture.readAt.getTime());
+  // Kept behind events the outbox has sent since the page read the server: it expects what the last of them left.
+  if (settledSinceRead) return { clock: current.clock, events: [{ ...event, expected: after }] };
+  return { clock: kept ?? current.clock, events: [event] };
+}
+
 /**
  * Puts one captured clock action into the holder's outbox. The first event of a chain stands on
  * `base` and expects the session and version the command names. A later event stands on the event
@@ -264,37 +300,10 @@ export function captureTimeEvent(
    */
   { underSignal = false }: { underSignal?: boolean } = {},
 ): ReturnType<typeof changeTimeOutbox> {
-  const { command, base } = capture;
   return changeTimeOutbox(holder, (current) => {
     if (underSignal && !mayKeepUnder(capture.wipeGeneration))
       throw new Error('another tab ended the session, or is ending it, since the page started');
-    if (current.events.some((kept) => kept.operationId === command.operationId)) return null;
-    if (current.clock?.recorded?.includes(command.operationId)) return null;
-    const last = current.events.at(-1);
-    const event: StoredTimeEvent = {
-      version: STORED_RECORD_VERSION,
-      operationId: command.operationId,
-      ...holder,
-      sequence: (last?.sequence ?? 0) + 1,
-      capturedAt: capture.capturedAt.toISOString(),
-      action: command.action,
-      selection: command.selection,
-      expected: last ? null : { sessionId: command.expectedSessionId, version: command.expectedVersion },
-      triedOnline: capture.triedOnline,
-      verdict: null,
-    };
-    if (last) return { clock: current.clock, events: [...current.events, event] };
-    // A fresher clock replaces the record, never the ids it remembers as recorded.
-    const kept = base && {
-      ...clockToKeep(holder, base, capture.wipeGeneration),
-      recorded: current.clock?.recorded,
-    };
-    const { after, afterAt } = current.clock ?? {};
-    const settledSinceRead =
-      after && (!capture.readAt || !afterAt || Date.parse(afterAt) > capture.readAt.getTime());
-    // Kept behind events the outbox has sent since the page read the server: it expects what the last of them left.
-    if (settledSinceRead) return { clock: current.clock, events: [{ ...event, expected: after }] };
-    return { clock: kept ?? current.clock, events: [event] };
+    return outboxWithEvent(current, holder, capture);
   });
 }
 
@@ -305,6 +314,47 @@ export type HeadAnswer =
       state: { sessionId: string | null; segmentId: string | null; version: number | null };
     }
   | { kind: 'stopped'; verdict: NonNullable<StoredTimeEvent['verdict']> };
+
+/** The outbox once the server answered its first event, or null when `operationId` is that event no more. */
+function outboxAfterAnswer(
+  current: TimeOutbox,
+  holder: OutboxHolder,
+  operationId: string,
+  answer: HeadAnswer,
+  at: Date,
+): TimeOutbox | null {
+  const [head, next, ...rest] = current.events;
+  if (!head || head.operationId !== operationId) return null;
+  if (answer.kind === 'stopped')
+    return {
+      clock: current.clock,
+      events: [{ ...head, verdict: answer.verdict }, ...current.events.slice(1)],
+    };
+  const { state } = answer;
+  // After an end no session is open.
+  const after = head.action === 'end' ? NO_SESSION : { sessionId: state.sessionId, version: state.version };
+  const base =
+    current.clock?.base &&
+    applyTransitionEcho(
+      onDayOf(current.clock.base, new Date(head.capturedAt)),
+      head.selection,
+      { outcome: head.action === 'end' ? 'ended' : 'active', ...state, recoveryReason: null },
+      new Date(head.capturedAt),
+    );
+  return {
+    clock: {
+      version: STORED_RECORD_VERSION,
+      holder: todayHolderKey(holder),
+      ...holder,
+      base: base ?? null,
+      after,
+      afterAt: at.toISOString(),
+      recorded: [...(current.clock?.recorded ?? []), head.operationId].slice(-RECORDED_IDS_KEPT),
+      wipeGeneration: current.clock?.wipeGeneration ?? 'unreadable',
+    },
+    events: next ? [{ ...next, expected: after }, ...rest] : [],
+  };
+}
 
 /**
  * Applies the server's answer to the chain's first event, if `operationId` still is that event:
@@ -320,48 +370,19 @@ export function settleFirstTimeEvent(
   /** When the device applied the answer: a page that read the server before it expects `after`. */
   at: Date,
 ): ReturnType<typeof changeTimeOutbox> {
-  return changeTimeOutbox(holder, (current) => {
-    const [head, next, ...rest] = current.events;
-    if (!head || head.operationId !== operationId) return null;
-    if (answer.kind === 'stopped')
-      return {
-        clock: current.clock,
-        events: [{ ...head, verdict: answer.verdict }, ...current.events.slice(1)],
-      };
-    const { state } = answer;
-    // After an end no session is open.
-    const after = head.action === 'end' ? NO_SESSION : { sessionId: state.sessionId, version: state.version };
-    const base =
-      current.clock?.base &&
-      applyTransitionEcho(
-        onDayOf(current.clock.base, new Date(head.capturedAt)),
-        head.selection,
-        { outcome: head.action === 'end' ? 'ended' : 'active', ...state, recoveryReason: null },
-        new Date(head.capturedAt),
-      );
-    return {
-      clock: {
-        version: STORED_RECORD_VERSION,
-        holder: todayHolderKey(holder),
-        ...holder,
-        base: base ?? null,
-        after,
-        afterAt: at.toISOString(),
-        recorded: [...(current.clock?.recorded ?? []), head.operationId].slice(-RECORDED_IDS_KEPT),
-        wipeGeneration: current.clock?.wipeGeneration ?? 'unreadable',
-      },
-      events: next ? [{ ...next, expected: after }, ...rest] : [],
-    };
-  });
+  return changeTimeOutbox(holder, (current) => outboxAfterAnswer(current, holder, operationId, answer, at));
+}
+
+/** The outbox with its refused first event waiting again, or null when the server refused none. */
+function outboxWithRetry(current: TimeOutbox): TimeOutbox | null {
+  const [head, ...behind] = current.events;
+  if (head?.verdict?.outcome !== 'rejected') return null;
+  return { clock: current.clock, events: [{ ...head, verdict: null }, ...behind] };
 }
 
 /** Lets a refused first event be sent again, unchanged, after the person asked for it. */
 export function retryFirstTimeEvent(holder: OutboxHolder): ReturnType<typeof changeTimeOutbox> {
-  return changeTimeOutbox(holder, (current) => {
-    const [head, ...behind] = current.events;
-    if (head?.verdict?.outcome !== 'rejected') return null;
-    return { clock: current.clock, events: [{ ...head, verdict: null }, ...behind] };
-  });
+  return changeTimeOutbox(holder, (current) => outboxWithRetry(current));
 }
 
 /**
@@ -377,6 +398,34 @@ export function correctionScope(view: ClockDeviceView): UnsentTimeEvent[] {
   return end === -1 ? sameDay : sameDay.slice(0, end + 1);
 }
 
+/** The outbox without the events `operationIds` names, or null when it holds none of them. */
+function outboxWithoutEvents(
+  current: TimeOutbox,
+  holder: OutboxHolder,
+  operationIds: readonly string[],
+  resume: LiveClockState | null,
+): TimeOutbox | null {
+  const left = current.events.filter((event) => !operationIds.includes(event.operationId));
+  if (left.length === current.events.length) return null;
+  const [head, ...behind] = left;
+  // No event stays, but the clock record keeps the recorded ids against a late copy of a sent action.
+  if (!head) return { clock: current.clock && { ...current.clock, base: null }, events: [] };
+  if (head.operationId === current.events[0]?.operationId) return { clock: current.clock, events: left };
+  const wipeGeneration = current.clock?.wipeGeneration ?? 'unreadable';
+  return {
+    clock: resume
+      ? { ...clockToKeep(holder, resume, wipeGeneration), recorded: current.clock?.recorded }
+      : current.clock && { ...current.clock, base: null },
+    events: [
+      {
+        ...head,
+        expected: resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION,
+      },
+      ...behind,
+    ],
+  };
+}
+
 /**
  * Deletes exactly the events `operationIds` names: the ones the person was shown when they chose to
  * delete them, or the ones the correction they filed covers. An event kept after the question stays.
@@ -388,25 +437,5 @@ export function removeTimeEvents(
   operationIds: readonly string[],
   resume: LiveClockState | null,
 ): ReturnType<typeof changeTimeOutbox> {
-  return changeTimeOutbox(holder, (current) => {
-    const left = current.events.filter((event) => !operationIds.includes(event.operationId));
-    if (left.length === current.events.length) return null;
-    const [head, ...behind] = left;
-    // No event stays, but the clock record keeps the recorded ids against a late copy of a sent action.
-    if (!head) return { clock: current.clock && { ...current.clock, base: null }, events: [] };
-    if (head.operationId === current.events[0]?.operationId) return { clock: current.clock, events: left };
-    const wipeGeneration = current.clock?.wipeGeneration ?? 'unreadable';
-    return {
-      clock: resume
-        ? { ...clockToKeep(holder, resume, wipeGeneration), recorded: current.clock?.recorded }
-        : current.clock && { ...current.clock, base: null },
-      events: [
-        {
-          ...head,
-          expected: resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION,
-        },
-        ...behind,
-      ],
-    };
-  });
+  return changeTimeOutbox(holder, (current) => outboxWithoutEvents(current, holder, operationIds, resume));
 }
