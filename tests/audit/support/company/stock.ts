@@ -231,7 +231,8 @@ export async function seedStock(seed: CompanySeed): Promise<void> {
     ['rohr28', 1.5],
     ['fitting', 4],
     ['kugelhahn', 1],
-  ] as const)
+  ] as const) {
+    const lineId = randomUUID();
     await admin
       .rpc(
         'take_unplanned_inventory_material',
@@ -245,9 +246,23 @@ export async function seedStock(seed: CompanySeed): Promise<void> {
           p_reason: 'Für Auftrag entnommen',
           p_notes: null,
           p_operation_id: randomUUID(),
+          p_line_id: lineId,
         }),
       )
       .throwOnError();
+    await admin
+      .rpc(
+        'record_job_material_use',
+        rpcArgs('record_job_material_use', {
+          ...office,
+          p_job_material_line_id: lineId,
+          p_quantity: quantity,
+          p_note: null,
+          p_operation_id: randomUUID(),
+        }),
+      )
+      .throwOnError();
+  }
   await seedOrders(seed);
   await seedCount(seed);
 }

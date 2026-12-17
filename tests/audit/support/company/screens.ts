@@ -100,7 +100,12 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/[jobNumber]',
     at: job('122'),
     shows: ['Geruchsverschluss tauschen'],
-    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst', 'Noch keine Projektleitung'],
+    empty: [
+      ...NOTHING_HOLDS_UP,
+      'Keine Abrechnungsgrundlage erfasst',
+      'Noch keine Projektleitung',
+      'Keine Qualifikationen verlangt',
+    ],
   },
   {
     id: 'employee-auftrag',
@@ -129,7 +134,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst'],
+    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst', 'Keine Qualifikationen verlangt'],
   },
   {
     id: 'employee-projektauftrag',
@@ -219,7 +224,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'buero',
     route: '/auftraege/abrechnung/[targetType]/[targetId]',
     at: ({ records }) => `/auftraege/abrechnung/auftrag/${records.id('job', 'rohrbruch')}`,
-    shows: ['Arbeitszeit · Tobias Engelhardt'],
+    shows: ['Arbeitszeit · Tobias Engelhardt', 'Kugelhahn 28 mm mit Entleerung'],
     empty: ['Noch kein Abrechnungsschritt gespeichert'],
   },
   { id: 'admin-kunden', role: 'admin', route: '/kunden', shows: ['Autohaus Reinhold Fischer GmbH & Co. KG'] },
@@ -245,6 +250,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['K-006'],
     empty: [
       'Keine Krankmeldungen erfasst',
+      // Aleksandra has worked here for years.
+      'Noch kein Einarbeitungsplan',
       'Keine geschützten Personalunterlagen vorhanden',
       'Noch keine Dokumente vorhanden',
     ],
@@ -360,6 +367,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/qualifikationen',
     shows: ['Arbeiten an Gasinstallationen nach TRGI'],
+    // The owner is on no team.
+    empty: ['Kein Team'],
   },
   {
     id: 'admin-mitarbeiter-qualifikationen',
@@ -570,6 +579,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/einstellungen/mitarbeiter',
     shows: ['Neu im Kundendienst', /Vertreten durch Konrad Kirsch/],
+    // Only the leave approval has a substitute.
+    empty: ['Keine Vertretung eingetragen'],
   },
   {
     id: 'admin-einstellungen-auftraege',
