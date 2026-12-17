@@ -6,7 +6,7 @@ import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { previousTestBusinessMonth } from '../../../../lib/testing/runner/business-date';
 import { correctionFixtureArguments } from '../time-correction-fixtures';
 import { seedPendingManualInterval } from '../../../golden/support/db/time-tracking';
-import { berlinInstant, type CompanySeed } from './records';
+import { berlinInstant, minutesAgo, type CompanySeed } from './records';
 
 type Operation = Database['public']['Enums']['time_operation_kind'];
 
@@ -205,8 +205,6 @@ function travel(seed: CompanySeed, job: string): Omit<Transition, 'ago' | 'actio
 }
 
 async function recordToday(seed: CompanySeed, person: string, steps: readonly Transition[]): Promise<void> {
-  // A run soon after midnight shortens the day, so no clock starts yesterday.
-  const share = Math.min(1, (Date.now() - Date.parse(berlinInstant(seed.today, '00:00'))) / (240 * 60_000));
   for (const { ago, action, ...segment } of steps) {
     const { data: session } = await seed.admin
       .from('time_sessions')
@@ -216,8 +214,6 @@ async function recordToday(seed: CompanySeed, person: string, steps: readonly Tr
       .is('ended_at', null)
       .maybeSingle()
       .throwOnError();
-    const now = Date.now();
-    const recordedAt = now - ago * share * 60_000;
     await seed.admin
       .rpc(
         'transition_time_activity',
@@ -229,8 +225,8 @@ async function recordToday(seed: CompanySeed, person: string, steps: readonly Tr
           p_action: action,
           ...(session ? { p_expected_session_id: session.id, p_expected_version: session.version } : {}),
           ...segment,
-          p_captured_at: new Date(recordedAt).toISOString(),
-          p_sent_at: new Date(now).toISOString(),
+          p_captured_at: minutesAgo(seed, ago),
+          p_sent_at: new Date().toISOString(),
         }),
       )
       .throwOnError();

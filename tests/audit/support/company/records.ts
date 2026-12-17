@@ -50,6 +50,13 @@ export function berlinInstant(dateIso: string, time: string): string {
   return resolved.instant.toISOString();
 }
 
+/** An instant of today, in minutes before now. A run soon after midnight shortens the day, so none falls on yesterday. */
+export function minutesAgo(seed: Pick<CompanySeed, 'today'>, minutes: number): string {
+  const now = Date.now();
+  const share = Math.min(1, (now - Date.parse(berlinInstant(seed.today, '00:00'))) / (240 * 60_000));
+  return new Date(now - minutes * share * 60_000).toISOString();
+}
+
 export function day(seed: Pick<CompanySeed, 'today'>, offset: number): string {
   return shiftIsoDateByDays(seed.today, offset);
 }

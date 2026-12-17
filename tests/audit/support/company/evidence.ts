@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database, Json } from '@werkflow/database-types';
 import { shiftIsoDateByDays } from '../../../../lib/personnel/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import { berlinInstant, day, workday, type CompanySeed } from './records';
+import { berlinInstant, day, minutesAgo, workday, type CompanySeed } from './records';
 
 type Kind = Database['public']['Enums']['work_artifact_kind'];
 
@@ -32,8 +32,8 @@ const evidence = (seed: CompanySeed): readonly Evidence[] => [
     title: 'Wartung Gastherme, Familie Nowak',
     content: {
       // Kim's first visit of today, as the clock recorded it.
-      visitStartedAt: new Date(Date.now() - 205 * 60_000).toISOString(),
-      visitEndedAt: new Date(Date.now() - 105 * 60_000).toISOString(),
+      visitStartedAt: minutesAgo(seed, 205),
+      visitEndedAt: minutesAgo(seed, 105),
       performedWork:
         'Brenner und Wärmetauscher gereinigt, Siphon getauscht, Elektrode nachgestellt. Abgaswerte nach der Reinigung im Sollbereich.',
       outstandingWork: 'Das Ausdehnungsgefäß hält den Vordruck nicht mehr lange, bitte im Frühjahr tauschen.',

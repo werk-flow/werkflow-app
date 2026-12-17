@@ -22,7 +22,7 @@ export type CompanyScreen = {
   at?: (company: Company) => string;
   /** What the opened page still needs, such as a month only the page can calculate. */
   prepare?: (page: Page, world: TestWorld) => Promise<void>;
-  shows: readonly [string, ...string[]];
+  shows: readonly [string | RegExp, ...(string | RegExp)[]];
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
 };
@@ -300,7 +300,13 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/arbeitsvorlagen',
     shows: ['Wartung Gas-Brennwertgerät'],
   },
-  { id: 'admin-kennzahlen', role: 'admin', route: '/kennzahlen', shows: ['KW'] },
+  {
+    id: 'admin-kennzahlen',
+    role: 'admin',
+    route: '/kennzahlen',
+    // The finished jobs of a past week, and how many of them have a report.
+    shows: [/^1 von 2$/, /^2 von 2$/],
+  },
   {
     id: 'buero-uebergabe-auftrag',
     role: 'buero',

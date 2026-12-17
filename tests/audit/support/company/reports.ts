@@ -1,6 +1,6 @@
 import { TEST_SUPPORT_USER } from '../../../../lib/testing/support-user';
 import {
-  ensureSupportUserLink,
+  ensureSupportUser,
   seedProblemReport,
   seedTriagedProblemReport,
 } from '../../../golden/support/db/problem-reports';
@@ -46,7 +46,7 @@ const REPORTS: readonly Report[] = [
 
 /** What the people reported to support, and how far support is with it. */
 export async function seedReports(seed: CompanySeed): Promise<void> {
-  await ensureSupportUserLink();
+  await ensureSupportUser();
   for (const { person, sent, text, state } of REPORTS) {
     const report = {
       orgId: seed.organizationId,
