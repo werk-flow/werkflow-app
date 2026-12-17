@@ -440,7 +440,9 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'buero',
     route: '/service/faelle/[caseNumber]',
     at: ({ records }) => `/service/faelle/${records.id('case number', 'lueftung')}`,
-    shows: ['Seit Montag brummt die Lüftung in der Halle'],
+    shows: ['Seit Montag brummt die Lüftung in der Halle', 'Ersatzteilblatt Ventilatorlager LW 4000.pdf'],
+    // The repair waits for its part, and the case stands for itself.
+    empty: ['Noch kein Arbeitsnachweis verknüpft', 'Noch keine verwandten Servicefälle'],
   },
   {
     id: 'admin-anlagen',
@@ -453,7 +455,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/service/anlagen/[equipmentNumber]',
     at: ({ records }) => `/service/anlagen/${records.id('equipment number', 'therme')}`,
-    shows: ['TB19-2291-0047'],
+    shows: ['TB19-2291-0047', 'Abgasprotokoll der letzten Wartung.pdf'],
   },
   {
     id: 'admin-wartung',
@@ -472,7 +474,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-bereitschaft',
     role: 'admin',
     route: '/service/bereitschaft',
-    shows: ['Wochenbereitschaft', 'Mehmet Yıldırım'],
+    shows: ['Notdienst', 'Mehmet Yıldırım'],
   },
   {
     id: 'admin-inventar',
@@ -567,7 +569,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-einstellungen-mitarbeiter',
     role: 'admin',
     route: '/einstellungen/mitarbeiter',
-    shows: ['Neu im Kundendienst', 'Karla ist zwei Wochen im Urlaub.'],
+    shows: ['Neu im Kundendienst', /Vertreten durch Konrad Kirsch/],
   },
   {
     id: 'admin-einstellungen-auftraege',
@@ -582,12 +584,6 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Bereit bis'],
   },
   {
-    id: 'admin-einstellungen-abo',
-    role: 'admin',
-    route: '/einstellungen/abonnement-abrechnung',
-    shows: [/MUSTER-/],
-  },
-  {
     id: 'support-meldungen',
     role: 'support',
     route: '/support',
@@ -597,8 +593,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'support-meldung',
     role: 'support',
     route: '/support/meldungen/[reportId]',
-    at: ({ records }) => `/support/meldungen/${records.id('report', 'karla')}`,
-    shows: ['Der Kalender zeigt beim Drucken nur vier Mitarbeitende.'],
+    at: ({ records }) => `/support/meldungen/${records.id('report', 'kim')}`,
+    shows: ['Beim Aufmaß springt die Seite nach dem Speichern wieder ganz nach oben.'],
   },
 ];
 
@@ -613,6 +609,8 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/einstellungen/kunden': NO_OPTIONS,
   '/einstellungen/grosshaendler':
     'It lists the wholesalers the deployment offers, and the test deployment offers none.',
+  '/einstellungen/abonnement-abrechnung':
+    'Its next payment is an answer of Stripe, and no test reaches Stripe, so the region only ever shows its failure.',
   '/login': NO_COMPANY,
   '/signup': NO_COMPANY,
   '/forgot-password': NO_COMPANY,

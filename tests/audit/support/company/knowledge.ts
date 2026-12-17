@@ -175,7 +175,7 @@ type CompanyDocument = {
   name: string;
   category: 'photo' | 'contract' | 'invoice' | 'offer' | 'report' | 'other';
   folder?: string;
-  link?: readonly ['job' | 'project' | 'client' | 'request', string];
+  link?: readonly ['job' | 'project' | 'client' | 'request' | 'equipment' | 'service_case', string];
   by?: string;
   photo?: keyof typeof PHOTOS;
 };
@@ -223,6 +223,12 @@ const DOCUMENTS: readonly CompanyDocument[] = [
     link: ['request', 'wasserfleck'],
   },
   { name: 'Laborauftrag Trinkwasserprobe.pdf', category: 'other', link: ['client', 'vollmer'] },
+  { name: 'Abgasprotokoll der letzten Wartung.pdf', category: 'report', link: ['equipment', 'therme'] },
+  {
+    name: 'Ersatzteilblatt Ventilatorlager LW 4000.pdf',
+    category: 'other',
+    link: ['service_case', 'lueftung'],
+  },
 ];
 
 async function seedDocuments(seed: CompanySeed): Promise<void> {

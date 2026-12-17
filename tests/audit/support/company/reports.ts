@@ -44,6 +44,18 @@ const REPORTS: readonly Report[] = [
   },
 ];
 
+const SENT_FROM = {
+  routeTemplate: '/auftraege/[jobNumber]',
+  recentActions: [
+    { routeTemplate: '/kalender', controlLabel: 'Auftrag öffnen' },
+    { routeTemplate: '/auftraege/[jobNumber]', controlLabel: 'Speichern' },
+  ],
+  clientErrors: [],
+  appVersion: null,
+  device: { platform: 'android', browser: 'chrome', viewport: { width: 412, height: 915 } },
+  offline: false,
+};
+
 /** What the people reported to support, and how far support is with it. */
 export async function seedReports(seed: CompanySeed): Promise<void> {
   await ensureSupportUser();
@@ -54,10 +66,19 @@ export async function seedReports(seed: CompanySeed): Promise<void> {
       description: text,
       createdAt: berlinInstant(day(seed, -sent[0]), sent[1]),
     };
-    if (state === 'new') seed.records.add('report', person, await seedProblemReport(report));
-    else {
-      const id = await seedTriagedProblemReport(report);
-      if (state === 'in progress') continue;
+    const id = await (state === 'new' ? seedProblemReport(report) : seedTriagedProblemReport(report));
+    if (state === 'in progress') seed.records.add('report', person, id);
+    // The copy support reads. The texts name no person, so nothing is left out of it.
+    await seed.admin
+      .rpc('record_problem_report_scrub', {
+        p_organization_id: seed.organizationId,
+        p_report_id: id,
+        p_scrubbed_description: text,
+        p_scrubbed_context: SENT_FROM,
+        p_scrub_version: 1,
+      })
+      .throwOnError();
+    if (typeof state === 'object') {
       await seed.admin
         .rpc('triage_problem_report', {
           p_organization_id: seed.organizationId,

@@ -1,12 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import { kiOrganizationFor } from '../../../golden/support/db/ki';
-import { seedWerkflowSubscription } from '../../../golden/support/db/werkflow-billing';
 import { berlinInstant, day, workday, type CompanySeed } from './records';
 
-/** What the owner set up: substitutes, onboarding, closing days, the on-call pay, a data export and the subscription. */
+/** What the owner set up: substitutes, onboarding, closing days, the on-call pay and a data export. */
 export async function seedSettings(seed: CompanySeed): Promise<void> {
-  const { admin, organizationId, ownerId, records, world } = seed;
+  const { admin, organizationId, ownerId, records } = seed;
   const owner = { p_actor_id: ownerId, p_organization_id: organizationId };
   await admin
     .rpc('create_responsibility_delegation', {
@@ -63,11 +61,6 @@ export async function seedSettings(seed: CompanySeed): Promise<void> {
     })
     .throwOnError();
   await seedExport(seed);
-  const { users } = await kiOrganizationFor(world);
-  await seedWerkflowSubscription(
-    { ...world, orgId: organizationId, users: { ...world.users, admin: users.admin } },
-    { cancelAtPeriodEnd: false },
-  );
 }
 
 /** Last week's data export: its data is built, the documents are not. No listed screen downloads the archive. */

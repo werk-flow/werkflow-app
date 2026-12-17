@@ -1,9 +1,11 @@
 import { seedRunningOnCallShift } from '../../../golden/support/db/on-call';
+import { completeMaintenanceVisit } from '../../../golden/support/db/maintenance-visits';
 import {
   seedEquipmentJobLink,
   seedInstalledEquipment,
   seedMaintenanceCoverage,
   seedMaintenancePlan,
+  seedMaintenanceVisitLink,
   seedServiceCase,
   seedServiceCaseJobLink,
 } from '../../../golden/support/db/service';
@@ -79,7 +81,13 @@ const EQUIPMENT: readonly Equipment[] = [
 type Case = Pick<
   Parameters<typeof seedServiceCase>[0],
   'summary' | 'statement' | 'chargeContext' | 'accessInstructions' | 'triageNote'
-> & { key: string; customer: string; equipment: string; job?: string };
+> &
+  Pick<Parameters<typeof seedServiceCaseJobLink>[0], 'status' | 'urgency'> & {
+    key: string;
+    customer: string;
+    equipment: string;
+    job?: string;
+  };
 
 const CASES: readonly Case[] = [
   {
@@ -93,6 +101,8 @@ const CASES: readonly Case[] = [
     accessInstructions: 'Anmeldung in der Werkstattannahme, Halle 2.',
     triageNote: 'Ventilatorlager defekt, Ersatzteil ist bestellt.',
     job: 'lueftung',
+    status: 'follow_up_required',
+    urgency: 'hoch',
   },
   {
     key: 'pumpe',
@@ -104,6 +114,7 @@ const CASES: readonly Case[] = [
     accessInstructions: 'Schlüssel beim Hausverwalter, Haus 414.',
     triageNote: 'Umwälzpumpe prüfen, Vertrag deckt die Anfahrt.',
     job: 'pumpe',
+    status: 'visit_required',
   },
   {
     key: 'therme',
@@ -129,28 +140,35 @@ export async function seedService(seed: CompanySeed): Promise<void> {
     records.add('equipment number', key, saved.equipmentNumber);
     if (job) await seedEquipmentJobLink({ ...actor, equipment: saved, jobId: records.id('job', job) });
   }
-  for (const { key, customer, equipment, job, ...facts } of CASES) {
+  for (const { key, customer, equipment, job, status, urgency, ...facts } of CASES) {
     const saved = await seedServiceCase({
       ...actor,
       ...at(customer),
       ...facts,
       equipmentIds: [records.id('equipment', equipment)],
     });
+    records.add('service_case', key, saved.id);
     records.add('case number', key, saved.caseNumber);
     if (job)
-      await seedServiceCaseJobLink({ ...actor, serviceCaseId: saved.id, jobId: records.id('job', job) });
+      await seedServiceCaseJobLink({
+        ...actor,
+        serviceCaseId: saved.id,
+        jobId: records.id('job', job),
+        status,
+        urgency,
+      });
   }
   await seedMaintenance(seed);
   await seedRunningOnCallShift({
     ...actor,
     memberUserId: records.id('user', 'mehmet'),
-    label: 'Wochenbereitschaft',
+    label: 'Notdienst',
     handoverNote:
       'Notdienstkoffer liegt im Bus 2. Bei der Wohnanlage Sonnenhang zuerst den Hausmeister anrufen.',
   });
 }
 
-/** One contract with a plan that is due this week, one that is overdue and one that lies ahead. */
+/** Contracts with a plan that is due this week, overdue, ahead, and one whose visit is done. */
 async function seedMaintenance(seed: CompanySeed): Promise<void> {
   const { records, today } = seed;
   const actor = { orgId: seed.organizationId, actorId: seed.officeId };
@@ -163,27 +181,35 @@ async function seedMaintenance(seed: CompanySeed): Promise<void> {
       { content: 'Messwerte aufnehmen und in das Protokoll eintragen', itemKind: 'checklist' },
     ],
   });
-  for (const { customer, equipment, reference, due, note } of [
+  for (const { customer, equipment, reference, due, note, done } of [
     {
       customer: 'nowak',
       equipment: 'therme',
-      reference: 'Wartungsvertrag Doppelhaushälfte',
+      reference: 'W-0219',
       due: 4,
       note: 'Termin immer vormittags.',
     },
     {
       customer: 'fischer',
       equipment: 'lueftung',
-      reference: 'Wartungsvertrag Lüftung Werkstatthalle und Verkaufsraum',
+      reference: 'W-0187',
       due: -20,
       note: 'Filter bringen wir mit.',
     },
     {
       customer: 'weg',
       equipment: 'pumpe',
-      reference: 'Rahmenwartung Heizungskeller Parkstraße',
+      reference: 'R-0044',
       due: 75,
       note: 'Aushang zwei Tage vorher.',
+    },
+    {
+      customer: 'brandstetter',
+      equipment: 'oelkessel',
+      reference: 'W-0102',
+      due: -16,
+      note: 'Der Schlüssel zum Heizungsraum hängt im Büro.',
+      done: 'oelheizung',
     },
   ]) {
     const site = { clientId: records.id('customer', customer), siteId: records.id('site', customer) };
@@ -196,7 +222,7 @@ async function seedMaintenance(seed: CompanySeed): Promise<void> {
       operationalNote: note,
     });
     records.add('coverage number', customer, coverage.coverageNumber);
-    await seedMaintenancePlan({
+    const plan = await seedMaintenancePlan({
       ...actor,
       ...site,
       templateVersionId: versionId,
@@ -208,5 +234,9 @@ async function seedMaintenance(seed: CompanySeed): Promise<void> {
       coverageId: coverage.id,
       instructions: note,
     });
+    if (!done) continue;
+    const jobId = records.id('job', done);
+    await seedMaintenanceVisitLink({ ...actor, planId: plan.id, jobId });
+    await completeMaintenanceVisit({ ...actor, jobId, completedOn: day(seed, due) });
   }
 }
