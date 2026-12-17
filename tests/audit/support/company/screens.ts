@@ -31,8 +31,18 @@ const WORK_STAYS_EMPTY = [
 ];
 
 export const COMPANY_SCREENS: readonly CompanyScreen[] = [
-  { id: 'admin-start', role: 'admin', route: '/dashboard', shows: ['Kim Kirsch'] },
-  { id: 'buero-start', role: 'buero', route: '/dashboard', shows: ['Kim Kirsch'] },
+  {
+    id: 'admin-start',
+    role: 'admin',
+    route: '/dashboard',
+    shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
+  },
+  {
+    id: 'buero-start',
+    role: 'buero',
+    route: '/dashboard',
+    shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
+  },
   {
     id: 'employee-start',
     role: 'employee',

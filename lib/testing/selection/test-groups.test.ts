@@ -132,6 +132,14 @@ describe('independent group registry', () => {
     expect(groups.some((entry) => entry.id === 'golden:integrated')).toBe(false);
   });
 
+  test('the company captures run alone, because a neighbour that uses WerkFlow KI replaces their organization', () => {
+    const root = resolve(import.meta.dir, '../../..');
+    const company = expectDefined(
+      getTestGroups(root).find((entry) => entry.id === 'audit:visual:acceptance:company'),
+    );
+    expect(getGroupTimingRequirements(company, root).exclusive).toBe(true);
+  });
+
   test('a lab group runs alone, a change plan selects it for any product change or its own spec, and it must record each of its steps', () => {
     const root = resolve(import.meta.dir, '../../..');
     const groups = getTestGroups(root);

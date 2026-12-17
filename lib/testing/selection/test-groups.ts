@@ -56,6 +56,9 @@ const readinessSources: Readonly<Record<string, string>> = {
   'tests/audit/performance/calendar-live.spec.ts': 'tests/audit/support/time-corrections.ts',
 };
 
+/** Its tests keep the checkout's one KI organization for the whole run; a neighbour's first KI test replaces it. */
+const KI_ORGANIZATION_HOLDER = 'tests/audit/visual/acceptance-company.spec.ts';
+
 function declaredTiming(files: readonly string[]): GroupTimingRequirements {
   const requireFreshness = files.some((file) => freshnessFiles.has(file));
   const requireReadiness = files.some((file) => readinessSources[file] !== undefined);
@@ -67,7 +70,11 @@ function declaredTiming(files: readonly string[]): GroupTimingRequirements {
     requiredScenarios,
     requiredLabSteps,
     exclusive:
-      requireFreshness || requireReadiness || requiredScenarios.length > 0 || requiredLabSteps.length > 0,
+      requireFreshness ||
+      requireReadiness ||
+      requiredScenarios.length > 0 ||
+      requiredLabSteps.length > 0 ||
+      files.includes(KI_ORGANIZATION_HOLDER),
   };
 }
 
