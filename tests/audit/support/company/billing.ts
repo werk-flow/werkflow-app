@@ -3,10 +3,12 @@ import { EMPTY_COMPANY_PROFILE_DETAILS } from '../../../../lib/company-profile/p
 import { draftAmounts, storedDraftLines } from '../../../../lib/invoices/amounts';
 import type { InvoiceLineValues } from '../../../../lib/invoices/types';
 import { chargingInputsSchema, resolveChargingPricing } from '../../../../lib/orders/charging-basis';
+import { shiftIsoDateByDays } from '../../../../lib/personnel/types';
 import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { invoiceFixtureField, setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
 import { day, type CompanySeed } from './records';
+import { recordedSince } from './time';
 
 /** What is billed: a job charged by effort, an issued invoice, one that waits for its release, and a draft. */
 export async function seedBilling(seed: CompanySeed): Promise<void> {
@@ -47,12 +49,21 @@ async function recordChargingBasis(seed: CompanySeed): Promise<void> {
     .throwOnError();
 }
 
+const daysAgo =
+  (days: number): Invoice['service'] =>
+  (seed) => [day(seed, -days), day(seed, -days)];
+
+/** From the first recorded week to the job's last visit in the calendar, on that weekday of last week. */
+const untilLastWeek =
+  (weekday: number): Invoice['service'] =>
+  (seed) => [recordedSince(seed), shiftIsoDateByDays(seed.monday, weekday - 7)];
+
 type Invoice = {
   customer: string;
   /** The job it bills. */
   job: string;
-  /** The first and last day of the work, in days from today, as the reports and the clock have it. */
-  service: readonly [from: number, to: number];
+  /** The first and last day of the work, as the reports and the clock have it. */
+  service: (seed: CompanySeed) => readonly [from: string, to: string];
   reference?: string;
   opening: string;
   lines: readonly InvoiceLineValues[];
@@ -79,7 +90,7 @@ const THANKS = 'Vielen Dank für den Auftrag. Wir berechnen die folgenden Leistu
 const ISSUED: Invoice = {
   customer: 'hartmann',
   job: 'rohinstallation',
-  service: [-40, -3],
+  service: untilLastWeek(4),
   opening: THANKS,
   lines: [
     line('Rohinstallation Dusche, WC und Waschtisch', '1', 'flat_rate', 286_000),
@@ -92,7 +103,7 @@ const SUBMITTED: readonly Invoice[] = [
   {
     customer: 'brandstetter',
     job: 'oelheizung',
-    service: [-16, -16],
+    service: daysAgo(16),
     opening: THANKS,
     lines: [
       line('Wartung Ölheizung mit Messprotokoll', '1', 'flat_rate', 21_900),
@@ -103,7 +114,7 @@ const SUBMITTED: readonly Invoice[] = [
   {
     customer: 'sonnenhang',
     job: 'demontage',
-    service: [-50, -7],
+    service: untilLastWeek(0),
     reference: 'Abruf 4711-07',
     opening: 'Wir berechnen die Demontage der alten Heizzentrale nach Abruf:',
     lines: [
@@ -118,7 +129,7 @@ const SUBMITTED: readonly Invoice[] = [
 const UNUSUAL: Invoice = {
   customer: 'kita',
   job: 'waschrinnen',
-  service: [-12, -12],
+  service: daysAgo(12),
   opening: THANKS,
   lines: [
     line('Waschrinne für Kinder mit drei Zapfstellen', '2', 'piece', 94_500),
@@ -130,7 +141,7 @@ const UNUSUAL: Invoice = {
 const DRAFT: Invoice = {
   customer: 'nowak',
   job: 'therme',
-  service: [0, 0],
+  service: daysAgo(0),
   opening: THANKS,
   lines: [
     line('Wartung Gas-Brennwertgerät bis 25 kW mit Messprotokoll', '1', 'flat_rate', 18_900),
@@ -162,6 +173,7 @@ async function draft(
     )
     .throwOnError();
   const amounts = draftAmounts(lines);
+  const [serviceStart, serviceEnd] = service(seed);
   await seed.admin
     .rpc('save_invoice_draft', {
       ...author(seed),
@@ -169,8 +181,8 @@ async function draft(
       p_expected_version: 1,
       p_attempt_key: randomUUID(),
       p_terms: {
-        serviceStart: day(seed, service[0]),
-        serviceEnd: day(seed, service[1]),
+        serviceStart,
+        serviceEnd,
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,

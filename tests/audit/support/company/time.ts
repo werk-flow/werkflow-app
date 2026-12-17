@@ -31,6 +31,10 @@ const RECORDED: readonly {
 /** The recorded weeks behind the run, which the weekly numbers and the last month read. */
 const WEEKS = 11;
 
+/** The first day the clock can have, a Monday. */
+export const recordedSince = (seed: Pick<CompanySeed, 'monday'>): string =>
+  shiftIsoDateByDays(seed.monday, -7 * WEEKS);
+
 /** The recorded past, what waits for approval, today's clocks and the opened time accounts. */
 export async function seedTime(seed: CompanySeed): Promise<void> {
   await recordPastWeeks(seed);
