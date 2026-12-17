@@ -18,10 +18,9 @@ type Evidence = {
   state: 'draft' | 'submitted' | 'approved';
 };
 
-/** A visit of that many days ago. */
-const visit = (seed: CompanySeed, ago: number, from: string, to: string) => ({
-  visitStartedAt: berlinInstant(day(seed, -ago), from),
-  visitEndedAt: berlinInstant(day(seed, -ago), to),
+const visit = (date: string, from: string, to: string) => ({
+  visitStartedAt: berlinInstant(date, from),
+  visitEndedAt: berlinInstant(date, to),
 });
 
 const evidence = (seed: CompanySeed): readonly Evidence[] => [
@@ -118,7 +117,8 @@ const evidence = (seed: CompanySeed): readonly Evidence[] => [
     by: 'tobias',
     title: 'Notdienst Rohrbruch',
     content: {
-      ...visit(seed, 6, '19:20', '22:05'),
+      // The evening the clock recorded.
+      ...visit(shiftIsoDateByDays(seed.monday, -4), '19:20', '22:05'),
       performedWork:
         'Leitung im Keller abgesperrt, 1,4 m verzinktes Rohr gegen Edelstahl getauscht, Hauptabsperrung erneuert und abgedrückt.',
       materialsSummary: '1,5 m Edelstahlrohr, 4 Pressfittings, 1 Kugelhahn',
@@ -131,7 +131,7 @@ const evidence = (seed: CompanySeed): readonly Evidence[] => [
     by: 'tobias',
     title: 'Wartung Ölheizung',
     content: {
-      ...visit(seed, 16, '09:00', '11:15'),
+      ...visit(day(seed, -16), '09:00', '11:15'),
       performedWork: 'Düse und Filter gewechselt, Ruß- und Abgaswerte gemessen und im Ordner abgelegt.',
     },
     state: 'approved',
@@ -142,7 +142,7 @@ const evidence = (seed: CompanySeed): readonly Evidence[] => [
     by: 'mehmet',
     title: 'Waschrinnen angeschlossen',
     content: {
-      ...visit(seed, 12, '07:30', '15:45'),
+      ...visit(day(seed, -12), '07:30', '15:45'),
       performedWork: 'Beide Rinnen gesetzt, abgedichtet und angeschlossen. Mischer auf 38 Grad eingestellt.',
       materialsSummary: '2 Waschrinnen, 2 Thermostatmischer, 6 m Abflussrohr',
     },
@@ -154,7 +154,7 @@ const evidence = (seed: CompanySeed): readonly Evidence[] => [
     by: 'mehmet',
     title: 'Abnahme Kinderwaschraum',
     content: {
-      ...visit(seed, 11, '13:00', '14:10'),
+      ...visit(day(seed, -11), '13:00', '14:10'),
       performedWork: 'Gemeinsame Abnahme mit der Leitung der Kita, alle Zapfstellen gespült und übergeben.',
     },
     state: 'approved',
