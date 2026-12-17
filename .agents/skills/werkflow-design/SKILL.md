@@ -25,7 +25,7 @@ Before you place a control or choose a flow, name the role, its task and the nex
 ### Add a page
 
 1. Build the frame from `PageShell`, `PageHeader` with the German title and `PageBody`, the data behind `Suspense`. In an area with subpages, the area's `layout.tsx` owns `PageHeader` and `AreaNav`; the subpage renders `SubpageHeader`.
-2. Render the skeleton from the page's own frame and column definitions in the route's `loading.tsx`. A new top-level route gets an entry in `components/sidebar/org-switch-overlay.tsx`.
+2. Render the skeleton in the route's `loading.tsx`; it must cover no other route (`route-loading.test.ts`). A new top-level route gets an entry in `components/sidebar/org-switch-overlay.tsx`.
 3. Return `RegionLoadError` when a server read fails. A client section uses `SectionError`.
 4. Register the route in `lib/testing/selection/mobile-route-inventory.ts` and `surface-groups.ts`, its in-page tabs in `page-tab-inventory.ts`, its page family in `tests/audit/support/visual-families.ts`. A screen outside the app shell goes to `standalone-route-inventory.ts` and uses `StandaloneScreen` and `StandaloneTitle`.
 5. Run `bun run lint <files>` and `bun run test:unit lib/conventions/route-loading.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/detail-columns.test.ts lib/testing/selection/`.

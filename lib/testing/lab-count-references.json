@@ -976,8 +976,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1177,6 +1177,24 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T232017430Z-e34644"],
+          "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },
@@ -1205,8 +1223,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1369,6 +1387,24 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T232017430Z-e34644"],
+          "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },

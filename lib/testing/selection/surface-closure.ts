@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { withoutInnerGroups } from '../../conventions/route-groups';
 import { SKELETON_ROUND_PARTS } from '../skeleton-geometry/rounds';
 import { SURFACE_GROUPS, surfaceTests, surfaceTargets } from './surface-groups';
 
@@ -19,20 +20,27 @@ const RENDERED = /^(?:app|components|hooks)\//;
  */
 export const SHARED_SURFACE_LIMIT = 5;
 
-/** The files of an audited route under app/(app)/: its page and, when it has one, its skeleton. */
-function routeFiles(repositoryRoot: string, route: string): string[] {
-  return ['page.tsx', 'loading.tsx']
-    .map((name) => `app/(app)${route}/${name}`)
-    .filter((file) => existsSync(join(repositoryRoot, file)));
+/** The page and skeleton files under app/(app)/ by their route; a route group is no part of a route. */
+export function routeFiles(repositoryRoot: string): Map<string, string[]> {
+  const files = new Map<string, string[]>();
+  const root = join(repositoryRoot, 'app/(app)');
+  for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    const file = name.replaceAll('\\', '/');
+    if (!/(?:^|\/)(?:page|loading)\.tsx$/.test(file)) continue;
+    const route = withoutInnerGroups(dirname(`/${file}`));
+    files.set(route, [...(files.get(route) ?? []), `app/(app)/${file}`]);
+  }
+  return files;
 }
 
 /** Each sweep's roots: the files of the routes whose view or tabs it audits, and its dialogs' components. */
 export function surfaceRoots(repositoryRoot: string): Map<string, string[]> {
+  const files = routeFiles(repositoryRoot);
   return new Map(
     SURFACE_GROUPS.map((group) => {
       const roots = new Set<string>();
       for (const piece of surfaceTests(group)) {
-        if (piece.defaultView) for (const file of routeFiles(repositoryRoot, piece.route)) roots.add(file);
+        if (piece.defaultView) for (const file of files.get(piece.route) ?? []) roots.add(file);
         for (const dialog of piece.dialogs) roots.add(dialog.key.slice(0, dialog.key.indexOf('#')));
       }
       return [`audit:layout:${group}`, [...roots].sort()];
