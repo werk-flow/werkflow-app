@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/jobs/unified-list';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { FilterBarRow } from './active-section-frame';
 import { FilterBarActiveChips } from './filter-bar-active-chips';
 import { FilterBarFields } from './filter-bar-fields';
 
@@ -132,16 +133,17 @@ export function FilterBar({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <SearchInput
-          wrapperClassName="flex-1"
-          placeholder="Titel, Nr., Kunde, Ort …"
-          aria-label="Aufträge durchsuchen"
-          value={localSearch}
-          onValueChange={handleSearchValueChange}
-        />
-        <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />
-      </div>
+      <FilterBarRow
+        search={
+          <SearchInput
+            placeholder="Titel, Nr., Kunde, Ort …"
+            aria-label="Aufträge durchsuchen"
+            value={localSearch}
+            onValueChange={handleSearchValueChange}
+          />
+        }
+        toggle={<FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />}
+      />
 
       {/* Desktop filter panel */}
       {panelOpen && (

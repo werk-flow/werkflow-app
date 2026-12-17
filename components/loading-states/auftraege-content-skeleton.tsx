@@ -1,20 +1,38 @@
+import {
+  ACTIVE_FILTER_OPTIONS,
+  ActiveSectionFrame,
+  FilterBarRow,
+  STATUS_PILL_CLASS,
+} from '@/components/auftraege/list/active-section-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
+/** The controls carry the field worker's touch size, so the box fits that role's page on the phone too. */
 export function AuftraegeContentSkeleton() {
   return (
-    <>
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-8 w-16 rounded-full" />
-          <Skeleton className="h-8 w-32 rounded-full" />
-          <Skeleton className="h-8 w-28 rounded-full" />
-          <Skeleton className="h-8 w-16 rounded-full" />
-        </div>
-        <Skeleton className="h-8 w-8" />
-      </div>
-
+    <ActiveSectionFrame
+      title={<Skeleton className="h-6 w-64 max-w-full sm:h-7" />}
+      refresh={<Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'size-8 shrink-0')} />}
+      statusFilters={ACTIVE_FILTER_OPTIONS.map((option) => (
+        // The hidden label and a one-digit count give each filter its width.
+        <Skeleton
+          key={option.value}
+          className={cn(FIELD_WORKER_TARGET_CLASS, STATUS_PILL_CLASS, 'border-transparent')}
+        >
+          <span className="invisible">{option.label}</span>
+          <span className="invisible tabular-nums">0</span>
+        </Skeleton>
+      ))}
+      filterBar={
+        <FilterBarRow
+          search={<Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />}
+          toggle={<Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-10 shrink-0 sm:w-20')} />}
+        />
+      }
+    >
       <AuftraegeTableSkeleton count={5} showActions />
-    </>
+    </ActiveSectionFrame>
   );
 }

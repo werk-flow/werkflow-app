@@ -14,6 +14,7 @@ import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
+import { ActiveSectionFrame } from './active-section-frame';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 import {
   AuftraegeCollapsibleSection,
@@ -90,38 +91,37 @@ function AuftraegeActiveSection({
   sectionTableProps,
 }: AuftraegeActiveSectionProps) {
   return (
-    <section aria-labelledby="auftraege-active-title">
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <ActiveSectionFrame
+      titleId="auftraege-active-title"
+      title={
         <h2 id="auftraege-active-title" className="text-base font-semibold sm:text-lg">
           Aktuelle Aufträge und Projekte
         </h2>
-        <RefreshButton label="Tabelle aktualisieren" />
-      </div>
-
-      <AuftraegeStatusFilterPills
-        activeStatusFilter={activeStatusFilter}
-        onChange={onStatusFilterChange}
-        rawActive={rawActive}
-        pagination={sectionTableProps.pagination}
-      />
-
-      <AuftraegeSectionFilterBar query={query} members={members} />
-
-      <div className="mt-3">
-        <AuftraegeSectionTable
-          section="active"
-          paginationLabel="Aktuelle Aufträge"
-          rawEntries={rawActive}
-          query={query}
-          statusFilter={activeStatusFilter}
-          onResetFilters={() => {
-            query.resetFilters();
-            onStatusFilterChange('alle');
-          }}
-          {...sectionTableProps}
+      }
+      refresh={<RefreshButton label="Tabelle aktualisieren" />}
+      statusFilters={
+        <AuftraegeStatusFilterPills
+          activeStatusFilter={activeStatusFilter}
+          onChange={onStatusFilterChange}
+          rawActive={rawActive}
+          pagination={sectionTableProps.pagination}
         />
-      </div>
-    </section>
+      }
+      filterBar={<AuftraegeSectionFilterBar query={query} members={members} />}
+    >
+      <AuftraegeSectionTable
+        section="active"
+        paginationLabel="Aktuelle Aufträge"
+        rawEntries={rawActive}
+        query={query}
+        statusFilter={activeStatusFilter}
+        onResetFilters={() => {
+          query.resetFilters();
+          onStatusFilterChange('alle');
+        }}
+        {...sectionTableProps}
+      />
+    </ActiveSectionFrame>
   );
 }
 
