@@ -221,22 +221,14 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
     !memberResult.success &&
     (memberResult.error === 'load_failed' || memberResult.error === 'unexpected_error')
   ) {
-    return (
-      <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden">
-        Die Mitgliedschaft ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden" />;
   }
 
   if (!memberResult.success) {
     // No active membership: personnel records without a login and exited
     // people get the personnel-only detail surface.
     if (personnelLoadFailed) {
-      return (
-        <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden">
-          Die Personalakte ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
-      );
+      return <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden" />;
     }
     if (personnelDetail) {
       return (
@@ -258,11 +250,7 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
   }
 
   if (!membersResult.success) {
-    return (
-      <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden">
-        Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden" />;
   }
 
   if (!documentsResult.success) {

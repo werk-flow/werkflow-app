@@ -130,7 +130,7 @@ function ServiceCaseDocuments({
   documentsLoadFailed: boolean;
 }): ReactElement {
   return documentsLoadFailed ? (
-    <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>
+    <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   ) : (
     <ContextualDocumentsSection
       title="Dokumente & Bilder"
@@ -167,8 +167,8 @@ export function ServiceCaseDetailContent({
   return (
     <div className="space-y-6">
       {live.isStale && (
-        <SectionError onRetry={live.replace}>
-          Der Servicefall konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.
+        <SectionError title="Der Servicefall konnte nicht aktualisiert werden" onRetry={live.replace}>
+          Angezeigt wird der letzte bekannte Stand.
         </SectionError>
       )}
       <ServiceCaseDetailHeader

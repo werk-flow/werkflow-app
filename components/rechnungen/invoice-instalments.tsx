@@ -5,6 +5,7 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import { INVOICE_KIND_LABELS, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { InvoiceStatusBadge } from './invoices-list';
+import { EmptyState } from '@/components/ui/empty-state';
 
 /**
  * Every issued Anzahlungs- and Abschlagsrechnung of the instalment's Auftrag
@@ -47,9 +48,12 @@ function InstalmentList({
   return (
     <>
       {invoice.instalments.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Für {workName} ist noch keine Anzahlungs- oder Abschlagsrechnung ausgestellt.
-        </p>
+        <EmptyState
+          size="compact"
+          title="Noch keine Anzahlung und kein Abschlag."
+          reason={`Für ${workName} ist noch keine solche Rechnung ausgestellt.`}
+          nextStep="Jede ausgestellte erscheint hier."
+        />
       ) : (
         <>
           <p className="text-sm text-muted-foreground wrap-anywhere">Ausgestellt für {workName}:</p>

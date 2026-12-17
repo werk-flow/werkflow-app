@@ -215,6 +215,7 @@ function usePlantafelView(props: PlantafelProps) {
 function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
   return (
     <EmptyState
+      className="px-4"
       title="Keine Zeilen für diese Auswahl"
       reason="Zu Filtern und Suche passt keine Person und kein Termin."
       onReset={onReset}
@@ -226,6 +227,7 @@ function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
 function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element {
   return (
     <EmptyState
+      className="px-4"
       title="Keine Termine gefunden"
       reason="Zu Suche und Filtern passt kein Termin in diesem Zeitraum."
       onReset={onReset}

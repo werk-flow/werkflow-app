@@ -29,11 +29,7 @@ async function OnCallWeek({ searchParams }: { searchParams: SearchParams }) {
   const day = typeof woche === 'string' && isValidIsoDate(woche) ? woche : null;
   const result = await readOnCallWeek(membership.orgId, day);
   if (!result.success) {
-    return (
-      <RegionLoadError title="Die Bereitschaft konnte nicht geladen werden">
-        Die Übersicht ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Bereitschaft konnte nicht geladen werden" />;
   }
   return <OnCallWeekContent key={membership.orgId} organizationId={membership.orgId} week={result.week} />;
 }

@@ -258,11 +258,7 @@ function RecordedSignatureImage({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (view.failure) return <SectionError failure={view.failure} />;
   if (view.data && view.data.signedUrl === failedUrl) {
-    return (
-      <SectionError onRetry={view.reload} retryPending={view.loading}>
-        {SIGNATURE_LOAD_FAILED}
-      </SectionError>
-    );
+    return <SectionError title={SIGNATURE_LOAD_FAILED} onRetry={view.reload} retryPending={view.loading} />;
   }
   if (!view.data) {
     return (

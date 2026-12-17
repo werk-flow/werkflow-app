@@ -69,7 +69,7 @@ export function initializeLeistungenBoundary(): void {
   window.uiContractLeistungen = { refusePrice: false, savedPrices: [], savedEdits: [] };
 }
 
-/** A data region that failed until „Erneut laden“, then holds the create dialog. */
+/** A data region that failed until „Erneut versuchen“, then holds the create dialog. */
 function CreateRegion(): React.JSX.Element {
   const [failed, setFailed] = useState(true);
   const createDialog = usePageAction();
@@ -78,7 +78,7 @@ function CreateRegion(): React.JSX.Element {
       <section aria-label="Liste">
         <PageActionUnavailable />
         <p>Leistungen konnten nicht geladen werden</p>
-        <Button onClick={() => setFailed(false)}>Erneut laden</Button>
+        <Button onClick={() => setFailed(false)}>Erneut versuchen</Button>
       </section>
     );
   return (

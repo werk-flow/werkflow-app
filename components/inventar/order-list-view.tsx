@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import { Plus, ShoppingCart } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -77,13 +77,16 @@ export function PurchaseOrderListView({
         shopAction={shopAction}
       />
       {orders.status === 'failed' ? (
-        <RegionLoadError title="Bestellungen nicht geladen">
-          Die Bestellungen konnten nicht geladen werden. Versuche es noch einmal.
-        </RegionLoadError>
+        <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
       ) : (
         <div className="space-y-4" aria-busy={navigation.busy} inert={navigation.busy}>
           {orders.rows.length === 0 ? (
-            <OrdersEmptyState filtered={filtered} navigation={navigation} />
+            <OrdersEmptyState
+              filtered={filtered}
+              navigation={navigation}
+              onCreate={onCreate}
+              createPending={createPending}
+            />
           ) : (
             <>
               <OrderCards rows={orders.rows} />
@@ -167,23 +170,29 @@ function OrderFilterBar({
 function OrdersEmptyState({
   filtered,
   navigation,
+  onCreate,
+  createPending,
 }: {
   filtered: boolean;
   navigation: ReturnType<typeof useListNavigation>;
+  onCreate: () => void;
+  createPending: boolean;
 }) {
   return filtered ? (
     <EmptyState
-      icon={ShoppingCart}
       title="Keine Bestellungen gefunden"
       reason="Zu Status und Lieferant passt keine Bestellung."
       onReset={() => navigation.navigate({ orderState: null, supplier: null, page: 1 })}
     />
   ) : (
     <EmptyState
-      icon={ShoppingCart}
       title="Noch keine Bestellungen"
       reason="Hier hältst du fest, was du beim Großhandel bestellt hast, für einen Auftrag, ein Projekt oder ein Lager."
-      nextStep="Lege die erste über „Bestellung anlegen“ an."
+      action={
+        <Button variant="outline" onClick={onCreate} pending={createPending}>
+          Erste Bestellung anlegen
+        </Button>
+      }
     />
   );
 }

@@ -1,10 +1,12 @@
 'use client';
 
 import { FileText } from 'lucide-react';
+import Link from 'next/link';
 
 import { OffersCards } from '@/components/angebote/offers-list';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TextLink } from '@/components/ui/text-link';
 import type { OfferPage } from '@/lib/offers/list-page';
@@ -21,13 +23,16 @@ export function ClientOffersSection({ clientId, offers }: { clientId: string; of
         <SectionTitle>Angebote</SectionTitle>
       </div>
       {!offers ? (
-        <RegionLoadError>Die Angebote dieses Kunden konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Angebote dieses Kunden konnten nicht geladen werden" />
       ) : offers.entries.length === 0 ? (
         <EmptyState
-          icon={FileText}
-          title="Keine Angebote"
-          reason="Für diesen Kunden gibt es noch kein Angebot."
-          nextStep="Ein Angebot legst du unter Angebote an und wählst dort diesen Kunden."
+          title="Noch keine Angebote"
+          reason="Für diesen Kunden gibt es noch kein Angebot. Beim Anlegen wählst du ihn aus."
+          action={
+            <Button variant="outline" asChild>
+              <Link href="/angebote">Zu den Angeboten</Link>
+            </Button>
+          }
         />
       ) : (
         <>

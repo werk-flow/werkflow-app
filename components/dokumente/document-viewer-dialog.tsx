@@ -45,7 +45,7 @@ function DocumentPreviewError({ error, onRetry }: { error: string; onRetry: () =
         className="border-white/15 bg-white/10 text-white hover:bg-white/15 hover:text-white"
         onClick={onRetry}
       >
-        Erneut laden
+        Erneut versuchen
       </Button>
     </div>
   );

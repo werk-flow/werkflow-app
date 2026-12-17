@@ -50,13 +50,12 @@ export function FieldEquipmentDocuments({
   if (state.status === 'failed') {
     return (
       <SectionError
+        title="Die Dokumente dieser Anlage konnten nicht geladen werden"
         onRetry={() => {
           setState({ status: 'loading' });
           setAttempt((count) => count + 1);
         }}
-      >
-        Die Dokumente dieser Anlage konnten nicht geladen werden.
-      </SectionError>
+      />
     );
   }
   return (

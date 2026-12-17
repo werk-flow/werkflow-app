@@ -28,9 +28,10 @@ const SOURCES: WorkerStartSources = {
 function WorkerStartLoadError(): ReactElement {
   return (
     <div className="mx-auto max-w-3xl">
-      <SectionError onRetry={() => window.location.reload()}>
-        Deine Startseite konnte nicht geladen werden. Bitte lade die Seite neu.
-      </SectionError>
+      <SectionError
+        title="Deine Startseite konnte nicht geladen werden"
+        onRetry={() => window.location.reload()}
+      />
     </div>
   );
 }

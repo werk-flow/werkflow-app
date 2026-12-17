@@ -10,12 +10,9 @@ import type { FieldScopeOrder } from '@/lib/orders/types';
  */
 export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'failed' }) {
   if (scope === 'failed') {
-    return (
-      <RegionLoadError title="Der Auftragsumfang konnte nicht geladen werden">
-        Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftragsumfang konnte nicht geladen werden" />;
   }
+  // Hidden while empty: work without an order has no agreed scope.
   if (scope.length === 0) return null;
   return (
     <section aria-labelledby="field-scope-title" className="space-y-3">

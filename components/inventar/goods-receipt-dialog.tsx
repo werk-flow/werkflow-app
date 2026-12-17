@@ -343,6 +343,7 @@ function ReceiptEffect({ order, form }: { order: PurchaseOrderDetail; form: Rece
     form.place === ONTO_WORK
       ? order.target.label
       : order.locations.find((location) => location.id === form.place)?.name;
+  // Hidden while empty: no quantity and place chosen yet, so nothing would change.
   if (!placeName || form.booked.length === 0) return null;
   const items = form.booked
     .map(({ line, amount }) => `${formatInventoryQuantity(amount, line.baseUnit, 3)} ${line.shortText}`)

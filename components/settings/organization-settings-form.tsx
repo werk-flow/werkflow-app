@@ -124,7 +124,7 @@ function OrganizationDetailsCard({
       createdAt={<p className={ORGANIZATION_DETAIL_CLASS}>{createdAtLabel}</p>}
       members={
         memberCount === null ? (
-          <RegionLoadError>Die Mitgliederzahl konnte nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
         ) : (
           <p className={cn(ORGANIZATION_DETAIL_CLASS, 'tabular-nums')}>{memberCount}</p>
         )
@@ -280,9 +280,7 @@ function DangerZoneCard({
   return (
     <DangerZoneFrame canEdit={canEdit}>
       {deletionScope === 'load_failed' ? (
-        <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden">
-          Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden" />
       ) : (
         <DeleteOrgDialog orgName={orgName} scope={canEdit ? deletionScope : null} />
       )}

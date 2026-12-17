@@ -225,7 +225,7 @@ function NextActionOwnerField({
           emptyMessage="Keine Person gefunden"
         />
       ) : (
-        <RegionLoadError>Die zuständigen Personen konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die zuständigen Personen konnten nicht geladen werden" />
       )}
     </Field>
   );

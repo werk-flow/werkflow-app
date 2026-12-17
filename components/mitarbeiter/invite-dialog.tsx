@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { UserPlus } from 'lucide-react';
 
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,7 +14,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -36,8 +36,9 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export const inviteCreations = createOptimisticChannel<Invite>();
 
+/** The header's button with its dialog, which the empty lists open too. */
 export function InviteDialog() {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen } = usePageAction();
   const [email, setEmail] = useState('');
   const [selectedRole, setSelectedRole] = useState<InviteRole>('employee');
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -86,15 +87,13 @@ export function InviteDialog() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button size="default" className="gap-2">
-          <UserPlus className="size-4" />
-          <span className="sr-only sm:not-sr-only">Mitarbeiter einladen</span>
-          <span className="sm:hidden" aria-hidden="true">
-            Einladen
-          </span>
-        </Button>
-      </DialogTrigger>
+      <PageActionButton className="gap-2">
+        <UserPlus className="size-4" />
+        <span className="sr-only sm:not-sr-only">Mitarbeiter einladen</span>
+        <span className="sm:hidden" aria-hidden="true">
+          Einladen
+        </span>
+      </PageActionButton>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Mitarbeiter einladen</DialogTitle>

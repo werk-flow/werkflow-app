@@ -4,6 +4,7 @@ import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
+import { PageActionButton } from '@/components/shared/page-action';
 import { PlainButton } from '@/components/ui/plain-button';
 import { retainPageEntries, type JobListPagination, type JobListSection } from '@/lib/jobs/list-page';
 import { resolveAuftraegeSortColumn } from '@/lib/jobs/auftraege-table-columns';
@@ -297,6 +298,7 @@ export function AuftraegeSectionTable({
         sortDirection={sortDirection}
         onSort={query.changeSort}
         isArchive={isArchive}
+        createAction={<PageActionButton variant="outline">Ersten Auftrag erstellen</PageActionButton>}
         jobAssignmentMap={jobAssignmentMap}
         members={members}
         visibleColumns={visibleColumns}

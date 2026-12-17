@@ -91,9 +91,9 @@ test('with no exception the owner start says so, but only while its read is curr
 test('a failed or loading read shows its own state with a retry', async ({ page }) => {
   const failed = page.getByTestId('owner-start-attention-failed');
   await expect(
-    failed.getByText('Was deine Entscheidung braucht, konnte nicht geladen werden.', { exact: false }),
+    failed.getByText('Was deine Entscheidung braucht, konnte nicht geladen werden', { exact: false }),
   ).toBeVisible();
-  await expect(failed.getByRole('button', { name: 'Erneut laden' })).toHaveCount(1);
+  await expect(failed.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
   const loading = page.getByTestId('owner-start-attention-loading');
   await expect(loading.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
   await expect(loading.getByText('Keine offenen Entscheidungen.')).toHaveCount(0);

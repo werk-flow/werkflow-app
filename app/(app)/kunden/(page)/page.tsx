@@ -29,12 +29,7 @@ async function KundenData({
   const page = parseListPage(typeof params.page === 'string' ? params.page : undefined);
   const view = customerListViewSchema.catch('aktiv').parse(params.ansicht);
   const data = await readCustomerPage({ organizationId: activeOrgId, page, search, view }).catch(() => null);
-  if (!data)
-    return (
-      <RegionLoadError title="Kunden konnten nicht geladen werden">
-        Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+  if (!data) return <RegionLoadError title="Kunden konnten nicht geladen werden" />;
   // The component keys its list by scope, page and search itself so the
   // search input and pending navigation survive each committed change.
   return (

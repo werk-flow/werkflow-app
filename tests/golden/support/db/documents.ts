@@ -25,7 +25,7 @@ export async function getDocumentStoragePathByName(orgId: string, displayName: s
 }
 
 // A valid one-pixel PNG: the viewer renders it as an image preview.
-const ONE_PIXEL_PNG = Buffer.from(
+export const ONE_PIXEL_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );

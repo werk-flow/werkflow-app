@@ -91,9 +91,12 @@ export function ResponsibilitySettings({ data }: { data: ResponsibilitySettingsD
           <CardTitle>Meine Verantwortlichkeiten und Vertretungen</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Für dich sind derzeit keine Verantwortlichkeiten oder Vertretungen eingetragen.
-          </p>
+          <EmptyState
+            size="compact"
+            title="Keine Verantwortlichkeit und keine Vertretung."
+            reason="Für dich ist gerade nichts eingetragen."
+            nextStep="Beides trägt der Admin ein; dann siehst du es hier."
+          />
         </CardContent>
       </Card>
     );

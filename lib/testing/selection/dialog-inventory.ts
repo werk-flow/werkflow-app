@@ -187,7 +187,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.convert-to-service' }],
     },
-  'components/anfragen/create-request-dialog.tsx#CreateRequestDialog|Neue Anfrage erfassen': {
+  'components/anfragen/create-request-dialog.tsx#RequestCaptureDialog|Neue Anfrage erfassen': {
     audits: [{ route: '/anfragen', role: 'admin', opener: 'requests.create' }],
   },
   'components/anfragen/edit-request-dialog.tsx#EditRequestDialog|Anfrage bearbeiten': {

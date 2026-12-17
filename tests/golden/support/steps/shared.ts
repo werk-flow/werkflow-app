@@ -30,7 +30,7 @@ export const SHARED_COPY = {
     next: 'Weiter',
     new: 'Neu',
     openActions: 'Aktionen öffnen',
-    retry: 'Erneut laden',
+    retry: 'Erneut versuchen',
     /** Cancels a decided record: an approved vacation, a sickness report, an invitation. */
     cancelRecord: 'Stornieren',
     /** Links an exact record (work, evidence, approval). */

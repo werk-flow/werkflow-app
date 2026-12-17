@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useId, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { PlainButton } from '@/components/ui/plain-button';
@@ -148,7 +148,8 @@ function EmbeddedAuftraegeActiveSection({
   filterBarProps,
   tableProps,
   createButton,
-}: EmbeddedAuftraegeSectionsProps & { createButton: ReactNode }) {
+  createAction,
+}: EmbeddedAuftraegeSectionsProps & Pick<EmbeddedAuftraegeListsProps, 'createButton' | 'createAction'>) {
   return (
     <section>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -172,6 +173,7 @@ function EmbeddedAuftraegeActiveSection({
         <UnifiedAuftraegeTable
           {...tableProps}
           entries={entries.filteredActive}
+          createAction={createAction}
           resetFilters={
             listState.activeStatusFilter !== 'alle' ||
             narrows(listState.activeSearch, listState.activeFilters)
@@ -278,6 +280,7 @@ interface EmbeddedAuftraegeListsProps {
   sortHandlers: ReturnType<typeof useEmbeddedAuftraegeSortHandlers>;
   mutations: ReturnType<typeof useEmbeddedAuftraegeMutations>;
   createButton: ReactNode;
+  createAction: ReactElement | undefined;
   createDialogs: ReactNode;
   clientMap: Record<string, string>;
   members: OrgMemberOption[];
@@ -295,6 +298,7 @@ export function EmbeddedAuftraegeLists({
   sortHandlers,
   mutations,
   createButton,
+  createAction,
   createDialogs,
   clientMap,
   members,
@@ -320,7 +324,7 @@ export function EmbeddedAuftraegeLists({
   const sections = { listState, entries, sortHandlers, filterBarProps, tableProps };
   return (
     <div className="space-y-4">
-      <EmbeddedAuftraegeActiveSection {...sections} createButton={createButton} />
+      <EmbeddedAuftraegeActiveSection {...sections} createButton={createButton} createAction={createAction} />
       <EmbeddedAuftraegeCollapsibleSections {...sections} />
       {createDialogs}
     </div>

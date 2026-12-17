@@ -107,12 +107,11 @@ function SaveOutcome({ reread, error }: { reread: Reread; error: string | null }
   if (reread.failed)
     return (
       <SectionError
+        title={REREAD_FAILED}
         onRetry={() => void reread.retry.run()}
         retryPending={reread.retry.isPending}
         retryRef={reread.retryRef}
-      >
-        {REREAD_FAILED}
-      </SectionError>
+      />
     );
   if (reread.reading)
     return (
@@ -150,7 +149,7 @@ function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }:
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     // The submit stays enabled; over a failed reread it sends nothing and
-    // points to „Erneut laden“, whose error stays.
+    // points to „Erneut versuchen“, whose error stays.
     if (reread.failed) {
       reread.pointToRetry();
       return;

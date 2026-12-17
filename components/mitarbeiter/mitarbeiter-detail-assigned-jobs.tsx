@@ -56,7 +56,7 @@ export function MitarbeiterDetailAssignedJobs({
           emptyReason="Diesem Mitarbeiter sind derzeit keine Aufträge zugewiesen."
         />
       ) : (
-        <RegionLoadError>Aufträge konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Aufträge konnten nicht geladen werden" />
       )}
     </div>
   );

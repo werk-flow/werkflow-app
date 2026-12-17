@@ -289,6 +289,7 @@ export function KiAttachmentList({
   onRemove: (fileId: string) => void;
   onCancel: (id: string) => void;
 }): React.JSX.Element | null {
+  // Hidden while empty: the attach button sits in the composer below.
   if (uploads.length === 0 && uploading.length === 0) return null;
   return (
     <ul aria-label="Angehängte Dateien" className="flex flex-wrap gap-2">

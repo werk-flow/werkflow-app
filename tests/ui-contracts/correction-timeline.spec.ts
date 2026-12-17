@@ -74,7 +74,7 @@ test('the planned visit prefills the timeline, and another person never inherits
   await expect(from).not.toContainText('07');
   await expect(to).not.toContainText('15');
   await expect(job).not.toContainText('000000000153');
-  await expect(timeline.getByText('Die geplanten Einsätze konnten nicht geladen werden.')).toBeVisible();
+  await expect(timeline.getByText('Die geplanten Einsätze konnten nicht geladen werden')).toBeVisible();
   await check.click();
   await expect(result).toHaveText('unvollständig');
   expect(await page.evaluate(() => window.uiContractPlannedVisits.calls)).toEqual([

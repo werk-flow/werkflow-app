@@ -105,7 +105,7 @@ test('„Leistung anlegen“ is hidden while the list failed to load and opens i
   await expect(list.getByText('Leistungen konnten nicht geladen werden')).toBeVisible();
   await expect(create).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await create.click();
   await expect(list.getByLabel('Anlegen-Dialog')).toHaveText('offen');
 });

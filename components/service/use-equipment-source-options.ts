@@ -21,7 +21,7 @@ export function useEquipmentSourceOptions(
 ): {
   options: EquipmentSourceOption[];
   loading: boolean;
-  /** The failed read with its retry; the picker offers „Erneut laden“. */
+  /** The failed read with its retry; the picker offers „Erneut versuchen“. */
   loadFailure: ReadFailure | null;
 } {
   const { activeOrgId } = useOrganization();

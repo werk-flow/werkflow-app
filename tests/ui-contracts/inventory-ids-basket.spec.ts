@@ -162,7 +162,7 @@ test('an open lookup preview outlasts a page read whose login read fails', async
 
   await page.evaluate(() => window.uiContractIdsBasketLoginRead?.('failed'));
   await expect(lookup.getByText('Großhandelszugang nicht lesbar', { exact: true })).toBeVisible();
-  await expect(lookup.getByRole('button', { name: 'Erneut laden', exact: true })).toBeVisible();
+  await expect(lookup.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
   // The preview, its draft and the cursor stay: the office can still confirm without asking again.
   await expect(confirm).toBeEnabled();
   await expect(lookup.getByText('Kupferrohr 18 mm für Testanlagen', { exact: true })).toBeVisible();

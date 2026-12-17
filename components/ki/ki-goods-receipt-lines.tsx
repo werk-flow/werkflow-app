@@ -13,6 +13,7 @@ import { type ReceiptLineInput, receiptQuantity } from '@/lib/ui/ki-goods-receip
 // and every doubt in words, such as a quantity the PDF prints otherwise. Plain text only.
 
 function LineMarks({ marks }: { marks: readonly string[] }): React.JSX.Element | null {
+  // Hidden while empty: the line raises no doubt.
   if (marks.length === 0) return null;
   return (
     <ul className="space-y-0.5">

@@ -119,14 +119,14 @@ function RequestDetailSections({ data, isEditable, ...customerProps }: RequestDe
           canManage
         />
       ) : (
-        <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
       )}
 
       {/* History */}
       {data.events ? (
         <RequestHistoryCard events={data.events} />
       ) : (
-        <RegionLoadError>Der Verlauf der Anfrage konnte nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Der Verlauf der Anfrage konnte nicht geladen werden" />
       )}
     </>
   );

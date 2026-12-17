@@ -2,7 +2,7 @@
 
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
-import { ClipboardList, FileCheck2, Pencil } from 'lucide-react';
+import { FileCheck2, Pencil } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -195,17 +195,18 @@ export function MaintenancePlanCards({
   onEditClick,
   onContractClick,
   onActionClick,
+  onCreate,
 }: {
   plans: MaintenancePlanItem[];
   /** False while the organization has no plan at all, whatever the search. */
   hasAnyPlan: boolean;
   onResetSearch: () => void;
   pendingPlans: MaintenancePlanPendingDraft[];
+  onCreate: () => void;
 } & PlanCardHandlers): ReactElement {
   if (plans.length === 0 && pendingPlans.length === 0 && hasAnyPlan) {
     return (
       <EmptyState
-        icon={ClipboardList}
         title="Keine Wartungspläne gefunden"
         reason="Zu deiner Suche gibt es auf dieser Seite keinen Wartungsplan."
         resetLabel="Suche leeren"
@@ -215,10 +216,13 @@ export function MaintenancePlanCards({
   }
   return plans.length === 0 && pendingPlans.length === 0 ? (
     <EmptyState
-      icon={ClipboardList}
       title="Noch keine Wartungspläne"
       reason="Ein Plan sagt, welche Anlage wann gewartet wird, und erzeugt daraus die Fälligkeiten."
-      nextStep="Lege den ersten aus Kunde, Einsatzort, Anlagen und einer veröffentlichten Arbeitsvorlage an."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Wartungsplan anlegen
+        </Button>
+      }
     />
   ) : (
     <div className="grid gap-3 lg:grid-cols-2">

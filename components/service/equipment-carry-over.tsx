@@ -254,6 +254,7 @@ function EquipmentCarryOverSection({
 }): ReactElement | null {
   const { plans, plansOverflow, components, carried, reasons, setCarried, setReason, errors } = controller;
   const { actionOf, setAction } = controller;
+  // Hidden while empty: the replaced Anlage has no plan and no component to decide on.
   if (plans.length === 0 && components.length === 0) return null;
   return (
     <section className="space-y-3 rounded-lg border p-4" aria-labelledby="equipment-carry-over-title">

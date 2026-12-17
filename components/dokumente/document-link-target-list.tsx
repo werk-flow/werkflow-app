@@ -102,6 +102,7 @@ export function DocumentLinkTargetList({
       ) : visibleTargets.length === 0 ? (
         searchQuery.trim() ? (
           <EmptyState
+            className="px-3"
             title="Keine passenden Einträge gefunden"
             reason="Zu deiner Suche passt kein Eintrag dieser Art."
             resetLabel="Suche leeren"
@@ -109,6 +110,7 @@ export function DocumentLinkTargetList({
           />
         ) : (
           <EmptyState
+            className="px-3"
             title="Keine passenden Einträge gefunden"
             reason="Es gibt keinen Eintrag dieser Art, den du verknüpfen kannst."
             nextStep="Wähle oben eine andere Art."

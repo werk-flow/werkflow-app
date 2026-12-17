@@ -207,7 +207,7 @@ function EquipmentDocuments({
   loadFailed: boolean;
 }): ReactElement {
   if (loadFailed) {
-    return <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>;
+    return <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />;
   }
   return (
     <ContextualDocumentsSection

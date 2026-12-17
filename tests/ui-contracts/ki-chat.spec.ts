@@ -176,7 +176,7 @@ test('a thread that cannot load shows its retry, and the retry opens it', async 
   await page.evaluate(() => {
     window.uiContractKiReadsFail = false;
   });
-  await failure.getByRole('button', { name: 'Erneut laden' }).click();
+  await failure.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(failure).toHaveCount(0);
   await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
   await expect(composer(page)).toBeVisible();

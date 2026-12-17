@@ -1,0 +1,383 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
+import { z } from '../../../../lib/zod';
+import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
+import type { KiRole } from '../../../golden/support/db/ki';
+import type { TestWorld } from '../../../golden/support/world';
+import { openSurface } from '../surface-routes';
+import { surfaceFixture } from '../surface-fixtures';
+import { seedCompany } from './company';
+import { prepareMonth } from './month';
+import { CompanyRecords } from './records';
+
+/** What an address needs: the run's business date and the ids of the company's rows. */
+type Company = { today: string; records: CompanyRecords };
+
+/** A screen of the company: who opens it, and the words on it that only its own data puts there. */
+export type CompanyScreen = {
+  id: string;
+  role: KiRole;
+  route: InventoriedRoute;
+  /** The address behind the route's pattern, or a tab of the page. */
+  at?: (company: Company) => string;
+  /** What the opened page still needs, such as a month only the page can calculate. */
+  prepare?: (page: Page, world: TestWorld) => Promise<void>;
+  shows: readonly [string | RegExp, ...(string | RegExp)[]];
+  /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
+  empty?: readonly string[];
+};
+
+const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
+  await prepareMonth(page, world);
+  await page.reload();
+};
+
+const year = (company: Company): string => company.today.slice(0, 4);
+const job = (number: string) => (company: Company) => `/auftraege/AUF-${year(company)}-${number}`;
+const chat = (key: string) => (company: Company) => `/ki?chat=${company.records.id('chat', key)}`;
+const project = (path: string) => (company: Company) =>
+  `/auftraege/projekt/PRJ-${year(company)}-${path.replace('#', `AUF-${year(company)}-`)}`;
+
+/** These regions are good news when they are empty: nothing holds the work up. */
+const NOTHING_HOLDS_UP = ['Keine offenen Blocker', 'Keine zusätzlichen Voraussetzungen'];
+
+export const COMPANY_SCREENS: readonly CompanyScreen[] = [
+  {
+    id: 'admin-start',
+    role: 'admin',
+    route: '/dashboard',
+    shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
+  },
+  {
+    id: 'buero-start',
+    role: 'buero',
+    route: '/dashboard',
+    shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
+  },
+  {
+    id: 'employee-start',
+    role: 'employee',
+    route: '/dashboard',
+    shows: ['Bäckerei & Konditorei Wiesner GmbH'],
+  },
+  { id: 'admin-aufgaben', role: 'admin', route: '/aufgaben', shows: ['Mehmet Yıldırım'] },
+  { id: 'buero-aufgaben', role: 'buero', route: '/aufgaben', shows: ['Mehmet Yıldırım'] },
+  {
+    id: 'employee-aufgaben',
+    role: 'employee',
+    route: '/aufgaben',
+    shows: ['Trinkwasserstränge Haus 3 erneuern'],
+  },
+  { id: 'admin-kalender', role: 'admin', route: '/kalender', shows: ['Trinkwasserstränge Haus 3 erneuern'] },
+  {
+    id: 'employee-kalender',
+    role: 'employee',
+    route: '/kalender',
+    shows: ['Trinkwasserstränge Haus 3 erneuern'],
+  },
+  {
+    id: 'admin-auftraege',
+    role: 'admin',
+    route: '/auftraege',
+    shows: ['Lüftungsgerät der Werkstatthalle instand setzen'],
+  },
+  {
+    id: 'employee-auftraege',
+    role: 'employee',
+    route: '/auftraege',
+    shows: ['Umwälzpumpe im Heizungskeller tauschen'],
+  },
+  {
+    id: 'admin-auftrag',
+    role: 'admin',
+    route: '/auftraege/[jobNumber]',
+    at: job('122'),
+    shows: ['Geruchsverschluss tauschen'],
+    empty: [
+      ...NOTHING_HOLDS_UP,
+      'Keine Abrechnungsgrundlage erfasst',
+      'Noch keine Projektleitung',
+      'Noch kein Material erfasst',
+    ],
+  },
+  {
+    id: 'employee-auftrag',
+    role: 'employee',
+    route: '/auftraege/[jobNumber]',
+    at: job('122'),
+    shows: ['Geruchsverschluss tauschen'],
+    empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
+  },
+  {
+    id: 'admin-projekt',
+    role: 'admin',
+    route: '/auftraege/projekt/[projectNumber]',
+    at: project('007'),
+    shows: ['Trinkwasserstränge Haus 4 und 5 erneuern'],
+    empty: [
+      ...NOTHING_HOLDS_UP,
+      'Keine Abrechnungsgrundlage erfasst',
+      'Keine Qualifikationen geplant',
+      'Noch keine Arbeitsnachweise erfasst',
+      'Noch kein direktes Projektmaterial erfasst',
+    ],
+  },
+  {
+    id: 'admin-projektauftrag',
+    role: 'admin',
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
+    at: project('007/#103'),
+    shows: ['Strang 3 tauschen und spülen'],
+    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst', 'Noch kein Material erfasst'],
+  },
+  {
+    id: 'employee-projektauftrag',
+    role: 'employee',
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
+    at: project('007/#103'),
+    shows: ['Strang 3 tauschen und spülen'],
+    empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
+  },
+  { id: 'admin-kunden', role: 'admin', route: '/kunden', shows: ['Autohaus Reinhold Fischer GmbH & Co. KG'] },
+  {
+    id: 'admin-kunde',
+    role: 'admin',
+    route: '/kunden/[clientId]',
+    at: ({ records }) => `/kunden/${records.id('customer', 'sonnenhang')}`,
+    shows: ['Beate Overmann'],
+    empty: ['Keine Angebote', 'Noch keine Kundenkonditionen'],
+  },
+  {
+    id: 'admin-mitarbeiter',
+    role: 'admin',
+    route: '/mitarbeiter',
+    shows: ['Jan-Philipp Hohenberger-Schuster'],
+  },
+  {
+    id: 'admin-mitarbeiterin',
+    role: 'admin',
+    route: '/mitarbeiter/[userId]',
+    at: ({ records }) => `/mitarbeiter/${records.id('user', 'aleksandra')}`,
+    shows: ['K-006'],
+    empty: [
+      'Keine Krankmeldungen erfasst',
+      'Keine geschützten Personalunterlagen vorhanden',
+      'Noch keine Dokumente vorhanden',
+    ],
+  },
+  { id: 'admin-zeiterfassung', role: 'admin', route: '/zeiterfassung', shows: ['Davon Arbeit'] },
+  {
+    id: 'buero-zeiterfassung-antraege',
+    role: 'buero',
+    route: '/zeiterfassung',
+    at: () => '/zeiterfassung?tab=approvals',
+    shows: ['Mehmet Yıldırım', 'Tobias Engelhardt', 'Aleksandra Wojciechowska'],
+  },
+  {
+    id: 'employee-zeiterfassung',
+    role: 'employee',
+    route: '/zeiterfassung',
+    shows: ['Du arbeitest gerade.'],
+  },
+  {
+    id: 'employee-zeiterfassung-verlauf',
+    role: 'employee',
+    route: '/zeiterfassung',
+    at: () => '/zeiterfassung?tab=history',
+    shows: ['Trinkwasserstränge Haus 3 erneuern', 'Material aus dem Lager geholt'],
+  },
+  {
+    id: 'admin-zeitkonto',
+    role: 'admin',
+    route: '/zeiterfassung/zeitkonto',
+    prepare: withMonth,
+    shows: ['Übernahme aus der bisherigen Stundenliste'],
+  },
+  {
+    id: 'employee-zeitkonto',
+    role: 'employee',
+    route: '/zeiterfassung/zeitkonto',
+    prepare: withMonth,
+    shows: ['Übernahme aus der bisherigen Stundenliste'],
+  },
+  {
+    id: 'admin-perioden',
+    role: 'admin',
+    route: '/zeiterfassung/perioden',
+    prepare: withMonth,
+    shows: ['Vorbereitet'],
+  },
+  {
+    id: 'admin-periode',
+    role: 'admin',
+    route: '/zeiterfassung/perioden/[periodId]',
+    // The month has no address before the page prepared it, so the list opens first.
+    at: () => '/zeiterfassung/perioden',
+    prepare: async (page, world) => {
+      await withMonth(page, world);
+      await page.getByRole('main').getByRole('link', { name: 'Öffnen', exact: true }).click();
+      await page.waitForURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
+    },
+    shows: ['Aleksandra Wojciechowska'],
+  },
+  {
+    id: 'admin-zeiterfassung-einstellungen',
+    role: 'admin',
+    route: '/zeiterfassung/einstellungen',
+    shows: ['Gilt heute'],
+  },
+  {
+    id: 'admin-ki',
+    role: 'admin',
+    route: '/ki',
+    at: chat('tag'),
+    shows: ['Wann willst du beim Elektriker nachfragen?'],
+  },
+  {
+    id: 'admin-ki-freigabe',
+    role: 'admin',
+    route: '/ki',
+    at: chat('freigabe'),
+    shows: ['wartet auf deine Bestätigung'],
+  },
+  {
+    id: 'admin-ki-fehler',
+    role: 'admin',
+    route: '/ki',
+    at: chat('fehler'),
+    shows: ['Wie ist unsere Auslastung im nächsten Monat'],
+  },
+  {
+    id: 'employee-ki',
+    role: 'employee',
+    route: '/ki',
+    at: chat('feld'),
+    shows: ['Wer ist vor Ort mein Ansprechpartner?'],
+  },
+  { id: 'admin-ki-gedaechtnis', role: 'admin', route: '/ki/gedaechtnis', shows: ['Montags vor 8 Uhr'] },
+  { id: 'employee-ki-gedaechtnis', role: 'employee', route: '/ki/gedaechtnis', shows: ['Kälteschein'] },
+  {
+    id: 'admin-ki-wissen',
+    role: 'admin',
+    route: '/einstellungen/organisation/ki-wissen',
+    shows: ['Bei Gasthermen immer zuerst die Abgasmessung machen.'],
+  },
+  {
+    id: 'admin-dokumente',
+    role: 'admin',
+    route: '/dokumente',
+    shows: ['Rahmenvertrag Wohnungsbaugenossenschaft Sonnenhang.pdf'],
+  },
+  {
+    id: 'admin-qualifikationen',
+    role: 'admin',
+    route: '/qualifikationen',
+    shows: ['Arbeiten an Gasinstallationen nach TRGI'],
+  },
+  {
+    id: 'admin-mitarbeiter-qualifikationen',
+    role: 'admin',
+    route: '/mitarbeiter',
+    prepare: (page) => page.getByRole('main').getByRole('tab', { name: 'Qualifikationen' }).click(),
+    shows: ['Trinkwasserhygiene, Probenahme an Entnahmestellen'],
+  },
+  {
+    id: 'employee-qualifikationen',
+    role: 'employee',
+    route: '/qualifikationen',
+    shows: ['Sachkunde Kältemittel, Kategorie I'],
+  },
+  { id: 'admin-meldungen', role: 'admin', route: '/meldungen', shows: ['Zwischensumme je Titel'] },
+  {
+    id: 'employee-meldungen',
+    role: 'employee',
+    route: '/meldungen',
+    shows: ['Pausen werden jetzt auch ohne Netz gespeichert'],
+  },
+  {
+    id: 'admin-arbeitsvorlagen',
+    role: 'admin',
+    route: '/arbeitsvorlagen',
+    shows: ['Wartung Gas-Brennwertgerät'],
+  },
+  {
+    id: 'admin-kennzahlen',
+    role: 'admin',
+    route: '/kennzahlen',
+    // The finished jobs of a past week, and how many of them have a report.
+    shows: [/^1 von 2$/, /^2 von 2$/],
+  },
+  {
+    id: 'buero-uebergabe-auftrag',
+    role: 'buero',
+    route: '/auftraege/uebergaben/[targetType]/[targetId]',
+    at: ({ records }) => `/auftraege/uebergaben/auftrag/${records.id('job', 'oelheizung')}`,
+    shows: ['Wartung Ölheizung'],
+  },
+  {
+    id: 'buero-uebergabe-projekt',
+    role: 'buero',
+    route: '/auftraege/uebergaben/[targetType]/[targetId]',
+    at: ({ records }) => `/auftraege/uebergaben/projekt/${records.id('project', 'waschraum')}`,
+    shows: ['Abnahme Kinderwaschraum'],
+  },
+  {
+    id: 'admin-auftrag-uebergabe',
+    role: 'admin',
+    route: '/auftraege/[jobNumber]/uebergabe',
+    at: (company) => `${job('125')(company)}/uebergabe`,
+    shows: ['Notdienst Rohrbruch'],
+  },
+  {
+    id: 'admin-projekt-uebergabe',
+    role: 'admin',
+    route: '/auftraege/projekt/[projectNumber]/uebergabe',
+    at: project('004/uebergabe'),
+    shows: ['Abnahme Kinderwaschraum'],
+  },
+  {
+    id: 'admin-projektauftrag-uebergabe',
+    role: 'admin',
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe',
+    at: project('004/#098/uebergabe'),
+    shows: ['Waschrinnen angeschlossen'],
+  },
+];
+
+const savedRecords = z.record(z.string(), z.string());
+
+/** The company of this run, seeded on the first call. */
+async function companyFor(world: TestWorld): Promise<Company> {
+  const saved = await surfaceFixture(world, 'company.records', async () => {
+    const records = new CompanyRecords();
+    await seedCompany(world, records);
+    return JSON.stringify(records);
+  });
+  return { today: testBusinessDate(), records: new CompanyRecords(savedRecords.parse(JSON.parse(saved))) };
+}
+
+/** Opens the screen on a page its person is signed in to, and proves that it shows the company's data. */
+export async function openCompanyScreen(
+  page: Page,
+  world: TestWorld,
+  screen: CompanyScreen,
+): Promise<Locator> {
+  const company = await companyFor(world);
+  await openSurface(page, { route: screen.at?.(company) ?? screen.route });
+  await screen.prepare?.(page, world);
+  const scope = page.getByRole('main').locator('[data-page-body]');
+  await expectData(scope, screen);
+  return scope;
+}
+
+/** The screen shows the company's data, and no region is empty but the ones the screen names. */
+async function expectData(scope: Locator, { shows, empty = [] }: CompanyScreen): Promise<void> {
+  for (const text of shows)
+    await expect(scope.getByText(text).filter({ visible: true }).first(), `shows „${text}“`).toBeVisible();
+  let regions = scope.locator('[data-slot="empty-state"]').filter({ visible: true });
+  for (const title of empty) {
+    await expect(regions.filter({ hasText: title }), `„${title}“ is still empty`).not.toHaveCount(0);
+    regions = regions.filter({ hasNotText: title });
+  }
+  await expect(regions, 'no other region of the screen is empty').toHaveCount(0);
+}

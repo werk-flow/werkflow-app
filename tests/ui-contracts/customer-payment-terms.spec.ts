@@ -76,7 +76,7 @@ test('a failed refresh keeps the open dialog and its typed values', async ({ pag
   await due.fill('30');
   await page.evaluate(() => window.uiContractFailPaymentTermsRefresh?.());
   await expect(
-    visibleText(page, 'Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden.'),
+    visibleText(page, 'Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden'),
   ).toBeVisible();
   await expect(dialog).toBeVisible();
   await expect(due).toHaveValue('30');

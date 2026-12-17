@@ -44,11 +44,8 @@ export async function getProblemReportByDescription(
   });
 }
 
-/**
- * A synthetic support user of the local stack, created on first use with its
- * fixed id, and the token of a one-time sign-in link for it.
- */
-export async function ensureSupportUserLink(user: TestSupportUser = TEST_SUPPORT_USER): Promise<string> {
+/** A synthetic support user of the local stack with its fixed id, created on first use and shared by every run. */
+export async function ensureSupportUser(user: TestSupportUser = TEST_SUPPORT_USER): Promise<void> {
   const admin = createAdminClient();
   const existing = await admin.auth.admin.getUserById(user.id);
   if (!existing.data.user) {
@@ -62,6 +59,12 @@ export async function ensureSupportUserLink(user: TestSupportUser = TEST_SUPPORT
     if (created.error && !(await admin.auth.admin.getUserById(user.id)).data.user)
       throw new Error(`Support user setup failed: ${created.error.message}`);
   }
+}
+
+/** The token of a one-time sign-in link for a support user. */
+export async function ensureSupportUserLink(user: TestSupportUser = TEST_SUPPORT_USER): Promise<string> {
+  await ensureSupportUser(user);
+  const admin = createAdminClient();
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: user.email });
   const token = link.data.properties?.hashed_token;
   if (link.error || !token)

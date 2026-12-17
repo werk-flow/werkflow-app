@@ -218,6 +218,7 @@ export function WeeklyHoursChart({
 
   const gridLines = useMemo(() => GRID_HOURS.filter((h) => h * 60 <= maxMinutes), [maxMinutes]);
 
+  // Hidden while empty: the page says why there is no week to chart.
   if (!data.length) return null;
 
   // Helper: convert minutes to px offset from bottom of bar area. A full bar leaves room for its two gaps.
@@ -253,6 +254,7 @@ export function WeeklyHoursChart({
 /* The week's Berufsschule days: each counts with its normal target (werk-flow/werkflow-planning#165). */
 function WeeklySchoolDays({ weekTargets }: { weekTargets: DailyTarget[] | undefined }) {
   const schoolDays = (weekTargets ?? []).filter((target) => target.absence?.type === 'school');
+  // Hidden while empty: a week without Berufsschule needs no note.
   if (schoolDays.length === 0) return null;
   return (
     <p className="mt-2 text-center text-xs text-muted-foreground">

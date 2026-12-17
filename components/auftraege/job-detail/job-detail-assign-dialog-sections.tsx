@@ -83,9 +83,11 @@ function JobDetailAssignDialogBody({
         />
       </Field>
       {availability.read.state === 'failed' && (
-        <SectionError onRetry={availability.retry}>
-          Austritte und beendete App-Zugänge konnten nicht geladen werden. Für einen geplanten Termin prüft
-          WerkFlow sie beim Speichern trotzdem.
+        <SectionError
+          title="Austritte und beendete App-Zugänge konnten nicht geladen werden"
+          onRetry={availability.retry}
+        >
+          Für einen geplanten Termin prüft WerkFlow sie beim Speichern trotzdem.
         </SectionError>
       )}
       <ErrorText className="mt-3">{assignError}</ErrorText>

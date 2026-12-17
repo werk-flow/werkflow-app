@@ -195,11 +195,7 @@ function memberOptions(rows: Extract<JobDetailReads[1], { success: true }>['memb
 /** A missing or forbidden job leaves the page; a failed read must not look like one. */
 function jobReadRefusal(error: string) {
   if (error === 'fetch_failed' || error === 'unexpected_error') {
-    return (
-      <RegionLoadError title="Der Auftrag konnte nicht geladen werden">
-        Der Auftrag ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
   return (
     <RouteRedirect href="/auftraege">
@@ -240,11 +236,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   if (!result.success) return jobReadRefusal(result.error);
 
   if (!membersResult.success) {
-    return (
-      <RegionLoadError title="Der Auftrag konnte nicht geladen werden">
-        Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
 
   const { job } = result;

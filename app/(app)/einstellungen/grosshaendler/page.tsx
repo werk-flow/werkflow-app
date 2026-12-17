@@ -51,9 +51,5 @@ export default async function GrosshaendlerSettingsPage() {
 }
 
 function LoadError() {
-  return (
-    <RegionLoadError title="Großhändler-Zugänge nicht geladen">
-      Die Zugänge sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-    </RegionLoadError>
-  );
+  return <RegionLoadError title="Großhändler-Zugänge nicht geladen" />;
 }

@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import type { ReactElement } from 'react';
-import { CalendarRange } from 'lucide-react';
 
 import { StatusPill } from '@/components/ui/badge';
 import { TableActionsCell } from '@/components/ui/row-actions';
@@ -83,7 +82,6 @@ export function TimePeriodList({ periods }: { periods: TimePeriodListItem[] }): 
   if (periods.length === 0)
     return (
       <EmptyState
-        icon={CalendarRange}
         title="Noch keine Perioden"
         reason="Eine Periode ist ein Monat, den du prüfst und für die Lohnabrechnung abschließt."
         nextStep="Bereite oben den ersten Monat vor."

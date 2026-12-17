@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { ArrowLeftRight, History, Pencil, PhoneIncoming, XCircle } from 'lucide-react';
+import { ArrowLeftRight, History, Pencil, XCircle } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
@@ -69,10 +69,13 @@ export function OnCallWeekContent({
       <OnCallWeekSwitch monday={week.monday} />
       {week.shifts.length === 0 ? (
         <EmptyState
-          icon={PhoneIncoming}
           title="Noch keine Bereitschaft in dieser Woche"
           reason="Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt."
-          nextStep="Plane über „Bereitschaft planen“, wer erreichbar ist."
+          action={
+            <Button variant="outline" onClick={() => setDialog({ kind: 'plan' })}>
+              Erste Bereitschaft planen
+            </Button>
+          }
         />
       ) : (
         <div className="divide-y rounded-lg border">

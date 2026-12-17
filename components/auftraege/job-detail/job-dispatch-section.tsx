@@ -188,8 +188,9 @@ export function JobDispatchSection({
 
   // An initial load failure must stay visible instead of silently reading as
   // "kein Einsatz".
-  if (loadError) return jobDispatchFrame(<SectionError onRetry={retry}>{loadError}</SectionError>);
+  if (loadError) return jobDispatchFrame(<SectionError title={loadError} onRetry={retry} />);
   if (!cards) return JOB_DISPATCH_LOADING;
+  // Hidden while empty: the job has no visit to confirm.
   if (cards.length === 0) return null;
   const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;
 

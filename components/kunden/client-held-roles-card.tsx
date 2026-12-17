@@ -37,6 +37,7 @@ function HeldRoleLine({ role, today }: { role: ClientSiteRole; today: string }) 
  */
 export function ClientHeldRolesCard({ clientId, roles }: { clientId: string; roles: ClientSiteRole[] }) {
   const held = roles.filter((role) => role.holderClientId === clientId && role.siteClientId !== clientId);
+  // Hidden while empty: most customers hold no role at another customer's site.
   if (held.length === 0) return null;
   const today = berlinToday();
   const ended = held.filter((role) => siteRoleState(role, today) === 'ended');

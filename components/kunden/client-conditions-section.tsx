@@ -189,10 +189,9 @@ export function ClientConditionsSection({
         </div>
       </div>
       {!conditions ? (
-        <RegionLoadError>Die Konditionen dieses Kunden konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Konditionen dieses Kunden konnten nicht geladen werden" />
       ) : !newest ? (
         <EmptyState
-          icon={Percent}
           title="Noch keine Kundenkonditionen"
           reason="Neue Positionen in Angeboten bekommen den Listenpreis."
           {...(change

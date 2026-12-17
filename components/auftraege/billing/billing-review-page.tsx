@@ -32,11 +32,7 @@ export function BillingReviewPage({
 }): ReactElement {
   if (!result.success) {
     if (REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return (
-      <RegionLoadError title="Die Abrechnung konnte nicht geladen werden">
-        Die Abrechnung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Abrechnung konnte nicht geladen werden" />;
   }
   const { review } = result;
   return (

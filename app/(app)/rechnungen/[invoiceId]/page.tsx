@@ -64,9 +64,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
         <>
           <PageHeader title="Rechnungsentwurf" breadcrumbs={BREADCRUMBS} />
           <PageBody>
-            <RegionLoadError title="Die Rechnung konnte nicht geladen werden">
-              Die Rechnung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-            </RegionLoadError>
+            <RegionLoadError title="Die Rechnung konnte nicht geladen werden" />
           </PageBody>
         </>
       ) : (
