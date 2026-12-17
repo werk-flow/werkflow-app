@@ -47,9 +47,28 @@ const PROJECTS: readonly Project[] = [
     lead: 'mehmet',
     description: 'Bodengleiche Dusche, Vorwandelement mit WC und Doppelwaschtisch. Fliesen kommen bauseits.',
   },
+  {
+    key: 'waschraum',
+    number: '004',
+    name: 'Kinderwaschraum mit zwei Waschrinnen',
+    customer: 'kita',
+    lead: 'mehmet',
+    description: 'Waschrinnen in zwei Höhen, Thermostatmischer und neue Anschlüsse. Umbau in den Ferien.',
+  },
 ];
 
 const JOBS: readonly Job[] = [
+  {
+    key: 'waschrinnen',
+    number: '098',
+    title: 'Waschrinnen setzen und anschließen',
+    customer: 'kita',
+    project: 'waschraum',
+    description: 'Beide Rinnen setzen, anschließen und mit der Leitung der Kita abnehmen.',
+    people: ['mehmet', 'azubi'],
+    minutes: 1920,
+    steps: ['✓ Alte Becken ausbauen', '✓ Rinnen setzen und abdichten', '✓ Mischer auf 38 Grad einstellen'],
+  },
   {
     key: 'demontage',
     number: '101',
@@ -415,7 +434,7 @@ async function moveJob(
 
 /** The state each job has on an ordinary working day. Runs after the recorded time, which no finished job takes. */
 export async function finishWork(seed: CompanySeed): Promise<void> {
-  for (const key of ['demontage', 'rohinstallation', 'rohrbruch', 'oelheizung', 'therme'])
+  for (const key of ['waschrinnen', 'demontage', 'rohinstallation', 'rohrbruch', 'oelheizung', 'therme'])
     await moveJob(seed, key, [{ to: 'in_progress' }, { to: 'execution_complete' }]);
   await moveJob(seed, 'lueftung', [
     { to: 'in_progress' },
