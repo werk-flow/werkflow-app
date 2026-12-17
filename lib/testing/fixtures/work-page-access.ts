@@ -158,9 +158,9 @@ const { default: ProjectJobHandoverPage } = await import(
   '@/app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/page'
 );
 const { default: EquipmentDetailPage } = await import('@/app/(app)/service/anlagen/[equipmentNumber]/page');
-const { default: ServiceCasesPage } = await import('@/app/(app)/service/faelle/page');
+const { default: ServiceCasesPage } = await import('@/app/(app)/service/faelle/(page)/page');
 const { default: ServiceCaseDetailPage } = await import('@/app/(app)/service/faelle/[caseNumber]/page');
-const { default: MaintenancePage } = await import('@/app/(app)/service/wartung/page');
+const { default: MaintenancePage } = await import('@/app/(app)/service/wartung/(page)/page');
 const { WorkHandoverPage } = await import('@/components/auftraege/handover/work-handover-page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { getProjectByNumber } = await import('@/lib/projects/actions');

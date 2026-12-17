@@ -1,10 +1,11 @@
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SubpageHeader } from '@/components/shared/subpage-header';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
 import { EquipmentListSkeleton } from '@/components/loading-states/equipment-page-skeleton';
 import { EquipmentCreateButton, EquipmentListContent } from '@/components/service/equipment-list-content';
+import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
+import { ListSubpageFrame } from '@/components/shared/list-subpage';
 import { getInstalledEquipmentPage } from '@/lib/installed-equipment/list-page-server';
 import { parseEquipmentListQuery } from '@/lib/installed-equipment/list-page';
 
@@ -16,16 +17,14 @@ export default function InstalledEquipmentPage({
   searchParams?: SearchParams;
 }) {
   return (
-    <div className="space-y-6">
-      <SubpageHeader
-        title="Anlagen & Geräte"
-        description="Installierte Anlagen an Kundeneinsatzorten mit Kennungen, Dokumenten und Servicehistorie."
-        actions={<EquipmentCreateButton />}
-      />
+    <ListSubpageFrame
+      copy={SERVICE_SUBPAGES.equipment}
+      button={(label) => <EquipmentCreateButton>{label}</EquipmentCreateButton>}
+    >
       <Suspense fallback={<EquipmentListSkeleton />}>
         <EquipmentList searchParams={searchParams} />
       </Suspense>
-    </div>
+    </ListSubpageFrame>
   );
 }
 

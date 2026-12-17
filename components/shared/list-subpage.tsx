@@ -8,8 +8,11 @@ import { Button } from '@/components/ui/button';
 /** What a list subpage says above its list. */
 export type ListSubpageCopy = { title: string; description: string; action: string };
 
-/** The one layout of a list subpage: the title row with its create button, and the list. */
-function ListSubpageFrame({
+/**
+ * The one layout of a list subpage: the title row with its create button, and the list. `button`
+ * draws the button around the copy's icon and label; `ListSubpage` and `ListSubpageSkeleton` fill it.
+ */
+export function ListSubpageFrame({
   copy: { title, description, action },
   button,
   children,

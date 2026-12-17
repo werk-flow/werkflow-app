@@ -1,10 +1,11 @@
 'use client';
 
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
-import type { ReactNode } from 'react';
-
 import { SERVICE_CASE_COLUMNS } from '@/components/service/service-case-list-content';
+import { ServiceCaseListBar } from '@/components/service/service-list-bars';
+import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
 import { DetailColumns } from '@/components/shared/detail-columns';
+import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 
@@ -12,31 +13,21 @@ import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 // screen, so these mirror what a subpage renders below it. Client module
 // because the column definitions live in the client list components.
 
-/** The subpage toolbar: h2 and description on the left, the primary action on the right. */
-export function ServiceToolbarSkeleton({
-  actions = <Skeleton className="h-9 w-44" />,
-}: {
-  actions?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-2">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-4 w-80 max-w-full" />
-      </div>
-      {actions}
-    </div>
-  );
-}
-
 /** Filter strip and rows. Loaded rows are links, so skeleton rows hover too. */
 export function ServiceCaseListSkeleton() {
   return (
     <>
-      <div className="flex flex-col gap-3 md:flex-row">
-        <Skeleton className="h-9 flex-1" />
-        <Skeleton className="h-9 w-full md:w-60" />
-      </div>
+      <ServiceCaseListBar
+        search={
+          <>
+            <span role="status" className="sr-only">
+              Servicefälle werden geladen.
+            </span>
+            <Skeleton className="h-9 w-full" />
+          </>
+        }
+        status={<Skeleton className="h-9 w-full" />}
+      />
       <SkeletonList interactive className="md:hidden" />
       <SkeletonTable columns={SERVICE_CASE_COLUMNS} interactive className="hidden md:block" />
     </>
@@ -45,11 +36,9 @@ export function ServiceCaseListSkeleton() {
 
 export function ServiceCasesPageSkeleton() {
   return (
-    <div className="space-y-6" role="status" aria-label="Servicefälle werden geladen">
-      <span className="sr-only">Servicefälle werden geladen.</span>
-      <ServiceToolbarSkeleton />
+    <ListSubpageSkeleton copy={SERVICE_SUBPAGES.cases}>
       <ServiceCaseListSkeleton />
-    </div>
+    </ListSubpageSkeleton>
   );
 }
 
