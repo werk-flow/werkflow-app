@@ -1,7 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
-import { BUTTON_TEXT_CLASS } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,23 +26,6 @@ export function SettingsFieldSkeleton({
     <Field label={label} required={required ?? false} description={description}>
       <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />
     </Field>
-  );
-}
-
-/** A button that still loads, as wide as its words. */
-export function SettingsButtonSkeleton({
-  children,
-  className,
-}: {
-  children: string;
-  className?: string;
-}): ReactElement {
-  return (
-    <Skeleton
-      className={cn(FIELD_WORKER_TARGET_CLASS, BUTTON_TEXT_CLASS, 'h-9 w-fit shrink-0 px-4', className)}
-    >
-      <span className="invisible">{children}</span>
-    </Skeleton>
   );
 }
 

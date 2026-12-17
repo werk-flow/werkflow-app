@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { ImagePlus } from 'lucide-react';
 
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
 import { MaintenanceLookaheadBody, VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
@@ -15,14 +16,11 @@ import {
 } from '@/components/settings/profile-card-parts';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { AI_NOT_RELEASED, SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import {
-  SettingsButtonSkeleton,
-  SettingsCheckboxSkeleton,
-  SettingsFieldSkeleton,
-} from './settings-card-skeleton';
+import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
 
 // The settings sections while they load. Each is built from its page's own
 // layout parts and fixed words, with a placeholder where data or a control
@@ -34,7 +32,10 @@ export function ProfileSettingsSkeleton(): ReactElement {
       <ProfileAvatarFrame
         avatar={<Skeleton className={cn(PROFILE_AVATAR_CLASS, 'rounded-full')} />}
         buttons={
-          <SettingsButtonSkeleton className="w-full sm:w-fit">Profilbild hochladen</SettingsButtonSkeleton>
+          <ButtonSkeleton className="w-full sm:w-fit">
+            <ImagePlus className="mr-2 size-4" />
+            Profilbild hochladen
+          </ButtonSkeleton>
         }
       />
       <Card>
@@ -47,7 +48,7 @@ export function ProfileSettingsSkeleton(): ReactElement {
                 <SettingsFieldSkeleton {...SETTINGS_FIELDS.lastName} />
               </>
             }
-            submit={<SettingsButtonSkeleton>Profil speichern</SettingsButtonSkeleton>}
+            submit={<ButtonSkeleton>Profil speichern</ButtonSkeleton>}
           />
         </div>
       </Card>
@@ -62,14 +63,14 @@ export function AccountSecuritySkeleton({ email }: { email: string | undefined }
         <AccountSecurityPanel
           card="email"
           value={email ?? '—'}
-          action={<SettingsButtonSkeleton>E-Mail-Adresse ändern</SettingsButtonSkeleton>}
+          action={<ButtonSkeleton>E-Mail-Adresse ändern</ButtonSkeleton>}
         />
       </AccountSecurityCard>
       <AccountSecurityCard card="password">
         <AccountSecurityPanel
           card="password"
           value="Passwort aktualisieren"
-          action={<SettingsButtonSkeleton>Passwort ändern</SettingsButtonSkeleton>}
+          action={<ButtonSkeleton>Passwort ändern</ButtonSkeleton>}
         />
       </AccountSecurityCard>
     </>
@@ -91,7 +92,7 @@ export function JobsProjectsSettingsSkeleton({
           <VisibleColumnsBody
             organizationName={organizationName}
             checkboxOf={() => <SettingsCheckboxSkeleton />}
-            submit={<SettingsButtonSkeleton>Ansicht speichern</SettingsButtonSkeleton>}
+            submit={<ButtonSkeleton>Ansicht speichern</ButtonSkeleton>}
           />
         </div>
       </Card>
@@ -99,9 +100,7 @@ export function JobsProjectsSettingsSkeleton({
         <Card>
           <SettingsCardHeading {...SETTINGS_CARDS.maintenanceLookahead} />
           <div>
-            <MaintenanceLookaheadBody
-              submit={<SettingsButtonSkeleton>Wartungsvorlauf speichern</SettingsButtonSkeleton>}
-            >
+            <MaintenanceLookaheadBody submit={<ButtonSkeleton>Wartungsvorlauf speichern</ButtonSkeleton>}>
               <SettingsFieldSkeleton {...SETTINGS_FIELDS.maintenanceLookahead} />
             </MaintenanceLookaheadBody>
           </div>
@@ -128,7 +127,7 @@ export function OrganizationSettingsSkeleton({ canEdit }: { canEdit: boolean }):
               </>
             }
             canEdit={canEdit}
-            submit={<SettingsButtonSkeleton>Organisation speichern</SettingsButtonSkeleton>}
+            submit={<ButtonSkeleton>Organisation speichern</ButtonSkeleton>}
           />
         </div>
       </Card>
@@ -154,7 +153,7 @@ export function OrganizationExportSkeleton(): ReactElement {
   return (
     <>
       <StartExportFrame>
-        <SettingsButtonSkeleton>Export starten</SettingsButtonSkeleton>
+        <ButtonSkeleton>Export starten</ButtonSkeleton>
       </StartExportFrame>
       <EmptyRegionSkeleton>
         <NoExportsYet />

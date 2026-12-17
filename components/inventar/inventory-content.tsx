@@ -2,12 +2,11 @@
 
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
-import { FileUp, PackageSearch, Plus, Warehouse } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
@@ -28,6 +27,7 @@ import { IdsShopAction } from './ids-shop-action';
 import { InventoryFilterBar } from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
+import { INVENTORY_BUTTONS, inventoryCounts, InventoryTabRow, InventoryTabStrip } from './inventory-parts';
 import { OmdRefreshAction } from './omd-refresh-action';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { InventorySummaryTiles } from './inventory-summary-tiles';
@@ -93,6 +93,17 @@ type InventoryContentProps = {
   waitingBaskets: IdsWaitingBaskets | null;
 };
 
+/** The articles of the open page, in the page's order. */
+function usePageItems({ items, page }: InventoryOverview): InventoryOverviewItem[] {
+  return useMemo(() => {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    return page.ids.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [item] : [];
+    });
+  }, [items, page.ids]);
+}
+
 export function InventoryContent({ overview, history, orders, waitingBaskets }: InventoryContentProps) {
   const navigation = useListNavigation();
   const query = overview.page.query;
@@ -106,19 +117,17 @@ export function InventoryContent({ overview, history, orders, waitingBaskets }: 
 
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
-  const pageItems = useMemo(() => {
-    const byId = new Map(overview.items.map((item) => [item.id, item]));
-    return overview.page.ids.flatMap((id) => {
-      const item = byId.get(id);
-      return item ? [item] : [];
-    });
-  }, [overview.items, overview.page.ids]);
+  const pageItems = usePageItems(overview);
 
   return (
     <PageShell>
       <PageHeader
         title="Inventar"
-        subtitle={`${overview.summary.totalItems} Artikel · ${overview.locations.length} Lager · ${overview.summary.plannedItems} geplante Artikel`}
+        subtitle={inventoryCounts(
+          overview.summary.totalItems,
+          overview.locations.length,
+          overview.summary.plannedItems,
+        )}
         actions={
           <InventoryHeaderActions
             onImport={() => setImportDialogOpen(true)}
@@ -135,31 +144,34 @@ export function InventoryContent({ overview, history, orders, waitingBaskets }: 
       <PageBody>
         <InventorySummaryTiles summary={overview.summary} />
 
-        <InventoryTabs
-          overview={overview}
-          history={history}
-          ordersTab={{
-            orders,
-            waitingBaskets,
-            onCreate: () => setOrderDialogOpen(true),
-            createPending: orderDialogWaiting,
-          }}
-          navigation={navigation}
-          filters={filters}
-          editing={editing}
-          filteredItems={pageItems}
-          plannedItems={pageItems}
-        />
-        {query.tab !== 'movements' && query.tab !== 'orders' && (
-          <ListPagination
-            page={query.page}
-            total={query.tab === 'locations' ? overview.locations.length : overview.page.total}
-            pageSize={query.tab === 'locations' ? 12 : 50}
-            busy={navigation.busy}
-            label={query.tab === 'locations' ? 'Lagerseiten' : 'Artikelseiten'}
-            onPageChange={(page) => navigation.navigate({ page })}
+        {/* The open tab with its count: both move with the number of rows. */}
+        <div>
+          <InventoryTabs
+            overview={overview}
+            history={history}
+            ordersTab={{
+              orders,
+              waitingBaskets,
+              onCreate: () => setOrderDialogOpen(true),
+              createPending: orderDialogWaiting,
+            }}
+            navigation={navigation}
+            filters={filters}
+            editing={editing}
+            filteredItems={pageItems}
+            plannedItems={pageItems}
           />
-        )}
+          {query.tab !== 'movements' && query.tab !== 'orders' && (
+            <ListPagination
+              page={query.page}
+              total={query.tab === 'locations' ? overview.locations.length : overview.page.total}
+              pageSize={query.tab === 'locations' ? 12 : 50}
+              busy={navigation.busy}
+              label={query.tab === 'locations' ? 'Lagerseiten' : 'Artikelseiten'}
+              onPageChange={(page) => navigation.navigate({ page })}
+            />
+          )}
+        </div>
       </PageBody>
 
       <InventoryDialogs
@@ -201,21 +213,17 @@ function InventoryHeaderActions({
   return (
     <>
       <Button variant="outline" className="gap-2" onClick={onImport}>
-        <FileUp className="size-4" />
-        CSV importieren
+        {INVENTORY_BUTTONS.csvImport}
       </Button>
       <Button variant="outline" className="gap-2" onClick={onWholesalerImport}>
-        <PackageSearch className="size-4" />
-        Großhandel importieren
+        {INVENTORY_BUTTONS.wholesalerImport}
       </Button>
       {omdOffered && <OmdRefreshAction suppliers={suppliers} />}
       <Button variant="outline" className="gap-2" onClick={onCreateLocation}>
-        <Warehouse className="size-4" />
-        Lager anlegen
+        {INVENTORY_BUTTONS.location}
       </Button>
       <Button variant={createItemIsPrimary ? 'default' : 'outline'} className="gap-2" onClick={onCreateItem}>
-        <Plus className="size-4" />
-        Artikel anlegen
+        {INVENTORY_BUTTONS.item}
       </Button>
     </>
   );
@@ -312,19 +320,13 @@ function InventoryTabList({
   locations: InventoryLocation[];
 }) {
   return (
-    // One row only where tabs and all four filters fit beside the sidebar.
-    <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-      <TabsList>
-        <TabsTrigger value="all">Alle Artikel</TabsTrigger>
-        <TabsTrigger value="locations">Lager</TabsTrigger>
-        <TabsTrigger value="planned">Geplant</TabsTrigger>
-        <TabsTrigger value="movements">Bewegungen</TabsTrigger>
-        <TabsTrigger value="orders">Bestellungen</TabsTrigger>
-      </TabsList>
-      {tab !== 'movements' && tab !== 'orders' && (
-        <InventoryFilterBar filters={filters} locations={locations} />
-      )}
-    </div>
+    <InventoryTabRow
+      tabs={<InventoryTabStrip />}
+      filters={
+        tab !== 'movements' &&
+        tab !== 'orders' && <InventoryFilterBar filters={filters} locations={locations} />
+      }
+    />
   );
 }
 

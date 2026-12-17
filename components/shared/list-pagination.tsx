@@ -2,7 +2,21 @@
 
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { skeletonProps } from '@/components/ui/skeleton';
 import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
+
+const ROW_CLASS = 'mt-3 flex flex-wrap items-center justify-between gap-2 text-sm';
+
+/** The count below a list that still loads; one page needs no page buttons. */
+export function ListPaginationSkeleton() {
+  return (
+    <div className={ROW_CLASS}>
+      <span {...skeletonProps()}>
+        <span className="invisible">1–10 von 10</span>
+      </span>
+    </div>
+  );
+}
 
 export function ListPagination({
   page,
@@ -24,7 +38,7 @@ export function ListPagination({
   if (total === 0 && page <= 1) return null;
   const paged = lastPage > 1 || page > 1;
   return (
-    <nav aria-label={label} className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+    <nav aria-label={label} className={ROW_CLASS}>
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground" role="status" aria-label="Eintragsanzahl">
           {total === 0 || page > lastPage

@@ -25,6 +25,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
 import { SectionError } from '@/components/ui/section-error';
 import { Separator } from '@/components/ui/separator';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
@@ -171,6 +172,12 @@ export function RegionBlock() {
           </Example>
           <Example label="Skeleton">
             <Skeleton className="h-4 w-24" />
+          </Example>
+          <Example label="ButtonSkeleton: so groß wie sein Knopf">
+            <ButtonSkeleton variant="outline">
+              <Search className="size-4" />
+              Auftrag suchen
+            </ButtonSkeleton>
           </Example>
           <Example label="Spinner und InlinePending: hier läuft gerade etwas">
             <Row>

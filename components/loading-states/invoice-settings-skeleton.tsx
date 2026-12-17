@@ -10,19 +10,16 @@ import {
 } from '@/components/settings/invoice-settings-parts';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { INVOICE_KIND_LABELS, INVOICE_KINDS } from '@/lib/invoices/types';
-import {
-  SettingsButtonSkeleton,
-  SettingsCheckboxSkeleton,
-  SettingsFieldSkeleton,
-} from './settings-card-skeleton';
+import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
 
 // A module of its own: the kind card's lazy part shows its skeleton without
 // importing every section's (components/settings/invoice-number-series.tsx).
 
-const SAVE = <SettingsButtonSkeleton className="sm:ml-auto">Speichern</SettingsButtonSkeleton>;
+const SAVE = <ButtonSkeleton className="sm:ml-auto">Speichern</ButtonSkeleton>;
 
 /** Which series each invoice kind takes its number from. */
 export function KindSeriesCardSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
@@ -51,7 +48,10 @@ function NumberSeriesSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
           name={<Skeleton className="h-6 w-24" />}
           nextNumber={
             <>
-              Nächste Nummer <span className="invisible font-medium">RE-2026-001</span>
+              Nächste Nummer{' '}
+              <span {...skeletonProps('font-medium')}>
+                <span className="invisible">RE-2026-001</span>
+              </span>
             </>
           }
           kinds={INVOICE_KINDS}
