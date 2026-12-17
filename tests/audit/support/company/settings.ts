@@ -1,20 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
+import { ownerLeave } from './people';
 import { berlinInstant, day, workday, type CompanySeed } from './records';
 
 /** What the owner set up: substitutes, onboarding, closing days, the on-call pay and a data export. */
 export async function seedSettings(seed: CompanySeed): Promise<void> {
   const { admin, organizationId, ownerId, records } = seed;
   const owner = { p_actor_id: ownerId, p_organization_id: organizationId };
+  const [from, until] = ownerLeave(seed);
   await admin
     .rpc('create_responsibility_delegation', {
       ...owner,
       p_responsibility: 'leave_approval',
       p_delegator_employee_record_id: records.id('employee', 'karla'),
       p_substitute_employee_record_id: records.id('employee', 'konrad'),
-      p_valid_from: day(seed, 12),
-      p_valid_until: day(seed, 26),
-      p_note: 'Karla ist zwei Wochen im Urlaub.',
+      p_valid_from: from,
+      p_valid_until: until,
+      p_note: 'Karla ist im Urlaub.',
     })
     .throwOnError();
   await admin
