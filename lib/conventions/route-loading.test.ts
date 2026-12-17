@@ -56,18 +56,9 @@ function coveringFolders(loading: readonly string[], allPages: readonly string[]
     .sort();
 }
 
-// The areas that still wait for their move (werk-flow/werkflow-planning#858). Entries only leave.
-const COVERING_LOADING_FOLDERS: readonly string[] = [
-  '(app)/anfragen',
-  '(app)/einstellungen',
-  '(app)/einstellungen/organisation',
-  '(app)/inventar',
-  '(app)/ki',
-  '(app)/zeiterfassung',
-  '(app)/zeiterfassung/perioden',
-  '(support)/support',
-  'upgrade',
-];
+// The one left: Stripe returns to the page below /upgrade with a full load, so no navigation inside the
+// app shows its skeleton first. Entries only leave (werk-flow/werkflow-planning#858).
+const COVERING_LOADING_FOLDERS: readonly string[] = ['upgrade'];
 
 test('no loading.tsx covers another page', () => {
   expect(coveringFolders(routeFiles('loading.tsx'), pages)).toEqual([...COVERING_LOADING_FOLDERS]);

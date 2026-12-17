@@ -1,6 +1,7 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { SectionTitle } from '@/components/shared/section-title';
 import { SubpageHeader } from '@/components/shared/subpage-header';
 import { TimePeriodList } from '@/components/zeiterfassung/time-period-list';
 import { TimePeriodPrepareForm } from '@/components/zeiterfassung/time-period-prepare-form';
@@ -26,7 +27,9 @@ export default async function TimePeriodsPage() {
       {access.canManage ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Monat vorbereiten oder neu berechnen</CardTitle>
+            <SectionTitle className="leading-6 text-foreground">
+              Monat vorbereiten oder neu berechnen
+            </SectionTitle>
           </CardHeader>
           <CardContent>
             <TimePeriodPrepareForm initialMonth={defaultMonth()} />
