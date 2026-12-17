@@ -1,0 +1,70 @@
+/** One step of the automatic break: from this much presence, this much break in total. */
+export type BreakStep = { thresholdMinutes: number; durationMinutes: number };
+
+export type ClockStatus = 'clocked_out' | 'working' | 'on_break';
+
+export type ClockJobInfo = {
+  id: string;
+  title: string;
+  jobNumber: string | null;
+  status: string;
+  projectName: string | null;
+  clientName: string | null;
+};
+
+export type ClockTimelineSegment = {
+  type: 'work' | 'break';
+  minutes: number;
+};
+
+export type LiveClockState = {
+  organizationId: string;
+  /** The organization's current rule: the clock's controls and a running day count by it. */
+  breakPolicy: BreakPolicyValues;
+  /**
+   * The rule today's closed day counts by while nothing runs: the version in
+   * force at its last entry (`dayBreakPolicy`). Null while the clock runs,
+   * and after any clock action, whose day counts by the current rule.
+   */
+  dayBreakPolicy: BreakPolicyValues | null;
+  status: ClockStatus;
+  isClockedIn: boolean;
+  isOnBreak: boolean;
+  clockInTime: string | null;
+  statusStartedAt: string | null;
+  breakStartTime: string | null;
+  todayMinutes: number;
+  /** Today's work and break, split by the rule the day counts by. */
+  workMinutes: number;
+  breakMinutes: number;
+  /** Today's closed tracked break before any rule: what a manual rule deducts. */
+  trackedBreakMinutes: number;
+  timelineSegments: ClockTimelineSegment[];
+  activeJobId: string | null;
+  activeJobInfo: ClockJobInfo | null;
+  captureModel: 'canonical' | 'legacy' | 'none';
+  sessionId: string | null;
+  sessionVersion: number | null;
+  currentSegmentId: string | null;
+  currentActivity: TimeActivitySelection | null;
+  /**
+   * The last non-break activity of the open session, so a break can resume
+   * the job it interrupted without asking again. Equals `currentActivity`
+   * while not on a break; null when the session has no such segment yet or
+   * nothing is running.
+   */
+  resumeActivity: TimeActivitySelection | null;
+  /** Job context of `resumeActivity`; equals `activeJobInfo` while not on a break. */
+  resumeJobInfo: ClockJobInfo | null;
+  recoveryReason: string | null;
+  legacyOpen: boolean;
+  standbyMinutes: number;
+  /** Today's closed standby that is no working time (`standby-rule.ts`); part of `standbyMinutes`. */
+  uncountedStandbyMinutes: number;
+  /** Whether today's standby rule counts standby without a call-out, for the running activity. */
+  standbyCountsAsWorkingTime: boolean;
+  travelMinutes: number;
+  calloutMinutes: number;
+  internalMinutes: number;
+  fetchedAt: string;
+};

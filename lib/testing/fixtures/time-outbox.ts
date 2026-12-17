@@ -39,80 +39,12 @@ export function installTimeOutboxStorage(): void {
 export const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
 export const UNSENT_TIME_EVENT_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
-export const WORKER: OutboxHolder = {
-  userId: '10000000-0000-4000-8000-00000000000a',
-  organizationId: '20000000-0000-4000-8000-00000000000a',
-};
 export const COLLEAGUE: OutboxHolder = { ...WORKER, userId: '10000000-0000-4000-8000-00000000000b' };
 export const OTHER_COMPANY: OutboxHolder = {
   ...WORKER,
   organizationId: '20000000-0000-4000-8000-00000000000b',
 };
-export const JOB_ID = '30000000-0000-4000-8000-000000000001';
-export const SESSION_ID = '40000000-0000-4000-8000-000000000001';
 export const OTHER_SESSION_ID = '40000000-0000-4000-8000-000000000002';
-
-export const CLOCKED_OUT: LiveClockState = {
-  organizationId: WORKER.organizationId,
-  breakPolicy: {
-    breakMode: 'manual',
-    autoBreakThresholdMinutes: 360,
-    autoBreakDurationMinutes: 30,
-    secondStep: null,
-  },
-  dayBreakPolicy: null,
-  status: 'clocked_out',
-  isClockedIn: false,
-  isOnBreak: false,
-  clockInTime: null,
-  statusStartedAt: null,
-  breakStartTime: null,
-  todayMinutes: 0,
-  workMinutes: 0,
-  breakMinutes: 0,
-  trackedBreakMinutes: 0,
-  timelineSegments: [],
-  activeJobId: null,
-  activeJobInfo: null,
-  captureModel: 'none',
-  sessionId: null,
-  sessionVersion: null,
-  currentSegmentId: null,
-  currentActivity: null,
-  resumeActivity: null,
-  resumeJobInfo: null,
-  recoveryReason: null,
-  legacyOpen: false,
-  standbyMinutes: 0,
-  uncountedStandbyMinutes: 0,
-  standbyCountsAsWorkingTime: true,
-  travelMinutes: 0,
-  calloutMinutes: 0,
-  internalMinutes: 0,
-  fetchedAt: '2026-11-11T06:00:00.000Z',
-};
-
-export const WORKING: LiveClockState = {
-  ...CLOCKED_OUT,
-  status: 'working',
-  isClockedIn: true,
-  clockInTime: '2026-11-11T06:00:00.000Z',
-  statusStartedAt: '2026-11-11T06:00:00.000Z',
-  activeJobId: JOB_ID,
-  activeJobInfo: {
-    id: JOB_ID,
-    title: 'Heizung tauschen',
-    jobNumber: 'AUF-1',
-    status: 'in_arbeit',
-    projectName: 'Neubau Musterweg',
-    clientName: 'Erika Beispiel',
-  },
-  captureModel: 'canonical',
-  sessionId: SESSION_ID,
-  sessionVersion: 3,
-  currentActivity: createActivitySelection('work', JOB_ID),
-  resumeActivity: createActivitySelection('work', JOB_ID),
-};
 
 export type OfflineClockCommand = Omit<Parameters<typeof captureTimeEvent>[1]['command'], 'action'> & {
   action: string;

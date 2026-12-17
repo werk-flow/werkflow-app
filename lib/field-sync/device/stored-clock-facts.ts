@@ -6,9 +6,6 @@ import type { StoredClockFacts } from './stored-clock';
 // The writing half of the stored clock (stored-clock.ts), without Zod: the
 // page that keeps a clock action without signal carries it (unsent-mark.ts).
 
-/** The version of the stored formats this code writes. */
-export const STORED_RECORD_VERSION = 1;
-
 /** A break rule as a phone stores it, field by field. */
 function storedBreakPolicy(policy: LiveClockState['breakPolicy']): StoredClockFacts['breakPolicy'] {
   return {

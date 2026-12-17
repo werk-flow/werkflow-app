@@ -74,11 +74,6 @@ export async function readTodayOnDevice(now: Date = new Date()): Promise<StoredT
   return currentDay(value, now);
 }
 
-/** The `TODAY_HOLDER_KEY` value of a person and organization. */
-export function todayHolderKey(holder: { userId: string; organizationId: string }): string {
-  return `${holder.userId}:${holder.organizationId}`;
-}
-
 /**
  * Who the latest start page claimed the device for (`userId:organizationId`, the claim without its
  * tab token), or null after a wipe, without localStorage, or for a claim without a token.

@@ -20,9 +20,6 @@ const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
 const EVENTS = 'events';
 const CLOCKS = 'clocks';
 
-/** Whose events these are. The server never sees it: only this device keeps one person's events from another's session. */
-export type OutboxHolder = { userId: string; organizationId: string };
-
 const expectationSchema = z.object({ sessionId: z.string().nullable(), version: z.number().nullable() });
 
 const storedTimeEventSchema = z.object({
@@ -73,9 +70,6 @@ const storedHolderClockSchema = z.object({
 });
 
 export type StoredClock = z.infer<typeof storedHolderClockSchema>;
-
-/** One person's unsent time events in an organization, in the order they are sent, and their clock. */
-export type TimeOutbox = { clock: StoredClock | null; events: StoredTimeEvent[] };
 
 type OutboxContents = {
   clocks: StoredClock[];

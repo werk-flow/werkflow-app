@@ -19,14 +19,6 @@ import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from '@werkflo
 // offline window, the order rule and the closed periods; this module maps its
 // answer to an outcome class.
 
-const payloadSchema = z.strictObject({
-  action: z.enum(['start', 'switch', 'end']),
-  expectedSessionId: uuidSchema.nullable(),
-  expectedVersion: z.number().int().positive().nullable(),
-  selection: timeActivitySelectionSchema.nullable(),
-  acknowledgeLong: z.boolean(),
-});
-
 /** The clock state after an accepted, replayed or recovery-bound transition. */
 type TimeTransitionState = {
   sessionId: string | null;
