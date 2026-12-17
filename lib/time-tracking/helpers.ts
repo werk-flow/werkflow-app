@@ -14,6 +14,7 @@ import { canAdminister } from '@/lib/org/can-administer';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export { getNonNegativeElapsedMs, liveMinutes } from '@werkflow/domain/live-minutes';
+export { applyTransitionEcho } from '@werkflow/domain/clock-echo';
 
 // ── Time model constants ──────────────────────────────────────────────
 const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring
