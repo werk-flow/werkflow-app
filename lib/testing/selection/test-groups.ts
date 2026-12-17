@@ -310,6 +310,8 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['visual:acceptance:work', 'visual/acceptance-work.spec.ts', ['work']],
   ['visual:acceptance:standalone', 'visual/acceptance-standalone.spec.ts', ['standalone']],
   ['visual:acceptance:sets', 'visual/acceptance-sets.spec.ts', ['*']],
+  // Every screen with the data of one made-up company (tests/audit/support/company/screens.ts).
+  ['visual:acceptance:company', 'visual/acceptance-company.spec.ts', ['*']],
   ['security:account', 'security/account.spec.ts', ['*']],
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],

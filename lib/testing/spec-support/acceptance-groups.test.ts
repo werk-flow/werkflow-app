@@ -27,7 +27,9 @@ function titles(sets: readonly AcceptanceSet[]): string[] {
   );
 }
 
-const SPECS = [...ROUND_GROUPS, 'sets'].map(specOf);
+/** The groups beside the rounds: the open sets, and every screen with the made-up company's data. */
+const OTHER_GROUPS = ['sets', 'company'];
+const SPECS = [...ROUND_GROUPS, ...OTHER_GROUPS].map(specOf);
 const SET_FILES = acceptanceSetFiles().map((file) => `${SUPPORT}/acceptance-sets/${file}`);
 const FILES = [
   'app',
@@ -68,7 +70,10 @@ test('every acceptance group is registered with its own spec file', () => {
   const registered = getTestGroups(ROOT).filter((group) => group.id.startsWith('audit:visual:acceptance'));
   expect(Object.fromEntries(registered.map((group) => [group.id, group.files]))).toEqual(
     Object.fromEntries(
-      [...ROUND_GROUPS, 'sets'].map((group) => [`audit:visual:acceptance:${group}`, [specOf(group)]]),
+      [...ROUND_GROUPS, ...OTHER_GROUPS].map((group) => [
+        `audit:visual:acceptance:${group}`,
+        [specOf(group)],
+      ]),
     ),
   );
 });
