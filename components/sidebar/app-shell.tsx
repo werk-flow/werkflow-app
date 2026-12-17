@@ -12,13 +12,10 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { SidebarLink as Link } from './sidebar-link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { Menu } from 'lucide-react';
 
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import { logError } from '@/lib/logging';
 import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';
 import { cn } from '@/lib/utils';
@@ -31,7 +28,9 @@ import { ProblemReportLauncher } from '@/components/problem-reports/problem-repo
 import { GlobalSearchButton } from '@/components/search/global-search-button';
 import type { AttentionCounts } from '@/lib/attention/types';
 import { MobileDrawer } from './mobile-drawer';
+import { openWorkAt } from './open-work';
 import { OrgSwitchOverlay } from './org-switch-overlay';
+import { PhoneTabBar } from './phone-tab-bar';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { isNavItemActive, navItemsFor, type NavGroupName, type NavItem } from './sidebar-nav-items';
 import { SidebarLogoImage, SidebarSkeleton } from './sidebar-skeleton';
@@ -151,22 +150,8 @@ function useSidebarGroups(): SidebarGroup[] {
   return groups;
 }
 
-/** How much waits behind a link, with its words. The counts already exclude what the viewer cannot act on. */
-function openWorkAt(
-  href: string,
-  counts: ReturnType<typeof useAttentionCounts>,
-): { count: number; words: string } | undefined {
-  if (href === '/aufgaben')
-    return {
-      count: counts.actionableCount + counts.unreadNotificationCount,
-      words: 'offene Aufgaben und Benachrichtigungen',
-    };
-  if (href === '/zeiterfassung') return { count: counts.approvalsCount, words: 'ausstehende Freigaben' };
-  return undefined;
-}
-
-// Sidebar content component (shared between desktop and mobile). The phone
-// header carries the search and the report icon, so only the desktop sidebar shows them.
+// Sidebar content component (shared between desktop and mobile). On the phone the search and
+// the report stand at the top of every page, so only the desktop sidebar shows them.
 function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { desktop: boolean }) {
   const pathname = usePathname();
   const counts = useAttentionCounts();
@@ -264,57 +249,13 @@ function DesktopSidebar() {
   );
 }
 
-// Mobile header with hamburger menu
-function MobileHeader() {
-  const { isOpen, setIsOpen } = useSidebar();
-
+/** The phone's search and report, on the page header's first line (components/shared/page-header.tsx). */
+function PhoneTools() {
   return (
-    // Two equal sides keep the logo centered. The layout reuses classes every
-    // page's stylesheet already carries, so the header adds no utility to it.
-    <header
-      data-app-shell=""
-      className="flex md:hidden items-center border-b bg-card px-4 py-2 sticky top-0 z-30"
-    >
-      <div className="flex flex-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          label="Menü öffnen"
-          onClick={() => setIsOpen(!isOpen)}
-          className="-ml-1 size-11"
-        >
-          <Menu className="h-5 w-5" />
-        </Button>
-      </div>
-
-      <Link href="/dashboard" className="flex items-center">
-        {/* Light mode logo */}
-        <Image
-          src="/logo-text-light.svg"
-          alt="WerkFlow"
-          width={120}
-          height={26}
-          className="h-7 w-auto dark:hidden"
-          priority
-        />
-        {/* Dark mode logo */}
-        <Image
-          src="/logo-text-dark.svg"
-          alt="WerkFlow"
-          width={120}
-          height={26}
-          className="hidden h-7 w-auto dark:block"
-          priority
-        />
-      </Link>
-
-      <div className="flex flex-1 justify-end">
-        <div className="-mx-1 flex items-center">
-          <GlobalSearchButton placement="header" />
-          <ProblemReportButton placement="header" />
-        </div>
-      </div>
-    </header>
+    <div data-app-shell="" className="absolute top-1 right-1 z-20 flex md:hidden">
+      <GlobalSearchButton placement="header" />
+      <ProblemReportButton placement="header" />
+    </div>
   );
 }
 
@@ -331,6 +272,7 @@ export function AppShell({
   serverNavEntry?: ServerNavEntry;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const openDrawer = useCallback(() => setIsOpen(true), []);
   const closeDrawer = useCallback(() => setIsOpen(false), []);
   const { isSwitchingOrg, activeOrg } = useOrganization();
   const showIosInstallHint = useSyncExternalStore(subscribeNever, needsIosInstallHint, onServer);
@@ -347,7 +289,6 @@ export function AppShell({
         >
           <ProblemReportLauncher>
             <div className="flex h-dvh w-full flex-col overflow-hidden overscroll-none bg-background md:flex-row">
-              <MobileHeader />
               <DesktopSidebar />
               <MobileDrawer isOpen={isOpen} onClose={closeDrawer}>
                 {(report) => (
@@ -355,18 +296,26 @@ export function AppShell({
                 )}
               </MobileDrawer>
               <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+                <PhoneTools />
                 <main
                   ref={mainRef}
                   aria-hidden={isSwitchingOrg}
                   // The field worker's phone gets 44 px touch targets (components/ui/field-worker-targets.ts).
                   data-field-worker={activeOrg?.role === 'employee' ? '' : undefined}
-                  className={cn('h-full overflow-hidden', isSwitchingOrg && 'pointer-events-none opacity-0')}
+                  className={cn(
+                    // A failed page has no header to hold the phone's search and report: it starts below them.
+                    'h-full overflow-hidden max-md:not-has-[header]:pt-13',
+                    // What the page's first line leaves free at its end for the phone's search and report.
+                    '[--shell-actions:--spacing(20)] md:[--shell-actions:0px]',
+                    isSwitchingOrg && 'pointer-events-none opacity-0',
+                  )}
                 >
                   {children}
                 </main>
                 <OrgSwitchOverlay />
                 {activeOrg?.role === 'employee' && showIosInstallHint && <IosInstallHint />}
               </div>
+              <PhoneTabBar isMenuOpen={isOpen} onMenu={openDrawer} />
             </div>
             <UnsentWorkHost />
           </ProblemReportLauncher>
