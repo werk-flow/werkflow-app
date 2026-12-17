@@ -2,9 +2,11 @@
 
 import { useState } from 'react';
 
+import { PaymentTermsBody, PaymentTermsHeading } from '@/components/settings/invoice-settings-parts';
+import { SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -75,11 +77,10 @@ type FieldProps = {
 
 function PaymentTermsFields({ form, update, errors, disabled }: FieldProps) {
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <>
       <Field
-        label="Zahlungsziel in Tagen"
+        {...SETTINGS_FIELDS.paymentDueDays}
         htmlFor={FIELD_IDS.paymentDueDays}
-        required
         error={errors[FIELD_IDS.paymentDueDays]}
       >
         <Input
@@ -91,7 +92,7 @@ function PaymentTermsFields({ form, update, errors, disabled }: FieldProps) {
         />
       </Field>
       <Field
-        label="Skonto in %"
+        {...SETTINGS_FIELDS.discountPercent}
         htmlFor={FIELD_IDS.discountPercent}
         error={errors[FIELD_IDS.discountPercent]}
       >
@@ -105,7 +106,7 @@ function PaymentTermsFields({ form, update, errors, disabled }: FieldProps) {
         />
       </Field>
       <Field
-        label="Skontofrist in Tagen"
+        {...SETTINGS_FIELDS.discountDays}
         htmlFor={FIELD_IDS.discountDays}
         error={errors[FIELD_IDS.discountDays]}
       >
@@ -117,7 +118,7 @@ function PaymentTermsFields({ form, update, errors, disabled }: FieldProps) {
           disabled={disabled}
         />
       </Field>
-    </div>
+    </>
   );
 }
 
@@ -182,25 +183,24 @@ function SettingsForm({ organizationId, settings, canEdit }: SettingsFormProps) 
   const disabled = !canEdit || isPending;
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Zahlungsbedingungen für neue Entwürfe
-          <InlinePending active={isPending} label="Rechnungseinstellungen werden gespeichert" />
-        </CardTitle>
-        {!canEdit && <CardDescription>Nur Admins ändern diese Einstellungen.</CardDescription>}
-      </CardHeader>
+      <PaymentTermsHeading
+        canEdit={canEdit}
+        pending={<InlinePending active={isPending} label="Rechnungseinstellungen werden gespeichert" />}
+      />
       <form onSubmit={submit} noValidate>
-        <CardContent>
-          <PaymentTermsFields form={form} update={update} errors={errors} disabled={disabled} />
-        </CardContent>
-        {canEdit && (
-          <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-            <ErrorText>{failure}</ErrorText>
-            <Button type="submit" pending={isPending} className="sm:ml-auto">
-              Speichern
-            </Button>
-          </CardFooter>
-        )}
+        <PaymentTermsBody
+          fields={<PaymentTermsFields form={form} update={update} errors={errors} disabled={disabled} />}
+          save={
+            canEdit && (
+              <>
+                <ErrorText>{failure}</ErrorText>
+                <Button type="submit" pending={isPending} className="sm:ml-auto">
+                  Speichern
+                </Button>
+              </>
+            )
+          }
+        />
       </form>
     </Card>
   );

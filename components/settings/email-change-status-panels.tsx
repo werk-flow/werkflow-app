@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Mail } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 
 import { type CompletionState } from '@/components/settings/email-change-wizard-state';
 import { Button } from '@/components/ui/button';
@@ -57,42 +57,6 @@ export function EmailChangeCompletedNotice({
             Fertig
           </Button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-export function CurrentEmailPanel({
-  currentEmail,
-  step,
-  isStarting,
-  onStart,
-}: {
-  currentEmail: string;
-  step: EmailChangeWizardState['step'];
-  isStarting: boolean;
-  onStart: () => void;
-}) {
-  return (
-    <div className="rounded-lg border bg-panel p-4">
-      <p className="text-sm font-medium text-foreground">Aktuelle E-Mail-Adresse</p>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="shrink-0 rounded-full bg-muted p-2 text-muted-foreground">
-            <Mail className="size-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-medium text-foreground">{currentEmail || '—'}</p>
-            <p className="text-sm text-muted-foreground">
-              Diese Adresse ist aktuell mit deinem Konto verknüpft.
-            </p>
-          </div>
-        </div>
-        {step === 'idle' ? (
-          <Button type="button" onClick={onStart} pending={isStarting} disabled={!currentEmail}>
-            {isStarting ? 'Startet…' : 'E-Mail-Adresse ändern'}
-          </Button>
-        ) : null}
       </div>
     </div>
   );
