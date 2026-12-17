@@ -67,9 +67,9 @@ function OfficeSkeleton(): ReactElement {
             <TabsContent value="all" className="mt-4">
               <SkeletonList className="md:hidden">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <Skeleton className="h-5 w-2/3" />
-                  <Skeleton className="h-4 w-1/2" />
-                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="my-0.5 h-4 w-2/3" />
+                  <Skeleton className="my-0.5 h-3 w-1/2" />
+                  <Skeleton className="my-0.5 h-3 w-3/4" />
                 </div>
                 <Skeleton className="size-8" />
               </SkeletonList>
@@ -94,8 +94,8 @@ function EmployeeSkeleton(): ReactElement {
         <EmployeePlaceFrame name={<Skeleton className="h-6 w-40 max-w-full" />}>
           <SkeletonList className="divide-y space-y-0">
             <div className="min-w-0 flex-1">
-              <Skeleton className="h-6 w-2/3" />
-              <Skeleton className="h-5 w-20" />
+              <Skeleton className="my-1 h-4 w-2/3" />
+              <Skeleton className="my-0.5 h-4 w-20" />
             </div>
             <ButtonSkeleton variant="outline" size="sm">
               Umlagern
