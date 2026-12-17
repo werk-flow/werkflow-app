@@ -5,8 +5,11 @@ import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from 
 import { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
 import { customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision-types';
 import {
+  WORK_ARTIFACT_AUTHORIZATION_CHANNELS,
   WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
   WORK_ARTIFACT_KINDS,
+  WORK_ARTIFACT_MEASUREMENT_UNITS,
+  WORK_ARTIFACT_PRICE_BASES,
   type WorkArtifactActionType,
   type WorkArtifactReviewActionType,
 } from './types';
@@ -47,7 +50,7 @@ const workArtifactContentSchema = z.object({
         location: z.string().trim().max(500).optional(),
         // Format and „above zero“ are a field rule (field-rules.ts), so the form marks the field too.
         quantity: z.string().max(20),
-        unit: z.enum(Constants.public.Enums.work_artifact_measurement_unit),
+        unit: z.enum(WORK_ARTIFACT_MEASUREMENT_UNITS),
         note: z.string().trim().max(1000).optional(),
       }),
     )
@@ -79,9 +82,9 @@ const workArtifactContentSchema = z.object({
   actualMaterialSummary: artifactText,
   authorizationState: z.enum(['not_requested', 'requested', 'authorized', 'rejected']).optional(),
   authorizedBy: z.string().trim().max(WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH).optional(),
-  authorizationChannel: z.enum(Constants.public.Enums.work_artifact_change_authorization_channel).optional(),
+  authorizationChannel: z.enum(WORK_ARTIFACT_AUTHORIZATION_CHANNELS).optional(),
   authorizedOn: z.string().date().optional(),
-  priceBasis: z.enum(Constants.public.Enums.work_artifact_change_price_basis).optional(),
+  priceBasis: z.enum(WORK_ARTIFACT_PRICE_BASES).optional(),
   scheduleImpact: artifactText,
 });
 

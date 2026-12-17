@@ -2,11 +2,11 @@ import type { ActionFailure } from '@/lib/action-result';
 import type { FieldExtraState } from '@/lib/orders/extra-types';
 import type { Database, Json } from '@werkflow/database-types';
 
-export type WorkArtifactKind = Database['public']['Enums']['work_artifact_kind'];
+export type WorkArtifactKind = (typeof WORK_ARTIFACT_KINDS)[number];
 export type WorkArtifactStatus = Database['public']['Enums']['work_artifact_status'];
-export type WorkArtifactVisibility = Database['public']['Enums']['work_artifact_visibility'];
+export type WorkArtifactVisibility = 'internal_only' | 'customer_facing';
 export type WorkArtifactActionType = Database['public']['Enums']['work_artifact_action_type'];
-export type WorkArtifactMeasurementUnit = Database['public']['Enums']['work_artifact_measurement_unit'];
+export type WorkArtifactMeasurementUnit = (typeof WORK_ARTIFACT_MEASUREMENT_UNITS)[number];
 export type WorkArtifactRow = Database['public']['Tables']['work_artifacts']['Row'];
 /** A revision as the server stores it, with the device marker the page never needs. */
 export type StoredWorkArtifactRevisionRow = Database['public']['Tables']['work_artifact_revisions']['Row'];
@@ -80,12 +80,12 @@ export type WorkArtifactContentInput = {
   measurementNotes?: string;
   measurementLines?: MeasurementLineInput[];
   defectDescription?: string;
-  defectSeverity?: Database['public']['Enums']['work_artifact_defect_severity'];
+  defectSeverity?: 'low' | 'medium' | 'high' | 'critical';
   defectLocation?: string;
   responsibleEmployeeRecordId?: string;
   responsibilityContext?: string;
   dueDate?: string;
-  defectState?: Database['public']['Enums']['work_artifact_defect_state'];
+  defectState?: 'open' | 'in_progress' | 'resolved';
   proposedResolution?: string;
   resolutionSummary?: string;
   changeDescription?: string;
@@ -95,13 +95,13 @@ export type WorkArtifactContentInput = {
   actualLaborMinutes?: string;
   expectedMaterialSummary?: string;
   actualMaterialSummary?: string;
-  authorizationState?: Database['public']['Enums']['work_artifact_change_authorization_state'];
+  authorizationState?: 'not_requested' | 'requested' | 'authorized' | 'rejected';
   /** Who authorized or refused it for the customer, how and on which day, as recorded on site. */
   authorizedBy?: string;
-  authorizationChannel?: Database['public']['Enums']['work_artifact_change_authorization_channel'];
+  authorizationChannel?: (typeof WORK_ARTIFACT_AUTHORIZATION_CHANNELS)[number];
   authorizedOn?: string;
   /** How it will be charged; never an amount, which only the office enters on the Nachtrag. */
-  priceBasis?: Database['public']['Enums']['work_artifact_change_price_basis'];
+  priceBasis?: (typeof WORK_ARTIFACT_PRICE_BASES)[number];
   scheduleImpact?: string;
 };
 
@@ -173,7 +173,22 @@ export const WORK_ARTIFACT_KINDS = [
   'measurement',
   'defect',
   'change_work',
-] as const satisfies readonly WorkArtifactKind[];
+] as const;
+
+export const WORK_ARTIFACT_MEASUREMENT_UNITS = [
+  'piece',
+  'meter',
+  'square_meter',
+  'cubic_meter',
+  'liter',
+  'kilogram',
+  'hour',
+  'flat_rate',
+] as const;
+
+export const WORK_ARTIFACT_AUTHORIZATION_CHANNELS = ['verbal', 'written_on_record'] as const;
+
+export const WORK_ARTIFACT_PRICE_BASES = ['time_and_material', 'agreed_price'] as const;
 
 export const WORK_ARTIFACT_STATUSES = [
   'draft',
