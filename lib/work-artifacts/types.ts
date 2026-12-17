@@ -1,18 +1,19 @@
 import type { ActionFailure } from '@/lib/action-result';
 import type { FieldExtraState } from '@/lib/orders/extra-types';
-import type {
-  WorkArtifactContentInput,
-  WorkArtifactKind,
-  WorkArtifactMeasurementUnit,
-  WorkArtifactVisibility,
+import {
+  WORK_ARTIFACT_KINDS as CONTRACT_KINDS,
+  type WorkArtifactContentInput,
+  type WorkArtifactKind,
+  type WorkArtifactMeasurementUnit,
+  type WorkArtifactVisibility,
 } from '@werkflow/contracts/work-artifact-types';
 import type { Database, Json } from '@werkflow/database-types';
 
-// For the components only: both go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
-export {
-  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
-  WORK_ARTIFACT_KINDS,
-} from '@werkflow/contracts/work-artifact-types';
+// For the components only: all three go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+// The kinds are a constant, because lib/ui/select-registry.test.ts counts a Select's options by it and
+// follows no re-export.
+export const WORK_ARTIFACT_KINDS = CONTRACT_KINDS;
+export { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
 export type {
   MeasurementLineInput,
   WorkArtifactContentInput,
