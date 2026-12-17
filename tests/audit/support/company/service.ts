@@ -60,7 +60,7 @@ const EQUIPMENT: readonly Equipment[] = [
     key: 'pumpe',
     customer: 'weg',
     name: 'Heizungsanlage mit drei Umwälzpumpen, Haus 414',
-    category: 'system_component',
+    category: 'heat_generation',
     manufacturer: 'Pumpenbau Beispiel',
     model: 'PB 40/10',
     serialNumber: 'PB4010-7731',
