@@ -59,14 +59,12 @@ function coveringFolders(loading: readonly string[], allPages: readonly string[]
 // The areas that still wait for their move (werk-flow/werkflow-planning#858). Entries only leave.
 const COVERING_LOADING_FOLDERS: readonly string[] = [
   '(app)/anfragen',
-  '(app)/angebote',
   '(app)/einstellungen',
   '(app)/einstellungen/organisation',
   '(app)/inventar',
   '(app)/ki',
   '(app)/kunden',
   '(app)/mitarbeiter',
-  '(app)/rechnungen',
   '(app)/service/anlagen',
   '(app)/service/faelle',
   '(app)/service/wartung',

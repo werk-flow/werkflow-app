@@ -23,7 +23,7 @@ const world = await installPageWorld({ invoices: [], invoice_lines: [], invoice_
 mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { createInvoice, deleteInvoiceDraft, saveInvoiceDraft } = await import('@/lib/invoices/actions');
-const { default: InvoicesPage } = await import('@/app/(app)/rechnungen/page');
+const { default: InvoicesPage } = await import('@/app/(app)/rechnungen/(page)/page');
 const { default: InvoicePage } = await import('@/app/(app)/rechnungen/[invoiceId]/page');
 
 const terms = {

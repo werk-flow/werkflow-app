@@ -25,6 +25,8 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
   'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
+  'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',
+  'shared/list-toolbar': 'the page shows it through SearchableListSkeleton',
   'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
   'shared/metadata-field-editor': 'it is the edit mode of MetadataSection and needs a click',
   'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,

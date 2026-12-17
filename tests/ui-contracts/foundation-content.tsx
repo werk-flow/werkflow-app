@@ -164,7 +164,7 @@ export function RegionBlock() {
         </Columns>
       </Group>
       <Group title="Lädt" note="Der Platzhalter hat die Form dessen, was kommt.">
-        <SearchableListSkeleton columns={COLUMNS.slice(0, 3)} />
+        <SearchableListSkeleton label="Aufträge werden geladen." columns={COLUMNS.slice(0, 3)} />
         <Columns width={280}>
           <Example label="SkeletonList">
             <SkeletonList count={2} className="w-full" />

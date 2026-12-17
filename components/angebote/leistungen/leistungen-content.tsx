@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Undo2, Wrench } from 'lucide-react';
 
 import { usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
+import { ListToolbar } from '@/components/shared/list-toolbar';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -49,41 +50,49 @@ function LeistungenToolbar({
   search,
   onViewChange,
   onSearchChange,
+  count,
 }: {
   view: LeistungListView;
   search: string;
   onViewChange: (view: LeistungListView) => void;
   onSearchChange: (search: string) => void;
+  count: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <Select
-        value={view}
-        onValueChange={(value) => {
-          const parsed = leistungListViewSchema.safeParse(value);
-          if (parsed.success) onViewChange(parsed.data);
-        }}
-      >
-        <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Leistungen anzeigen">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="aktiv">Aktive Leistungen</SelectItem>
-          <SelectItem value="archiviert">Archivierte</SelectItem>
-        </SelectContent>
-      </Select>
-      <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
-        <SearchInput
-          wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-          value={search}
-          onValueChange={onSearchChange}
-          className="h-8"
-          placeholder="Nummer, Name, Beschreibung…"
-          aria-label="Leistungen durchsuchen"
-        />
-        <RefreshButton label="Liste aktualisieren" />
-      </div>
-    </div>
+    <ListToolbar
+      filters={[
+        <Select
+          key="view"
+          value={view}
+          onValueChange={(value) => {
+            const parsed = leistungListViewSchema.safeParse(value);
+            if (parsed.success) onViewChange(parsed.data);
+          }}
+        >
+          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Leistungen anzeigen">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="aktiv">Aktive Leistungen</SelectItem>
+            <SelectItem value="archiviert">Archivierte</SelectItem>
+          </SelectContent>
+        </Select>,
+      ]}
+      search={
+        <>
+          <SearchInput
+            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
+            value={search}
+            onValueChange={onSearchChange}
+            className="h-8"
+            placeholder="Nummer, Name, Beschreibung…"
+            aria-label="Leistungen durchsuchen"
+          />
+          <RefreshButton label="Liste aktualisieren" />
+        </>
+      }
+      count={count}
+    />
   );
 }
 
@@ -219,17 +228,17 @@ export function LeistungenContent({
 
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3">
-        <LeistungenToolbar
-          view={filters.shownView}
-          search={filters.shownSearch}
-          onViewChange={filters.changeView}
-          onSearchChange={filters.changeSearch}
-        />
-        <p className="text-sm text-muted-foreground">
-          {total} {total === 1 ? 'Leistung' : 'Leistungen'}
-        </p>
-      </div>
+      <LeistungenToolbar
+        view={filters.shownView}
+        search={filters.shownSearch}
+        onViewChange={filters.changeView}
+        onSearchChange={filters.changeSearch}
+        count={
+          <span>
+            {total} {total === 1 ? 'Leistung' : 'Leistungen'}
+          </span>
+        }
+      />
       {entries.length === 0 ? (
         <LeistungenEmpty hasAnyLeistung={hasAnyLeistung} query={query} onReset={filters.reset} />
       ) : (
