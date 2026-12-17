@@ -22,7 +22,8 @@ export function ServiceToolbarSkeleton({
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="space-y-2">
         <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-4 w-80 max-w-full" />
+        {/* The descriptions take two lines on a phone. */}
+        <Skeleton className="h-10 w-80 max-w-full md:h-4" />
       </div>
       {actions}
     </div>
