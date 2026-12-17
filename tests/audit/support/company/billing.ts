@@ -51,6 +51,8 @@ type Invoice = {
   customer: string;
   /** The job it bills. */
   job: string;
+  /** The first and last day of the work, in days from today, as the reports and the clock have it. */
+  service: readonly [from: number, to: number];
   reference?: string;
   opening: string;
   lines: readonly InvoiceLineValues[];
@@ -77,6 +79,7 @@ const THANKS = 'Vielen Dank für den Auftrag. Wir berechnen die folgenden Leistu
 const ISSUED: Invoice = {
   customer: 'hartmann',
   job: 'rohinstallation',
+  service: [-40, -3],
   opening: THANKS,
   lines: [
     line('Rohinstallation Dusche, WC und Waschtisch', '1', 'flat_rate', 286_000),
@@ -89,6 +92,7 @@ const SUBMITTED: readonly Invoice[] = [
   {
     customer: 'brandstetter',
     job: 'oelheizung',
+    service: [-16, -16],
     opening: THANKS,
     lines: [
       line('Wartung Ölheizung mit Messprotokoll', '1', 'flat_rate', 21_900),
@@ -99,6 +103,7 @@ const SUBMITTED: readonly Invoice[] = [
   {
     customer: 'sonnenhang',
     job: 'demontage',
+    service: [-50, -7],
     reference: 'Abruf 4711-07',
     opening: 'Wir berechnen die Demontage der alten Heizzentrale nach Abruf:',
     lines: [
@@ -113,6 +118,7 @@ const SUBMITTED: readonly Invoice[] = [
 const UNUSUAL: Invoice = {
   customer: 'kita',
   job: 'waschrinnen',
+  service: [-12, -12],
   opening: THANKS,
   lines: [
     line('Waschrinne für Kinder mit drei Zapfstellen', '2', 'piece', 94_500),
@@ -124,6 +130,7 @@ const UNUSUAL: Invoice = {
 const DRAFT: Invoice = {
   customer: 'nowak',
   job: 'therme',
+  service: [0, 0],
   opening: THANKS,
   lines: [
     line('Wartung Gas-Brennwertgerät bis 25 kW mit Messprotokoll', '1', 'flat_rate', 18_900),
@@ -140,7 +147,7 @@ const author = (seed: CompanySeed) => ({
 
 async function draft(
   seed: CompanySeed,
-  { customer, job, reference, opening, lines }: Invoice,
+  { customer, job, service, reference, opening, lines }: Invoice,
 ): Promise<string> {
   const { data: id } = await seed.admin
     .rpc(
@@ -162,8 +169,8 @@ async function draft(
       p_expected_version: 1,
       p_attempt_key: randomUUID(),
       p_terms: {
-        serviceStart: day(seed, -3),
-        serviceEnd: day(seed, -1),
+        serviceStart: day(seed, service[0]),
+        serviceEnd: day(seed, service[1]),
         paymentDueDays: 14,
         discountDays: null,
         discountBasisPoints: null,
