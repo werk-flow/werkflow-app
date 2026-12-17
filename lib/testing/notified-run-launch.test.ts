@@ -104,22 +104,18 @@ echo '{"thread":{"activeRunId":"run-1","pendingRequestCount":1}}'
     wake: 'failed',
     wakeError: 'server down',
   });
-  const run = spawnSync(
+  // A process of its own finds the fake `t3` on its PATH, and starts no supervisor that could outlive the test.
+  const resend = spawnSync(
     process.execPath,
-    [script, '--began', 'never printed', '--', process.execPath, '--version'],
-    {
-      cwd: directory,
-      encoding: 'utf8',
-      env: {
-        NODE_ENV: 'test',
-        PATH: `${directory}:/usr/bin:/bin`,
-        T3CODE_THREAD_ID: 'thread-1',
-        WERKFLOW_UNHEARD_RUNS_DIR: unheard,
-      },
-    },
+    [
+      '-e',
+      `import { resendUnheardRuns, sendWake } from ${JSON.stringify(join(import.meta.dir, 'notified-run.ts'))};
+console.log(resendUnheardRuns(${JSON.stringify(unheard)}, sendWake).join());`,
+    ],
+    { cwd: directory, encoding: 'utf8', env: { NODE_ENV: 'test', PATH: directory } },
   );
-  expect(run.status, run.stderr).toBe(0);
-  expect(run.stderr).toContain('thread thread-1 has an open question');
+  expect(resend.status, resend.stderr).toBe(0);
+  expect(resend.stdout).toContain('thread thread-1 has an open question');
   expect(existsSync(join(directory, 'wake.txt'))).toBe(false);
   expect(existsSync(unheardPath)).toBe(true);
 });
