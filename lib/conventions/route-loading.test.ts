@@ -6,9 +6,11 @@ import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { RequestedOrganizationScope } from '@/components/organization/organization-context';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { UserProfileProvider } from '@/components/user/user-profile-context';
 
 // Loading canon (werkflow-design skill): every route segment ships its own
 // `loading.tsx` whose skeleton mirrors that page. Without one, a page inherits
@@ -121,7 +123,13 @@ async function renderDefault(path: string): Promise<string> {
   const component =
     typeof loaded === 'object' && loaded !== null && 'default' in loaded ? loaded.default : undefined;
   if (!isPropLessComponent(component)) throw new Error(`${path} has no default component`);
-  return renderToStaticMarkup(createElement(component));
+  // A loading file renders inside the app's providers, which tell it the organization and the account.
+  const inProviders = (): ReactElement =>
+    RequestedOrganizationScope({
+      organizationId: '00000000-0000-4000-8000-000000000001',
+      children: UserProfileProvider({ children: createElement(component) }),
+    });
+  return renderToStaticMarkup(createElement(inProviders));
 }
 
 test('every loading file renders registry skeletons only', async () => {
