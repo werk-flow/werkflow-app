@@ -2,6 +2,7 @@
 
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { CalendarHeader } from './calendar-header';
+import { CalendarFilterBand } from './calendar-parts';
 import { CalendarViewTabs } from './calendar-view-tabs';
 import { BoardToolbar } from './board/board-toolbar';
 import type { CalendarMember } from './members';
@@ -71,7 +72,7 @@ export function CalendarToolbar({
         />
       </div>
 
-      <div className="border-b px-4 py-2 sm:px-6">
+      <CalendarFilterBand>
         <CalendarViewTabs
           view={view}
           onViewChange={setView}
@@ -94,7 +95,7 @@ export function CalendarToolbar({
             />
           )}
         </CalendarViewTabs>
-      </div>
+      </CalendarFilterBand>
     </>
   );
 }

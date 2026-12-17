@@ -18,6 +18,7 @@ import type { CalendarMutations } from '../mutations/use-calendar-mutations';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { NowIndicator } from '../surface/now-indicator';
 import { useClock, useNowTick } from '../surface/use-now-tick';
+import { DAY_ROWS_CLASS } from './day-parts';
 import { DayTimelineRow, type DayTimelineProps } from './day-timeline-row';
 import { DayViewList } from './day-view-list';
 import { TimelineHeader } from './timeline-header';
@@ -191,7 +192,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
       style={{ width: DAY_NAME_COLUMN_PX + timelineWidth }}
     >
       <TimelineHeader hourWidth={hourWidth} label={headerLabel} />
-      <div role="rowgroup" className="relative flex flex-1 flex-col">
+      <div role="rowgroup" className={DAY_ROWS_CLASS}>
         {rows.map((row) => (
           <DayTimelineRow key={row.model.key} {...timeline} row={row} />
         ))}

@@ -1,13 +1,27 @@
-import { DashboardContentSkeleton } from '@/components/loading-states/dashboard-content-skeleton';
+'use client';
+
+import type { ReactElement } from 'react';
+
+import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
+import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
+import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
+import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
-export function DashboardPageSkeleton() {
+/** The start page while it loads, as the caller's role then gets it. */
+export function DashboardPageSkeleton(): ReactElement {
+  const { activeOrg } = useOrganization();
+  if (activeOrg && canDoOfficeWork(activeOrg.role)) return <OfficeStartPageSkeleton />;
   return (
     <PageShell>
       <PageHeader title="Dashboard" />
       <PageBody>
-        <DashboardContentSkeleton />
+        <div className="mx-auto max-w-3xl space-y-6">
+          <WorkerStartSkeleton />
+          <OnCallNowSkeleton />
+        </div>
       </PageBody>
     </PageShell>
   );

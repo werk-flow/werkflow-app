@@ -1624,7 +1624,7 @@ const eslintConfig = defineConfig([
   // (components/shared/standalone-screen.tsx, below): five title styles had
   // drifted apart there (UI audit of 2026-10-15).
   {
-    files: ['components/shared/page-header.tsx', 'components/kalender/calendar-header.tsx'],
+    files: ['components/shared/page-header.tsx', 'components/kalender/calendar-parts.tsx'],
     rules: {
       'no-restricted-syntax': productRestrictions({ jsx: true, allow: headingSelectors }),
     },

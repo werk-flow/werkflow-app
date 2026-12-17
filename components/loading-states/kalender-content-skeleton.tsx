@@ -1,80 +1,184 @@
+import type { ReactElement } from 'react';
+
+import {
+  BOARD_CELL_CLASS,
+  BOARD_CORNER_CLASS,
+  BOARD_DAY_HEADING_CLASS,
+  BOARD_HEADER_CLASS,
+  BOARD_ROW_HEADING_CLASS,
+  BOARD_TEAM_NAME_CLASS,
+  BoardDayHeading,
+  boardGridColumns,
+  boardGridRows,
+  BoardTeamLine,
+  PHONE_DAY_CLASS,
+} from '@/components/kalender/board/board-parts';
+import {
+  DAY_AXIS_CLASS,
+  DAY_CORNER_CLASS,
+  DAY_HEADER_CLASS,
+  DAY_ROW_HEADING_CLASS,
+  DAY_ROWS_CLASS,
+  DAY_TIMELINE_CLASS,
+  timelineStyle,
+} from '@/components/kalender/day-view/day-parts';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
+import { cn } from '@/lib/utils';
 
-// View tabs strip plus the timeline grid. The grids take their column's width
-// instead of the live board's, which scrolls in its own region: a placeholder
-// never reaches past the page body, as at 768 px beside the sidebar.
+const WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
+const PEOPLE = [0, 1, 2, 3, 4] as const;
+
+/**
+ * The calendar's view while it loads: the empty frame the view then fills. The
+ * parts for a phone and for a desktop are siblings, as each view draws either;
+ * the box clips the day's axis, which is wider than the page.
+ */
 export function KalenderContentSkeleton({
-  withTabs = true,
-  view = 'week',
-}: { withTabs?: boolean; view?: CalendarNavigationView } = {}) {
+  view,
+  isAdminOrManager,
+}: {
+  view: CalendarNavigationView;
+  isAdminOrManager: boolean;
+}): ReactElement {
   return (
-    <div className="flex h-full flex-col" role="status" aria-label="Kalender wird geladen">
-      {withTabs && (
-        <div className="border-b px-4 py-2 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Skeleton className="h-9 w-full max-w-[340px]" />
-            <Skeleton className="h-9 w-32" />
-          </div>
-        </div>
-      )}
+    <div
+      className="flex flex-col min-h-full overflow-hidden"
+      role="status"
+      aria-label="Kalender wird geladen"
+    >
+      {view === 'week' && <WeekSkeleton />}
+      {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} />}
+      {view === 'month' && <MonthSkeleton />}
+    </div>
+  );
+}
 
-      <div className="flex-1 overflow-hidden" aria-hidden="true">
-        {view !== 'month' && (
-          <div className="space-y-4 px-4 py-3 sm:hidden">
-            {Array.from({ length: 3 }, (_, index) => (
-              <div key={index} className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-20 w-full" />
-                <Skeleton className="h-20 w-full" />
-              </div>
-            ))}
+/** One week of the Plantafel: the line without a person, then a team with its people. */
+function WeekSkeleton(): ReactElement {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        className={cn(BOARD_HEADER_CLASS, 'hidden sm:grid')}
+        style={{ gridTemplateColumns: boardGridColumns(WEEK.length, false) }}
+      >
+        <div className={BOARD_CORNER_CLASS}>Mitarbeiter</div>
+        {WEEK.map((weekday) => (
+          <div key={weekday} className={cn(BOARD_DAY_HEADING_CLASS, weekday >= 5 && 'bg-calendar-cell-off')}>
+            <BoardDayHeading weekday={weekday} number={<Skeleton className="size-6 rounded-full" />} />
           </div>
-        )}
-        {view === 'month' ? (
-          <div className="grid grid-cols-7">
-            {Array.from({ length: 42 }, (_, index) => (
-              <div key={index} className="h-24 space-y-3 border-b border-r p-2">
-                <Skeleton className="h-3 w-5" />
-                {index % 4 === 0 && <Skeleton className="h-6 w-full" />}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="hidden sm:block">
-            <div className="sticky top-0 z-10 bg-background border-b">
-              <div className="flex">
-                <div className="w-40 shrink-0 border-r bg-panel px-3 py-2">
-                  <Skeleton className="h-4 w-20" />
-                </div>
-                <div className="flex-1 h-8 bg-panel" />
-              </div>
-            </div>
-            <div className="divide-y">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex border-b">
-                  <div className="w-40 shrink-0 border-r px-3 py-4 space-y-2">
-                    <Skeleton className="h-5 w-28" />
-                    <div className="flex items-center gap-2">
-                      <Skeleton className="h-3 w-16" />
-                      <Skeleton className="h-3 w-12" />
-                    </div>
-                  </div>
-                  <div className="grid min-w-0 flex-1 grid-cols-7 divide-x">
-                    {Array.from({ length: 7 }, (_, column) => (
-                      <div key={column} className="h-20 p-2">
-                        {column === i && (
-                          <Skeleton className={view === 'day' ? 'h-10 w-full' : 'h-14 w-full'} />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        ))}
       </div>
+      <div aria-hidden="true" className="hidden sm:block">
+        <BoardRowSkeleton />
+        <BoardTeamLine>
+          <div className={BOARD_TEAM_NAME_CLASS}>
+            <Skeleton className="h-3 w-20" />
+          </div>
+        </BoardTeamLine>
+        {PEOPLE.map((person) => (
+          <BoardRowSkeleton key={person} person />
+        ))}
+      </div>
+      {WEEK.map((weekday) => (
+        <div
+          key={weekday}
+          aria-hidden="true"
+          className={cn(PHONE_DAY_CLASS, 'border-b last:border-b-0 sm:hidden')}
+        >
+          <Skeleton className="h-5 w-16" />
+          <Skeleton className="h-4 w-44" />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function BoardRowSkeleton({ person = false }: { person?: boolean }): ReactElement {
+  return (
+    <div
+      className="grid"
+      style={{
+        gridTemplateColumns: boardGridColumns(WEEK.length, false),
+        gridTemplateRows: boardGridRows(1, { compact: false, person }),
+      }}
+    >
+      <div className={BOARD_ROW_HEADING_CLASS} style={{ gridColumn: 1, gridRow: '1 / -1' }}>
+        <Skeleton className="my-0.5 h-4 w-28" />
+        {person && <Skeleton className="my-0.5 h-3 w-16" />}
+      </div>
+      {WEEK.map((weekday) => (
+        <div
+          key={weekday}
+          className={cn(BOARD_CELL_CLASS, weekday >= 5 ? 'bg-calendar-cell-off' : 'bg-background')}
+          style={{ gridColumn: weekday + 2, gridRow: '1 / -1' }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+
+/** The day's hour axis, opened at the same hour as the day view; on a phone the line of a day without entries. */
+function DaySkeleton({ rows }: { rows: number }): ReactElement {
+  const people = Array.from({ length: rows }, (_, row) => row);
+  return (
+    <>
+      <div aria-hidden="true" className={cn(DAY_HEADER_CLASS, 'hidden sm:flex')} style={FITTED_DAY_CSS}>
+        <div className={DAY_CORNER_CLASS} style={{ width: DAY_NAME_COLUMN_PX }}>
+          Mitarbeiter
+        </div>
+        <div className={cn(DAY_AXIS_CLASS, 'flex flex-1')}>
+          {HOURS.map((hour) => (
+            <div key={hour} className="flex-1 border-l border-calendar-grid">
+              <Skeleton className="mt-2 ml-1 h-3 w-8" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div aria-hidden="true" className={cn(DAY_ROWS_CLASS, 'hidden sm:flex')} style={FITTED_DAY_CSS}>
+        {people.map((row) => (
+          <div
+            key={row}
+            className="flex flex-1"
+            style={{ minHeight: DAY_LANE_HEIGHT, maxHeight: DAY_LANE_HEIGHT * 3 }}
+          >
+            <div className={DAY_ROW_HEADING_CLASS} style={{ width: DAY_NAME_COLUMN_PX }}>
+              <Skeleton className="my-0.5 h-4 w-28" />
+            </div>
+            <div
+              className={cn(DAY_TIMELINE_CLASS, 'flex-1 bg-background')}
+              style={timelineStyle(undefined, 'calc(100% / 24)', 'calc(100% / 48)')}
+            />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden="true" className="mx-4 my-3 space-y-5 sm:hidden">
+        {people.map((row) => (
+          <div key={row} className="space-y-2">
+            {rows > 1 && <Skeleton className="h-5 w-32" />}
+            <div className="py-0.5">
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function MonthSkeleton(): ReactElement {
+  return (
+    <div className="grid grid-cols-7" aria-hidden="true">
+      {Array.from({ length: 42 }, (_, index) => (
+        <div key={index} className="h-24 space-y-3 border-b border-r p-2">
+          <Skeleton className="h-3 w-5" />
+          {index % 4 === 0 && <Skeleton className="h-6 w-full" />}
+        </div>
+      ))}
     </div>
   );
 }

@@ -2,9 +2,10 @@
 
 import { CountBadge } from '@/components/ui/badge';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { ParkingSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { cn } from '@/lib/utils';
+import { CALENDAR_ACTION_CLASS, CALENDAR_ACTIONS } from './calendar-parts';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 
 interface ParkplatzButtonProps {
@@ -36,7 +37,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
         ref={buttonRef}
         variant={isOpen ? 'selected' : 'ghost'}
         size="default"
-        className="relative h-11 gap-2 sm:h-9"
+        className={cn('relative', CALENDAR_ACTION_CLASS)}
         onClick={onToggle}
         disabled={!hydrated}
         aria-label={
@@ -47,8 +48,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
         aria-pressed={isOpen}
         data-parkplatz-zone=""
       >
-        <ParkingSquare className="size-4" aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">Parkplatz</span>
+        {CALENDAR_ACTIONS.parkplatz}
         {count > 0 && (
           <CountBadge tone="parked" className="absolute -right-1.5 -top-1.5 px-1 font-bold">
             {count}

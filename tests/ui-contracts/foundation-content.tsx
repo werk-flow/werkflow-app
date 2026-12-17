@@ -30,6 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
 import { Spinner } from '@/components/ui/spinner';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
 
@@ -178,6 +179,9 @@ export function RegionBlock() {
               <Search className="size-4" />
               Auftrag suchen
             </ButtonSkeleton>
+          </Example>
+          <Example label="TabStripSkeleton: so breit wie seine Tabs">
+            <TabStripSkeleton labels={['Offen', 'Erledigt']} />
           </Example>
           <Example label="Spinner und InlinePending: hier läuft gerade etwas">
             <Row>

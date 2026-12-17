@@ -1,13 +1,11 @@
 'use client';
 
-import { KindIcon } from '@/components/ui/kind-icon';
 import { memo, useEffect, useState, type ReactElement } from 'react';
 import { Phone } from 'lucide-react';
 
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SectionError } from '@/components/ui/section-error';
 import { TextLink } from '@/components/ui/text-link';
 import { useLiveView } from '@/hooks/use-live-view';
@@ -17,6 +15,7 @@ import type { OnCallOverview, OnCallShift } from '@/lib/on-call/types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 import { phoneHref, shiftSpanLabel } from './on-call-labels';
+import { OnCallNowFrame } from './on-call-now-frame';
 
 /**
  * „Bereitschaft jetzt“ for every member of the active organization. The card
@@ -106,42 +105,31 @@ const OnCallNowContent = memo(function OnCallNowContent({
   const current = overview.shifts.filter((shift) => isOnCallAt(shift, now));
   const own = overview.ownNext.filter((shift) => shiftPhase(shift, now) === 'planned');
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <KindIcon kind="onCall" />
-          <div className="min-w-0">
-            <CardTitle className="text-lg">Bereitschaft jetzt</CardTitle>
-            <CardDescription>Wer außerhalb der Arbeitszeit erreichbar ist.</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {current.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Gerade hat niemand Bereitschaft.</p>
-        ) : (
-          <ul className="space-y-3">
-            {current.map((shift) => (
-              <CurrentShift key={shift.id} shift={shift} />
+    <OnCallNowFrame>
+      {current.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Gerade hat niemand Bereitschaft.</p>
+      ) : (
+        <ul className="space-y-3">
+          {current.map((shift) => (
+            <CurrentShift key={shift.id} shift={shift} />
+          ))}
+        </ul>
+      )}
+      {own.length > 0 && (
+        <div className="space-y-1">
+          <h3 className="text-sm font-medium">Deine nächste Bereitschaft</h3>
+          <ul className="space-y-1 text-sm text-muted-foreground">
+            {own.map((shift) => (
+              <li key={shift.id} className="tabular-nums wrap-anywhere">
+                {shiftSpanLabel(shift)}
+                {shift.label ? ` · ${shift.label}` : ''}
+              </li>
             ))}
           </ul>
-        )}
-        {own.length > 0 && (
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium">Deine nächste Bereitschaft</h3>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              {own.map((shift) => (
-                <li key={shift.id} className="tabular-nums wrap-anywhere">
-                  {shiftSpanLabel(shift)}
-                  {shift.label ? ` · ${shift.label}` : ''}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {canPlan && <TextLink href="/service/bereitschaft">Bereitschaft planen</TextLink>}
-      </CardContent>
-    </Card>
+        </div>
+      )}
+      {canPlan && <TextLink href="/service/bereitschaft">Bereitschaft planen</TextLink>}
+    </OnCallNowFrame>
   );
 });
 

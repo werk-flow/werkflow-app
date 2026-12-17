@@ -3,7 +3,12 @@
 import { useState, type ReactNode } from 'react';
 
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { OfficeStartFrame, type OfficeStartPane } from './office-start-frame';
+import {
+  OFFICE_START_PANES,
+  OFFICE_START_SWITCH_CLASS,
+  OfficeStartFrame,
+  type OfficeStartPane,
+} from './office-start-frame';
 
 function isPane(value: string): value is OfficeStartPane {
   return value === 'calendar' || value === 'tasks';
@@ -34,13 +39,12 @@ export function OfficeStartLayout({ calendar, tasks }: OfficeStartLayoutProps) {
             if (isPane(value)) setPane(value);
           }}
         >
-          <TabsList aria-label="Startseite" className="h-11 p-0 sm:h-9 sm:p-0.5">
-            <TabsTrigger className="h-11 sm:h-8" value="calendar">
-              Kalender
-            </TabsTrigger>
-            <TabsTrigger className="h-11 sm:h-8" value="tasks">
-              Aufgaben
-            </TabsTrigger>
+          <TabsList aria-label="Startseite" className={OFFICE_START_SWITCH_CLASS}>
+            {OFFICE_START_PANES.map(({ value, label }) => (
+              <TabsTrigger key={value} className="h-11 sm:h-8" value={value}>
+                {label}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
       }

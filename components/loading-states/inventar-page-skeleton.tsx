@@ -20,6 +20,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /** `/inventar` while it loads, in the shape the caller's role then gets. */
@@ -50,18 +51,10 @@ function OfficeSkeleton(): ReactElement {
       <PageBody>
         <InventorySummaryTiles />
         <div>
-          {/* The boxes of `Tabs` and its open `TabsContent`; the real ones would add their code to this screen. */}
+          {/* The boxes of `Tabs` and its open `TabsContent`. */}
           <div className="mt-4 flex flex-col gap-2">
             <InventoryTabRow
-              tabs={
-                <Skeleton className="flex h-9 w-fit max-w-full gap-0.5 overflow-hidden p-0.5 text-sm font-medium whitespace-nowrap">
-                  {INVENTORY_TABS.map(({ value, label }) => (
-                    <span key={value} className="invisible px-3">
-                      {label}
-                    </span>
-                  ))}
-                </Skeleton>
-              }
+              tabs={<TabStripSkeleton labels={INVENTORY_TABS.map(({ label }) => label)} />}
               filters={
                 <InventoryFilterFrame search={FILTER} type={FILTER} stock={FILTER} location={FILTER} />
               }
