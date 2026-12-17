@@ -257,7 +257,7 @@ test('visual references run on a product or dependency change, and a failed visu
   for (const changed of [
     ['components/ui/button.tsx'],
     ['app/globals.css'],
-    ['app/(app)/kunden/page.tsx'],
+    ['app/(app)/kunden/(page)/page.tsx'],
     ['package.json'],
   ]) {
     expect(select(changed)).toContain(VISUAL);

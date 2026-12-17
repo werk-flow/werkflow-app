@@ -63,8 +63,6 @@ const COVERING_LOADING_FOLDERS: readonly string[] = [
   '(app)/einstellungen/organisation',
   '(app)/inventar',
   '(app)/ki',
-  '(app)/kunden',
-  '(app)/mitarbeiter',
   '(app)/zeiterfassung',
   '(app)/zeiterfassung/perioden',
   '(support)/support',
