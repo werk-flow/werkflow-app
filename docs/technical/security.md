@@ -125,7 +125,7 @@ On an unchanged tree, an exception matching no finding passes with a note: remov
 - Pass a secret as a program argument in a script: other local users read it in `/proc` (`curl-headers.sh`).
 - Read PROD data in an agent session: results reach the model provider ([which tool reaches what](environments.md#which-tool-reaches-what)).
 - Keep an account-wide token or a PROD key where agents read, except `.env.live-backup` in the owner's [production session](environments.md#work-on-production): agents hold only [agent keys](machine-setup.md#agent-keys).
-- Start a sign-in or run the Vercel CLI as an agent: the owner cannot tell who asked, and the token reaches PROD (`refuse-account-sign-in.ts`). Sign-ins are numbered owner steps (machine, window, command, what the owner sees) under "Owner queue", then the question tool.
+- Start a sign-in or run the Vercel CLI as an agent: the owner cannot tell who asked, and the token reaches PROD (`refuse-account-sign-in.ts`). Sign-ins are numbered owner steps (machine, window, command, what the owner sees) under "Owner queue", then [a question thread](../../.claude/skills/run-epic/SKILL.md#ask-the-owner).
 
 ## Verify your work
 

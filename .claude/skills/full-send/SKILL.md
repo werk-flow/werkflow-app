@@ -52,7 +52,7 @@ Ask only when the work cannot move without the owner ([Decide or ask](../../../A
 - the goal has two readings that change the result, and neither is clearly better
 - another PR makes this one obsolete
 
-Call `unwatch_pull_request`, ask through the question tool, and end your turn. Include the PR link, what blocks you and the options, your recommendation first, in plain words for a non-developer.
+Call `unwatch_pull_request`, ask in [a question thread](../run-epic/SKILL.md#ask-the-owner), and end your turn. Include the PR link, what blocks you and the options, your recommendation first, in plain words for a non-developer.
 
 Decide everything else yourself and list the decisions in the report. If the question gets no answer, leave the PR open and unmerged.
 
