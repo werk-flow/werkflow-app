@@ -282,13 +282,19 @@ async function seedCalendarRules(seed: CompanySeed): Promise<void> {
   await confirmP123DefaultPolicy({ organizationId, actorUserId: ownerId, effectiveFrom: day(seed, -120) });
 }
 
+/** The first and the last day of the owner's leave, when the office approves for them. */
+export const ownerLeave = (seed: CompanySeed): readonly [string, string] => [
+  workday(seed, 54),
+  workday(seed, 58),
+];
+
 /** Vacation in every state the approvals and the calendar show, and one person who is ill today. */
 async function seedAbsences(seed: CompanySeed): Promise<void> {
   await requestVacation(seed, 'kim', workday(seed, 24), workday(seed, 30), {
     comment: 'Skiurlaub mit den Kindern',
     approval: { by: seed.ownerId, comment: 'Schöne Tage! Mehmet übernimmt die Wartungen.' },
   });
-  await requestVacation(seed, 'karla', workday(seed, 54), workday(seed, 58), {
+  await requestVacation(seed, 'karla', ...ownerLeave(seed), {
     comment: 'Verlängertes Wochenende',
     approval: { by: seed.officeId, comment: null },
   });

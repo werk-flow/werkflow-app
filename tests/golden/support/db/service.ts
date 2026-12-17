@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Database } from '@werkflow/database-types';
 
 import {
   equipmentCreateSchema,
@@ -11,7 +12,7 @@ import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
 import { serviceCaseCreateSchema, serviceCaseUpdateSchema } from '../../../../lib/service-cases/validation';
 import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import type { ServiceCaseChargeContext } from '../../../../lib/service-cases/types';
+import type { ServiceCaseChargeContext, ServiceCaseStatus } from '../../../../lib/service-cases/types';
 import { createAdminClient, persisted, type Persisted } from './shared';
 
 // Seeds below call the same guarded RPCs as the manager actions, with payloads
@@ -239,12 +240,19 @@ export async function seedServiceCase(
 
 /** Assigns a job of the same customer site to a seeded service case, keeping its other facts. */
 export async function seedServiceCaseJobLink(
-  input: SeedActor & { serviceCaseId: string; jobId: string },
+  input: SeedActor & {
+    serviceCaseId: string;
+    jobId: string;
+    status?: ServiceCaseStatus | undefined;
+    urgency?: Database['public']['Enums']['request_urgency'] | undefined;
+  },
 ): Promise<void> {
   const admin = createAdminClient();
   const { data: current } = await admin
     .from('service_cases')
-    .select('summary, urgency, status, charge_context, access_instructions, triage_note, version')
+    .select(
+      'summary, urgency, status, charge_context, access_instructions, triage_note, version, links:service_case_equipment_links(equipment_id)',
+    )
     .eq('organization_id', input.orgId)
     .eq('id', input.serviceCaseId)
     .single()
@@ -253,14 +261,14 @@ export async function seedServiceCaseJobLink(
     serviceCaseId: input.serviceCaseId,
     expectedVersion: current.version,
     summary: current.summary,
-    urgency: current.urgency,
-    status: current.status,
+    urgency: input.urgency ?? current.urgency,
+    status: input.status ?? current.status,
     chargeContext: current.charge_context,
     accessInstructions: current.access_instructions,
     triageNote: current.triage_note,
     resolutionNote: null,
     jobId: input.jobId,
-    equipmentIds: [],
+    equipmentIds: current.links.map((link) => link.equipment_id),
     reason: 'Auftrag zugeordnet',
     idempotencyKey: randomUUID(),
   });

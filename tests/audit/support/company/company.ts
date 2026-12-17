@@ -14,6 +14,9 @@ import { seedPeople } from './people';
 import type { CompanyRecords, CompanySeed } from './records';
 import { seedReports } from './reports';
 import { seedSales } from './sales';
+import { seedService } from './service';
+import { seedSettings } from './settings';
+import { seedStock } from './stock';
 import { seedTime } from './time';
 import { finishWork, seedWork } from './work';
 
@@ -58,10 +61,13 @@ export async function seedCompany(world: TestWorld, records: CompanyRecords): Pr
   await seedCalendar(seed);
   await seedTime(seed);
   await seedEvidence(seed);
+  await seedStock(seed);
+  await seedService(seed);
   await finishWork(seed);
   await seedSales(seed);
   await seedBilling(seed);
   await seedKnowledge(seed);
   await seedAssistant(seed);
   await seedReports(seed);
+  await seedSettings(seed);
 }

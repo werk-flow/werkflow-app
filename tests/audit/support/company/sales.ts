@@ -8,10 +8,24 @@ import { berlinInstant, day, type CompanySeed } from './records';
 
 type Enums = Database['public']['Enums'];
 
-/** What the company sells: its price lists, the requests that come in and the offers it writes. */
+/** What the company sells: its price lists, a customer's conditions, the requests that come in and the offers it writes. */
 export async function seedSales(seed: CompanySeed): Promise<void> {
   await seedProfile(seed);
   await seedPriceLists(seed);
+  await seed.admin
+    .rpc('record_client_price_condition', {
+      p_actor_id: seed.ownerId,
+      p_organization_id: seed.organizationId,
+      p_client_id: seed.records.id('customer', 'sonnenhang'),
+      p_expected_version: 0,
+      p_attempt_key: randomUUID(),
+      p_valid_from: day(seed, -200),
+      p_material_discount_tenths: 80,
+      p_arbeit_discount_tenths: 50,
+      p_anfahrt_discount_tenths: 0,
+      p_leistung_prices: [],
+    })
+    .throwOnError();
   await seedRequests(seed);
   for (const offer of OFFERS) await writeOffer(seed, offer);
 }

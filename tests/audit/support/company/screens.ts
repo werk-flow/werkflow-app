@@ -4,6 +4,7 @@ import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
 import type { KiRole } from '../../../golden/support/db/ki';
 import type { TestWorld } from '../../../golden/support/world';
+import type { StandaloneRoute } from '../../../../lib/testing/selection/standalone-route-inventory';
 import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { seedCompany } from './company';
@@ -13,16 +14,20 @@ import { CompanyRecords } from './records';
 /** What an address needs: the run's business date and the ids of the company's rows. */
 type Company = { today: string; records: CompanyRecords };
 
+type CompanyRoute = InventoriedRoute | StandaloneRoute;
+
 /** A screen of the company: who opens it, and the words on it that only its own data puts there. */
 export type CompanyScreen = {
   id: string;
-  role: KiRole;
-  route: InventoriedRoute;
+  role: KiRole | 'support';
+  route: CompanyRoute;
   /** The address behind the route's pattern, or a tab of the page. */
   at?: (company: Company) => string;
   /** What the opened page still needs, such as a month only the page can calculate. */
   prepare?: (page: Page, world: TestWorld) => Promise<void>;
-  shows: readonly [string | RegExp, ...(string | RegExp)[]];
+  shows?: readonly (string | RegExp)[];
+  /** The same for data that stands in the fields of a form. */
+  holds?: readonly string[];
   /** The words in the middle of the image, when the data sits below the first view of a long page. */
   reveal?: string;
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
@@ -99,7 +104,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       ...NOTHING_HOLDS_UP,
       'Keine Abrechnungsgrundlage erfasst',
       'Noch keine Projektleitung',
-      'Noch kein Material erfasst',
+      'Keine Qualifikationen verlangt',
     ],
   },
   {
@@ -108,7 +113,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/[jobNumber]',
     at: job('122'),
     shows: ['Geruchsverschluss tauschen'],
-    empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
+    empty: [...NOTHING_HOLDS_UP],
   },
   {
     id: 'admin-projekt',
@@ -121,7 +126,6 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       'Keine Abrechnungsgrundlage erfasst',
       'Keine Qualifikationen geplant',
       'Noch keine Arbeitsnachweise erfasst',
-      'Noch kein direktes Projektmaterial erfasst',
     ],
   },
   {
@@ -130,7 +134,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst', 'Noch kein Material erfasst'],
+    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst', 'Keine Qualifikationen verlangt'],
   },
   {
     id: 'employee-projektauftrag',
@@ -138,7 +142,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
+    empty: [...NOTHING_HOLDS_UP],
   },
   { id: 'admin-anfragen', role: 'admin', route: '/anfragen', shows: ['Friederike Albrecht-Sommer'] },
   {
@@ -220,8 +224,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'buero',
     route: '/auftraege/abrechnung/[targetType]/[targetId]',
     at: ({ records }) => `/auftraege/abrechnung/auftrag/${records.id('job', 'rohrbruch')}`,
-    shows: ['Arbeitszeit · Tobias Engelhardt'],
-    empty: ['Noch kein Material verbraucht', 'Noch kein Abrechnungsschritt gespeichert'],
+    shows: ['Arbeitszeit · Tobias Engelhardt', 'Kugelhahn 28 mm mit Entleerung'],
+    empty: ['Noch kein Abrechnungsschritt gespeichert'],
   },
   { id: 'admin-kunden', role: 'admin', route: '/kunden', shows: ['Autohaus Reinhold Fischer GmbH & Co. KG'] },
   {
@@ -230,7 +234,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/kunden/[clientId]',
     at: ({ records }) => `/kunden/${records.id('customer', 'sonnenhang')}`,
     shows: ['Beate Overmann'],
-    empty: ['Keine Angebote', 'Noch keine Kundenkonditionen'],
+    empty: ['Keine Angebote'],
   },
   {
     id: 'admin-mitarbeiter',
@@ -246,6 +250,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['K-006'],
     empty: [
       'Keine Krankmeldungen erfasst',
+      // Aleksandra has worked here for years.
+      'Noch kein Einarbeitungsplan',
       'Keine geschützten Personalunterlagen vorhanden',
       'Noch keine Dokumente vorhanden',
     ],
@@ -330,7 +336,10 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/ki',
     at: chat('fehler'),
-    shows: ['Wie ist unsere Auslastung im nächsten Monat'],
+    shows: [
+      'Wie ist unsere Auslastung im nächsten Monat',
+      'ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.',
+    ],
   },
   {
     id: 'employee-ki',
@@ -358,6 +367,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/qualifikationen',
     shows: ['Arbeiten an Gasinstallationen nach TRGI'],
+    // The owner is on no team.
+    empty: ['Kein Team'],
   },
   {
     id: 'admin-mitarbeiter-qualifikationen',
@@ -427,7 +438,208 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: project('004/#098/uebergabe'),
     shows: ['Waschrinnen angeschlossen'],
   },
+  {
+    id: 'admin-servicefaelle',
+    role: 'admin',
+    route: '/service/faelle',
+    shows: ['Lüftungsgerät läuft laut und schaltet ab'],
+  },
+  {
+    id: 'buero-servicefall',
+    role: 'buero',
+    route: '/service/faelle/[caseNumber]',
+    at: ({ records }) => `/service/faelle/${records.id('case number', 'lueftung')}`,
+    shows: ['Seit Montag brummt die Lüftung in der Halle', 'Ersatzteilblatt Ventilatorlager LW 4000.pdf'],
+    // The repair waits for its part, and the case stands for itself.
+    empty: ['Noch kein Arbeitsnachweis verknüpft', 'Noch keine verwandten Servicefälle'],
+  },
+  {
+    id: 'admin-anlagen',
+    role: 'admin',
+    route: '/service/anlagen',
+    shows: ['Wärmepumpenkaskade auf dem Dach, Haus 3 bis 7'],
+  },
+  {
+    id: 'admin-anlage',
+    role: 'admin',
+    route: '/service/anlagen/[equipmentNumber]',
+    at: ({ records }) => `/service/anlagen/${records.id('equipment number', 'therme')}`,
+    shows: ['TB19-2291-0047', 'Abgasprotokoll der letzten Wartung.pdf'],
+  },
+  {
+    id: 'admin-wartung',
+    role: 'admin',
+    route: '/service/wartung',
+    shows: ['Lüftungsgerät Werkstatthalle'],
+  },
+  {
+    id: 'admin-wartungsvertrag',
+    role: 'admin',
+    route: '/service/wartung/vertraege/[coverageNumber]',
+    at: ({ records }) => `/service/wartung/vertraege/${records.id('coverage number', 'nowak')}`,
+    shows: ['Termin immer vormittags.'],
+  },
+  {
+    id: 'admin-bereitschaft',
+    role: 'admin',
+    route: '/service/bereitschaft',
+    shows: ['Notdienst', 'Mehmet Yıldırım'],
+  },
+  {
+    id: 'admin-inventar',
+    role: 'admin',
+    route: '/inventar',
+    shows: ['Hocheffizienzpumpe 25/6, Baulänge 180 mm'],
+  },
+  {
+    id: 'admin-inventar-lager',
+    role: 'admin',
+    route: '/inventar',
+    at: () => '/inventar?tab=locations',
+    shows: ['Bus 2 (Kundendienst und Notdienst)'],
+  },
+  {
+    id: 'admin-inventar-geplant',
+    role: 'admin',
+    route: '/inventar',
+    at: () => '/inventar?tab=planned',
+    shows: ['Thermostatventil 15 mm, voreinstellbar'],
+  },
+  {
+    id: 'admin-inventar-bewegungen',
+    role: 'admin',
+    route: '/inventar',
+    at: () => '/inventar?tab=movements',
+    shows: ['Kugelhahn 28 mm mit Entleerung'],
+  },
+  {
+    id: 'admin-inventar-bestellungen',
+    role: 'admin',
+    route: '/inventar',
+    at: () => '/inventar?tab=orders',
+    shows: ['GM-20418'],
+  },
+  { id: 'employee-inventar', role: 'employee', route: '/inventar', shows: ['Bus 1 (Kim und Mehmet)'] },
+  {
+    id: 'buero-zaehlung',
+    role: 'buero',
+    route: '/inventar/zaehlung/[countId]',
+    at: ({ records }) => `/inventar/zaehlung/${records.id('count', 'lager')}`,
+    shows: ['Edelstahlrohr 28 mm, Stange 6 m'],
+  },
+  {
+    id: 'buero-bestellung',
+    role: 'buero',
+    route: '/inventar/bestellungen/[orderId]',
+    at: ({ records }) => `/inventar/bestellungen/${records.id('order', 'ventile')}`,
+    shows: ['Thermostatventil 15 mm, voreinstellbar'],
+  },
+  {
+    id: 'buero-warenkorb',
+    role: 'buero',
+    route: '/inventar/warenkoerbe/[basketId]',
+    at: ({ records }) => `/inventar/warenkoerbe/${records.id('basket', 'lager')}`,
+    shows: ['Wandmontageplatte für Vorwandelement, verzinkt'],
+  },
+  { id: 'admin-profil', role: 'admin', route: '/einstellungen/profil', holds: ['Karla'] },
+  { id: 'employee-profil', role: 'employee', route: '/einstellungen/profil', holds: ['Kim'] },
+  {
+    id: 'admin-einstellungen-sicherheit',
+    role: 'admin',
+    route: '/einstellungen/konto-sicherheit',
+    shows: [/ki-admin-/],
+  },
+  {
+    id: 'admin-einstellungen-organisation',
+    role: 'admin',
+    route: '/einstellungen/organisation',
+    holds: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
+  },
+  {
+    id: 'admin-einstellungen-dokumente',
+    role: 'admin',
+    route: '/einstellungen/dokumente',
+    holds: ['Kirsch & Kirsch Wasser und Wärme GmbH'],
+  },
+  {
+    id: 'admin-einstellungen-rechnungen',
+    role: 'admin',
+    route: '/einstellungen/rechnungen',
+    // The first number is on the issued invoice.
+    shows: [/RE-\d{4}-002/],
+  },
+  {
+    id: 'admin-einstellungen-zeiterfassung',
+    role: 'admin',
+    route: '/einstellungen/zeiterfassung',
+    shows: ['Betriebsversammlung'],
+  },
+  {
+    id: 'admin-einstellungen-mitarbeiter',
+    role: 'admin',
+    route: '/einstellungen/mitarbeiter',
+    shows: ['Neu im Kundendienst', /Vertreten durch Konrad Kirsch/],
+    // Only the leave approval has a substitute.
+    empty: ['Keine Vertretung eingetragen'],
+  },
+  {
+    id: 'admin-einstellungen-auftraege',
+    role: 'admin',
+    route: '/einstellungen/auftraege-projekte',
+    shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
+  },
+  {
+    id: 'admin-einstellungen-datenexport',
+    role: 'admin',
+    route: '/einstellungen/datenexport',
+    shows: ['Bereit bis'],
+  },
+  {
+    id: 'support-meldungen',
+    role: 'support',
+    route: '/support',
+    shows: ['Der Kalender zeigt beim Drucken nur vier Mitarbeitende.'],
+  },
+  {
+    id: 'support-meldung',
+    role: 'support',
+    route: '/support/meldungen/[reportId]',
+    at: ({ records }) => `/support/meldungen/${records.id('report', 'kim')}`,
+    shows: ['Beim Aufmaß springt die Seite nach dem Speichern wieder ganz nach oben.'],
+  },
 ];
+
+const NO_OPTIONS = 'The section has no options yet, so it holds nothing a company could fill.';
+const NO_COMPANY =
+  'The visitor has no company yet. The group `audit:visual:acceptance:standalone` opens the screen with its own session.';
+
+/** The inventoried screens no company can fill, each with its reason. */
+export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
+  '/einstellungen/dashboard': NO_OPTIONS,
+  '/einstellungen/kalender': NO_OPTIONS,
+  '/einstellungen/kunden': NO_OPTIONS,
+  '/einstellungen/grosshaendler':
+    'It lists the wholesalers the deployment offers, and the test deployment offers none.',
+  '/einstellungen/abonnement-abrechnung':
+    'Its next payment is an answer of Stripe, and no test reaches Stripe, so the region only ever shows its failure.',
+  '/login': NO_COMPANY,
+  '/signup': NO_COMPANY,
+  '/forgot-password': NO_COMPANY,
+  '/reset-password': NO_COMPANY,
+  '/verify': NO_COMPANY,
+  '/invite-error': NO_COMPANY,
+  '/auth/unavailable': NO_COMPANY,
+  '/offline': NO_COMPANY,
+  'not-found': NO_COMPANY,
+  '/onboarding/start': NO_COMPANY,
+  '/onboarding/join-organization': NO_COMPANY,
+  '/onboarding/create-organization': NO_COMPANY,
+  '/onboarding/meine-aufgaben':
+    'Its visitor may not enter the company yet. The group `audit:visual:acceptance:standalone` opens it for a new member with an open task.',
+  '/upgrade': NO_COMPANY,
+  '/upgrade/abgebrochen': NO_COMPANY,
+  '/support/aufnehmen': 'It is an empty form by nature: support files a new report in it.',
+};
 
 const savedRecords = z.record(z.string(), z.string());
 
@@ -456,9 +668,19 @@ export async function openCompanyScreen(
 }
 
 /** The screen shows the company's data, and no region is empty but the ones the screen names. */
-async function expectData(scope: Locator, { shows, empty = [] }: CompanyScreen): Promise<void> {
+async function expectData(
+  scope: Locator,
+  { shows = [], holds = [], empty = [] }: CompanyScreen,
+): Promise<void> {
   for (const text of shows)
     await expect(scope.getByText(text).filter({ visible: true }).first(), `shows „${text}“`).toBeVisible();
+  const fields = scope.locator('input, textarea').filter({ visible: true });
+  for (const value of holds)
+    await expect
+      .poll(() => fields.evaluateAll((all) => all.map((field) => ('value' in field ? field.value : ''))), {
+        message: `a field holds „${value}“`,
+      })
+      .toContain(value);
   let regions = scope.locator('[data-slot="empty-state"]').filter({ visible: true });
   for (const title of empty) {
     await expect(regions.filter({ hasText: title }), `„${title}“ is still empty`).not.toHaveCount(0);
