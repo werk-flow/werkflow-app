@@ -1,4 +1,4 @@
-import { Wrench } from 'lucide-react';
+import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
