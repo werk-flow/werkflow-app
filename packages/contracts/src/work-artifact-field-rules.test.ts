@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { requiredWorkArtifactFields, workArtifactFieldIssues } from './field-rules';
+import { requiredWorkArtifactFields, workArtifactFieldIssues } from './work-artifact-field-rules';
 
 const fields = (draft: Parameters<typeof workArtifactFieldIssues>[0]) =>
   workArtifactFieldIssues(draft).map((issue) => issue.field);

@@ -9,9 +9,9 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
+import type { WorkArtifactDraftInput } from '@werkflow/contracts/work-artifact-draft';
 import { revalidateWorkEvidenceViews } from './revalidate';
 import { authorizeWorkArtifactTarget } from './target-access';
-import type { WorkArtifactDraftInput } from './validation';
 
 // The attach of a report draft a phone wrote without signal (decision record
 // 0010, the report draft amendment): the draft revision of a new

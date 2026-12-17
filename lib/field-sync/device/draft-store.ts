@@ -1,15 +1,15 @@
 'use client';
 
-import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
-
-import type { TransferredUpload } from '@/lib/documents/upload-client';
-import { isJsonRecord } from '@/lib/supabase/json';
 import {
   WORK_ARTIFACT_KINDS,
   type WorkArtifactContentInput,
   type WorkArtifactKind,
   type WorkArtifactVisibility,
-} from '@/lib/work-artifacts/types';
+} from '@werkflow/contracts/work-artifact-types';
+import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
+
+import type { TransferredUpload } from '@/lib/documents/upload-client';
+import { isJsonRecord } from '@/lib/supabase/json';
 import { z } from '@/lib/zod';
 import { belongsTo, requestResult, runInStore, type DeviceHolder } from './device-store';
 import { markDraftsOnDevice } from './draft-expiry';

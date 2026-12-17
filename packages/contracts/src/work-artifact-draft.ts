@@ -1,0 +1,179 @@
+import { uuidSchema } from './uuid';
+import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './work-artifact-field-rules';
+import {
+  WORK_ARTIFACT_AUTHORIZATION_CHANNELS,
+  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
+  WORK_ARTIFACT_KINDS,
+  WORK_ARTIFACT_MEASUREMENT_UNITS,
+  WORK_ARTIFACT_PRICE_BASES,
+} from './work-artifact-types';
+import { z } from './zod';
+
+// The payload of `work_artifact.draft` (decision record 0010). The web app's save schema
+// (lib/work-artifacts/validation.ts) builds on the same fields and rules, so a draft from the phone
+// and one saved online keep the same limits.
+
+export const artifactText = z.string().trim().max(5000).optional();
+const optionalUuid = uuidSchema.optional();
+
+const workArtifactContentSchema = z.object({
+  siteId: optionalUuid,
+  instructionItemId: optionalUuid,
+  summary: artifactText,
+  customerStatement: artifactText,
+  requiresCustomerResponse: z.boolean().optional(),
+  requiresSignature: z.boolean().optional(),
+  workDate: z.string().date().optional(),
+  progress: artifactText,
+  peoplePresent: artifactText,
+  weatherConditions: artifactText,
+  siteConditions: artifactText,
+  deliveries: artifactText,
+  impediments: artifactText,
+  decisions: artifactText,
+  notableEvents: artifactText,
+  visitStartedAt: z.string().datetime({ offset: true }).optional(),
+  visitEndedAt: z.string().datetime({ offset: true }).optional(),
+  performedWork: artifactText,
+  outstandingWork: artifactText,
+  materialsSummary: artifactText,
+  nextVisitAt: z.string().datetime({ offset: true }).optional(),
+  measurementDate: z.string().date().optional(),
+  measurementLocation: z.string().trim().max(500).optional(),
+  measurementNotes: artifactText,
+  measurementLines: z
+    .array(
+      z.object({
+        id: optionalUuid,
+        description: z.string().trim().max(500),
+        location: z.string().trim().max(500).optional(),
+        // Format and „above zero“ are a field rule (field-rules.ts), so the form marks the field too.
+        quantity: z.string().max(20),
+        unit: z.enum(WORK_ARTIFACT_MEASUREMENT_UNITS),
+        note: z.string().trim().max(1000).optional(),
+      }),
+    )
+    .max(200)
+    .optional(),
+  defectDescription: artifactText,
+  defectSeverity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  defectLocation: z.string().trim().max(500).optional(),
+  responsibleEmployeeRecordId: optionalUuid,
+  responsibilityContext: z.string().trim().max(1000).optional(),
+  dueDate: z.string().date().optional(),
+  defectState: z.enum(['open', 'in_progress', 'resolved']).optional(),
+  proposedResolution: artifactText,
+  resolutionSummary: artifactText,
+  changeDescription: artifactText,
+  changeReason: z.string().trim().max(2000).optional(),
+  requestedByContext: z.string().trim().max(500).optional(),
+  expectedLaborMinutes: z
+    .string()
+    .regex(/^\d{1,10}$/)
+    .refine((value) => Number(value) <= 2_147_483_647, 'labor_minutes_out_of_range')
+    .optional(),
+  actualLaborMinutes: z
+    .string()
+    .regex(/^\d{1,10}$/)
+    .refine((value) => Number(value) <= 2_147_483_647, 'labor_minutes_out_of_range')
+    .optional(),
+  expectedMaterialSummary: artifactText,
+  actualMaterialSummary: artifactText,
+  authorizationState: z.enum(['not_requested', 'requested', 'authorized', 'rejected']).optional(),
+  authorizedBy: z.string().trim().max(WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH).optional(),
+  authorizationChannel: z.enum(WORK_ARTIFACT_AUTHORIZATION_CHANNELS).optional(),
+  authorizedOn: z.string().date().optional(),
+  priceBasis: z.enum(WORK_ARTIFACT_PRICE_BASES).optional(),
+  scheduleImpact: artifactText,
+});
+
+export const saveWorkArtifactFields = z.object({
+  artifactId: uuidSchema,
+  revisionId: uuidSchema,
+  expectedVersion: z.number().int().nonnegative().nullable(),
+  targetType: z.enum(['job', 'project']),
+  targetId: uuidSchema,
+  kind: z.enum(WORK_ARTIFACT_KINDS),
+  visibility: z.enum(['internal_only', 'customer_facing']),
+  capturedAt: z.string().datetime({ offset: true }),
+  title: z.string().trim().max(160),
+  content: workArtifactContentSchema,
+  correctsRevisionId: optionalUuid,
+  correctionReason: z.string().trim().min(3).max(1000).optional(),
+  submit: z.boolean(),
+  submitActionId: optionalUuid,
+  /**
+   * The device's last-change time of the draft this save comes from, when it comes from one: the
+   * attach of that draft adopts this revision only for the same value (decision record 0010).
+   */
+  draftChangedAt: z.string().datetime({ offset: true }).optional(),
+});
+
+type WorkArtifactRuleInput = Pick<
+  z.infer<typeof saveWorkArtifactFields>,
+  'kind' | 'title' | 'content' | 'visibility' | 'submit'
+>;
+
+/** Where a refinement reports a broken rule: the part of Zod's refinement context the rules use. */
+type RuleIssueSink = {
+  addIssue: (issue: { code: 'custom'; path: Array<string | number>; message: string }) => void;
+};
+
+/** The title, the kind's required fields, the visit window and the visibility rule: what the editor marks before a save. */
+export function addFieldRuleIssues(value: WorkArtifactRuleInput, context: RuleIssueSink): void {
+  for (const issue of workArtifactFieldIssues(value)) {
+    const path =
+      issue.field === 'title'
+        ? ['title']
+        : issue.field === 'measurementLineDescription'
+          ? ['content', 'measurementLines', issue.line, 'description']
+          : issue.field === 'measurementLineQuantity'
+            ? ['content', 'measurementLines', issue.line, 'quantity']
+            : ['content', issue.field];
+    context.addIssue({ code: 'custom', path, message: issue.code });
+  }
+  if (
+    value.visibility === 'internal_only' &&
+    (value.content.requiresCustomerResponse || value.content.requiresSignature)
+  ) {
+    context.addIssue({ code: 'custom', path: ['visibility'], message: 'customer_visibility_required' });
+  }
+}
+
+/**
+ * A new Arbeitsnachweis draft on a job with its photos, as a phone sends it in
+ * the field sync operation `work_artifact.draft`. It follows the draft rules
+ * of a save and is never a submit. Each photo is a job document the same
+ * person uploaded before, named by its id, with the id of its link.
+ */
+export const workArtifactDraftSchema = saveWorkArtifactFields
+  .pick({
+    artifactId: true,
+    revisionId: true,
+    kind: true,
+    visibility: true,
+    capturedAt: true,
+    title: true,
+    content: true,
+  })
+  .extend({
+    /** The person who wrote the draft on the phone; only that person's session sends it. */
+    authorId: uuidSchema,
+    jobId: uuidSchema,
+    photos: z
+      .array(z.strictObject({ linkId: uuidSchema, documentId: uuidSchema }))
+      .max(WORK_ARTIFACT_DRAFT_PHOTO_LIMIT),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    addFieldRuleIssues({ ...value, submit: false }, context);
+    const distinct = (ids: string[]): boolean => new Set(ids).size === ids.length;
+    if (
+      !distinct(value.photos.map((photo) => photo.linkId)) ||
+      !distinct(value.photos.map((photo) => photo.documentId))
+    ) {
+      context.addIssue({ code: 'custom', path: ['photos'], message: 'photos_not_distinct' });
+    }
+  });
+
+export type WorkArtifactDraftInput = z.infer<typeof workArtifactDraftSchema>;
