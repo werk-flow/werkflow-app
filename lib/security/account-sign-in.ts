@@ -56,7 +56,7 @@ const CLIS: readonly AccountCli[] = [
 
 const INSTEAD = [
   'A sign-in or a hosted secret is an owner step: put it under "Owner queue" on your epic or issue with exact steps,',
-  'ask the owner through the question tool, and keep working (docs/technical/security.md, "Never").',
+  'ask the owner in a question thread (the run-epic skill, "Ask the owner"), and keep working (docs/technical/security.md, "Never").',
   'For Vercel metadata and counts use the Vercel MCP connector.',
 ].join(' ');
 

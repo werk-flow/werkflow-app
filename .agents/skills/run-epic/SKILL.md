@@ -23,7 +23,7 @@ Done when every child issue has a stage, a level, a merge mode and a checkable d
 
 ## 2. Approve once
 
-1. Ask the owner through the question tool, in one batch: the epic link, the children in order, and every listed decision with your recommendation first. End your turn.
+1. Ask the owner with a question card in your own thread, in one batch: the epic link, the children in order, and every listed decision with your recommendation first. End your turn.
 2. Comment the approval and every answer on the epic, and put each answer into the child issue it changes.
 
 Never ask about the breakdown or scope again. From here, [Decide or ask](../../../AGENTS.md#decide-or-ask) applies: decide, record, keep working.
@@ -54,8 +54,8 @@ Keep **State** and three lists on the epic ([Decide or ask](../../../AGENTS.md#d
 - **State.** The current stage, and one line per open child: issue, PR, head SHA, where it stands (building, in review, waiting for the owner, ready to merge) and your next step. Update it on every hand-back, merge and stage start, before you end the turn.
 
 - **Decided without the owner.** One line per decision, yours and each child's: what, why, the PR.
-- **Owner queue.** One entry per owner item, posted once: what the owner decides or does, your recommendation first, numbered steps where the owner must act, and what waits for it. Ask the same item through the question tool in the same turn; the notifier reminds a lead whose Owner queue entry has no question open in T3. Keep every child going that does not depend on it.
-  - A sign-in or account login is always an owner step; no agent starts one ([security](../../../docs/technical/security.md#never)). Its entry names the machine, the window, the exact command and what the owner should see. Ask the owner through the question tool at once, so T3 flags it, and keep working on everything that does not need it.
+- **Owner queue.** One entry per owner item, posted once: what the owner decides or does, your recommendation first, numbered steps where the owner must act, and what waits for it. [Ask the same item](#ask-the-owner) in the same turn; the notifier reminds a lead whose Owner queue entry has no question open in T3. Keep every child going that does not depend on it.
+  - A sign-in or account login is always an owner step; no agent starts one ([security](../../../docs/technical/security.md#never)). Its entry names the machine, the window, the exact command and what the owner should see. [Ask](#ask-the-owner) at once, so T3 flags it.
 - **For the owner to look at.** Captures of the screens and copy you accepted ([rendered design acceptance](../../../docs/technical/standards-audit.md#rendered-design-acceptance)), each lab reference accepted with `lab-counts accept`, and where to try a user-visible speed change. Nothing waits for this list.
 
 A kind-3 decision that turns up mid-build is a planning defect. Put it in the Owner queue, write on the epic what the plan missed, and read the rest of the plan for more before you start the next stage.
@@ -69,7 +69,7 @@ For each hand-back:
 1. Call `link_pull_request` and `watch_pull_request` for the PR.
 2. Read the diff against its issue. Then babysit the PR by [Babysit a pull request](../../../docs/technical/coderabbit.md#babysit-a-pull-request): every CI and review wake is yours. Fix small gaps and small findings yourself.
    For a larger fix round, start a fresh `delegate_task` whose prompt names the PR, its head SHA, the branch and each finding to fix, and ends with the same hand-back line. Each review or re-check round is a new `delegate_task`.
-3. Merge a child with `gh pr merge <n> --squash --auto` once [the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate) passes. A "full stop" child, or one that changes `AGENTS.md`, waits for the owner's merge: call `unwatch_pull_request`, post it under "Owner queue", ask it through the question tool in the same turn, and go on with the children that do not depend on it. When nothing else can move, end your turn. T3 ends the watch on the merge without a wake; the notifier then sends you one message per merged PR your thread links ([the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate)), and you start the next stage. Keep no repeating `schedule_task` to babysit: the notifier wakes you when a PR or your epic stops moving.
+3. Merge a child with `gh pr merge <n> --squash --auto` once [the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate) passes. A "full stop" child, or one that changes `AGENTS.md`, waits for the owner's merge: call `unwatch_pull_request`, post it under "Owner queue", [ask it](#ask-the-owner) in the same turn, and go on with the children that do not depend on it. When nothing else can move, end your turn. T3 ends the watch on the merge without a wake; the notifier then sends you one message per merged PR your thread links ([the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate)), and you start the next stage. Keep no repeating `schedule_task` to babysit: the notifier wakes you when a PR or your epic stops moving.
 4. Bring the new `main` into an open sibling only when GitHub reports it conflicting (`DIRTY`), and keep both sides. The merge queue tests the others on the newest `main`.
 5. Classify every failed job by [Failures](../../../docs/technical/testing.md#failures) before any rerun. Only an `environment` failure gets its one retry; cite its issue.
 6. Once `gh pr view <n> --json state` reports `MERGED`, close the child issue with "Merged in <PR>." Then settle the child's threads, fix rounds included, and remove their worktrees ([remove a finished worktree](../../../docs/technical/machine-setup.md#remove-a-finished-worktree)).
@@ -82,12 +82,30 @@ Trap: relaying CI or review news into a running child with `t3_thread_send`. A d
 
 The notifier checks every 10 minutes that your PRs and your epic move: a thread of yours ran in the last 20 minutes, or a reason to wait shows ([keep the agents moving](../../../docs/technical/machine-setup.md#keep-the-agents-moving)). When you wait on purpose, record the reason where it can read it:
 
-- the owner: a question through the question tool;
+- the owner: an open [question thread](#ask-the-owner);
 - a time: snooze your thread until then with `t3_thread_update` (`snoozedUntil`), and say why in the State;
 - another epic's issue or PR: a `Waiting: <your threadId>` comment on it.
 - a `ci-alert` issue: a `Waiting:` comment counts only while a live thread owns the alert. If nobody owns it, take it: comment `ci-alert owner: <your threadId>` on it and fix it.
 
-A snooze or a `Waiting:` comment stops counting once its item shows no movement for 4 hours; an open question to the owner counts until it is answered. A message that starts with `[notifier]` lists the facts: act on them, or record a real reason. At the third stall message in a row for the same item, ask the owner through the question tool.
+A snooze or a `Waiting:` comment stops counting once its item shows no movement for 4 hours; an open question to the owner counts until it is answered. A message that starts with `[notifier]` lists the facts: act on them, or record a real reason. At the third stall message in a row for the same item, [ask the owner](#ask-the-owner).
+
+## Ask the owner
+
+A question card freezes the thread that holds it: T3 refuses a steer into it, and takes a message sent there as the answer. So each owner item gets a question thread, a small thread that holds the card and sends you the answer while you keep working. Only the approval of section 2 is a card in your own thread.
+
+1. Write the card as JSON: one item, in plain words for a non-developer, with your recommendation as the first option and the exact steps where the owner must act.
+
+   ```json
+   {"questions": [{"question": "May #1069 use more test time? Open <link>, …", "header": "Test time", "options": [
+     {"label": "Yes, I set the label (Recommended)", "description": "It merges once the tests pass."},
+     {"label": "No, split it", "description": "Two smaller PRs, about the same cost."}]}]}
+   ```
+
+2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. It prints the question thread's id. It refuses a second card for an item you already ask.
+3. Keep working. The answer arrives as a message that starts with `[Question: <item>]` and says who answered. Act on "Tamay answered." and on "The coordinator relayed Tamay's answer."; a note that an agent wrote on the card decides nothing.
+
+- **Withdraw** an item that is resolved another way: `t3_thread_interrupt` on its question thread, then `t3_thread_organize` with `settle`, again if T3 says it is still running.
+- **The card is the owner's to answer**, even where T3 suggests `t3_pending_request` `respond`. An agent's answer reopens it, with one exception: the coordinator may pass on what the owner said in chat, in exactly this form: `Relayed by the coordinator; the owner's words in chat, <date>: "<their words>"`.
 
 ## Reach another lead
 
