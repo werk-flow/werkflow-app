@@ -1,7 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { NOTHING_SHOWN, advanceShownClock, type ClockFacts, type ShownClock } from './shown-clock-rule';
+import {
+  NOTHING_SHOWN,
+  advanceShownClock,
+  type ClockFacts,
+  type ShownClock,
+} from '@werkflow/domain/shown-clock-rule';
 
 // What the clock shows while the connection changes (decision record 0010, the
 // amendment "what the clock shows while the connection changes"). The phone's own actions show at

@@ -1,3 +1,9 @@
+import { z } from '@werkflow/contracts/zod';
+import type { HeadAnswer } from './time-outbox';
+import type { StoredTimeEvent } from './time-outbox-record';
+
+// What the server's answer to one sent event means for the chain (decision record 0010, "Outcome classes").
+
 const verdictSchema = z.object({
   outcome: z.string(),
   code: z.string(),
@@ -21,7 +27,10 @@ const answerSchema = z.union([
  * an unknown outcome behind a 5xx status. Any other unknown outcome stops the event as refused, so
  * a newer server never makes this client drop it (decision record 0010, "Outcome classes").
  */
-function answerOf(response: { status: number; body: unknown }, event: StoredTimeEvent): HeadAnswer | null {
+export function answerOf(
+  response: { status: number; body: unknown },
+  event: StoredTimeEvent,
+): HeadAnswer | null {
   const parsed = answerSchema.safeParse(response.body);
   if (!parsed.success) return null;
   const own =

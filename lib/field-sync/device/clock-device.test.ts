@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, tes
 import { preserveTestProperties } from '@/lib/testing/test-properties';
 
 import { z } from '@/lib/zod';
-import type { ClockDeviceView } from './time-outbox';
-import { readTimeOutbox, type OutboxHolder } from './time-outbox-store';
+import type { ClockDeviceView } from '@werkflow/domain/time-outbox';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import { readTimeOutbox } from './time-outbox-store';
 import {
   CLOCKED_OUT,
   COLLEAGUE,

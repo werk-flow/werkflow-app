@@ -1,7 +1,7 @@
 import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { standbyIsWorkingTime } from '@werkflow/domain/standby-working-time';
 import {
   standbyCountsOn,
-  standbyIsWorkingTime,
   zeitkontoFollowsStandbyRule,
   type StandbyRuleVersion,
 } from '@/lib/time-tracking/standby-rule';

@@ -1,6 +1,7 @@
 'use client';
 
 import { fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
+import { todayHolderKey } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
 import { requestResult, runInStore } from './device-store';
 import { TODAY_DATABASE, TODAY_HOLDER_KEY, sharedWipeGeneration } from './today-wipe';

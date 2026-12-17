@@ -3,11 +3,16 @@ import { installFakeIndexedDB } from './fake-indexed-db';
 import { preserveTestProperties } from '../test-properties';
 
 import { createActivitySelection } from '@/lib/time-tracking/segments';
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { z } from '@/lib/zod';
-import { captureTimeEvent, isOfflineClockAction } from '@/lib/field-sync/device/time-outbox';
+import { CLOCKED_OUT, SESSION_ID, WORKER } from '@werkflow/domain/fixtures/clock-state';
+import { isOfflineClockAction } from '@werkflow/domain/time-outbox';
+import { captureTimeEvent } from '@/lib/field-sync/device/time-outbox';
 import type { TimeOutboxSendOptions } from '@/lib/field-sync/device/time-outbox-send';
-import { readTimeOutbox, type OutboxHolder } from '@/lib/field-sync/device/time-outbox-store';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import { readTimeOutbox } from '@/lib/field-sync/device/time-outbox-store';
+
+export { CLOCKED_OUT, JOB_ID, SESSION_ID, WORKER, WORKING } from '@werkflow/domain/fixtures/clock-state';
 
 // What the time outbox's unit tests share (lib/field-sync/device/time-outbox*.test.ts): the
 // browser's storage, the people and clocks, the commands as the provider builds them, and a
@@ -35,7 +40,7 @@ export function installTimeOutboxStorage(): void {
   });
 }
 
-/** The database of time-outbox-store.ts, and the 7 days an unsent event counts as waiting (time-outbox.ts). */
+/** The database of time-outbox-store.ts, and the 7 days an unsent event counts as waiting (@werkflow/domain/time-outbox). */
 export const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
 export const UNSENT_TIME_EVENT_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 

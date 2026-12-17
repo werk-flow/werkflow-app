@@ -2,7 +2,7 @@
 
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { timeActivitySelectionSchema as selectionSchema } from './activity-selection-schema';
+import { timeActivitySelectionSchema as selectionSchema } from '@werkflow/contracts/activity-selection-schema';
 
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { recordTimeTransition } from './transition-core';

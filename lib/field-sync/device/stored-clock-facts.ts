@@ -1,6 +1,6 @@
 'use client';
 
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import type { StoredClockFacts } from './stored-clock';
 
 // The writing half of the stored clock (stored-clock.ts), without Zod: the

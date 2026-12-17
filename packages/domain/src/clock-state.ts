@@ -1,5 +1,17 @@
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+
+// The clock of one person as the server answers it and a phone carries it on without signal. Types only.
+
 /** One step of the automatic break: from this much presence, this much break in total. */
 export type BreakStep = { thresholdMinutes: number; durationMinutes: number };
+
+/** One version of the break rule: the mode, its first automatic step and the optional second one. */
+export type BreakPolicyValues = {
+  breakMode: 'manual' | 'automatic';
+  autoBreakThresholdMinutes: number;
+  autoBreakDurationMinutes: number;
+  secondStep: BreakStep | null;
+};
 
 export type ClockStatus = 'clocked_out' | 'working' | 'on_break';
 

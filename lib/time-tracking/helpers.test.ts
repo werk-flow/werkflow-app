@@ -6,7 +6,6 @@ import {
   canManageEntries,
   formatDuration,
   formatSignedDuration,
-  liveMinutes,
   todayRunningSince,
 } from './helpers';
 

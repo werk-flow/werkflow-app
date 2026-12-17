@@ -14,12 +14,8 @@ import { hasApprovedFullDayVacationOn } from '@/lib/vacation/server';
 import { isPeriodClosedError } from './closed-periods';
 import { hashTimeTransitionRequest } from './transition-hash';
 import { TIME_TRANSITION_ERROR_CODES } from './types';
-import type {
-  TimeActivitySelection,
-  TimeTransitionAction,
-  TimeTransitionError,
-  TimeTransitionResult,
-} from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { TimeTransitionAction, TimeTransitionError, TimeTransitionResult } from './types';
 
 // The one write path of a clock transition after the caller is established:
 // the Server Action `transitionTimeActivity` (online, from the cookie session)

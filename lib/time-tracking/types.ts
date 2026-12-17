@@ -1,10 +1,22 @@
 import type { ActionFailure } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
-import type { BreakDayPosition, BreakPolicy, BreakPolicyValues } from '@/lib/time-tracking/settings';
+import type { BreakDayPosition, BreakPolicy } from '@/lib/time-tracking/settings';
 import type { TimeValidationCode, TimeValidationFailure } from '@/lib/time-tracking/validation-messages';
+import type { TimeActivitySelection, TimeStandbyContext } from '@werkflow/contracts/time-activity';
 import type { Database } from '@werkflow/database-types';
+import type { BreakPolicyValues, LiveClockState } from '@werkflow/domain/clock-state';
 import { constrainedValue } from '@/lib/validation/constrained-value';
+
+// For the components only: each line goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export type {
+  TimeActivitySelection,
+  TimeInternalActivity,
+  TimeStandbyContext,
+  TimeTravelRole,
+  TimeTravelRoute,
+} from '@werkflow/contracts/time-activity';
+export type { ClockTimelineSegment, LiveClockState } from '@werkflow/domain/clock-state';
 
 // Database types
 export type TimeEntryRow = Database['public']['Tables']['time_entries']['Row'];
@@ -26,7 +38,6 @@ export const TIME_ACTIVITY_LABELS = {
 } as const satisfies Record<TimeSegmentKind, string>;
 
 export type TimeAllocationKind = 'job' | 'internal_activity' | 'unallocated' | 'none';
-
 
 export type TimeTransitionAction =
   | 'start'

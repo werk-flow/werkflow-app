@@ -1,20 +1,16 @@
-'use client';
-
-import type { UnsentEventStatus } from '@werkflow/domain/time-outbox-status';
-
-import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from '@werkflow/domain/berlin';
-import { applyTransitionEcho } from '@/lib/time-tracking/clock-echo';
-import type { LiveClockState, TimeActivitySelection } from '@/lib/time-tracking/types';
-import { STORED_RECORD_VERSION } from './stored-clock-facts';
-import { todayHolderKey } from './today-store';
-import { mayKeepUnder } from './today-wipe';
+import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from './berlin';
+import { applyTransitionEcho } from './clock-echo';
+import type { LiveClockState } from './clock-state';
 import {
-  changeTimeOutbox,
+  STORED_RECORD_VERSION,
+  todayHolderKey,
   type OutboxHolder,
   type StoredClock,
   type StoredTimeEvent,
   type TimeOutbox,
-} from './time-outbox-store';
+} from './time-outbox-record';
+import type { UnsentEventStatus } from './time-outbox-status';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 
 // The rules of the time outbox (decision record 0010, the 2026-11-11
 // amendment "the time outbox"). One person's unsent clock events in an
@@ -249,7 +245,7 @@ export type TimeEventCapture = {
 };
 
 /** The outbox with one captured clock action behind its chain, or null when it holds or recorded that action already. */
-function outboxWithEvent(
+export function outboxWithEvent(
   current: TimeOutbox,
   holder: OutboxHolder,
   capture: TimeEventCapture,
@@ -293,7 +289,7 @@ export type HeadAnswer =
   | { kind: 'stopped'; verdict: NonNullable<StoredTimeEvent['verdict']> };
 
 /** The outbox once the server answered its first event, or null when `operationId` is that event no more. */
-function outboxAfterAnswer(
+export function outboxAfterAnswer(
   current: TimeOutbox,
   holder: OutboxHolder,
   operationId: string,
@@ -334,7 +330,7 @@ function outboxAfterAnswer(
 }
 
 /** The outbox with its refused first event waiting again, or null when the server refused none. */
-function outboxWithRetry(current: TimeOutbox): TimeOutbox | null {
+export function outboxWithRetry(current: TimeOutbox): TimeOutbox | null {
   const [head, ...behind] = current.events;
   if (head?.verdict?.outcome !== 'rejected') return null;
   return { clock: current.clock, events: [{ ...head, verdict: null }, ...behind] };
@@ -354,7 +350,7 @@ export function correctionScope(view: ClockDeviceView): UnsentTimeEvent[] {
 }
 
 /** The outbox without the events `operationIds` names, or null when it holds none of them. */
-function outboxWithoutEvents(
+export function outboxWithoutEvents(
   current: TimeOutbox,
   holder: OutboxHolder,
   operationIds: readonly string[],
@@ -380,4 +376,3 @@ function outboxWithoutEvents(
     ],
   };
 }
-

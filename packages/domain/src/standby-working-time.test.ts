@@ -1,3 +1,9 @@
+import { describe, expect, test } from 'bun:test';
+
+import { standbyIsWorkingTime } from './standby-working-time';
+
+// The organization's standby rule (docs/features/time-tracking.md, „Standby rule“).
+
 describe('whether a standby is working time', () => {
   test('on site (Bereitschaftsdienst) always is, whatever the rule says', () => {
     expect(standbyIsWorkingTime('on_site', false)).toBe(true);

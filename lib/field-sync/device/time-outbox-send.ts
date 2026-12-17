@@ -1,9 +1,11 @@
 'use client';
 
 import { FIELD_SYNC_OPERATIONS_PATH, TIME_TRANSITION_KIND } from '@werkflow/contracts/operations';
-import { z } from '@/lib/zod';
-import { settleFirstTimeEvent, type HeadAnswer } from './time-outbox';
-import { readTimeOutbox, type OutboxHolder, type StoredTimeEvent } from './time-outbox-store';
+import type { HeadAnswer } from '@werkflow/domain/time-outbox';
+import { answerOf } from '@werkflow/domain/time-outbox-answer';
+import type { OutboxHolder, StoredTimeEvent } from '@werkflow/domain/time-outbox-record';
+import { settleFirstTimeEvent } from './time-outbox';
+import { readTimeOutbox } from './time-outbox-store';
 
 // Sends one person's unsent time events to `POST /api/field-sync/v1/operations`
 // (decision record 0010): the first event of the chain, alone, and the next

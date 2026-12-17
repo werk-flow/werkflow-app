@@ -7,12 +7,12 @@ import {
   sessionActivityMinutes,
 } from './helpers';
 import { getEffectiveTimeEntries } from './effective-entries';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   computeDayBreakdown,
   currentBreakPolicy,
   resolveBreakPolicyAtTimestamp,
   type BreakPolicy,
-  type BreakPolicyValues,
 } from './settings';
 import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
 import { standbyCountsOn, uncountedStandbySessionMinutes } from './standby-rule';

@@ -1,6 +1,7 @@
 import { z } from '@/lib/zod';
 
 import type { Database, Json } from '@werkflow/database-types';
+import type { BreakPolicyValues, BreakStep } from '@werkflow/domain/clock-state';
 import type { StandbyRuleVersion } from './standby-rule';
 
 export type OrgBreakMode = Database['public']['Enums']['time_tracking_break_mode'];
@@ -25,12 +26,6 @@ const breakPolicyHistoryEntrySchema = z.object({
 });
 
 export type BreakPolicyHistoryEntry = z.infer<typeof breakPolicyHistoryEntrySchema>;
-
-/** One version of the break rule: the mode, its first automatic step and the optional second one. */
-export type BreakPolicyValues = Pick<
-  BreakPolicyHistoryEntry,
-  'breakMode' | 'autoBreakThresholdMinutes' | 'autoBreakDurationMinutes' | 'secondStep'
->;
 
 /**
  * The rules a day is split by: the organization's break rule, its current

@@ -1,4 +1,5 @@
-import { TIME_ACTIVITY_LABELS, type LiveClockState, type TimeSegmentKind } from './types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { TIME_ACTIVITY_LABELS, type TimeSegmentKind } from './types';
 
 // What the Zeiterfassung overview says about today: the activity running now
 // and the parts today's working time is made of.

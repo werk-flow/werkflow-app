@@ -1,12 +1,16 @@
-import { liveMinutes } from './helpers';
-import { isUncountedStandby } from './standby-rule';
-import type { LiveClockState, TimeActivitySelection, TimeTransitionResult } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { LiveClockState } from './clock-state';
+import { liveMinutes } from './live-minutes';
+import { isUncountedStandby } from './standby-working-time';
 
 /** What an accepted transition says about the clock, as far as the echo needs it. */
-export type ClockEchoResult = Pick<
-  Extract<TimeTransitionResult, { success: true }>,
-  'outcome' | 'sessionId' | 'segmentId' | 'version' | 'recoveryReason'
->;
+type ClockEchoResult = {
+  outcome: 'active' | 'ended' | 'no_change' | 'recovery_required';
+  sessionId: string | null;
+  segmentId: string | null;
+  version: number | null;
+  recoveryReason: string | null;
+};
 
 /**
  * Optimistic echo of a successful transition (feedback canon: the user's own
@@ -17,7 +21,7 @@ export type ClockEchoResult = Pick<
  * live counters, and leaves everything it cannot know (a newly chosen job's
  * title) empty until the refresh reconciles. `at` is when the transition
  * happened: now for an online one, the captured time for one a phone kept
- * without signal (lib/field-sync/device/time-outbox.ts).
+ * without signal (time-outbox.ts).
  */
 export function applyTransitionEcho(
   previous: LiveClockState,

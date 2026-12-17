@@ -1,4 +1,6 @@
-import type { TimeActivitySelection, TimeEntry, TimeStandbyContext, WorkSession } from './types';
+import type { TimeStandbyContext } from '@werkflow/contracts/time-activity';
+import { standbyIsWorkingTime } from '@werkflow/domain/standby-working-time';
+import type { TimeEntry, WorkSession } from './types';
 
 /**
  * One switch of the organization's standby rule (werk-flow/werkflow-planning#683):

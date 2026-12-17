@@ -1,7 +1,8 @@
-import { liveMinutes, todayRunningSince } from './helpers';
+import { liveMinutes } from '@werkflow/domain/live-minutes';
+import { todayRunningSince } from './helpers';
 import { computeDayBreakdown, type TimeBreakdown } from './settings';
-import { isUncountedStandby } from './standby-rule';
-import type { ClockTimelineSegment, LiveClockState } from './types';
+import { isUncountedStandby } from '@werkflow/domain/standby-working-time';
+import type { ClockTimelineSegment, LiveClockState } from '@werkflow/domain/clock-state';
 
 export type ZeiterfassungLiveTotals = {
   breakdown: TimeBreakdown;

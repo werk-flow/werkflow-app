@@ -11,7 +11,7 @@ import {
   installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { z } from '@/lib/zod';
-import type { OutboxHolder } from './time-outbox-store';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 
 // A discard after a session end's question (decision record 0010, the time outbox's invariant 6 and
 // the amendment "a discard waits only for what it deletes", werk-flow/werkflow-planning#407): it

@@ -1,3 +1,7 @@
+import { describe, expect, test } from 'bun:test';
+
+import { liveMinutes } from './live-minutes';
+
 describe('liveMinutes', () => {
   const nowMs = Date.parse('2026-09-03T10:30:00.000Z');
 

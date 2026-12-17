@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  standbyCountsOn,
-  standbyIsWorkingTime,
-  toStandbyRuleVersions,
-  zeitkontoFollowsStandbyRule,
-} from './standby-rule';
+import { standbyCountsOn, toStandbyRuleVersions, zeitkontoFollowsStandbyRule } from './standby-rule';
 
 // The organization's standby rule (docs/features/time-tracking.md, „Standby rule“).
 

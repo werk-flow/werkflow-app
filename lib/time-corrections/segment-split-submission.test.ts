@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'bun:test';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
-import type { TimeActivitySelection } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { correctionFactToEntry, type TimeCorrectionFact } from './types';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { calculateEmployeePeriod } from '@/lib/time-accounts/calculation';

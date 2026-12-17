@@ -1,3 +1,8 @@
+import type { LiveClockState } from '../clock-state';
+import type { OutboxHolder } from '../time-outbox-record';
+
+// A person and their clock, as the clock and outbox tests share them.
+
 export const WORKER: OutboxHolder = {
   userId: '10000000-0000-4000-8000-00000000000a',
   organizationId: '20000000-0000-4000-8000-00000000000a',
@@ -65,6 +70,6 @@ export const WORKING: LiveClockState = {
   captureModel: 'canonical',
   sessionId: SESSION_ID,
   sessionVersion: 3,
-  currentActivity: createActivitySelection('work', JOB_ID),
-  resumeActivity: createActivitySelection('work', JOB_ID),
+  currentActivity: { kind: 'work', allocationKind: 'job', jobId: JOB_ID },
+  resumeActivity: { kind: 'work', allocationKind: 'job', jobId: JOB_ID },
 };

@@ -13,6 +13,7 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { getEffectiveTimeEntries } from '@/lib/time-tracking/effective-entries';
 import { deriveCurrentClockState } from '@/lib/time-tracking/helpers';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   appendBreakPolicyHistory,
   breakStepOf,
@@ -21,7 +22,6 @@ import {
   normalizeTimeTrackingSettings,
   parseBreakPolicyHistory,
   sameBreakPolicy,
-  type BreakPolicyValues,
   type BreakRule,
 } from '@/lib/time-tracking/settings';
 import {

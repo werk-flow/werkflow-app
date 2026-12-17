@@ -3,7 +3,6 @@ import fc from 'fast-check';
 
 import {
   standbyCountsOn,
-  standbyIsWorkingTime,
   toStandbyRuleVersions,
   zeitkontoFollowsStandbyRule,
   type StandbyRuleVersion,
@@ -159,5 +158,4 @@ describe('The standby rule', () => {
       ),
     );
   });
-
 });

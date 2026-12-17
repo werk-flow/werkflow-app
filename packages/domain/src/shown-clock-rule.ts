@@ -1,7 +1,7 @@
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { LiveClockState } from './clock-state';
 import type { ClockDeviceView } from './time-outbox';
 
-// The rule of what the clock shows while the connection changes (shown-clock.ts holds it across
+// The rule of what the clock shows while the connection changes (the web's shown-clock.ts holds it across
 // renders; decision record 0010, the amendment "what the clock shows while the connection changes").
 
 /** The calm marker beside the clock: why what it shows is not the server's answer yet. */

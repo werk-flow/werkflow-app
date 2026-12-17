@@ -1,3 +1,30 @@
+'use client';
+
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import {
+  outboxAfterAnswer,
+  outboxWithEvent,
+  outboxWithRetry,
+  outboxWithoutEvents,
+  type HeadAnswer,
+  type TimeEventCapture,
+} from '@werkflow/domain/time-outbox';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import { changeTimeOutbox } from './time-outbox-store';
+import { mayKeepUnder } from './today-wipe';
+
+// For the components only: both go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export {
+  chainSessionRuns,
+  clockDeviceView,
+  correctionOffered,
+  correctionScope,
+} from '@werkflow/domain/time-outbox';
+export type { ClockDeviceView, SetAsideClockRecord, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
+
+// The changes of the time outbox on this phone: each runs one rule of @werkflow/domain/time-outbox in
+// one transaction of time-outbox-store.ts.
+
 /**
  * Puts one captured clock action into the holder's outbox. The first event of a chain stands on
  * `base` and expects the session and version the command names. A later event stands on the event

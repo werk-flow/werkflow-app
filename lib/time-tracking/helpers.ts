@@ -1,12 +1,6 @@
 import type { OrgRole } from '@/lib/roles';
-import type {
-  BreakSession,
-  ClockStatus,
-  ClockTimelineSegment,
-  TimeEntry,
-  TimeEntryStatus,
-  WorkSession,
-} from './types';
+import type { ClockStatus, ClockTimelineSegment } from '@werkflow/domain/clock-state';
+import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './types';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
 import { getLocalDayEnd, getLocalDayStart, isSameLocalDay } from '@werkflow/domain/berlin';
@@ -17,6 +11,9 @@ import {
   type EffectiveResponsibilityHolder,
 } from '@/lib/responsibilities/resolution';
 import { canAdminister } from '@/lib/org/can-administer';
+
+// For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export { getNonNegativeElapsedMs, liveMinutes } from '@werkflow/domain/live-minutes';
 
 // ── Time model constants ──────────────────────────────────────────────
 const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring

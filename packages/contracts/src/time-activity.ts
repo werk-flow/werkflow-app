@@ -1,3 +1,6 @@
+// What a person does on the clock, as a clock action names it (`time.transition`) and a phone stores
+// it. Types only; activity-selection-schema.ts parses them.
+
 export type TimeInternalActivity = 'internal_work' | 'meeting' | 'training' | 'other';
 
 export type TimeTravelRoute =
