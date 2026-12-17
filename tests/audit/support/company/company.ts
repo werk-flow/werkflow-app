@@ -8,6 +8,7 @@ import { seedCalendar } from './calendar';
 import { seedCustomers } from './customers';
 import { seedPeople } from './people';
 import type { CompanyRecords, CompanySeed } from './records';
+import { seedTime } from './time';
 import { finishWork, seedWork } from './work';
 
 /**
@@ -49,5 +50,6 @@ export async function seedCompany(world: TestWorld, records: CompanyRecords): Pr
   await seedCustomers(seed);
   await seedWork(seed);
   await seedCalendar(seed);
+  await seedTime(seed);
   await finishWork(seed);
 }
