@@ -1,6 +1,6 @@
 import { test } from '../support/fixtures';
 import { expectReady, settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
-import { companyFor } from '../support/company/company';
+import { kiOrganizationFor } from '../../golden/support/db/ki';
 import { DESKTOP, VIEWPORT_HEIGHT } from '../support/open-layer-plan';
 import { COMPANY_SCREENS, openCompanyScreen } from '../support/company/screens';
 
@@ -20,7 +20,7 @@ test.afterEach(async ({}, testInfo) => {
 test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
   for (const screen of COMPANY_SCREENS)
     test(`@ACCEPT ${SET} ${screen.id}`, async ({ rolePage, world }, testInfo) => {
-      const { organizationId, users } = await companyFor(world);
+      const { organizationId, users } = await kiOrganizationFor(world);
       const page = await rolePage(screen.role, { user: users[screen.role], organizationId });
       const scope = await openCompanyScreen(page, world, screen);
       const capture = { id: screen.id, role: screen.role, view: 'page', primaryView: null } as const;

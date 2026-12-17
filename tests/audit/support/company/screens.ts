@@ -1,9 +1,16 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
+import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
 import type { KiRole } from '../../../golden/support/db/ki';
 import type { TestWorld } from '../../../golden/support/world';
 import { openSurface } from '../surface-routes';
-import { companyFor, type Company } from './company';
+import { surfaceFixture } from '../surface-fixtures';
+import { seedCompany } from './company';
+import { CompanyRecords } from './records';
+
+/** What an address needs: the run's business date and the ids of the company's rows. */
+type Company = { today: string; records: CompanyRecords };
 
 /** A screen of the company: who opens it, and the words on it that only its own data puts there. */
 export type CompanyScreen = {
@@ -158,13 +165,26 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   },
 ];
 
+const savedRecords = z.record(z.string(), z.string());
+
+/** The company of this run, seeded on the first call. */
+async function companyFor(world: TestWorld): Promise<Company> {
+  const saved = await surfaceFixture(world, 'company.records', async () => {
+    const records = new CompanyRecords();
+    await seedCompany(world, records);
+    return JSON.stringify(records);
+  });
+  return { today: testBusinessDate(), records: new CompanyRecords(savedRecords.parse(JSON.parse(saved))) };
+}
+
 /** Opens the screen on a page its person is signed in to, and proves that it shows the company's data. */
 export async function openCompanyScreen(
   page: Page,
   world: TestWorld,
   screen: CompanyScreen,
 ): Promise<Locator> {
-  await openSurface(page, { route: screen.at?.(await companyFor(world)) ?? screen.route });
+  const company = await companyFor(world);
+  await openSurface(page, { route: screen.at?.(company) ?? screen.route });
   const scope = page.getByRole('main').locator('[data-page-body]');
   await expectData(scope, screen);
   return scope;
