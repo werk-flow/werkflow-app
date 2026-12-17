@@ -24,8 +24,8 @@ const ORGANIZATION_COPY = {
   },
   signOut: 'Abmelden',
   accountMenu: 'Kontomenü öffnen',
-  /** The phone header's button that opens the sidebar as a sheet, and the sheet's close button. */
-  phoneMenu: { open: 'Menü öffnen', close: 'Menü schließen' },
+  /** The phone tab bar's button that opens the sidebar as a sheet, and the sheet's close button. */
+  phoneMenu: { open: 'Mehr', close: 'Menü schließen' },
   organizationName: 'Name der Organisation',
   createOrganization: 'Organisation erstellen',
   /** The dashboard's banner after a created organization's first load (app/(app)/dashboard/page.tsx). */
@@ -259,7 +259,7 @@ export function joinOrganizationDialog(page: Page): Locator {
 /**
  * Brings the sidebar's organization switcher on screen. From the tablet width
  * the sidebar is always shown; below it the switcher sits in the sheet that
- * the phone header's menu button opens (components/sidebar/app-shell.tsx).
+ * the phone tab bar's „Mehr“ opens (components/sidebar/phone-tab-bar.tsx).
  */
 export async function showOrganizationSwitcher(page: Page): Promise<void> {
   const openMenu = page.getByRole('button', { name: ORGANIZATION_COPY.phoneMenu.open, exact: true });
