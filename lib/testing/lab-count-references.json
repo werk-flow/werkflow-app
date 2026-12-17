@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 53, "tolerance": 1 },
+        "requests": { "reference": 51, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -73,15 +73,15 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 42, "tolerance": 1 },
-          "encodedBytes": { "reference": 671539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 36, "tolerance": 1 },
+          "encodedBytes": { "reference": 652819, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 21513, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 106934, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -660,6 +660,50 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 53, "tolerance": 1 },
+          "to": { "reference": 51, "tolerance": 1 },
+          "runKeys": ["2026-12-17T060230117Z-c07ca0"],
+          "reason": "Moving each loading file beside its own page regroups the bundle: the first page loads 36 script files instead of the base branch's 38, and every other shape keeps its count. One stylesheet and the earlier fall from 42 scripts to 38 were already measured on the base branch. A local run and a Boat run both count 51 requests"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 42, "tolerance": 1 },
+            "encodedBytes": { "reference": 671539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 36, "tolerance": 1 },
+            "encodedBytes": { "reference": 652819, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T060230117Z-c07ca0"],
+          "reason": "Moving each loading file beside its own page regroups the bundle: the first page loads 36 script files instead of the base branch's 38, and every other shape keeps its count. One stylesheet and the earlier fall from 42 scripts to 38 were already measured on the base branch. A local run and a Boat run both count 51 requests"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 21513, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 106934, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T060230117Z-c07ca0"],
+          "reason": "Moving each loading file beside its own page regroups the bundle: the first page loads 36 script files instead of the base branch's 38, and every other shape keeps its count. One stylesheet and the earlier fall from 42 scripts to 38 were already measured on the base branch. A local run and a Boat run both count 51 requests"
         }
       ]
     },
