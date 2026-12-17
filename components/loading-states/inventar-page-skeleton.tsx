@@ -6,7 +6,7 @@ import {
   EMPLOYEE_INVENTORY_SUBTITLE,
   EmployeePlaceFrame,
   INVENTORY_BUTTONS,
-  INVENTORY_TABS,
+  INVENTORY_TAB_LABELS,
   inventoryCounts,
   InventoryFilterFrame,
   InventoryTabRow,
@@ -55,8 +55,8 @@ function OfficeSkeleton(): ReactElement {
             <InventoryTabRow
               tabs={
                 <Skeleton className="flex h-9 w-fit max-w-full gap-0.5 overflow-hidden p-0.5 text-sm font-medium whitespace-nowrap">
-                  {INVENTORY_TABS.map(({ value, label }) => (
-                    <span key={value} className="invisible px-3">
+                  {Object.values(INVENTORY_TAB_LABELS).map((label) => (
+                    <span key={label} className="invisible px-3">
                       {label}
                     </span>
                   ))}

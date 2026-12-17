@@ -27,7 +27,7 @@ import { IdsShopAction } from './ids-shop-action';
 import { InventoryFilterBar } from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
-import { INVENTORY_BUTTONS, inventoryCounts, InventoryTabRow, INVENTORY_TABS } from './inventory-parts';
+import { INVENTORY_BUTTONS, inventoryCounts, InventoryTabRow, INVENTORY_TAB_LABELS } from './inventory-parts';
 import { OmdRefreshAction } from './omd-refresh-action';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { InventorySummaryTiles } from './inventory-summary-tiles';
@@ -324,11 +324,11 @@ function InventoryTabList({
     <InventoryTabRow
       tabs={
         <TabsList>
-          {INVENTORY_TABS.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value}>
-              {label}
-            </TabsTrigger>
-          ))}
+          <TabsTrigger value="all">{INVENTORY_TAB_LABELS.all}</TabsTrigger>
+          <TabsTrigger value="locations">{INVENTORY_TAB_LABELS.locations}</TabsTrigger>
+          <TabsTrigger value="planned">{INVENTORY_TAB_LABELS.planned}</TabsTrigger>
+          <TabsTrigger value="movements">{INVENTORY_TAB_LABELS.movements}</TabsTrigger>
+          <TabsTrigger value="orders">{INVENTORY_TAB_LABELS.orders}</TabsTrigger>
         </TabsList>
       }
       filters={

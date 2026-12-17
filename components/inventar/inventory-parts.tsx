@@ -48,13 +48,14 @@ export function inventoryCounts(items: number, locations: number, plannedItems: 
 
 export const EMPLOYEE_INVENTORY_SUBTITLE = 'Bestände im Lager und in den Fahrzeugen';
 
-export const INVENTORY_TABS = [
-  { value: 'all', label: 'Alle Artikel' },
-  { value: 'locations', label: 'Lager' },
-  { value: 'planned', label: 'Geplant' },
-  { value: 'movements', label: 'Bewegungen' },
-  { value: 'orders', label: 'Bestellungen' },
-] as const;
+/** The tabs' words by value, in their order. */
+export const INVENTORY_TAB_LABELS = {
+  all: 'Alle Artikel',
+  locations: 'Lager',
+  planned: 'Geplant',
+  movements: 'Bewegungen',
+  orders: 'Bestellungen',
+} as const;
 
 /** The tabs with the filters beside them, in one row only where both fit beside the sidebar. */
 export function InventoryTabRow({ tabs, filters }: { tabs: ReactNode; filters: ReactNode }): ReactElement {
