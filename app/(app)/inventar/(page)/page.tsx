@@ -37,11 +37,13 @@ export default async function InventoryPage({
       <PageShell>
         <PageHeader title="Inventar" />
         <PageBody>
-          <RegionLoadError>
-            {result.error === 'row_overflow'
-              ? 'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.'
-              : 'Die Bestände konnten nicht geladen werden. Versuche es erneut.'}
-          </RegionLoadError>
+          <RegionLoadError
+            title={
+              result.error === 'row_overflow'
+                ? 'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.'
+                : 'Die Bestände konnten nicht geladen werden.'
+            }
+          />
         </PageBody>
       </PageShell>
     );

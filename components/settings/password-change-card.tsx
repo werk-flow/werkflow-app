@@ -49,9 +49,10 @@ export function PasswordChangeCard() {
 
           <div className="space-y-5 rounded-lg border bg-background p-5">
             {emailUnavailable ? (
-              <SectionError onRetry={retryEmailRead}>
-                Deine E-Mail-Adresse konnte nicht geladen werden.
-              </SectionError>
+              <SectionError
+                title="Deine E-Mail-Adresse konnte nicht geladen werden"
+                onRetry={retryEmailRead}
+              />
             ) : null}
             <ErrorText>{formError}</ErrorText>
 

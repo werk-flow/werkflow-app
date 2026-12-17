@@ -65,8 +65,8 @@ test('the first preview saves the selection as the draft, then previews that dra
 test('a handover with nothing to hand over names the next step and links to the job', async ({ page }) => {
   await openHandover(page, true);
   const main = page.getByRole('main');
-  await expect(main.getByText('Noch nichts zum Übergeben.', { exact: false })).toBeVisible();
-  await expect(main.getByRole('link', { name: 'Auftrag' })).toHaveAttribute(
+  await expect(main.getByText('Noch keine Unterlagen zum Übergeben')).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Auftrag öffnen' })).toHaveAttribute(
     'href',
     '/auftraege/AUF-2026-163',
   );

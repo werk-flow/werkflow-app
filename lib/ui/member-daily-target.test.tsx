@@ -75,20 +75,20 @@ describe('the personnel detail status card', () => {
   test('measures the day against the Wochenplan target, not 8 h', () => {
     const markup = renderCard(todayTarget);
     expect(markup).toContain('0 Min. / 8 Std. 30 Min. (0%)');
-    expect(markup).not.toContain('Das Tagesziel konnte nicht geladen werden.');
+    expect(markup).not.toContain('Das Tagesziel konnte nicht geladen werden');
   });
 
   test('while the week loads it shows the worked time only', () => {
     const markup = renderCard(undefined, { weekLoading: true });
     expect(markup).not.toContain('/ 8 Std.');
-    expect(markup).not.toContain('Das Tagesziel konnte nicht geladen werden.');
+    expect(markup).not.toContain('Das Tagesziel konnte nicht geladen werden');
   });
 
   test('a failed target read shows the worked time only and offers a retry', () => {
     const markup = renderCard(undefined);
     expect(markup).not.toContain('/ 8 Std.');
-    expect(markup).toContain('Das Tagesziel konnte nicht geladen werden.');
-    expect(markup).toContain('Erneut laden');
+    expect(markup).toContain('Das Tagesziel konnte nicht geladen werden');
+    expect(markup).toContain('Erneut versuchen');
   });
 
   // CodeRabbit on werk-flow/werkflow-app#112: a failed target refresh kept the
@@ -99,7 +99,7 @@ describe('the personnel detail status card', () => {
     expect(markup).toContain('0 Min. / 8 Std. 30 Min. (0%)');
     expect(markup).toContain('Das Tagesziel konnte nicht aktualisiert werden');
     expect(markup).toContain('data-stale="true"');
-    expect(markup.split('Erneut laden')).toHaveLength(2);
+    expect(markup.split('Erneut versuchen')).toHaveLength(2);
   });
 
   // Sol on werk-flow/werkflow-app#112: after a failed target refresh, a failed
@@ -115,9 +115,9 @@ describe('the personnel detail status card', () => {
   // failure twice, in the week card and again as a target error.
   test('a failed week read shows one failure, in the week card', () => {
     const markup = renderCard(undefined, { weekError: 'load_failed' });
-    expect(markup).toContain('Die Stunden dieser Woche konnten nicht geladen werden.');
-    expect(markup).not.toContain('Das Tagesziel konnte nicht geladen werden.');
-    expect(markup.split('Erneut laden')).toHaveLength(2);
+    expect(markup).toContain('Die Stunden dieser Woche konnten nicht geladen werden');
+    expect(markup).not.toContain('Das Tagesziel konnte nicht geladen werden');
+    expect(markup.split('Erneut versuchen')).toHaveLength(2);
   });
 });
 

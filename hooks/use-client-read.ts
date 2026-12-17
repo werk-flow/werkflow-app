@@ -12,7 +12,7 @@ import type { ActionFailure } from '@/lib/action-result';
  * A failure without its retry is therefore not writable.
  */
 export type ReadFailure = {
-  /** What failed, in German; the „Erneut laden“ button says what to do. */
+  /** What failed, in German; the „Erneut versuchen“ button says what to do. */
   message: string;
   retry: () => void;
   /** The retry's read is in flight. */

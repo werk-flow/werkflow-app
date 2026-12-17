@@ -175,9 +175,7 @@ export default async function TimePeriodDetailPage({ params }: { params: Promise
     return (
       <div className="mx-auto w-full max-w-6xl space-y-6">
         <LiveRouteRefresh tables={TIME_PERIOD_DETAIL_LIVE_TABLES} />
-        <RegionLoadError title="Die Periode konnte nicht geladen werden">
-          Monatswerte und Prüfhinweise sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Die Periode konnte nicht geladen werden" />
       </div>
     );
   const detail = detailRead.data;

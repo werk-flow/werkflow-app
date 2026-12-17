@@ -123,9 +123,10 @@ export const JobQualificationSection = memo(function JobQualificationSection({
   if (detail === undefined) {
     if (view.isLoading) return <JobQualificationSectionLoading />;
     return (
-      <SectionError onRetry={() => void view.replace()}>
-        Qualifikationsabdeckung konnte nicht geladen werden.
-      </SectionError>
+      <SectionError
+        title="Qualifikationsabdeckung konnte nicht geladen werden"
+        onRetry={() => void view.replace()}
+      />
     );
   }
 

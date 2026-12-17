@@ -255,6 +255,8 @@ export function TransferStockButton({
 }
 
 function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locations: InventoryLocation[] }) {
+  if (item.stockByLocation.length === 0)
+    return <p className="text-xs text-muted-foreground">In keinem Lager</p>;
   return (
     <div className="space-y-2">
       {item.stockByLocation.map((stock) => (

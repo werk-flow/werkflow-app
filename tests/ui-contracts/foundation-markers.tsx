@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
-import { KindIcon, type KindName } from '@/components/ui/kind-icon';
+import { FailureIcon, KindIcon, type KindName } from '@/components/ui/kind-icon';
 import { LiveDot } from '@/components/ui/live-dot';
 import { Marker, type MarkerName } from '@/components/ui/marker';
 import { Block, Columns, Example, Group, Row } from './foundation-parts';
@@ -105,6 +105,16 @@ export function MarkerBlock(): ReactNode {
               <KindIcon kind={kind} />
             </Example>
           ))}
+        </Row>
+      </Group>
+      <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">
+        <Row>
+          <Example label="Nicht geladen">
+            <FailureIcon blocked={false} />
+          </Example>
+          <Example label="Erst etwas erledigen">
+            <FailureIcon blocked />
+          </Example>
         </Row>
       </Group>
     </Block>

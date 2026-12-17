@@ -1,12 +1,11 @@
 'use client';
 
-import { ReceiptText } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
 import { ListToolbar } from '@/components/shared/list-toolbar';
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -71,7 +70,6 @@ export function InvoicesContent({
       {entries.length === 0 ? (
         hasAnyInvoice ? (
           <EmptyState
-            icon={ReceiptText}
             title="Keine Rechnungen gefunden"
             reason="Zu Suche und Status passt keine Rechnung."
             onReset={() => {
@@ -82,10 +80,9 @@ export function InvoicesContent({
           />
         ) : (
           <EmptyState
-            icon={ReceiptText}
             title="Noch keine Rechnungen"
             reason="Deine Organisation hat noch keine Rechnung geschrieben."
-            nextStep="Erstelle die erste über „Rechnung erstellen“."
+            action={<PageActionButton variant="outline">Erste Rechnung erstellen</PageActionButton>}
           />
         )
       ) : (

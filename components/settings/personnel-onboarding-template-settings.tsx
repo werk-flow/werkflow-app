@@ -161,7 +161,7 @@ function OnboardingTemplateList({
   isAdmin: boolean;
 }) {
   if (templates === null) {
-    return <RegionLoadError>Die Onboardingvorlagen konnten nicht geladen werden.</RegionLoadError>;
+    return <RegionLoadError title="Die Onboardingvorlagen konnten nicht geladen werden" />;
   }
   if (templates.length === 0) {
     return (

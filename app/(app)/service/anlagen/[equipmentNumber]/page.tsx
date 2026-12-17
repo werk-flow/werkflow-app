@@ -23,11 +23,7 @@ export default async function InstalledEquipmentDetailPage({ params }: Installed
       redirect('/login');
     }
     if (detailResult.error === 'installed_equipment_not_found') notFound();
-    return (
-      <RegionLoadError title="Die Anlage konnte nicht geladen werden">
-        Die Anlage ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Anlage konnte nicht geladen werden" />;
   }
   const [documentsResult, openFindingsResult] = await Promise.all([
     getEquipmentDocuments(detailResult.equipment.id),

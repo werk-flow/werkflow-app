@@ -42,8 +42,8 @@ test('the type requires a reason and exactly one next step', () => {
       nextStep="Lege einen an."
       resetLabel="Leeren"
     />,
-    // @ts-expect-error: the compact line carries no icon
-    <EmptyState key="icon" size="compact" icon={Button} title="Kein Eintrag." reason="Leer." done />,
+    // @ts-expect-error: an empty state carries no icon
+    <EmptyState key="icon" icon={Button} title="Kein Eintrag." reason="Leer." done />,
   ];
   expect(refused).toHaveLength(6);
 });
@@ -103,7 +103,7 @@ test('a compact line offers its reset as a button inside the line', () => {
     />,
   );
   expect(html).toMatch(
-    /^<p data-slot="empty-state"[^>]*>Keine Artikel gefunden\. Nichts passt\. <button type="button"/,
+    /^<p data-slot="empty-state"[^>]*><span[^>]*>Keine Artikel gefunden\.<\/span> Nichts passt\. <button type="button"/,
   );
   expect(html).toContain('>Suche leeren</button>');
 });
@@ -112,18 +112,17 @@ test('a compact title without its own stop still ends as a sentence before the r
   const plain = renderToStaticMarkup(
     <EmptyState size="compact" title="Keine Termine" reason="Der Tag ist frei." done />,
   );
-  expect(plain).toContain('>Keine Termine. Der Tag ist frei.<');
+  expect(plain).toContain('>Keine Termine.</span> Der Tag ist frei.<');
   const asked = renderToStaticMarkup(
     <EmptyState size="compact" title="Noch nichts da?" reason="Leer." nextStep="Lege etwas an." />,
   );
-  expect(asked).toContain('>Noch nichts da? Leer. Lege etwas an.<');
+  expect(asked).toContain('>Noch nichts da?</span> Leer. Lege etwas an.<');
 });
 
-test('a done region shows its check and no step', () => {
+test('a done region offers no step', () => {
   const html = renderToStaticMarkup(
     <EmptyState title="Alles erledigt." reason="Keine Aufgabe wartet auf dich." done />,
   );
-  expect(html).toContain('lucide-circle-check');
   expect(html).toContain('Keine Aufgabe wartet auf dich.');
   expect(html).not.toContain('<button');
 });

@@ -32,9 +32,7 @@ export default async function DatenexportSettingsPage() {
       {result.success ? (
         <OrganizationExportSection exports={result.exports} />
       ) : (
-        <RegionLoadError title="Datenexporte konnten nicht geladen werden">
-          Die Liste deiner Exporte ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Datenexporte konnten nicht geladen werden" />
       )}
     </div>
   );

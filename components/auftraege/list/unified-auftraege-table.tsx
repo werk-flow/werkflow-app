@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, useMemo } from 'react';
+import { useCallback, useState, useMemo, type ReactElement } from 'react';
 
 import { Table, TableBody, TableHeader } from '@/components/ui/table';
 import { type Job, type Project } from '@/lib/jobs/types';
@@ -9,7 +9,7 @@ import { sameRecords } from '@/lib/ui/memo-equality';
 import { resolveVisibleAuftraegeColumns, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
-import { auftraegeColumns, type AuftraegeTableColumn } from './unified-auftraege-columns';
+import { auftraegeColumns } from './unified-auftraege-columns';
 import { UnifiedAuftraegeDesktopRows } from './unified-auftraege-desktop-rows';
 import { buildMemberLookup } from './unified-auftraege-display';
 import { UnifiedAuftraegeEmptyState } from './unified-auftraege-empty-state';
@@ -25,6 +25,8 @@ const NO_ROW_FEEDBACK: AuftraegeRowFeedback = {
 interface UnifiedAuftraegeTableProps {
   /** Set while a search or filter is active: an empty list then means "no match", and this clears it. */
   resetFilters?: (() => void) | undefined;
+  /** The outline create button of an empty list, for the office. */
+  createAction?: ReactElement | undefined;
   pagedChildren?: boolean | undefined;
   projectAssignmentMap?: Record<string, string[]> | undefined;
   entries: UnifiedListEntry[];
@@ -115,34 +117,24 @@ function useUnifiedAuftraegeTableState({
 type UnifiedAuftraegeDesktopTableProps = {
   listProps: UnifiedAuftraegeEntryListProps;
   sort: AuftraegeSortState;
-  columns: readonly AuftraegeTableColumn[];
-  effectiveVisibleColumns: AuftraegeColumnId[];
-  expandedProjects: Set<string>;
-  toggleProject: (projectId: string) => void;
+  table: ReturnType<typeof useUnifiedAuftraegeTableState>;
 };
 
 /** The desktop table: sortable header and the rows of jobs and expandable projects. */
-function UnifiedAuftraegeDesktopTable({
-  listProps,
-  sort,
-  columns,
-  effectiveVisibleColumns,
-  expandedProjects,
-  toggleProject,
-}: UnifiedAuftraegeDesktopTableProps) {
+function UnifiedAuftraegeDesktopTable({ listProps, sort, table }: UnifiedAuftraegeDesktopTableProps) {
   return (
     <div className="hidden md:block">
       <Table>
         <TableHeader>
-          <AuftraegeTableHeaderRow columns={columns} sort={sort} />
+          <AuftraegeTableHeaderRow columns={table.columns} sort={sort} />
         </TableHeader>
         <TableBody>
           <UnifiedAuftraegeDesktopRows
             {...listProps}
-            columns={columns}
-            effectiveVisibleColumns={effectiveVisibleColumns}
-            expandedProjects={expandedProjects}
-            toggleProject={toggleProject}
+            columns={table.columns}
+            effectiveVisibleColumns={table.effectiveVisibleColumns}
+            expandedProjects={table.expandedProjects}
+            toggleProject={table.toggleProject}
           />
         </TableBody>
       </Table>
@@ -152,6 +144,7 @@ function UnifiedAuftraegeDesktopTable({
 
 export function UnifiedAuftraegeTable({
   resetFilters,
+  createAction,
   pagedChildren = false,
   projectAssignmentMap = {},
   entries,
@@ -191,6 +184,7 @@ export function UnifiedAuftraegeTable({
         resetFilters={resetFilters}
         isArchive={isArchive}
         isAdminOrManager={isAdminOrManager}
+        createAction={createAction}
       />
     );
   }
@@ -225,14 +219,7 @@ export function UnifiedAuftraegeTable({
       <UnifiedAuftraegeMobileCards {...listProps} />
 
       {/* Desktop */}
-      <UnifiedAuftraegeDesktopTable
-        listProps={listProps}
-        sort={sort}
-        columns={table.columns}
-        effectiveVisibleColumns={table.effectiveVisibleColumns}
-        expandedProjects={table.expandedProjects}
-        toggleProject={table.toggleProject}
-      />
+      <UnifiedAuftraegeDesktopTable listProps={listProps} sort={sort} table={table} />
     </>
   );
 }

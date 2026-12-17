@@ -317,6 +317,7 @@ export function PendingTimeAccountAdjustments({
 }: {
   pendingAdjustments: TimeAccountSettingsData['pendingAdjustments'];
 }) {
+  // Hidden while empty: no adjustment waits for a release.
   return pendingAdjustments.length > 0 ? (
     <div className="space-y-3 border-t pt-4">
       <h3 className="text-sm font-semibold">Offene Freigaben</h3>

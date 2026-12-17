@@ -65,7 +65,7 @@ export function MaintenanceWorkspaceFailure() {
     <>
       {(['due', 'plans', 'coverages'] as const).map((value) => (
         <TabsContent key={value} value={value}>
-          <RegionLoadError>Die Wartungsübersicht konnte nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Die Wartungsübersicht konnte nicht geladen werden" />
         </TabsContent>
       ))}
     </>

@@ -35,9 +35,9 @@ test('a selection the search hides stays visible and is the work that is attache
   // A failed search shows its error and retry, and the selection still above it.
   await search.fill('Störung');
   await expect(dialog.getByRole('alert')).toContainText(
-    'Die offene Arbeit des Kunden konnte nicht geladen werden.',
+    'Die offene Arbeit des Kunden konnte nicht geladen werden',
   );
-  await expect(dialog.getByRole('button', { name: 'Erneut laden', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
   await expect(pinnedLabel).toBeVisible();
   await expect(heating).toHaveAttribute('aria-checked', 'true');
 

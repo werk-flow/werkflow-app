@@ -87,21 +87,13 @@ async function ZeiterfassungData({
     loadResponsibilityRuntimeState(activeOrgId),
   ]);
   if (!membersRead.success) {
-    return (
-      <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden">
-        Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden" />;
   }
   // The holder lookups below return null both for "not responsible" and for a
   // failed read; the render-cached state tells the two apart, so a failed
   // read never hides the approval tab as if the caller had no approvals.
   if (!responsibilityState) {
-    return (
-      <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden">
-        Deine Freigabeberechtigungen sind gerade nicht abrufbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden" />;
   }
   const [timeApprovalHolder, leaveApprovalHolder] = await Promise.all([
     getEffectiveResponsibilityHolderForActor({

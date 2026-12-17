@@ -33,7 +33,7 @@ type SelectWithCreateProps<T> = {
   emptyMessage?: string | undefined;
   onSearchChange?: ((search: string) => void) | undefined;
   loading?: boolean | undefined;
-  /** The failed option read; the popup shows its message with „Erneut laden“. */
+  /** The failed option read; the popup shows its message with „Erneut versuchen“. */
   loadFailure?: ReadFailure | null | undefined;
   onLoadMore?: (() => void) | undefined;
   disabled?: boolean | undefined;

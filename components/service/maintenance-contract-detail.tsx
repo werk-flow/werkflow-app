@@ -2,7 +2,6 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ClipboardList } from 'lucide-react';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { SubpageHeader } from '@/components/shared/subpage-header';
 import { StatusPill } from '@/components/ui/badge';
@@ -73,14 +72,12 @@ export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceCo
       {plans.length === 0 ? (
         total === 0 ? (
           <EmptyState
-            icon={ClipboardList}
             title="Noch keine Wartungspläne zugeordnet"
             reason="Ohne Plan entstehen aus diesem Vertrag keine Fälligkeiten."
             nextStep="Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu."
           />
         ) : (
           <EmptyState
-            icon={ClipboardList}
             title="Keine Wartungspläne auf dieser Seite"
             reason="Die Pläne dieses Vertrags stehen auf den vorigen Seiten."
             nextStep="Blättere zurück."

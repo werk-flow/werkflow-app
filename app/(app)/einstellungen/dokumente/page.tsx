@@ -17,11 +17,7 @@ export default async function DokumenteSettingsPage() {
     isManagerOrAbove: canDoOfficeWork(membership.role),
   });
   if (!stored.success) {
-    return (
-      <RegionLoadError title="Firmenangaben nicht geladen">
-        Die Firmenangaben konnten nicht geladen werden.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Firmenangaben konnten nicht geladen werden" />;
   }
   const { profile } = stored;
   return (

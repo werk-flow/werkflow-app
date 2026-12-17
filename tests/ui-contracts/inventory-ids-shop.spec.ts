@@ -80,8 +80,8 @@ test('the choices show a skeleton while they load and a retry when they fail', a
   await expect(loading.getByRole('button', { name: 'Shop öffnen' })).toHaveCount(0);
 
   const failed = await openShop(page, { role: 'admin', choices: 'failed' }, 'job');
-  await expect(failed.getByText('Die Großhändler konnten nicht geladen werden.')).toBeVisible();
-  await expect(failed.getByRole('button', { name: 'Erneut laden' })).toBeVisible();
+  await expect(failed.getByText('Die Großhändler konnten nicht geladen werden')).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
 });
 
 test("an Auftrag's shop posts the only connected wholesaler and the Auftrag in a new window, then closes", async ({

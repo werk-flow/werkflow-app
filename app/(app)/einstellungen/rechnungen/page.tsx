@@ -16,11 +16,7 @@ export default async function RechnungenSettingsPage() {
     return null;
   });
   if (!read) {
-    return (
-      <RegionLoadError title="Rechnungseinstellungen nicht geladen">
-        Die Rechnungseinstellungen sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Rechnungseinstellungen nicht geladen" />;
   }
   const { numbering, ...settings } = read;
   const canEdit = canAdminister(membership.role);

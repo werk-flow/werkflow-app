@@ -11,6 +11,7 @@ import { InviteDialog } from '@/components/mitarbeiter/invite-dialog';
 import { CreatePersonnelDialog } from '@/components/mitarbeiter/create-personnel-dialog';
 import { MitarbeiterTabs } from '@/components/mitarbeiter/mitarbeiter-tabs';
 import { MitarbeiterContentSkeleton } from '@/components/loading-states/mitarbeiter-content-skeleton';
+import { PageActionProvider } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { UrlFlashBanner } from '@/components/ui/banner';
@@ -200,28 +201,30 @@ export default async function MitarbeiterPage() {
   }
 
   return (
-    <PageShell>
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="removed_member"
-          messageTemplate="„{name}“ wurde aus der Organisation entfernt."
-        />
-      </Suspense>
-      <PageHeader
-        title="Mitarbeiter"
-        actions={
-          <>
-            <CreatePersonnelDialog />
-            <InviteDialog />
-          </>
-        }
-      />
-
-      <PageBody>
-        <Suspense fallback={<MitarbeiterContentSkeleton />}>
-          <MitarbeiterData activeOrgId={activeOrgId} userId={user.id} currentUserRole={currentUserRole} />
+    <PageActionProvider>
+      <PageShell>
+        <Suspense fallback={null}>
+          <UrlFlashBanner
+            paramKey="removed_member"
+            messageTemplate="„{name}“ wurde aus der Organisation entfernt."
+          />
         </Suspense>
-      </PageBody>
-    </PageShell>
+        <PageHeader
+          title="Mitarbeiter"
+          actions={
+            <>
+              <CreatePersonnelDialog />
+              <InviteDialog />
+            </>
+          }
+        />
+
+        <PageBody>
+          <Suspense fallback={<MitarbeiterContentSkeleton />}>
+            <MitarbeiterData activeOrgId={activeOrgId} userId={user.id} currentUserRole={currentUserRole} />
+          </Suspense>
+        </PageBody>
+      </PageShell>
+    </PageActionProvider>
   );
 }

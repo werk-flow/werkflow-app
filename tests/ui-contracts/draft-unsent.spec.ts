@@ -249,7 +249,7 @@ test('a sign-out whose phone cannot read its jobs of today still lists the draft
   await expect(question(page).getByRole('list', { name: 'Berichtsentwürfe', exact: true })).toHaveText(
     'Wartung HeizungArbeitsbericht · geändert 12.11.2026, 09:30',
   );
-  await expect(question(page)).toContainText('Die Auftragsnamen konnten gerade nicht geladen werden.');
+  await expect(question(page)).toContainText('Die Auftragsnamen konnten gerade nicht geladen werden');
 });
 
 test('a sign-out is not asked about a colleague’s draft, which stays on the phone', async ({ page }) => {

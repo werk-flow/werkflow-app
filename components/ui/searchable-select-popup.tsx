@@ -20,7 +20,7 @@ export interface SearchableSelectBaseProps {
   options: SearchableSelectOption[];
   onSearchChange?: ((search: string) => void) | undefined;
   loading?: boolean | undefined;
-  /** The failed option read; the popup shows its message with „Erneut laden“. */
+  /** The failed option read; the popup shows its message with „Erneut versuchen“. */
   loadFailure?: ReadFailure | null | undefined;
   onLoadMore?: (() => void) | undefined;
   searchPlaceholder?: string | undefined;
@@ -364,7 +364,7 @@ function SearchableSelectStatusRows({
               'shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-hover focus-control disabled:opacity-50',
             )}
           >
-            Erneut laden
+            Erneut versuchen
           </button>
         </div>
       )}

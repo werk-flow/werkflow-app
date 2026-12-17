@@ -8,6 +8,7 @@ import statusStyleBaseline from './ui-status-style-ratchet.json' with { type: 'j
 import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
+import { emptyListSaysWhyRule } from './empty-state-rules.mjs';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
 
@@ -2313,6 +2314,7 @@ export const uiRules = {
     'typed-input-kind': typedInputKindRule,
     'no-raw-controls': noRawControlsRule,
     'no-block-in-paragraph': noBlockInParagraphRule,
+    'empty-list-says-why': emptyListSaysWhyRule,
     'pending-reset-on-failure': pendingResetOnFailureRule,
     'save-answer-keeps-newer-edits': saveAnswerKeepsNewerEditsRule,
     'global-key-handler-respects-consumed': globalKeyHandlerRespectsConsumedRule,

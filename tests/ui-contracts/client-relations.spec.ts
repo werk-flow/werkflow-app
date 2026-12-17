@@ -157,7 +157,7 @@ test('roles that could not be read show the failure with a retry and offer no en
     window.uiContractClientSiteRoles = null;
   });
   await answerHeldWrite(page, null);
-  await expect(dialog.getByText('Die Rollen konnten nicht geladen werden.')).toBeVisible();
+  await expect(dialog.getByText('Die Rollen konnten nicht geladen werden')).toBeVisible();
   for (const name of ['Eintragen', 'Wechseln', 'Beenden', 'Speichern'])
     await expect(dialog.getByRole('button', { name, exact: true })).toHaveCount(0);
 
@@ -182,7 +182,7 @@ test('roles that could not be read show the failure with a retry and offer no en
       },
     ];
   });
-  await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
-  await expect(dialog.getByText('Die Rollen konnten nicht geladen werden.')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(dialog.getByText('Die Rollen konnten nicht geladen werden')).toHaveCount(0);
   await expect(dialog.getByRole('region', { name: 'Hausverwaltung' })).toBeVisible();
 });

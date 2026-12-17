@@ -82,7 +82,7 @@ test('opening the picker reads the first page at once and a failed page offers a
   expect(await page.evaluate(() => window.optionContract.requests[0]?.query)).toBe('');
   await page.evaluate(() => window.optionContract.fail(0));
   await expect(page.getByRole('alert')).toHaveText('Die Auswahl konnte nicht geladen werden.');
-  await page.getByRole('button', { name: 'Erneut laden' }).click();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await page.clock.runFor(1);
   await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(2);
   await page.evaluate(() => window.optionContract.resolve(1, [{ value: 'first', label: 'Erster Kunde' }]));

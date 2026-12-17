@@ -179,7 +179,7 @@ export default async function LoginPage({
       logReadFailure('Invite lookup failed', { code: inviteError.code });
       return (
         <RegionLoadError title="Die Einladung konnte nicht geprüft werden">
-          Der Einladungslink ist gerade nicht prüfbar. Versuche es in einem Moment erneut.
+          Der Einladungslink ist gerade nicht prüfbar.
         </RegionLoadError>
       );
     }

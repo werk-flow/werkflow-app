@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Inbox } from 'lucide-react';
 
 import { ReportStatusBadge } from '@/components/problem-reports/report-status-badge';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -193,14 +192,12 @@ export function SupportQueue({ page, query }: { page: SupportQueuePage; query: S
       {page.entries.length === 0 ? (
         filtered ? (
           <EmptyState
-            icon={Inbox}
             title="Keine Meldungen gefunden"
             reason="Zu Status und Einordnung passt keine Meldung."
             onReset={() => navigation.navigate({ status: null, einordnung: null, seite: null })}
           />
         ) : (
           <EmptyState
-            icon={Inbox}
             title="Keine offenen Meldungen"
             reason="Jede Meldung ist bearbeitet; eine neue steht hier, die älteste zuerst. Für einen Anruf nimmst du die Meldung selbst auf."
             done

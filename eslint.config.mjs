@@ -1568,6 +1568,7 @@ const eslintConfig = defineConfig([
       'ui/typed-input-kind': 'error',
       'ui/no-raw-controls': 'error',
       'ui/no-block-in-paragraph': 'error',
+      'ui/empty-list-says-why': 'error',
       'ui/dialog-pending-while-waiting': 'error',
       'ui/alert-dialog-footer-actions': 'error',
       'ui/confirm-action-stays-open': 'error',

@@ -124,7 +124,7 @@ export function requestsNavLink(page: Page): Locator {
 
 /** The capture action: the list header trigger, or the dialog's submit when scoped to the dialog. */
 export function requestCaptureButton(scope: Page | Locator): Locator {
-  return scope.getByRole('button', { name: REQUEST_COPY.capture });
+  return scope.getByRole('button', { name: REQUEST_COPY.capture, exact: true });
 }
 
 /** The assignee picker's option for no responsible person. */

@@ -1,5 +1,3 @@
-import { SlidersHorizontal } from 'lucide-react';
-
 import { EmptyState } from '@/components/ui/empty-state';
 
 /**
@@ -10,11 +8,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 export function SettingsPlaceholder() {
   return (
     <EmptyState
-      icon={SlidersHorizontal}
       title="Noch keine Einstellungen"
       reason="Für diesen Bereich gibt es noch nichts einzustellen."
       nextStep="Sobald es Einstellungen gibt, findest du sie hier."
-      className="rounded-lg border bg-card"
     />
   );
 }

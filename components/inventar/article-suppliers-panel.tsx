@@ -55,11 +55,7 @@ export function ArticleSuppliersPanel({
     suppliers.find((supplier) => supplier.id === id)?.name ?? 'Unbekannter Lieferant';
 
   if (references === null) {
-    return (
-      <RegionLoadError title="Lieferanten nicht geladen">
-        Die Lieferanten des Artikels konnten nicht geladen werden. Versuche es noch einmal.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Lieferanten des Artikels konnten nicht geladen werden" />;
   }
 
   return (

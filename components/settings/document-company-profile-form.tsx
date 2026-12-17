@@ -58,6 +58,7 @@ type FormProps = {
 /** The usual details of a business letter the saved profile lacks; it blocks nothing. */
 function MissingDetailsHint({ details }: { details: CompanyProfileDetails }) {
   const missing = missingLetterDetails(details);
+  // Hidden while empty: a hint; the letter details are complete.
   if (missing.length === 0) return null;
   return (
     <div

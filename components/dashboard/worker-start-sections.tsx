@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, ChevronRight, ListTodo, WifiOff } from 'lucide-react';
+import { ChevronRight, ListTodo, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { memo, type ReactElement, type ReactNode } from 'react';
 
@@ -70,7 +70,6 @@ function dayContent(stored: StoredToday): ReactElement {
   const { assignments } = stored.snapshot;
   return assignments.length === 0 ? (
     <EmptyState
-      icon={CalendarClock}
       title="Keine Einsätze heute"
       reason="Heute ist nichts für dich geplant."
       nextStep="Erwartest du einen Einsatz, frag im Büro nach."
@@ -104,7 +103,6 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
   if (ended)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Einsätze mehr auf diesem Gerät"
         reason="Der Tag, den dein Gerät gespeichert hatte, ist vorbei."
         action={reloadAction('Neu laden')}
@@ -113,7 +111,6 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
   if (settled && !online)
     return (
       <EmptyState
-        icon={WifiOff}
         title="Keine Einsätze auf diesem Gerät"
         reason="Du bist offline, und dein Gerät hat den heutigen Tag noch nicht gespeichert."
         nextStep="Sobald du wieder Netz hast, erscheinen deine Einsätze hier."
@@ -122,7 +119,6 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
   if (settled && waited)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Einsätze auf diesem Gerät"
         reason="Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden."
         action={reloadAction('Für offline neu laden')}
