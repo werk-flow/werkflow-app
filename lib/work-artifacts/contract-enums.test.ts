@@ -1,9 +1,13 @@
 import { expectTypeOf, test } from 'bun:test';
+import type { WorkArtifactDraftInput } from '@werkflow/contracts/work-artifact-draft';
+import type {
+  WorkArtifactContentInput,
+  WorkArtifactKind,
+  WorkArtifactVisibility,
+} from '@werkflow/contracts/work-artifact-types';
 import type { Database } from '@werkflow/database-types';
-import type { WorkArtifactContentInput, WorkArtifactKind, WorkArtifactVisibility } from './types';
-import type { WorkArtifactDraftInput } from './validation';
 
-// The Arbeitsnachweis draft writes its enum values out instead of reading the generated database
+// The contracts package writes the draft's enum values out instead of reading the generated database
 // types. `bun run typecheck` proves this test, not its run: it fails when the database or a written
 // list gains, loses or renames a value.
 

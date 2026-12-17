@@ -6,8 +6,8 @@ import {
   attachWorkArtifactDraft,
   type WorkArtifactDraftAttachError,
 } from '@/lib/work-artifacts/draft-attach';
-import { workArtifactDraftSchema } from '@/lib/work-artifacts/validation';
 import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { workArtifactDraftSchema } from '@werkflow/contracts/work-artifact-draft';
 
 // The `work_artifact.draft` operation of field sync v1: a new Arbeitsnachweis
 // draft on a job with its photos, written on a phone, attached once

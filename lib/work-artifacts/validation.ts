@@ -1,18 +1,16 @@
 import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './field-rules';
 import { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
 import { customerDecisionNeedsReason } from '@werkflow/contracts/customer-decision-types';
 import {
-  WORK_ARTIFACT_AUTHORIZATION_CHANNELS,
-  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
-  WORK_ARTIFACT_KINDS,
-  WORK_ARTIFACT_MEASUREMENT_UNITS,
-  WORK_ARTIFACT_PRICE_BASES,
-  type WorkArtifactActionType,
-  type WorkArtifactReviewActionType,
-} from './types';
+  addFieldRuleIssues,
+  artifactText,
+  saveWorkArtifactFields,
+} from '@werkflow/contracts/work-artifact-draft';
+import type { WorkArtifactActionType, WorkArtifactReviewActionType } from './types';
+
+const optionalUuid = uuidSchema.optional();
 
 export const saveWorkArtifactSchema = saveWorkArtifactFields.superRefine((value, context) => {
   addFieldRuleIssues(value, context);

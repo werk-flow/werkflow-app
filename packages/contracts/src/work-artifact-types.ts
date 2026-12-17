@@ -1,3 +1,8 @@
+// What an Arbeitsnachweis holds, without a schema, so a browser module that only needs its kinds or
+// types loads no zod; work-artifact-draft.ts parses it. The enum values are written out, because this
+// package never depends on the generated database types: the web app's
+// lib/work-artifacts/contract-enums.test.ts fails `typecheck` when one differs from the database.
+
 export const WORK_ARTIFACT_KINDS = [
   'site_diary',
   'work_report',

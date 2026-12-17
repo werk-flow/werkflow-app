@@ -1,7 +1,7 @@
-import type { WorkArtifactContentInput, WorkArtifactKind } from './types';
+import type { WorkArtifactContentInput, WorkArtifactKind } from './work-artifact-types';
 
-// The field rules of a saved Arbeitsnachweis. The save schema (validation.ts)
-// reports each as a Zod issue; the editor runs the same rules before the save
+// The field rules of a saved Arbeitsnachweis. The draft and the save schema
+// report each as a Zod issue; the editor runs the same rules before the save
 // and marks the named fields, so the server never answers with a rule the
 // form could not show.
 

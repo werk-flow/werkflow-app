@@ -1,6 +1,25 @@
 import type { ActionFailure } from '@/lib/action-result';
 import type { FieldExtraState } from '@/lib/orders/extra-types';
+import type {
+  WorkArtifactContentInput,
+  WorkArtifactKind,
+  WorkArtifactMeasurementUnit,
+  WorkArtifactVisibility,
+} from '@werkflow/contracts/work-artifact-types';
 import type { Database, Json } from '@werkflow/database-types';
+
+// For the components only: both go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export {
+  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
+  WORK_ARTIFACT_KINDS,
+} from '@werkflow/contracts/work-artifact-types';
+export type {
+  MeasurementLineInput,
+  WorkArtifactContentInput,
+  WorkArtifactKind,
+  WorkArtifactMeasurementUnit,
+  WorkArtifactVisibility,
+} from '@werkflow/contracts/work-artifact-types';
 
 export type WorkArtifactStatus = Database['public']['Enums']['work_artifact_status'];
 export type WorkArtifactActionType = Database['public']['Enums']['work_artifact_action_type'];

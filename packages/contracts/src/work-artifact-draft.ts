@@ -1,4 +1,19 @@
-const artifactText = z.string().trim().max(5000).optional();
+import { uuidSchema } from './uuid';
+import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './work-artifact-field-rules';
+import {
+  WORK_ARTIFACT_AUTHORIZATION_CHANNELS,
+  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
+  WORK_ARTIFACT_KINDS,
+  WORK_ARTIFACT_MEASUREMENT_UNITS,
+  WORK_ARTIFACT_PRICE_BASES,
+} from './work-artifact-types';
+import { z } from './zod';
+
+// The payload of `work_artifact.draft` (decision record 0010). The web app's save schema
+// (lib/work-artifacts/validation.ts) builds on the same fields and rules, so a draft from the phone
+// and one saved online keep the same limits.
+
+export const artifactText = z.string().trim().max(5000).optional();
 const optionalUuid = uuidSchema.optional();
 
 const workArtifactContentSchema = z.object({
@@ -72,7 +87,7 @@ const workArtifactContentSchema = z.object({
   scheduleImpact: artifactText,
 });
 
-const saveWorkArtifactFields = z.object({
+export const saveWorkArtifactFields = z.object({
   artifactId: uuidSchema,
   revisionId: uuidSchema,
   expectedVersion: z.number().int().nonnegative().nullable(),
@@ -105,7 +120,7 @@ type RuleIssueSink = {
 };
 
 /** The title, the kind's required fields, the visit window and the visibility rule: what the editor marks before a save. */
-function addFieldRuleIssues(value: WorkArtifactRuleInput, context: RuleIssueSink): void {
+export function addFieldRuleIssues(value: WorkArtifactRuleInput, context: RuleIssueSink): void {
   for (const issue of workArtifactFieldIssues(value)) {
     const path =
       issue.field === 'title'
