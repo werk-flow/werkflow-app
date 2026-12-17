@@ -101,14 +101,23 @@ async function navigateHeld(
   // router.prefetch returns before the browser starts the request, and sends
   // none when a link already prefetched the target (no prefetch of another
   // path reaches the router, see refuseForeignPrefetches): wait until this
-  // document sent the target's prefetch, and no prefetch or chunk of the app is in
-  // flight again: the target's prefetch, the chunks its loading boundary
-  // imports, and any other a link started meanwhile.
+  // document sent the prefetch of the target's segment, and no prefetch or chunk of the
+  // app is in flight again: the target's prefetch, the chunks its loading boundary
+  // imports, and any other a link started meanwhile. The page asks for those chunks a
+  // few milliseconds after the segment arrived, so it must be quiet before and after
+  // two frames.
   await appRouter(page, 'prefetch', path);
+  const prefetched = (): boolean =>
+    inFlight.targetPrefetched(target) && inFlight.routeLoads(target.origin) === 0;
   await expect
-    .poll(() => inFlight.targetPrefetched(target) && inFlight.routeLoads(target.origin) === 0, {
-      message: 'the prefetch of the target route, its chunks and every other prefetch finished',
-    })
+    .poll(
+      async () => {
+        if (!prefetched()) return false;
+        await nextFrames(page);
+        return prefetched();
+      },
+      { message: 'the prefetch of the target route, its chunks and every other prefetch finished' },
+    )
     .toBe(true);
   await interception.arm();
   await appRouter(page, 'push', path);
