@@ -1,13 +1,11 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { FileCheck2, Plus } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { useBanner } from '@/components/ui/banner';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { TabsContent } from '@/components/ui/tabs';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -28,6 +26,7 @@ import {
   MaintenanceWorkspaceFailure,
   type MaintenanceTab,
 } from './maintenance-tabs-shell';
+import { MaintenanceHeaderButtons } from './maintenance-page-parts';
 import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
 import { MaintenanceCoverageDocumentsDialog } from './maintenance-coverage-documents-dialog';
 import { MaintenanceCoverageFollowUpDialog } from './maintenance-coverage-follow-up-dialog';
@@ -471,15 +470,10 @@ export function MaintenanceCreateButtons({
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [coverageDialogOpen, setCoverageDialogOpen] = useState(false);
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => setCoverageDialogOpen(true)}>
-        <FileCheck2 className="size-4" />
-        Wartungsvertrag erfassen
-      </Button>
-      <Button type="button" onClick={() => setPlanDialogOpen(true)}>
-        <Plus className="size-4" />
-        Wartungsplan anlegen
-      </Button>
+    <>
+      <MaintenanceHeaderButtons
+        open={(dialog) => (dialog === 'plan' ? setPlanDialogOpen(true) : setCoverageDialogOpen(true))}
+      />
       {planDialogOpen && (
         <MaintenancePlanDialog
           open
@@ -495,6 +489,6 @@ export function MaintenanceCreateButtons({
           onSubmitted={maintenanceSubmissions.announce}
         />
       )}
-    </div>
+    </>
   );
 }

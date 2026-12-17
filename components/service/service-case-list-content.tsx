@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactElement } from 'react';
-import { MapPin, Plus, Siren } from 'lucide-react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { MapPin, Siren } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -41,6 +41,7 @@ import {
   type ServiceCaseCreateSubmission,
   type ServiceCasePendingDraft,
 } from './service-case-form-dialog';
+import { ServiceCaseListBar } from './service-list-bars';
 import { createSubmissionChannel } from './submission-channel';
 
 const submissions = createSubmissionChannel<ServiceCaseCreateSubmission>();
@@ -246,20 +247,21 @@ export function ServiceCaseListContent({
 
   return (
     <>
-      <div className="flex flex-col gap-3 md:flex-row">
-        <SearchInput
-          wrapperClassName="flex-1"
-          value={shownSearch}
-          onValueChange={(value) => {
-            setStatus(shownStatus);
-            setSearch(value);
-            navigation.navigate({ q: value, page: 1 }, 250);
-          }}
-          aria-label="Servicefälle durchsuchen"
-          placeholder="Nummer, Kunde, Einsatzort oder Anlage suchen…"
-        />
-        {/* Twelve options: at or above ten the registry requires a searchable control. */}
-        <div className="w-full md:w-60">
+      <ServiceCaseListBar
+        search={
+          <SearchInput
+            value={shownSearch}
+            onValueChange={(value) => {
+              setStatus(shownStatus);
+              setSearch(value);
+              navigation.navigate({ q: value, page: 1 }, 250);
+            }}
+            aria-label="Servicefälle durchsuchen"
+            placeholder="Nummer, Kunde, Einsatzort oder Anlage suchen…"
+          />
+        }
+        status={
+          // Twelve options: at or above ten the registry requires a searchable control.
           <SearchableSelect
             ariaLabel="Servicefälle nach Status filtern"
             value={shownStatus}
@@ -274,8 +276,8 @@ export function ServiceCaseListContent({
             searchPlaceholder="Status suchen"
             emptyMessage="Kein passender Status"
           />
-        </div>
-      </div>
+        }
+      />
       <ServiceCaseListResults
         key={`${query.search}|${query.status}|${query.page}`}
         initialPage={initialPage}
@@ -398,13 +400,12 @@ function ServiceCaseListResults({
   );
 }
 
-export function ServiceCaseCreateButton(): ReactElement {
+export function ServiceCaseCreateButton({ children }: { children: ReactNode }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
-        <Plus className="size-4" />
-        Servicefall erfassen
+        {children}
       </Button>
       {open && <ServiceCaseFormDialog open onOpenChange={setOpen} onSubmitted={submissions.announce} />}
     </>

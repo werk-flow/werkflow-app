@@ -293,8 +293,6 @@
     "components/zeiterfassung/vacation-section-request-list.tsx:fe4fc61f7b551602:1"
   ],
   "headings": [
-    "app/(app)/service/wartung/page.tsx:4d0c5526e2c7e7c8:1",
-    "app/(app)/service/wartung/page.tsx:b94e17bef48cc857:1",
     "app/(app)/zeiterfassung/einstellungen/page.tsx:757071a1d1c4a86b:1",
     "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:757071a1d1c4a86b:1",
     "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:757071a1d1c4a86b:2",

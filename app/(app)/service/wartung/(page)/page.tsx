@@ -3,10 +3,14 @@ import { redirect } from 'next/navigation';
 
 import { MaintenanceContentSkeleton } from '@/components/loading-states/maintenance-page-skeleton';
 import { MaintenanceContent, MaintenanceCreateButtons } from '@/components/service/maintenance-content';
+import {
+  MaintenanceHeader,
+  MaintenanceHeaderButtons,
+  MaintenanceVisitsSection,
+} from '@/components/service/maintenance-page-parts';
 import { ServiceReportList } from '@/components/service/service-report-list';
 import { ServiceReportListSkeleton } from '@/components/service/service-report-list-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { getMaintenanceCatalogs, getMaintenanceWorkspace } from '@/lib/maintenance/actions';
 import { parseMaintenanceWorkspaceQuery } from '@/lib/maintenance/workspace-page';
 import { getCompletedVisitPage } from '@/lib/service-reports/page-actions';
@@ -46,36 +50,21 @@ export default function MaintenancePage({
 }) {
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-2xl">
-          <h2 className="text-lg font-semibold">Wartung</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Wiederkehrende Wartung pro Einsatzort planen, fällige Arbeit in Aufträge überführen und mit
-            versionierten Nachweisen abschließen.
-          </p>
-        </div>
-        <Suspense
-          fallback={
-            <div className="flex gap-2">
-              <Skeleton className="h-9 w-44" />
-              <Skeleton className="h-9 w-48" />
-            </div>
-          }
-        >
-          <MaintenanceActions searchParams={searchParams} />
-        </Suspense>
-      </div>
+      <MaintenanceHeader
+        actions={
+          <Suspense fallback={<MaintenanceHeaderButtons />}>
+            <MaintenanceActions searchParams={searchParams} />
+          </Suspense>
+        }
+      />
       <Suspense fallback={<MaintenanceContentSkeleton />}>
         <MaintenanceWorkspace searchParams={searchParams} />
       </Suspense>
-      <section aria-labelledby="service-reports-heading" className="space-y-3">
-        <h3 id="service-reports-heading" className="text-base font-semibold">
-          Abgeschlossene Wartungsbesuche
-        </h3>
+      <MaintenanceVisitsSection>
         <Suspense fallback={<ServiceReportListSkeleton />}>
           <CompletedVisits searchParams={searchParams} />
         </Suspense>
-      </section>
+      </MaintenanceVisitsSection>
     </div>
   );
 }
