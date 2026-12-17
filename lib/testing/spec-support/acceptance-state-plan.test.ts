@@ -35,6 +35,10 @@ function request(method: string, path: string, headers: Record<string, string> =
 const NAVIGATION = request('GET', '/auftraege?_rsc=abc', { rsc: '1', 'next-router-state-tree': '[]' });
 const PREFETCH = request('GET', '/auftraege?_rsc=abc', {
   rsc: '1',
+  'next-router-segment-prefetch': '/!KGFwcCk/auftraege/__PAGE__',
+});
+const TREE_PREFETCH = request('GET', '/auftraege?_rsc=abc', {
+  rsc: '1',
   'next-router-segment-prefetch': '/_tree',
 });
 const ACTION = request('POST', '/auftraege', { 'next-action': 'a1b2' });
@@ -95,6 +99,9 @@ test('a loading capture holds the navigation of its target and every client read
   expect(interceptsRequest(plan, PREFETCH, TARGET)).toBeNull();
   expect(isTargetPrefetch(PREFETCH, TARGET)).toBe(true);
   expect(isTargetPrefetch(NAVIGATION, TARGET)).toBe(false);
+  // The router asks for the tree first and for the segment with the loading boundary after it.
+  expect(isTargetPrefetch(TREE_PREFETCH, TARGET)).toBe(false);
+  expect(isRouteLoad(TREE_PREFETCH, ORIGIN)).toBe(true);
   // Any prefetch of the app holds the push, the target's or another route's, and so does
   // every script chunk of the app, such as the one the prefetched loading boundary imports.
   // A navigation, a read, a stylesheet and another origin do not.
