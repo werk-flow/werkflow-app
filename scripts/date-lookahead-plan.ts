@@ -4,8 +4,8 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   agentHosts,
   askedDay,
-  browserLegFits,
   failedLookaheadDates,
+  holdsLongLegs,
   lookaheadDays,
   lookaheadLegs,
 } from '../lib/testing/date-lookahead';
@@ -73,7 +73,7 @@ const days = input.ASKED_DATE
     );
 const legs = lookaheadLegs(days, { sql: input.SQL, components, shards, certificateExpiry: expiry });
 for (const leg of legs) console.info(`  ${leg.name} at ${leg.instant}`);
-for (const day of days.filter((day) => day.browser && !browserLegFits(day, expiry)))
+for (const day of days.filter((day) => day.browser && !holdsLongLegs(day, expiry)))
   console.info(
     `  ${day.date} ${day.label}: no browser groups; the runner would be shut down past the expiry`,
   );

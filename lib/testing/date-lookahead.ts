@@ -15,8 +15,11 @@ const MIDDAY_UTC = 'T11:00:00Z';
 /** 00:30 in Berlin on January 1 while UTC still shows December 31: the new year on one clock only. */
 const YEAR_TURN_UTC = 'T23:30:00Z';
 
-/** A browser leg may use its whole 45-minute timeout on the shifted clock; a day holds that. */
-const BROWSER_LEG_MARGIN_MS = 24 * 60 * 60 * 1000;
+/** A leg may use its whole 45-minute timeout on the shifted clock; a day holds that. */
+const LEG_MARGIN_MS = 24 * 60 * 60 * 1000;
+
+/** The soonest GitHub shut a runner down after its clock passed the agent's certificate expiry (#286). */
+export const AGENT_CUTOFF_SECONDS = 13 * 60;
 
 export type LookaheadDay = {
   date: string;
@@ -119,18 +122,27 @@ export function agentHosts(journal: string): string[] {
 }
 
 /**
- * Whether a browser leg ends before the agent's certificate expires. A suite leg ends within minutes,
- * before the shutdown, so it runs on every date.
+ * Whether the runner holds a leg of any length on this day, because the leg ends before the agent's
+ * certificate expires. On any other day a leg must end before `AGENT_CUTOFF_SECONDS`: a suite leg
+ * and a single component area do, a browser shard and a full component shard do not.
  */
-export function browserLegFits(day: LookaheadDay, certificateExpiry: Date): boolean {
-  return Date.parse(day.instant) + BROWSER_LEG_MARGIN_MS <= certificateExpiry.getTime();
+export function holdsLongLegs(day: LookaheadDay, certificateExpiry: Date): boolean {
+  return Date.parse(day.instant) + LEG_MARGIN_MS <= certificateExpiry.getTime();
+}
+
+/** One leg per component area: a shard of several areas took up to 13.6 min (#1088). */
+function oneAreaEach(shards: readonly LookaheadShard[]): LookaheadShard[] {
+  return shards
+    .flatMap(({ groups }) => groups.split(','))
+    .map((groups, index) => ({ shard: index + 1, groups }));
 }
 
 /**
  * Every day's suite leg (unit and SQL), one leg per component shard of the full run, and, on a
  * browser day the runner can hold, one leg per browser shard. The component contracts take CI's
  * own shards, each sized to end well inside a job's timeout (`COMPONENT_SHARD_SECONDS`): in the
- * suite leg they took it to its 45-minute timeout (#1018).
+ * suite leg they took it to its 45-minute timeout (#1018). On a day past the runner's certificate
+ * each area takes a leg of its own.
  */
 export function lookaheadLegs(
   days: readonly LookaheadDay[],
@@ -144,6 +156,7 @@ export function lookaheadLegs(
   return days.flatMap((day) => {
     const name = `${day.date} ${day.label}`;
     const slug = name.replaceAll(' ', '-');
+    const long = holdsLongLegs(day, input.certificateExpiry);
     return [
       {
         name: `${name} / Suite`,
@@ -152,22 +165,20 @@ export function lookaheadLegs(
         groups: `unit:all,${input.sql}`,
         browser: false,
       },
-      ...input.components.map(({ shard, groups }) => ({
+      ...(long ? input.components : oneAreaEach(input.components)).map(({ shard, groups }) => ({
         name: `${name} / Components ${shard}`,
         slug: `${slug}-components-${shard}`,
         instant: day.instant,
         groups,
         browser: false,
       })),
-      ...(day.browser && browserLegFits(day, input.certificateExpiry) ? input.shards : []).map(
-        ({ shard, groups }) => ({
-          name: `${name} / Browser ${shard}`,
-          slug: `${slug}-browser-${shard}`,
-          instant: day.instant,
-          groups,
-          browser: true,
-        }),
-      ),
+      ...(day.browser && long ? input.shards : []).map(({ shard, groups }) => ({
+        name: `${name} / Browser ${shard}`,
+        slug: `${slug}-browser-${shard}`,
+        instant: day.instant,
+        groups,
+        browser: true,
+      })),
     ];
   });
 }
