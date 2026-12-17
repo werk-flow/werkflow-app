@@ -79,12 +79,8 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
           <h2 className="text-sm font-semibold">Meine Teams</h2>
         </div>
         {profile.teamNames.length === 0 ? (
-          <EmptyState
-            size="compact"
-            title="Noch kein Team."
-            reason="Du bist gerade keinem Team zugeordnet."
-            nextStep="Teams stellt das Büro zusammen."
-          />
+          // One line on a phone, as high as the badge row the loading screen reserves.
+          <EmptyState size="compact" title="Kein Team." reason="Das Büro teilt die Teams ein." done />
         ) : (
           <div className="flex flex-wrap gap-2">
             {profile.teamNames.map((name) => (
