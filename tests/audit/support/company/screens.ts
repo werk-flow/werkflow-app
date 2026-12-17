@@ -22,7 +22,7 @@ export type CompanyScreen = {
   at?: (company: Company) => string;
   /** What the opened page still needs, such as a month only the page can calculate. */
   prepare?: (page: Page, world: TestWorld) => Promise<void>;
-  shows: readonly [string, ...string[]];
+  shows: readonly [string | RegExp, ...(string | RegExp)[]];
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
 };
@@ -34,16 +34,12 @@ const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
 
 const year = (company: Company): string => company.today.slice(0, 4);
 const job = (number: string) => (company: Company) => `/auftraege/AUF-${year(company)}-${number}`;
+const chat = (key: string) => (company: Company) => `/ki?chat=${company.records.id('chat', key)}`;
 const project = (path: string) => (company: Company) =>
   `/auftraege/projekt/PRJ-${year(company)}-${path.replace('#', `AUF-${year(company)}-`)}`;
 
-/** What no job or project of the company has yet. The first two say that nothing holds the work up. */
-const WORK_STAYS_EMPTY = [
-  'Keine offenen Blocker',
-  'Keine zusätzlichen Voraussetzungen',
-  'Noch keine Arbeitsnachweise erfasst',
-  'Noch keine Dokumente vorhanden',
-];
+/** These regions are good news when they are empty: nothing holds the work up. */
+const NOTHING_HOLDS_UP = ['Keine offenen Blocker', 'Keine zusätzlichen Voraussetzungen'];
 
 export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   {
@@ -98,7 +94,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: job('122'),
     shows: ['Geruchsverschluss tauschen'],
     empty: [
-      ...WORK_STAYS_EMPTY,
+      ...NOTHING_HOLDS_UP,
       'Keine Abrechnungsgrundlage erfasst',
       'Noch keine Projektleitung',
       'Noch kein Material erfasst',
@@ -110,7 +106,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/[jobNumber]',
     at: job('122'),
     shows: ['Geruchsverschluss tauschen'],
-    empty: [...WORK_STAYS_EMPTY, 'Noch kein Material erfasst'],
+    empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
   },
   {
     id: 'admin-projekt',
@@ -119,9 +115,10 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: project('007'),
     shows: ['Trinkwasserstränge Haus 4 und 5 erneuern'],
     empty: [
-      ...WORK_STAYS_EMPTY,
+      ...NOTHING_HOLDS_UP,
       'Keine Abrechnungsgrundlage erfasst',
       'Keine Qualifikationen geplant',
+      'Noch keine Arbeitsnachweise erfasst',
       'Noch kein direktes Projektmaterial erfasst',
     ],
   },
@@ -131,7 +128,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...WORK_STAYS_EMPTY, 'Keine Abrechnungsgrundlage erfasst', 'Noch kein Material erfasst'],
+    empty: [...NOTHING_HOLDS_UP, 'Keine Abrechnungsgrundlage erfasst', 'Noch kein Material erfasst'],
   },
   {
     id: 'employee-projektauftrag',
@@ -139,7 +136,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...WORK_STAYS_EMPTY, 'Noch kein Material erfasst'],
+    empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
   },
   { id: 'admin-kunden', role: 'admin', route: '/kunden', shows: ['Autohaus Reinhold Fischer GmbH & Co. KG'] },
   {
@@ -148,7 +145,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/kunden/[clientId]',
     at: ({ records }) => `/kunden/${records.id('customer', 'sonnenhang')}`,
     shows: ['Beate Overmann'],
-    empty: ['Noch keine Dokumente vorhanden', 'Keine Angebote', 'Noch keine Kundenkonditionen'],
+    empty: ['Keine Angebote', 'Noch keine Kundenkonditionen'],
   },
   {
     id: 'admin-mitarbeiter',
@@ -164,9 +161,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['K-006'],
     empty: [
       'Keine Krankmeldungen erfasst',
-      'Keine Qualifikationen hinterlegt',
       'Keine geschützten Personalunterlagen vorhanden',
-      'Noch keine Änderungen festgehalten',
       'Noch keine Dokumente vorhanden',
     ],
   },
@@ -230,6 +225,122 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/zeiterfassung/einstellungen',
     shows: ['Gilt heute'],
+  },
+  {
+    id: 'admin-ki',
+    role: 'admin',
+    route: '/ki',
+    at: chat('tag'),
+    shows: ['Wann willst du beim Elektriker nachfragen?'],
+  },
+  {
+    id: 'admin-ki-freigabe',
+    role: 'admin',
+    route: '/ki',
+    at: chat('freigabe'),
+    shows: ['wartet auf deine Bestätigung'],
+  },
+  {
+    id: 'admin-ki-fehler',
+    role: 'admin',
+    route: '/ki',
+    at: chat('fehler'),
+    shows: ['Wie ist unsere Auslastung im nächsten Monat'],
+  },
+  {
+    id: 'employee-ki',
+    role: 'employee',
+    route: '/ki',
+    at: chat('feld'),
+    shows: ['Wer ist vor Ort mein Ansprechpartner?'],
+  },
+  { id: 'admin-ki-gedaechtnis', role: 'admin', route: '/ki/gedaechtnis', shows: ['Montags vor 8 Uhr'] },
+  { id: 'employee-ki-gedaechtnis', role: 'employee', route: '/ki/gedaechtnis', shows: ['Kälteschein'] },
+  {
+    id: 'admin-ki-wissen',
+    role: 'admin',
+    route: '/einstellungen/organisation/ki-wissen',
+    shows: ['Bei Gasthermen immer zuerst die Abgasmessung machen.'],
+  },
+  {
+    id: 'admin-dokumente',
+    role: 'admin',
+    route: '/dokumente',
+    shows: ['Rahmenvertrag Wohnungsbaugenossenschaft Sonnenhang.pdf'],
+  },
+  {
+    id: 'admin-qualifikationen',
+    role: 'admin',
+    route: '/qualifikationen',
+    shows: ['Arbeiten an Gasinstallationen nach TRGI'],
+  },
+  {
+    id: 'admin-mitarbeiter-qualifikationen',
+    role: 'admin',
+    route: '/mitarbeiter',
+    prepare: (page) => page.getByRole('main').getByRole('tab', { name: 'Qualifikationen' }).click(),
+    shows: ['Trinkwasserhygiene, Probenahme an Entnahmestellen'],
+  },
+  {
+    id: 'employee-qualifikationen',
+    role: 'employee',
+    route: '/qualifikationen',
+    shows: ['Sachkunde Kältemittel, Kategorie I'],
+  },
+  { id: 'admin-meldungen', role: 'admin', route: '/meldungen', shows: ['Zwischensumme je Titel'] },
+  {
+    id: 'employee-meldungen',
+    role: 'employee',
+    route: '/meldungen',
+    shows: ['Pausen werden jetzt auch ohne Netz gespeichert'],
+  },
+  {
+    id: 'admin-arbeitsvorlagen',
+    role: 'admin',
+    route: '/arbeitsvorlagen',
+    shows: ['Wartung Gas-Brennwertgerät'],
+  },
+  {
+    id: 'admin-kennzahlen',
+    role: 'admin',
+    route: '/kennzahlen',
+    // The finished jobs of a past week, and how many of them have a report.
+    shows: [/^1 von 2$/, /^2 von 2$/],
+  },
+  {
+    id: 'buero-uebergabe-auftrag',
+    role: 'buero',
+    route: '/auftraege/uebergaben/[targetType]/[targetId]',
+    at: ({ records }) => `/auftraege/uebergaben/auftrag/${records.id('job', 'oelheizung')}`,
+    shows: ['Wartung Ölheizung'],
+  },
+  {
+    id: 'buero-uebergabe-projekt',
+    role: 'buero',
+    route: '/auftraege/uebergaben/[targetType]/[targetId]',
+    at: ({ records }) => `/auftraege/uebergaben/projekt/${records.id('project', 'waschraum')}`,
+    shows: ['Abnahme Kinderwaschraum'],
+  },
+  {
+    id: 'admin-auftrag-uebergabe',
+    role: 'admin',
+    route: '/auftraege/[jobNumber]/uebergabe',
+    at: (company) => `${job('125')(company)}/uebergabe`,
+    shows: ['Notdienst Rohrbruch'],
+  },
+  {
+    id: 'admin-projekt-uebergabe',
+    role: 'admin',
+    route: '/auftraege/projekt/[projectNumber]/uebergabe',
+    at: project('004/uebergabe'),
+    shows: ['Abnahme Kinderwaschraum'],
+  },
+  {
+    id: 'admin-projektauftrag-uebergabe',
+    role: 'admin',
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe',
+    at: project('004/#098/uebergabe'),
+    shows: ['Waschrinnen angeschlossen'],
   },
 ];
 
