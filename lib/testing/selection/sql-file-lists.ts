@@ -16,6 +16,15 @@ export const SERVICE_SQL_FILES: readonly string[] = [
   'maintenance_contracts.sql',
 ];
 
+/** Writes into a closed month, against its first close, and the rules a closed month freezes (`sql:closed-period-writes`). */
+export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
+  'closed_period_writes.sql',
+  'first_period_close_concurrency.sql',
+  'period_close_pending_corrections.sql',
+  'standby_working_time_rules.sql',
+  'standby_allowance_rules.sql',
+];
+
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
 export const MAINTENANCE_VISIT_SQL_FILES: readonly string[] = [
   'maintenance_missed_visits.sql',
@@ -113,6 +122,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
   'inventory_project_signals.sql',
   'inventory_transfers.sql',
   'inventory_transfers_concurrency.sql',
+  'inventory_access_after_locks_concurrency.sql',
   'inventory_reservations.sql',
   'inventory_reservations_concurrency.sql',
   'inventory_purchase_orders.sql',
@@ -149,5 +159,12 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
 /** A replacement's plan choices, carry, leave and end, each with its correction (`sql:equipment-replacement`). */
 export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
+  'equipment_replacement_concurrency.sql',
   'equipment_replacement_ends_plans.sql',
+];
+
+/** A payroll export after a failed or abandoned one, and against a reopen of its month (`sql:payroll-export-recovery`). */
+export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
+  'payroll_export_recovery.sql',
+  'payroll_export_reopen_concurrency.sql',
 ];

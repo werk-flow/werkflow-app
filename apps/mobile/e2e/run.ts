@@ -1,0 +1,159 @@
+import { spawnSync } from 'node:child_process';
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { APP_VARIANTS } from '../src/variant.ts';
+import { androidDevice, androidSdk, iosSimulator, output, waitForIos } from './devices.ts';
+import {
+  ALLOWED_ANDROID_PERMISSIONS,
+  ALLOWED_IOS_USAGE_DESCRIPTIONS,
+  androidPermissions,
+  iosUsageDescriptions,
+  permissionProblems,
+} from './permissions.ts';
+import { MAESTRO } from './tools.ts';
+
+// A device job's body (docs/technical/architecture.md, "Run the app on a device"): builds the app
+// once as a Release build with its JavaScript inside, checks its permissions, installs it and runs
+// the Maestro flows. No step signs with a secret or uses an account.
+// Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]
+// --no-build runs the flows on the build of an earlier call.
+const [platform, ...rest] = process.argv.slice(2);
+const build = !rest.includes('--no-build');
+const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');
+if ((platform !== 'android' && platform !== 'ios') || extra.length || flow?.startsWith('-')) {
+  console.error('Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]');
+  process.exit(2);
+}
+if (platform === 'ios' && process.platform !== 'darwin')
+  throw new Error('An iOS build needs macOS with Xcode, so this machine cannot run it.');
+
+// The app testers get, against the staging server: variant.ts gives only `production` PROD.
+const variant = 'staging';
+const { applicationId } = APP_VARIANTS[variant];
+const app = resolve(import.meta.dir, '..');
+const logs = resolve(app, '../../.agent-logs/mobile', platform);
+mkdirSync(logs, { recursive: true });
+
+/** Runs a command in `cwd` with its output in a log of its own, whose end a failure shows. */
+function logged(name: string, command: string, args: readonly string[], cwd = app): void {
+  const log = join(logs, `${name}.log`);
+  const started = Date.now();
+  console.info(`[mobile] ${name}: ${command} ${args.join(' ')}`);
+  const file = openSync(log, 'w');
+  const ran = spawnSync(command, args, {
+    cwd,
+    stdio: ['ignore', file, file],
+    env: {
+      ...process.env,
+      APP_VARIANT: variant,
+      CI: '1',
+      EXPO_NO_TELEMETRY: '1',
+      LANG: 'en_US.UTF-8',
+      MAESTRO_CLI_NO_ANALYTICS: '1',
+    },
+  });
+  closeSync(file);
+  if (ran.status !== 0) {
+    console.error(readFileSync(log, 'utf8').split('\n').slice(-120).join('\n'));
+    throw new Error(`${name} ended with ${ran.error?.message ?? ran.signal ?? ran.status}. Its log: ${log}`);
+  }
+  console.info(`[mobile] ${name}: passed in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+const prebuild = (): void =>
+  logged('prebuild', resolve(app, '../../node_modules/.bin/expo'), [
+    'prebuild',
+    '--clean',
+    '--no-install',
+    '--platform',
+    platform,
+  ]);
+
+const APK = join(app, 'android/app/build/outputs/apk/release/app-release.apk');
+function buildAndroid(): void {
+  prebuild();
+  // The emulator's architecture only. The template signs with its own public debug key.
+  logged(
+    'build',
+    './gradlew',
+    [
+      'assembleRelease',
+      '--no-daemon',
+      '--build-cache',
+      '--console=plain',
+      '-PreactNativeArchitectures=x86_64',
+    ],
+    join(app, 'android'),
+  );
+}
+function androidAppPermissions(): string[] {
+  const tools = join(androidSdk(), 'build-tools');
+  const newest = readdirSync(tools).toSorted((left, right) =>
+    right.localeCompare(left, 'en', { numeric: true }),
+  )[0];
+  if (!newest) throw new Error(`${tools} holds no build tools.`);
+  return androidPermissions(output(join(tools, newest, 'aapt2'), ['dump', 'permissions', APK]));
+}
+
+const IOS = join(app, 'ios');
+const IOS_PRODUCTS = join(IOS, 'build/Build/Products/Release-iphonesimulator');
+const XCODE_CACHE = join(homedir(), 'Library/Caches/werkflow-xcode');
+const named = (folder: string, suffix: string): string => {
+  const name = readdirSync(folder).find((entry) => entry.endsWith(suffix));
+  if (!name) throw new Error(`${folder} holds no ${suffix}.`);
+  return name;
+};
+function buildIos(): void {
+  prebuild();
+  logged('pods', 'pod', ['install'], IOS);
+  const workspace = named(IOS, '.xcworkspace');
+  logged(
+    'build',
+    'xcodebuild',
+    [
+      ...['-workspace', workspace, '-scheme', workspace.replace('.xcworkspace', '')],
+      ...['-configuration', 'Release', '-sdk', 'iphonesimulator'],
+      ...['-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', 'build'],
+      ...['ARCHS=arm64', 'CODE_SIGNING_ALLOWED=NO', 'COMPILER_INDEX_STORE_ENABLE=NO'],
+      // Xcode's compilation cache, which the next build on the same toolchain reads.
+      ...['COMPILATION_CACHE_ENABLE_CACHING=YES', `COMPILATION_CACHE_CAS_PATH=${XCODE_CACHE}`, 'build'],
+    ],
+    IOS,
+  );
+}
+const iosApp = (): string => join(IOS_PRODUCTS, named(IOS_PRODUCTS, '.app'));
+const iosAppPermissions = (): string[] =>
+  iosUsageDescriptions(
+    JSON.parse(output('plutil', ['-convert', 'json', '-o', '-', join(iosApp(), 'Info.plist')])),
+  );
+
+let device = platform === 'ios' ? iosSimulator() : undefined;
+try {
+  if (build) (platform === 'android' ? buildAndroid : buildIos)();
+
+  const problems =
+    platform === 'android'
+      ? permissionProblems(androidAppPermissions(), ALLOWED_ANDROID_PERMISSIONS)
+      : permissionProblems(iosAppPermissions(), ALLOWED_IOS_USAGE_DESCRIPTIONS);
+  for (const problem of problems)
+    console.error(`::error title=Permissions::${problem} (apps/mobile/e2e/permissions.ts).`);
+  // The flows still run, so one job reports both.
+  if (problems.length) process.exitCode = 1;
+
+  if (device) waitForIos(device.id);
+  device ??= await androidDevice(logs);
+  console.info(`[mobile] device: ${device.id}`);
+  if (platform === 'android')
+    logged('install', join(androidSdk(), 'platform-tools/adb'), ['-s', device.id, 'install', '-r', APK]);
+  else logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
+  const results = join(logs, 'flows');
+  rmSync(results, { recursive: true, force: true });
+  logged('flows', MAESTRO, [
+    ...['--device', device.id, 'test', '--test-output-dir', results],
+    ...['-e', `APP_ID=${applicationId}`, flow ? resolve(flow) : join(import.meta.dir, 'flows')],
+  ]);
+  console.info(readFileSync(join(logs, 'flows.log'), 'utf8'));
+} finally {
+  device?.stop();
+}

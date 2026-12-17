@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { CI_JOBS, type CiJob } from '../ci/dag';
+import { CI_JOBS, type CiJob, isDeviceJob } from '../ci/dag';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import type { DependencyChange } from './dependency-change';
 import type { FastTierPlan } from './fast-tier';
@@ -363,8 +363,11 @@ function toolingClass(input: {
     } else if (dependency) runs(`Tooling input changed: ${dependency.reason}`, CI_JOBS);
     else if (action !== undefined) {
       const jobs = input.actionJobs[action] ?? CI_JOBS;
-      // Any job's setup can change the build the browser shards serve, so the sample runs too.
-      runs(`Tooling input changed: ${file}, used by ${jobs.join(', ')}`, [...jobs, 'browser']);
+      // Any other job's setup can change the build the browser shards serve, so the sample runs too.
+      runs(
+        `Tooling input changed: ${file}, used by ${jobs.join(', ')}`,
+        jobs.every(isDeviceJob) ? jobs : [...jobs, 'browser'],
+      );
     } else if (TOOLING_INPUTS.test(file) || input.runnerModules.has(file))
       runs(`Tooling input changed: ${file}`, CI_JOBS);
   }
@@ -678,6 +681,8 @@ export function plannerOutputs(input: {
   fast: FastTierPlan;
   /** `step:e-invoices` when the run checks the reference e-invoices, else empty. */
   selectedInvoices: string;
+  /** Both device jobs' steps (dag.ts `DEVICE_STEPS`) when a change reaches the phone app, else empty. */
+  selectedDevices: string;
   /** When the browser shards may start, as ISO time, or empty to start them now. */
   midnightUntil: string;
   componentShards: readonly CiShard[];
@@ -706,6 +711,7 @@ export function plannerOutputs(input: {
     selected_static: fast.static.join(),
     selected_lint: fast.lint.join(),
     selected_invoices: input.selectedInvoices,
+    selected_devices: input.selectedDevices,
   };
 }
 
@@ -717,6 +723,7 @@ export function planLog(
   plan: CiPlan,
   fastReasons: Readonly<Record<string, string>>,
   invoices: string | undefined,
+  devices: string | undefined,
 ): string[] {
   return [
     `[ci-plan] ${plan.fullReason ? `Full run: ${JSON.stringify(plan.fullReason)}` : plan.tooling.browser ? `Tooling sample: ${JSON.stringify(plan.tooling.browser)}` : 'Selection by diff'}; ${plan.browser.length} browser groups in ${plan.shards.length} shards.`,
@@ -727,5 +734,6 @@ export function planLog(
       ([id, reason]) => `  ${JSON.stringify(id)} | ${JSON.stringify(reason)}`,
     ),
     `[ci-plan] E-invoices: ${invoices === undefined ? 'no change reaches them' : JSON.stringify(invoices)}.`,
+    `[ci-plan] Phone app: ${devices === undefined ? 'no change reaches it' : JSON.stringify(devices)}.`,
   ];
 }

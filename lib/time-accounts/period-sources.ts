@@ -249,7 +249,7 @@ function startPeriodCorrectionReads(admin: AdminClient, context: { orgId: string
       (from, to) =>
         admin
           .from('time_correction_request_revisions')
-          .select('request_id, revision, proposed_snapshot')
+          .select('request_id, revision, before_snapshot, proposed_snapshot')
           .eq('organization_id', context.orgId)
           .order('request_id')
           .order('revision')

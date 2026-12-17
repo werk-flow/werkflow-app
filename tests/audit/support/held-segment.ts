@@ -4,13 +4,10 @@ import { classifyRouteRequest, type RouteRequestKind } from '../../../lib/testin
 import { settled } from '../../golden/support/steps/interaction';
 import { observed, watchInFlight } from './acceptance-in-flight';
 import { ALL_REQUESTS } from './acceptance-interception';
-import { navigationStart } from './acceptance-state-plan';
+import { isTreePrefetch, navigationStart } from './acceptance-state-plan';
 import { appRouter } from './acceptance-states';
 import { nextFrames } from './layout-measure';
 import { openSurface } from './surface-routes';
-
-/** The prefetch of a route's tree: it names the route's segments and carries none of them. */
-const TREE_PREFETCH = '/_tree';
 
 function kindOf(route: Route): RouteRequestKind {
   const { method, headers } = observed(route.request());
@@ -37,7 +34,7 @@ export async function expectNoParentSkeleton(
       !holding ||
       !answersChild ||
       decodeURIComponent(new URL(request.url()).pathname) !== child ||
-      request.headers()['next-router-segment-prefetch'] === TREE_PREFETCH
+      isTreePrefetch(observed(request))
     )
       return route.fallback();
     held.push(route);

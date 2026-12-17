@@ -233,13 +233,30 @@ test("a browser leg runs only on a date that ends a day before the runner agent'
     certificateExpiry,
   });
 
-  // Past the expiry GitHub shuts the runner down within 13 to 20 minutes; the suite ends first.
+  // Past the expiry GitHub shuts the runner down after 13 to 20 minutes; the suite ends first.
   expect(legs.filter((leg) => !leg.name.includes('/ Components')).map((leg) => leg.name)).toEqual([
     '2026-12-21 asked / Suite',
     '2026-12-21 asked / Browser 1',
     '2026-12-21 asked / Browser 2',
     '2026-12-22 asked / Suite',
     '2026-12-31 asked / Suite',
+  ]);
+});
+
+test("past the runner agent's certificate each component area runs in a leg of its own, and none is lost", () => {
+  const componentLegs = (date: string) =>
+    lookaheadLegs([askedDay(date)], { ...input, certificateExpiry: new Date('2026-12-22T23:59:59Z') })
+      .filter((leg) => leg.name.includes('/ Components'))
+      .map((leg) => [leg.name, leg.slug, leg.groups]);
+
+  expect(componentLegs('2026-12-21').map(([, , groups]) => groups)).toEqual([
+    'ui:contracts:calendar,ui:contracts:work',
+    'ui:contracts:shell',
+  ]);
+  expect(componentLegs('2026-12-31')).toEqual([
+    ['2026-12-31 asked / Components 1', '2026-12-31-asked-components-1', 'ui:contracts:calendar'],
+    ['2026-12-31 asked / Components 2', '2026-12-31-asked-components-2', 'ui:contracts:work'],
+    ['2026-12-31 asked / Components 3', '2026-12-31-asked-components-3', 'ui:contracts:shell'],
   ]);
 });
 

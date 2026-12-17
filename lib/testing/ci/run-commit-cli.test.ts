@@ -283,6 +283,7 @@ const EMPTY_OUTPUTS = {
   selected_components: '',
   component_shards: '[]',
   selected_invoices: '',
+  selected_devices: '',
 };
 
 /**

@@ -9,7 +9,7 @@ export function observed(request: Request): ObservedRequest {
 export type InFlight = {
   /** The app's route prefetches and script chunks still in flight, those started before any helper ran included. */
   routeLoads: (origin: string) => number;
-  /** Whether the current document sent a prefetch of the target, a link's before any helper ran included. */
+  /** Whether the current document sent the prefetch of the target's segment, a link's before any helper ran included. */
   targetPrefetched: (target: { origin: string; path: string }) => boolean;
   unheld: (held: ReadonlySet<Request>) => number;
   stop: () => void;

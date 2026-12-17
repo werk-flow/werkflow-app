@@ -55,6 +55,20 @@ function entry(
     ...fields,
   };
 }
+/** More calculated months than the Zeitkonto lists, newest first, each with a result of one person. */
+function calculatedMonths(prefix: string, employeeRecordId: string, newest: { year: number; month: number }) {
+  const day = (monthsBack: number, date: number) =>
+    new Date(Date.UTC(newest.year, newest.month - 1 - monthsBack, date)).toISOString().slice(0, 10);
+  return Array.from({ length: 25 }, (_, index) => ({
+    id: `${prefix}-${index}`,
+    organization_id: ORGANIZATION_A,
+    period_start_date: day(index, 1),
+    period_end_date: day(index - 1, 0),
+    state: 'closed',
+    current_calculation_id: `${prefix}-calculation-${index}`,
+    'calculation.results.employee_record_id': employeeRecordId,
+  }));
+}
 const record = (id: string, userId: string) => ({
   id,
   organization_id: ORGANIZATION_A,
@@ -140,7 +154,11 @@ const world = installActionWorld({
       period_end_date: '2026-11-30',
       state: 'closed',
       current_calculation_id: novemberCalculation,
+      // The in-memory admin reads a nested embed's filter from its dotted name.
+      'calculation.results.employee_record_id': callerRecord,
     },
+    // Months from before the caller joined: only a coworker has a result in them.
+    ...calculatedMonths('before-joining', otherRecord, { year: 2024, month: 9 }),
   ],
   time_period_employee_results: [
     {
@@ -300,6 +318,39 @@ assert.deepEqual(
   'the Zeitkonto page and the phone agree',
 );
 assert.deepEqual(pageAccount.data.events, time.timeAccount.events);
+
+// „Ältere Monate“ counts the caller's own months, never the organization's months before they joined.
+assert.deepEqual(
+  [pageAccount.data.hasMorePeriods, time.timeAccount.hasMorePeriods],
+  [false, false],
+  'months of other people are no older months of the caller',
+);
+const periodRows = tableRows(world, 'time_periods');
+const resultRows = tableRows(world, 'time_period_employee_results');
+const ownOlderMonths = calculatedMonths('own-older', callerRecord, { year: 2026, month: 10 });
+const ownOlderResults = ownOlderMonths.map((month) => ({
+  organization_id: ORGANIZATION_A,
+  calculation_id: month.current_calculation_id,
+  employee_record_id: callerRecord,
+  target_minutes: 9600,
+  credited_minutes: 9600,
+  period_delta_minutes: 0,
+  closing_balance_minutes: 120,
+  authoritative_targets: true,
+}));
+// Newest first in the table: the in-memory admin applies the limit but no order.
+periodRows.push(...ownOlderMonths);
+resultRows.push(...ownOlderResults);
+asBearer('employee');
+const longAccount = (await readOwnTime()).timeAccount;
+assert.deepEqual(
+  longAccount.periods.map((period) => period.startDate),
+  ['2026-11-01', ...ownOlderMonths.slice(0, 23).map((month) => month.period_start_date)],
+  'the list holds 24 of the caller’s own months',
+);
+assert.equal(longAccount.hasMorePeriods, true, 'the caller has older months');
+periodRows.splice(-ownOlderMonths.length);
+resultRows.splice(-ownOlderResults.length);
 
 // The content version is the weak ETag; read time stays outside it.
 const etag = response.headers.get('etag');

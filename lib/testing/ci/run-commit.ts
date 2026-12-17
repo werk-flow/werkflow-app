@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { runPlanOf } from './check';
-import { CI_DAG, type CiEvent, type CiJob } from './dag';
+import { CI_DAG, type CiEvent, type CiJob, isDeviceJob } from './dag';
 import type { CiResult, RunPlan } from './results';
 import { endReceipt, type ReceiptRun, startReceipt } from './run-commit-receipts';
 import { ciBrowserStartWaitMs } from '../runner/group-schedule';
@@ -476,7 +476,14 @@ async function startUnit(
     return;
   }
   deps.log(`[run] ${name}: started`);
-  let state: UnitState = await deps.jobs.run(taskOf(input, unit), signal).then(
+  const started: Promise<ExecutorOutcome> = isDeviceJob(unit.job)
+    ? Promise.resolve({
+        exitCode: null,
+        detail:
+          'not started: this runner has no phone, so only GitHub Actions can run it (docs/technical/architecture.md, "Run the app on a device")',
+      })
+    : deps.jobs.run(taskOf(input, unit), signal);
+  let state: UnitState = await started.then(
     (outcome) => {
       deps.log(`[run] ${name}: ${outcome.detail}`);
       if (signal.aborted) return 'cancelled';
