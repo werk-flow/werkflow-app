@@ -18,6 +18,7 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     android: { package: applicationId },
     plugins: [
       'expo-router',
+      './plugins/with-label-proof.js',
       // Without its generated `exp+<slug>` scheme the development client opens through each
       // variant's own scheme, so two installed variants never answer the same link.
       ['expo-dev-client', { addGeneratedScheme: false }],
