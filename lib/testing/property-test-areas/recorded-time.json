@@ -1,7 +1,15 @@
 {
   "area": "Recorded time",
   "rule": "breaks and the break rule in totals and calendar, work and overtime against the target, sessions and shift ends, recovery after an open session, closed-period days, the Berlin week",
-  "roots": ["lib/time-tracking"],
+  "roots": [
+    "lib/time-tracking",
+    "packages/contracts/src/activity-selection-schema.ts",
+    "packages/contracts/src/time-activity.ts",
+    "packages/domain/src/clock-echo.ts",
+    "packages/domain/src/clock-state.ts",
+    "packages/domain/src/live-minutes.ts",
+    "packages/domain/src/standby-working-time.ts"
+  ],
   "covered": [
     "lib/time-tracking/activity-intervals.ts",
     "lib/time-tracking/calendar-blocks.ts",
@@ -16,7 +24,8 @@
     "lib/time-tracking/standby-rule.ts",
     "lib/time-tracking/validation.ts",
     "lib/time-tracking/weekly.ts",
-    "lib/time-tracking/work-sessions.ts"
+    "lib/time-tracking/work-sessions.ts",
+    "packages/domain/src/standby-working-time.ts"
   ],
   "exempt": {
     "lib/time-tracking/action-access.ts": "Server helpers for membership and a day's entries; the day bounds come from lib/date-time/berlin.ts.",
@@ -24,7 +33,6 @@
     "lib/time-tracking/active-jobs.ts": "Collects job ids from open sessions for the picker; no time arithmetic.",
     "lib/time-tracking/activity-days.ts": "Groups activities by day for display; the pairing lives in activity-intervals.ts.",
     "lib/time-tracking/activity-interval-labels.ts": "German labels for an activity's span and duration.",
-    "lib/time-tracking/activity-selection-schema.ts": "Zod shape of an activity selection.",
     "lib/time-tracking/approval-holder-reads.ts": "Reads who holds the time-approval responsibility; no time arithmetic.",
     "lib/time-tracking/approval-queue.ts": "Reads the pending approval queue; no time arithmetic.",
     "lib/time-tracking/break-policy-read.ts": "Reads the stored break rule; its steps live in settings.ts.",
@@ -35,7 +43,7 @@
     "lib/time-tracking/change-request-visibility.ts": "Who may see a change request; a permission rule, not a time rule.",
     "lib/time-tracking/clock-actions.ts": "Which clock actions the dock offers; no time arithmetic.",
     "lib/time-tracking/clock-day-summary.ts": "Today's activity sentence and working time for display; the spec calls current-day totals display only.",
-    "lib/time-tracking/clock-echo.ts": "Applies the optimistic echo of a clock transition in the browser.",
+    "lib/time-tracking/clock-echo.ts": "Re-exports packages/domain/src/clock-echo.ts for the components.",
     "lib/time-tracking/clock-state-actions.ts": "Server Actions that read and end the clock state.",
     "lib/time-tracking/clock-state-events.ts": "Which realtime events concern the clock.",
     "lib/time-tracking/closed-period-reads.ts": "Reads the closed periods; the date rule lives in closed-period-dates.ts.",
@@ -72,6 +80,11 @@
     "lib/time-tracking/transition-hash.ts": "Hashes a transition request for idempotency.",
     "lib/time-tracking/transition-pairs.ts": "Whether a break end is followed by a clock-in; the generated days resume work that legacy way, and the session, activity and validation properties count it.",
     "lib/time-tracking/types.ts": "Types and labels of the time model.",
-    "lib/time-tracking/validation-messages.ts": "German messages of validation failures."
+    "lib/time-tracking/validation-messages.ts": "German messages of validation failures.",
+    "packages/contracts/src/activity-selection-schema.ts": "Zod shape of an activity selection.",
+    "packages/contracts/src/time-activity.ts": "Types of an activity selection.",
+    "packages/domain/src/clock-echo.ts": "Applies the optimistic echo of a clock transition on the device.",
+    "packages/domain/src/clock-state.ts": "Types of the live clock.",
+    "packages/domain/src/live-minutes.ts": "The elapsed minutes of a running activity, exercised by the live-totals and member-day properties."
   }
 }
