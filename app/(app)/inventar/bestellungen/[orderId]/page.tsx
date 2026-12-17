@@ -36,11 +36,7 @@ async function PurchaseOrderData({ orderId }: { orderId: string }) {
         }
       />
     );
-  return (
-    <RegionLoadError title="Die Bestellung konnte nicht geladen werden">
-      Die Bestellung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-    </RegionLoadError>
-  );
+  return <RegionLoadError title="Die Bestellung konnte nicht geladen werden" />;
 }
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ orderId: string }> }) {

@@ -18,14 +18,12 @@ export function CalendarReadError({
   // Every failure keeps the calendar's title, on the office start the page's level-one heading.
   const failure =
     kind === 'preferences_failed' ? (
-      <RegionLoadError>
-        Deine Kalenderansicht konnte nicht geladen werden. Bitte versuche es erneut.
-      </RegionLoadError>
+      <RegionLoadError title="Deine Kalenderansicht konnte nicht geladen werden" />
     ) : (
       <RegionLoadError title="Der Kalender konnte nicht geladen werden">
         {kind === 'members_failed'
-          ? 'Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.'
-          : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar. Versuche es in einem Moment erneut.'}
+          ? 'Die Mitarbeiterliste ist gerade nicht erreichbar.'
+          : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'}
       </RegionLoadError>
     );
   return (

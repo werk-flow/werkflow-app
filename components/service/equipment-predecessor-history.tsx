@@ -34,6 +34,7 @@ export function EquipmentPredecessorHistorySection({
   // first page that differs (a backdated event) starts the paging over.
   const firstPage = initial.events.map((event) => event.id).join(',');
   const older = loaded?.firstPage === firstPage ? loaded : undefined;
+  // Hidden while empty: the replaced Anlage has no history to continue.
   if (initial.events.length === 0) return null;
   // An event recorded while paging shifts later offsets by one; each event shows once.
   const events = [

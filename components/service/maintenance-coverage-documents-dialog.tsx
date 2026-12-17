@@ -64,13 +64,12 @@ export function MaintenanceCoverageDocumentsDialog({
             />
           ) : state.status === 'failed' ? (
             <SectionError
+              title="Die Dokumente dieses Wartungsvertrags konnten nicht geladen werden"
               onRetry={() => {
                 setState({ status: 'loading' });
                 setAttempt((count) => count + 1);
               }}
-            >
-              Die Dokumente dieses Wartungsvertrags konnten nicht geladen werden.
-            </SectionError>
+            />
           ) : (
             <ContextualDocumentsSection
               title="Dokumente & Bilder"

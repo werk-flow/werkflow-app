@@ -26,7 +26,7 @@ export function TimeActivityStatusNotice({
       )}
       {statusError && (
         <Button type="button" variant="outline" onClick={onRetry}>
-          Erneut laden
+          Erneut versuchen
         </Button>
       )}
     </>

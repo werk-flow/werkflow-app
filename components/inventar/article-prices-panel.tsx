@@ -268,11 +268,7 @@ function ArticleNewPriceSection({
 /** Today's prices and the history, or the failure of their read with its retry. */
 function RecordedPrices({ prices, priceDate }: { prices: ArticlePriceEntry[] | null; priceDate: string }) {
   if (prices === null) {
-    return (
-      <RegionLoadError title="Preise nicht geladen">
-        Die Preise des Artikels konnten nicht geladen werden. Versuche es noch einmal.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Preise des Artikels konnten nicht geladen werden" />;
   }
   return (
     <>

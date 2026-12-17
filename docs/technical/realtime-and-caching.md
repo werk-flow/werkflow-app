@@ -56,7 +56,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - An optimistic list edit (`useOptimisticList`) leaves the list only after an authoritative read confirms it; until then its row carries `data-unconfirmed` and `aria-busy`, and `<html data-unconfirmed-layer>` covers a removal.
 - A saved result reaches every view that shows it, and another session within the live target.
 - Any read of an organization-sized table or set-returning function has a page boundary, a limit or a reviewed bound. An id list in a PostgREST filter string (`.not`, `.filter`, `.or`) is a literal or a reviewed bounded site.
-- A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut laden“ after a failed read, and orders numbers naturally in the database.
+- A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut versuchen“ after a failed read, and orders numbers naturally in the database.
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
 - The authenticated layout waits for identity, organization and profile only.

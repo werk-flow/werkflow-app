@@ -39,12 +39,7 @@ async function AuftraegeData({
     loadJobListPage(queries),
     getOrgMembersForUser(activeOrgId, userId),
   ]).catch(() => null);
-  if (!result || !result[1].success)
-    return (
-      <RegionLoadError title="Aufträge konnten nicht geladen werden">
-        Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+  if (!result || !result[1].success) return <RegionLoadError title="Aufträge konnten nicht geladen werden" />;
   const [data, membersRead] = result;
   return (
     <AuftraegeContent

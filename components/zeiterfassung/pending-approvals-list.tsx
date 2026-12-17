@@ -1,6 +1,5 @@
 'use client';
 
-import { Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -112,13 +111,12 @@ export function PendingApprovalsList({
   // Show error only if we have no items (initial load failed)
   // If we have items, show inline error message below the header
   if (error && allItems.length === 0) {
-    return <SectionError onRetry={onRetry}>{error}</SectionError>;
+    return <SectionError title={error} onRetry={onRetry} />;
   }
 
   if (allItems.length === 0) {
     return (
       <EmptyState
-        icon={Check}
         title="Keine ausstehenden Anträge"
         reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
         done

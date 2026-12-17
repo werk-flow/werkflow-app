@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { TextQuote, Undo2 } from 'lucide-react';
+import { Undo2 } from 'lucide-react';
 
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { ListToolbar } from '@/components/shared/list-toolbar';
 import { useBanner } from '@/components/ui/banner';
@@ -361,17 +361,15 @@ function TextBlocksEmpty({
   if (!hasAnyTextBlock) {
     return (
       <EmptyState
-        icon={TextQuote}
         title="Noch keine Textbausteine"
         reason="Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen."
-        nextStep="Lege den ersten über „Textbaustein anlegen“ an."
+        action={<PageActionButton variant="outline">Ersten Textbaustein anlegen</PageActionButton>}
       />
     );
   }
   const archiveOnly = query.view === 'archiviert' && !query.search && !query.kind;
   return (
     <EmptyState
-      icon={TextQuote}
       title="Keine Textbausteine gefunden"
       reason={
         archiveOnly

@@ -35,16 +35,16 @@ export function WorkRequestEntriesView({
 }) {
   if (view.data === undefined) {
     return view.isLoading ? null : (
-      <SectionError className={className} onRetry={view.replace}>
-        {view.error ?? WORK_REQUEST_ENTRIES_LOAD_FAILED}
-      </SectionError>
+      <SectionError
+        title={view.error ?? WORK_REQUEST_ENTRIES_LOAD_FAILED}
+        className={className}
+        onRetry={view.replace}
+      />
     );
   }
   if (view.data.length === 0) {
     return view.isStale ? (
-      <SectionError className={className} onRetry={view.replace}>
-        {REFRESH_FAILED}
-      </SectionError>
+      <SectionError title={REFRESH_FAILED} className={className} onRetry={view.replace} />
     ) : null;
   }
 

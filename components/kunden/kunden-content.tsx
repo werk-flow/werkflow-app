@@ -10,7 +10,7 @@ import { ListPagination } from '@/components/shared/list-pagination';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { ClientsListBar } from './clients-list-bar';
 import { ClientsTable } from './clients-table';
-import { clientCreations } from './create-client-dialog';
+import { clientCreations, CreateClientDialog } from './create-client-dialog';
 import { CLIENT_PLACEMENT } from './list-placements';
 import type { ClientRowActions } from './client-actions-menu';
 import {
@@ -366,6 +366,8 @@ function KundenList(props: KundenListProps) {
   );
   const rowActions = useKundenRowActions(list, view, live, handleClientSaved, showBanner);
   const { removalTarget } = rowActions;
+  // The empty list's own opener: the header's dialog lives outside this Suspense boundary.
+  const [createOpen, setCreateOpen] = useState(false);
 
   return (
     <UsableContent name="kunden" count={filteredRows.length}>
@@ -389,8 +391,10 @@ function KundenList(props: KundenListProps) {
           actions={rowActions.actions}
           isFiltered={searchQuery.trim() !== ''}
           onResetSearch={() => search.onChange('')}
+          onCreate={() => setCreateOpen(true)}
         />
       </div>
+      {createOpen && <CreateClientDialog open onOpenChange={setCreateOpen} />}
       {removalTarget && (
         <ClientRemovalDialog
           key={removalTarget.client.id}

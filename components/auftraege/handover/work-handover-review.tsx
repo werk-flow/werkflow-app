@@ -29,11 +29,11 @@ import { WorkHandoverSourceSelection } from './work-handover-source-selection';
  */
 export function WorkHandoverSection({
   initialWorkspace,
-  workHref,
+  nextStep,
 }: {
   initialWorkspace: WorkHandoverWorkspace;
-  /** The job or project page, where the next step of an empty review happens. */
-  workHref: string;
+  /** `WorkHandoverNextStep`, shown while nothing can be handed over. */
+  nextStep: ReactElement;
 }): ReactElement {
   const review = useWorkHandoverReview(initialWorkspace);
   const actions = createWorkHandoverActions(initialWorkspace, review);
@@ -80,7 +80,7 @@ export function WorkHandoverSection({
         {canEdit ? (
           <WorkHandoverSourceSelection
             initialWorkspace={initialWorkspace}
-            workHref={workHref}
+            nextStep={nextStep}
             review={review}
             actions={actions}
           />

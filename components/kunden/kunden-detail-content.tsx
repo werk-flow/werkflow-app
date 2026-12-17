@@ -193,9 +193,7 @@ function KundenDetailActivityColumn({
           initialBundle={relationshipBundle}
         />
       ) : (
-        <RegionLoadError>
-          Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden.
-        </RegionLoadError>
+        <RegionLoadError title="Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden" />
       )}
 
       <KundenLinkedWorkSection
@@ -254,13 +252,13 @@ function KundenDetailOverviewColumn({
           equipmentLoadFailed={equipmentLoadFailed}
         />
       ) : (
-        <RegionLoadError>Ansprechpartner und Einsatzorte konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Ansprechpartner und Einsatzorte konnten nicht geladen werden" />
       )}
 
       {siteRoles ? (
         <ClientHeldRolesCard clientId={client.id} roles={siteRoles} />
       ) : (
-        <RegionLoadError>Die Rollen an Einsatzorten konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Rollen an Einsatzorten konnten nicht geladen werden" />
       )}
 
       <KundenDocumentsColumn client={client} documents={documents} isAdminOrManager={isAdminOrManager} />
@@ -444,7 +442,7 @@ function KundenDocumentsColumn({
           canManage={isAdminOrManager}
         />
       ) : (
-        <RegionLoadError>Die Kundendokumente konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Kundendokumente konnten nicht geladen werden" />
       )}
     </div>
   );
@@ -484,9 +482,7 @@ function KundenLinkedWorkSection({
           emptyReason="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
         />
       ) : (
-        <RegionLoadError>
-          Die Aufträge und Projekte dieses Kunden konnten nicht geladen werden.
-        </RegionLoadError>
+        <RegionLoadError title="Die Aufträge und Projekte dieses Kunden konnten nicht geladen werden" />
       )}
     </div>
   );

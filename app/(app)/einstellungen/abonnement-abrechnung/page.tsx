@@ -23,9 +23,7 @@ export default async function BillingSettingsPage() {
     return (
       <>
         {live}
-        <RegionLoadError title="Abo und Rechnungen konnten nicht geladen werden">
-          Deine Abrechnung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Abo und Rechnungen konnten nicht geladen werden" />
       </>
     );
   }

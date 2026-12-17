@@ -40,6 +40,7 @@ export function GoodsReceiptButton({ order }: { order: PurchaseOrderDetail }) {
   const [open, setOpen] = useState(false);
   const waiting = receiptDialog.useWaiting(open);
   const lines = receivableLines(order);
+  // Hidden while empty: no line has anything left to receive.
   if (lines.length === 0) return null;
   return (
     <>

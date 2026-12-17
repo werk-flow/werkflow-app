@@ -22,11 +22,7 @@ export default async function EmployeesSettingsPage(): Promise<ReactElement> {
   if (!result.success) {
     if (result.error === 'not_authenticated') redirect('/login');
     if (result.error === 'no_active_org') redirect('/dashboard');
-    return (
-      <RegionLoadError title="Die Verantwortlichkeiten konnten nicht geladen werden">
-        Die Einstellungen sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Verantwortlichkeiten konnten nicht geladen werden" />;
   }
 
   return (

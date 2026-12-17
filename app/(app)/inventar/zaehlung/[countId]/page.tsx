@@ -45,11 +45,7 @@ async function StockCountData({ countId }: { countId: string }) {
         <DiscardCount countId={countId} />
       </div>
     );
-  return (
-    <RegionLoadError title="Die Zählung konnte nicht geladen werden">
-      Die Zählung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-    </RegionLoadError>
-  );
+  return <RegionLoadError title="Die Zählung konnte nicht geladen werden" />;
 }
 
 export default async function StockCountPage({ params }: { params: Promise<{ countId: string }> }) {

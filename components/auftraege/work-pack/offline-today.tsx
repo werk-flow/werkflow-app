@@ -69,7 +69,6 @@ function TodayList({ assignments }: { assignments: FieldSyncTodayAssignment[] })
   if (assignments.length === 0)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Einsätze für heute"
         reason="Auf deinem Gerät ist für heute kein Einsatz gespeichert."
         nextStep="Neue Einsätze siehst du, sobald du wieder Netz hast."

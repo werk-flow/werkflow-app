@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ReactElement } from 'react';
-import { ClipboardCheck, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { DUE_ROW_CLASS } from '@/components/service/maintenance-lists';
@@ -190,7 +190,6 @@ function ServiceReportPage({
     <StaleRegion stale={live.isStale} onRetry={live.replace}>
       {view.total === 0 ? (
         <EmptyState
-          icon={ClipboardCheck}
           title="Noch keine abgeschlossenen Wartungsbesuche"
           reason="Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch."
           nextStep="Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht."

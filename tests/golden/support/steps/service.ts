@@ -280,7 +280,7 @@ export async function createInstalledEquipment(
   },
 ): Promise<PersistedEquipment> {
   await page.goto('/service/anlagen');
-  await page.getByRole('button', { name: EQUIPMENT_COPY.create }).first().click();
+  await page.getByRole('button', { name: EQUIPMENT_COPY.create, exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: EQUIPMENT_COPY.create })).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#equipment-client'), options.customerName);
@@ -453,7 +453,7 @@ export async function expectDuplicateInstalledEquipmentRejected(
   },
 ): Promise<void> {
   await page.goto('/service/anlagen');
-  await page.getByRole('button', { name: EQUIPMENT_COPY.create }).first().click();
+  await page.getByRole('button', { name: EQUIPMENT_COPY.create, exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   await selectFromSearchable(page, dialog.locator('#equipment-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#equipment-site'), options.siteName);
@@ -536,7 +536,7 @@ export async function createDirectServiceCase(
   },
 ): Promise<PersistedServiceCase> {
   await page.goto('/service/faelle');
-  await page.getByRole('button', { name: SERVICE_CASE_COPY.create }).click();
+  await page.getByRole('button', { name: SERVICE_CASE_COPY.create, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: SERVICE_CASE_COPY.create })).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#service-client'), options.customerName);
@@ -897,7 +897,7 @@ export async function createMaintenanceCoverageViaDialog(
   },
 ): Promise<void> {
   await page.goto('/service/wartung');
-  await page.getByRole('button', { name: MAINTENANCE_COPY.createCoverage }).click();
+  await page.getByRole('button', { name: MAINTENANCE_COPY.createCoverage, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await selectFromSearchable(page, dialog.locator('#coverage-client'), options.clientName);
   await selectFromSearchable(page, dialog.locator('#coverage-site'), options.siteName);
@@ -932,7 +932,7 @@ type MaintenancePlanFormInput = {
 /** Opens the empty „Wartungsplan anlegen“ dialog from the workspace. */
 export async function openMaintenancePlanDialog(page: Page): Promise<Locator> {
   await page.goto('/service/wartung');
-  await page.getByRole('button', { name: MAINTENANCE_COPY.createPlan }).click();
+  await page.getByRole('button', { name: MAINTENANCE_COPY.createPlan, exact: true }).click();
   return page.getByRole('dialog');
 }
 

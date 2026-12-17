@@ -15,11 +15,7 @@ import { listOwnProblemReports } from '@/lib/problem-reports/actions';
 async function OwnProblemReports() {
   const result = await listOwnProblemReports();
   if (!result.success) {
-    return (
-      <RegionLoadError title="Deine Meldungen konnten nicht geladen werden">
-        Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Deine Meldungen konnten nicht geladen werden" />;
   }
   return <OwnProblemReportList reports={result.reports} />;
 }

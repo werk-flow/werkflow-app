@@ -157,7 +157,7 @@ function MitarbeiterDetailCards({
             canManage={isAdminOrManager}
           />
         ) : (
-          <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
         )}
       </div>
 

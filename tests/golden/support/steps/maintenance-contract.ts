@@ -23,7 +23,7 @@ async function retryPlansWithKeyboard(page: Page): Promise<void> {
       new URL(response.url()).pathname === new URL(page.url()).pathname,
   );
   await pressKey(page, 'Enter', {
-    into: planReadFailure(page).getByRole('button', { name: 'Erneut laden', exact: true }),
+    into: planReadFailure(page).getByRole('button', { name: 'Erneut versuchen', exact: true }),
   });
   await response;
   await settled(page);
@@ -37,7 +37,7 @@ export async function checkContractRetryKeyboard(page: Page): Promise<void> {
   await expect(page.getByRole('link', { name: 'Hausverwaltung Lindenhof GmbH', exact: true })).toBeFocused();
   await pressKey(page, 'Tab');
   await expect(
-    planReadFailure(page).getByRole('button', { name: 'Erneut laden', exact: true }),
+    planReadFailure(page).getByRole('button', { name: 'Erneut versuchen', exact: true }),
   ).toBeFocused();
   await retryPlansWithKeyboard(page);
   await expect(planReadFailure(page)).toBeVisible();

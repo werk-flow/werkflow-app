@@ -169,6 +169,7 @@ function PresentationControls(): React.JSX.Element {
           items={[]}
           itemCounts={{}}
           pendingDraft={pendingLocation}
+          onCreate={() => undefined}
         />
       </section>
       <Button

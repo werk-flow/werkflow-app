@@ -246,9 +246,11 @@ function OverviewStep({
       <DialogBody className="space-y-3 py-1" aria-busy={read.loading || undefined}>
         {read.failure && <SectionError failure={read.failure} />}
         {open && delivery && !delivery.defaults && !read.failure && (
-          <SectionError onRetry={read.reload} retryPending={read.loading}>
-            Die Vorschläge für die E-Mail konnten nicht geladen werden.
-          </SectionError>
+          <SectionError
+            title="Die Vorschläge für die E-Mail konnten nicht geladen werden"
+            onRetry={read.reload}
+            retryPending={read.loading}
+          />
         )}
         {delivery ? (
           <DeliveryEntryList

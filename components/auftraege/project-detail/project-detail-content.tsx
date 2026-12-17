@@ -429,7 +429,7 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
           timeEntryOptions={state.artifactTimeEntryOptions}
         />
       ) : (
-        <RegionLoadError>Arbeitsnachweise konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
       {projectDocuments ? (
@@ -444,7 +444,7 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
           canManage={isAdminOrManager}
         />
       ) : (
-        <RegionLoadError>Dokumente konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Dokumente konnten nicht geladen werden" />
       )}
     </>
   );

@@ -57,7 +57,7 @@ export function OrgInfoCard({ initialMemberCount }: OrgInfoCardProps) {
       </CardHeader>
       <CardContent className="space-y-4">
         {memberCount === null ? (
-          <RegionLoadError>Die Mitgliederzahl konnte nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
         ) : (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Users className="size-4" />

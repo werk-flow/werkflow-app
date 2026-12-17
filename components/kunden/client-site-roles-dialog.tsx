@@ -403,7 +403,7 @@ export function ClientSiteRolesDialog({
         {site && (
           <DialogBody className="space-y-3 py-1">
             {rolesUnknown ? (
-              <RegionLoadError>Die Rollen konnten nicht geladen werden.</RegionLoadError>
+              <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
             ) : edit ? (
               <SiteRoleEditForm
                 key={

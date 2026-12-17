@@ -203,9 +203,11 @@ export function WorkBillingPartiesSection({
     return view.isLoading ? (
       <WorkBillingPartiesSkeleton className={className} />
     ) : (
-      <SectionError className={className} onRetry={view.replace}>
-        {view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED}
-      </SectionError>
+      <SectionError
+        title={view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED}
+        className={className}
+        onRetry={view.replace}
+      />
     );
   }
   return (

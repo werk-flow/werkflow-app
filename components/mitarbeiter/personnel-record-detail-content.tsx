@@ -111,7 +111,7 @@ export function PersonnelRecordDetailContent({
               canAdministerAccess={canAdministerAccess}
             />
           ) : (
-            <RegionLoadError>Der Personalprozess konnte nicht geladen werden.</RegionLoadError>
+            <RegionLoadError title="Der Personalprozess konnte nicht geladen werden" />
           )}
           <PersonnelHistorySection events={events} actorNames={actorNames} />
         </DetailColumns>

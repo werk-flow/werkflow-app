@@ -69,7 +69,7 @@ export function SicknessSection() {
 
       {/* A failed first read is a failure with retry, never an empty card. */}
       {loadFailed ? (
-        <SectionError onRetry={view.replace}>Die Krankmeldungen konnten nicht geladen werden.</SectionError>
+        <SectionError title="Die Krankmeldungen konnten nicht geladen werden" onRetry={view.replace} />
       ) : (
         <SicknessReportCard
           isLoading={isLoading}

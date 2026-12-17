@@ -35,11 +35,7 @@ async function SettingsAccessGuard({ children }: { children: React.ReactNode }) 
     // A failed organization read is not "no organization": the settings stay
     // closed and say so, with a retry, instead of sending the user away.
     logError('settings.layout.organization_read_failed', error);
-    return (
-      <RegionLoadError title="Einstellungen konnten nicht geladen werden">
-        Deine Organisation ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Einstellungen konnten nicht geladen werden" />;
   }
 
   const activeMembership =

@@ -40,6 +40,7 @@ type OpenWorkCardProps = {
 /** The person's open work and unreplaced responsibilities, with the way to hand the work over. */
 export function PersonnelLifecycleOpenWork({ data, canManage, disabled, onHandover }: OpenWorkCardProps) {
   const { openWork, strandedResponsibilities } = data.transitionInventory;
+  // Hidden while empty: a warning; the person leaves no work open.
   if (openWork.length === 0 && strandedResponsibilities.length === 0) return null;
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
@@ -76,6 +77,7 @@ export function PersonnelLifecycleOpenWorkNote({
   openWork: readonly OpenWorkJob[];
   onHandover: () => void;
 }) {
+  // Hidden while empty: a warning; the person leaves no work open.
   if (openWork.length === 0) return null;
   return (
     <div className="space-y-2 rounded-md border border-warning-line bg-warning-soft p-3 text-sm">

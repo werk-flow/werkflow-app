@@ -266,6 +266,7 @@ function InventoryTabs({
           itemCounts={overview.page.locationCounts}
           pendingDraft={editing.location.pendingDraft}
           transferLocations={overview.locations}
+          onCreate={editing.location.openCreate}
         />
       </TabsContent>
 

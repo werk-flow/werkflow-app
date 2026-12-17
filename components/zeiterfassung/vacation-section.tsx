@@ -108,7 +108,7 @@ export function VacationSection() {
       <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
         {/* A failed first read is a failure with retry, never an empty card. */}
         {loadFailed ? (
-          <SectionError onRetry={view.replace}>Die Urlaubsdaten konnten nicht geladen werden.</SectionError>
+          <SectionError title="Die Urlaubsdaten konnten nicht geladen werden" onRetry={view.replace} />
         ) : (
           <OwnVacationBalanceCard
             isLoading={isLoading}

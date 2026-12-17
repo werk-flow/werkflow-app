@@ -31,11 +31,7 @@ async function IdsBasketData({ basketId }: { basketId: string }) {
         action={<TextLink href="/inventar?tab=orders">Zu den Bestellungen</TextLink>}
       />
     );
-  return (
-    <RegionLoadError title="Der Warenkorb konnte nicht geladen werden">
-      Der Warenkorb ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-    </RegionLoadError>
-  );
+  return <RegionLoadError title="Der Warenkorb konnte nicht geladen werden" />;
 }
 
 /** A wholesaler shop's basket, returned through IDS Connect, for the office to take over or discard. */

@@ -32,9 +32,7 @@ async function PackagesData({
     return (
       <>
         <PageActionUnavailable />
-        <RegionLoadError title="Leistungspakete konnten nicht geladen werden">
-          Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Leistungspakete konnten nicht geladen werden" />
       </>
     );
   }

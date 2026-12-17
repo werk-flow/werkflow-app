@@ -3,7 +3,7 @@
 import { PlainButton } from '@/components/ui/plain-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useMemo, useState, type MouseEvent, type ReactElement } from 'react';
-import { Briefcase, Building2, ChevronRight, UserRound } from 'lucide-react';
+import { Building2, ChevronRight, UserRound } from 'lucide-react';
 
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -408,7 +408,6 @@ export function DocumentWorkContextView({
   if (!hasGroups && onResetFilters) {
     return (
       <EmptyState
-        icon={Briefcase}
         title="Keine verknüpften Dateien gefunden"
         reason="Zu Suche und Filtern passt keine verknüpfte Datei."
         onReset={onResetFilters}
@@ -418,7 +417,6 @@ export function DocumentWorkContextView({
   if (!hasGroups) {
     return (
       <EmptyState
-        icon={Briefcase}
         title="Noch keine Verknüpfungen mit Dateien"
         reason="Keine Datei der Ablage ist mit einem Auftrag, Projekt, Kunden oder Mitarbeiter verknüpft."
         nextStep="Verknüpfe eine Datei über „Verknüpfungen verwalten“ in ihrem Aktionsmenü; dann erscheint sie hier."

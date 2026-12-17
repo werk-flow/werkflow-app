@@ -61,6 +61,7 @@ export function TeamManagementSection({ teams, teamMemberships, employees }: Tea
         )}
       </section>
 
+      {/* Hidden while empty: most companies never dissolved a team. */}
       {dissolvedTeams.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Aufgelöste Teams</h2>

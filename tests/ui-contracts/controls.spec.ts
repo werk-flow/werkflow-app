@@ -240,7 +240,7 @@ test(
     await page.clock.install();
     await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
     await section.getByRole('button', { name: 'Lesen 1 fehlschlagen', exact: true }).click();
-    const retry = section.getByRole('alert').getByRole('button', { name: 'Erneut laden', exact: true });
+    const retry = section.getByRole('alert').getByRole('button', { name: 'Erneut versuchen', exact: true });
     await expect(retry).toBeEnabled();
     // An event's read starts in the background and never answers.
     await page.evaluate(() =>
@@ -987,7 +987,7 @@ test(
     await page.evaluate(() => {
       window.uiContractPersonnel.rejectRead = false;
     });
-    await section.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+    await section.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
     await expect(section.getByText('willkommen-contract.txt', { exact: true })).toBeVisible();
     await expect(section.getByRole('alert')).toHaveCount(0);
     await expect(section.getByRole('button', { name: 'Datei', exact: true })).toBeEnabled();

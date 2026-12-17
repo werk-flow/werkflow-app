@@ -195,7 +195,7 @@ test('a searched picker shows a failed page with its retry', () => {
     productSites()
       .filter(missesFailure)
       .map((site) => `${site.key.split('::')[0]}:${site.line}`),
-    'Pass loadFailure (the option hook’s ReadFailure), never loadError or onRetryLoad, so a failed page shows „Erneut laden“.',
+    'Pass loadFailure (the option hook’s ReadFailure), never loadError or onRetryLoad, so a failed page shows „Erneut versuchen“.',
   ).toEqual([]);
 });
 

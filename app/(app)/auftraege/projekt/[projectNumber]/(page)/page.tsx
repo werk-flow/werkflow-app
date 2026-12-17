@@ -407,20 +407,14 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
 
   // A missing or forbidden project leaves the page; a failed read must not look like one.
   if (!result.success && (result.error === 'load_failed' || result.error === 'unexpected_error')) {
-    return (
-      <RegionLoadError title="Das Projekt konnte nicht geladen werden">
-        Das Projekt ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
   }
 
   // A „Projektleitung“ who works on none of the jobs reads the project through the lead's view.
   const ledOverview = ledOverviewFrom(reads.ledOverviewResult);
   if (!result.success && ledOverview) {
     return ledOverview === 'failed' ? (
-      <RegionLoadError title="Das Projekt konnte nicht geladen werden">
-        Das Projekt ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
+      <RegionLoadError title="Das Projekt konnte nicht geladen werden" />
     ) : (
       <LedProjectPage
         overview={ledOverview}

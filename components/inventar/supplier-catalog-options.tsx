@@ -62,9 +62,11 @@ function CatalogMatches({ catalog }: { catalog: SupplierCatalogPicker }) {
     <section aria-label="Aus dem Großhandelskatalog" className="space-y-2">
       <p className="text-sm font-medium">Aus dem Großhandelskatalog</p>
       {catalog.searchFailed && (
-        <SectionError onRetry={catalog.retrySearch} retryPending={catalog.isSearching}>
-          Die Suche in den Großhandelskatalogen ist fehlgeschlagen.
-        </SectionError>
+        <SectionError
+          title="Die Suche in den Großhandelskatalogen ist fehlgeschlagen"
+          onRetry={catalog.retrySearch}
+          retryPending={catalog.isSearching}
+        />
       )}
       {catalog.options.length > 0 ? (
         <div className="divide-y rounded-md border">
@@ -86,7 +88,6 @@ function CatalogMatches({ catalog }: { catalog: SupplierCatalogPicker }) {
         !catalog.searchFailed && (
           <EmptyState
             size="compact"
-            className="px-3 py-4 text-center"
             title="Kein Katalogartikel gefunden."
             reason="Kein angebundener Großhändler führt einen Artikel zu dieser Suche."
             nextStep="Prüfe die Schreibweise oder suche nach der Artikelnummer."

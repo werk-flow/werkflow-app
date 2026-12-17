@@ -71,9 +71,12 @@ export function PersonnelLifecycleOnboardingList({
         ) : null}
       </div>
       {!currentPlan ? (
-        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          Nicht eingerichtet. Es wurde kein Plan aus Bestandsdaten abgeleitet.
-        </p>
+        <EmptyState
+          size="compact"
+          title="Noch kein Einarbeitungsplan."
+          reason="Ohne Plan gibt es für diese Person keine Anforderungen."
+          nextStep={canManage ? 'Richte ihn über „Plan anlegen“ ein.' : 'Den Plan legt das Büro an.'}
+        />
       ) : incompleteRequirements.length === 0 ? (
         <EmptyState
           size="compact"

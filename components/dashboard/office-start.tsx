@@ -40,9 +40,10 @@ function AfterHydration({ fallback, children }: { fallback: ReactNode; children:
 function StartPartLoadError(): ReactElement {
   return (
     <div className="p-4 sm:p-6">
-      <SectionError onRetry={() => window.location.reload()}>
-        Deine Startseite konnte nicht geladen werden. Bitte lade die Seite neu.
-      </SectionError>
+      <SectionError
+        title="Deine Startseite konnte nicht geladen werden"
+        onRetry={() => window.location.reload()}
+      />
     </div>
   );
 }

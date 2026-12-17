@@ -53,11 +53,7 @@ export function WorkChargingBasisSection({
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   if (bases === 'failed') {
-    return (
-      <RegionLoadError title="Die Abrechnungsgrundlage konnte nicht geladen werden">
-        Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Abrechnungsgrundlage konnte nicht geladen werden" />;
   }
   const [current, ...earlier] = bases.versions;
   if (order !== 'none' && !current) return null;

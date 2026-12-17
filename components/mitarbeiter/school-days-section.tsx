@@ -75,7 +75,7 @@ function SchoolDaysList({ recordId }: { recordId: string }) {
       {view.isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : view.data === undefined ? (
-        <SectionError onRetry={view.replace}>Die Berufsschultage konnten nicht geladen werden.</SectionError>
+        <SectionError title="Die Berufsschultage konnten nicht geladen werden" onRetry={view.replace} />
       ) : (
         <StaleRegion stale={view.isStale} onRetry={view.replace}>
           <SchoolDayRows schoolDays={view.data} state={state} />

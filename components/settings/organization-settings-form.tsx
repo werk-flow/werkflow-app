@@ -8,12 +8,20 @@ import { useRouter } from 'next/navigation';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 
 import { DeleteOrgDialog } from '@/components/org/delete-org-dialog';
+import {
+  DangerZoneFrame,
+  ORGANIZATION_DETAIL_CLASS,
+  OrganizationDetailsFrame,
+  OrganizationGeneralBody,
+} from '@/components/settings/organization-parts';
+import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
+import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
 import { saveFailureBanner } from '@/lib/settings/save-answers';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Form, FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -31,6 +39,7 @@ import {
 import type { OrganizationDeletionScope } from '@/lib/org/types';
 import { getRoleLabel } from '@/lib/roles';
 import { canAdminister } from '@/lib/org/can-administer';
+import { cn } from '@/lib/utils';
 
 const ERROR_MESSAGES = {
   org_not_found: 'Die Organisation konnte nicht gefunden werden.',
@@ -110,32 +119,17 @@ function OrganizationDetailsCard({
   memberCount: number | null;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Organisationsdetails</CardTitle>
-        <CardDescription>
-          Die wichtigsten Stammdaten deiner aktiven Organisation auf einen Blick.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-foreground">Deine Rolle</p>
-          <p className="text-sm text-muted-foreground">{roleLabel}</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-foreground">Erstellt am</p>
-          <p className="text-sm text-muted-foreground">{createdAtLabel}</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-foreground">Mitglieder</p>
-          {memberCount === null ? (
-            <RegionLoadError>Die Mitgliederzahl konnte nicht geladen werden.</RegionLoadError>
-          ) : (
-            <p className="text-sm text-muted-foreground tabular-nums">{memberCount}</p>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+    <OrganizationDetailsFrame
+      role={<p className={ORGANIZATION_DETAIL_CLASS}>{roleLabel}</p>}
+      createdAt={<p className={ORGANIZATION_DETAIL_CLASS}>{createdAtLabel}</p>}
+      members={
+        memberCount === null ? (
+          <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
+        ) : (
+          <p className={cn(ORGANIZATION_DETAIL_CLASS, 'tabular-nums')}>{memberCount}</p>
+        )
+      }
+    />
   );
 }
 
@@ -152,12 +146,7 @@ function OrganizationFields({
         control={form.control}
         name="name"
         render={({ field, fieldState }) => (
-          <Field
-            label="Name der Organisation"
-            required
-            description="Pro Admin darf jeder Organisationsname nur einmal vergeben sein."
-            error={fieldState.error?.message}
-          >
+          <Field {...SETTINGS_FIELDS.organizationName} error={fieldState.error?.message}>
             <Input
               {...field}
               autoComplete="organization"
@@ -173,12 +162,7 @@ function OrganizationFields({
         control={form.control}
         name="uniqueCode"
         render={({ field, fieldState }) => (
-          <Field
-            label="Organisationscode"
-            required
-            description="Dieser Code muss organisationsweit eindeutig sein, damit neue Nutzer gezielt beitreten können."
-            error={fieldState.error?.message}
-          >
+          <Field {...SETTINGS_FIELDS.organizationCode} error={fieldState.error?.message}>
             <Input
               {...field}
               autoCapitalize="characters"
@@ -194,21 +178,6 @@ function OrganizationFields({
         )}
       />
     </>
-  );
-}
-
-function OrganizationSaveFooter({ canEdit, isSaving }: { canEdit: boolean; isSaving: boolean }) {
-  return (
-    <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">
-        {canEdit
-          ? 'Änderungen wirken sich direkt auf alle Mitglieder dieser Organisation aus.'
-          : 'Du kannst diese Daten einsehen, aber nur der Admin kann sie ändern.'}
-      </p>
-      <Button type="submit" disabled={!canEdit || isSaving}>
-        {isSaving ? 'Speichert…' : 'Organisation speichern'}
-      </Button>
-    </CardFooter>
   );
 }
 
@@ -273,21 +242,21 @@ export function OrganizationSettingsForm({
       />
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            Allgemeine Angaben
-            <InlinePending active={isSaving} label="Organisation wird gespeichert" />
-          </CardTitle>
-          <CardDescription>
-            Admins können den Organisationsnamen und den Code für den Beitritt pflegen.
-          </CardDescription>
-        </CardHeader>
+        <SettingsCardHeading
+          {...SETTINGS_CARDS.organizationGeneral}
+          pending={<InlinePending active={isSaving} label="Organisation wird gespeichert" />}
+        />
         <Form {...form}>
           <form onSubmit={onSubmit}>
-            <CardContent className="space-y-4 pb-8">
-              <OrganizationFields form={form} disabled={!canEdit || isSaving} />
-            </CardContent>
-            <OrganizationSaveFooter canEdit={canEdit} isSaving={isSaving} />
+            <OrganizationGeneralBody
+              fields={<OrganizationFields form={form} disabled={!canEdit || isSaving} />}
+              canEdit={canEdit}
+              submit={
+                <Button type="submit" disabled={!canEdit || isSaving}>
+                  {isSaving ? 'Speichert…' : 'Organisation speichern'}
+                </Button>
+              }
+            />
           </form>
         </Form>
       </Card>
@@ -309,28 +278,12 @@ function DangerZoneCard({
   deletionScope: OrganizationDeletionScope | 'load_failed' | null;
 }) {
   return (
-    <Card className="border-destructive-line">
-      <CardHeader>
-        <CardTitle>Gefahrenzone</CardTitle>
-        <CardDescription>
-          Löscht die Organisation dauerhaft inklusive Mitgliedschaften und Einladungen.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Diese Aktion sollte nur genutzt werden, wenn die Organisation wirklich nicht mehr benötigt wird.
-        </p>
-        {deletionScope === 'load_failed' ? (
-          <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden">
-            Versuche es in einem Moment erneut.
-          </RegionLoadError>
-        ) : (
-          <DeleteOrgDialog orgName={orgName} scope={canEdit ? deletionScope : null} />
-        )}
-        {!canEdit ? (
-          <p className="text-sm text-muted-foreground">Nur Admins können die Organisation löschen.</p>
-        ) : null}
-      </CardContent>
-    </Card>
+    <DangerZoneFrame canEdit={canEdit}>
+      {deletionScope === 'load_failed' ? (
+        <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden" />
+      ) : (
+        <DeleteOrgDialog orgName={orgName} scope={canEdit ? deletionScope : null} />
+      )}
+    </DangerZoneFrame>
   );
 }

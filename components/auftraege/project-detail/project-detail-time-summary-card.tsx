@@ -46,13 +46,13 @@ export function ProjectDetailTimeSummaryCard({
           <Skeleton className="h-8 w-3/4" />
         </div>
       ) : timeLoadError ? (
-        <SectionError onRetry={onRetry}>
-          Die Arbeitszeiten für dieses Projekt konnten nicht geladen werden.
-        </SectionError>
+        <SectionError
+          title="Die Arbeitszeiten für dieses Projekt konnten nicht geladen werden"
+          onRetry={onRetry}
+        />
       ) : projectTimeSummary.totalMinutes === 0 ? (
         <EmptyState
           size="compact"
-          className="py-4 text-center"
           title="Noch keine Arbeitszeiten für dieses Projekt erfasst."
           reason="Auf die Aufträge dieses Projekts hat noch niemand Zeit gestempelt."
           nextStep="Summen erscheinen hier, sobald jemand daran arbeitet."

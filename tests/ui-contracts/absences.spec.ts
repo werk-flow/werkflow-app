@@ -49,7 +49,7 @@ test('a failed read of the affected visits says the report is saved and retries'
   await page.evaluate(() => {
     window.uiContractAbsence.affected = { through: '2026-11-12', visits: [] };
   });
-  await dialog.getByRole('button', { name: 'Erneut laden' }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(dialog.getByText('Keine geplanten Termine betroffen bis 12.11.2026.')).toBeVisible();
 });
 

@@ -77,9 +77,11 @@ function statusLine(
   const { state, statusError, retry } = clock;
   if (statusError)
     return (
-      <SectionError className="min-w-0 flex-1" onRetry={() => void retry()}>
-        Der Zeitstatus konnte nicht sicher geladen werden.
-      </SectionError>
+      <SectionError
+        title="Der Zeitstatus konnte nicht sicher geladen werden"
+        className="min-w-0 flex-1"
+        onRetry={() => void retry()}
+      />
     );
   return (
     <p
@@ -279,6 +281,7 @@ function ClockHotKeys({
   busy: boolean;
   onActivate: (action: ClockAction) => void;
 }) {
+  // Hidden while empty: the clock button itself stays and opens every action.
   if (hotKeys.length === 0) return null;
   return (
     <div className="flex min-w-0 gap-2">

@@ -19,11 +19,7 @@ async function QualificationsData() {
   const result = await getOwnQualificationProfile();
 
   if (!result.success) {
-    return (
-      <RegionLoadError title="Deine Qualifikationen konnten nicht geladen werden">
-        Die Übersicht ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Deine Qualifikationen konnten nicht geladen werden" />;
   }
   return <OwnQualificationOverview profile={result.data} />;
 }

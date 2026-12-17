@@ -1,5 +1,3 @@
-import { MessageSquareWarning } from 'lucide-react';
-
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
@@ -41,7 +39,6 @@ export function OwnProblemReportList({ reports }: { reports: readonly OwnProblem
   if (reports.length === 0) {
     return (
       <EmptyState
-        icon={MessageSquareWarning}
         title="Noch keine Meldungen"
         reason="Du hast noch kein Problem gemeldet."
         nextStep="Wenn etwas nicht funktioniert, tippe auf „Problem melden“. Hier siehst du dann den Stand und die Antwort vom Support."
