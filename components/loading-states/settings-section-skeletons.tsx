@@ -33,7 +33,9 @@ export function ProfileSettingsSkeleton(): ReactElement {
     <>
       <ProfileAvatarFrame
         avatar={<Skeleton className={cn(PROFILE_AVATAR_CLASS, 'rounded-full')} />}
-        buttons={<SettingsButtonSkeleton>Profilbild hochladen</SettingsButtonSkeleton>}
+        buttons={
+          <SettingsButtonSkeleton className="w-full sm:w-fit">Profilbild hochladen</SettingsButtonSkeleton>
+        }
       />
       <Card>
         <SettingsCardHeading {...SETTINGS_CARDS.displayName} />
