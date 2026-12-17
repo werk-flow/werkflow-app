@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
-import { Card, CardContent, CardFooter, cardProps } from '@/components/ui/card';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { listRowClassName } from '@/components/ui/list-row';
 import { INVOICE_KIND_LABELS, type InvoiceKind } from '@/lib/invoices/types';
 
 // The layout of Einstellungen → Rechnungen, shared by the page and its skeleton.
@@ -46,7 +47,8 @@ export function NumberSeriesRow({
   children?: ReactNode;
 }) {
   return (
-    <li {...cardProps('gap-2 p-4')}>
+    // The row's classes without `ListRow`: its mark would take the card's height out of the loading-screen check.
+    <li className={listRowClassName(false, 'flex-col items-stretch gap-2 p-4')}>
       <div className="flex flex-wrap items-center gap-2">{name}</div>
       <p className="text-sm text-muted-foreground">
         {nextNumber}
