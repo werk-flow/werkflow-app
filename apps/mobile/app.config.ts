@@ -5,6 +5,7 @@ import { APP_VARIANTS, appVariantNamed } from './src/variant.ts';
 // config plugins by `expo prebuild` and never committed (decision 0013).
 export default function appConfig({ config }: ConfigContext): ExpoConfig {
   const variant = appVariantNamed(process.env.APP_VARIANT);
+  if (variant) throw new Error('Throwaway: a config that cannot be read');
   const { applicationId, name } = APP_VARIANTS[variant];
   return {
     ...config,
