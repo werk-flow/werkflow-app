@@ -4,6 +4,7 @@ import { kiOrganizationFor } from '../../../golden/support/db/ki';
 import { createAdminClient } from '../../../golden/support/db/shared';
 import type { TestWorld } from '../../../golden/support/world';
 import { surfaceFixture } from '../surface-fixtures';
+import { seedBilling } from './billing';
 import { seedAssistant } from './assistant';
 import { seedCalendar } from './calendar';
 import { seedCustomers } from './customers';
@@ -12,6 +13,7 @@ import { seedKnowledge } from './knowledge';
 import { seedPeople } from './people';
 import type { CompanyRecords, CompanySeed } from './records';
 import { seedReports } from './reports';
+import { seedSales } from './sales';
 import { seedTime } from './time';
 import { finishWork, seedWork } from './work';
 
@@ -57,6 +59,8 @@ export async function seedCompany(world: TestWorld, records: CompanyRecords): Pr
   await seedTime(seed);
   await seedEvidence(seed);
   await finishWork(seed);
+  await seedSales(seed);
+  await seedBilling(seed);
   await seedKnowledge(seed);
   await seedAssistant(seed);
   await seedReports(seed);

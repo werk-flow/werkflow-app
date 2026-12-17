@@ -22,14 +22,18 @@ const RECORDED: readonly {
   { person: 'kim', jobs: ['demontage', 'strang3'], free: [] },
   { person: 'aleksandra', jobs: ['demontage', 'waermepumpe'], free: [] },
   { person: 'mehmet', jobs: ['rohinstallation', 'strang3'], free: [] },
-  // Four days a week.
-  { person: 'tobias', jobs: ['oelheizung', 'rohrbruch'], free: [4] },
+  // Four days a week, and at another customer every few hours: only the night call below names its job.
+  { person: 'tobias', jobs: null, free: [4] },
   // Vocational school on Tuesdays.
   { person: 'azubi', jobs: ['demontage', 'waermepumpe'], free: [1] },
 ];
 
 /** The recorded weeks behind the run, which the weekly numbers and the last month read. */
 const WEEKS = 11;
+
+/** The first day the clock can have, a Monday. */
+export const recordedSince = (seed: Pick<CompanySeed, 'monday'>): string =>
+  shiftIsoDateByDays(seed.monday, -7 * WEEKS);
 
 /** The recorded past, what waits for approval, today's clocks and the opened time accounts. */
 export async function seedTime(seed: CompanySeed): Promise<void> {
@@ -74,6 +78,25 @@ async function recordPastWeeks(seed: CompanySeed): Promise<void> {
           });
     }
   }
+  // The burst pipe of last Thursday evening and the repair on the next morning.
+  for (const [offset, from, to] of [
+    [-4, '19:20', '22:05'],
+    [-3, '08:00', '11:00'],
+  ] as const)
+    for (const [type, time] of [
+      ['clock_in', from],
+      ['clock_out', to],
+    ] as const)
+      entries.push({
+        organization_id: seed.organizationId,
+        user_id: seed.records.id('user', 'tobias'),
+        entry_type: type,
+        timestamp: berlinInstant(shiftIsoDateByDays(seed.monday, offset), time),
+        status: 'approved',
+        is_manual: true,
+        job_id: seed.records.id('job', 'rohrbruch'),
+        capture_source: 'employee',
+      });
   await seed.admin.from('time_entries').insert(entries).throwOnError();
 }
 

@@ -23,6 +23,8 @@ export type CompanyScreen = {
   /** What the opened page still needs, such as a month only the page can calculate. */
   prepare?: (page: Page, world: TestWorld) => Promise<void>;
   shows: readonly [string | RegExp, ...(string | RegExp)[]];
+  /** The words in the middle of the image, when the data sits below the first view of a long page. */
+  reveal?: string;
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
 };
@@ -137,6 +139,89 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
     empty: [...NOTHING_HOLDS_UP, 'Noch kein Material erfasst'],
+  },
+  { id: 'admin-anfragen', role: 'admin', route: '/anfragen', shows: ['Friederike Albrecht-Sommer'] },
+  {
+    id: 'buero-anfrage',
+    role: 'buero',
+    route: '/anfragen/[requestId]',
+    at: ({ records }) => `/anfragen/${records.id('request', 'wasserfleck')}`,
+    shows: ['Herr Pütz hat den Fleck heute früh entdeckt', 'Wasserfleck im Treppenhaus, Haus 6.png'],
+  },
+  {
+    id: 'admin-angebote',
+    role: 'admin',
+    route: '/angebote',
+    shows: ['Austausch der Umwälzpumpen und hydraulischer Abgleich'],
+  },
+  {
+    id: 'buero-angebot-entwurf',
+    role: 'buero',
+    route: '/angebote/[offerId]',
+    at: ({ records }) => `/angebote/${records.id('offer', 'entwurf')}`,
+    shows: ['Luft-Wasser-Wärmepumpe 9 kW'],
+  },
+  {
+    id: 'buero-angebot-positionen',
+    role: 'buero',
+    route: '/angebote/[offerId]',
+    at: ({ records }) => `/angebote/${records.id('offer', 'entwurf')}`,
+    shows: ['Luft-Wasser-Wärmepumpe 9 kW'],
+    reveal: 'Alternativposition zu 2.1, Minderpreis 1.350,00 €. Nicht in der Summe.',
+  },
+  {
+    id: 'admin-angebot-versendet',
+    role: 'admin',
+    route: '/angebote/[offerId]',
+    at: ({ records }) => `/angebote/${records.id('offer', 'versendet')}`,
+    shows: ['An Thorsten Kessler'],
+  },
+  {
+    id: 'admin-leistungen',
+    role: 'admin',
+    route: '/angebote/leistungen',
+    shows: ['Wartung Gas-Brennwertgerät bis 25 kW mit Messprotokoll'],
+  },
+  {
+    id: 'admin-leistungspakete',
+    role: 'admin',
+    route: '/angebote/leistungspakete',
+    shows: ['Austausch Gastherme gegen Brennwertgerät, Etagenwohnung'],
+  },
+  {
+    id: 'admin-textbausteine',
+    role: 'admin',
+    route: '/angebote/textbausteine',
+    shows: ['Bauseitige Leistungen'],
+  },
+  { id: 'admin-rechnungen', role: 'admin', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
+  {
+    id: 'buero-rechnung-entwurf',
+    role: 'buero',
+    route: '/rechnungen/[invoiceId]',
+    at: ({ records }) => `/rechnungen/${records.id('invoice', 'entwurf')}`,
+    shows: ['USt. 19 % auf 325,90 €'],
+  },
+  {
+    id: 'admin-rechnung-gestellt',
+    role: 'admin',
+    route: '/rechnungen/[invoiceId]',
+    at: ({ records }) => `/rechnungen/${records.id('invoice', 'gestellt')}`,
+    shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
+  },
+  {
+    id: 'admin-rechnungen-freigabe',
+    role: 'admin',
+    route: '/rechnungen/freigabe',
+    shows: ['Jakob Brandstetter', 'Kindertagesstätte Siebenschläferwiese e. V.'],
+  },
+  {
+    id: 'buero-abrechnung-auftrag',
+    role: 'buero',
+    route: '/auftraege/abrechnung/[targetType]/[targetId]',
+    at: ({ records }) => `/auftraege/abrechnung/auftrag/${records.id('job', 'rohrbruch')}`,
+    shows: ['Arbeitszeit · Tobias Engelhardt'],
+    empty: ['Noch kein Material verbraucht', 'Noch kein Abrechnungsschritt gespeichert'],
   },
   { id: 'admin-kunden', role: 'admin', route: '/kunden', shows: ['Autohaus Reinhold Fischer GmbH & Co. KG'] },
   {
