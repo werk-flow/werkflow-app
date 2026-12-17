@@ -2,7 +2,7 @@ import 'server-only';
 
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { listKnownWholesalers } from '@/lib/wholesaler-access/known-wholesalers';
+import { offersWholesalerPrices } from '@/lib/wholesaler-access/known-wholesalers';
 import { loadArticleTermsPage, loadInventoryOverviewLists } from './catalog-reads';
 import { inventoryPageResultSchema, type InventoryPageQuery } from './list-page';
 import type { InventoryOverview } from './types';
@@ -37,7 +37,7 @@ export async function readInventoryOverview(
     suppliers: lists.suppliers,
     items: lists.items,
     articleTerms,
-    omdOffered: listKnownWholesalers().some((wholesaler) => wholesaler.omd !== null),
+    omdOffered: offersWholesalerPrices(),
     summary: page.summary,
     page: {
       query,
