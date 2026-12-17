@@ -20,13 +20,12 @@ export function AuftraegeContentSkeleton() {
     title: <Skeleton className="h-6 w-64 max-w-full sm:h-7" />,
     refresh: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'size-8 shrink-0')} />,
     statusFilters: ACTIVE_FILTER_OPTIONS.map((option) => (
-      // The hidden label and a one-digit count give each filter its width.
+      // The hidden label and a one-digit count give each filter its width; the en space is as wide as their gap.
       <Skeleton
         key={option.value}
         className={cn(FIELD_WORKER_TARGET_CLASS, STATUS_PILL_CLASS, 'border-transparent')}
       >
-        <span className="invisible">{option.label}</span>
-        <span className="invisible tabular-nums">0</span>
+        <span className="invisible">{`${option.label}\u20020`}</span>
       </Skeleton>
     )),
     filterBar: filterBarRow({
