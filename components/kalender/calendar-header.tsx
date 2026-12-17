@@ -127,7 +127,7 @@ function CalendarHeaderActions({
   onEntryDialogOpenChange,
 }: CalendarHeaderActionsProps): React.JSX.Element {
   return (
-    <div className="flex items-center gap-1 sm:gap-2">
+    <div className="mr-(--shell-actions) flex items-center gap-1 sm:gap-2">
       {isAdminOrManager && onDispatchPanelToggle && (
         <Button
           variant={dispatchPanelOpen ? 'selected' : 'ghost'}
@@ -154,13 +154,17 @@ function CalendarHeaderActions({
       )}
       <Button
         size="default"
-        className="h-11 gap-2 sm:h-9"
+        className="h-11 min-w-11 gap-2 sm:h-9"
         disabled={!hydrated}
         onClick={() => onEntryDialogOpenChange(true)}
       >
         <CalendarPlus className="size-4" />
         {/* An employee adds only own time here: the action says so (the office's dialog also plans and creates jobs). */}
-        <span>{isAdminOrManager ? 'Kalendereintrag' : 'Zeit nachtragen'}</span>
+        {isAdminOrManager ? (
+          <span className="sr-only sm:not-sr-only">Kalendereintrag</span>
+        ) : (
+          <span>Zeit nachtragen</span>
+        )}
       </Button>
 
       {isAdminOrManager ? (
@@ -203,7 +207,7 @@ export function CalendarHeader(props: CalendarHeaderProps) {
   const todayLabel = todayButtonLabel(view, horizonWeeks);
 
   return (
-    <header className="sticky top-0 z-10 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 border-b bg-background px-4 py-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-x-6 sm:gap-y-3 sm:px-6 sm:py-3">
+    <header className="sticky top-0 z-10 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 border-b bg-background px-4 pt-1 pb-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-x-6 sm:gap-y-3 sm:px-6 sm:py-3">
       <div className="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
         <h1 className={PAGE_TITLE_CLASS}>Kalender</h1>
         <div className="order-last col-span-2 flex min-w-0 items-center justify-between gap-1 sm:order-none sm:flex-wrap sm:justify-start">
