@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
@@ -27,7 +27,7 @@ import { IdsShopAction } from './ids-shop-action';
 import { InventoryFilterBar } from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
-import { INVENTORY_BUTTONS, inventoryCounts, InventoryTabRow, InventoryTabStrip } from './inventory-parts';
+import { INVENTORY_BUTTONS, inventoryCounts, InventoryTabRow, INVENTORY_TABS } from './inventory-parts';
 import { OmdRefreshAction } from './omd-refresh-action';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { InventorySummaryTiles } from './inventory-summary-tiles';
@@ -321,7 +321,15 @@ function InventoryTabList({
 }) {
   return (
     <InventoryTabRow
-      tabs={<InventoryTabStrip />}
+      tabs={
+        <TabsList>
+          {INVENTORY_TABS.map(({ value, label }) => (
+            <TabsTrigger key={value} value={value}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      }
       filters={
         tab !== 'movements' &&
         tab !== 'orders' && <InventoryFilterBar filters={filters} locations={locations} />

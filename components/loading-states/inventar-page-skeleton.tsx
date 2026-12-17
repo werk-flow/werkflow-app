@@ -6,10 +6,10 @@ import {
   EMPLOYEE_INVENTORY_SUBTITLE,
   EmployeePlaceFrame,
   INVENTORY_BUTTONS,
+  INVENTORY_TABS,
   inventoryCounts,
   InventoryFilterFrame,
   InventoryTabRow,
-  InventoryTabStrip,
 } from '@/components/inventar/inventory-parts';
 import { InventorySummaryTiles } from '@/components/inventar/inventory-summary-tiles';
 import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
@@ -20,7 +20,6 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /** `/inventar` while it loads, in the shape the caller's role then gets. */
@@ -51,20 +50,23 @@ function OfficeSkeleton(): ReactElement {
       <PageBody>
         <InventorySummaryTiles />
         <div>
-          <Tabs value="all" className="mt-4">
+          {/* The boxes of `Tabs` and its open `TabsContent`; the real ones would add their code to this screen. */}
+          <div className="mt-4 flex flex-col gap-2">
             <InventoryTabRow
               tabs={
-                <Skeleton className="flex w-fit max-w-full">
-                  <div className="invisible min-w-0">
-                    <InventoryTabStrip />
-                  </div>
+                <Skeleton className="flex h-9 w-fit max-w-full gap-0.5 overflow-hidden p-0.5 text-sm font-medium whitespace-nowrap">
+                  {INVENTORY_TABS.map(({ value, label }) => (
+                    <span key={value} className="invisible px-3">
+                      {label}
+                    </span>
+                  ))}
                 </Skeleton>
               }
               filters={
                 <InventoryFilterFrame search={FILTER} type={FILTER} stock={FILTER} location={FILTER} />
               }
             />
-            <TabsContent value="all" className="mt-4">
+            <div className="mt-4">
               <SkeletonList className="md:hidden">
                 <div className="min-w-0 flex-1 space-y-1">
                   <Skeleton className="my-0.5 h-4 w-2/3" />
@@ -77,8 +79,8 @@ function OfficeSkeleton(): ReactElement {
                 columns={INVENTORY_ITEM_COLUMNS}
                 className="hidden overflow-hidden bg-card md:block"
               />
-            </TabsContent>
-          </Tabs>
+            </div>
+          </div>
           <ListPaginationSkeleton />
         </div>
       </PageBody>

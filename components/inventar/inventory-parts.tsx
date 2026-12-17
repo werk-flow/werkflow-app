@@ -3,7 +3,6 @@ import { FileUp, PackageSearch, Plus, RefreshCw, Warehouse } from 'lucide-react'
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { cardProps } from '@/components/ui/card';
-import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 // The fixed parts of `/inventar`. The page and its loading screen render the
 // same ones, so a part that changes changes both.
@@ -49,17 +48,13 @@ export function inventoryCounts(items: number, locations: number, plannedItems: 
 
 export const EMPLOYEE_INVENTORY_SUBTITLE = 'Bestände im Lager und in den Fahrzeugen';
 
-export function InventoryTabStrip(): ReactElement {
-  return (
-    <TabsList>
-      <TabsTrigger value="all">Alle Artikel</TabsTrigger>
-      <TabsTrigger value="locations">Lager</TabsTrigger>
-      <TabsTrigger value="planned">Geplant</TabsTrigger>
-      <TabsTrigger value="movements">Bewegungen</TabsTrigger>
-      <TabsTrigger value="orders">Bestellungen</TabsTrigger>
-    </TabsList>
-  );
-}
+export const INVENTORY_TABS = [
+  { value: 'all', label: 'Alle Artikel' },
+  { value: 'locations', label: 'Lager' },
+  { value: 'planned', label: 'Geplant' },
+  { value: 'movements', label: 'Bewegungen' },
+  { value: 'orders', label: 'Bestellungen' },
+] as const;
 
 /** The tabs with the filters beside them, in one row only where both fit beside the sidebar. */
 export function InventoryTabRow({ tabs, filters }: { tabs: ReactNode; filters: ReactNode }): ReactElement {
