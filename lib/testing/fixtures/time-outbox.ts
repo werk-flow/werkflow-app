@@ -12,7 +12,7 @@ import type { TimeOutboxSendOptions } from '@/lib/field-sync/device/time-outbox-
 import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 import { readTimeOutbox } from '@/lib/field-sync/device/time-outbox-store';
 
-export { CLOCKED_OUT, JOB_ID, SESSION_ID, WORKER, WORKING } from '@werkflow/domain/fixtures/clock-state';
+export { CLOCKED_OUT, SESSION_ID, WORKER, WORKING } from '@werkflow/domain/fixtures/clock-state';
 
 // What the time outbox's unit tests share (lib/field-sync/device/time-outbox*.test.ts): the
 // browser's storage, the people and clocks, the commands as the provider builds them, and a

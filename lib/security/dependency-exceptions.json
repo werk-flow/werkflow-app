@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "dependencyDigest": "74d855cf52846533395a40c45d5a298dd9db90916d2cae07842e75c9f24ec6c2",
+  "dependencyDigest": "1c2867669b2c0a195a09c211bf09e3e4291044d026925548bc3cb3e4e8cff752",
   "exceptions": [
     {
       "package": "minimatch",
@@ -35,7 +35,8 @@
         "Re-reviewed on 2026-12-05 for merging main, which brought the Expo app of werk-flow/werkflow-planning#695, into @werkflow/domain and @werkflow/copy (werk-flow/werkflow-planning#694). Comparing locked package records with main changes only these two workspaces; every external package version and integrity stays unchanged. bun pm why minimatch@9.0.9 confirms the paths recorded above. The workspaces add no minimatch consumer. Existing expiry and exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     },
     {
@@ -60,7 +61,8 @@
         "Re-reviewed on 2026-12-05 for merging main, which brought the Expo app of werk-flow/werkflow-planning#695, into @werkflow/domain and @werkflow/copy (werk-flow/werkflow-planning#694). Comparing locked package records with main changes only these two workspaces; every external package version and integrity stays unchanged. bun pm why minimatch@9.0.9 confirms the paths recorded above. The workspaces add no minimatch consumer. Existing expiry and exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     },
     {
@@ -83,7 +85,8 @@
         "Re-reviewed on 2026-12-05 for merging main, which brought the Expo app of werk-flow/werkflow-planning#695, into @werkflow/domain and @werkflow/copy (werk-flow/werkflow-planning#694). Comparing locked package records with main changes only these two workspaces; every external package version and integrity stays unchanged. bun pm why minimatch@10.2.6 confirms the paths recorded above. The workspaces add no minimatch consumer. Existing expiry and exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@10.2.6 still shows the same paths through @expo/fingerprint, @oclif/core and readdir-glob.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     },
     {
@@ -107,7 +110,8 @@
         "Re-reviewed on 2026-12-05 for merging main, which brought the Expo app of werk-flow/werkflow-planning#695, into @werkflow/domain and @werkflow/copy (werk-flow/werkflow-planning#694). Comparing locked package records with main changes only these two workspaces; every external package version and integrity stays unchanged. bun pm why minimatch@10.2.6 confirms the paths recorded above. The workspaces add no minimatch consumer. Existing expiry and exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@10.2.6 still shows the same paths through @expo/fingerprint, @oclif/core and readdir-glob.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     },
     {
@@ -126,7 +130,8 @@
         "Source read on 2026-12-10: node-html-parser 6.1.13 reaches css-select only in querySelector, querySelectorAll and closest; node-html-markdown 1.3.0 and browse 0.12.0 (lib/driver/commands/page-info.js) call none of them.",
         "Re-reviewed on 2026-12-10 for merging main into werk-flow/werkflow-app#909, which adds saxes 6.0.0 with xmlchars 2.2.0 (werk-flow/werkflow-planning#829); neither depends on css-what, and bun pm why css-what@6.2.2 still shows only css-select 5.2.2, node-html-parser 6.1.13 and node-html-markdown 1.3.0 under the dev dependency browse 0.12.0.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     },
     {
@@ -145,7 +150,8 @@
         "Source read on 2026-12-10: node-html-parser 6.1.13 reaches css-select only in querySelector, querySelectorAll and closest; node-html-markdown 1.3.0 and browse 0.12.0 (lib/driver/commands/page-info.js) call none of them.",
         "Re-reviewed on 2026-12-10 for merging main into werk-flow/werkflow-app#909, which adds saxes 6.0.0 with xmlchars 2.2.0 (werk-flow/werkflow-planning#829); neither depends on css-what, and bun pm why css-what@6.2.2 still shows only css-select 5.2.2, node-html-parser 6.1.13 and node-html-markdown 1.3.0 under the dev dependency browse 0.12.0.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     },
     {
@@ -164,7 +170,8 @@
         "Source read on 2026-12-10: node-html-parser 6.1.13 reaches css-select only in querySelector, querySelectorAll and closest; node-html-markdown 1.3.0 and browse 0.12.0 (lib/driver/commands/page-info.js) call none of them.",
         "Re-reviewed on 2026-12-10 for merging main into werk-flow/werkflow-app#909, which adds saxes 6.0.0 with xmlchars 2.2.0 (werk-flow/werkflow-planning#829); neither depends on css-what, and bun pm why css-what@6.2.2 still shows only css-select 5.2.2, node-html-parser 6.1.13 and node-html-markdown 1.3.0 under the dev dependency browse 0.12.0.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
-        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths."
+        "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
     }
   ]
