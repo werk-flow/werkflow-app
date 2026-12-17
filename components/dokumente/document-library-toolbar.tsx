@@ -12,6 +12,7 @@ import type {
   DocumentLibraryView,
 } from '@/lib/documents/types';
 import { DocumentLibraryFilterPanel } from './document-library-filter-panel';
+import { DocumentLibraryToolbarCard } from './document-library-layout';
 
 type DocumentLibraryToolbarProps = {
   visibleView: DocumentLibraryView;
@@ -46,12 +47,10 @@ export function DocumentLibraryToolbar({
   const activeFilterCount = (category !== 'all' ? 1 : 0) + (linkFilter !== 'all' ? 1 : 0);
 
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-3">
-      {viewSwitch}
-
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
+    <DocumentLibraryToolbarCard
+      viewSwitch={viewSwitch}
+      search={
         <form
-          className="min-w-0 flex-1"
           onSubmit={(event) => {
             event.preventDefault();
             onSubmitSearch();
@@ -68,25 +67,27 @@ export function DocumentLibraryToolbar({
             aria-label="Dokumente suchen"
           />
         </form>
-
-        {selectionActions}
-
-        <Button
-          type="button"
-          variant={filterPanelOpen ? 'selected' : 'outline'}
-          onClick={() => setFilterPanelOpen((current) => !current)}
-          className="h-9 shrink-0"
-        >
-          <SlidersHorizontal className="size-4" />
-          <span className="sr-only sm:not-sr-only">Filter</span>
-          {activeFilterCount > 0 && (
-            <CountBadge tone="filled" size="inline" className="ml-1">
-              {activeFilterCount}
-            </CountBadge>
-          )}
-        </Button>
-      </div>
-
+      }
+      actions={
+        <>
+          {selectionActions}
+          <Button
+            type="button"
+            variant={filterPanelOpen ? 'selected' : 'outline'}
+            onClick={() => setFilterPanelOpen((current) => !current)}
+            className="h-9 shrink-0"
+          >
+            <SlidersHorizontal className="size-4" />
+            <span className="sr-only sm:not-sr-only">Filter</span>
+            {activeFilterCount > 0 && (
+              <CountBadge tone="filled" size="inline" className="ml-1">
+                {activeFilterCount}
+              </CountBadge>
+            )}
+          </Button>
+        </>
+      }
+    >
       {filterPanelOpen && (
         <DocumentLibraryFilterPanel
           visibleView={visibleView}
@@ -96,6 +97,6 @@ export function DocumentLibraryToolbar({
           onLinkFilterChange={onLinkFilterChange}
         />
       )}
-    </div>
+    </DocumentLibraryToolbarCard>
   );
 }

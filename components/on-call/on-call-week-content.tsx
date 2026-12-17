@@ -1,12 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useState, type ReactElement } from 'react';
-import { ArrowLeftRight, ChevronLeft, ChevronRight, History, Pencil, Plus, XCircle } from 'lucide-react';
+import { ArrowLeftRight, History, Pencil, XCircle } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
+import { ListSubpageFrame } from '@/components/shared/list-subpage';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { SubpageHeader } from '@/components/shared/subpage-header';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { ListRowActions } from '@/components/ui/row-actions';
 import { useBanner } from '@/components/ui/banner';
@@ -18,16 +18,15 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { addLocalDays } from '@werkflow/domain/berlin';
 import { endOnCallShift } from '@/lib/on-call/actions';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift, OnCallWeekView } from '@/lib/on-call/types';
-import { formatGermanDateRange } from '@/lib/utils';
 
 import { OnCallHandoverDialog } from './on-call-handover-dialog';
 import { OnCallHistoryDialog } from './on-call-history-dialog';
 import { ON_CALL_FAILURE_MESSAGES, PHASE_LABELS, phoneHref, shiftSpanLabel } from './on-call-labels';
 import { OnCallShiftDialog } from './on-call-shift-dialog';
+import { OnCallWeekSwitch } from './on-call-week-switch';
 
 type OpenDialog =
   | { kind: 'plan' }
@@ -35,8 +34,6 @@ type OpenDialog =
   | { kind: 'end'; shift: OnCallShift }
   | { kind: 'history'; shift: OnCallShift }
   | { kind: 'handover' };
-
-const WEEK_PATH = '/service/bereitschaft';
 
 /** The office's week of Bereitschaft: plan, change, end, hand over, and each shift's history. */
 export function OnCallWeekContent({
@@ -54,27 +51,22 @@ export function OnCallWeekContent({
   const running = runningShifts(week, now);
 
   return (
-    <div className="space-y-6">
-      <LiveRouteRefresh tables={['on_call_shifts', 'profiles', 'employee_records']} />
-      <SubpageHeader
-        title="Bereitschaft"
-        description="Wer außerhalb der Arbeitszeit erreichbar ist. Alle im Team sehen es auf dem Dashboard."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {running.length > 0 && (
-              <Button variant="outline" onClick={() => setDialog({ kind: 'handover' })}>
-                <ArrowLeftRight aria-hidden="true" />
-                Übergeben
-              </Button>
-            )}
-            <Button onClick={() => setDialog({ kind: 'plan' })}>
-              <Plus aria-hidden="true" />
-              Bereitschaft planen
+    <ListSubpageFrame
+      copy={SERVICE_SUBPAGES.onCall}
+      button={(label) => (
+        <div className="flex flex-wrap gap-2">
+          {running.length > 0 && (
+            <Button variant="outline" onClick={() => setDialog({ kind: 'handover' })}>
+              <ArrowLeftRight aria-hidden="true" />
+              Übergeben
             </Button>
-          </div>
-        }
-      />
-      <WeekNavigation monday={week.monday} />
+          )}
+          <Button onClick={() => setDialog({ kind: 'plan' })}>{label}</Button>
+        </div>
+      )}
+    >
+      <LiveRouteRefresh tables={['on_call_shifts', 'profiles', 'employee_records']} />
+      <OnCallWeekSwitch monday={week.monday} />
       {week.shifts.length === 0 ? (
         <EmptyState
           title="Noch keine Bereitschaft in dieser Woche"
@@ -101,30 +93,7 @@ export function OnCallWeekContent({
         running={running}
         onClose={close}
       />
-    </div>
-  );
-}
-
-function WeekNavigation({ monday }: { monday: string }): ReactElement {
-  return (
-    <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
-      <Button asChild variant="outline" size="icon" label="Vorige Woche">
-        <Link href={`${WEEK_PATH}?woche=${addLocalDays(monday, -7)}`}>
-          <ChevronLeft aria-hidden="true" />
-        </Link>
-      </Button>
-      <p className="min-w-0 text-sm font-medium tabular-nums">
-        {formatGermanDateRange(monday, addLocalDays(monday, 6))}
-      </p>
-      <Button asChild variant="outline" size="icon" label="Nächste Woche">
-        <Link href={`${WEEK_PATH}?woche=${addLocalDays(monday, 7)}`}>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </Button>
-      <Button asChild variant="ghost">
-        <Link href={WEEK_PATH}>Diese Woche</Link>
-      </Button>
-    </nav>
+    </ListSubpageFrame>
   );
 }
 

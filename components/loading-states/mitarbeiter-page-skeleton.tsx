@@ -11,7 +11,7 @@ export function MitarbeiterPageSkeleton() {
         actions={
           <>
             <Skeleton className="h-9 w-32" />
-            <Skeleton className="h-9 w-32" />
+            <Skeleton className="h-9 w-28" />
           </>
         }
       />

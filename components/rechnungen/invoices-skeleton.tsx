@@ -9,9 +9,8 @@ import { INVOICE_COLUMNS } from './invoices-columns';
 /** The list page's subtitle, which its route skeleton shows too. */
 export const INVOICES_SUBTITLE = 'Jede Rechnung mit Kunde, Rechnungsempfänger und Betrag.';
 
-/** Toolbar, count and rows of the list. */
 export function InvoicesListSkeleton() {
-  return <SearchableListSkeleton columns={INVOICE_COLUMNS} />;
+  return <SearchableListSkeleton label="Rechnungen werden geladen." columns={INVOICE_COLUMNS} />;
 }
 
 export function InvoicesPageSkeleton() {
@@ -23,10 +22,7 @@ export function InvoicesPageSkeleton() {
         actions={<Skeleton className="h-11 w-44 sm:h-9" />}
       />
       <PageBody>
-        <div role="status" aria-label="Rechnungen werden geladen">
-          <span className="sr-only">Rechnungen werden geladen.</span>
-          <InvoicesListSkeleton />
-        </div>
+        <InvoicesListSkeleton />
       </PageBody>
     </PageShell>
   );

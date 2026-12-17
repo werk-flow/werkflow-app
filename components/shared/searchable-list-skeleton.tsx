@@ -1,3 +1,4 @@
+import { ListToolbar } from '@/components/shared/list-toolbar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable, type SkeletonColumn } from '@/components/ui/skeleton-table';
 
@@ -5,19 +6,38 @@ import { SkeletonList, SkeletonTable, type SkeletonColumn } from '@/components/u
  * A searchable list's toolbar, count and rows. Loaded rows open their record,
  * so skeleton rows hover too.
  */
-export function SearchableListSkeleton({ columns }: { columns: readonly SkeletonColumn[] }) {
+export function SearchableListSkeleton({
+  label,
+  columns,
+  filters = ['filter'],
+}: {
+  /** What loads, for a screen reader: „Angebote werden geladen.“ */
+  label: string;
+  columns: readonly SkeletonColumn[];
+  /** One name per filter in the list's toolbar. */
+  filters?: readonly string[];
+}) {
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Skeleton className="h-8 w-full sm:w-48" />
-          <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
+      <ListToolbar
+        filters={filters.map((filter) => (
+          <Skeleton key={filter} className="h-8 w-full sm:w-48" />
+        ))}
+        search={
+          <>
             <Skeleton className="h-8 min-w-0 flex-1 sm:max-w-xs" />
             <Skeleton className="size-8" />
-          </div>
-        </div>
-        <Skeleton className="h-4 w-24" />
-      </div>
+          </>
+        }
+        count={
+          <>
+            <span role="status" className="sr-only">
+              {label}
+            </span>
+            <Skeleton className="h-4 w-24" />
+          </>
+        }
+      />
       <SkeletonList interactive className="md:hidden" />
       <SkeletonTable columns={columns} interactive className="hidden md:block" />
     </>

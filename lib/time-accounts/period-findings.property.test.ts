@@ -46,14 +46,25 @@ const requestArbitrary = (turns: readonly number[]) =>
       'rejected' as const,
       'withdrawn' as const,
     ),
-    // Fact instants within two hours of a month's first or last Berlin midnight.
+    // Fact instants at or within two hours of a month's first or last Berlin midnight.
     currentFacts: fc.array(
-      fc
-        .tuple(fc.constantFrom(...turns), fc.integer({ min: -7_200, max: 7_200 }))
-        .map(([turn, offset]) => turn + offset * 1_000),
+      fc.record({
+        snapshot: fc.constantFrom('before_snapshot' as const, 'proposed_snapshot' as const),
+        entryType: fc.constantFrom('clock_in' as const, 'clock_out' as const),
+        instant: fc
+          .tuple(fc.constantFrom(...turns), fc.oneof(fc.constant(0), fc.integer({ min: -7_200, max: 7_200 })))
+          .map(([turn, offset]) => turn + offset * 1_000),
+      }),
       { maxLength: 3 },
     ),
-    earlierFacts: fc.array(fc.constantFrom(...turns), { maxLength: 2 }),
+    earlierFacts: fc.array(
+      fc.record({
+        snapshot: fc.constant('proposed_snapshot' as const),
+        entryType: fc.constant('clock_in' as const),
+        instant: fc.constantFrom(...turns),
+      }),
+      { maxLength: 2 },
+    ),
   });
 
 const findingsArbitrary = yearMonthArbitrary.chain(({ year, month }) => {
@@ -108,6 +119,29 @@ function calculationFor(drawn: Drawn, intervals: readonly TimeActivityInterval[]
   });
 }
 
+type DrawnFact = Drawn['requests'][number]['currentFacts'][number];
+
+/** One side of a drawn revision, as the database stores it. */
+const snapshotOf = (side: DrawnFact['snapshot'], subject: string, facts: readonly DrawnFact[]) => ({
+  schemaVersion: 1,
+  facts: facts
+    .filter((fact) => fact.snapshot === side)
+    .map((fact, index) => ({
+      factId: `fact-${index}`,
+      employeeRecordId: subject,
+      userId: 'user-1',
+      entryType: fact.entryType,
+      // Database text carries `+00:00`, ISO text `Z`; both must count alike.
+      timestamp:
+        index % 2 === 0
+          ? new Date(fact.instant).toISOString()
+          : new Date(fact.instant).toISOString().replace('Z', '+00:00'),
+      jobId: null,
+      activityKind: 'work',
+      isManual: true,
+    })),
+});
+
 /**
  * The findings of a drawn month. The calculation only feeds the overtime and absence findings, so
  * other properties pass one without recorded time, which costs a fraction of a full one.
@@ -154,23 +188,8 @@ function findingsFor(
           ).map(([revision, facts]) => ({
             request_id: `request-${index}`,
             revision,
-            proposed_snapshot: {
-              schemaVersion: 1,
-              facts: facts.map((instant, factIndex) => ({
-                factId: `fact-${factIndex}`,
-                employeeRecordId: request.subject,
-                userId: 'user-1',
-                entryType: 'clock_in',
-                // Database text carries `+00:00`, ISO text `Z`; both must count alike.
-                timestamp:
-                  factIndex % 2 === 0
-                    ? new Date(instant).toISOString()
-                    : new Date(instant).toISOString().replace('Z', '+00:00'),
-                jobId: null,
-                activityKind: 'work',
-                isManual: true,
-              })),
-            },
+            before_snapshot: snapshotOf('before_snapshot', request.subject, facts),
+            proposed_snapshot: snapshotOf('proposed_snapshot', request.subject, facts),
           })),
         ),
       },
@@ -211,7 +230,7 @@ describe('The findings of a person’s period', () => {
     );
   });
 
-  test('block the close while an open correction proposes a time between the month’s Berlin midnights', () => {
+  test('block the close while an open correction changes time that belongs to a day of the month', () => {
     fc.assert(
       fc.property(findingsArbitrary, (drawn) => {
         const start = berlinMidnightMs(drawn.period.start);
@@ -220,7 +239,12 @@ describe('The findings of a person’s period', () => {
           (request) =>
             request.subject === EMPLOYEE.id &&
             OPEN_STATUSES.has(request.status) &&
-            request.currentFacts.some((instant) => instant >= start && instant < end),
+            // A clock-out at midnight belongs to the day it ends.
+            request.currentFacts.some(({ instant, entryType }) =>
+              entryType === 'clock_out'
+                ? instant > start && instant <= end
+                : instant >= start && instant < end,
+            ),
         );
         const pending = findingsFor(drawn).filter((finding) => finding.finding_kind === 'pending_correction');
         expect(pending.length).toBe(blocking ? 1 : 0);

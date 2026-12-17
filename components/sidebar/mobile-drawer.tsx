@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 // The drawer needs enter and exit animations only: `m` with the DOM animation
 // features keeps the full `motion` component out of every route's bundle.
 import { AnimatePresence, LazyMotion, domAnimation, m } from 'framer-motion';
@@ -40,6 +40,20 @@ function useDrawerDismissal(isOpen: boolean, onClose: () => void): void {
   }, [isOpen, onClose]);
 }
 
+/** The keyboard enters the open drawer at its close button and goes back to where it came from. */
+function useDrawerFocus(isOpen: boolean): RefObject<HTMLButtonElement | null> {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    close.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [isOpen]);
+  return close;
+}
+
 /**
  * The phone's menu drawer. `children` gets the press of the menu's
  * „Problem melden“ row: it closes the drawer, and the report starts once the
@@ -64,6 +78,7 @@ export function MobileDrawer({
   }, [onClose]);
 
   useDrawerDismissal(isOpen, onClose);
+  const closeButton = useDrawerFocus(isOpen);
 
   return (
     <LazyMotion features={domAnimation} strict>
@@ -104,6 +119,7 @@ export function MobileDrawer({
               {/* Close button */}
               <div className="absolute top-1 right-1 z-10">
                 <Button
+                  ref={closeButton}
                   variant="ghost"
                   size="icon"
                   label="Menü schließen"

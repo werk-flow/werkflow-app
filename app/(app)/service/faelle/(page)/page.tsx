@@ -1,5 +1,4 @@
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SubpageHeader } from '@/components/shared/subpage-header';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
@@ -8,6 +7,8 @@ import {
   ServiceCaseCreateButton,
   ServiceCaseListContent,
 } from '@/components/service/service-case-list-content';
+import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
+import { ListSubpageFrame } from '@/components/shared/list-subpage';
 import { getServiceCasePage } from '@/lib/service-cases/list-page-server';
 import { parseServiceCaseListQuery } from '@/lib/service-cases/list-page';
 
@@ -19,16 +20,14 @@ export default function ServiceCasesPage({
   searchParams?: SearchParams;
 }) {
   return (
-    <div className="space-y-6">
-      <SubpageHeader
-        title="Servicefälle"
-        description="Störungen, Reparaturen und vermutete Gewährleistungsfälle vom Eingang bis zur Nacharbeit."
-        actions={<ServiceCaseCreateButton />}
-      />
+    <ListSubpageFrame
+      copy={SERVICE_SUBPAGES.cases}
+      button={(label) => <ServiceCaseCreateButton>{label}</ServiceCaseCreateButton>}
+    >
       <Suspense fallback={<ServiceCaseListSkeleton />}>
         <ServiceCaseList searchParams={searchParams} />
       </Suspense>
-    </div>
+    </ListSubpageFrame>
   );
 }
 

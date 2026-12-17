@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Undo2 } from 'lucide-react';
 
 import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
+import { ListToolbar } from '@/components/shared/list-toolbar';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -36,41 +37,49 @@ function PackagesToolbar({
   search,
   onViewChange,
   onSearchChange,
+  count,
 }: {
   view: LeistungListView;
   search: string;
   onViewChange: (view: LeistungListView) => void;
   onSearchChange: (search: string) => void;
+  count: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <Select
-        value={view}
-        onValueChange={(value) => {
-          const parsed = leistungListViewSchema.safeParse(value);
-          if (parsed.success) onViewChange(parsed.data);
-        }}
-      >
-        <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Leistungspakete anzeigen">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="aktiv">Aktive Pakete</SelectItem>
-          <SelectItem value="archiviert">Archivierte</SelectItem>
-        </SelectContent>
-      </Select>
-      <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
-        <SearchInput
-          wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-          value={search}
-          onValueChange={onSearchChange}
-          className="h-8"
-          placeholder="Name…"
-          aria-label="Leistungspakete durchsuchen"
-        />
-        <RefreshButton label="Liste aktualisieren" />
-      </div>
-    </div>
+    <ListToolbar
+      filters={[
+        <Select
+          key="view"
+          value={view}
+          onValueChange={(value) => {
+            const parsed = leistungListViewSchema.safeParse(value);
+            if (parsed.success) onViewChange(parsed.data);
+          }}
+        >
+          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Leistungspakete anzeigen">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="aktiv">Aktive Pakete</SelectItem>
+            <SelectItem value="archiviert">Archivierte</SelectItem>
+          </SelectContent>
+        </Select>,
+      ]}
+      search={
+        <>
+          <SearchInput
+            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
+            value={search}
+            onValueChange={onSearchChange}
+            className="h-8"
+            placeholder="Name…"
+            aria-label="Leistungspakete durchsuchen"
+          />
+          <RefreshButton label="Liste aktualisieren" />
+        </>
+      }
+      count={count}
+    />
   );
 }
 
@@ -210,25 +219,25 @@ export function PackagesContent({
 
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3">
-        <PackagesToolbar
-          view={shownView}
-          search={shownSearch}
-          onViewChange={(value) => {
-            setSearch(shownSearch);
-            setView(value);
-            navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
-          }}
-          onSearchChange={(value) => {
-            setView(shownView);
-            setSearch(value);
-            navigation.navigate({ q: value, page: 1 }, 250);
-          }}
-        />
-        <p className="text-sm text-muted-foreground">
-          {shownTotal} {shownTotal === 1 ? 'Leistungspaket' : 'Leistungspakete'}
-        </p>
-      </div>
+      <PackagesToolbar
+        view={shownView}
+        search={shownSearch}
+        onViewChange={(value) => {
+          setSearch(shownSearch);
+          setView(value);
+          navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
+        }}
+        onSearchChange={(value) => {
+          setView(shownView);
+          setSearch(value);
+          navigation.navigate({ q: value, page: 1 }, 250);
+        }}
+        count={
+          <span>
+            {shownTotal} {shownTotal === 1 ? 'Leistungspaket' : 'Leistungspakete'}
+          </span>
+        }
+      />
       {visibleEntries.length === 0 ? (
         <PackagesEmpty
           hasAnyPackage={hasAnyPackage}

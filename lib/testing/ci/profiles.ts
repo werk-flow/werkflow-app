@@ -151,6 +151,8 @@ const FLEET: CiProfile = {
     sql: { executor: 'fleet', atOnce: 'all' },
     components: { executor: 'fleet', atOnce: 'all' },
     invoices: { executor: 'fleet', atOnce: 'all' },
+    android: { executor: 'fleet', atOnce: 'all' },
+    ios: { executor: 'fleet', atOnce: 'all' },
     midnight: { executor: 'fleet', atOnce: 'all' },
     browser: { executor: 'fleet', atOnce: 'all' },
     check: { executor: 'fleet', atOnce: 1 },
@@ -175,6 +177,7 @@ const FLEET: CiProfile = {
   schedules: {
     nightly: { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'nightly-quarantine': { executor: 'fleet', atOnce: 1, clock: 'dispatch', dispatchedBy: nightlyDispatch },
+    'nightly-mobile': { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'main-full-run': {
       executor: 'fleet',
       atOnce: 'all',
@@ -233,6 +236,8 @@ const LOCAL: CiProfile = {
     sql: { executor: 'local', atOnce: 1 },
     components: { executor: 'local', atOnce: 1 },
     invoices: { executor: 'local', atOnce: 1 },
+    android: { executor: 'local', atOnce: 1 },
+    ios: { executor: 'local', atOnce: 1 },
     midnight: { executor: 'local', atOnce: 1 },
     browser: { executor: 'local', atOnce: 1 },
     check: { executor: 'local', atOnce: 1 },
@@ -252,6 +257,7 @@ const LOCAL: CiProfile = {
     },
     nightly: { executor: 'local', atOnce: 1, clock: 'conductor', timing: nightly },
     'nightly-quarantine': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
+    'nightly-mobile': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
     'date-lookahead': {
       executor: 'local',
       atOnce: 1,

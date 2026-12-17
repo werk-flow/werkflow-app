@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 53, "tolerance": 1 },
+        "requests": { "reference": 51, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 3932, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 21559, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -660,6 +660,50 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 53, "tolerance": 1 },
+          "to": { "reference": 51, "tolerance": 1 },
+          "runKeys": ["2026-12-16T120150914Z-bedff9"],
+          "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 23846, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T120150914Z-bedff9"],
+          "reason": "The phone header left the app shell, so its loading placeholder is no longer in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 23846, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 3932, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 21559, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T075739015Z-bea4d2"],
+          "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
         }
       ]
     },
@@ -950,8 +994,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1151,6 +1195,24 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T232017430Z-e34644"],
+          "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },
@@ -1179,8 +1241,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1343,6 +1405,24 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T232017430Z-e34644"],
+          "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
         }
       ]
     },
@@ -2161,8 +2241,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14033, "tolerance": { "relative": 0.9874, "absolute": 512 } },
-          "decodedBytes": { "reference": 72550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6718, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+          "decodedBytes": { "reference": 69550, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2706,6 +2786,24 @@
           "to": { "reference": 43, "tolerance": 1 },
           "runKeys": ["2026-12-16T121300677Z-ab4142"],
           "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14033, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+            "decodedBytes": { "reference": 72550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6718, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+            "decodedBytes": { "reference": 69550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T075739016Z-b3d339"],
+          "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
         }
       ]
     },
@@ -3371,8 +3469,8 @@
       "payloads": {
         "action:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14312, "tolerance": { "relative": 0.0193, "absolute": 512 } },
-          "decodedBytes": { "reference": 72491, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13636, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+          "decodedBytes": { "reference": 69495, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/attention-counts": {
@@ -3546,6 +3644,24 @@
           "fromDigest": "07d75d2f0d58fee9688927e371ce4eacd4203b7ed593b7124cd6062309a3f8e7",
           "toDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14312, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+            "decodedBytes": { "reference": 72491, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 13636, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+            "decodedBytes": { "reference": 69495, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T075739016Z-b3d339"],
+          "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen. The action's response renders the job list's route again"
         }
       ]
     },

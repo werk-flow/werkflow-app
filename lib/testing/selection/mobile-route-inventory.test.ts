@@ -3,6 +3,7 @@
 import { readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
+import { withoutInnerGroups } from '@/lib/conventions/route-groups';
 import { DYNAMIC_PHONE_ROUTES, MANAGER_PHONE_ROUTES, PHONE_REDIRECTS } from './mobile-route-inventory';
 
 test('every authenticated page has a phone audit case or a tested redirect', () => {
@@ -12,7 +13,8 @@ test('every authenticated page has a phone audit case or a tested redirect', () 
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) visit(path);
-      else if (entry.name === 'page.tsx') pages.push('/' + relative(root, directory).replaceAll('\\', '/'));
+      else if (entry.name === 'page.tsx')
+        pages.push(withoutInnerGroups('/' + relative(root, directory).replaceAll('\\', '/')));
     }
   }
   visit(root);

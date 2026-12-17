@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { saveRecord } from './notified-run';
 import { temporaryDirectory } from './temporary-directory';
 
 const script = resolve(import.meta.dir, '../../scripts/run-notified.ts');
@@ -75,4 +76,46 @@ HOME=/manager-home "$@" <&3 3<&- &
     expect(args.some((arg) => arg.startsWith('--setenv='))).toBe(false);
     expect(args.join('\n')).not.toContain(value);
   }
+});
+
+// T3 takes a message to a thread with an open question as the answer, often in the owner's place.
+test('resends no unheard run to a thread with an open question, and keeps it on the list', () => {
+  const directory = temporaryDirectory('notified-run-launch-');
+  const unheard = join(directory, 'unheard');
+  mkdirSync(unheard);
+  writeFileSync(
+    join(directory, 't3'),
+    `#!/bin/sh
+if [ "$2" = send ]; then echo sent > wake.txt; exit 0; fi
+echo '{"thread":{"activeRunId":"run-1","pendingRequestCount":1}}'
+`,
+    { mode: 0o755 },
+  );
+  const unheardPath = join(unheard, 'earlier.json');
+  saveRecord({
+    command: ['bun', 'run', 'test:verify'],
+    thread: 'thread-1',
+    log: join(directory, 'earlier.log'),
+    recordPath: join(directory, 'earlier.json'),
+    unheardPath,
+    startedAt: '2026-11-06T10:00:00.000Z',
+    supervisorPid: null,
+    outcome: { exitCode: 3, signal: null, endedAt: '2026-11-06T10:00:30.000Z' },
+    wake: 'failed',
+    wakeError: 'server down',
+  });
+  // A process of its own finds the fake `t3` on its PATH, and starts no supervisor that could outlive the test.
+  const resend = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      `import { resendUnheardRuns, sendWake } from ${JSON.stringify(join(import.meta.dir, 'notified-run.ts'))};
+console.log(resendUnheardRuns(${JSON.stringify(unheard)}, sendWake).join());`,
+    ],
+    { cwd: directory, encoding: 'utf8', env: { NODE_ENV: 'test', PATH: directory } },
+  );
+  expect(resend.status, resend.stderr).toBe(0);
+  expect(resend.stdout).toContain('thread thread-1 has an open question');
+  expect(existsSync(join(directory, 'wake.txt'))).toBe(false);
+  expect(existsSync(unheardPath)).toBe(true);
 });

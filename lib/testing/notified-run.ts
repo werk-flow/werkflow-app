@@ -130,8 +130,14 @@ export function wakeMessage(records: readonly RunRecord[]): string {
   return `${records.length} runs ended while you were busy.\n\n${records.map(runSummary).join('\n\n')}\n\nRead each log before you report these runs.`;
 }
 
-/** Sends through the real CLI. A missing binary, a timeout and a refusal all come back as text. */
-export const sendWake: WakeSender = (thread, message) => t3Failure(['thread', 'send', thread, message]);
+/**
+ * Sends through the real CLI. A missing binary, a timeout and a refusal all come back as text. So does an
+ * open question of the thread: T3 would take the wake as its answer, often in the owner's place.
+ */
+export const sendWake: WakeSender = (thread, message) =>
+  (threadState(thread)?.pendingRequestCount ?? 0) > 0
+    ? `thread ${thread} has an open question`
+    : t3Failure(['thread', 'send', thread, message]);
 
 function t3Failure(argumentList: readonly string[]): string | null {
   const result = spawnSync('t3', argumentList, { encoding: 'utf8', timeout: T3_TIMEOUT_MILLISECONDS });
@@ -144,25 +150,31 @@ function t3Failure(argumentList: readonly string[]): string | null {
 export const threadProblem = (thread: string): string | null =>
   t3Failure(['thread', 'show', thread, '--json', '--messages', '1']);
 
-const threadStateSchema = z.object({ thread: z.object({ activeRunId: z.string().nullable() }) });
+const threadStateSchema = z.object({
+  thread: z.object({ activeRunId: z.string().nullable(), pendingRequestCount: z.number().int().default(0) }),
+});
+
+/** What T3 says of `thread` now, or null when it cannot be read. */
+function threadState(thread: string): z.infer<typeof threadStateSchema>['thread'] | null {
+  const result = spawnSync('t3', ['thread', 'show', thread, '--json', '--messages', '0'], {
+    encoding: 'utf8',
+    timeout: T3_TIMEOUT_MILLISECONDS,
+  });
+  if (result.status !== 0) return null;
+  try {
+    return threadStateSchema.parse(JSON.parse(result.stdout)).thread;
+  } catch {
+    // -- Null counts as idle and without a question: a broken `t3` fails the send, which is then retried.
+    return null;
+  }
+}
 
 /**
  * Whether a turn of `thread` runs or is queued: T3 keeps `activeRunId` set from a
  * turn's start until its queue drained. An unreadable state counts as idle, so a
  * broken `t3` never holds a wake back; the send then fails and is retried.
  */
-export function threadBusy(thread: string): boolean {
-  const result = spawnSync('t3', ['thread', 'show', thread, '--json', '--messages', '0'], {
-    encoding: 'utf8',
-    timeout: T3_TIMEOUT_MILLISECONDS,
-  });
-  if (result.status !== 0) return false;
-  try {
-    return threadStateSchema.parse(JSON.parse(result.stdout)).thread.activeRunId !== null;
-  } catch {
-    return false;
-  }
-}
+export const threadBusy = (thread: string): boolean => (threadState(thread)?.activeRunId ?? null) !== null;
 
 /**
  * Tries one wake for `records`, all of one thread, on the retry schedule. Each

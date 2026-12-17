@@ -25,7 +25,7 @@ Before you place a control or choose a flow, name the role, its task and the nex
 ### Add a page
 
 1. Build the frame from `PageShell`, `PageHeader` with the German title and `PageBody`, the data behind `Suspense`. In an area with subpages, the area's `layout.tsx` owns `PageHeader` and `AreaNav`; the subpage renders `SubpageHeader`.
-2. Render the skeleton from the page's own frame and column definitions in the route's `loading.tsx`. A new top-level route gets an entry in `components/sidebar/org-switch-overlay.tsx`.
+2. Render the skeleton in the route's `loading.tsx`; it must cover no other route (`route-loading.test.ts`). A new top-level route gets an entry in `components/sidebar/org-switch-overlay.tsx`.
 3. Return `RegionLoadError` when a server read fails. A client section uses `SectionError`. Its `title` names what is missing, its sentence what still works.
 4. Register the route in `lib/testing/selection/mobile-route-inventory.ts` and `surface-groups.ts`, its in-page tabs in `page-tab-inventory.ts`, its page family in `tests/audit/support/visual-families.ts`. A screen outside the app shell goes to `standalone-route-inventory.ts` and uses `StandaloneScreen` and `StandaloneTitle`.
 5. Run `bun run lint <files>` and `bun run test:unit lib/conventions/route-loading.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/detail-columns.test.ts lib/testing/selection/`.
@@ -99,7 +99,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - The shell's `<main>` is the one main landmark. `PageBody` owns padding and scrolling and reserves the scrollbar's width.
 - No page scrolls sideways at any width; only a `ScrollRegion` does. Columns follow the content width: tracks are `minmax(0, …)`, a toolbar wraps. Full height is `h-dvh`, never `h-screen` or `vh`.
 - The sidebar shows every grouped link and the profile card at 1280 × 800 for every role (`tests/ui-contracts/sidebar.spec.ts`). Its `rail` turns the color roles navy.
-- The bottom edge belongs to the clock dock. A new floating layer is registered in the fixed-position lint, and the layout audit proves it leaves the dock free.
+- The clock dock owns the bottom edge, on phones above the tab bar. New floating layers are registered in the fixed-position lint; the layout audit proves it free.
 - Inside `data-field-worker`, the registry grows buttons, tabs and row links to 44 × 44 px on phones.
 - No box inside a box. A card frames a separate object; space, type and dividers separate sections.
 

@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactElement } from 'react';
-import { MapPin, Plus } from 'lucide-react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -36,6 +36,7 @@ import {
   type EquipmentCreateSubmission,
   type EquipmentPendingDraft,
 } from './equipment-form-dialog';
+import { EquipmentListBar } from './service-list-bars';
 import { createSubmissionChannel } from './submission-channel';
 
 const submissions = createSubmissionChannel<EquipmentCreateSubmission>();
@@ -82,42 +83,47 @@ type EquipmentListFiltersProps = {
 function EquipmentListFilterBar({ filters, onChange }: EquipmentListFiltersProps): ReactElement {
   const { search, category, includeArchived } = filters;
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center">
-      <SearchInput
-        wrapperClassName="flex-1"
-        value={search}
-        onValueChange={(value) => onChange({ search: value })}
-        aria-label="Anlagen durchsuchen"
-        placeholder="Nummer, Name, Hersteller, Modell, Kunde oder Kennung suchen…"
-      />
-      <Select
-        value={category}
-        onValueChange={(value) => {
-          const next =
-            value === 'all' ? value : EQUIPMENT_CATEGORIES.find((candidate) => candidate === value);
-          if (next) onChange({ category: next });
-        }}
-      >
-        <SelectTrigger className="w-full md:w-64" aria-label="Anlagen nach Kategorie filtern">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Alle Kategorien</SelectItem>
-          {EQUIPMENT_CATEGORIES.map((value) => (
-            <SelectItem key={value} value={value}>
-              {EQUIPMENT_CATEGORY_LABELS[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        type="button"
-        variant={includeArchived ? 'selected' : 'outline'}
-        onClick={() => onChange({ includeArchived: !includeArchived })}
-      >
-        Archivierte {includeArchived ? 'ausblenden' : 'anzeigen'}
-      </Button>
-    </div>
+    <EquipmentListBar
+      search={
+        <SearchInput
+          value={search}
+          onValueChange={(value) => onChange({ search: value })}
+          aria-label="Anlagen durchsuchen"
+          placeholder="Nummer, Name, Hersteller, Modell, Kunde oder Kennung suchen…"
+        />
+      }
+      category={
+        <Select
+          value={category}
+          onValueChange={(value) => {
+            const next =
+              value === 'all' ? value : EQUIPMENT_CATEGORIES.find((candidate) => candidate === value);
+            if (next) onChange({ category: next });
+          }}
+        >
+          <SelectTrigger className="w-full" aria-label="Anlagen nach Kategorie filtern">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Alle Kategorien</SelectItem>
+            {EQUIPMENT_CATEGORIES.map((value) => (
+              <SelectItem key={value} value={value}>
+                {EQUIPMENT_CATEGORY_LABELS[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+      archived={
+        <Button
+          type="button"
+          variant={includeArchived ? 'selected' : 'outline'}
+          onClick={() => onChange({ includeArchived: !includeArchived })}
+        >
+          Archivierte {includeArchived ? 'ausblenden' : 'anzeigen'}
+        </Button>
+      }
+    />
   );
 }
 
@@ -463,13 +469,12 @@ function EquipmentCreateDialog({ onOpenChange }: { onOpenChange: (open: boolean)
   );
 }
 
-export function EquipmentCreateButton(): ReactElement {
+export function EquipmentCreateButton({ children }: { children: ReactNode }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
-        <Plus className="size-4" />
-        Anlage erfassen
+        {children}
       </Button>
       {open && <EquipmentCreateDialog onOpenChange={setOpen} />}
     </>

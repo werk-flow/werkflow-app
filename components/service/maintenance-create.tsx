@@ -1,12 +1,11 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { FileCheck2, Plus } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
 import type { MaintenanceCatalogs } from '@/lib/maintenance/types';
 
 import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
+import { MaintenanceHeaderButtons } from './maintenance-page-parts';
 import { MaintenancePlanDialog } from './maintenance-plan-dialog';
 import { maintenanceSubmissions } from './use-maintenance-pending-creates';
 
@@ -21,17 +20,10 @@ export function MaintenanceCreateButtons({
 }): ReactElement {
   const [create, setCreate] = useState<MaintenanceCreation | null>(null);
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => setCreate('coverage')}>
-        <FileCheck2 className="size-4" />
-        Wartungsvertrag erfassen
-      </Button>
-      <Button type="button" onClick={() => setCreate('plan')}>
-        <Plus className="size-4" />
-        Wartungsplan anlegen
-      </Button>
+    <>
+      <MaintenanceHeaderButtons open={setCreate} />
       <MaintenanceCreateDialogs create={create} onClose={() => setCreate(null)} templates={templates} />
-    </div>
+    </>
   );
 }
 

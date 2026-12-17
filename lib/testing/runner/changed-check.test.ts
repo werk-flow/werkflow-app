@@ -92,7 +92,7 @@ test('a changed offer component selects the EmptyState copy test that scans its 
   expect(selected('components/angebote/offer-header-dialog.tsx')).toEqual([`./${copyTest}`]);
   expect(selected('components/angebote/offer-header-facts.tsx')).toEqual([`./${copyTest}`]);
   expect(selected('components/angebote/offer-skonto-tier-fields.tsx')).toEqual([`./${copyTest}`]);
-  expect(selected('app/(app)/angebote/page.tsx')).toEqual([`./${cacheTest}`, `./${copyTest}`]);
+  expect(selected('app/(app)/angebote/(page)/page.tsx')).toEqual([`./${cacheTest}`, `./${copyTest}`]);
   expect(selected('lib/data/cached.ts')).toEqual([`./${cacheTest}`]);
   expect(selected('components/angebote/offer-helpers.ts')).toEqual([]);
   expect(selected('tests/ui-contracts/offers-boundaries.tsx')).toEqual([]);

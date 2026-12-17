@@ -25,7 +25,7 @@ const DRAFT_DATABASE = 'werkflow-drafts';
 const DRAFT_COPY = {
   onDevice: 'Entwurf auf dem Gerät',
   sendNow: 'Jetzt senden',
-  /** The phone header's menu sheet, where the account menu and its sign-out sit. */
+  /** The phone's menu sheet, where the account menu and its sign-out sit. */
   closePhoneMenu: 'Menü schließen',
   /** The line of the session-end question that names each unsent report draft. */
   questionDrafts: 'Berichtsentwürfe',

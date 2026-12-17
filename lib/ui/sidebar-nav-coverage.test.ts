@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { isNavItemActive, navItemsFor } from '@/components/sidebar/sidebar-nav-items';
+import { withoutInnerGroups } from '@/lib/conventions/route-groups';
 
 // Every authenticated page highlights exactly one sidebar entry, so the user
 // always sees which area they are in. `/service/anlagen` and `/service/wartung`
@@ -22,7 +23,7 @@ const routes = readdirSync(appRoot, { recursive: true, encoding: 'utf8' })
   .map((name) => name.replaceAll('\\', '/'))
   .filter((name) => name === 'page.tsx' || name.endsWith('/page.tsx'))
   .map((page) => {
-    const folder = dirname(page);
+    const folder = dirname(withoutInnerGroups(page));
     const segments = folder === '.' ? [] : folder.split('/');
     return '/' + segments.map((segment) => (segment.startsWith('[') ? 'beispiel' : segment)).join('/');
   });

@@ -41,7 +41,7 @@ export type TimeAccountOverview = {
   }>;
   /** More account events exist than `events` shows. */
   hasMoreEvents: boolean;
-  /** More periods exist than `periods` covers. */
+  /** The person has more months than `periods` shows. */
   hasMorePeriods: boolean;
 };
 
@@ -81,11 +81,15 @@ async function readTimeAccountOverview(context: ActionContext): Promise<TimeAcco
       .eq('organization_id', context.orgId)
       .eq('employee_record_id', employee.id)
       .maybeSingle(),
+    // Only months whose current calculation holds a result for the caller: the organization's
+    // other months are not theirs, and neither the limit nor the flag counts them.
     admin
       .from('time_periods')
-      .select('id, period_start_date, period_end_date, state, current_calculation_id')
+      .select(
+        'id, period_start_date, period_end_date, state, current_calculation_id, calculation:time_period_calculations!time_periods_current_calculation_org_fkey!inner(results:time_period_employee_results!inner(employee_record_id))',
+      )
       .eq('organization_id', context.orgId)
-      .not('current_calculation_id', 'is', null)
+      .eq('calculation.results.employee_record_id', employee.id)
       .order('period_start_date', { ascending: false })
       .limit(OVERVIEW_PERIOD_LIMIT + 1),
   ]);

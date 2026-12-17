@@ -7,7 +7,7 @@
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{form-validation-focus,live-view-reads,live-view-stale,navigation-refresh}.test.ts
 // check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,related-writes,reviewed-set-actions}.test.ts
-// check:changed scans lib/conventions/{route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts
+// check:changed scans lib/conventions/{route-loading,route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts
 // check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/empty-state-copy}.test.ts
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';

@@ -84,6 +84,11 @@ export const SCHEDULES = {
     sources: ['nightly.yml#quarantine'],
     trigger: { on: 'time', dispatch: true },
   },
+  'nightly-mobile': {
+    runs: 'The phone app built and driven on an Android emulator and an iOS simulator (apps/mobile/e2e/run.ts).',
+    sources: ['nightly.yml#mobile'],
+    trigger: { on: 'time', dispatch: true },
+  },
   'main-full-run': {
     runs: "A full run of main's head when untested changes landed (fullRunDue).",
     sources: [
@@ -241,6 +246,12 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'rollback.yml#alert': "Reports the rollback's failure.",
   'rulesets.yml#watch': 'Reads the live GitHub rulesets, a setting outside the code: no check of a commit.',
   'nightly.yml#proof': "Proves the nightly's alert path.",
+  'mobile.yml#android': 'The body of nightly.yml#mobile, which calls it.',
+  'mobile.yml#ios': 'The body of nightly.yml#mobile, which calls it.',
+  'native-fingerprint.yml#scope': 'Names the pull requests that owe a fingerprint: information, not a check.',
+  'native-fingerprint.yml#fingerprint': "Compares the phone app's native part with the base's: information.",
+  'native-fingerprint.yml#result': 'States that comparison among the checks: information for merging.',
+  'native-change-label.yml#label': 'Sets the label of that comparison.',
   'mustang-cache.yml#seed': "Keeps Mustang's pinned jar in main's Actions cache: no check.",
   'staging.yml#migrate': 'Migrates DEV after a merge.',
   'staging.yml#deploy': 'Deploys staging after a merge.',

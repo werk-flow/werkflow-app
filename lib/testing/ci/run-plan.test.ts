@@ -30,6 +30,7 @@ const OUTPUTS = {
   selected_components: 'ui:contracts:work,ui:contracts:reports,ui:contracts:shell',
   component_shards: JSON.stringify(COMPONENT_SHARDS),
   selected_invoices: '',
+  selected_devices: '',
 };
 const nothingReused = (): undefined => undefined;
 
@@ -135,6 +136,7 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'full_reason',
     'midnight_until',
     'selected_components',
+    'selected_devices',
     'selected_invoices',
     'selected_lint',
     'selected_sql',
@@ -144,7 +146,16 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'sql',
     'static',
   ]);
-  for (const job of ['fast', 'sql', 'components', 'invoices', 'midnight', 'browser'] as const)
+  for (const job of [
+    'fast',
+    'sql',
+    'components',
+    'invoices',
+    'android',
+    'ios',
+    'midnight',
+    'browser',
+  ] as const)
     expect(pushed.skips[job]).toBe('The integration run https://ci.example/runs/7 passed this exact tree.');
   // An empty run URL names no run: the push runs its jobs.
   expect(plan('main', { passedTree: '' }).jobs).toContain('fast');
@@ -253,6 +264,7 @@ test('a planner answer without a required key plans nothing, so no gate goes mis
     'selected_components',
     'component_shards',
     'selected_invoices',
+    'selected_devices',
   ] as const) {
     const partial = Object.fromEntries(Object.entries(OUTPUTS).filter(([name]) => name !== key));
     expect(() => plan('integration', { outputs: partial })).toThrow(`The planner gave no ${key}`);
@@ -388,4 +400,23 @@ test('the e-invoice check runs as its own job when the plan selects it, and is s
   });
   expect(reused.jobs).not.toContain('invoices');
   expect(reused.skips.invoices).toContain('https://ci.example/runs/5');
+});
+
+test('selected device jobs run once per landing: in the integration run and its push, never on a pull request or in a full run', () => {
+  const selected = { ...OUTPUTS, selected_devices: 'step:android-app,step:ios-app' };
+  for (const job of ['android', 'ios'] as const) {
+    for (const event of ['integration', 'main'] as const) {
+      expect(plan(event, { outputs: selected }).jobs).toContain(job);
+      expect(plannedWork(event, selected)).toContain(`${job}:step:${job}-app`);
+      expect(plan(event).skips[job]).toContain('selects no device job');
+    }
+    // The release ships only after a green full run, so the phone must not hold one back.
+    for (const event of ['pr', 'full'] as const) {
+      const run = plan(event, { outputs: selected });
+      expect(run.jobs).not.toContain(job);
+      expect(run.skips[job]).toContain('once per landing');
+      expect(plannedWork(event, selected).filter((work) => work.startsWith(job))).toEqual([]);
+    }
+    expect(plannedGroups(job, selected)).toEqual([`step:${job}-app`]);
+  }
 });

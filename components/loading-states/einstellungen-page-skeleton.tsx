@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { SettingsPlaceholder } from '@/components/settings/settings-placeholder';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -51,16 +52,21 @@ function CheckboxListSkeleton({ rows }: { rows: number }): ReactElement {
   );
 }
 
-const PLACEHOLDER_SECTION = (
-  <>
-    <SettingsCardSkeleton>
-      <TextLinesSkeleton lines={4} />
-    </SettingsCardSkeleton>
-    <SettingsCardSkeleton>
-      <TextLinesSkeleton lines={2} />
-    </SettingsCardSkeleton>
-  </>
-);
+/** An area without options yet: its hidden text gives the box the height it then has. */
+function SettingsPlaceholderSkeleton(): ReactElement {
+  return (
+    <div className="relative">
+      <div className="invisible">
+        <SettingsPlaceholder />
+      </div>
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-lg border bg-card">
+        <Skeleton className="size-12 rounded-full" />
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-4 w-64 max-w-full" />
+      </div>
+    </div>
+  );
+}
 
 /** The billing page's next payment: due date, amount and payment method (components/settings/billing/). */
 export function BillingOutlookSkeleton(): ReactElement {
@@ -220,7 +226,7 @@ const SECTION_SKELETONS = {
       <SettingsCardSkeleton fieldCount={1} columns={1} footer />
     </>
   ),
-  kunden: PLACEHOLDER_SECTION,
+  kunden: <SettingsPlaceholderSkeleton />,
   datenexport: (
     <>
       <SettingsCardSkeleton columns={1}>
@@ -232,8 +238,8 @@ const SECTION_SKELETONS = {
       </SettingsCardSkeleton>
     </>
   ),
-  kalender: PLACEHOLDER_SECTION,
-  dashboard: PLACEHOLDER_SECTION,
+  kalender: <SettingsPlaceholderSkeleton />,
+  dashboard: <SettingsPlaceholderSkeleton />,
   zeiterfassung: (
     <>
       <SettingsCardSkeleton footer>

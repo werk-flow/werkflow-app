@@ -1,7 +1,9 @@
 'use client';
 
+import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ANGEBOTE_SUBPAGES } from './angebote-subpages';
 import { OFFER_COLUMNS } from './offers-columns';
 
 // Content-only skeletons: the Angebote layout keeps the h1 and the area nav on screen.
@@ -18,24 +20,15 @@ const OFFER_FACTS = [
   'Schluss',
 ] as const;
 
-/** Toolbar, count and rows of the list. */
 export function OffersListSkeleton() {
-  return <SearchableListSkeleton columns={OFFER_COLUMNS} />;
+  return <SearchableListSkeleton label="Angebote werden geladen." columns={OFFER_COLUMNS} />;
 }
 
 export function OffersPageSkeleton() {
   return (
-    <div className="space-y-6" role="status" aria-label="Angebote werden geladen">
-      <span className="sr-only">Angebote werden geladen.</span>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
-          <Skeleton className="h-6 w-32" />
-          <Skeleton className="h-4 w-80 max-w-full" />
-        </div>
-        <Skeleton className="h-9 w-40" />
-      </div>
+    <ListSubpageSkeleton copy={ANGEBOTE_SUBPAGES.offers}>
       <OffersListSkeleton />
-    </div>
+    </ListSubpageSkeleton>
   );
 }
 

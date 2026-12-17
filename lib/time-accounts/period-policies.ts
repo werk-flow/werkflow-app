@@ -85,14 +85,20 @@ function readPolicyVersions(
   policyIds: readonly string[],
 ) {
   return readInBatches(policyIds, (batch) =>
-    admin
-      .from('time_account_policy_versions')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .in('policy_id', [...batch])
-      .lte('effective_from', periodEnd)
-      .order('effective_from', { ascending: false })
-      .order('version', { ascending: false }),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('time_account_policy_versions')
+          .select('*')
+          .eq('organization_id', organizationId)
+          .in('policy_id', [...batch])
+          .lte('effective_from', periodEnd)
+          .order('effective_from', { ascending: false })
+          .order('version', { ascending: false })
+          .order('id')
+          .range(from, to),
+      PERIOD_SOURCE_ROW_CAP,
+    ),
   ).then(requirePeriodRows);
 }
 
@@ -103,25 +109,43 @@ async function readPolicyVersionRules(
 ): Promise<PolicyVersionRules> {
   const [{ data: credits }, { data: supplements }, { data: warnings }] = await Promise.all([
     readInBatches(versionIds, (batch) =>
-      admin
-        .from('time_account_policy_credit_rules')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .in('policy_version_id', [...batch]),
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('time_account_policy_credit_rules')
+            .select('*')
+            .eq('organization_id', organizationId)
+            .in('policy_version_id', [...batch])
+            .order('id')
+            .range(from, to),
+        PERIOD_SOURCE_ROW_CAP,
+      ),
     ).then(requirePeriodRows),
     readInBatches(versionIds, (batch) =>
-      admin
-        .from('time_account_policy_supplement_rules')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .in('policy_version_id', [...batch]),
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('time_account_policy_supplement_rules')
+            .select('*')
+            .eq('organization_id', organizationId)
+            .in('policy_version_id', [...batch])
+            .order('id')
+            .range(from, to),
+        PERIOD_SOURCE_ROW_CAP,
+      ),
     ).then(requirePeriodRows),
     readInBatches(versionIds, (batch) =>
-      admin
-        .from('time_account_policy_warning_rules')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .in('policy_version_id', [...batch]),
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('time_account_policy_warning_rules')
+            .select('*')
+            .eq('organization_id', organizationId)
+            .in('policy_version_id', [...batch])
+            .order('id')
+            .range(from, to),
+        PERIOD_SOURCE_ROW_CAP,
+      ),
     ).then(requirePeriodRows),
   ]);
   return { credits, supplements, warnings };

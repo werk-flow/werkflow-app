@@ -29,7 +29,7 @@ mock.module('next/cache', () => ({
 const { createOffer, saveOfferContent, startOfferRevision, updateOffer } = await import(
   '@/lib/offers/actions'
 );
-const { default: OffersPage } = await import('@/app/(app)/angebote/page');
+const { default: OffersPage } = await import('@/app/(app)/angebote/(page)/page');
 const { default: OfferPage } = await import('@/app/(app)/angebote/[offerId]/page');
 
 const create = {

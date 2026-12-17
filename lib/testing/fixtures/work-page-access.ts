@@ -145,20 +145,22 @@ const world = await installPageWorld({
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
-const { default: ProjectDetailPage } = await import('@/app/(app)/auftraege/projekt/[projectNumber]/page');
+const { default: ProjectDetailPage } = await import(
+  '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/page'
+);
 const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
 const { default: ProjectHandoverPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/uebergabe/page'
+  '@/app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/uebergabe/page'
 );
 const { default: ProjectJobHandoverPage } = await import(
-  '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe/page'
+  '@/app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/page'
 );
 const { default: EquipmentDetailPage } = await import('@/app/(app)/service/anlagen/[equipmentNumber]/page');
-const { default: ServiceCasesPage } = await import('@/app/(app)/service/faelle/page');
+const { default: ServiceCasesPage } = await import('@/app/(app)/service/faelle/(page)/page');
 const { default: ServiceCaseDetailPage } = await import('@/app/(app)/service/faelle/[caseNumber]/page');
-const { default: MaintenancePage } = await import('@/app/(app)/service/wartung/page');
+const { default: MaintenancePage } = await import('@/app/(app)/service/wartung/(page)/page');
 const { WorkHandoverPage } = await import('@/components/auftraege/handover/work-handover-page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { getProjectByNumber } = await import('@/lib/projects/actions');

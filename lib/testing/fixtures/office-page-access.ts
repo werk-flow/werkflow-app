@@ -92,11 +92,11 @@ const world = await installPageWorld({
   ],
 });
 
-const { default: AnfragenPage } = await import('@/app/(app)/anfragen/page');
+const { default: AnfragenPage } = await import('@/app/(app)/anfragen/(page)/page');
 const { default: AnfrageDetailPage } = await import('@/app/(app)/anfragen/[requestId]/page');
 const { default: KundenDetailPage } = await import('@/app/(app)/kunden/[clientId]/page');
 const { default: DokumentePage } = await import('@/app/(app)/dokumente/page');
-const { default: InventoryPage } = await import('@/app/(app)/inventar/page');
+const { default: InventoryPage } = await import('@/app/(app)/inventar/(page)/page');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');

@@ -285,7 +285,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ },
               (args) => {
-                if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
+                if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );

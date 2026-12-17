@@ -113,7 +113,18 @@ function isNavigation(request: ObservedRequest, url: URL, targetPath: string): b
   return kind === 'route-refresh' && decodeURIComponent(url.pathname) === targetPath;
 }
 
-/** A prefetch of the target route, which a loading capture lets through and waits for before it navigates. */
+/**
+ * The first of the router's two linked prefetches of a route: its tree. The request for the route's
+ * own segment, which brings the loading boundary, starts only once this one is answered.
+ */
+export function isTreePrefetch(request: ObservedRequest): boolean {
+  return request.headers['next-router-segment-prefetch'] === '/_tree';
+}
+
+/**
+ * The prefetch of the target's own segment, which a loading capture lets through and waits for before it
+ * navigates. The tree alone does not count: a navigation between the two keeps the old page on screen.
+ */
 export function isTargetPrefetch(
   request: ObservedRequest,
   target: { origin: string; path: string },
@@ -121,7 +132,10 @@ export function isTargetPrefetch(
   const url = new URL(request.url);
   const kind = classifyRouteRequest({ method: request.method, requestHeaders: request.headers });
   return (
-    url.origin === target.origin && kind === 'prefetch' && decodeURIComponent(url.pathname) === target.path
+    url.origin === target.origin &&
+    kind === 'prefetch' &&
+    !isTreePrefetch(request) &&
+    decodeURIComponent(url.pathname) === target.path
   );
 }
 

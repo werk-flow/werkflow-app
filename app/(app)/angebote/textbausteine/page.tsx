@@ -1,17 +1,16 @@
-import { Plus } from 'lucide-react';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 
+import { ANGEBOTE_SUBPAGES } from '@/components/angebote/angebote-subpages';
 import { TextBlocksContent } from '@/components/angebote/textbausteine/textbausteine-content';
 import { TextBlockListSkeleton } from '@/components/angebote/textbausteine/textbausteine-skeleton';
-import { PageActionButton, PageActionProvider, PageActionUnavailable } from '@/components/shared/page-action';
+import { ListSubpage } from '@/components/shared/list-subpage';
+import { PageActionUnavailable } from '@/components/shared/page-action';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SubpageHeader } from '@/components/shared/subpage-header';
 import { logError } from '@/lib/logging';
-import { resolvePageMembership } from '@/lib/org/page-context';
 import { parseTextBlockListQuery } from '@/lib/price-catalog/list-page';
 import { readTextBlockPage } from '@/lib/price-catalog/text-block-reads';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { resolvePageMembership } from '@/lib/org/page-context';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -49,22 +48,8 @@ export default async function TextbausteinePage({
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
-    <PageActionProvider>
-      <div className="space-y-6">
-        <SubpageHeader
-          title="Textbausteine"
-          description="Wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen, die du in ein Angebot übernimmst."
-          actions={
-            <PageActionButton>
-              <Plus className="size-4" />
-              Textbaustein anlegen
-            </PageActionButton>
-          }
-        />
-        <Suspense fallback={<TextBlockListSkeleton />}>
-          <TextBlocksData organizationId={membership.orgId} searchParams={searchParams} />
-        </Suspense>
-      </div>
-    </PageActionProvider>
+    <ListSubpage copy={ANGEBOTE_SUBPAGES.textBlocks} skeleton={<TextBlockListSkeleton />}>
+      <TextBlocksData organizationId={membership.orgId} searchParams={searchParams} />
+    </ListSubpage>
   );
 }
