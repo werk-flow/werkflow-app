@@ -41,10 +41,11 @@ const OUTPUTS: Record<string, string> = {
   selected_components: '',
   component_shards: '[]',
   selected_invoices: '',
+  selected_devices: '',
 };
 const PLAN: RunPlan = {
   jobs: ['plan', 'fast', 'sql', 'browser', 'check'],
-  skips: { components: 'None.', invoices: 'None.', midnight: 'None.' },
+  skips: { components: 'None.', invoices: 'None.', android: 'None.', ios: 'None.', midnight: 'None.' },
   shards: SHARDS,
   outputs: OUTPUTS,
 };

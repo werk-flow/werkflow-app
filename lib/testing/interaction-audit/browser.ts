@@ -174,6 +174,8 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
     [...hoverSelectors].some((selector) => element.matches(selector));
 
   const drawer = visibleDrawer(root);
+  // Chromium lays out in 1/64 px. During a transform a 44 px box can measure 43.999996 px.
+  const layoutPx = (value: number) => Math.round(value * 64) / 64;
   const controls = new WeakSet<Element>();
   Reflect.set(globalThis, Symbol.for('werkflow.interaction-audit-controls'), controls);
   return Array.from(root.querySelectorAll('*'))
@@ -228,7 +230,7 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
       return [
         {
           path: pathOf(element, root),
-          small: rect.width < 44 || rect.height < 44,
+          small: layoutPx(rect.width) < 44 || layoutPx(rect.height) < 44,
           smallText: textInput && parseFloat(style.fontSize) < 16,
           action: !field,
           probeOrder: element.matches('[data-slot="mobile-drawer-overlay"]')

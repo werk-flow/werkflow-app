@@ -5,6 +5,7 @@ import 'server-only';
 
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { isTimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
@@ -141,9 +142,10 @@ function pushEmployeeSourceIntegrityFindings(
     });
 }
 
-// A submitted or clarifying correction whose current revision moves a fact
-// into the period. The period close guard repeats this rule in SQL
-// (20261028130000_keep_period_close_consistent_with_concurrent_writes.sql).
+// A submitted or clarifying correction whose current revision changes time of
+// the period: a recorded fact it replaces or a proposed one belongs to a day of
+// the period. The period close guard repeats this rule in SQL
+// (20271204110011_keep_a_month_open_for_every_pending_correction.sql).
 function findPendingCorrectionRequest(
   employee: EmployeeFindingInput['employee'],
   shared: FindingShared,
@@ -163,13 +165,14 @@ function findPendingCorrectionRequest(
     const revision = (correctionRevisions ?? []).find(
       (item) => item.request_id === request.id && item.revision === request.current_revision,
     );
-    return (
-      revision &&
-      isTimeCorrectionSnapshot(revision.proposed_snapshot) &&
-      revision.proposed_snapshot.facts.some((fact) => {
-        const instant = Date.parse(fact.timestamp);
-        return instant >= periodStart && instant < periodEnd;
-      })
+    if (!revision) return false;
+    return [revision.before_snapshot, revision.proposed_snapshot].some(
+      (snapshot) =>
+        isTimeCorrectionSnapshot(snapshot) &&
+        snapshot.facts.some((fact) => {
+          const instant = correctionDayOwner(fact).getTime();
+          return instant >= periodStart && instant < periodEnd;
+        }),
     );
   });
 }

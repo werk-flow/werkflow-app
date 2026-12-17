@@ -4,7 +4,9 @@ import {
   lockfileChange,
   packageJsonChange,
   type DependencyChange,
+  workspaceLockChange,
 } from '../../lib/testing/selection/dependency-change';
+import { PHONE_WORKSPACE } from '../../lib/testing/selection/device-selection';
 import { prepareRepositoryPlan } from '../../lib/testing/selection/repository-plan';
 import { getTestGroups } from '../../lib/testing/selection/test-groups';
 import { z } from '../../lib/zod';
@@ -29,6 +31,8 @@ export function changedSince(
       rowChanges: string[];
       dependencies: Record<string, DependencyChange>;
       installedPatches: string[];
+      /** Why bun.lock changes what the phone app installs, or undefined. */
+      phoneDependency: string | undefined;
     }
   | undefined {
   try {
@@ -43,6 +47,7 @@ export function changedSince(
       installedPatches: files.some((file) => file.startsWith('patches/'))
         ? [mergeBase, head].flatMap((commit) => patchPaths(git, commit))
         : [],
+      phoneDependency: files.includes('bun.lock') ? phoneDependency(git, mergeBase, head) : undefined,
     };
   } catch (error) {
     // -- Undefined selects the conservative full plan rather than omitting unknown changes.
@@ -50,6 +55,20 @@ export function changedSince(
       `[ci-plan] Cannot diff against ${JSON.stringify(base)}: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
     );
     return undefined;
+  }
+}
+
+/** A lock that is new or gone at either end counts as a change of the phone app's packages. */
+function phoneDependency(git: GitRead, mergeBase: string, head: string): string | undefined {
+  try {
+    return workspaceLockChange(
+      git('show', `${mergeBase}:bun.lock`),
+      git('show', `${head}:bun.lock`),
+      PHONE_WORKSPACE,
+    );
+  } catch {
+    // -- The reason selects the device jobs, so an unreadable lock never skips them.
+    return 'bun.lock is new or gone';
   }
 }
 
@@ -118,6 +137,9 @@ export async function prepareSelection(repository: string) {
       durations: plan.durations,
       get invoices() {
         return plan.invoices;
+      },
+      get devices() {
+        return plan.devices;
       },
       readable: change !== undefined,
     };

@@ -15,6 +15,7 @@ import {
   scriptsCiRuns,
 } from './ci-plan';
 import type { DependencyChange } from './dependency-change';
+import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
 import { FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tier';
 import { GROUP_DURATIONS_FILE, readGroupDurations } from './group-durations';
@@ -29,12 +30,15 @@ type RepositoryDiff = {
   rowChanges?: readonly string[];
   dependencies?: Readonly<Record<string, DependencyChange>>;
   installedPatches?: readonly string[];
+  /** Why bun.lock changes what the phone app installs (scripts/ci/selection.ts), or undefined. */
+  phoneDependency?: string | undefined;
 };
 
 type RepositoryPlan = {
   plan: ReturnType<ReturnType<typeof prepareCiPlan>>;
   fast: ReturnType<ReturnType<typeof prepareFastTier>>;
   invoices: ReturnType<typeof eInvoiceReason>;
+  devices: ReturnType<typeof deviceReason>;
   durations: ReturnType<typeof readGroupDurations>;
 };
 
@@ -146,6 +150,7 @@ export async function prepareRepositoryPlan(
       ...runnerGraphRoots([...files], [...ciScripts, ...workflowScripts, ...CI_JOB_BODIES]),
       ...FAST_TIER_GRAPH_ROOTS,
       ...E_INVOICE_GRAPH_ROOTS,
+      ...deviceGraphRoots([...files]),
     ],
   );
   const rendered = renderedSurfaceFiles(graph, surfaces);
@@ -179,7 +184,7 @@ export async function prepareRepositoryPlan(
       ...declaredJobInputs(groups, files),
     ],
   );
-  return Object.assign(repositoryDiffPlanner(browserPlan, fastTier, graph, inputs.durations), {
+  return Object.assign(repositoryDiffPlanner(browserPlan, fastTier, graph, inputs.durations, actionJobs), {
     jobInputs: jobExecutionInputs(sourceImportGraph(repository, [...files], jobRoots, 'runtime'), jobRoots),
   });
 }
@@ -189,6 +194,7 @@ function repositoryDiffPlanner(
   fastTier: ReturnType<typeof prepareFastTier>,
   graph: ReadonlyMap<string, readonly string[]>,
   durations: ReturnType<typeof readGroupDurations>,
+  actionJobs: ReturnType<typeof actionJobsOf>,
 ): (change: RepositoryDiff | undefined, fullRun?: string) => RepositoryPlan {
   return (change, fullRun) => {
     const changedFiles = change?.files;
@@ -217,6 +223,14 @@ function repositoryDiffPlanner(
           lintOnly: plan.tooling.lintOnly,
           fullReason: plan.fullReason,
           toolingReason: plan.tooling.invoices,
+        });
+      },
+      get devices() {
+        return deviceReason({
+          graph,
+          changedFiles,
+          dependency: change?.phoneDependency,
+          actionJobs,
         });
       },
     };

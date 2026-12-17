@@ -5,7 +5,7 @@ export default function MehrScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
+    <ScrollView testID="screen-mehr" contentInsetAdjustmentBehavior="automatic">
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/mehr/ueber')}

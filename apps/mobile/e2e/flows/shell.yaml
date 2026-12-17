@@ -1,0 +1,30 @@
+# The shell opens, its three destinations open, and Über WerkFlow shows. It finds screens by their
+# testID and tabs by their accessibility label, so a change of looks does not break it.
+appId: ${APP_ID}
+name: Shell
+# The user flow it covers, which the parity check reads (werk-flow/werkflow-planning#699).
+tags:
+  - E16-F01
+---
+- launchApp:
+    clearState: true
+# The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This
+# wait ends as soon as the screen shows.
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- tapOn: Zeit
+- assertVisible:
+    id: screen-zeit
+- tapOn: Mehr
+- assertVisible:
+    id: screen-mehr
+- tapOn: Über WerkFlow
+- assertVisible:
+    id: screen-ueber
+# The build talks to staging, never to PROD.
+- assertVisible: Staging
+- tapOn: Heute
+- assertVisible:
+    id: screen-heute

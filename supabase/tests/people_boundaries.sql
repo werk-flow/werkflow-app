@@ -413,6 +413,26 @@ begin
     if sqlerrm <> 'responsibility_holder_probe' then raise; end if;
   end;
 
+  -- The other holder's suspension falls due after this transaction began, as
+  -- while a transition waits for the holder lock.
+  begin
+    insert into public.personnel_access_lifecycles(
+      organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+    ) values (org, holder_two_record, 'active', now(), 'suspended', clock_timestamp());
+    begin
+      perform public.set_personnel_employment_transition(
+        owner_user, org, holder_one_record, 0, 'exit', berlin_today,
+        'Austritt', '[]'::jsonb,
+        '39000000-0000-0000-0000-0000000000d4', repeat('e', 64));
+      raise exception 'an employment transition ended the last active holder beside one just suspended';
+    exception when others then
+      if sqlerrm <> 'last_responsibility_holder' then raise; end if;
+    end;
+    raise exception 'responsibility_holder_probe';
+  exception when others then
+    if sqlerrm <> 'responsibility_holder_probe' then raise; end if;
+  end;
+
   begin
     delete from public.organization_members
     where organization_id = org and user_id = '39000000-0000-0000-0000-000000000009';
