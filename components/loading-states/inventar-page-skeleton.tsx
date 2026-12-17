@@ -11,9 +11,9 @@ import { cn } from '@/lib/utils';
 export function InventarPageSkeleton(): React.JSX.Element {
   return (
     <PageShell>
-      <header className="shrink-0 border-b bg-background px-4 pt-3 sm:px-6 sm:pt-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pb-3 sm:pb-4">
-          <div className="min-w-0 flex-1">
+      <header className="shrink-0 border-b bg-background px-4 pt-1 sm:px-6 md:pt-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pr-(--shell-actions) pb-3 sm:pb-4">
+          <div className="min-w-0 flex-1 pt-2 md:pt-0">
             <Skeleton className="h-7 w-32 sm:h-8" />
             <Skeleton className="mt-1.5 h-4 w-64 max-w-full" />
           </div>

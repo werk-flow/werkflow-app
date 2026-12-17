@@ -165,8 +165,10 @@ test('the clock dock publishes its height for the layout reserve, keeps its butt
     const rect = element.getBoundingClientRect();
     return { bottom: rect.bottom, width: rect.width };
   });
-  expect(box.bottom).toBe(812);
+  // It stands on the phone's 72 px tab bar, with the button in the bar's free middle.
+  expect(box.bottom).toBe(812 - 72);
   expect(box.width).toBe(375);
+  expect(await buttonBox('Laufende Zeiterfassung öffnen')).toEqual({ x: (375 - 56) / 2, y: 812 - 72 + 8 });
   const keyTops = await Promise.all(
     ['Weiter: Arbeit · Heizungswartung Müller · A-2026-0142 · Familie Müller', 'Weiter ohne Auftrag'].map(
       async (name) =>

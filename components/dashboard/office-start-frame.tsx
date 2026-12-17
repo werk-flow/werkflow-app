@@ -27,9 +27,10 @@ export function OfficeStartFrame({
   tasks: ReactNode;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // The switcher is this page's first line, so the headers below it leave the shell's actions no room.
+    <div className="flex min-h-0 flex-1 flex-col [--shell-actions:0px]">
       {/* The rendered audit opens a narrow-only switch at the phone's width (surface-audit.ts). */}
-      <div data-narrow-only="" className="border-b px-4 py-2 sm:px-6 xl:hidden">
+      <div data-narrow-only="" className="border-b px-4 pt-1 pb-2 sm:px-6 md:pt-2 xl:hidden">
         {switcher}
       </div>
       {/* The calendar's header carries the page title; the tasks pane, shown alone, carries its own. */}
