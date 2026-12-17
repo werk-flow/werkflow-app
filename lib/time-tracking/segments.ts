@@ -1,13 +1,11 @@
 import type {
   TimeActivitySelection,
-  TimeAllocationKind,
   TimeInternalActivity,
-  TimeSegmentKind,
-  TimeEntryType,
   TimeStandbyContext,
   TimeTravelRole,
   TimeTravelRoute,
-} from './types';
+} from '@werkflow/contracts/time-activity';
+import type { TimeAllocationKind, TimeSegmentKind, TimeEntryType } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 
 /**

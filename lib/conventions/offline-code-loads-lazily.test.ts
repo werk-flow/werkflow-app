@@ -58,6 +58,8 @@ const UNSENT_WORK_MODULES: readonly string[] = [
   'lib/field-sync/device/time-outbox.ts',
   'lib/field-sync/device/time-outbox-replacement.ts',
   'lib/field-sync/device/unsent-work.ts',
+  'packages/domain/src/time-outbox-answer.ts',
+  'packages/domain/src/time-outbox.ts',
 ];
 
 /** The offline modules that load lazily: the unsent work of a phone, and the iOS install hint. */

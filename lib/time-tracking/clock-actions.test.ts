@@ -9,7 +9,8 @@ import {
   selectionForPickedJob,
 } from './clock-actions';
 import { createActivitySelection } from './segments';
-import type { ClockJobInfo, LiveClockState, TimeActivitySelection } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 
 const job: ClockJobInfo = {
   id: 'job-1',

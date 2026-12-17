@@ -1,17 +1,13 @@
 import { calculateWorkSessions } from './work-sessions';
+import { liveMinutes } from '@werkflow/domain/live-minutes';
 import {
   calculateBreakMinutes,
   calculateBreakSessions,
   calculateTotalMinutes,
   deriveCurrentClockState,
-  liveMinutes,
 } from './helpers';
-import {
-  computeDayBreakdown,
-  type BreakPolicy,
-  type BreakPolicyValues,
-  type TimeBreakdown,
-} from './settings';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
+import { computeDayBreakdown, type BreakPolicy, type TimeBreakdown } from './settings';
 import { standbyCountsOn, startsUncountedStandby, uncountedStandbySessionMinutes } from './standby-rule';
 import type { TimeEntry, WorkSession } from './types';
 import { dayBreakPolicy } from './weekly';

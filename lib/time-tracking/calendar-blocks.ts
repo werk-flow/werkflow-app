@@ -3,10 +3,10 @@ import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow
 import { isMomentary } from './activity-intervals';
 import { getEffectiveTimeEntries } from './effective-entries';
 import { isBreakEndFollowedByClockIn } from './transition-pairs';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   getAutomaticBreakRanges,
   type BreakDayPosition,
-  type BreakPolicyValues,
   resolveBreakPolicyAtTimestamp,
   type OrganizationTimeTrackingSettings,
 } from './settings';

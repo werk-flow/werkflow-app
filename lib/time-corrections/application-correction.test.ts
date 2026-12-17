@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
-import type { TimeActivitySelection } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
 

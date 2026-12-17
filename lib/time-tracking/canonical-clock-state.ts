@@ -17,7 +17,9 @@ import {
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { computeDayBreakdown, currentBreakPolicy, type BreakPolicy } from './settings';
 import { standbyCountsOn } from './standby-rule';
-import type { ClockJobInfo, LiveClockState, TimeActivitySelection, TimeEntry } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
+import type { TimeEntry } from './types';
 import { dayBreakPolicy } from './weekly';
 
 // The caller's canonical clock day for getCurrentClockState: the segments of

@@ -1,7 +1,8 @@
 // Actual route and identity/organization guards; provider/domain reads use explicit seams.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import type { LiveClockState, TimeActivitySelection } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { expectDefined } from '../spec-support/expect-defined';
 const organizationId = '10000000-0000-4000-8000-000000000001';
 const foreignOrg = '10000000-0000-4000-8000-000000000002';

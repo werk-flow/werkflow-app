@@ -12,8 +12,8 @@ import {
 import { runSync, startSyncRunner } from './sync-runner';
 import { retryFirstTimeEvent } from './time-outbox';
 import { logError } from '@/lib/logging';
-import type { LiveClockState } from '@/lib/time-tracking/types';
-import type { OutboxHolder } from './time-outbox-store';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 
 // What the clock calls on the phone's time outbox. The clock's provider loads
 // this module only when the device may hold unsent events or a clock action

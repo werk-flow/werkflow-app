@@ -18,7 +18,8 @@ import {
 } from '@/lib/testing/live-day-arbitraries';
 import { applyApprovedTimeCorrections, correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
-import { liveMinutes, todayRunningSince } from './helpers';
+import { liveMinutes } from '@werkflow/domain/live-minutes';
+import { todayRunningSince } from './helpers';
 import { computeZeiterfassungLiveTotals } from './live-totals';
 import type { BreakPolicy } from './settings';
 

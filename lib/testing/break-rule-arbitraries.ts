@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import type { BreakPolicyValues } from '@/lib/time-tracking/settings';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 
 /**
  * An automatic rule the settings form accepts (break-rule-form.ts): a break no longer than its

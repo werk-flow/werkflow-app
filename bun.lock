@@ -128,6 +128,9 @@
     "packages/domain": {
       "name": "@werkflow/domain",
       "version": "0.0.0",
+      "dependencies": {
+        "@werkflow/contracts": "workspace:*",
+      },
       "devDependencies": {
         "fast-check": "4.10.2",
       },

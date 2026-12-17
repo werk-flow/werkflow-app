@@ -1,10 +1,19 @@
 'use client';
 
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import {
+  todayHolderKey,
+  type OutboxHolder,
+  type StoredClock,
+  type StoredTimeEvent,
+  type TimeOutbox,
+} from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
 import { storedClockSchema, storedVersionSchema } from './stored-clock';
 import { storedClockFacts } from './stored-clock-facts';
-import { todayHolderKey } from './today-store';
+
+// For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 
 // The web half of the time outbox on a phone (decision record 0010, "Device
 // data"): the clock events a person captured without signal, in their order,
@@ -12,7 +21,7 @@ import { todayHolderKey } from './today-store';
 // sits in a database of its own that no wipe deletes: an event leaves only
 // with the server's answer or the person's own decision. Every change is one
 // transaction over both stores. A native client replaces this module and
-// keeps the rules of time-outbox.ts.
+// keeps the rules of @werkflow/domain/time-outbox.
 
 /** The IndexedDB database of unsent time events. The static wipe (today-wipe.ts) never names it. */
 const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
@@ -20,62 +29,34 @@ const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
 const EVENTS = 'events';
 const CLOCKS = 'clocks';
 
-/** Whose events these are. The server never sees it: only this device keeps one person's events from another's session. */
-export type OutboxHolder = { userId: string; organizationId: string };
-
+// The stored form of the records packages/domain/src/time-outbox-record.ts describes.
 const expectationSchema = z.object({ sessionId: z.string().nullable(), version: z.number().nullable() });
 
 const storedTimeEventSchema = z.object({
-  /** The stored format's version (stored-clock.ts). */
   version: storedVersionSchema,
-  /** The idempotency key, created once when the person acted. It never changes on a resend. */
   operationId: z.string(),
   userId: z.string(),
   organizationId: z.string(),
-  /** The position in the person's queue; events are sent in this order, one after the other. */
   sequence: z.number(),
   capturedAt: z.string(),
   action: z.enum(['start', 'switch', 'end']),
   selection: timeActivitySelectionSchema.nullable(),
-  /**
-   * The session and version this event expects on the server, fixed before its first send. Null
-   * while the event before it has no answer yet: that answer names them.
-   */
   expected: expectationSchema.nullable(),
-  /** The first send was the online clock call, under this same operation id. */
   triedOnline: z.boolean(),
-  /** The server's permanent answer, while the event waits for the person's decision. */
   verdict: z.object({ outcome: z.enum(['rejected', 'conflict']), code: z.string() }).nullable(),
 });
 
-export type StoredTimeEvent = z.infer<typeof storedTimeEventSchema>;
-
 const storedHolderClockSchema = z.object({
-  /** The stored format's version (stored-clock.ts). */
   version: storedVersionSchema,
-  /** `userId:organizationId`, the record's key. */
   holder: z.string(),
   userId: z.string(),
   organizationId: z.string(),
-  /** The clock as the server last confirmed it, which the unsent events are applied to; null when unknown. */
   base: storedClockSchema.nullable(),
-  /**
-   * What the next event expects once the events before it were recorded: the session and version
-   * the last answer left. An action a page kept behind them is taken in later and expects this.
-   */
   after: expectationSchema.optional(),
-  /** When the device applied the answer that left `after`. */
   afterAt: z.string().optional(),
-  /** The operation ids the server recorded last, newest last: a kept copy that outlived its send is not taken in again. */
   recorded: z.array(z.string()).optional(),
-  /** The wipe signal when the clock was last saved in the person's own session (today-store.ts). */
   wipeGeneration: z.string(),
 });
-
-export type StoredClock = z.infer<typeof storedHolderClockSchema>;
-
-/** One person's unsent time events in an organization, in the order they are sent, and their clock. */
-export type TimeOutbox = { clock: StoredClock | null; events: StoredTimeEvent[] };
 
 type OutboxContents = {
   clocks: StoredClock[];

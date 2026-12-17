@@ -8,7 +8,9 @@ import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/qu
 import { getAuthenticatedUser, getOwnEmployeeRecordId } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { readOrganizationSettings } from './organization-settings-read';
-import { type LiveClockState, type TimeActivitySelection, toTimeEntries } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { toTimeEntries } from './types';
 import { deriveCurrentClockState } from './helpers';
 import { loadPersonCorrections } from '@/lib/time-corrections/person-corrections';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';

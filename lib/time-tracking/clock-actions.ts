@@ -1,6 +1,8 @@
 import { createActivitySelection } from './segments';
 import { TIME_ACTIVITY_LABELS } from './types';
-import type { ClockJobInfo, LiveClockState, TimeActivitySelection, TimeTransitionError } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
+import type { TimeTransitionError } from './types';
 
 /**
  * The next valid clock actions for a state, in the order a field worker most

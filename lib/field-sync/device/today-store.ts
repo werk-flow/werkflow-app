@@ -1,6 +1,7 @@
 'use client';
 
 import { fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
+import { todayHolderKey } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
 import { requestResult, runInStore } from './device-store';
 import { TODAY_DATABASE, TODAY_HOLDER_KEY, sharedWipeGeneration } from './today-wipe';
@@ -72,11 +73,6 @@ export async function readTodayOnDevice(now: Date = new Date()): Promise<StoredT
     return request;
   });
   return currentDay(value, now);
-}
-
-/** The `TODAY_HOLDER_KEY` value of a person and organization. */
-export function todayHolderKey(holder: { userId: string; organizationId: string }): string {
-  return `${holder.userId}:${holder.organizationId}`;
 }
 
 /**

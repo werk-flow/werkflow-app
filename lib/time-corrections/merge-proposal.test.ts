@@ -5,7 +5,7 @@ import {
   projectTimeSegmentsToLegacyTransitions,
   type TimeSegmentFact,
 } from '@/lib/time-tracking/segments';
-import type { TimeActivitySelection } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { mergeCorrectionProposal } from './merge-proposal';
 import { applyApprovedTimeCorrections } from './projection';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';

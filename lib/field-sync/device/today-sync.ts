@@ -3,7 +3,8 @@
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
 import { logError } from '@/lib/logging';
 import { belongsTo } from './device-store';
-import { dropOthersTodayOnDevice, readTodayOnDevice, saveTodayOnDevice, todayHolderKey } from './today-store';
+import { todayHolderKey } from '@werkflow/domain/time-outbox-record';
+import { dropOthersTodayOnDevice, readTodayOnDevice, saveTodayOnDevice } from './today-store';
 import { TODAY_HOLDER_KEY, clearTodayOnDevice, todayWipeGeneration } from './today-wipe';
 
 // One refresh of the today snapshot on a phone (decision record 0010, "Device

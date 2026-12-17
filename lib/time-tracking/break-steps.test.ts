@@ -1,12 +1,12 @@
 import { describe, expect, setSystemTime, test } from 'bun:test';
 
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   computeDayBreakdown,
   getAutomaticBreakRanges,
   parseBreakPolicyHistory,
   resolveBreakPolicyAtTimestamp,
   type BreakRule,
-  type BreakPolicyValues,
   type OrganizationTimeTrackingSettings,
 } from './settings';
 import { breakPolicyFormValues, timeTrackingSettingsSchema } from './break-rule-form';

@@ -5,12 +5,8 @@ import type {
   TimeActivityInterval,
   TimeCreditRule,
 } from '@/lib/time-accounts/types';
-import {
-  TIME_ENTRY_TYPES,
-  type TimeEntry,
-  type TimeTravelRole,
-  type TimeTravelRoute,
-} from '@/lib/time-tracking/types';
+import type { TimeTravelRole, TimeTravelRoute } from '@werkflow/contracts/time-activity';
+import { TIME_ENTRY_TYPES, type TimeEntry } from '@/lib/time-tracking/types';
 import { daysInMonth } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 /**
