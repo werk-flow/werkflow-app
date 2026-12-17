@@ -63,6 +63,32 @@ test('phone controls are measured at 44 px and text inputs at 16 px', async ({ p
   expect(breaches.filter((key) => key.startsWith('input16|'))).toHaveLength(1);
 });
 
+test('a 44 px control keeps its size while it slides, and a 43.98 px control is still too small', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>div {position:absolute;top:60px} button {display:block;width:100px;padding:0}</style><div><button style="height:44px">Schließen</button><button style="height:43.98px">Los</button></div>`,
+  );
+  // Stop the slide where Chromium's rounding makes the 44 px box a little smaller.
+  const measured = await page.getByRole('button', { name: 'Schließen' }).evaluate((button) => {
+    const slide = button.parentElement;
+    if (!slide) throw new Error('The button slides in its parent.');
+    for (let step = 0; step <= 2000; step += 1) {
+      slide.style.transform = `translateY(${step / 250 - 8}px)`;
+      const { height } = button.getBoundingClientRect();
+      if (height < 44) return height;
+    }
+    return 44;
+  });
+  expect(measured).toBeLessThan(44);
+  const targets = await interactionTargets(interactionRoot(page));
+  expect(targets.map(({ name, small }) => ({ name, small }))).toEqual([
+    { name: 'Schließen', small: false },
+    { name: 'Los', small: true },
+  ]);
+});
+
 test('a hidden hover action has no direct touch path', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.setContent(
