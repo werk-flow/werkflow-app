@@ -41,11 +41,14 @@ function OfficeSkeleton(): ReactElement {
             <span className="invisible">{inventoryCounts(10, 2, 10)}</span>
           </span>
         }
-        actions={Object.entries(INVENTORY_BUTTONS).map(([name, content]) => (
-          <ButtonSkeleton key={name} variant={name === 'item' ? 'default' : 'outline'}>
-            {content}
-          </ButtonSkeleton>
-        ))}
+        actions={Object.entries(INVENTORY_BUTTONS)
+          // The build knows whether this deployment offers the button (next.config.ts).
+          .filter(([name]) => name !== 'prices' || process.env.WERKFLOW_WHOLESALER_PRICES === 'offered')
+          .map(([name, content]) => (
+            <ButtonSkeleton key={name} variant={name === 'item' ? 'default' : 'outline'}>
+              {content}
+            </ButtonSkeleton>
+          ))}
       />
       <PageBody>
         <InventorySummaryTiles />
