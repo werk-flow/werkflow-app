@@ -21,7 +21,7 @@ export function MaintenanceContentSkeleton() {
         <span role="status" className="sr-only">
           Wartung wird geladen.
         </span>
-        <div className="inline-flex h-9 items-center gap-1 rounded-md bg-muted p-0.5">
+        <div className="flex h-9 w-fit max-w-full items-center gap-1 overflow-hidden rounded-md bg-muted p-0.5">
           <Skeleton className="bg-background h-8 w-28" />
           <Skeleton className="bg-background h-8 w-20" />
           <Skeleton className="bg-background h-8 w-28" />
