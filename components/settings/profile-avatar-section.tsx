@@ -5,11 +5,11 @@ import 'react-easy-crop/react-easy-crop.css';
 import { ImagePlus, Trash2, User } from 'lucide-react';
 
 import { ProfileAvatarCropControls } from '@/components/settings/profile-avatar-crop-controls';
+import { PROFILE_AVATAR_CLASS, ProfileAvatarFrame } from '@/components/settings/profile-card-parts';
 import { useProfileAvatarUpload } from '@/components/settings/use-profile-avatar-upload';
 import { PROFILE_AVATAR_INPUT_ACCEPT } from '@/lib/profile-avatar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
 export function ProfileAvatarSection() {
   const {
@@ -173,16 +174,9 @@ function ProfileAvatarCard({
   | 'handleRemoveAvatar'
 >) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Profilbild</CardTitle>
-        <CardDescription>
-          Lade ein Bild hoch und passe den Ausschnitt vor dem Speichern genau so an, wie es später in der App
-          erscheinen soll.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <Avatar className="size-24 ring-1 ring-border">
+    <ProfileAvatarFrame
+      avatar={
+        <Avatar className={cn(PROFILE_AVATAR_CLASS, 'ring-1 ring-border')}>
           {profile?.avatarUrl ? (
             <AvatarImage
               src={profile.avatarUrl}
@@ -193,30 +187,24 @@ function ProfileAvatarCard({
             {initials || <User className="size-7" />}
           </AvatarFallback>
         </Avatar>
-
-        <div className="flex-1 space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Unterstützt werden gängige Bildformate bis 5 MB. Vor dem Speichern kannst du dein Bild zuschneiden
-            und heranzoomen.
-          </p>
-
-          <ProfileAvatarButtons
-            hasAvatar={Boolean(profile?.avatarPath)}
-            isUploading={isUploading}
-            isRemoving={isRemoving}
-            openFileDialog={openFileDialog}
-            handleRemoveAvatar={handleRemoveAvatar}
-          />
-        </div>
-
-        <input
-          ref={inputRef}
-          type="file"
-          accept={PROFILE_AVATAR_INPUT_ACCEPT}
-          className="hidden"
-          onChange={handleFileChange}
+      }
+      buttons={
+        <ProfileAvatarButtons
+          hasAvatar={Boolean(profile?.avatarPath)}
+          isUploading={isUploading}
+          isRemoving={isRemoving}
+          openFileDialog={openFileDialog}
+          handleRemoveAvatar={handleRemoveAvatar}
         />
-      </CardContent>
-    </Card>
+      }
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept={PROFILE_AVATAR_INPUT_ACCEPT}
+        className="hidden"
+        onChange={handleFileChange}
+      />
+    </ProfileAvatarFrame>
   );
 }

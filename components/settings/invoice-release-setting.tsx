@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react';
 
+import { InvoiceReleaseFrame } from '@/components/settings/invoice-settings-parts';
 import { useBanner } from '@/components/ui/banner';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -64,32 +64,19 @@ export function InvoiceReleaseSetting({
     showBanner({ variant: 'success', message: changedMessage(next, result.returned) });
   };
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Freigabe
-          <InlinePending active={isPending || isSettling} label="Die Einstellung wird gespeichert" />
-        </CardTitle>
-        {!canEdit && <CardDescription>Nur Admins ändern diese Einstellung.</CardDescription>}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <label className="flex items-start gap-2 text-sm">
-          <Checkbox
-            checked={required}
-            disabled={!canEdit || isPending}
-            onCheckedChange={(checked) => void change(checked === true)}
-          />
-          <span className="font-medium">
-            Rechnungen brauchen Freigabe
-            <span className="block font-normal text-muted-foreground">
-              Das Büro bereitet Rechnungen vor und legt sie zur Freigabe vor. Nur Admins stellen sie aus und
-              stornieren sie.
-              {required && ' Schaltest du die Freigabe aus, werden vorgelegte Rechnungen wieder Entwürfe.'}
-            </span>
-          </span>
-        </label>
-        <ErrorText>{failure}</ErrorText>
-      </CardContent>
-    </Card>
+    <InvoiceReleaseFrame
+      canEdit={canEdit}
+      pending={<InlinePending active={isPending || isSettling} label="Die Einstellung wird gespeichert" />}
+      required={required}
+      checkbox={
+        <Checkbox
+          checked={required}
+          disabled={!canEdit || isPending}
+          onCheckedChange={(checked) => void change(checked === true)}
+        />
+      }
+    >
+      <ErrorText>{failure}</ErrorText>
+    </InvoiceReleaseFrame>
   );
 }

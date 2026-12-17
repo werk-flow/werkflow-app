@@ -2,9 +2,12 @@
 
 import { useState } from 'react';
 
+import { KindSeriesBody } from '@/components/settings/invoice-settings-parts';
+import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
+import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -57,19 +60,13 @@ export function KindSeriesCard({
   };
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Nummernkreis je Rechnungsart
-          <InlinePending active={isPending} label="Die Zuordnung wird gespeichert" />
-        </CardTitle>
-        <CardDescription>
-          Jede Rechnung erhält ihre Nummer aus dem Nummernkreis ihrer Art. Eine Stornorechnung bleibt im
-          Nummernkreis der Rechnung, die sie storniert.
-        </CardDescription>
-      </CardHeader>
+      <SettingsCardHeading
+        {...SETTINGS_CARDS.kindSeries}
+        pending={<InlinePending active={isPending} label="Die Zuordnung wird gespeichert" />}
+      />
       <form onSubmit={submit} noValidate>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          {INVOICE_KINDS.map((kind) => (
+        <KindSeriesBody
+          fields={INVOICE_KINDS.map((kind) => (
             <Field key={kind} label={INVOICE_KIND_LABELS[kind]} htmlFor={`invoice-kind-series-${kind}`}>
               <SearchableSelect
                 options={choices}
@@ -82,15 +79,17 @@ export function KindSeriesCard({
               />
             </Field>
           ))}
-        </CardContent>
-        {canEdit && (
-          <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-            <ErrorText>{failure}</ErrorText>
-            <Button type="submit" pending={isPending} className="sm:ml-auto">
-              Speichern
-            </Button>
-          </CardFooter>
-        )}
+          save={
+            canEdit && (
+              <>
+                <ErrorText>{failure}</ErrorText>
+                <Button type="submit" pending={isPending} className="sm:ml-auto">
+                  Speichern
+                </Button>
+              </>
+            )
+          }
+        />
       </form>
     </Card>
   );

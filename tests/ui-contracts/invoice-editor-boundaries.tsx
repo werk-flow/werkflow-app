@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
+import { OrganizationProvider } from '@/components/organization/organization-context';
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
@@ -83,6 +84,7 @@ const DRAFT: InvoiceDetail = {
   lines: [LINE],
 };
 
+const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
 const SERIES_ID = '00000000-0000-4000-8000-0000000000a1';
 const STANDARD = {
   id: SERIES_ID,
@@ -160,14 +162,25 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
   }, []);
   return (
     <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <InvoiceNumberSeriesSettings
-          organizationId="00000000-0000-4000-8000-000000000001"
-          numbering={numbering}
-          canEdit
-        />
-      </main>
+      {/* The kind card's placeholder asks for the caller's role while its part loads. */}
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: ORGANIZATION_ID,
+            name: 'Musterbetrieb Haustechnik GmbH',
+            uniqueCode: ORGANIZATION_ID,
+            role: 'admin',
+            joinedAt: '2026-09-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId={ORGANIZATION_ID}
+        initialActiveOrgCookieNeedsSync={false}
+      >
+        <main>
+          <h1>Komponentenverträge</h1>
+          <InvoiceNumberSeriesSettings organizationId={ORGANIZATION_ID} numbering={numbering} canEdit />
+        </main>
+      </OrganizationProvider>
     </BannerProvider>
   );
 }
