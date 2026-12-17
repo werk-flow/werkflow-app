@@ -113,6 +113,7 @@ export function CalendarViewTabs({
   children,
 }: CalendarViewTabsProps) {
   const selectedCount = selectedMemberIds ? selectedMemberIds.length : members.length;
+  const labels = calendarViewLabels(isAdminOrManager);
   return (
     <CalendarFilterFrame toolbar={children}>
       <Tabs
@@ -122,11 +123,15 @@ export function CalendarViewTabs({
         className="shrink-0"
       >
         <TabsList className="h-11 p-0 sm:h-9 sm:p-0.5">
-          {calendarViewLabels(isAdminOrManager).map(({ value, label }) => (
-            <TabsTrigger key={value} className="h-11 sm:h-8" value={value}>
-              {label}
-            </TabsTrigger>
-          ))}
+          <TabsTrigger className="h-11 sm:h-8" value="day">
+            {labels.day}
+          </TabsTrigger>
+          <TabsTrigger className="h-11 sm:h-8" value="week">
+            {labels.week}
+          </TabsTrigger>
+          <TabsTrigger className="h-11 sm:h-8" value="month">
+            {labels.month}
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 

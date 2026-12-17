@@ -2,6 +2,7 @@
 
 import { Plus } from 'lucide-react';
 
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,7 +12,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -33,22 +33,40 @@ interface CreateRequestDialogProps {
   currentUserId: string;
 }
 
-export function CreateRequestDialog({ assignees, currentUserId }: CreateRequestDialogProps) {
-  const form = useCreateRequestForm(currentUserId);
-  const { open, handleOpenChange, summary, setSummary, isLoading, summaryError, formError, handleSubmit } =
-    form;
+/** The header's button with its dialog, which the empty list opens too. */
+export function CreateRequestDialog(props: CreateRequestDialogProps) {
+  const { open, setOpen } = usePageAction();
+  return (
+    <>
+      <PageActionButton className="gap-2">
+        <Plus className="size-4" />
+        <span className="sr-only sm:not-sr-only">Anfrage erfassen</span>
+        <span className="sm:hidden" aria-hidden="true">
+          Erfassen
+        </span>
+      </PageActionButton>
+      {open && <RequestCaptureDialog {...props} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Mounted for one opening, so each starts empty, with the current time and its own attempt key. */
+function RequestCaptureDialog({
+  assignees,
+  currentUserId,
+  onClose,
+}: CreateRequestDialogProps & { onClose: () => void }) {
+  const form = useCreateRequestForm(currentUserId, onClose);
+  const { summary, setSummary, isLoading, summaryError, formError, handleSubmit } = form;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} pending={isLoading}>
-      <DialogTrigger asChild>
-        <Button size="default" className="gap-2">
-          <Plus className="size-4" />
-          <span className="sr-only sm:not-sr-only">Anfrage erfassen</span>
-          <span className="sm:hidden" aria-hidden="true">
-            Erfassen
-          </span>
-        </Button>
-      </DialogTrigger>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      pending={isLoading}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Neue Anfrage erfassen</DialogTitle>

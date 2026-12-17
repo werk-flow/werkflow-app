@@ -26,9 +26,7 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 const loadError = (
   <PageBody maxWidth="content">
-    <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`}>
-      Die Chats sind gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-    </RegionLoadError>
+    <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`} />
   </PageBody>
 );
 

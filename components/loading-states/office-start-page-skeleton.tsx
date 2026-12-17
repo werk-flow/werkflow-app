@@ -1,5 +1,5 @@
 import {
-  OFFICE_START_PANES,
+  OFFICE_START_PANE_LABELS,
   OFFICE_START_SWITCH_CLASS,
   OfficeStartFrame,
 } from '@/components/dashboard/office-start-frame';
@@ -17,7 +17,7 @@ export function OfficeStartPageSkeleton() {
         pane="calendar"
         switcher={
           <TabStripSkeleton
-            labels={OFFICE_START_PANES.map(({ label }) => label)}
+            labels={Object.values(OFFICE_START_PANE_LABELS)}
             className={OFFICE_START_SWITCH_CLASS}
           />
         }

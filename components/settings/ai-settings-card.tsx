@@ -40,9 +40,7 @@ export function AiSettingsCard({
       <SettingsCardHeading {...SETTINGS_CARDS.ai} />
       <CardContent>
         {state === 'load_failed' ? (
-          <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`}>
-            Die Einstellung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-          </RegionLoadError>
+          <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`} />
         ) : state.released ? (
           <AiSwitch
             organizationId={organizationId}

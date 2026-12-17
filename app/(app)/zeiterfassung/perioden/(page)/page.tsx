@@ -42,9 +42,7 @@ export default async function TimePeriodsPage() {
         </p>
       ) : null}
       {access.managementReadFailed || (access.canManage && !periods.success) ? (
-        <RegionLoadError title="Die Perioden konnten nicht geladen werden">
-          Die Übersicht ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Die Perioden konnten nicht geladen werden" />
       ) : null}
       {access.canManage && periods.success ? <TimePeriodList periods={periods.data} /> : null}
     </div>

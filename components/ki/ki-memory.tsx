@@ -1,6 +1,5 @@
 'use client';
 
-import { BookmarkCheck } from 'lucide-react';
 import { useState } from 'react';
 
 import type { RealtimeTable } from '@/components/realtime/realtime-provider';
@@ -266,9 +265,7 @@ export function KiMemory({
       {shown ? (
         <MemoryContent organizationId={organizationId} note={shown} stale={note === null} onRetry={refresh} />
       ) : (
-        <RegionLoadError title="Die Notiz konnte nicht geladen werden">
-          Sie ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-        </RegionLoadError>
+        <RegionLoadError title="Die Notiz konnte nicht geladen werden" />
       )}
     </div>
   );
@@ -296,7 +293,6 @@ function MemoryContent({
       <StaleRegion stale={stale} onRetry={async () => onRetry()} className="space-y-6">
         {note.versions.length === 0 && (
           <EmptyState
-            icon={BookmarkCheck}
             title="Noch keine Notiz"
             reason="Du hast dir noch nichts merken lassen."
             nextStep="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."

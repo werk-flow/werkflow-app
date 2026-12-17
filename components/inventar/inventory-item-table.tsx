@@ -2,6 +2,7 @@
 
 import type { ReactElement } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
@@ -39,7 +40,7 @@ export function InventoryItemsTab({
 }) {
   return (
     <InventoryTable
-      empty={<InventoryItemsEmpty list={list} filters={filters} />}
+      empty={<InventoryItemsEmpty list={list} filters={filters} onCreate={editing.item.openCreate} />}
       locations={locations}
       items={items}
       pendingDraft={list === 'all' ? editing.item.pendingDraft : null}
@@ -51,7 +52,15 @@ export function InventoryItemsTab({
 }
 
 /** A search or filter without a match resets; otherwise the list has nothing yet. */
-function InventoryItemsEmpty({ list, filters }: { list: ItemList; filters: ItemFilters }) {
+function InventoryItemsEmpty({
+  list,
+  filters,
+  onCreate,
+}: {
+  list: ItemList;
+  filters: ItemFilters;
+  onCreate: () => void;
+}) {
   if (filters.itemsFiltered)
     return (
       <EmptyState
@@ -68,7 +77,11 @@ function InventoryItemsEmpty({ list, filters }: { list: ItemList; filters: ItemF
     <EmptyState
       title="Noch keine Artikel"
       reason="Dein Inventar ist noch leer."
-      nextStep="Lege den ersten über „Artikel anlegen“ an."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Artikel anlegen
+        </Button>
+      }
     />
   ) : (
     <EmptyState

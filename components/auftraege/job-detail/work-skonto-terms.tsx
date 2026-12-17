@@ -27,11 +27,7 @@ export function SkontoTermsLine({ tiers }: { tiers: readonly SkontoTier[] }) {
  */
 export function WorkSkontoTerms({ terms }: { terms: WorkSkontoTermsState }) {
   if (terms === 'failed') {
-    return (
-      <RegionLoadError title="Das Skonto für Anzahlung konnte nicht geladen werden">
-        Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Das Skonto für Anzahlung konnte nicht geladen werden" />;
   }
   if (terms === 'conflict') {
     return (

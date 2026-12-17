@@ -35,6 +35,7 @@ type OwnEntryChangesProps = {
 
 /** Renders from the Verlauf's read: its skeleton, failure and stale marking cover this section too. */
 export function OwnEntryChanges({ events, members }: OwnEntryChangesProps) {
+  // Hidden while empty: nobody else changed an entry.
   if (events.length === 0) return null;
   const nameOf = (userId: string): string => {
     const member = members.find((candidate) => candidate.user_id === userId);

@@ -104,7 +104,7 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
   const requirements = planned.data?.data.requirements ?? NO_REQUIREMENTS;
   const save = requirementSaver({ projectId, requirements, runSave, setSaveError, reload: planned.reload });
   if (planned.failure) {
-    return <SectionError title="Geplante Qualifikationen" failure={planned.failure} />;
+    return <SectionError failure={planned.failure} />;
   }
   if (!planned.data) {
     return <ProjectQualificationSkeleton />;

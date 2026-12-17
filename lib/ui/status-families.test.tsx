@@ -16,6 +16,7 @@ import {
   CircleDashed,
   CircleParking,
   CircleX,
+  CloudAlert,
   Hourglass,
   type LucideIcon,
   Package,
@@ -56,6 +57,7 @@ const GLYPHS: Readonly<Record<string, LucideIcon>> = {
   job: Briefcase,
   'work-time': Watch,
   organization: Building2,
+  'load-failed': CloudAlert,
 };
 
 /** Lucide's `exclamation-mark`, which the installed version does not have yet. */

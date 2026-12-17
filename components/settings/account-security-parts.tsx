@@ -4,6 +4,7 @@ import { KeyRound, Mail } from 'lucide-react';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
 import { Card, CardContent } from '@/components/ui/card';
+import { listRowClassName } from '@/components/ui/list-row';
 
 // The layout of Einstellungen → Konto & Sicherheit, shared by the page and its skeleton.
 
@@ -42,7 +43,8 @@ export function AccountSecurityPanel({
 }) {
   const { label, icon: Icon, hint } = PANELS[card];
   return (
-    <Card className="gap-3 bg-panel p-4">
+    // The row's classes without `ListRow`: its mark would take the card's height out of the loading-screen check.
+    <div className={listRowClassName(false, 'flex-col items-stretch gap-3 bg-panel p-4')}>
       <p className="text-sm font-medium text-foreground">{label}</p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
@@ -56,6 +58,6 @@ export function AccountSecurityPanel({
         </div>
         {action}
       </div>
-    </Card>
+    </div>
   );
 }

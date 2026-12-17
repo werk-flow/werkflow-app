@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { getCoverageStatusLabel, type JobQualificationDetail } from '@/lib/qualifications/types';
 
@@ -32,9 +33,16 @@ export function JobQualificationCoverageList({
 }: JobQualificationCoverageListProps) {
   if (detail.evaluation.requirementCoverage.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Für diesen Auftrag sind keine Qualifikationsanforderungen hinterlegt.
-      </p>
+      <EmptyState
+        size="compact"
+        title="Keine Qualifikationen verlangt."
+        reason="Für diesen Auftrag kannst du jeden einteilen."
+        nextStep={
+          canEdit
+            ? 'Braucht die Arbeit einen Nachweis, trag ihn unten ein.'
+            : 'Braucht die Arbeit einen Nachweis, trägt das Büro ihn ein.'
+        }
+      />
     );
   }
 

@@ -428,9 +428,7 @@ for (const failure of ['http-error', 'wrong-organization'] as const) {
     );
     await mountClock(page);
     await expect(
-      page
-        .getByRole('alert')
-        .getByText('Der Zeitstatus konnte nicht sicher geladen werden.', { exact: true }),
+      page.getByRole('alert').getByText('Der Zeitstatus konnte nicht sicher geladen werden', { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Zeiterfassung starten', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Direkter Startversuch' }).click();
@@ -443,7 +441,7 @@ for (const failure of ['http-error', 'wrong-organization'] as const) {
     await expect(dialog.getByRole('button', { name: 'Starten', exact: true })).toBeDisabled();
     await expect(dialog.getByRole('status')).toHaveText('Der Zeitstatus konnte nicht sicher geladen werden.');
     recover = true;
-    await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Erfassung beenden', exact: true })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Aktivität wechseln', exact: true })).toBeEnabled();

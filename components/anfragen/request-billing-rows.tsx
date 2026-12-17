@@ -37,7 +37,7 @@ export function RequestBillingRows({
   if (parties === undefined) {
     return view.isLoading ? null : (
       <div className="py-1">
-        <SectionError onRetry={view.replace}>{view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED}</SectionError>
+        <SectionError title={view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED} onRetry={view.replace} />
       </div>
     );
   }
@@ -58,9 +58,7 @@ export function RequestBillingRows({
         <dd className="min-w-0 flex-1">
           {view.isStale && (
             // A failed refresh keeps the last parties; say so and offer the read again.
-            <SectionError className="mb-1.5" onRetry={view.replace}>
-              {WORK_BILLING_PARTIES_STALE}
-            </SectionError>
+            <SectionError title={WORK_BILLING_PARTIES_STALE} className="mb-1.5" onRetry={view.replace} />
           )}
           {current && links ? <RecipientFact current={current} linked={links.recipient} /> : '—'}
           {isEditable && parties.hasClient && (

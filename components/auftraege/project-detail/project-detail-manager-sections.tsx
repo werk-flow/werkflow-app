@@ -40,7 +40,7 @@ export function ProjectDetailManagerSections({
           refreshSignal={instructionRefreshSignal}
         />
       ) : (
-        <RegionLoadError>Arbeitsanweisungen konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Arbeitsanweisungen konnten nicht geladen werden" />
       )}
       <ApplyWorkTemplateCard
         targetType="project"
@@ -60,7 +60,7 @@ export function ProjectDetailManagerSections({
           workCancelled={liveProject.executionStateOverride === 'cancelled'}
         />
       ) : (
-        <RegionLoadError>Material und Inventar konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
       )}
     </>
   );

@@ -49,11 +49,7 @@ export function WorkExtrasSection({
   const hydrated = useHydrated();
   const [open, setOpen] = useState<{ extra: OfficeOrderExtra; step: OrderExtraDialogStep } | null>(null);
   if (read === 'failed') {
-    return (
-      <RegionLoadError title="Die Nachträge konnten nicht geladen werden">
-        Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Nachträge konnten nicht geladen werden" />;
   }
   const extras = read.items;
   return (
@@ -176,6 +172,7 @@ function NewExtraOffer({
 
 /** The Nachtrag's Nachtragsangebote, each linked to its page with its state. */
 function ExtraOffers({ extra }: { extra: OfficeOrderExtra }) {
+  // Hidden while empty: the Nachtrag's own row offers the next step.
   if (extra.offers.length === 0) return null;
   return (
     <ul className="space-y-1">

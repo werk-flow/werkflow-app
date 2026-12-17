@@ -11,6 +11,7 @@ import { readRequestPage } from '@/lib/requests/list-page-server';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { CreateRequestDialog } from '@/components/anfragen/create-request-dialog';
 import { AnfragenContentSkeleton } from '@/components/loading-states/anfragen-page-skeleton';
+import { PageActionProvider, PageActionUnavailable } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,9 +30,7 @@ async function AnfragenData({
     return null;
   });
   if (!page) {
-    return (
-      <RegionLoadError>Die Anfragen konnten nicht geladen werden. Bitte versuche es erneut.</RegionLoadError>
-    );
+    return <RegionLoadError title="Die Anfragen konnten nicht geladen werden" />;
   }
   return <AnfragenContent {...page} query={query} />;
 }
@@ -48,7 +47,12 @@ async function CreateRequestDialogData({
   const assignees = await getManagerAssigneeOptions(admin, activeOrgId);
 
   if (!assignees.success) {
-    return <RegionLoadError>Die Zuständigen für neue Anfragen konnten nicht geladen werden.</RegionLoadError>;
+    return (
+      <>
+        <PageActionUnavailable />
+        <RegionLoadError title="Die Zuständigen für neue Anfragen konnten nicht geladen werden" />
+      </>
+    );
   }
   return <CreateRequestDialog assignees={assignees.options} currentUserId={currentUserId} />;
 }
@@ -77,21 +81,23 @@ export default async function AnfragenPage({
   }
 
   return (
-    <PageShell>
-      <PageHeader
-        title="Anfragen"
-        actions={
-          <Suspense fallback={<Skeleton className="h-9 w-32" />}>
-            <CreateRequestDialogData activeOrgId={activeOrgId} currentUserId={user.id} />
-          </Suspense>
-        }
-      />
+    <PageActionProvider>
+      <PageShell>
+        <PageHeader
+          title="Anfragen"
+          actions={
+            <Suspense fallback={<Skeleton className="h-9 w-32" />}>
+              <CreateRequestDialogData activeOrgId={activeOrgId} currentUserId={user.id} />
+            </Suspense>
+          }
+        />
 
-      <PageBody>
-        <Suspense fallback={<AnfragenContentSkeleton />}>
-          <AnfragenData activeOrgId={activeOrgId} searchParams={searchParams} />
-        </Suspense>
-      </PageBody>
-    </PageShell>
+        <PageBody>
+          <Suspense fallback={<AnfragenContentSkeleton />}>
+            <AnfragenData activeOrgId={activeOrgId} searchParams={searchParams} />
+          </Suspense>
+        </PageBody>
+      </PageShell>
+    </PageActionProvider>
   );
 }

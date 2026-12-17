@@ -68,7 +68,7 @@ test('a failed reread after a refused save keeps the choice and offers the read 
   await expect(auftraggeber).toContainText('WEG Lindenstraße 5');
 
   // The retry runs the same reread; now the newer pair arrives with the notice.
-  await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(dialog.getByText(/Hier stehen jetzt die aktuellen Angaben/)).toBeVisible();
   await expect(auftraggeber).toContainText('Hausverwaltung Birkenhain GmbH');
 
@@ -90,7 +90,7 @@ test('the pickers wait while a retried reread runs, so nothing chosen then is ov
 
   // While the retried read runs, the pair it may bring cannot meet an edit.
   await page.evaluate(() => window.dispatchEvent(new Event('contract-billing-reread-hold')));
-  await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(auftraggeber).toBeDisabled();
   await expect(recipient).toBeDisabled();
 
@@ -132,7 +132,7 @@ test('after a failed reread, Speichern sends nothing and points to the reread', 
 
   // The submit stays enabled, but the outdated version is never sent.
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: 'Erneut laden', exact: true })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeFocused();
   await expect(dialog.getByRole('alert')).toContainText('konnten nicht geladen werden');
   expect(await page.evaluate(() => window.uiContractBillingSaves)).toBe(savesBefore);
 });
@@ -146,7 +146,7 @@ test('a running retry keeps the dialog open on Escape, so the kept choice stays'
   await expect(dialog.getByRole('alert')).toContainText('konnten nicht geladen werden');
 
   await page.evaluate(() => window.dispatchEvent(new Event('contract-billing-reread-hold')));
-  await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
 

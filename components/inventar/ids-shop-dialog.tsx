@@ -1,6 +1,5 @@
 'use client';
 
-import { Store } from 'lucide-react';
 import { useState } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
@@ -104,7 +103,6 @@ function NoConnection({ isAdmin, onClose }: { isAdmin: boolean; onClose: () => v
     <>
       <DialogBody>
         <EmptyState
-          icon={Store}
           title="Kein Großhandelszugang eingerichtet"
           reason="Ohne gespeicherten Login öffnet sich hier kein Shop."
           // Only an Admin manages wholesaler logins; Büro learns who does.

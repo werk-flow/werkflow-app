@@ -6,7 +6,7 @@ import {
   EMPLOYEE_INVENTORY_SUBTITLE,
   EmployeePlaceFrame,
   INVENTORY_BUTTONS,
-  INVENTORY_TABS,
+  INVENTORY_TAB_LABELS,
   inventoryCounts,
   InventoryFilterFrame,
   InventoryTabRow,
@@ -54,7 +54,7 @@ function OfficeSkeleton(): ReactElement {
           {/* The boxes of `Tabs` and its open `TabsContent`. */}
           <div className="mt-4 flex flex-col gap-2">
             <InventoryTabRow
-              tabs={<TabStripSkeleton labels={INVENTORY_TABS.map(({ label }) => label)} />}
+              tabs={<TabStripSkeleton labels={Object.values(INVENTORY_TAB_LABELS)} />}
               filters={
                 <InventoryFilterFrame search={FILTER} type={FILTER} stock={FILTER} location={FILTER} />
               }

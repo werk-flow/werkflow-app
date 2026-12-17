@@ -198,6 +198,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
         ))}
         {rows.length === 0 && (
           <EmptyState
+            className="px-4"
             title="Keine Mitarbeiter für diese Auswahl"
             reason="Zu Filtern und Suche passt keine Person."
             onReset={props.onResetFilters}

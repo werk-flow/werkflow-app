@@ -22,12 +22,7 @@ const KiOrganizationMemory = dynamic(() =>
 // WerkFlow KI still lets them read, change and review it.
 async function Content() {
   const auth = await resolveActionContext();
-  if (!auth.success)
-    return (
-      <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden">
-        Es ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-      </RegionLoadError>
-    );
+  if (!auth.success) return <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden" />;
   if (!isAiReleasedFor(auth.context.orgId))
     return (
       <p className="text-sm text-muted-foreground">

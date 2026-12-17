@@ -13,8 +13,7 @@ export default function RenderErrorPage({ reset }: { reset: () => void }) {
   return (
     <StandaloneScreen>
       <SectionError className="w-full max-w-lg" title="Die Seite konnte nicht geladen werden" onRetry={reset}>
-        Ein Dienst hat nicht geantwortet. Deine Daten und deine Anmeldung sind davon nicht betroffen. Versuche
-        es in einem Moment erneut.
+        Ein Dienst hat nicht geantwortet. Deine Daten und deine Anmeldung sind davon nicht betroffen.
       </SectionError>
     </StandaloneScreen>
   );

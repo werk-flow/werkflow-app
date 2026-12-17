@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  OFFICE_START_PANES,
+  OFFICE_START_PANE_LABELS,
   OFFICE_START_SWITCH_CLASS,
   OfficeStartFrame,
   type OfficeStartPane,
@@ -40,11 +40,12 @@ export function OfficeStartLayout({ calendar, tasks }: OfficeStartLayoutProps) {
           }}
         >
           <TabsList aria-label="Startseite" className={OFFICE_START_SWITCH_CLASS}>
-            {OFFICE_START_PANES.map(({ value, label }) => (
-              <TabsTrigger key={value} className="h-11 sm:h-8" value={value}>
-                {label}
-              </TabsTrigger>
-            ))}
+            <TabsTrigger className="h-11 sm:h-8" value="calendar">
+              {OFFICE_START_PANE_LABELS.calendar}
+            </TabsTrigger>
+            <TabsTrigger className="h-11 sm:h-8" value="tasks">
+              {OFFICE_START_PANE_LABELS.tasks}
+            </TabsTrigger>
           </TabsList>
         </Tabs>
       }

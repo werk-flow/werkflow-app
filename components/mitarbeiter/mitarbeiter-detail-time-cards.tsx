@@ -18,7 +18,6 @@ function NoWeekData() {
   return (
     <EmptyState
       size="compact"
-      className="py-4 text-center text-xs"
       title="Keine Daten für diese Woche"
       reason="In dieser Woche ist keine Zeit erfasst."
       nextStep="Gestempelte Zeiten erscheinen hier sofort."
@@ -42,9 +41,10 @@ export function MitarbeiterDetailTimeCards({ liveTime }: MitarbeiterDetailTimeCa
           Aktueller Status
         </SectionTitle>
         {statusError && !statusStale ? (
-          <SectionError onRetry={() => void refetchStatus()}>
-            Der aktuelle Status konnte nicht geladen werden.
-          </SectionError>
+          <SectionError
+            title="Der aktuelle Status konnte nicht geladen werden"
+            onRetry={() => void refetchStatus()}
+          />
         ) : (
           <StaleRegion stale={statusStale} onRetry={refetchStatus} className="space-y-2.5">
             <StatusBadge
@@ -113,9 +113,10 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
         Anwesenheit & Stunden
       </SectionTitle>
       {weekError && !weekStale ? (
-        <SectionError onRetry={() => void refetchWeek()}>
-          Die Stunden dieser Woche konnten nicht geladen werden.
-        </SectionError>
+        <SectionError
+          title="Die Stunden dieser Woche konnten nicht geladen werden"
+          onRetry={() => void refetchWeek()}
+        />
       ) : weekData.length > 0 ? (
         <StaleRegion stale={weekStale} onRetry={refetchWeek}>
           <WeeklyHoursChart
@@ -172,9 +173,7 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
         <p className="text-xs text-muted-foreground">{noTargetReason} – heute keine Sollarbeitszeit.</p>
       )}
       {targetReadFailed && (
-        <SectionError onRetry={() => void refetchWeek()}>
-          Das Tagesziel konnte nicht geladen werden.
-        </SectionError>
+        <SectionError title="Das Tagesziel konnte nicht geladen werden" onRetry={() => void refetchWeek()} />
       )}
       {todayTargetHint && <p className="text-xs text-muted-foreground">{todayTargetHint}</p>}
     </StaleRegion>

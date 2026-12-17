@@ -27,9 +27,11 @@ export function MitarbeiterTabsQualificationPanels({
             employees={qualificationWorkspace.employees}
           />
         ) : (
-          <SectionError onRetry={refresh} retryPending={isPending}>
-            Die Teams konnten nicht geladen werden.
-          </SectionError>
+          <SectionError
+            title="Die Teams konnten nicht geladen werden"
+            onRetry={refresh}
+            retryPending={isPending}
+          />
         )}
       </TabsContent>
       <TabsContent value="qualifications" className="mt-4">
@@ -42,9 +44,11 @@ export function MitarbeiterTabsQualificationPanels({
             isAdmin={qualificationWorkspace.isAdmin}
           />
         ) : (
-          <SectionError onRetry={refresh} retryPending={isPending}>
-            Die Qualifikationen konnten nicht geladen werden.
-          </SectionError>
+          <SectionError
+            title="Die Qualifikationen konnten nicht geladen werden"
+            onRetry={refresh}
+            retryPending={isPending}
+          />
         )}
       </TabsContent>
     </>

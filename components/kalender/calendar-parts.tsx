@@ -106,13 +106,9 @@ export function CalendarFilterBand({ children }: { children: ReactNode }): React
   return <div className="border-b px-4 py-2 sm:px-6">{children}</div>;
 }
 
-/** The views with the words the caller's role reads. */
-export function calendarViewLabels(isAdminOrManager: boolean) {
-  return [
-    { value: 'day', label: 'Tag' },
-    { value: 'week', label: isAdminOrManager ? 'Plantafel' : 'Woche' },
-    { value: 'month', label: 'Monat' },
-  ] as const;
+/** The views' words for the caller's role, in their order. */
+export function calendarViewLabels(isAdminOrManager: boolean): Record<'day' | 'week' | 'month', string> {
+  return { day: 'Tag', week: isAdminOrManager ? 'Plantafel' : 'Woche', month: 'Monat' };
 }
 
 /** The two switches beside the views: what the calendar shows. */

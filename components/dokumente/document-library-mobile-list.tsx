@@ -3,6 +3,7 @@
 import { createElement, type ReactElement } from 'react';
 import { Folder } from 'lucide-react';
 
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ListRowActions } from '@/components/ui/row-actions';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
@@ -233,10 +234,21 @@ export function DocumentLibraryMobileList({
 }
 
 /** Which empty the library shows; `onReset` is set while a search or filter narrows the list. */
-export type DocumentLibraryEmpty = { trash: boolean; inFolder: boolean; onReset: (() => void) | null };
+export type DocumentLibraryEmpty = {
+  trash: boolean;
+  inFolder: boolean;
+  onReset: (() => void) | null;
+  /** Opens the file choice of „Dateien hochladen“. */
+  onUpload: () => void;
+};
 
 /** The library's empty state on every viewport: an empty source, or a search without a match. */
-export function DocumentLibraryEmptyState({ trash, inFolder, onReset }: DocumentLibraryEmpty): ReactElement {
+export function DocumentLibraryEmptyState({
+  trash,
+  inFolder,
+  onReset,
+  onUpload,
+}: DocumentLibraryEmpty): ReactElement {
   if (onReset)
     return (
       <EmptyState
@@ -256,8 +268,12 @@ export function DocumentLibraryEmptyState({ trash, inFolder, onReset }: Document
   return (
     <EmptyState
       title="Noch keine Dokumente"
-      reason={inFolder ? 'In diesem Ordner liegt noch keine Datei.' : 'In der Ablage liegt noch keine Datei.'}
-      nextStep="Lade Dateien über „Hochladen oder Erstellen“ hoch oder ziehe sie in dieses Fenster."
+      reason={`${inFolder ? 'In diesem Ordner' : 'In der Ablage'} liegt noch keine Datei. Du kannst Dateien auch in dieses Fenster ziehen.`}
+      action={
+        <Button variant="outline" onClick={onUpload}>
+          Dateien hochladen
+        </Button>
+      }
     />
   );
 }

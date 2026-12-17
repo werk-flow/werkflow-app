@@ -28,9 +28,7 @@ export function AufgabenContent() {
     return (
       <div className="mx-auto max-w-3xl space-y-8">
         <PersonnelOwnActionsSection />
-        <SectionError onRetry={view.replace}>
-          Die Aufgaben konnten nicht geladen werden. Bitte versuche es erneut.
-        </SectionError>
+        <SectionError title="Die Aufgaben konnten nicht geladen werden" onRetry={view.replace} />
       </div>
     );
   }

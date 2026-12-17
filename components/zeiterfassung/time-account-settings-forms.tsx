@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
 import {
@@ -287,11 +288,24 @@ function AdjustmentRequestForm({
 export function AdjustmentRequestForms({
   accounts,
   today,
+  canOpenAccounts,
 }: {
   accounts: TimeAccountSettingsData['accounts'];
   today: string;
+  /** Only an Admin opens a Zeitkonto, in the card above. */
+  canOpenAccounts: boolean;
 }) {
-  if (accounts.length === 0) return null;
+  if (accounts.length === 0)
+    return (
+      <EmptyState
+        size="compact"
+        title="Noch keine Zeitkonten."
+        reason="Korrigieren kannst du erst ein eröffnetes Zeitkonto."
+        nextStep={
+          canOpenAccounts ? 'Eröffne die ersten im Bereich darüber.' : 'Zeitkonten eröffnet der Admin.'
+        }
+      />
+    );
   return (
     <PersonTable
       heads={[

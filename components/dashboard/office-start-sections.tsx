@@ -66,9 +66,7 @@ function AttentionRegion({
   if (attention.isLoading) return <OfficeStartSkeleton />;
   if (!attention.data || !sections) {
     return (
-      <SectionError onRetry={attention.replace}>
-        Deine offenen Aufgaben konnten nicht geladen werden. Bitte versuche es erneut.
-      </SectionError>
+      <SectionError title="Deine offenen Aufgaben konnten nicht geladen werden" onRetry={attention.replace} />
     );
   }
   return (

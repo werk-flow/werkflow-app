@@ -7,6 +7,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { ActionFailure } from '@/lib/action-result';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import { WorkHandoverNextStep } from './work-handover-next-step';
 import { WorkHandoverSection } from './work-handover-review';
 
 // The handover is not there for this caller: a bad route value, a missing target,
@@ -27,11 +28,7 @@ export function WorkHandoverPage({
 }): ReactElement {
   if (!result.success) {
     if (HANDOVER_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return (
-      <RegionLoadError title="Die Übergabe konnte nicht geladen werden">
-        Die Übergabeprüfung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />;
   }
   const { workspace } = result;
   const { targetType, targetId, targetSnapshot } = workspace;
@@ -50,7 +47,10 @@ export function WorkHandoverPage({
         }
       />
       <PageBody maxWidth="wide">
-        <WorkHandoverSection initialWorkspace={workspace} workHref={workHref} />
+        <WorkHandoverSection
+          initialWorkspace={workspace}
+          nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}
+        />
       </PageBody>
     </PageShell>
   );

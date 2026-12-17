@@ -118,6 +118,7 @@ export function IssueFindings({
   findings: readonly IssueFinding[];
   title?: string;
 }) {
+  // Hidden while empty: the check found nothing that keeps the invoice from being issued.
   if (findings.length === 0) return null;
   return (
     <SectionError title={title}>

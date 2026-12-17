@@ -26,11 +26,7 @@ async function FilingData({ searchParams }: { searchParams: FilingSearchParams }
   const result = await listSupportFilingOptions(organizationId);
   if (!result.success) {
     if (isSupportRefusal(result.error)) notFound();
-    return (
-      <RegionLoadError title="Die Organisationen konnten nicht geladen werden">
-        Die Auswahl ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Organisationen konnten nicht geladen werden" />;
   }
   const known = result.options.organizations.some((organization) => organization.id === organizationId);
   return <SupportFilingForm options={result.options} organizationId={known ? organizationId : null} />;

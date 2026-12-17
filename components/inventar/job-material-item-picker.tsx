@@ -31,7 +31,7 @@ function NoMatchingItems({
   return search.trim() ? (
     <EmptyState
       size="compact"
-      className="px-3 py-6 text-center"
+      className="p-3"
       title="Keine passenden Artikel gefunden."
       reason="Zu deiner Suche passt kein Artikel im Inventar."
       resetLabel="Suche leeren"
@@ -40,7 +40,7 @@ function NoMatchingItems({
   ) : (
     <EmptyState
       size="compact"
-      className="px-3 py-6 text-center"
+      className="p-3"
       title="Keine passenden Artikel gefunden."
       reason="Im Inventar gibt es noch keinen Artikel."
       nextStep={office ? 'Lege Artikel im Inventar an.' : 'Artikel legt das Büro im Inventar an.'}
@@ -137,8 +137,12 @@ export function MaterialItemPicker({
         }
       />
       {searchFailed && (
-        <SectionError onRetry={onRetrySearch} retryPending={isSearching}>
-          Die Artikelsuche ist fehlgeschlagen. Angezeigt werden nur die bereits geladenen Artikel.
+        <SectionError
+          title="Die Artikelsuche ist fehlgeschlagen"
+          onRetry={onRetrySearch}
+          retryPending={isSearching}
+        >
+          Angezeigt werden nur die bereits geladenen Artikel.
         </SectionError>
       )}
       <div className="max-h-[420px] overflow-y-auto rounded-md border">

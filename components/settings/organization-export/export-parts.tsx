@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Archive } from 'lucide-react';
 
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
@@ -30,7 +29,6 @@ export function StartExportFrame({ children }: { children: ReactNode }) {
 export function NoExportsYet() {
   return (
     <EmptyState
-      icon={Archive}
       title="Noch keine Exporte"
       reason="Du hast die Daten deiner Organisation noch nie exportiert."
       nextStep="Starte oben einen Export, um alles herunterzuladen."

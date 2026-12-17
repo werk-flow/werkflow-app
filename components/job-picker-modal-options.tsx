@@ -163,9 +163,7 @@ function JobPickerListStatus({
   return (
     <>
       {loadFailed && !isLoading ? (
-        <SectionError className="mt-2" onRetry={onRetry}>
-          Aufträge konnten nicht geladen werden.
-        </SectionError>
+        <SectionError title="Aufträge konnten nicht geladen werden" className="mt-2" onRetry={onRetry} />
       ) : filteredJobs.length === 0 && !isLoading ? (
         <JobPickerEmptyState searchQuery={searchQuery} onClearSearch={onClearSearch} />
       ) : null}

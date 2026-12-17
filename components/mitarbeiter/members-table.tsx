@@ -1,5 +1,6 @@
 'use client';
 
+import { PageActionButton } from '@/components/shared/page-action';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
@@ -9,7 +10,6 @@ import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { EmptyState } from '@/components/ui/empty-state';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Users } from 'lucide-react';
 
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -397,10 +397,9 @@ export function MembersTable({
   if (members.length === 0) {
     return (
       <EmptyState
-        icon={Users}
         title="Noch keine Mitarbeiter"
         reason="Außer dir ist noch niemand in der Organisation."
-        nextStep="Lade dein Team über „Mitarbeiter einladen“ ein."
+        action={<PageActionButton variant="outline">Team einladen</PageActionButton>}
       />
     );
   }

@@ -1,11 +1,11 @@
 'use client';
 
-import { FileText, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
 import { ListToolbar } from '@/components/shared/list-toolbar';
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -70,7 +70,6 @@ export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage 
       {entries.length === 0 ? (
         hasAnyOffer ? (
           <EmptyState
-            icon={FileText}
             title="Keine Angebote gefunden"
             reason="Zu Suche, Status und Kunde passt kein Angebot."
             onReset={() => {
@@ -81,10 +80,9 @@ export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage 
           />
         ) : (
           <EmptyState
-            icon={FileText}
             title="Noch keine Angebote"
             reason="Deine Organisation hat noch kein Angebot geschrieben."
-            nextStep="Lege das erste über „Angebot anlegen“ an."
+            action={<PageActionButton variant="outline">Erstes Angebot anlegen</PageActionButton>}
           />
         )
       ) : (

@@ -85,6 +85,7 @@ function PersonnelRecordCards({ entries, profileNames }: PersonnelRecordsSection
 export function PersonnelRecordsSection({ entries, profileNames }: PersonnelRecordsSectionProps) {
   const router = useRouter();
 
+  // Hidden while empty: everybody is an active member and stands in the table above.
   if (entries.length === 0) return null;
 
   const sorted = sortPersonnelRecordEntries(entries, profileNames);

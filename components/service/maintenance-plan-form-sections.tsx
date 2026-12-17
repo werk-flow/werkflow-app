@@ -149,7 +149,7 @@ function MaintenanceTemplateField({
           emptyMessage="Keine veröffentlichte Arbeitsvorlage gefunden"
         />
       ) : (
-        <RegionLoadError>Die Arbeitsvorlagen konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Arbeitsvorlagen konnten nicht geladen werden" />
       )}
     </Field>
   );

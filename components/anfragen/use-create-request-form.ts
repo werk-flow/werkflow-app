@@ -98,8 +98,6 @@ export function checkRequestFields({
 }
 
 export interface CreateRequestForm {
-  open: boolean;
-  handleOpenChange: (nextOpen: boolean) => void;
   summary: string;
   setSummary: (summary: string) => void;
   details: string;
@@ -148,14 +146,7 @@ export interface CreateRequestForm {
 /** The fields the intake dialog edits, with their change handlers. */
 type IntakeFields = Omit<
   CreateRequestForm,
-  | 'open'
-  | 'handleOpenChange'
-  | 'isLoading'
-  | 'summaryError'
-  | 'receivedAtError'
-  | 'callbackDueAtError'
-  | 'formError'
-  | 'handleSubmit'
+  'isLoading' | 'summaryError' | 'receivedAtError' | 'callbackDueAtError' | 'formError' | 'handleSubmit'
 >;
 
 type IntakeCustomerFields = Pick<
@@ -179,7 +170,7 @@ type IntakeCustomerFields = Pick<
 >;
 
 /** The customer with site and contact, or the caller data while no customer is chosen. */
-function useCreateRequestCustomerFields(): { fields: IntakeCustomerFields; resetFields: () => void } {
+function useCreateRequestCustomerFields(): IntakeCustomerFields {
   const [clientId, setClientId] = useState('');
   const [siteId, setSiteId] = useState('');
   const [equipmentId, setEquipmentId] = useState('');
@@ -188,17 +179,6 @@ function useCreateRequestCustomerFields(): { fields: IntakeCustomerFields; reset
   const [callerPhone, setCallerPhone] = useState('');
   const [callerEmail, setCallerEmail] = useState('');
   const [callerAddress, setCallerAddress] = useState('');
-
-  const resetFields = () => {
-    setClientId('');
-    setSiteId('');
-    setEquipmentId('');
-    setContactId('');
-    setCallerName('');
-    setCallerPhone('');
-    setCallerEmail('');
-    setCallerAddress('');
-  };
 
   const handleClientChange = (nextClientId: string) => {
     setClientId(nextClientId);
@@ -214,25 +194,22 @@ function useCreateRequestCustomerFields(): { fields: IntakeCustomerFields; reset
   };
 
   return {
-    fields: {
-      clientId,
-      handleClientChange,
-      siteId,
-      handleSiteChange,
-      equipmentId,
-      setEquipmentId,
-      contactId,
-      setContactId,
-      callerName,
-      setCallerName,
-      callerPhone,
-      setCallerPhone,
-      callerEmail,
-      setCallerEmail,
-      callerAddress,
-      setCallerAddress,
-    },
-    resetFields,
+    clientId,
+    handleClientChange,
+    siteId,
+    handleSiteChange,
+    equipmentId,
+    setEquipmentId,
+    contactId,
+    setContactId,
+    callerName,
+    setCallerName,
+    callerPhone,
+    setCallerPhone,
+    callerEmail,
+    setCallerEmail,
+    callerAddress,
+    setCallerAddress,
   };
 }
 
@@ -242,7 +219,6 @@ function useCreateRequestCustomerFields(): { fields: IntakeCustomerFields; reset
  */
 function useCreateRequestFields(currentUserId: string): {
   fields: IntakeFields;
-  resetFields: () => void;
   applySuggestedNumber: (suggestion: string) => void;
 } {
   const [summary, setSummary] = useState('');
@@ -256,20 +232,6 @@ function useCreateRequestFields(currentUserId: string): {
   const [receivedAt, setReceivedAt] = useState(() => formatBerlinDateTimeInput(new Date()));
   const [callbackDueAt, setCallbackDueAt] = useState('');
   const [assignedTo, setAssignedTo] = useState(currentUserId);
-
-  const resetFields = () => {
-    requestNumberEditedRef.current = false;
-    setSummary('');
-    setDetails('');
-    setRequestNumber('');
-    customer.resetFields();
-    setCategory('sonstiges');
-    setUrgency('normal');
-    setSource('telefon');
-    setReceivedAt(formatBerlinDateTimeInput(new Date()));
-    setCallbackDueAt('');
-    setAssignedTo(currentUserId);
-  };
 
   const handleRequestNumberChange = (nextRequestNumber: string) => {
     requestNumberEditedRef.current = true;
@@ -288,7 +250,7 @@ function useCreateRequestFields(currentUserId: string): {
       setDetails,
       requestNumber,
       handleRequestNumberChange,
-      ...customer.fields,
+      ...customer,
       category,
       setCategory,
       urgency,
@@ -302,7 +264,6 @@ function useCreateRequestFields(currentUserId: string): {
       assignedTo,
       setAssignedTo,
     },
-    resetFields,
     applySuggestedNumber,
   };
 }
@@ -336,39 +297,22 @@ function createRequestInput(
   };
 }
 
-/** Form state of the intake dialog: number suggestion, reset on close, validation and save. */
-export function useCreateRequestForm(currentUserId: string): CreateRequestForm {
+/** Form state of one opening of the intake dialog: number suggestion, validation and save. */
+export function useCreateRequestForm(currentUserId: string, onClose: () => void): CreateRequestForm {
   const router = useRouter();
   const { showBanner } = useBanner();
-  const [open, setOpen] = useState(false);
 
-  const { fields, resetFields, applySuggestedNumber } = useCreateRequestFields(currentUserId);
+  const { fields, applySuggestedNumber } = useCreateRequestFields(currentUserId);
   const { run: runCreate, isPending: isLoading } = useServerAction(createClientRequest);
   const [error, setError] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   // One capture per opening: a retry after a lost answer returns its request.
-  const { attemptKey, renewAttemptKey } = useAttemptKey();
+  const { attemptKey } = useAttemptKey();
 
   // Suggest the next free number when the dialog opens; the field stays
   // editable. The suggestion must never overwrite a number the user has
   // already typed while the fetch was in flight.
-  useSuggestedRecordNumber('next-request-number', open, applySuggestedNumber);
-
-  const resetForm = () => {
-    resetFields();
-    setHasAttemptedSubmit(false);
-    setError(null);
-    renewAttemptKey();
-  };
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    setOpen(nextOpen);
-    if (nextOpen) {
-      fields.setReceivedAt(formatBerlinDateTimeInput(new Date()));
-    } else {
-      resetForm();
-    }
-  };
+  useSuggestedRecordNumber('next-request-number', true, applySuggestedNumber);
 
   const checks = checkRequestFields({
     idPrefix: 'request',
@@ -394,7 +338,7 @@ export function useCreateRequestForm(currentUserId: string): CreateRequestForm {
         return;
       }
 
-      handleOpenChange(false);
+      onClose();
       showBanner({ variant: 'success', message: 'Anfrage wurde erfasst.' });
       // The action rendered the list into its response, and the push renders the new
       // request fresh. A refresh beside the push would start a second navigation to
@@ -406,8 +350,6 @@ export function useCreateRequestForm(currentUserId: string): CreateRequestForm {
   };
 
   return {
-    open,
-    handleOpenChange,
     ...fields,
     isLoading,
     summaryError: checks.summaryError,

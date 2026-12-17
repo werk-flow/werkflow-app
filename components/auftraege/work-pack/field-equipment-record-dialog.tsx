@@ -140,7 +140,7 @@ function EquipmentHistory({
       {state.status === 'loading' ? (
         <HistorySkeleton />
       ) : state.status === 'failed' ? (
-        <SectionError onRetry={retry}>Der Verlauf dieser Anlage konnte nicht geladen werden.</SectionError>
+        <SectionError title="Der Verlauf dieser Anlage konnte nicht geladen werden" onRetry={retry} />
       ) : state.entries.length === 0 ? (
         <EmptyState
           size="compact"

@@ -107,11 +107,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     !clientResult.success &&
     (clientResult.error === 'load_failed' || clientResult.error === 'unexpected_error')
   ) {
-    return (
-      <RegionLoadError title="Der Kunde konnte nicht geladen werden">
-        Der Kunde ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Kunde konnte nicht geladen werden" />;
   }
 
   if (!clientResult.success) {
@@ -123,11 +119,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
   }
 
   if (!membersResult.success) {
-    return (
-      <RegionLoadError title="Der Kunde konnte nicht geladen werden">
-        Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Kunde konnte nicht geladen werden" />;
   }
 
   const { client, archivedAt, sourceNumber } = clientResult;
