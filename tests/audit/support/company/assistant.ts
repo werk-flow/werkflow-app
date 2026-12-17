@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Json } from '@werkflow/database-types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { CompanySeed } from './records';
+import { projectName } from './work';
 
 /** What WerkFlow KI did before its answer: a read, its plan, a question, or a change that waits for the person. */
 type Step =
@@ -112,7 +113,7 @@ const THREADS: readonly Thread[] = [
                 {
                   art: 'Projekt',
                   nummer: `PRJ-${year}-007`,
-                  titel: 'Heizzentrale und Trinkwasserstränge erneuern',
+                  titel: projectName('heizzentrale'),
                   link: `/auftraege/projekt/PRJ-${year}-007`,
                 },
               ],
