@@ -112,7 +112,7 @@ Before UI work is done, check each surface and name in the PR those that applied
   1. Money, paid services, new personal data or analytics, business scope, commercial promises.
   2. A step only the owner can take: their accounts, credentials and vendor settings, the `approved: list growth` label, the read and merge of a "full stop" or `AGENTS.md` PR.
   3. A high-risk or hard-to-undo decision without a clearly better option, such as a residual security exposure that touches personal or customer data.
-- An owner item never stops other work. Post it once under "Owner queue", recommendation first, and ask it through the ask-user tool in the same turn.
+- An owner item never stops other work. Post it once under "Owner queue", recommendation first, and ask it in [a question thread](.claude/skills/run-epic/SKILL.md#ask-the-owner) in the same turn.
 - Plan kind 3 before the build, for the owner's approval; mid-build is a planning defect.
 - The lead accepts screens and copy that follow the design system and the spec; their captures go under "For the owner to look at" and block no merge.
 - A legal question follows the rule atop `werkflow-planning`'s legal register.
