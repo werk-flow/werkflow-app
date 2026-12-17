@@ -54,7 +54,7 @@ export async function seedReports(seed: CompanySeed): Promise<void> {
       description: text,
       createdAt: berlinInstant(day(seed, -sent[0]), sent[1]),
     };
-    if (state === 'new') await seedProblemReport(report);
+    if (state === 'new') seed.records.add('report', person, await seedProblemReport(report));
     else {
       const id = await seedTriagedProblemReport(report);
       if (state === 'in progress') continue;

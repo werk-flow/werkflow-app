@@ -57,6 +57,13 @@ const PROJECTS: readonly Project[] = [
   },
 ];
 
+/** The name of a project, for the rows that mention it. */
+export function projectName(key: string): string {
+  const project = PROJECTS.find((candidate) => candidate.key === key);
+  if (!project) throw new Error(`The company has no project „${key}“.`);
+  return project.name;
+}
+
 const JOBS: readonly Job[] = [
   {
     key: 'waschrinnen',

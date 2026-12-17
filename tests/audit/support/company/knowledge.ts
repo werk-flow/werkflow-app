@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
 import { putStorageObject } from '../../../../lib/storage/r2';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import { ONE_PIXEL_PNG } from '../../../golden/support/db/documents';
 import { seedPublishedWorkTemplate, type SeedWorkTemplateItem } from '../../../golden/support/db/work';
+import { PHOTOS } from './photo';
 import { day, type CompanySeed } from './records';
 
 /** What the company knows and keeps: qualifications, its work templates and its documents. */
@@ -177,6 +177,7 @@ type CompanyDocument = {
   folder?: string;
   link?: readonly ['job' | 'project' | 'client' | 'request', string];
   by?: string;
+  photo?: keyof typeof PHOTOS;
 };
 
 const FOLDERS = ['Vorlagen und Formulare', 'Arbeitssicherheit', 'Datenblätter der Hersteller'] as const;
@@ -194,15 +195,33 @@ const DOCUMENTS: readonly CompanyDocument[] = [
   { name: 'Strangschema Haus 3 bis 7.pdf', category: 'report', link: ['project', 'heizzentrale'] },
   { name: 'Aushang Wassersperrung Haus 3.pdf', category: 'other', link: ['project', 'heizzentrale'] },
   { name: 'Druckprüfung Rohinstallation Duschbad.pdf', category: 'report', link: ['job', 'rohinstallation'] },
-  { name: 'Strang 3 vor dem Austausch.png', category: 'photo', link: ['job', 'strang3'], by: 'kim' },
-  { name: 'Geruchsverschluss vorher.png', category: 'photo', link: ['job', 'backstube'], by: 'kim' },
   {
-    name: 'Geruchsverschluss nachher, Anschluss neben dem Knetraum.png',
+    name: 'Strang 3 vor dem Austausch.png',
     category: 'photo',
+    photo: 'risers',
+    link: ['job', 'strang3'],
+    by: 'kim',
+  },
+  {
+    name: 'Geruchsverschluss vorher.png',
+    category: 'photo',
+    photo: 'trapBefore',
     link: ['job', 'backstube'],
     by: 'kim',
   },
-  { name: 'Wasserfleck im Treppenhaus, Haus 6.png', category: 'photo', link: ['request', 'wasserfleck'] },
+  {
+    name: 'Geruchsverschluss nachher, Anschluss neben dem Knetraum.png',
+    category: 'photo',
+    photo: 'trapAfter',
+    link: ['job', 'backstube'],
+    by: 'kim',
+  },
+  {
+    name: 'Wasserfleck im Treppenhaus, Haus 6.png',
+    category: 'photo',
+    photo: 'dampCeiling',
+    link: ['request', 'wasserfleck'],
+  },
   { name: 'Laborauftrag Trinkwasserprobe.pdf', category: 'other', link: ['client', 'vollmer'] },
 ];
 
@@ -217,19 +236,18 @@ async function seedDocuments(seed: CompanySeed): Promise<void> {
   for (const document of DOCUMENTS) await fileDocument(seed, document, folderIds);
 }
 
-/** No screen of the company opens a document, so a file is its first bytes and a length the list can show. */
-const fileBytes = (photo: boolean, name: string): Buffer =>
-  Buffer.concat([photo ? ONE_PIXEL_PNG : Buffer.from('%PDF-1.4\n'), Buffer.alloc(name.length * 4_700)]);
+/** No listed screen opens a PDF, so one is its first bytes and a length the list can show. */
+const pdfBytes = (name: string): Buffer =>
+  Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(name.length * 4_700)]);
 
 async function fileDocument(
   seed: CompanySeed,
-  { name, category, folder, link, by }: CompanyDocument,
+  { name, category, folder, link, by, photo }: CompanyDocument,
   folderIds: ReadonlyMap<string, string>,
 ): Promise<void> {
   const documentId = seed.records.add('document', name, randomUUID());
-  const photo = name.endsWith('.png');
   const contentType = photo ? 'image/png' : 'application/pdf';
-  const body = fileBytes(photo, name);
+  const body = photo ? PHOTOS[photo]() : pdfBytes(name);
   const path = buildDocumentStoragePath({ organizationId: seed.organizationId, documentId, fileName: name });
   await putStorageObject({ organizationId: seed.organizationId, path, body, contentType });
   const area = link?.[0] === 'client' ? 'customer' : link?.[0];
