@@ -1,7 +1,7 @@
 import { afterAll, expect, setSystemTime, test } from 'bun:test';
 import { preserveTestProperties } from '@/lib/testing/test-properties';
 
-import type { ClockDeviceView } from './time-outbox';
+import type { ClockDeviceView } from '@werkflow/domain/time-outbox';
 import {
   WORKER,
   capture,

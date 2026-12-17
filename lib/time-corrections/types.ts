@@ -1,13 +1,9 @@
 import type { ActionFailure } from '@/lib/action-result';
 import type { Database, Json } from '@werkflow/database-types';
 import { isJsonRecord } from '@/lib/supabase/json';
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
-import type {
-  TimeEntry,
-  TimeEntryType,
-  TimeSegmentKind,
-  TimeActivitySelection,
-} from '@/lib/time-tracking/types';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { TimeEntry, TimeEntryType, TimeSegmentKind } from '@/lib/time-tracking/types';
 
 export type TimeCorrectionKind = Database['public']['Enums']['time_correction_kind'];
 export type TimeCorrectionStatus = Database['public']['Enums']['time_correction_status'];

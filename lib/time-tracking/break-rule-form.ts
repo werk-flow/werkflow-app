@@ -1,6 +1,7 @@
 import { z } from '@/lib/zod';
 
-import type { BreakPolicyValues, BreakStep, OrgBreakMode } from './settings';
+import type { BreakPolicyValues, BreakStep } from '@werkflow/domain/clock-state';
+import type { OrgBreakMode } from './settings';
 
 // The break rule as the settings form and its save edit it. Its own module,
 // apart from lib/time-tracking/settings.ts: the week views load settings.ts on

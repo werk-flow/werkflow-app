@@ -1,6 +1,7 @@
 import { getLocalDayStart } from '@werkflow/domain/berlin';
-import type { LiveClockState, TimeEntry } from '@/lib/time-tracking/types';
-import { correctionScope, type ClockDeviceView, type UnsentTimeEvent } from './time-outbox';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { TimeEntry } from '@/lib/time-tracking/types';
+import { correctionScope, type ClockDeviceView, type UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 
 // A late chain of a session the server holds or held (decision record 0010, "a late chain of a
 // session that still runs"). The person settles it with one correction that replaces the end the

@@ -1,12 +1,6 @@
 import type { OrgRole } from '@/lib/roles';
-import type {
-  BreakSession,
-  ClockStatus,
-  ClockTimelineSegment,
-  TimeEntry,
-  TimeEntryStatus,
-  WorkSession,
-} from './types';
+import type { ClockStatus, ClockTimelineSegment } from '@werkflow/domain/clock-state';
+import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './types';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
 import { getLocalDayEnd, getLocalDayStart, isSameLocalDay } from '@werkflow/domain/berlin';
@@ -18,30 +12,16 @@ import {
 } from '@/lib/responsibilities/resolution';
 import { canAdminister } from '@/lib/org/can-administer';
 
+// For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export { getNonNegativeElapsedMs, liveMinutes } from '@werkflow/domain/live-minutes';
+export { applyTransitionEcho } from '@werkflow/domain/clock-echo';
+
 // ── Time model constants ──────────────────────────────────────────────
 const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring
 const BREAK_THRESHOLD_MINUTES = 360; // 6h total clocked → break applies
 const BREAK_START_MINUTES = 330; // 5.5h mark on ring where yellow starts
 const OVERTIME_RING_MAX_MINUTES = 240; // 4h = full outer overtime ring
 
-/**
- * Compute elapsed milliseconds for a live session.
- * Client and server clocks can drift slightly, so never return a negative duration.
- */
-export function getNonNegativeElapsedMs(clockInTime: string | null, nowMs: number = Date.now()): number {
-  if (!clockInTime) return 0;
-
-  const startMs = new Date(clockInTime).getTime();
-  if (Number.isNaN(startMs)) return 0;
-
-  return Math.max(0, nowMs - startMs);
-}
-
-/**
- * Recorded minutes plus the minutes a still-running status has added since
- * `runningSince` (null when nothing runs): the live counters of the clock,
- * the member list and the dashboard.
- */
 /**
  * The start of a running activity as today counts it: an activity that began
  * before today's Berlin midnight counts from midnight. An unreadable start
@@ -53,14 +33,6 @@ export function todayRunningSince(runningSince: string | null, nowMs: number): s
   if (Number.isNaN(startMs)) return runningSince;
   const dayStartMs = getLocalDayStart(new Date(nowMs)).getTime();
   return startMs < dayStartMs ? new Date(dayStartMs).toISOString() : runningSince;
-}
-
-export function liveMinutes(
-  baseMinutes: number,
-  runningSince: string | null,
-  nowMs: number = Date.now(),
-): number {
-  return baseMinutes + getNonNegativeElapsedMs(runningSince, nowMs) / 60_000;
 }
 
 interface RingSegment {

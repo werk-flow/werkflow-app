@@ -17,11 +17,11 @@ import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type {
   TimeActivitySelection,
   TimeInternalActivity,
-  TimeSegmentKind,
   TimeStandbyContext,
   TimeTravelRole,
   TimeTravelRoute,
-} from '@/lib/time-tracking/types';
+} from '@werkflow/contracts/time-activity';
+import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import {
   buildTimelineFacts,
   closedPeriodRowKeys,

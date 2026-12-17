@@ -3,7 +3,8 @@ import fc from 'fast-check';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { MINUTE_MS, correctionStartArbitrary } from '@/lib/testing/time-correction-arbitraries';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
-import type { TimeActivitySelection, TimeSegmentKind } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import type { SubmitTimeCorrectionInput } from './validation';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,

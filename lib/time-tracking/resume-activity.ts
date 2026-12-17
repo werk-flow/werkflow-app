@@ -3,7 +3,7 @@ import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@werkflow/database-types';
 import { toTimeActivitySelection, toTimeSegmentFact } from './segments';
-import type { TimeActivitySelection } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 
 export type ResumeActivityRead = ActionResult<{ activity: TimeActivitySelection | null }, 'load_failed'>;
 

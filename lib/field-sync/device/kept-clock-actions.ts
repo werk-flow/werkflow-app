@@ -1,8 +1,9 @@
 'use client';
 
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import { z } from '@/lib/zod';
-import { captureTimeEvent, isOfflineClockAction } from './time-outbox';
+import { isOfflineClockAction } from '@werkflow/domain/time-outbox';
+import { captureTimeEvent } from './time-outbox';
 import { storedClockSchema, storedVersionSchema } from './stored-clock';
 import { KEPT_CLOCK_ACTION_PREFIX, UNSENT_MARK_PREFIX, clockCallLock } from './unsent-mark';
 

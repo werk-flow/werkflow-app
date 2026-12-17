@@ -10,7 +10,8 @@ import {
   installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
 import { takeInKeptClockActions } from './kept-clock-actions';
-import { readTimeOutbox, type TimeOutbox } from './time-outbox-store';
+import type { TimeOutbox } from '@werkflow/domain/time-outbox-record';
+import { readTimeOutbox } from './time-outbox-store';
 
 // The stored formats of the time outbox (decision record 0010, the time outbox's invariant 8): a
 // record an earlier version wrote is always readable, because a time event can wait on a phone

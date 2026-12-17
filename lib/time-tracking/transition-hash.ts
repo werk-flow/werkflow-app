@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalize } from '@/lib/format/canonical-json';
-import type { TimeActivitySelection, TimeTransitionAction } from './types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { TimeTransitionAction } from './types';
 
 export type TimeTransitionHashInput = {
   organizationId: string;

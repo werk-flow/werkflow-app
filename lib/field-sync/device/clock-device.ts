@@ -1,7 +1,7 @@
 'use client';
 
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import {
   removeKeptActions,
   removeUnreadableKeptActions,
@@ -16,15 +16,15 @@ import {
   type KeptTakeIn,
 } from './kept-clock-actions';
 import {
-  captureTimeEvent,
   clockDeviceView,
-  removeTimeEvents,
   withUnreadable,
   type ClockDeviceView,
   type TimeEventCapture,
-} from './time-outbox';
+} from '@werkflow/domain/time-outbox';
+import { captureTimeEvent, removeTimeEvents } from './time-outbox';
 import { sendTimeOutbox } from './time-outbox-send';
-import { readTimeOutbox, readWholeTimeOutbox, type OutboxHolder } from './time-outbox-store';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import { readTimeOutbox, readWholeTimeOutbox } from './time-outbox-store';
 import { TODAY_WIPE_KEY, sharedWipeGeneration } from './today-wipe';
 import { markUnsentWork, untilNetworkReturns } from './sync-runner';
 import { KEPT_CLOCK_ACTION_PREFIX, UNSENT_MARK_PREFIX, keepClockAction } from './unsent-mark';

@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  standbyCountsOn,
-  standbyIsWorkingTime,
-  toStandbyRuleVersions,
-  zeitkontoFollowsStandbyRule,
-} from './standby-rule';
+import { standbyCountsOn, toStandbyRuleVersions, zeitkontoFollowsStandbyRule } from './standby-rule';
 
 // The organization's standby rule (docs/features/time-tracking.md, „Standby rule“).
 
@@ -57,20 +52,6 @@ describe('the standby rule on a day', () => {
     ]);
     expect(standbyCountsOn(versions, '2026-12-31')).toBe(true);
     expect(standbyCountsOn(versions, '2027-01-01')).toBe(false);
-  });
-});
-
-describe('whether a standby is working time', () => {
-  test('on site (Bereitschaftsdienst) always is, whatever the rule says', () => {
-    expect(standbyIsWorkingTime('on_site', false)).toBe(true);
-    expect(standbyIsWorkingTime('on_site', true)).toBe(true);
-  });
-
-  test('away from the site, without a place or from a legacy entry, only where the rule counts it', () => {
-    for (const context of ['remote', 'unspecified', undefined] as const) {
-      expect(standbyIsWorkingTime(context, false)).toBe(false);
-      expect(standbyIsWorkingTime(context, true)).toBe(true);
-    }
   });
 });
 

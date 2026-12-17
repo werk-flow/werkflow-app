@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { createActivitySelection } from '@/lib/time-tracking/segments';
-import {
-  captureTimeEvent,
-  clockDeviceView,
-  isOfflineClockAction,
-  removeTimeEvents,
-  retryFirstTimeEvent,
-} from './time-outbox';
+import { clockDeviceView, isOfflineClockAction } from '@werkflow/domain/time-outbox';
+import { captureTimeEvent, removeTimeEvents, retryFirstTimeEvent } from './time-outbox';
 import {
   CLOCKED_OUT,
   COLLEAGUE,

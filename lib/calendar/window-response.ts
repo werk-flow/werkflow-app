@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod';
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import { holidayRegionHistoryEntrySchema } from '@/lib/personnel/targets';
 import { WORK_EXECUTION_STATES } from '@/lib/work-lifecycle/types';
 import type { CalendarWindowResult } from './actions';

@@ -5,7 +5,8 @@ import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
-import type { BreakPolicyValues, OrganizationTimeTrackingSettings } from './settings';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
+import type { OrganizationTimeTrackingSettings } from './settings';
 import { buildWeeklyTimeData } from './weekly';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rule comes from

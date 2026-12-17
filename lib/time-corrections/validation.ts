@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod';
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 import type { TimeCorrectionKind } from './types';

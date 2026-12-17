@@ -1,10 +1,6 @@
 import type { StandbyRuleVersion } from '@/lib/time-tracking/standby-rule';
-import type {
-  TimeSegmentKind,
-  TimeStandbyContext,
-  TimeTravelRole,
-  TimeTravelRoute,
-} from '@/lib/time-tracking/types';
+import type { TimeStandbyContext, TimeTravelRole, TimeTravelRoute } from '@werkflow/contracts/time-activity';
+import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 
 export type TimeCreditPercentage = 0 | 50 | 100;
 type TimeAbsenceTreatment = 'paid' | 'unpaid' | 'informational';

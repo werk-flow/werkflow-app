@@ -8,13 +8,12 @@ import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import type {
   TimeActivitySelection,
-  TimeEntryType,
   TimeInternalActivity,
-  TimeSegmentKind,
   TimeStandbyContext,
   TimeTravelRole,
   TimeTravelRoute,
-} from '@/lib/time-tracking/types';
+} from '@werkflow/contracts/time-activity';
+import type { TimeEntryType, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { isClockTime, type PlannedCorrectionVisit } from './types';
 
 // A forgotten day as one proposal: the activities of the day in order, each
