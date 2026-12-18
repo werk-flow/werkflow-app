@@ -1,6 +1,8 @@
 'use client';
 
-import { Check, ChevronRight, CircleDashed, CircleCheck, ListTodo, Pencil, Search } from 'lucide-react';
+import { Check, ChevronRight, CircleDashed, CircleCheck, ListTodo, Pencil } from 'lucide-react';
+// eslint-disable-next-line no-restricted-syntax -- a status glyph, not a search field
+import { Search } from 'lucide-react';
 
 import { ChatPrompt } from '@/components/shared/chat-message';
 import { AiInlineText } from '@/components/shared/ai-markdown';
