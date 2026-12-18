@@ -28,6 +28,17 @@ test('a control that leaves interaction after its capture, like an exiting banne
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
 
+test('a control hidden only from assistive technology after its capture is still pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // aria-hidden leaves the button pressable, so its missing press feedback still fails.
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} aside {position:fixed;top:0;right:0}</style><button onpointerdown="this.style.background='black';document.querySelector('aside').setAttribute('aria-hidden','true')">Umlagern</button><aside><button>Hinweis schließen</button></aside>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+    expect.stringMatching(/^press\|.*:scope > aside:nth-of-type\(1\) > button:nth-of-type\(1\)$/),
+  ]);
+});
+
 test('a control under a fixed overlay still fails, and its breach names the overlay', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.setContent(

@@ -328,9 +328,9 @@ export function interactionGeometry(
   const hidden = { point: null, rendered: false, cover: null };
   if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
     return hidden;
-  // A control that left interaction after its capture (an exiting banner turns inert) is gone too:
-  // hit testing passes through it, and the capture would no longer take it.
-  if (element.closest('[inert], [aria-hidden="true"]')) return hidden;
+  // A control that turned inert after its capture (an exiting banner) is gone too: hit testing passes
+  // through it. `aria-hidden` alone leaves it pressable, so its press is still measured.
+  if (element.closest('[inert]')) return hidden;
   const result = { ...hidden, rendered: true };
   const controls: unknown = Reflect.get(globalThis, Symbol.for('werkflow.interaction-audit-controls'));
   const ownsHit = (point: { x: number; y: number }): boolean => {
