@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Check, CheckCheck } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -63,12 +64,9 @@ export function AufgabenNotificationsSection({
   const unreadCount = notifications.filter((notification) => notification.unread).length;
 
   return (
-    <section className="space-y-4" aria-labelledby="benachrichtigungen-heading">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="benachrichtigungen-heading" className="text-sm font-semibold">
-          Benachrichtigungen
-        </h2>
-        {(unreadCount > 1 || isMarkingAllRead) && (
+    <AufgabenNotificationsFrame
+      action={
+        (unreadCount > 1 || isMarkingAllRead) && (
           <Button
             variant="outline"
             size="sm"
@@ -84,9 +82,9 @@ export function AufgabenNotificationsSection({
             )}
             Alle als gelesen markieren
           </Button>
-        )}
-      </div>
-
+        )
+      }
+    >
       {notifications.length === 0 ? (
         <EmptyState
           size="compact"
@@ -106,6 +104,27 @@ export function AufgabenNotificationsSection({
           ))}
         </Card>
       )}
+    </AufgabenNotificationsFrame>
+  );
+}
+
+/** „Benachrichtigungen“ with its action above the notifications, for the page and its skeleton. */
+export function AufgabenNotificationsFrame({
+  action,
+  children,
+}: {
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-4" aria-labelledby="benachrichtigungen-heading">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="benachrichtigungen-heading" className="text-sm font-semibold">
+          Benachrichtigungen
+        </h2>
+        {action}
+      </div>
+      {children}
     </section>
   );
 }

@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { CONVERTED_SCREENS } from '../drift/screen-table';
 import { componentAreaOwns, expandGroupAliases } from './component-areas';
 import {
   getGroupTimingRequirements,
@@ -138,6 +139,13 @@ describe('independent group registry', () => {
       getTestGroups(root).find((entry) => entry.id === 'audit:visual:acceptance:company'),
     );
     expect(getGroupTimingRequirements(company, root).exclusive).toBe(true);
+  });
+
+  test('the visual references run alone once they hold a converted company screen, which lives in the KI organization', () => {
+    // Converting the first screen adds tests/audit/visual/references.spec.ts to KI_ORGANIZATION_HOLDER's files.
+    const root = resolve(import.meta.dir, '../../..');
+    const visual = expectDefined(getTestGroups(root).find((entry) => entry.id === 'audit:visual'));
+    expect(getGroupTimingRequirements(visual, root).exclusive).toBe(CONVERTED_SCREENS.length > 0);
   });
 
   test('a lab group runs alone, a change plan selects it for any product change or its own spec, and it must record each of its steps', () => {

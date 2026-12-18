@@ -82,6 +82,12 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
       extract: { kind: 'json', path: [kind] },
     }),
   ),
+  // Rule 7 of the drift guard (lib/testing/drift/screen-table.ts): a screen leaves it when converted.
+  {
+    id: 'unconverted screens',
+    file: 'lib/testing/drift/unconverted-screens.json',
+    extract: { kind: 'json', path: [] },
+  },
   {
     id: 'legacy page parts',
     file: 'lib/ui/legacy-page-parts.json',

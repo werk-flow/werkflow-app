@@ -1,4 +1,4 @@
-import { Paperclip } from 'lucide-react';
+import { Camera, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
 import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
@@ -51,9 +51,22 @@ export function FoundationChat() {
         if (!writing) send(draft);
       }}
       tools={
-        <Button type="button" size="icon-touch" label="Datei anhängen" variant="ghost" disabled>
-          <Paperclip />
-        </Button>
+        <>
+          {/* The two attachment symbols in the ki-start and ki-chat mockups. */}
+          <Button type="button" size="icon-touch" label="Datei anhängen" variant="ghost" disabled>
+            <Paperclip />
+          </Button>
+          <Button
+            type="button"
+            size="icon-touch"
+            label="Foto aufnehmen"
+            variant="ghost"
+            className="md:hidden"
+            disabled
+          >
+            <Camera />
+          </Button>
+        </>
       }
       notes="Prüf die Angaben vor der Übernahme."
     />

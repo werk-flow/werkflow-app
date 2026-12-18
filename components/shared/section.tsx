@@ -4,6 +4,7 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState, type EmptyStateProps } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 export type RegionState =
   | { kind: 'ready'; content: ReactNode }
@@ -34,26 +35,29 @@ export function RegionContent({ state }: { state: RegionState }) {
 type SectionProps = {
   title?: string;
   count?: number;
-  density?: 'regular' | 'compact' | 'fact';
+  density?: 'regular' | 'compact' | 'fact' | 'form';
   state: RegionState;
 };
 
 /** A flat group of related information. A list can use its result count as the heading. */
 export function Section({ title, count, density = 'regular', state }: SectionProps) {
+  const form = density === 'form';
   return (
-    <section data-pattern="section" aria-label={title} className="min-w-0">
+    <section data-pattern="section" aria-label={title} className={cn('min-w-0', form && 'not-first:mt-7.5')}>
       {(title || count !== undefined) && (
         <div
           data-pattern-region="heading"
-          className={
-            density !== 'regular' ? 'mb-1 flex items-baseline gap-2.5' : 'mb-2.5 flex items-baseline gap-2.5'
-          }
+          className={cn('flex items-baseline gap-2.5', !form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
           {title &&
             (state.kind === 'loading' ? (
-              <Skeleton className="h-5 w-24" />
+              <Skeleton className={cn('h-5 w-24', form && 'mb-3.5')} />
             ) : (
-              <SectionTitle as="h2" fact={density === 'fact'} className="text-foreground">
+              <SectionTitle
+                as="h2"
+                fact={density === 'fact'}
+                className={cn('text-foreground', form && 'mb-3.5')}
+              >
                 {title}
               </SectionTitle>
             ))}

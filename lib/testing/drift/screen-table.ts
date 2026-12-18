@@ -1,0 +1,156 @@
+import { z } from '../../zod';
+import rawUnconverted from './unconverted-screens.json';
+
+// What each screen of the made-up company (tests/audit/support/company/screens.ts) is held to (#848, "No
+// drift"): Grundlagen for the basics, and for the arrangement the mockup of the signed-off design that shows
+// it, named by its id in the design archive. A screen without a mockup of its own takes its pattern's.
+// The lead approves every change to this table.
+
+type Mockup =
+  | 'aufgaben'
+  | 'auftraege'
+  | 'auftrag'
+  | 'auswertung'
+  | 'einsatz'
+  | 'formular'
+  | 'heute'
+  | 'kalender'
+  | 'ki-chat'
+  | 'ki-start';
+
+/** The part a screen renders as its root (#998). */
+type PagePattern = 'list-page' | 'record-page' | 'form' | 'chat-page';
+
+/** A screen without a mockup of its own takes its pattern's. */
+const PATTERN_MOCKUP: Readonly<Record<PagePattern, Mockup>> = {
+  'list-page': 'auftraege',
+  'record-page': 'auftrag',
+  form: 'formular',
+  'chat-page': 'ki-chat',
+};
+
+type Row = { pattern: PagePattern; mockup?: Mockup };
+
+const list = (mockup?: Mockup): Row => (mockup ? { pattern: 'list-page', mockup } : { pattern: 'list-page' });
+const record = (mockup?: Mockup): Row =>
+  mockup ? { pattern: 'record-page', mockup } : { pattern: 'record-page' };
+const form: Row = { pattern: 'form' };
+const chat: Row = { pattern: 'chat-page' };
+const chatStart: Row = { pattern: 'chat-page', mockup: 'ki-start' };
+
+export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
+  'admin-start': list(),
+  'buero-start': list(),
+  'employee-start': list('heute'),
+  'admin-aufgaben': list('aufgaben'),
+  'buero-aufgaben': list('aufgaben'),
+  'employee-aufgaben': list('aufgaben'),
+  'admin-kalender': list('kalender'),
+  'employee-kalender': list('kalender'),
+  'admin-auftraege': list('auftraege'),
+  'employee-auftraege': list('auftraege'),
+  'admin-auftrag': record('auftrag'),
+  'employee-auftrag': record('einsatz'),
+  'admin-projekt': record(),
+  'admin-projektauftrag': record('auftrag'),
+  'employee-projektauftrag': record('einsatz'),
+  'admin-anfragen': list(),
+  'buero-anfrage': record(),
+  'admin-angebote': list(),
+  'buero-angebot-entwurf': form,
+  'buero-angebot-positionen': form,
+  'admin-angebot-versendet': record(),
+  'admin-leistungen': list(),
+  'admin-leistungspakete': list(),
+  'admin-textbausteine': list(),
+  'admin-rechnungen': list(),
+  'buero-rechnung-entwurf': form,
+  'admin-rechnung-gestellt': record(),
+  'admin-rechnungen-freigabe': list(),
+  'buero-abrechnung-auftrag': record(),
+  'admin-kunden': list(),
+  'admin-kunde': record(),
+  'admin-mitarbeiter': list(),
+  'admin-mitarbeiterin': record(),
+  'admin-zeiterfassung': list(),
+  'buero-zeiterfassung-antraege': list(),
+  'employee-zeiterfassung': list(),
+  'employee-zeiterfassung-verlauf': list(),
+  'admin-zeitkonto': list(),
+  'employee-zeitkonto': list(),
+  'admin-perioden': list(),
+  'admin-periode': record(),
+  'admin-zeiterfassung-einstellungen': form,
+  'admin-ki-start': chatStart,
+  'buero-ki-start': chatStart,
+  'employee-ki-start': chatStart,
+  'admin-ki': chat,
+  'buero-ki': chat,
+  'admin-ki-freigabe': chat,
+  'admin-ki-fehler': chat,
+  'employee-ki': chat,
+  'admin-ki-gedaechtnis': form,
+  'employee-ki-gedaechtnis': form,
+  'admin-ki-wissen': list(),
+  'admin-dokumente': list(),
+  'admin-qualifikationen': list(),
+  'admin-mitarbeiter-qualifikationen': list(),
+  'employee-qualifikationen': list(),
+  'admin-meldungen': list(),
+  'employee-meldungen': list(),
+  'admin-arbeitsvorlagen': list(),
+  'admin-kennzahlen': list('auswertung'),
+  'buero-uebergabe-auftrag': record(),
+  'buero-uebergabe-projekt': record(),
+  'admin-auftrag-uebergabe': record(),
+  'admin-projekt-uebergabe': record(),
+  'admin-projektauftrag-uebergabe': record(),
+  'admin-servicefaelle': list(),
+  'buero-servicefall': record(),
+  'admin-anlagen': list(),
+  'admin-anlage': record(),
+  'admin-wartung': list(),
+  'admin-wartungsvertrag': record(),
+  'admin-bereitschaft': list(),
+  'admin-inventar': list(),
+  'admin-inventar-lager': list(),
+  'admin-inventar-geplant': list(),
+  'admin-inventar-bewegungen': list(),
+  'admin-inventar-bestellungen': list(),
+  'employee-inventar': list(),
+  'buero-zaehlung': record(),
+  'buero-bestellung': record(),
+  'buero-warenkorb': record(),
+  'admin-profil': form,
+  'employee-profil': form,
+  'admin-einstellungen-sicherheit': form,
+  'admin-einstellungen-organisation': form,
+  'admin-einstellungen-dokumente': form,
+  'admin-einstellungen-rechnungen': form,
+  'admin-einstellungen-zeiterfassung': form,
+  'admin-einstellungen-mitarbeiter': list(),
+  'admin-einstellungen-auftraege': form,
+  'admin-einstellungen-datenexport': form,
+  'support-meldungen': list(),
+  'support-meldung': record(),
+};
+
+/** The mockup a screen is held to: its own, or its pattern's. */
+export function mockupOf(row: Row): Mockup {
+  return row.mockup ?? PATTERN_MOCKUP[row.pattern];
+}
+
+/**
+ * Rule 7, no page left behind: the screens that render no pattern part as their root yet. Shrink-only
+ * (lib/testing/publication/shrink-only-lists.ts): a screen leaves it in the PR that converts it, and the
+ * release PR names what is left. Every other screen is held to every rule.
+ */
+export const UNCONVERTED_SCREENS: ReadonlySet<string> = new Set(z.array(z.string()).parse(rawUnconverted));
+
+/**
+ * The screens held to every rule. `audit:visual`, which every product change selects, checks each of them
+ * (tests/audit/visual/references.spec.ts), so no change can let a converted screen drift.
+ */
+export const CONVERTED_SCREENS: readonly string[] = Object.keys(SCREEN_TABLE).filter(
+  (id) => !UNCONVERTED_SCREENS.has(id),
+);
