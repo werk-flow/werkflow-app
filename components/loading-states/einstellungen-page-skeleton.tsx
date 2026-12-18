@@ -21,6 +21,7 @@ import {
   OrganizationSettingsSkeleton,
   ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
+import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
 
 function TextLinesSkeleton({ lines }: { lines: number }): ReactElement {
   return (
@@ -222,7 +223,10 @@ export function SettingsSectionSkeleton({ slug }: { slug: SettingsSkeletonSlug }
 
 /** The section skeleton of the current route, for boundaries that sit above the subpage (layout guard, org switch). */
 export function EinstellungenContentSkeleton(): ReactElement {
-  const slug = usePathname().split('/').filter(Boolean)[1] ?? '';
+  const segments = usePathname().split('/').filter(Boolean);
+  const slug = segments[1] ?? '';
+  // Organisation's one subpage has a frame of its own.
+  if (slug === 'organisation' && segments[2] === 'ki-wissen') return <KiOrganizationMemorySkeleton />;
   return <SettingsSectionSkeleton slug={isSettingsSkeletonSlug(slug) ? slug : 'profil'} />;
 }
 

@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { TextLink } from '@/components/ui/text-link';
-import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { AI_MEMORY_PAGE_TITLE, AI_NOT_RELEASED_NOTICE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
 import { getAiThreadPage, getAiThreadWindow } from '@/lib/ai/thread-reads';
 import { resolveActionContext } from '@/lib/org/action-context';
@@ -42,8 +42,7 @@ async function KiData({ searchParams }: { searchParams: SearchParams }) {
   const { orgId, userId, role } = auth.context;
   const access = await readAiOrganizationSwitch(orgId);
   if (access === 'load_failed') return loadError;
-  if (!access.released)
-    return <Notice>{AI_PRODUCT_NAME} ist für deinen Betrieb noch nicht freigeschaltet.</Notice>;
+  if (!access.released) return <Notice>{AI_NOT_RELEASED_NOTICE}</Notice>;
   if (!access.enabled)
     return (
       <Notice>
