@@ -15,6 +15,7 @@ import { copiedVisit } from '@/lib/calendar/visit-placement';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { updateJob as updateJobAction } from '@/lib/jobs/actions';
 import { createPlanningEntry, updatePlanningCalendarEntry } from '@/lib/planning/actions';
+import { occurrenceSaveEcho } from '@/lib/planning/occurrence-save-echo';
 import type { ActionResult } from '@/lib/action-result';
 import type { OptimisticOperation } from './use-optimistic-run';
 import type { UseCalendarMutationsOptions } from './use-calendar-mutations';
@@ -23,17 +24,18 @@ type PendingJobMoves = { confirmed: CalendarJob; latest: number; tail: Promise<A
 
 type VisitWriteInput = Pick<
   UseCalendarMutationsOptions,
-  'updateJobs' | 'requestApproval' | 'requestPlanningApproval'
+  'coverSaveEcho' | 'updateJobs' | 'requestApproval' | 'requestPlanningApproval'
 > & {
   isScopeActive: () => boolean;
   run: (operation: OptimisticOperation) => Promise<boolean>;
 };
 
 function useWriteJob({
+  coverSaveEcho,
   requestApproval,
   requestPlanningApproval,
   isScopeActive,
-}: Pick<VisitWriteInput, 'requestApproval' | 'requestPlanningApproval' | 'isScopeActive'>) {
+}: Pick<VisitWriteInput, 'coverSaveEcho' | 'requestApproval' | 'requestPlanningApproval' | 'isScopeActive'>) {
   /** The existing job write with the qualification and planning dialogs (unchanged rules). */
   return useCallback(
     async (job: CalendarJob, changes: MoveJobChanges): Promise<ActionResult> =>
@@ -57,6 +59,8 @@ function useWriteJob({
               assessmentFingerprint: approval.fingerprint,
             });
           }
+          if (result.success)
+            coverSaveEcho(occurrenceSaveEcho({ ...result, occurrenceId: job.occurrenceId }));
           return result;
         }
         const input = jobInputFrom(changes);
@@ -73,7 +77,7 @@ function useWriteJob({
         }
         return result;
       }),
-    [isScopeActive, requestApproval, requestPlanningApproval],
+    [coverSaveEcho, isScopeActive, requestApproval, requestPlanningApproval],
   );
 }
 
@@ -218,6 +222,7 @@ function useCopyJob({ updateJobs, run }: Pick<VisitWriteInput, 'updateJobs' | 'r
  * in gesture order, Undo joins the same queue), and the Alt-drag copy.
  */
 export function useCalendarVisitWrites({
+  coverSaveEcho,
   updateJobs,
   requestApproval,
   requestPlanningApproval,
@@ -225,7 +230,7 @@ export function useCalendarVisitWrites({
   run,
 }: VisitWriteInput) {
   const pendingJobMovesRef = useRef(new Map<string, PendingJobMoves>());
-  const writeJob = useWriteJob({ requestApproval, requestPlanningApproval, isScopeActive });
+  const writeJob = useWriteJob({ coverSaveEcho, requestApproval, requestPlanningApproval, isScopeActive });
   const setJob = useCallback(
     (jobId: string, next: (job: CalendarJob) => CalendarJob) => {
       updateJobs((previous) => previous.map((job) => (job.id === jobId ? next(job) : job)));

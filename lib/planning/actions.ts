@@ -10,6 +10,7 @@ import { preparePlanningCreation } from './creation';
 import {
   assignmentRowsFor,
   assignmentsPerOccurrence,
+  readOccurrenceAssignments,
   resolveSelectedPlanningAssignments,
   splitSourceAssignments,
 } from './edit-assignments';
@@ -48,6 +49,7 @@ import type {
 import { logError } from '@/lib/logging';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { availabilityNote } from './availability';
+import type { SavedOccurrence } from './occurrence-save-echo';
 
 export async function getPlanningOptions(input: PlanningOptionRequest): Promise<PlanningOptionResult> {
   const auth = await authenticateAndAuthorize();
@@ -270,7 +272,7 @@ function occurrenceUpdateFailure(message: string): string {
 export async function updatePlanningCalendarEntry(
   occurrenceId: string,
   rawInput: UpdatePlanningCalendarInput,
-): Promise<{ success: true; version: number } | PlanningActionFailure> {
+): Promise<({ success: true } & Omit<SavedOccurrence, 'occurrenceId'>) | PlanningActionFailure> {
   const parsed = updatePlanningCalendarSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false as const, error: 'invalid_input' };
   const input = parsed.data;
@@ -294,20 +296,10 @@ export async function updatePlanningCalendarEntry(
   if (error || !occurrence) {
     return { success: false as const, error: 'not_found' };
   }
-  const { data: currentAssignments, error: assignmentError } = await admin
-    .from('planning_occurrence_assignments')
-    .select('employee_record_id, team_source_id')
-    .eq('organization_id', auth.context.orgId)
-    .eq('occurrence_id', occurrenceId);
-  if (assignmentError) {
-    logError('Failed to load occurrence assignments', assignmentError);
-    return { success: false as const, error: 'load_failed' };
-  }
+  const current = await readOccurrenceAssignments(admin, auth.context.orgId, occurrenceId);
+  if (!current.success) return current;
 
-  let assignments: PlanningAssignmentDraft[] = (currentAssignments ?? []).map((assignment) => ({
-    employeeRecordId: assignment.employee_record_id,
-    teamSourceId: assignment.team_source_id,
-  }));
+  let assignments = current.assignments;
   const selection = await resolveSelectedPlanningAssignments(admin, auth.context.orgId, input);
   if (!selection.success) return selection;
   if (selection.assignments) assignments = selection.assignments;
@@ -347,7 +339,14 @@ export async function updatePlanningCalendarEntry(
     logError('Failed to update planning occurrence', updateError);
     return { success: false as const, error: occurrenceUpdateFailure(updateError.message) };
   }
-  return { success: true as const, version };
+  // The rows the save replaced, for its echo (lib/planning/occurrence-save-echo.ts). A row added after this
+  // read is missing here; its deletion notice then reads, which costs a read and never hides a change.
+  return {
+    success: true as const,
+    version,
+    jobId: occurrence.job_id,
+    replacedAssignmentIds: current.rowIds,
+  };
 }
 
 /** The assessment of a series change, refused while it holds a conflict the manager has not acknowledged. */
