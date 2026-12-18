@@ -7,6 +7,10 @@ import { cn } from '@/lib/utils';
 /** Which of the two panes leads below the `xl` breakpoint, where they cannot stand side by side. */
 export type OfficeStartPane = 'calendar' | 'tasks';
 
+export const OFFICE_START_PANE_LABELS = { calendar: 'Kalender', tasks: 'Aufgaben' } as const;
+/** The height and padding of the pane switch. */
+export const OFFICE_START_SWITCH_CLASS = 'h-11 p-0 sm:h-9 sm:p-0.5';
+
 /**
  * The office's start page: the calendar the office plans with and, beside it
  * from `xl` on, what needs them now. Below `xl` the board would lose its

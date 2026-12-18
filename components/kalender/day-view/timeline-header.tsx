@@ -1,9 +1,9 @@
 'use client';
 
 import { memo } from 'react';
-import { cn } from '@/lib/utils';
 import { DAY_NAME_COLUMN_PX } from '@/lib/calendar/day-layout';
-import { CALENDAR_LAYER_CLASS } from '../surface/layers';
+
+import { DAY_AXIS_CLASS, DAY_CORNER_CLASS, DAY_HEADER_CLASS } from './day-parts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
@@ -18,13 +18,10 @@ export const TimelineHeader = memo(function TimelineHeader({
   const showHalves = hourWidth >= 120;
   const showQuarters = hourWidth >= 220;
   return (
-    <div role="row" className={cn('sticky top-0 flex shrink-0 bg-background', CALENDAR_LAYER_CLASS.sticky)}>
+    <div role="row" className={DAY_HEADER_CLASS}>
       <div
         role="columnheader"
-        className={cn(
-          'sticky left-0 flex shrink-0 items-end truncate border-b border-r border-calendar-grid bg-background px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground',
-          CALENDAR_LAYER_CLASS.sticky,
-        )}
+        className={DAY_CORNER_CLASS}
         style={{ width: DAY_NAME_COLUMN_PX }}
         title={label ?? undefined}
       >
@@ -33,7 +30,7 @@ export const TimelineHeader = memo(function TimelineHeader({
       <div
         role="columnheader"
         aria-label="Uhrzeit"
-        className="relative h-9 shrink-0 border-b border-calendar-grid"
+        className={DAY_AXIS_CLASS}
         style={{ width: 24 * hourWidth }}
       >
         {HOURS.map((hour) => (

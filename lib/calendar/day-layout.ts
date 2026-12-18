@@ -27,6 +27,16 @@ export function fittedHourWidth(viewportWidth: number, zoom: number): number {
   return fitted * Math.min(TIMELINE_MAX_ZOOM, Math.max(TIMELINE_MIN_ZOOM, zoom));
 }
 
+/**
+ * `fittedHourWidth` at zoom 1 in CSS, where `100%` is the view's width: a loading screen has the
+ * day's width before a script measures it. The margin opens the day at its start hour.
+ */
+const FITTED_HOUR_CSS = `max(${TIMELINE_BASE_HOUR_WIDTH}px, (100% - ${DAY_NAME_COLUMN_PX}px) / ${TIMELINE_VISIBLE_HOURS})`;
+export const FITTED_DAY_CSS = {
+  width: `calc(${DAY_NAME_COLUMN_PX}px + 24 * ${FITTED_HOUR_CSS})`,
+  marginLeft: `calc(-${TIMELINE_START_HOUR} * ${FITTED_HOUR_CSS})`,
+} as const;
+
 export type TimedItem = { key: string; startMinutes: number; endMinutes: number };
 
 export type TimedLaneItem<Item extends TimedItem> = { item: Item; lane: number };

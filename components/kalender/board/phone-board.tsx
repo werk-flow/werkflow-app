@@ -16,6 +16,7 @@ import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 import { useBoardAbsences } from '../board-absences-context';
 import { BarSegment } from '../surface/bar-segment';
 import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
+import { PHONE_DAY_CLASS } from './board-parts';
 import { boardCardChips } from './board-row-card';
 import type { CalendarSurfaceActions } from './types';
 
@@ -110,7 +111,7 @@ function PhoneBoardDay({
   const { people } = useBoardAbsences();
   return (
     <section
-      className={cn('space-y-1.5 px-4 py-2', column.isToday && 'border-y border-primary-text')}
+      className={cn(PHONE_DAY_CLASS, column.isToday && 'border-y border-primary-text')}
       aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
     >
       <h2 className="flex items-baseline gap-2 text-sm">

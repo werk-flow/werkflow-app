@@ -5,8 +5,7 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { BoardTeamGroup } from '@/lib/calendar/board-model';
-import { CALENDAR_LAYER_CLASS } from '../surface/layers';
-import { BOARD_NAME_COLUMN_PX } from './types';
+import { BOARD_TEAM_NAME_CLASS, BoardTeamLine } from './board-parts';
 
 type BoardTeamHeaderProps = {
   group: BoardTeamGroup;
@@ -21,33 +20,32 @@ export const BoardTeamHeader = memo(function BoardTeamHeader({
   setCollapsedTeams,
 }: BoardTeamHeaderProps): React.JSX.Element {
   return (
-    <div role="row" className="grid" style={{ gridTemplateColumns: `${BOARD_NAME_COLUMN_PX}px 1fr` }}>
-      {/* The cell carries the grid role so the toggle keeps its button semantics. */}
-      <div role="rowheader" className={cn('sticky left-0', CALENDAR_LAYER_CLASS.sticky)}>
-        <PlainButton
-          focusAppearance="surface"
-          type="button"
-          aria-expanded={!collapsed}
-          className="flex h-7 w-full items-center gap-1 border-b border-r border-calendar-grid bg-background px-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
-          onClick={() =>
-            setCollapsedTeams((previous) => {
-              const next = new Set(previous);
-              if (next.has(group.key)) next.delete(group.key);
-              else next.add(group.key);
-              return next;
-            })
-          }
-        >
-          {collapsed ? (
-            <ChevronRight className="size-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="size-3.5" aria-hidden="true" />
-          )}
-          <span className="truncate">{group.name}</span>
-          <span className="ml-auto tabular-nums">{group.rows.length}</span>
-        </PlainButton>
-      </div>
-      <div className="border-b border-calendar-grid bg-background" aria-hidden="true" />
-    </div>
+    <BoardTeamLine>
+      <PlainButton
+        focusAppearance="surface"
+        type="button"
+        aria-expanded={!collapsed}
+        className={cn(
+          BOARD_TEAM_NAME_CLASS,
+          'text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground',
+        )}
+        onClick={() =>
+          setCollapsedTeams((previous) => {
+            const next = new Set(previous);
+            if (next.has(group.key)) next.delete(group.key);
+            else next.add(group.key);
+            return next;
+          })
+        }
+      >
+        {collapsed ? (
+          <ChevronRight className="size-3.5" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="size-3.5" aria-hidden="true" />
+        )}
+        <span className="truncate">{group.name}</span>
+        <span className="ml-auto tabular-nums">{group.rows.length}</span>
+      </PlainButton>
+    </BoardTeamLine>
   );
 });

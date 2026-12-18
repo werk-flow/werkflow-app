@@ -16,6 +16,7 @@ import type { Unavailability } from '@/lib/planning/availability';
 import type { BoardColumn } from '@/lib/calendar/board-layout';
 import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
+import { BOARD_CELL_CLASS } from './board-parts';
 import type { CalendarSurfaceActions } from './types';
 
 export type BoardCellProps = {
@@ -95,7 +96,8 @@ export const BoardCell = memo(function BoardCell({
       data-capacity={row ? state : undefined}
       aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${description ? `: ${description}` : ''}`}
       className={cn(
-        'focus-surface group/cell relative min-w-0 border-b border-r border-calendar-grid outline-none',
+        BOARD_CELL_CLASS,
+        'focus-surface group/cell outline-none',
         off ? 'bg-calendar-cell-off' : 'bg-background',
         column.isToday && 'border-x border-x-primary-text',
         day?.reason === 'holiday' || day?.reason === 'closure' ? 'bg-calendar-holiday' : '',

@@ -2,7 +2,6 @@
 
 import { PlainButton } from '@/components/ui/plain-button';
 import { memo, useMemo } from 'react';
-import { cn } from '@/lib/utils';
 import {
   boardDayKey,
   dispatchStateFor,
@@ -32,16 +31,11 @@ import { unavailabilityOn } from '@/lib/planning/availability';
 import { getRoleLabel } from '@/lib/roles';
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
 import { BarSegment } from '../surface/bar-segment';
-import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import type { DragSession } from '../drag-engine/drag-engine';
 import { BoardCell } from './board-cell';
+import { BOARD_ROW_HEADING_CLASS, boardGridColumns, boardGridRows } from './board-parts';
 import { BoardRowCard, boardLaneStyle } from './board-row-card';
-import {
-  BOARD_COLUMN_MIN_PX,
-  BOARD_LANE_HEIGHT,
-  BOARD_NAME_COLUMN_PX,
-  type CalendarSurfaceActions,
-} from './types';
+import type { CalendarSurfaceActions } from './types';
 
 type LaneEntry = BoardSpanItem &
   (
@@ -117,14 +111,7 @@ function boardRowHeader(
   isolate: BoardRowProps['isolate'],
 ): React.JSX.Element {
   return (
-    <div
-      role="rowheader"
-      className={cn(
-        'sticky left-0 flex min-w-0 flex-col justify-center border-b border-r border-calendar-grid bg-background px-3 py-1',
-        CALENDAR_LAYER_CLASS.sticky,
-      )}
-      style={{ gridColumn: 1, gridRow: '1 / -1' }}
-    >
+    <div role="rowheader" className={BOARD_ROW_HEADING_CLASS} style={{ gridColumn: 1, gridRow: '1 / -1' }}>
       {row ? (
         <PlainButton
           type="button"
@@ -222,7 +209,6 @@ function boardRowLane(
 export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
   const { model, columns, jobs, vacation, sickness, school, compact, scrollable, isolate } = props;
   const row = model.kind === 'person' ? model.row : null;
-  const laneHeight = compact ? BOARD_LANE_HEIGHT.compact : BOARD_LANE_HEIGHT.comfortable;
 
   const { lanes, laneCount } = useMemo(
     () => boardRowLanes({ jobs, vacation, sickness, school, columns }, row),
@@ -237,8 +223,8 @@ export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
       aria-label={rowLabel}
       className="grid"
       style={{
-        gridTemplateColumns: `${BOARD_NAME_COLUMN_PX}px repeat(${columns.length}, minmax(${scrollable ? BOARD_COLUMN_MIN_PX : 0}px, 1fr))`,
-        gridTemplateRows: `repeat(${Math.max(1, laneCount)}, minmax(${laneHeight}px, auto))${row ? ' 20px' : ''}`,
+        gridTemplateColumns: boardGridColumns(columns.length, scrollable),
+        gridTemplateRows: boardGridRows(laneCount, { compact, person: row !== null }),
       }}
     >
       {boardRowHeader(row, compact, isolate)}
