@@ -56,6 +56,7 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
+Kunden
 Großhändler
 Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.
 Gilt für Haustechnik Krämer GmbH
@@ -80,4 +81,5 @@ Nicht eingerichtet
 Zugangsdaten können in dieser Umgebung nicht gespeichert werden.
 Lieferant
 Neu anlegen: Großhandel Westrohr
+Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.
 Nicht eingestempelt

@@ -56,6 +56,7 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
+Kunden
 Datenexport
 Lädt jeden Datensatz und jede Originaldatei der Organisation herunter, für einen Wechsel, eine Prüfung oder dein eigenes Archiv.
 Gilt für Haustechnik Krämer GmbH
