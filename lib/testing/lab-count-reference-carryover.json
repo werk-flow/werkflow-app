@@ -1,4 +1,107 @@
 {
   "reason": "A carry-over entry re-keys one lab reference to a new measurement digest when the measured code changed without changing what it counts; each entry names its own reason.",
-  "entries": []
+  "entries": [
+    {
+      "stepId": "lab.admin.settings-open",
+      "fromDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
+      "toDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.admin.tasks-open",
+      "fromDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
+      "toDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.checklist-tick",
+      "fromDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
+      "toDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.clock-in",
+      "fromDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
+      "toDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 3 clock reads measured 2,194 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,944, floor 1,432, ceiling 2,456): inside the old band, so the reference stays as reviewed."
+    },
+    {
+      "stepId": "lab.field.clock-out",
+      "fromDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
+      "toDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 3 clock reads measured 2,002 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,636, floor 1,124, ceiling 2,148): inside the old band, so the reference stays as reviewed."
+    },
+    {
+      "stepId": "lab.field.cold-start",
+      "fromDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
+      "toDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 4 clock reads measured 2,004 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,530, floor 1,018, ceiling 2,042): inside the old band, so the reference stays as reviewed."
+    },
+    {
+      "stepId": "lab.field.evidence-add",
+      "fromDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
+      "toDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.idle-clocked-in",
+      "fromDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
+      "toDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.field.job-open",
+      "fromDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
+      "toDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.cold-start",
+      "fromDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
+      "toDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 4 clock reads measured 2,004 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,530, floor 1,018, ceiling 2,042): inside the old band, so the reference stays as reviewed."
+    },
+    {
+      "stepId": "lab.office.customer-find",
+      "fromDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
+      "toDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.entry-open",
+      "fromDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
+      "toDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.job-back",
+      "fromDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
+      "toDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.job-create",
+      "fromDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
+      "toDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 1 clock read measured 56 decoded bytes in each of five local runs on one build of 8493be43f (reference 56, floor 0, ceiling 568): inside the old band, so the reference stays as reviewed."
+    },
+    {
+      "stepId": "lab.office.job-open",
+      "fromDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
+      "toDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+    },
+    {
+      "stepId": "lab.office.time-approve",
+      "fromDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
+      "toDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 2 clock reads measured 1,002 decoded bytes in each of five local runs on one build of 8493be43f (reference 765, floor 253, ceiling 1,277): inside the old band, so the reference stays as reviewed."
+    },
+    {
+      "stepId": "lab.office.visit-move",
+      "fromDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
+      "toDigest": "c8cec1d7058904e7f756a013f07d5a9a5e9807d1917f9ddcb0d041d728267ac0",
+      "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 1 clock read measured 56 decoded bytes in each of five local runs on one build of 8493be43f (reference 56, floor 0, ceiling 568): inside the old band, so the reference stays as reviewed."
+    }
+  ]
 }

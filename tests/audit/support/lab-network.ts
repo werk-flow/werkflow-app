@@ -1,6 +1,6 @@
 import type { CDPSession } from '@playwright/test';
 
-import { jsonRows, payloadShape } from '../../../lib/testing/lab-shapes';
+import { CLOCK_READ_SHAPE, clockReadBytes, jsonRows, payloadShape } from '../../../lib/testing/lab-shapes';
 import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-render-count';
 
 // The requests of a lab step (docs/technical/performance.md): what started,
@@ -140,10 +140,12 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     const body: Promise<void> = cdp
       .send('Network.getResponseBody', { requestId: event.requestId })
       .then((response) => {
-        const read = rowsOf(
-          response.base64Encoded ? Buffer.from(response.body, 'base64').toString('utf8') : response.body,
-        );
+        const text = response.base64Encoded
+          ? Buffer.from(response.body, 'base64').toString('utf8')
+          : response.body;
+        const read = rowsOf(text);
         entry.rows = read.rows;
+        if (entry.shape === CLOCK_READ_SHAPE) entry.decodedBytes = clockReadBytes(text);
         entry.rowsMissing = read.missing;
       })
       .catch((error: unknown) => {
