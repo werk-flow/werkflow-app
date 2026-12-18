@@ -1,3 +1,4 @@
+import { ChatBlock } from './foundation-chat';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
@@ -276,6 +277,7 @@ export function PageBlock() {
       purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
     >
       <FoundationList />
+      <ChatBlock />
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">
           <PageShell>

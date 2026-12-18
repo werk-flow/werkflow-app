@@ -16,6 +16,7 @@ function legacyParts(files: ReadonlyMap<string, string>) {
       file.startsWith('components/loading-states/') ||
       !file.endsWith('.tsx') ||
       file === 'components/shared/list-page.tsx' ||
+      file === 'components/shared/chat-page.tsx' ||
       file === 'components/ui/page-tabs.tsx' ||
       !/PageHeader|Tabs|TabStripSkeleton/.test(text)
     )

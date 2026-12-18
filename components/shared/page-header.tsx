@@ -12,7 +12,7 @@ export interface PageBreadcrumb {
 }
 
 interface PageHeaderProps {
-  pattern?: 'list-page';
+  pattern?: 'list-page' | 'chat-page';
   title: ReactNode;
   /** Area name above the title on subpages ("Zeiterfassung" over "Zeitkonto"). */
   eyebrow?: string;

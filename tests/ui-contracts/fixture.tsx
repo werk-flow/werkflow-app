@@ -1,3 +1,4 @@
+import { FoundationChat } from './foundation-chat';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
 import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
@@ -794,6 +795,10 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'chat-page' ? (
+    <main style={{ height: '100dvh' }}>
+      <FoundationChat />
+    </main>
   ) : window.uiContractFixture === 'foundation' ? (
     <FoundationPage />
   ) : window.uiContractFixture === 'interaction-registry' ? (

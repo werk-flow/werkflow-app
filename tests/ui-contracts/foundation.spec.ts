@@ -171,3 +171,44 @@ test('each stand-in is as wide and as high as its font', async ({ page }) => {
     expect(height, report).toBe(0);
   }
 });
+
+for (const width of [375, 1280, 1920]) {
+  test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 480 });
+    const title = 'Heizkörper im Besprechungsraum';
+    await openContractFixture(page, 'chat-page', { stylesheet: true, heading: title });
+    const chat = page.getByRole('main').locator('[data-pattern="chat-page"]');
+    const composer = chat.locator('[data-pattern-region="composer"]');
+    const history = chat.locator('[data-pattern-region="chats"]:visible');
+    const input = chat.getByRole('textbox', { name: 'Nachricht' });
+    const body = chat.locator('[data-page-body]');
+    const bottom = () => composer.evaluate((element) => element.getBoundingClientRect().bottom);
+    await expect.poll(bottom).toBe(480);
+    await expect.poll(() => chat.evaluate((root) => root.scrollWidth)).toBe(width);
+    if (width === 375) await expect(history).toHaveCount(0);
+    else {
+      const left = await composer.evaluate((element) => element.getBoundingClientRect().left);
+      await expect
+        .poll(() => history.evaluate((element) => element.getBoundingClientRect().right))
+        .toBe(left);
+    }
+    await input.fill('Später');
+    await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();
+    await expect(history).toHaveCount(1);
+    await expect(chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' })).toBeVisible();
+    await history.getByRole('button', { name: title }).click();
+    await expect(input).toHaveValue('Später');
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(chat.getByRole('status')).toHaveText('schreibt …');
+    await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(bottom).toBe(480);
+    await input.fill('Neue Frage');
+    await chat.getByRole('button', { name: 'Antwort anhalten' }).click();
+    await expect(input).toHaveValue('Neue Frage');
+    await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
+  });
+}
