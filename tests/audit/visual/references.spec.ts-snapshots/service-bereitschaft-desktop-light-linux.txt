@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+martin.kraemer@haustechnik-kraemer.de
 Service
 Servicefälle
 Anlagen & Geräte
@@ -32,5 +40,6 @@ Bereitschaft planen
 01.01.2026 – 01.01.2026
 Diese Woche
 Noch keine Bereitschaft in dieser Woche
-Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt. Plane über „Bereitschaft planen“, wer erreichbar ist.
+Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt.
+Erste Bereitschaft planen
 Nicht eingestempelt

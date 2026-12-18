@@ -1,34 +1,41 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+martin.kraemer@haustechnik-kraemer.de
 Anfragen
 Anfrage erfassen
+3 Anfragen
 Aktiv
 Umgewandelt
 Geschlossen
 Alle
-3
-Anfragen
 Nr.
 Anliegen
 Kunde / Anrufer
@@ -61,7 +68,4 @@ Hoch
 Offen
 01.01.2026, 08:00
 —
-1–3
-von
-3
 Nicht eingestempelt

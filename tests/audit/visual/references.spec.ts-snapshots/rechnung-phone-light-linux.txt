@@ -29,4 +29,13 @@ USt.
 19 %
 Netto:
 329,00 €
+Bezeichnung
+*
+Pflichtfeld
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt
