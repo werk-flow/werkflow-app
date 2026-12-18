@@ -22,7 +22,7 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 - [coderabbit.md](technical/coderabbit.md): review levels, babysitting and merging, findings.
 - [recovery-and-incidents.md](technical/recovery-and-incidents.md): something lost, leaked or down.
 - [problem-report-scrubbing.md](technical/problem-report-scrubbing.md): what a report may carry.
-- [standards-audit.md](technical/standards-audit.md): rendered design acceptance, wave audits.
+- [standards-audit.md](technical/standards-audit.md): design acceptance, wave audits, [drift-guard.md](technical/drift-guard.md).
 - [enforcement-ladder-backlog.md](technical/enforcement-ladder-backlog.md): planned Tier 1 and 2 conversions.
 
 ### Feature specifications (`docs/features/`)
