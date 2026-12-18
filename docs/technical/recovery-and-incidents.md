@@ -100,7 +100,7 @@ Check the path without an outage:
 
 Each date runs only if its job starts at least a day before the runner's certificate expires. The runner's agent reaches GitHub over TLS. On a clock past that certificate's expiry, GitHub shuts the runner down at no fixed time: a 13-minute job survived, and one of a 6- to 9-minute component area was lost on the same date. The plan reads the expiry of the agent's hosts and logs each date it holds, until GitHub renews the certificate. A runner lost this way reports "The runner has received a shutdown signal", or a cancelled job with no log.
 
-Failed midday suite dates stay until passing or arrival. A date keeps its browser jobs while the issue names it, so a green run cannot close the issue on a date it skipped, except a date past the horizon, whose browser jobs could not have run. Started by hand, `gh workflow run date-lookahead.yml -f date=<YYYY-MM-DD>` reruns one date and reports nothing.
+Failed midday suite dates stay until passing or arrival. A date keeps its browser jobs while the issue names it, so a green run cannot close the issue on a date it skipped. The exception is a date past the horizon: the plan holds all its jobs, so its failure was a lost runner, and a green run closes the issue. Started by hand, `gh workflow run date-lookahead.yml -f date=<YYYY-MM-DD>` reruns one date and reports nothing.
 
 The look-ahead does not cover:
 
