@@ -19,4 +19,8 @@ Pause
 0 Min.
 Schnellzugriff
 Arbeit starten
+Dashboard
+Kalender
+Aufgaben
+Mehr
 Nicht eingestempelt

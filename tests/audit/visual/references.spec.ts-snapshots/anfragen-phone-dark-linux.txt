@@ -1,12 +1,9 @@
 Anfragen
-Anfrage erfassen
-Erfassen
+3 Anfragen
 Aktiv
 Umgewandelt
 Geschlossen
 Alle
-3
-Anfragen
 Wasserfleck an der Decke im Flur
 In Klärung
 Praxis Dr. Wolf
@@ -31,7 +28,11 @@ Sonstiges
 ·
 01.01.2026, 08:00
 Hoch
-1–3
-von
+Anfrage erfassen
+Aufgaben
 3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt
