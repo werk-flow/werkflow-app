@@ -15,8 +15,23 @@ const MAX_WIDTH_CLASS = {
 
 export type PageBodyMaxWidth = keyof typeof MAX_WIDTH_CLASS;
 
-export function PageShell({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('flex h-full min-w-0 flex-col overflow-hidden', className)}>{children}</div>;
+export function PageShell({
+  className,
+  pattern,
+  children,
+}: {
+  pattern?: 'list-page';
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      {...(pattern ? { 'data-pattern': pattern } : {})}
+      className={cn('flex h-full min-w-0 flex-col overflow-hidden', className)}
+    >
+      {children}
+    </div>
+  );
 }
 
 /**

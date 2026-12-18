@@ -8,16 +8,14 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { parseRequestListQuery } from '@/lib/requests/list-page';
 import { readRequestPage } from '@/lib/requests/list-page-server';
-import { AnfragenContent } from '@/components/anfragen/anfragen-content';
+import { AnfragenContent, AnfragenContentSkeleton } from '@/components/anfragen/anfragen-content';
 import { CreateRequestDialog } from '@/components/anfragen/create-request-dialog';
-import { AnfragenContentSkeleton } from '@/components/loading-states/anfragen-page-skeleton';
-import { PageActionProvider, PageActionUnavailable } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PageActionUnavailable } from '@/components/shared/page-action';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 
-async function AnfragenData({
+async function requestList({
   activeOrgId,
   searchParams,
 }: {
@@ -29,10 +27,17 @@ async function AnfragenData({
     logError('anfragen.page.read_failed', error);
     return null;
   });
+  return page && { ...page, query };
+}
+
+async function AnfragenData({ data }: { data: ReturnType<typeof requestList> }) {
+  const page = await data;
   if (!page) {
-    return <RegionLoadError title="Die Anfragen konnten nicht geladen werden" />;
+    return (
+      <ListPageContent results={{ kind: 'failed', message: 'Die Anfragen konnten nicht geladen werden' }} />
+    );
   }
-  return <AnfragenContent {...page} query={query} />;
+  return <AnfragenContent {...page} />;
 }
 
 async function CreateRequestDialogData({
@@ -66,12 +71,18 @@ export default async function AnfragenPage({
 
   if (!membership) {
     return (
-      <PageShell>
-        <PageHeader title="Anfragen" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
+      <ListPage title={REQUEST_LIST.title}>
+        <ListPageContent
+          results={{
+            kind: 'empty',
+            empty: {
+              title: 'Noch keine Organisation ausgewählt',
+              reason: 'Anfragen gehören zu einer Organisation.',
+              nextStep: 'Wähle zuerst eine Organisation aus.',
+            },
+          }}
+        />
+      </ListPage>
     );
   }
 
@@ -80,24 +91,20 @@ export default async function AnfragenPage({
     redirect('/dashboard');
   }
 
+  const data = requestList({ activeOrgId, searchParams });
   return (
-    <PageActionProvider>
-      <PageShell>
-        <PageHeader
-          title="Anfragen"
-          actions={
-            <Suspense fallback={<Skeleton className="h-9 w-32" />}>
-              <CreateRequestDialogData activeOrgId={activeOrgId} currentUserId={user.id} />
-            </Suspense>
-          }
-        />
-
-        <PageBody>
-          <Suspense fallback={<AnfragenContentSkeleton />}>
-            <AnfragenData activeOrgId={activeOrgId} searchParams={searchParams} />
-          </Suspense>
-        </PageBody>
-      </PageShell>
-    </PageActionProvider>
+    <ListPage
+      summary={data.then((page) => page && `${page.total} ${page.total === 1 ? 'Anfrage' : 'Anfragen'}`)}
+      title={REQUEST_LIST.title}
+      primary={{
+        kind: 'create',
+        label: REQUEST_LIST.create,
+        dialog: <CreateRequestDialogData activeOrgId={activeOrgId} currentUserId={user.id} />,
+      }}
+    >
+      <Suspense fallback={<AnfragenContentSkeleton />}>
+        <AnfragenData data={data} />
+      </Suspense>
+    </ListPage>
   );
 }

@@ -5,6 +5,7 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 
+import { PAGE_STRIP, PAGE_TAB } from '@/components/ui/tab-strip-skeleton';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { scrollRegion } from '@/components/ui/scroll-region';
@@ -36,7 +37,13 @@ function Tabs({
   );
 }
 
-function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
+type TabAppearance = { appearance?: 'underline' };
+
+function TabsList({
+  className,
+  appearance,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.List> & TabAppearance) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
@@ -45,7 +52,8 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
         // max-w-full + overflow-x-auto: a strip with many tabs scrolls within itself on
         // phones instead of widening the page (design canon: no page-level
         // horizontal scroll). justify-start keeps the first tab reachable.
-        'bg-muted inline-flex h-9 w-fit max-w-full shrink-0 items-center justify-start overflow-x-auto rounded-md p-0.5 gap-0.5 [scrollbar-width:none]',
+        'max-w-full shrink-0 items-center justify-start overflow-x-auto [scrollbar-width:none]',
+        appearance === 'underline' ? PAGE_STRIP : 'bg-muted inline-flex h-9 w-fit rounded-md p-0.5 gap-0.5',
         FIELD_WORKER_AUTO_HEIGHT_CLASS,
         className,
       )}
@@ -84,8 +92,9 @@ function keepActiveTriggerInView(trigger: HTMLButtonElement | null): (() => void
 function TabsTrigger({
   className,
   disabled,
+  appearance,
   ...props
-}: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, 'ref'>) {
+}: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, 'ref'> & TabAppearance) {
   const hydrated = useHydrated();
   const panels = React.useContext(TabsPanelsContext);
   return (
@@ -96,11 +105,16 @@ function TabsTrigger({
       data-value={props.value}
       disabled={disabled || !hydrated}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+        appearance === 'underline'
+          ? [
+              PAGE_TAB,
+              'relative focus-visible:-outline-offset-2 data-[state=active]:text-primary-text data-[state=active]:font-semibold data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.75 data-[state=active]:after:bg-primary-text',
+            ]
+          : 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap data-[state=active]:bg-background data-[state=active]:text-foreground',
+        'transition-colors',
         'text-muted-foreground hover:text-foreground',
         'focus-control',
         'disabled:pointer-events-none disabled:opacity-50',
-        'data-[state=active]:bg-background data-[state=active]:text-foreground',
         PRESS_FEEDBACK_CLASS,
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         FIELD_WORKER_TARGET_CLASS,

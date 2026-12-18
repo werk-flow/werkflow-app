@@ -7,7 +7,7 @@ import { openContractFixture } from './open-fixture';
 test('a status tab echoes at once and the list follows the committed URL', async ({ page }) => {
   await openContractFixture(page, 'request-list');
   const table = page.getByRole('table');
-  const pager = page.getByRole('navigation', { name: 'Anfragen', exact: true });
+  await expect(page.getByRole('navigation', { name: 'Anfragen', exact: true })).toHaveCount(0);
   const closedTab = page.getByRole('tab', { name: 'Geschlossen', exact: true });
   await expect(table.getByRole('link', { name: 'Heizung fällt aus', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Aktiv', exact: true })).toHaveAttribute(
@@ -17,7 +17,7 @@ test('a status tab echoes at once and the list follows the committed URL', async
 
   await closedTab.click();
   await expect(closedTab).toHaveAttribute('aria-selected', 'true');
-  await expect(pager.getByRole('status', { name: 'Liste wird geladen', exact: true })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Liste wird geladen', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
     '/ui-contracts?status=geschlossen&page=1',
   ]);
@@ -29,7 +29,7 @@ test('a status tab echoes at once and the list follows the committed URL', async
     if (!request) throw new Error('expected a recorded list navigation request');
     window.listNavigationContract.commit(request);
   });
-  await expect(pager.getByRole('status', { name: 'Liste wird geladen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status', { name: 'Liste wird geladen', exact: true })).toHaveCount(0);
   await expect(closedTab).toHaveAttribute('aria-selected', 'true');
   await expect(table.getByRole('link', { name: 'Rückruf zur Abrechnung', exact: true })).toBeVisible();
   await expect(table.getByRole('link', { name: 'Heizung fällt aus', exact: true })).toHaveCount(0);
