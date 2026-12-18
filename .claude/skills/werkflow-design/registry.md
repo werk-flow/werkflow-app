@@ -18,6 +18,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Columns of a detail page and its skeleton | `DetailColumns` (`components/shared/`) |
 | Form field | `Field`; on an invalid submit, `focusFirstInvalidField` (`lib/ui/field-validation`) |
 | Action or submit | `Button`: `default` for the one primary, `outline` for an action repeated per row, `selected` for the chosen of several or a toggle that is on, `destructive` only for an irreversible step |
+| A touch icon or a choice that can wrap | `Button` with `size="icon-touch"` for a labelled icon or `size="choice"` for text. Both are at least 44 px high on phones and 36 px on desktop. Use `shape="round-on-phone"` for the action inside a round field. |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
 | Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |
@@ -34,7 +35,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Sheet, menu, popover | `Sheet`, `DropdownMenu`, `ContextMenu`, `Popover`. A `DropdownMenu` item that opens a dialog needs no focus handling: the menu leaves focus in the dialog, which returns it to the trigger on close |
 | Row menu that survives an optimistic replace or a Realtime remount | `RowActionsMenu` |
 | Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens); an interactive row's menu or toggle sits in `TableActionsCell`; a number column passes `numeric` to `TableHead` and `TableCell` (tabular figures, a dash when empty; lint refuses `text-right`) |
-| Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`); its menu or checkbox sits in `ListRowActions` |
+| Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`, `variant="panel"` for a surface without a border); its menu or checkbox sits in `ListRowActions` |
 | Form per person in a list | `Table` with a `ListRow` card on phones; the controls join the form through the `form` attribute (`components/zeiterfassung/time-account-person-table.tsx`) |
 | List skeleton | `SkeletonTable`, `SkeletonRows`, `SkeletonList` fed by the list's columns; `hiddenHeader` for a column without a title |
 | Page skeleton | `Skeleton` in `components/loading-states/` |

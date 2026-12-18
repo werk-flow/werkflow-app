@@ -4,6 +4,8 @@ import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
+import { ListRow } from '@/components/ui/list-row';
+import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
@@ -69,15 +71,12 @@ export function ChatPrompt(props: PromptProps) {
   if (props.kind === 'loading') return <Skeleton className="h-16 w-full rounded-lg" />;
   if (props.kind === 'task')
     return (
-      <Button
-        type="button"
-        variant="ghost"
-        className="h-auto min-h-11 w-full justify-start rounded-lg bg-panel px-4 py-3.5 text-left text-sm whitespace-normal"
-        onClick={props.onAsk}
-      >
-        <Sparkles aria-hidden="true" className="text-primary-text" />
-        {props.label}
-      </Button>
+      <ListRow variant="panel" interactive asChild className="w-full text-left">
+        <PlainButton focusAppearance="surface" onClick={props.onAsk}>
+          <Sparkles aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
+          <span className="text-sm font-semibold">{props.label}</span>
+        </PlainButton>
+      </ListRow>
     );
   return (
     <div className="space-y-3 rounded-lg bg-panel p-4 text-sm wrap-anywhere">
@@ -91,7 +90,7 @@ export function ChatPrompt(props: PromptProps) {
             key={option}
             type="button"
             variant={props.answered === option ? 'selected' : 'outline'}
-            className="h-auto min-h-11 max-w-full text-left whitespace-normal md:min-h-9"
+            size="choice"
             aria-pressed={props.answered === option}
             disabled={!props.open}
             onClick={() => props.onAnswer(option)}
@@ -127,9 +126,11 @@ export function ChatStart(
       )}
       <ul className="grid gap-2 @lg:grid-cols-2 @lg:gap-2.5">
         {notes.map((note) => (
-          <li key={note} className="rounded-lg bg-panel px-4 py-3.5 text-sm wrap-anywhere">
-            {props.kind === 'loading' ? <Skeleton className={cn('h-10', note)} /> : note}
-          </li>
+          <ListRow key={note} variant="panel" skeleton={props.kind === 'loading'} asChild>
+            <li className="text-sm wrap-anywhere">
+              {props.kind === 'loading' ? <Skeleton className={cn('h-10', note)} /> : note}
+            </li>
+          </ListRow>
         ))}
       </ul>
       {props.kind === 'ready' && props.children}
