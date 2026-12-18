@@ -19,4 +19,13 @@ Name der Organisation
 *
 Pflichtfeld
 Pro Admin darf jeder Organisationsname nur einmal vergeben sein.
+Organisationscode
+*
+Pflichtfeld
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

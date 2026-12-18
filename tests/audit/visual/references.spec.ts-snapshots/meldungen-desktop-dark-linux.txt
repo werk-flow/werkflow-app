@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+martin.kraemer@haustechnik-kraemer.de
 Meine Meldungen
 Was du dem WerkFlow-Support gemeldet hast, mit Stand und Antwort.
 Noch keine Meldungen

@@ -27,6 +27,7 @@ declare global {
       | 'drift-measures'
       | 'chat-page'
       | 'form-page'
+      | 'form-read'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'

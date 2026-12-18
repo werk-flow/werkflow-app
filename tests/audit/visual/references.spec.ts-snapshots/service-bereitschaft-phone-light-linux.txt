@@ -1,5 +1,4 @@
 Service
-Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
@@ -9,5 +8,12 @@ Bereitschaft planen
 01.01.2026 – 01.01.2026
 Diese Woche
 Noch keine Bereitschaft in dieser Woche
-Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt. Plane über „Bereitschaft planen“, wer erreichbar ist.
+Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt.
+Erste Bereitschaft planen
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

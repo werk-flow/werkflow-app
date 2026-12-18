@@ -17,4 +17,11 @@ Pflichtfeld
 Kundennummer
 Optional, wenn der Benutzername sie nicht schon enthält.
 Passwort
+Das Passwort deines Zugangs im Shop des Großhändlers. Ändere das Shop-Passwort, wenn jemand mit Admin- oder Büro-Zugang das Unternehmen verlässt.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

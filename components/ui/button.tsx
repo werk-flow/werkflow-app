@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
 /** A button's words. A placeholder that stands in for a button takes them too, so it is as wide as the button. */
 export const BUTTON_TEXT_CLASS = 'text-action font-semibold';
 
+const DEFAULT_BUTTON_SIZE = 'h-9 px-4 py-2 has-[>svg]:px-3';
+export const FORM_SUBMIT_WIDTH = 'max-md:w-full';
+
 export const BUTTON_VARIANTS = {
   variant: {
     default: 'bg-primary text-primary-foreground hover:bg-primary-hover press-primary',
@@ -21,7 +24,8 @@ export const BUTTON_VARIANTS = {
     link: 'text-primary-text underline-offset-4 hover:underline press-link',
   },
   size: {
-    default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+    default: DEFAULT_BUTTON_SIZE,
+    'form-submit': `${DEFAULT_BUTTON_SIZE} max-md:h-13 ${FORM_SUBMIT_WIDTH}`,
     sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
     lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
     icon: 'size-9',

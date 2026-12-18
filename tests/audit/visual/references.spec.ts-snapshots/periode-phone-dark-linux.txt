@@ -19,4 +19,10 @@ Periodenabschluss
 Monat abschließen
 Lohnexport
 Der Export wird nach dem Abschluss freigeschaltet.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

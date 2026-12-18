@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import type { VariantProps } from 'class-variance-authority';
 
-import { BUTTON_VARIANTS, buttonVariants } from '@/components/ui/button';
+import { BUTTON_VARIANTS, FORM_SUBMIT_WIDTH, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +22,12 @@ export function ButtonSkeleton({
 }): ReactElement {
   return (
     <Skeleton
-      className={cn('flex w-fit max-w-full shrink-0', shape && BUTTON_VARIANTS.shape[shape], className)}
+      className={cn(
+        'flex w-fit max-w-full shrink-0',
+        shape && BUTTON_VARIANTS.shape[shape],
+        size === 'form-submit' && FORM_SUBMIT_WIDTH,
+        className,
+      )}
     >
       <span className={cn(buttonVariants({ variant, size, shape }), 'invisible flex-1')}>{children}</span>
     </Skeleton>

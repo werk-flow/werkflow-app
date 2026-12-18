@@ -23,6 +23,7 @@ type PillSize = NonNullable<ComponentProps<typeof StatusPill>['size']>;
 /** Every size of the registry's parts: `satisfies` fails when a part gains one the list misses. */
 const BUTTON_SIZES = {
   default: null,
+  'form-submit': null,
   sm: null,
   lg: null,
   cell: null,

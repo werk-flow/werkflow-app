@@ -79,9 +79,9 @@
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -704,6 +704,24 @@
           },
           "runKeys": ["2026-12-17T075739015Z-bea4d2"],
           "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T162632110Z-ef4255"],
+          "reason": "Lead decision 2026-12-18 under werk-flow/werkflow-planning#848: #1118 (shared chat on WerkFlow KI and in the job sheet) builds the KI chat layout of the signed-off ki-start and ki-chat mockups and adds its rules to the start-up stylesheet: @lg:h-10, md:gap-2.5, md:gap-5, md:gap-7, sm:col-span-3, sm:gap-1, border-info-mid, h-15 and the KI narrow column (.narrow-column), +229 B against its parent, which drops @lg:grid-cols-2, grid-cols-[auto_1fr], max-h-72 and pb-4. #1121 cut 980 B from the same sheet on the same branch (117,890 to about 116,910). Fitting the mockups' spacing to the ceiling would make the screens drift from them."
         }
       ]
     },
@@ -2288,9 +2306,9 @@
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -2840,6 +2858,24 @@
           },
           "runKeys": ["2026-12-17T075739016Z-b3d339"],
           "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T162632111Z-dd2702"],
+          "reason": "Lead decision 2026-12-18 under werk-flow/werkflow-planning#848: #1118 (shared chat on WerkFlow KI and in the job sheet) builds the KI chat layout of the signed-off ki-start and ki-chat mockups and adds its rules to the start-up stylesheet: @lg:h-10, md:gap-2.5, md:gap-5, md:gap-7, sm:col-span-3, sm:gap-1, border-info-mid, h-15 and the KI narrow column (.narrow-column), +229 B against its parent, which drops @lg:grid-cols-2, grid-cols-[auto_1fr], max-h-72 and pb-4. #1121 cut 980 B from the same sheet on the same branch (117,890 to about 116,910). Fitting the mockups' spacing to the ceiling would make the screens drift from them."
         }
       ]
     },
@@ -4191,7 +4227,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 9, "tolerance": 0 },
+        "requests": { "reference": 10, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -4231,7 +4267,7 @@
         },
         "script": {
           "requests": { "reference": 6, "tolerance": 0 },
-          "encodedBytes": { "reference": 57595, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56328, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -4607,6 +4643,32 @@
           "fromDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
           "toDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "raise",
+          "target": "requests",
+          "from": { "reference": 9, "tolerance": 0 },
+          "to": { "reference": 10, "tolerance": 0 },
+          "runKeys": ["2026-12-18T151752396Z-bebb0c"],
+          "reason": "Owner decision 2026-12-18, https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7844884871: allow 10 requests. The shared list page (#1109) makes the page tabs a client reference, which changes the chunk groups Turbopack merges. Zeiterfassung's four next/dynamic loader stubs then stay in a chunk of their own (342 B gzip), which the task list's /zeiterfassung prefetch fetches: script requests 5 to 6, step requests 9 to 10. The route render, the three background reads and the three prefetch requests stay the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 6, "tolerance": 0 },
+            "encodedBytes": { "reference": 57595, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 6, "tolerance": 0 },
+            "encodedBytes": { "reference": 56328, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T151752396Z-bebb0c"],
+          "reason": "Same change as this step's requests accept (owner decision 2026-12-18, https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7844884871). The six scripts are the /zeiterfassung route entry (1,423 B gzip), the loader-stub chunk (342 B) and four Zeiterfassung chunks (14,306, 11,959, 11,648 and 9,653 B). Their module ids cover the chunks the step fetched before #1109, so no code is missing. The 57,595 reference dates from 2026-11-23 at six scripts. After the 2026-11-26 requests ratchet the step fetched five, and a shape with fewer requests than its reference is judged only for growth, so the Zeiterfassung chunks' later shrink shows only now that the stub chunk brings the count back to six."
         }
       ]
     },
