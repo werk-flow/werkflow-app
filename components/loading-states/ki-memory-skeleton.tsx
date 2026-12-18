@@ -1,5 +1,6 @@
 'use client';
 
+import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
 import { KiNotReleased, useKiReleased } from '@/components/shared/ki-release';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -37,5 +38,14 @@ export function KiMemoryPageSkeleton() {
         <KiMemorySkeleton />
       </PageBody>
     </PageShell>
+  );
+}
+
+/** Einstellungen → Organisation → „Was WerkFlow KI über den Betrieb weiß“, inside the settings shell. */
+export function KiOrganizationMemorySkeleton() {
+  return (
+    <KiOrganizationMemoryFrame>
+      <KiMemorySkeleton />
+    </KiOrganizationMemoryFrame>
   );
 }
