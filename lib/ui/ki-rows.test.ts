@@ -210,6 +210,19 @@ test("only the latest settled turn's waiting changes share the card, and an expi
   expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
 });
 
+test('a late settlement from another tab cannot change which failed question is the latest', () => {
+  const first = message('a:user', 1, { text: 'Erste Frage' });
+  const second = message('b:user', 3, { text: 'Zweite Frage' });
+  const failure = { status: 'failed', failure: 'Abgebrochen.' } as const;
+  const earlier = [first, message('a:assistant', 2)];
+  const latest = [second, message('b:assistant', 4, failure)];
+  expect(failedQuestion([...latest, ...earlier], true)).toEqual({ key: 'b:assistant', text: second.text });
+  expect(
+    failedQuestion([second, message('b:assistant', 4), first, message('a:assistant', 2, failure)], false),
+  ).toBeNull();
+  expect(failedQuestion([...latest].reverse(), true)).toBeNull();
+});
+
 test('a failed question must be complete, text-only and from the latest turn', () => {
   const question = message('a:user', 2, { text: 'Wo?' });
   const failure = message('a:assistant', 3, { status: 'failed', failure: 'Abgebrochen.' });

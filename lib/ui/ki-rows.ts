@@ -19,9 +19,11 @@ export function failedQuestion(
   entries: readonly AiThreadEntry[],
   hasOlder: boolean,
 ): { key: string; text: string } | null {
-  const last = entries.at(-1);
-  if (!last) return null;
-  const turn = entries.filter((entry) => commandOf(entry.key) === commandOf(last.key));
+  if (!entries.length) return null;
+  // An earlier turn can settle after a newer one arrived from another tab.
+  const last = entries.reduce((a, b) => (a.sequence > b.sequence ? a : b));
+  const command = commandOf(last.key);
+  const turn = entries.filter((entry) => commandOf(entry.key) === command);
   const answer = turn.find((entry) => entry.role === 'assistant');
   const question = turn.find((entry) => entry.role === 'user');
   if (
@@ -30,7 +32,7 @@ export function failedQuestion(
     !answer.failure ||
     question?.role !== 'user' ||
     !question.text.trim() ||
-    (hasOlder && entries[0] === question) ||
+    (hasOlder && !entries.some((entry) => entry.sequence < question.sequence)) ||
     turn.some((entry) => entry.role === 'file') ||
     entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming')
   )
