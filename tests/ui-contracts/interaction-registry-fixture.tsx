@@ -1,3 +1,4 @@
+import { FoundationList } from './foundation-list';
 import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
@@ -126,6 +127,9 @@ export function InteractionRegistryFixture() {
           }}
           onDismiss={() => undefined}
         />
+      </section>
+      <section aria-label="Anfragenliste">
+        <FoundationList />
       </section>
       {createPortal(
         <section aria-label="Portierte Felder" className="space-y-3 p-4">

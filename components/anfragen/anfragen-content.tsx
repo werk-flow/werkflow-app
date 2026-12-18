@@ -1,26 +1,18 @@
 'use client';
 
+import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import type { RegionState } from '@/components/shared/section';
+import { REQUEST_LIST } from './request-list-copy';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { PageActionButton } from '@/components/shared/page-action';
-import { EmptyState } from '@/components/ui/empty-state';
 import { formatBerlinDateTime as formatReceivedAt } from '@/lib/utils';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { ListPagination } from '@/components/shared/list-pagination';
-import { RefreshButton } from '@/components/ui/refresh-button';
-import { SearchInput } from '@/components/ui/search-input';
-import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  ColumnsTableHeader,
-  SkeletonList,
-  SkeletonRows,
-  type SkeletonColumn,
-} from '@/components/ui/skeleton-table';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type {
@@ -82,10 +74,10 @@ const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
 ];
 
 /** Same frame as the loaded list; rows hover because loaded rows navigate. */
-export function AnfragenTableSkeleton({ count }: { count: number }) {
+function AnfragenTableSkeleton({ count }: { count: number }) {
   return (
     <>
-      <SkeletonList count={count} interactive className="md:hidden">
+      <ListPageRows loading={count}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <Skeleton className="h-5 w-2/3" />
@@ -98,7 +90,7 @@ export function AnfragenTableSkeleton({ count }: { count: number }) {
           </div>
           <div className="mt-1.5">{BADGE_CELL}</div>
         </div>
-      </SkeletonList>
+      </ListPageRows>
       <div className="hidden md:block">
         <Table>
           <ColumnsTableHeader columns={REQUEST_COLUMNS} />
@@ -117,53 +109,18 @@ function requestCallerLabel(entry: RequestListEntry): string {
   return 'Unbekannte/r Anrufer/in';
 }
 
-type AnfragenToolbarProps = {
-  shownStatus: RequestStatusFilter;
-  shownSearch: string;
-  onStatusChange: (status: RequestStatusFilter) => void;
-  onSearchChange: (search: string) => void;
-};
-
-/** The status tabs, the search and the refresh; stacks on phones. */
-function AnfragenToolbar({ shownStatus, shownSearch, onStatusChange, onSearchChange }: AnfragenToolbarProps) {
+export function AnfragenContentSkeleton() {
   return (
-    // Stacks on phones: side by side, the search input shrank to nothing
-    // under the refresh icon and tapping "refresh" opened the keyboard.
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <Tabs
-        panels={false}
-        value={shownStatus}
-        onValueChange={(value) => {
-          const tab = FILTER_TABS.find((candidate) => candidate.value === value);
-          if (tab) onStatusChange(tab.value);
-        }}
-        className="min-w-0"
-      >
-        <TabsList className="h-9 justify-start">
-          {FILTER_TABS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value} className="shrink-0">
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-      <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
-        <SearchInput
-          wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-          value={shownSearch}
-          onValueChange={onSearchChange}
-          className="h-8"
-          placeholder="Anliegen, Kunde, Nummer…"
-          aria-label="Anfragen durchsuchen"
-        />
-        <RefreshButton label="Liste aktualisieren" />
-      </div>
-    </div>
+    <ListPageContent
+      tabs={{ label: 'Anfragestatus', items: FILTER_TABS, loading: true }}
+      search={{ ...REQUEST_LIST.search, loading: true }}
+      results={{ kind: 'loading', skeleton: <AnfragenTableSkeleton count={5} /> }}
+    />
   );
 }
 
-/** Phone cards; each is a real link for keyboard and middle-click. */
-function AnfragenCards({
+/** Phone rows; each is a real link for keyboard and middle-click. */
+function AnfragenRows({
   entries,
   isOverdue,
 }: {
@@ -171,37 +128,36 @@ function AnfragenCards({
   isOverdue: (entry: RequestListEntry) => boolean;
 }) {
   return (
-    <div className="space-y-2 md:hidden">
+    <ListPageRows>
       {entries.map((entry) => (
-        <ListRow key={entry.request.id} asChild interactive>
-          <Link
-            href={`/anfragen/${entry.request.id}`}
-            aria-label={`Anfrage öffnen: ${entry.request.summary}`}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-sm font-medium">{entry.request.summary}</p>
-                <RequestStatusBadge status={entry.request.status} />
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <span className="truncate">{requestCallerLabel(entry)}</span>
-                <span className="text-muted-foreground">&middot;</span>
-                <span>{REQUEST_CATEGORY_LABELS[entry.request.category]}</span>
-                <span className="text-muted-foreground">&middot;</span>
-                <span>{formatReceivedAt(entry.request.receivedAt)}</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <RequestUrgencyBadge urgency={entry.request.urgency} />
-                {isOverdue(entry) && <CallbackOverdueBadge />}
-                {entry.convertedLabel && (
-                  <span className="text-xs text-muted-foreground">→ {entry.convertedLabel}</span>
-                )}
-              </div>
+        <Link
+          key={entry.request.id}
+          href={`/anfragen/${entry.request.id}`}
+          aria-label={`Anfrage öffnen: ${entry.request.summary}`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 truncate text-sm font-medium">{entry.request.summary}</p>
+              <RequestStatusBadge status={entry.request.status} />
             </div>
-          </Link>
-        </ListRow>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+              <span className="truncate">{requestCallerLabel(entry)}</span>
+              <span className="text-muted-foreground">&middot;</span>
+              <span>{REQUEST_CATEGORY_LABELS[entry.request.category]}</span>
+              <span className="text-muted-foreground">&middot;</span>
+              <span>{formatReceivedAt(entry.request.receivedAt)}</span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <RequestUrgencyBadge urgency={entry.request.urgency} />
+              {isOverdue(entry) && <CallbackOverdueBadge />}
+              {entry.convertedLabel && (
+                <span className="text-xs text-muted-foreground">→ {entry.convertedLabel}</span>
+              )}
+            </div>
+          </div>
+        </Link>
       ))}
-    </div>
+    </ListPageRows>
   );
 }
 
@@ -290,61 +246,65 @@ export function AnfragenContent({ entries, total, hasAnyRequest, query }: Anfrag
   const callbackOverdue = useCallbackOverdue(entries.map((entry) => entry.request));
   const isOverdue = (entry: RequestListEntry) => callbackOverdue(entry.request, entry.callbackOverdue);
 
-  return (
-    <>
-      <div className="mb-4 flex flex-col gap-3">
-        <AnfragenToolbar
-          shownStatus={shownStatus}
-          shownSearch={shownSearch}
-          onStatusChange={(value) => {
-            // Both echoes describe the same pending URL.
-            setSearch(shownSearch);
-            setStatus(value);
-            navigation.navigate({ status: value, page: 1 });
-          }}
-          onSearchChange={(value) => {
-            setStatus(shownStatus);
-            setSearch(value);
-            navigation.navigate({ q: value, page: 1 }, 250);
-          }}
-        />
-        <p className="text-sm text-muted-foreground">
-          {total} {total === 1 ? 'Anfrage' : 'Anfragen'}
-        </p>
-      </div>
+  const results: RegionState = entries.length
+    ? {
+        kind: 'ready',
+        content: (
+          <>
+            <AnfragenRows entries={entries} isOverdue={isOverdue} />
+            <AnfragenTable entries={entries} isOverdue={isOverdue} />
+          </>
+        ),
+      }
+    : {
+        kind: 'empty',
+        empty: hasAnyRequest
+          ? {
+              title: 'Keine Anfragen gefunden',
+              reason: 'Zu Suche und Status passt keine Anfrage.',
+              onReset: () => {
+                setSearch('');
+                // Active requests may be the very ones missing.
+                setStatus('alle');
+                navigation.navigate({ q: null, status: 'alle', page: null });
+              },
+            }
+          : {
+              title: 'Noch keine Anfragen',
+              reason: 'Anfragen entstehen, wenn ein Kunde anruft oder schreibt.',
+              action: <PageActionButton variant="outline">Erste Anfrage erfassen</PageActionButton>,
+            },
+      };
 
-      {entries.length === 0 ? (
-        !hasAnyRequest ? (
-          <EmptyState
-            title="Noch keine Anfragen"
-            reason="Anfragen entstehen, wenn ein Kunde anruft oder schreibt."
-            action={<PageActionButton variant="outline">Erste Anfrage erfassen</PageActionButton>}
-          />
-        ) : (
-          <EmptyState
-            title="Keine Anfragen gefunden"
-            reason="Zu Suche und Status passt keine Anfrage."
-            onReset={() => {
-              setSearch('');
-              // Back to every status, not the fresh-visit default: active requests may be the very ones missing.
-              setStatus('alle');
-              navigation.navigate({ q: null, status: 'alle', page: null });
-            }}
-          />
-        )
-      ) : (
-        <>
-          <AnfragenCards entries={entries} isOverdue={isOverdue} />
-          <AnfragenTable entries={entries} isOverdue={isOverdue} />
-        </>
-      )}
-      <ListPagination
-        label="Anfragen"
-        page={query.page}
-        total={total}
-        busy={navigation.busy}
-        onPageChange={(page) => navigation.navigate({ page })}
-      />
-    </>
+  return (
+    <ListPageContent
+      tabs={{
+        label: 'Anfragestatus',
+        items: FILTER_TABS,
+        value: shownStatus,
+        onChange: (value) => {
+          setSearch(shownSearch);
+          setStatus(value);
+          navigation.navigate({ status: value, page: 1 });
+        },
+      }}
+      search={{
+        ...REQUEST_LIST.search,
+        value: shownSearch,
+        onChange: (value) => {
+          setStatus(shownStatus);
+          setSearch(value);
+          navigation.navigate({ q: value, page: 1 }, 250);
+        },
+      }}
+      results={results}
+      pagination={{
+        label: REQUEST_LIST.title,
+        page: query.page,
+        total,
+        busy: navigation.busy,
+        onPageChange: (page) => navigation.navigate({ page }),
+      }}
+    />
   );
 }

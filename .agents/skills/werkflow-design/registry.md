@@ -6,7 +6,8 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 
 | Need | Component |
 | --- | --- |
-| Page frame | `PageShell`, `PageHeader`, `PageBody` (`components/shared/`) |
+| List page or section | [Page patterns](#page-patterns) |
+| Other page frame | `PageShell`, `PageHeader`, `PageBody` (`components/shared/`) |
 | Route tabs of an area | `AreaNav` in the area's `layout.tsx` (`components/shared/`) |
 | Header action whose dialog lives in suspended content | `PageActionProvider`, `PageActionButton`, `usePageAction` (`components/shared/page-action`) |
 | Header actions that suspended content renders | `PageHeaderSlotProvider`, `PageHeaderSlot`, `PageHeaderActions` (`components/shared/page-action`) |
@@ -64,7 +65,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Failed region | `SectionError` with `title`, or `failure`; its sign is `FailureIcon`; a server-loaded region `RegionLoadError` (`components/shared/`); a whole page `app/(app)/error.tsx` |
 | Empty list or region | `EmptyState` with `reason` and one of `action`, `nextStep`, `onReset`, `done`; `size="compact"` inside a card section |
 | Sideways scroll | `ScrollRegion` (`calendar`, `tab-strip`, `area-nav`, `table`) |
-| In-page tabs | `Tabs`; `panels={false}` without `TabsContent` |
+| In-page tabs | [PageTabs](#page-patterns) |
 | Edit of recorded time in a closed month | `useClosedTimePeriods` with `isEntryInClosedPeriod` |
 | Separate object, person image | `Card`, `Avatar` |
 
@@ -79,3 +80,11 @@ Use them instead of re-implementing: focus return to the opener (a control that 
 - Compose from these components. `DocumentLinkDialog` is the model.
 - A new interaction pattern is allowed. Design it deliberately and add its row here in the same change.
 - Native controls stay out of the web app on phones too. The registry controls are touch-friendly (44 px targets, `inputMode`).
+
+## Page patterns
+
+Use the pattern for the page and its loading view. Pass the same labels, columns and available actions to both. The parts set `data-pattern` on their roots and `data-pattern-region` on the regions you use. Keep the marks and the layout inside the parts.
+
+- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While the route loads, pass `kind: 'loading'` with the same button label. Put the count in the `summary` under the title. Pass `null` while it loads. Use `ListPageRows` for the phone links and their placeholders. Show `pagination` only for multiple pages or to return from a stale page. Desktop puts `primary` in `header`, then shows `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. A wide screen can show `detail` alongside. On phones `tools` precede `tabs` and `primary` follows the body.
+- `PageTabs` draws `page-tabs`. Give the underlined `strip` a label and pass `items` as a named array with literal values for the tab inventory. Use `short` for a phone label and `count` for an optional total per tab. A filter changes the list. A view switch takes a `panel` with its own state. Pass `loading` for the strip placeholder.
+- `Section` in `components/shared/section` draws `section` with an optional `heading` and its `content`. Use regular density on the page and compact density in a preview. List results, sections and tab panels take a `RegionState`. Pass content when ready, a matching skeleton while loading, an empty reason and next step, or a failure message. A client read supplies its retry. A server read retries the route.
