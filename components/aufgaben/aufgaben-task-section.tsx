@@ -137,13 +137,21 @@ export const SECTION_PRESENTATION: Record<
   },
 };
 
-export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
+/** „Offene Aufgaben“ above its groups, for the page and its skeleton. */
+export function AufgabenTaskSectionFrame({ children }: { children: React.ReactNode }) {
   return (
     <section className="space-y-4" aria-labelledby="aufgaben-heading">
       <h2 id="aufgaben-heading" className="text-sm font-semibold">
         Offene Aufgaben
       </h2>
+      {children}
+    </section>
+  );
+}
 
+export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
+  return (
+    <AufgabenTaskSectionFrame>
       {tasks.length === 0 && (
         <EmptyState
           size="compact"
@@ -156,7 +164,7 @@ export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
       {groupAttentionTasks(tasks).map((section) => (
         <TaskGroup key={section.key} section={section} />
       ))}
-    </section>
+    </AufgabenTaskSectionFrame>
   );
 }
 

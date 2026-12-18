@@ -2,13 +2,14 @@
 import { SectionError } from '@/components/ui/section-error';
 
 import { Card } from '@/components/ui/card';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { UsableContent } from '@/components/shared/usable-content';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
-import { AufgabenNotificationsSection } from './aufgaben-notifications-section';
-import { AufgabenOwnRequestsSection } from './aufgaben-own-requests-section';
-import { AufgabenTaskSection } from './aufgaben-task-section';
+import { AufgabenNotificationsFrame, AufgabenNotificationsSection } from './aufgaben-notifications-section';
+import { AufgabenOwnRequestsFrame, AufgabenOwnRequestsSection } from './aufgaben-own-requests-section';
+import { AufgabenTaskSection, AufgabenTaskSectionFrame } from './aufgaben-task-section';
 import { useAufgabenOverview } from './use-aufgaben-overview';
 
 export function AufgabenContent() {
@@ -58,16 +59,15 @@ export function AufgabenContent() {
 const SKELETON_ROW_KEYS = [0, 1, 2] as const;
 
 /**
- * Mirrors the loaded page: the task heading, one task group (icon + title,
- * divided card of title/meta rows) and the notification card (unread dot,
- * text, "Gelesen" button slot). Cards are not clickable as a whole, so
- * nothing here hovers.
+ * Mirrors the loaded page: the three sections under their own headings, one
+ * task group (icon + title, divided card of task rows), the notification card
+ * (unread dot, text, "Gelesen" button slot) and one own request. Cards are not
+ * clickable as a whole, so nothing here hovers.
  */
 export function AufgabenListSkeleton() {
   return (
     <div className="space-y-8" aria-hidden="true">
-      <section className="space-y-4">
-        <Skeleton className="h-5 w-32" />
+      <AufgabenTaskSectionFrame>
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 px-1">
             <Skeleton className="size-4" />
@@ -75,19 +75,15 @@ export function AufgabenListSkeleton() {
           </div>
           <Card className="gap-0 divide-y py-0">
             {SKELETON_ROW_KEYS.map((key) => (
-              <div key={key} className="space-y-1.5 px-4 py-3">
+              <ListRow key={key} variant="plain" skeleton className="space-y-1.5">
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-3 w-56 max-w-full" />
-              </div>
+              </ListRow>
             ))}
           </Card>
         </div>
-      </section>
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-8 w-48" />
-        </div>
+      </AufgabenTaskSectionFrame>
+      <AufgabenNotificationsFrame>
         <Card className="gap-0 divide-y py-0">
           {SKELETON_ROW_KEYS.map((key) => (
             <div key={key} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -99,7 +95,15 @@ export function AufgabenListSkeleton() {
             </div>
           ))}
         </Card>
-      </section>
+      </AufgabenNotificationsFrame>
+      <AufgabenOwnRequestsFrame loading>
+        <Card className="gap-0 py-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-5 w-20" />
+          </div>
+        </Card>
+      </AufgabenOwnRequestsFrame>
     </div>
   );
 }
