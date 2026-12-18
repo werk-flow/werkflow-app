@@ -67,3 +67,18 @@ export function jsonRows(value: unknown, depth = 0): number | null {
   }
   return longest;
 }
+
+/** The clock read of `lib/time-tracking/state-client.ts`, the start page's and the active jobs' state. */
+export const CLOCK_READ_SHAPE = 'api:/api/time-tracking-state';
+
+// An elapsed-minutes value with a fraction: the clock read sends unrounded floats.
+const FRACTIONAL_MINUTES = /("\w*[mM]inutes":-?\d+)\.\d+(?:[eE][-+]?\d+)?/g;
+
+/**
+ * The decoded bytes the lab counts for a clock read's body. Its elapsed minutes are unrounded
+ * floats whose digits follow how long the step took (two clock-out reads of one build differed
+ * by 72 bytes), so each counts by its whole minutes; every other byte counts as sent.
+ */
+export function clockReadBytes(body: string): number {
+  return new TextEncoder().encode(body.replace(FRACTIONAL_MINUTES, '$1')).length;
+}
