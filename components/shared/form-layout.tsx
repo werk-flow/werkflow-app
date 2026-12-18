@@ -1,24 +1,34 @@
 'use client';
 
 import Link from 'next/link';
-import type { FormEvent, ReactElement, ReactNode } from 'react';
+import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 type Header = { title: string; description?: string; back: { label: string; href: string } };
-type Frame = { header: Header; dialog?: never } | { header?: never; dialog?: { onCancel: () => void } };
+type Frame =
+  | { header: Header; cancel?: false; dialog?: never; state: FormState }
+  | {
+      header?: never;
+      cancel?: never;
+      dialog?: { onCancel: () => void };
+      state: FormState & { stale?: never };
+    };
 type FormSection = { title: string; fields: ReactElement };
 type Edit = {
   kind: 'ready';
   sections: readonly FormSection[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: { label: string; pending: boolean; pendingLabel?: string };
+  stale?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   feedback?: ReactNode;
   error?: string | null;
 };
@@ -27,7 +37,11 @@ type Loading = {
   sections: readonly FormSection[];
   submit: { label: string };
 };
-type FormState = Edit | Loading | Extract<RegionState, { kind: 'empty' | 'failed' }>;
+type FormState =
+  | Edit
+  | Loading
+  | { kind: 'notice'; message: string; loading?: true }
+  | Extract<RegionState, { kind: 'empty' | 'failed' }>;
 
 /** A pair stays together on desktop and follows the field order on phones. */
 export function FormPair({ children }: { children: readonly [ReactElement, ReactElement] }) {
@@ -35,6 +49,15 @@ export function FormPair({ children }: { children: readonly [ReactElement, React
 }
 
 function FormFields({ state }: { state: FormState }) {
+  if (state.kind === 'notice') {
+    return state.loading ? (
+      <Skeleton className="text-sm">
+        <span className="invisible">{state.message}</span>
+      </Skeleton>
+    ) : (
+      <p className="text-sm text-muted-foreground">{state.message}</p>
+    );
+  }
   if (state.kind === 'empty' || state.kind === 'failed') return <RegionContent state={state} />;
   return (
     <div className="grid grid-cols-1">
@@ -62,7 +85,6 @@ function FormActions({
   state: Edit | Loading;
   cancel: string | (() => void) | undefined;
 }) {
-  const size = 'max-md:h-13 max-md:w-full';
   const cancelSize = 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
@@ -72,7 +94,7 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
-        <ButtonSkeleton className={size}>{state.submit.label}</ButtonSkeleton>
+        <ButtonSkeleton size="form-submit">{state.submit.label}</ButtonSkeleton>
       </>
     );
   }
@@ -95,7 +117,7 @@ function FormActions({
             Abbrechen
           </Button>
         ))}
-      <Button type="submit" className={size} pending={submit.pending}>
+      <Button type="submit" size="form-submit" pending={submit.pending}>
         {submit.pending && submit.pendingLabel ? submit.pendingLabel : submit.label}
       </Button>
     </>
@@ -103,9 +125,11 @@ function FormActions({
 }
 
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
-export function FormLayout({ header, dialog, state }: Frame & { state: FormState }) {
+export function FormLayout({ header, cancel, dialog, state }: Frame) {
+  const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
+  const read = state.kind === 'ready' ? state.stale : undefined;
   const fields = (
-    <div data-pattern-region="fields" inert={state.kind === 'loading'}>
+    <div data-pattern-region="fields" inert={loading}>
       <FormFields state={state} />
     </div>
   );
@@ -113,13 +137,13 @@ export function FormLayout({ header, dialog, state }: Frame & { state: FormState
   const form = (
     <form
       data-pattern={header ? undefined : 'form'}
-      className={cn(dialog && 'flex min-h-0 flex-1 flex-col', header && 'max-w-4xl')}
-      aria-busy={state.kind === 'loading' || undefined}
+      className={dialog ? 'flex min-h-0 flex-1 flex-col' : undefined}
+      aria-busy={loading || undefined}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (state.kind === 'ready' && !state.submit.pending) state.onSubmit(event);
+        if (state.kind === 'ready' && !read?.stale && !state.submit.pending) state.onSubmit(event);
       }}
     >
       {dialog ? <DialogBody className="py-2">{fields}</DialogBody> : fields}
@@ -134,7 +158,10 @@ export function FormLayout({ header, dialog, state }: Frame & { state: FormState
           data-pattern-region="actions"
           className={cn('mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
         >
-          <FormActions state={state} cancel={header?.back.href ?? dialog?.onCancel} />
+          <FormActions
+            state={state}
+            cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
+          />
         </Actions>
       )}
     </form>
@@ -148,7 +175,9 @@ export function FormLayout({ header, dialog, state }: Frame & { state: FormState
         title={header.title}
         subtitle={header.description}
       />
-      <PageBody className="md:px-8 2xl:px-10">{form}</PageBody>
+      <PageBody className="md:px-8 2xl:px-10">
+        <div className="max-w-4xl">{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</div>
+      </PageBody>
     </PageShell>
   );
 }

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
+import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import { nextFrames } from '../audit/support/layout-measure';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
@@ -318,5 +320,57 @@ for (const width of [375, 1280, 1920]) {
     await answerHeldWrite(page, null);
     await expect(save).toBeEnabled();
     await expect(root.locator('[data-pattern-region="feedback"]')).toHaveCount(0);
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`the form at ${width} px shows a notice without actions and keeps Back usable on a failed refresh`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const root = page.getByRole('main').locator(':scope > [data-pattern="form"]');
+    const fields = root.locator('[data-pattern-region="fields"]');
+    const actions = root.locator('[data-pattern-region="actions"]');
+    const back = root.getByRole('link', { name: 'Anfragen' });
+    const advance = page.getByRole('button', { name: 'Lesestatus ändern' });
+    const line = fields.locator('[data-slot="skeleton"]');
+    await expect(line).toBeVisible();
+    await expect(actions).toHaveCount(0);
+    const loadingLine = await line.boundingBox();
+    await advance.click();
+    await expect(fields).toHaveText('Für diese Anfrage ist kein Rückruf vorgesehen.');
+    await expect(line).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
+    await expect(back).toBeVisible();
+    expect(await fields.locator('p').boundingBox()).toEqual(loadingLine);
+
+    await advance.click();
+    const skeleton = actions.locator('[data-slot="skeleton"]');
+    await expect(skeleton).toHaveCount(1);
+    const loadingSubmit = await skeleton.boundingBox();
+    await advance.click();
+    const save = actions.getByRole('button', { name: 'Speichern' });
+    await expect(save).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    expect(await save.boundingBox()).toEqual(loadingSubmit);
+    await expect(actions.getByText('Abbrechen')).toHaveCount(0);
+    const name = fields.getByRole('textbox', { name: 'Name' });
+    await name.fill('Muster');
+    await advance.click();
+    const retry = root.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await placeGrundlagenProbes(page);
+    expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+    await expect(root.locator('[inert] input')).toHaveValue('Muster');
+    await expect(root.locator('[inert] button[type="submit"]')).toHaveCount(1);
+    await root.locator('[inert] form').dispatchEvent('submit');
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(retry).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(name).toHaveValue('Muster');
+    await expect(save).toBeEnabled();
   });
 }
