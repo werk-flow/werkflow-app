@@ -200,7 +200,10 @@ for (const width of [375, 1280, 1920]) {
     await input.fill('Später');
     await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();
     await expect(history).toHaveCount(1);
-    await expect(chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' })).toBeVisible();
+    const greeting = chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
+    await expect(greeting).toBeVisible();
+    await expect(greeting).toHaveCSS('font-size', width === 375 ? '24px' : '40px');
+    await expect(greeting).toHaveCSS('line-height', width === 375 ? '26.4px' : '44px');
     await history.getByRole('link', { name: title, exact: true }).click();
     await expect(input).toHaveValue('Später');
     await input.press('Enter');

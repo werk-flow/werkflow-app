@@ -119,10 +119,10 @@ export function ChatStart(
   return (
     <div className="@container space-y-5" aria-hidden={props.kind === 'loading' || undefined}>
       {props.kind === 'loading' ? (
-        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-lh w-2/3 text-greeting" />
       ) : (
-        <SectionTitle as="h2" className="text-foreground">
-          <span className="text-2xl">{props.title}</span>
+        <SectionTitle as="h2" className="text-greeting text-foreground">
+          {props.title}
         </SectionTitle>
       )}
       <ul className="grid gap-2 @lg:grid-cols-2 @lg:gap-2.5">
