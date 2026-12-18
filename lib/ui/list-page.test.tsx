@@ -19,17 +19,10 @@ test('the list keeps the header summary, search and strip while loading', () => 
       />
     </ListPage>,
   );
-  expect(Array.from(html.matchAll(/data-pattern="([^"]+)"/g), (match) => match[1])).toEqual([
-    'list-page',
-    'page-tabs',
-    'section',
-  ]);
-  for (const region of ['header', 'primary', 'tools', 'tabs', 'strip', 'results', 'content']) {
-    expect(html).toContain(`data-pattern-region="${region}"`);
-  }
-  expect(html).not.toContain('data-pattern-region="pagination"');
-  expect(html).not.toContain('data-pattern-region="detail"');
-  expect(html).not.toContain('data-pattern-region="filters"');
+  const roots = Array.from(html.matchAll(/data-pattern="([^"]+)"/g), (match) => match[1]);
+  const regions = Array.from(html.matchAll(/data-pattern-region="([^"]+)"/g), (match) => match[1]);
+  expect(roots).toEqual(['list-page', 'page-tabs', 'section']);
+  expect(regions).toEqual(['header', 'primary', 'tools', 'tabs', 'strip', 'results', 'content', 'primary']);
   expect(html).not.toContain('<button');
   expect(html).toContain('Offen');
 });
