@@ -1452,8 +1452,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 19893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 17103, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -1731,6 +1731,24 @@
           },
           "runKeys": ["2026-12-16T135956930Z-2e93e6"],
           "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 19893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17103, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T004009913Z-683197"],
+          "reason": "The start page's loading screen is a client component now (role-aware: office start page or field worker's cards), so the clock-in action's re-rendered /dashboard answer names it by reference instead of carrying its server-rendered placeholder tree. The page's own content is unchanged; script files 36 before and after."
         }
       ]
     },
