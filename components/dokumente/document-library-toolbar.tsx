@@ -21,8 +21,6 @@ type DocumentLibraryToolbarProps = {
   linkFilter: DocumentLibraryLinkFilter;
   /** The view buttons and the trash button, rendered above the search row. */
   viewSwitch: ReactNode;
-  /** The batch actions of the current selection, or nothing. */
-  selectionActions: ReactNode;
   onSearchQueryChange: (searchQuery: string) => void;
   /** Applies the typed query; without an argument the current field value. */
   onSubmitSearch: (query?: string) => void;
@@ -30,14 +28,13 @@ type DocumentLibraryToolbarProps = {
   onLinkFilterChange: (linkFilter: DocumentLibraryLinkFilter) => void;
 };
 
-/** The library's toolbar card: view switch, search, selection actions and the filter panel. */
+/** The library's toolbar card: view switch, search and the filter panel. */
 export function DocumentLibraryToolbar({
   visibleView,
   searchQuery,
   category,
   linkFilter,
   viewSwitch,
-  selectionActions,
   onSearchQueryChange,
   onSubmitSearch,
   onCategoryChange,
@@ -69,23 +66,20 @@ export function DocumentLibraryToolbar({
         </form>
       }
       actions={
-        <>
-          {selectionActions}
-          <Button
-            type="button"
-            variant={filterPanelOpen ? 'selected' : 'outline'}
-            onClick={() => setFilterPanelOpen((current) => !current)}
-            className="h-9 shrink-0"
-          >
-            <SlidersHorizontal className="size-4" />
-            <span className="sr-only sm:not-sr-only">Filter</span>
-            {activeFilterCount > 0 && (
-              <CountBadge tone="filled" size="inline" className="ml-1">
-                {activeFilterCount}
-              </CountBadge>
-            )}
-          </Button>
-        </>
+        <Button
+          type="button"
+          variant={filterPanelOpen ? 'selected' : 'outline'}
+          onClick={() => setFilterPanelOpen((current) => !current)}
+          className="h-9 shrink-0"
+        >
+          <SlidersHorizontal className="size-4" />
+          <span className="sr-only sm:not-sr-only">Filter</span>
+          {activeFilterCount > 0 && (
+            <CountBadge tone="filled" size="inline" className="ml-1">
+              {activeFilterCount}
+            </CountBadge>
+          )}
+        </Button>
       }
     >
       {filterPanelOpen && (
