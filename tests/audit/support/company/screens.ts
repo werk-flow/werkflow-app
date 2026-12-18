@@ -370,6 +370,12 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Wer ist vor Ort mein Ansprechpartner?'],
   },
   { id: 'admin-ki-gedaechtnis', role: 'admin', route: '/ki/gedaechtnis', shows: ['Montags vor 8 Uhr'] },
+  {
+    id: 'buero-ki-gedaechtnis',
+    role: 'buero',
+    route: '/ki/gedaechtnis',
+    shows: ['Rückrufe lege ich mir auf den Nachmittag.'],
+  },
   { id: 'employee-ki-gedaechtnis', role: 'employee', route: '/ki/gedaechtnis', shows: ['Kälteschein'] },
   {
     id: 'admin-ki-wissen',

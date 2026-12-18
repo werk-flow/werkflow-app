@@ -2,14 +2,15 @@
 
 import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
 import { KiNotReleasedSkeleton, useKiReleased } from '@/components/loading-states/ki-release';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
-import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
+import { MEMORY_FORM } from '@/components/ki/memory-form';
+import { FormLayout } from '@/components/shared/form-layout';
+import { Field } from '@/components/ui/field';
+import { ListRow } from '@/components/ui/list-row';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
+import { AI_NOT_RELEASED_NOTICE } from '@/lib/ai/name';
 
-// Mirrors `KiMemory`: the intro, the note's field with its save button, and the kept versions.
-// Without WerkFlow KI, the page's notice.
-export function KiMemorySkeleton() {
+/** The organization settings frame retains its original editor and version rows. */
+function OrganizationNoteSkeleton() {
   const released = useKiReleased();
   if (!released) return <KiNotReleasedSkeleton />;
   return (
@@ -31,13 +32,50 @@ export function KiMemorySkeleton() {
 }
 
 export function KiMemoryPageSkeleton() {
+  const released = useKiReleased();
+  if (!released)
+    return (
+      <FormLayout
+        header={MEMORY_FORM.header}
+        state={{ kind: 'notice', message: AI_NOT_RELEASED_NOTICE, loading: true }}
+      />
+    );
   return (
-    <PageShell>
-      <PageHeader title={AI_MEMORY_PAGE_TITLE} />
-      <PageBody maxWidth="content">
-        <KiMemorySkeleton />
-      </PageBody>
-    </PageShell>
+    <FormLayout
+      header={MEMORY_FORM.header}
+      cancel={false}
+      state={{
+        kind: 'loading',
+        sections: [
+          {
+            title: MEMORY_FORM.personal,
+            fields: (
+              <>
+                <Skeleton className="text-sm">
+                  <span className="invisible">{MEMORY_FORM.intro}</span>
+                </Skeleton>
+                <Field label={<span {...skeletonProps('inline-block h-4 w-24')} />}>
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-4 w-48" />
+                </Field>
+              </>
+            ),
+          },
+          {
+            title: MEMORY_FORM.versions,
+            fields: (
+              <ListRow variant="panel" skeleton>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-5 w-full" />
+                </div>
+              </ListRow>
+            ),
+          },
+        ],
+        submit: { label: MEMORY_FORM.submit },
+      }}
+    />
   );
 }
 
@@ -45,7 +83,7 @@ export function KiMemoryPageSkeleton() {
 export function KiOrganizationMemorySkeleton() {
   return (
     <KiOrganizationMemoryFrame>
-      <KiMemorySkeleton />
+      <OrganizationNoteSkeleton />
     </KiOrganizationMemoryFrame>
   );
 }

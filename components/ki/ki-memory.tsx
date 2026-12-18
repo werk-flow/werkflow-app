@@ -2,15 +2,16 @@
 
 import { useState } from 'react';
 
+import { MEMORY_FORM } from '@/components/ki/memory-form';
 import type { RealtimeTable } from '@/components/realtime/realtime-provider';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { FormLayout } from '@/components/shared/form-layout';
 import { SectionTitle } from '@/components/shared/section-title';
-import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
+import { ListRow } from '@/components/ui/list-row';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -79,20 +80,14 @@ export const MEMORY_LIVE_TABLES = [
   'personnel_onboarding_requirements',
 ] as const satisfies readonly RealtimeTable[];
 
+type NoteProps = { note: Note; onSave: NoteSave; copy: NoteCopy };
+
 /**
  * The note's text, which the person edits and saves over the version they
  * saw. A note saved elsewhere replaces a draft nobody touched; a draft being
  * edited stays, says that the note changed, and its save is refused as stale.
  */
-export function NoteEditor({
-  note,
-  onSave,
-  copy,
-}: {
-  note: Note;
-  onSave: NoteSave;
-  copy: NoteCopy;
-}): React.JSX.Element {
+function useNoteEditor({ note, onSave, copy }: NoteProps) {
   const settle = useSettleOnChange(note.version);
   const failures = saveFailures(copy.noun);
   const save = useServerAction(async (input: { expectedVersion: number; content: string }) => {
@@ -132,40 +127,50 @@ export function NoteEditor({
     setFailure(result.success ? null : describeFailure(result.error, failures, failures.update_failed));
   }
 
+  const field = (
+    <Field
+      htmlFor={copy.id}
+      label={copy.label}
+      description={`Eine Sache pro Zeile. Zu ${used} % voll.`}
+      error={tooLong}
+    >
+      <Textarea
+        id={copy.id}
+        value={draft}
+        rows={8}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setEdited(true);
+        }}
+      />
+    </Field>
+  );
+  const feedback = newer && !save.isPending && (
+    <ChangedElsewhere
+      noun={copy.noun}
+      onLoad={() => {
+        setBase({ content: note.content, version: note.version });
+        setDraft(note.content);
+        setEdited(false);
+      }}
+    />
+  );
+  return { field, feedback, pending: save.isPending, submit, failure };
+}
+
+/** The settings form keeps its own frame around the shared note editor. */
+export function NoteEditor(props: NoteProps): React.JSX.Element {
+  const editor = useNoteEditor(props);
   return (
-    <form className="space-y-3" onSubmit={(event) => void submit(event)}>
-      <Field
-        htmlFor={copy.id}
-        label={copy.label}
-        description={`Eine Sache pro Zeile. Zu ${used} % voll.`}
-        error={tooLong}
-      >
-        <Textarea
-          id={copy.id}
-          value={draft}
-          rows={8}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setEdited(true);
-          }}
-        />
-      </Field>
-      {newer && !save.isPending && (
-        <ChangedElsewhere
-          noun={copy.noun}
-          onLoad={() => {
-            setBase({ content: note.content, version: note.version });
-            setDraft(note.content);
-            setEdited(false);
-          }}
-        />
-      )}
+    <form className="space-y-3" onSubmit={(event) => void editor.submit(event)}>
+      {editor.field}
+      {editor.feedback}
       <div className="flex justify-end">
-        <Button type="submit" pending={save.isPending}>
+        <Button type="submit" pending={editor.pending}>
           Speichern
         </Button>
       </div>
-      <ErrorText>{failure}</ErrorText>
+      <ErrorText>{editor.failure}</ErrorText>
     </form>
   );
 }
@@ -182,16 +187,20 @@ function ChangedElsewhere({ noun, onLoad }: { noun: string; onLoad: () => void }
   );
 }
 
-/** The kept versions, newest first; each but the current can be taken back. */
-export function NoteVersions({
-  note,
-  onSave,
-  copy,
-}: {
-  note: Note;
-  onSave: NoteSave;
-  copy: NoteCopy;
-}): React.JSX.Element {
+/** The settings section carries its own heading. On the personal page FormLayout provides it. */
+export function NoteVersions(props: NoteProps): React.JSX.Element {
+  return (
+    <section aria-labelledby={`${props.copy.id}-versions`} className="space-y-3">
+      <SectionTitle as="h2" id={`${props.copy.id}-versions`}>
+        {MEMORY_FORM.versions}
+      </SectionTitle>
+      <VersionList {...props} />
+    </section>
+  );
+}
+
+/** The kept versions, newest first. Restoring one never submits the editor's draft. */
+function VersionList({ note, onSave, copy, personal }: NoteProps & { personal?: boolean }) {
   const settle = useSettleOnChange(note.version);
   const failures = saveFailures(copy.noun);
   const busy = useBusyIds<string>();
@@ -210,36 +219,47 @@ export function NoteVersions({
   }
 
   return (
-    <section aria-labelledby={`${copy.id}-versions`} className="space-y-3">
-      <SectionTitle as="h2" id={`${copy.id}-versions`}>
-        Frühere Fassungen
-      </SectionTitle>
+    <>
       <ol className="space-y-3">
-        {note.versions.map((kept) => (
-          <li key={kept.version} className="space-y-2 rounded-lg border bg-card p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                {formatBerlinDateTime(kept.createdAt)} · {copy.sources[kept.source]}
-              </p>
-              {kept.version === note.version ? (
-                <p className="text-sm text-muted-foreground">Aktuell</p>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  pending={busy.isBusy(String(kept.version))}
-                  onClick={() => void restore(kept.version)}
-                >
-                  Zurückholen
-                </Button>
-              )}
-            </div>
-            <p className="text-sm break-words whitespace-pre-wrap">{kept.content || '(leer)'}</p>
-          </li>
-        ))}
+        {note.versions.map((kept) => {
+          const details = (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {formatBerlinDateTime(kept.createdAt)} · {copy.sources[kept.source]}
+                </p>
+                {kept.version === note.version ? (
+                  <p className="text-sm text-muted-foreground">Aktuell</p>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    pending={busy.isBusy(String(kept.version))}
+                    onClick={() => void restore(kept.version)}
+                  >
+                    Zurückholen
+                  </Button>
+                )}
+              </div>
+              <p className="text-sm break-words whitespace-pre-wrap">{kept.content || '(leer)'}</p>
+            </>
+          );
+          return personal ? (
+            <ListRow key={kept.version} variant="panel" asChild>
+              <li>
+                <div className="min-w-0 flex-1 space-y-2">{details}</div>
+              </li>
+            </ListRow>
+          ) : (
+            <li key={kept.version} className="space-y-2 rounded-lg border bg-card p-3">
+              {details}
+            </li>
+          );
+        })}
       </ol>
       <ErrorText>{failure}</ErrorText>
-    </section>
+    </>
   );
 }
 
@@ -257,17 +277,16 @@ export function KiMemory({
 }): React.JSX.Element {
   const [shown, setShown] = useState(note);
   if (note && note !== shown) setShown(note);
-  const { refresh } = useRouterRefresh();
   // The listener stays outside the branch: a later save reads a failed region again.
   return (
-    <div className="space-y-6">
+    <>
       <LiveRouteRefresh tables={MEMORY_LIVE_TABLES} />
       {shown ? (
-        <MemoryContent organizationId={organizationId} note={shown} stale={note === null} onRetry={refresh} />
+        <MemoryContent organizationId={organizationId} note={shown} stale={note === null} />
       ) : (
-        <RegionLoadError title="Die Notiz konnte nicht geladen werden" />
+        <FormLayout header={MEMORY_FORM.header} state={MEMORY_FORM.failed} />
       )}
-    </div>
+    </>
   );
 }
 
@@ -276,31 +295,47 @@ function MemoryContent({
   organizationId,
   note,
   stale,
-  onRetry,
 }: {
   organizationId: string;
   note: Note;
   stale: boolean;
-  onRetry: () => void;
 }): React.JSX.Element {
   const save: NoteSave = (input) => savePersonMemory({ organizationId, ...input });
-  return (
+  const { refresh } = useRouterRefresh();
+  const props = { note, onSave: save, copy: PERSON_NOTE };
+  const editor = useNoteEditor(props);
+  const fields = (
     <>
-      <p className="text-sm text-muted-foreground">
-        Das merkt sich {AI_PRODUCT_NAME} über dich und deine Arbeit, nur für diesen Betrieb. Nur du siehst es.{' '}
-        {AI_PRODUCT_NAME} ändert die Notiz erst, wenn du es im Chat bestätigst.
-      </p>
-      <StaleRegion stale={stale} onRetry={async () => onRetry()} className="space-y-6">
-        {note.versions.length === 0 && (
-          <EmptyState
-            title="Noch keine Notiz"
-            reason="Du hast dir noch nichts merken lassen."
-            nextStep="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
-          />
-        )}
-        <NoteEditor note={note} onSave={save} copy={PERSON_NOTE} />
-        {note.versions.length > 0 && <NoteVersions note={note} onSave={save} copy={PERSON_NOTE} />}
-      </StaleRegion>
+      <p className="text-sm text-muted-foreground">{MEMORY_FORM.intro}</p>
+      {note.versions.length === 0 && (
+        <EmptyState
+          title="Noch keine Notiz"
+          reason="Du hast dir noch nichts merken lassen."
+          nextStep="Sag im Chat zum Beispiel: „Merk dir, dass ich Angebote immer mit Skonto schreibe.“ Oder schreib die Notiz hier selbst."
+        />
+      )}
+      {editor.field}
     </>
+  );
+  const sections = [{ title: MEMORY_FORM.personal, fields }];
+  if (note.versions.length > 0)
+    sections.push({
+      title: MEMORY_FORM.versions,
+      fields: <VersionList {...props} personal />,
+    });
+  return (
+    <FormLayout
+      header={MEMORY_FORM.header}
+      cancel={false}
+      state={{
+        kind: 'ready',
+        sections,
+        onSubmit: (event) => void editor.submit(event),
+        submit: { label: MEMORY_FORM.submit, pending: editor.pending },
+        feedback: editor.feedback,
+        error: editor.failure,
+        stale: { stale, onRetry: async () => refresh() },
+      }}
+    />
   );
 }

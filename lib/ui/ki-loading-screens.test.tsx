@@ -42,6 +42,18 @@ async function runFixture(): Promise<void> {
   assert.ok(chat.includes('<ol') && !start.includes('<ol'));
   assert.ok(loadingScreen(() => <KiPageSkeleton start={false} />, []).includes(NOTICE));
 
+  const memory = loadingScreen(KiMemoryPageSkeleton, ['org-1']);
+  const notice = loadingScreen(KiMemoryPageSkeleton, []);
+  for (const screen of [memory, notice]) {
+    assert.equal(screen.split('data-pattern="form"').length, 2, 'one personal form frame while loading');
+    assert.ok(screen.includes('data-pattern-region="header"') && screen.includes('href="/ki"'));
+    assert.ok(screen.includes('data-pattern-region="fields"'));
+  }
+  assert.ok(memory.includes('data-pattern-region="actions"') && memory.includes('Speichern'));
+  assert.ok(!memory.includes('Abbrechen'), 'the Back link is the only exit');
+  assert.ok(!notice.includes('data-pattern-region="actions"'), 'the release notice has no save action');
+  assert.ok(!notice.includes('data-pattern="section"'), 'no editor or versions before release');
+
   for (const [name, Screen] of Object.entries(screens)) {
     const released = loadingScreen(Screen, ['org-1']);
     assert.ok(!released.includes(NOTICE), `${name}: a released organization loads the placeholders`);
