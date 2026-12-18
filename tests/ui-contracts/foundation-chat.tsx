@@ -51,7 +51,7 @@ export function FoundationChat() {
         if (!writing) send(draft);
       }}
       tools={
-        <Button type="button" size="icon" label="Datei anhängen" variant="ghost" disabled>
+        <Button type="button" size="icon-touch" label="Datei anhängen" variant="ghost" disabled>
           <Paperclip />
         </Button>
       }

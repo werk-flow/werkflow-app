@@ -181,6 +181,18 @@ for (const width of [375, 1280, 1920]) {
     const composer = chat.locator('[data-pattern-region="composer"]');
     const history = chat.locator('[data-pattern-region="chats"]:visible');
     const input = chat.getByRole('textbox', { name: 'Nachricht' });
+    const target = width === 375 ? '44px' : '36px';
+    const send = composer.getByRole('button', { name: 'Senden' });
+    const attach = composer.getByRole('button', { name: 'Datei anhängen' });
+    for (const action of [send, attach]) {
+      await expect(action).toHaveCSS('height', target);
+      await expect(action).toHaveCSS('width', target);
+    }
+    const radius = (node: Element) => parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    const sendRadius = await send.evaluate(radius);
+    if (width === 375) expect(sendRadius).toBeGreaterThanOrEqual(22);
+    else expect(sendRadius).toBe(await attach.evaluate(radius));
+    await expect(chat.getByRole('button', { name: 'Heute', exact: true })).toHaveCSS('height', target);
     const body = chat.locator('[data-page-body]');
     const bottom = () => composer.evaluate((element) => element.getBoundingClientRect().bottom);
     await expect.poll(bottom).toBe(480);
@@ -200,6 +212,10 @@ for (const width of [375, 1280, 1920]) {
     await input.fill('Später');
     await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();
     await expect(history).toHaveCount(1);
+    const task = chat.getByRole('button', { name: 'Fasse diesen Auftrag zusammen.' });
+    await expect(task).toHaveCSS('padding-top', '14px');
+    await expect(task).toHaveCSS('padding-left', width === 375 ? '14px' : '16px');
+    await expect(task).toHaveCSS('border-top-width', '0px');
     const greeting = chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
     await expect(greeting).toBeVisible();
     await expect(greeting).toHaveCSS('font-size', width === 375 ? '24px' : '40px');
@@ -215,7 +231,10 @@ for (const width of [375, 1280, 1920]) {
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     await expect.poll(bottom).toBe(480);
     await input.fill('Neue Frage');
-    await chat.getByRole('button', { name: 'Antwort anhalten' }).click();
+    const stop = composer.getByRole('button', { name: 'Antwort anhalten' });
+    await expect(stop).toHaveCSS('height', target);
+    expect(await stop.evaluate(radius)).toBe(sendRadius);
+    await stop.click();
     await expect(input).toHaveValue('Neue Frage');
     await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
   });

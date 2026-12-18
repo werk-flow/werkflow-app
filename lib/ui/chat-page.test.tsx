@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ChatComposer } from '@/components/shared/chat-composer';
 import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
 import { ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
@@ -94,4 +95,24 @@ test('the introduction reserves space for the guidance without offering an actio
   expect(html).toContain('aria-hidden="true"');
   expect(html).not.toContain('<button');
   expect(html.match(/<li /g)).toHaveLength(4);
+  expect(html.match(/data-slot="list-row"/g)).toHaveLength(4);
+});
+
+test('the task is an interactive row and a round touch action keeps its shape while loading', () => {
+  const task = renderToStaticMarkup(
+    <ChatPrompt kind="task" label="Fasse diesen Auftrag zusammen." onAsk={() => undefined} />,
+  );
+  expect(task).toContain('data-slot="list-row"');
+  expect(task).toContain('bg-panel');
+  expect(task).not.toContain('border ');
+  expect(task).toContain('<button');
+  expect(task).toContain('type="button"');
+  expect(task).toContain('Fasse diesen Auftrag zusammen.');
+  const loading = renderToStaticMarkup(
+    <ButtonSkeleton size="icon-touch" shape="round-on-phone">
+      …
+    </ButtonSkeleton>,
+  );
+  expect(loading).toContain('size-11 md:size-9');
+  expect(loading.match(/max-md:rounded-full/g)).toHaveLength(2);
 });

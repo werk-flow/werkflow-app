@@ -22,8 +22,6 @@ type ComposerProps =
       notes: ReactNode;
     } & ({ kind: 'send' } | { kind: 'stop'; stopping: boolean; onStop: () => void }));
 
-const actionSize = 'size-11 rounded-full md:size-9 md:rounded-md';
-
 /** One field across widths. The tools share its row on phones and sit below the text on desktop. */
 export function ChatComposer(props: ComposerProps) {
   if (props.kind === 'loading')
@@ -58,10 +56,10 @@ export function ChatComposer(props: ComposerProps) {
               <Button
                 key="stop"
                 type="button"
-                size="icon"
+                size="icon-touch"
+                shape="round-on-phone"
                 label="Antwort anhalten"
                 variant="outline"
-                className={actionSize}
                 pending={props.stopping}
                 onClick={props.onStop}
               >
@@ -71,10 +69,11 @@ export function ChatComposer(props: ComposerProps) {
               <Button
                 key="send"
                 type="submit"
-                size="icon"
+                size="icon-touch"
+                shape="round-on-phone"
                 label="Senden"
                 variant={props.value.trim() ? 'default' : 'ghost'}
-                className={cn(actionSize, !props.value.trim() && 'bg-muted text-muted-foreground')}
+                className={cn(!props.value.trim() && 'bg-muted text-muted-foreground')}
               >
                 <ArrowUp />
               </Button>

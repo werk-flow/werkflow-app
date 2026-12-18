@@ -113,8 +113,8 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
       {props.kind === 'ready' && !props.start && (
         <Button
           type="button"
-          className="ml-1 size-11 md:hidden"
-          size="icon"
+          className="ml-1 md:hidden"
+          size="icon-touch"
           variant="ghost"
           label="Alle Chats"
           onClick={props.onNew}
