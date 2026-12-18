@@ -24,28 +24,55 @@ export function ChatConversation({
   conversation,
   composer,
   recent,
-}: ConversationProps & { recent?: ReactElement }) {
+  panelHeader,
+  width,
+}: ConversationProps &
+  (
+    | { recent?: ReactElement; panelHeader?: never; width?: never }
+    | { panelHeader: ReactElement; recent?: never; width: 'narrow' }
+  )) {
+  const body = (
+    <PageBody className="flex flex-col sm:py-4 md:px-8 2xl:px-10">
+      <div className={cn(column, 'shrink-0 space-y-4', start && 'md:mt-auto md:pb-2')}>
+        <RegionContent state={conversation} />
+      </div>
+      {start && recent && (
+        <div data-pattern-region="chats" className="mt-3 space-y-1 md:hidden">
+          <SectionTitle as="h2" className="text-foreground">
+            Letzte Chats
+          </SectionTitle>
+          {recent}
+        </div>
+      )}
+    </PageBody>
+  );
+  const editor = (
+    <div
+      data-pattern-region="composer"
+      className="max-h-2/3 shrink-0 overflow-y-auto bg-background px-3 pt-2 pb-3 max-md:border-t sm:px-6 sm:[scrollbar-gutter:stable] md:px-8 md:pt-2 md:pb-3.5 2xl:px-10"
+    >
+      <div className={column}>{composer}</div>
+    </div>
+  );
+  if (panelHeader)
+    return (
+      <div
+        data-pattern="chat-panel"
+        className={cn('flex h-full min-h-0 flex-col', width === 'narrow' && 'narrow-column')}
+      >
+        <div data-pattern-region="header" className="shrink-0">
+          {panelHeader}
+        </div>
+        <div data-pattern-region="conversation" className="flex min-h-0 flex-1 flex-col">
+          {body}
+        </div>
+        {editor}
+      </div>
+    );
   return (
     <>
-      <PageBody className="flex flex-col sm:py-4 md:px-8 2xl:px-10">
-        <div className={cn(column, 'shrink-0 space-y-4', start && 'md:mt-auto md:pb-2')}>
-          <RegionContent state={conversation} />
-        </div>
-        {start && recent && (
-          <div data-pattern-region="chats" className="mt-6 space-y-2 md:hidden">
-            <SectionTitle as="h2" className="text-foreground">
-              Letzte Chats
-            </SectionTitle>
-            {recent}
-          </div>
-        )}
-      </PageBody>
-      <div
-        data-pattern-region="composer"
-        className="max-h-2/3 shrink-0 overflow-y-auto bg-background px-3 pt-2.5 pb-4 max-md:border-t sm:px-6 sm:[scrollbar-gutter:stable] md:px-8 md:pt-2 md:pb-3.5 2xl:px-10"
-      >
-        <div className={column}>{composer}</div>
-      </div>
+      {body}
+      {editor}
     </>
   );
 }

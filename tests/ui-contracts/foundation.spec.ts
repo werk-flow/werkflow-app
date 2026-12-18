@@ -1,30 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { nextFrames } from '../audit/support/layout-measure';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
-
-const FONTS = resolve(__dirname, '../../fonts');
-
-/** The roles next/font wires in app/layout.tsx: the variable, the font's file, its stand-in. */
-const ROLES = [
-  { variable: '--font-text', file: 'text.woff2', weight: '400 600', fallback: 'Text Fallback' },
-  { variable: '--font-title', file: 'heading.woff2', weight: '600', fallback: 'Heading Fallback' },
-  { variable: '--font-number', file: 'heading.woff2', weight: '600', fallback: 'Figure Fallback' },
-] as const;
-
-/** The app's fonts from the files it ships. Without them the page stands in its fallback faces. */
-function appFonts(arrived = true): string {
-  const faces = ROLES.map(({ variable, file, weight }) => {
-    const data = readFileSync(join(FONTS, file)).toString('base64');
-    return `@font-face { font-family: '${variable}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${data}); }`;
-  });
-  const roles = ROLES.map(
-    ({ variable, fallback }) => `${variable}: ${arrived ? `'${variable}', ` : ''}'${fallback}', sans-serif;`,
-  );
-  return `${arrived ? faces.join(' ') : ''} :root { ${roles.join(' ')} }`;
-}
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
 async function openFoundation(page: Page, width: number, fonts = appFonts()): Promise<string[]> {

@@ -13,6 +13,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
+import type { OrgRole } from '@/lib/roles';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 
 export { describeTurnRefusal };
@@ -49,6 +50,7 @@ declare global {
       emit: ((event: KiLiveEvent) => void) | null;
       join: (() => void) | null;
     };
+    uiContractKiRole?: OrgRole;
     /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */
     uiContractKiListedThreads?: AiThreadSummary[];
     /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
@@ -177,7 +179,7 @@ export function KiChatContractFixture(): React.JSX.Element {
           <KiChat
             organizationId="00000000-0000-4000-8000-0000000000a1"
             userId="00000000-0000-4000-8000-0000000000b1"
-            role="buero"
+            role={window.uiContractKiRole ?? 'buero'}
             initialThreadId={null}
             initialThreads={{ threads: listedThreads(), hasMore: false }}
             initialWindow={null}

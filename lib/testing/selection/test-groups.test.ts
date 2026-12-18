@@ -50,7 +50,7 @@ describe('independent group registry', () => {
     expect(visual.files).toEqual(['tests/audit/visual/references.spec.ts']);
     expect(visual.changeTrigger).toBe('release-only');
     expect(visual.files.some(isPerformanceSpec)).toBe(false);
-    expect(visual.timing.exclusive).toBe(false);
+    expect(visual.timing.exclusive).toBe(CONVERTED_SCREENS.length > 0);
     for (const performance of groups.filter((candidate) => candidate.id.startsWith('audit:performance:')))
       expect([performance.id, performance.changeTrigger]).toEqual([performance.id, 'release-only']);
     const releaseOnly = groups.filter((candidate) => candidate.changeTrigger === 'release-only');
@@ -142,7 +142,6 @@ describe('independent group registry', () => {
   });
 
   test('the visual references run alone once they hold a converted company screen, which lives in the KI organization', () => {
-    // Converting the first screen adds tests/audit/visual/references.spec.ts to KI_ORGANIZATION_HOLDER's files.
     const root = resolve(import.meta.dir, '../../..');
     const visual = expectDefined(getTestGroups(root).find((entry) => entry.id === 'audit:visual'));
     expect(getGroupTimingRequirements(visual, root).exclusive).toBe(CONVERTED_SCREENS.length > 0);

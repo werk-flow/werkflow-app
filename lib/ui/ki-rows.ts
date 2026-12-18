@@ -14,6 +14,32 @@ import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 /** The command a stored entry belongs to: every key of a turn starts with its command id. */
 const commandOf = (key: string): string => key.split(':')[0] ?? key;
 
+/** Only a failed final turn can supply a draft. A cropped turn may have files outside this window. */
+export function failedQuestion(
+  entries: readonly AiThreadEntry[],
+  hasOlder: boolean,
+): { key: string; text: string } | null {
+  if (!entries.length) return null;
+  // An earlier turn can settle after a newer one arrived from another tab.
+  const last = entries.reduce((a, b) => (a.sequence > b.sequence ? a : b));
+  const command = commandOf(last.key);
+  const turn = entries.filter((entry) => commandOf(entry.key) === command);
+  const answer = turn.find((entry) => entry.role === 'assistant');
+  const question = turn.find((entry) => entry.role === 'user');
+  if (
+    answer?.role !== 'assistant' ||
+    answer.status !== 'failed' ||
+    !answer.failure ||
+    question?.role !== 'user' ||
+    !question.text.trim() ||
+    (hasOlder && !entries.some((entry) => entry.sequence < question.sequence)) ||
+    turn.some((entry) => entry.role === 'file') ||
+    entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming')
+  )
+    return null;
+  return { key: answer.key, text: question.text };
+}
+
 /**
  * The timeline's order. A turn's tool calls and to-do list stand above its
  * answer, where the work happened before the answer was written; everything

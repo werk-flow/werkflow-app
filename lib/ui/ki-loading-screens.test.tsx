@@ -36,6 +36,12 @@ async function runFixture(): Promise<void> {
     );
   }
 
+  const start = loadingScreen(KiPageSkeleton, ['org-1']);
+  const chat = loadingScreen(() => <KiPageSkeleton start={false} />, ['org-1']);
+  assert.ok(start.includes('Letzte Chats') && !chat.includes('Letzte Chats'));
+  assert.ok(chat.includes('<ol') && !start.includes('<ol'));
+  assert.ok(loadingScreen(() => <KiPageSkeleton start={false} />, []).includes(NOTICE));
+
   for (const [name, Screen] of Object.entries(screens)) {
     const released = loadingScreen(Screen, ['org-1']);
     assert.ok(!released.includes(NOTICE), `${name}: a released organization loads the placeholders`);
