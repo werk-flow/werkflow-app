@@ -266,14 +266,15 @@ test('a plan at 375 px marks only completed steps and wraps the text beside the 
   await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
   const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
   await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
-  const done = items.first();
+  const done = items.filter({ hasText: text });
   await expect(done.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
   await expect(done.locator('[data-slot="marker"]')).toHaveText('');
   const label = done.getByText(text, { exact: true });
   expect(await label.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
   expect(await done.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await expect(items.last().locator('svg.lucide-circle-dashed')).toBeVisible();
-  await expect(items.last().locator('[data-slot="marker"]')).toHaveCount(0);
+  const open = items.filter({ hasText: 'Antwort schreiben' });
+  await expect(open.locator('svg.lucide-circle-dashed')).toBeVisible();
+  await expect(open.locator('[data-slot="marker"]')).toHaveCount(0);
 });
 
 test('a to-do list ticks off in place, and a saved thread opens with its rows', async ({ page }) => {
