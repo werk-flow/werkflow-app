@@ -69,12 +69,31 @@ describe('lab request shapes', () => {
     );
   });
 
+  test('two clock reads whose timestamps differ only in the digits of their second fraction count the same bytes', () => {
+    // Postgres drops a fraction's trailing zeros: two clock-ins recorded by the field lab on 2026-12-18.
+    const clockedIn = (at: string): string =>
+      `{"success":true,"state":{"status":"working","clockInTime":"${at}","statusStartedAt":"${at}",` +
+      `"fetchedAt":"2026-12-18T15:31:46.387Z"}}`;
+    const trimmed = clockedIn('2026-12-18T15:27:52.59535+00:00');
+    const full = clockedIn('2026-12-18T15:31:46.093707+00:00');
+    expect(new TextEncoder().encode(trimmed).length).not.toBe(new TextEncoder().encode(full).length);
+    expect(clockReadBytes(trimmed)).toBe(clockReadBytes(full));
+    expect(clockReadBytes(clockedIn('2026-12-18T15:27:52+00:00'))).toBe(clockReadBytes(full));
+  });
+
   test('a clock read counts every other byte of its body', () => {
     const clockedIn = clockedOut('0.239', '2026-12-18T15:32:02.196Z').replace('clocked_out', 'clocked_in');
-    expect(clockReadBytes(clockedOut('0.239', '2026-12-18T15:32:02.196Z')) - clockReadBytes(clockedIn)).toBe(1);
+    expect(clockReadBytes(clockedOut('0.239', '2026-12-18T15:32:02.196Z')) - clockReadBytes(clockedIn)).toBe(
+      1,
+    );
     expect(clockReadBytes('{"note":"Überstunden"}')).toBe(23);
     expect(CLOCK_READ_SHAPE).toBe(
-      payloadShape({ method: 'GET', url: `${APP}/api/time-tracking-state?kind=clock`, resourceType: 'fetch', headers: {} }),
+      payloadShape({
+        method: 'GET',
+        url: `${APP}/api/time-tracking-state?kind=clock`,
+        resourceType: 'fetch',
+        headers: {},
+      }),
     );
   });
 });

@@ -73,12 +73,19 @@ export const CLOCK_READ_SHAPE = 'api:/api/time-tracking-state';
 
 // An elapsed-minutes value with a fraction: the clock read sends unrounded floats.
 const FRACTIONAL_MINUTES = /("\w*[mM]inutes":-?\d+)\.\d+(?:[eE][-+]?\d+)?/g;
+// The fraction of a second in a timestamp: Postgres drops its trailing zeros.
+const SECOND_FRACTION = /(\d{2}:\d{2}:\d{2})\.\d+(?=(?:Z|[+-]\d{2}(?::?\d{2})?)")/g;
 
 /**
- * The decoded bytes the lab counts for a clock read's body. Its elapsed minutes are unrounded
- * floats whose digits follow how long the step took (two clock-out reads of one build differed
- * by 72 bytes), so each counts by its whole minutes; every other byte counts as sent.
+ * The decoded bytes the lab counts for a clock read's body. Two of its parts
+ * change length with the moment a step ran, not with what the app sends: the
+ * elapsed minutes are unrounded floats (two clock-out reads of one build
+ * differed by 72 bytes), and a timestamp's fraction of a second loses its
+ * trailing zeros (a clock-in differed by 8). The minutes count by whole
+ * minutes and a timestamp counts without its fraction; every other byte counts
+ * as sent.
  */
 export function clockReadBytes(body: string): number {
-  return new TextEncoder().encode(body.replace(FRACTIONAL_MINUTES, '$1')).length;
+  return new TextEncoder().encode(body.replace(FRACTIONAL_MINUTES, '$1').replace(SECOND_FRACTION, '$1'))
+    .length;
 }
