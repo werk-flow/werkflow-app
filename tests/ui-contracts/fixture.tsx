@@ -1,3 +1,4 @@
+import { FoundationSelection } from './foundation-selection';
 import { FoundationForm, FormReadFixture } from './foundation-form';
 import { FoundationChat } from './foundation-chat';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
@@ -800,6 +801,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'form-read' ? (
     <main style={{ height: '100dvh' }}>
       <FormReadFixture />
+    </main>
+  ) : window.uiContractFixture === 'selection' || window.uiContractFixture === 'selection-limit' ? (
+    <main style={{ height: '100dvh', position: 'relative' }}>
+      <FoundationSelection atLimit={window.uiContractFixture === 'selection-limit'} />
     </main>
   ) : window.uiContractFixture === 'form-page' ? (
     <main style={{ height: '100dvh' }}>

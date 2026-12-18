@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
+import { ListWithPhoneAction } from '@/components/shared/list-selection';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { ListPagination, ListPaginationSkeleton } from '@/components/shared/list-pagination';
 import { Section, type RegionState } from '@/components/shared/section';
@@ -31,20 +32,21 @@ function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
     </>
   );
   const size = phone ? 'h-11 w-full' : '';
-  return (
-    <div
-      data-pattern-region="primary"
-      className={phone ? 'shrink-0 px-4 py-3 empty:hidden md:hidden' : 'hidden md:block'}
-    >
-      {primary.kind === 'loading' ? (
-        <ButtonSkeleton className={size}>{words}</ButtonSkeleton>
-      ) : primary.kind === 'action' ? (
-        <Button type="button" className={size} onClick={primary.onClick}>
-          {words}
-        </Button>
-      ) : (
-        <PageActionButton className={size}>{words}</PageActionButton>
-      )}
+  const control =
+    primary.kind === 'loading' ? (
+      <ButtonSkeleton className={size}>{words}</ButtonSkeleton>
+    ) : primary.kind === 'action' ? (
+      <Button type="button" className={size} onClick={primary.onClick}>
+        {words}
+      </Button>
+    ) : (
+      <PageActionButton className={size}>{words}</PageActionButton>
+    );
+  return phone ? (
+    control
+  ) : (
+    <div data-pattern-region="primary" className="hidden md:block">
+      {control}
     </div>
   );
 }
@@ -63,6 +65,12 @@ export function ListPage({
   children: ReactNode;
 }) {
   const placeholder = <Skeleton className="h-5 w-24" />;
+  const body = (
+    <PageBody className="md:px-8 2xl:px-10">
+      {primary?.kind === 'create' && <Suspense fallback={<PageActionLoading />}>{primary.dialog}</Suspense>}
+      {children}
+    </PageBody>
+  );
   const frame = (
     <PageShell pattern="list-page">
       <PageHeader
@@ -73,11 +81,11 @@ export function ListPage({
         }
         actions={primary && <ListAction primary={primary} phone={false} />}
       />
-      <PageBody className="md:px-8 2xl:px-10">
-        {primary?.kind === 'create' && <Suspense fallback={<PageActionLoading />}>{primary.dialog}</Suspense>}
-        {children}
-      </PageBody>
-      {primary && <ListAction primary={primary} phone />}
+      {primary ? (
+        <ListWithPhoneAction action={<ListAction primary={primary} phone />}>{body}</ListWithPhoneAction>
+      ) : (
+        body
+      )}
     </PageShell>
   );
   return primary?.kind === 'create' ? <PageActionProvider>{frame}</PageActionProvider> : frame;

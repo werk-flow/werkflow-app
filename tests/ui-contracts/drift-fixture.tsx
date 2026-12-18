@@ -68,6 +68,7 @@ const DRIFT_FAULTS = {
   'generated-text': <p className="drift-generated">Stand</p>,
   'placeholder-colour': <Input className="drift-placeholder" placeholder="Suchen" aria-label="Suchen" />,
   'stray-underline': <p style={{ textDecoration: 'underline', textDecorationColor: '#7a2be2' }}>Verweis</p>,
+  'stray-shadow': <div style={{ boxShadow: '0 4px 8px #7a2be2' }}>Schatten</div>,
   'stray-text-shadow': <p style={{ textShadow: '0 0 2px #7a2be2' }}>Schatten</p>,
   'filtered-text': <p style={{ filter: 'hue-rotate(90deg)' }}>Gedreht</p>,
   'svg-gradient': (
@@ -105,6 +106,10 @@ export function DriftFixture(): ReactNode {
     <>
       <style>{GENERATED}</style>
       <h1 className="text-2xl font-semibold">Aufträge</h1>
+      <div role="dialog" aria-label="Bestätigung" className="shadow-pop">
+        Bestätigung
+      </div>
+      <div className="shadow-float">Auswahl</div>
       <p className="text-sm text-muted-foreground">Was heute offen ist.</p>
       <Button>Auftrag anlegen</Button>
       <Button variant="outline" size="sm">

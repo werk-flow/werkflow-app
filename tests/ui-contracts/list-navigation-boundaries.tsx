@@ -99,7 +99,6 @@ export function DocumentSearchFixture(): React.JSX.Element {
         category="all"
         linkFilter={linkFilter}
         viewSwitch={null}
-        selectionActions={null}
         onSearchQueryChange={navigation.setSearchQuery}
         onSubmitSearch={(query) =>
           navigation.updateSearch(query === undefined ? {} : { nextSearchQuery: query })

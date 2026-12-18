@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 // Every press of one opening of „Neue Anfrage erfassen“ sends the same attempt
@@ -65,13 +66,20 @@ for (const width of [375, 1280]) {
     await openContractFixture(page, 'request-capture', { stylesheet: true });
     await page.getByRole('button', { name: 'Anfrage erfassen' }).click();
     const dialog = page.getByRole('dialog');
-    const form = dialog.locator('[data-pattern="form"]');
+    await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
+    const header = dialog.locator('[data-pattern-region="header"]');
+    await expect(header).toHaveCSS('text-align', 'left');
+    await expect(header.getByRole('heading')).toHaveText('Neue Anfrage erfassen');
+    await expect(dialog.locator('[data-pattern-region="actions"]')).toHaveCount(1);
+    const form = dialog.locator('[data-pattern-region="body"] [data-pattern="form"]');
     await expect(form.locator('[data-pattern-region="header"]')).toHaveCount(0);
     const save = form.getByRole('button', { name: 'Anfrage erfassen' });
     const cancel = form.getByRole('button', { name: 'Abbrechen' });
     await expect(form.getByRole('heading', { name: 'Anrufer' })).toHaveCount(1);
     const actions = form.locator('[data-pattern-region="actions"]');
     await expect(actions).toHaveCSS('border-top-width', '1px');
+    await expectDockedActions(actions);
+    if (width === 375) await expect(save).toHaveCSS('height', '44px');
     await expect(actions).toHaveCSS('padding-top', '16px');
     const { edge, line, first } = await actions.evaluate((row) => {
       const body = row.parentElement?.querySelector('[data-slot="dialog-body"]');

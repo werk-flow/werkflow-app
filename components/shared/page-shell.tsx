@@ -27,7 +27,11 @@ export function PageShell({
   return (
     <div
       {...(pattern ? { 'data-pattern': pattern } : {})}
-      className={cn('flex h-full min-w-0 flex-col overflow-hidden', className)}
+      // The selection toolbar floats within this column, above the app's clock dock.
+      className={cn(
+        'flex h-full min-w-0 flex-col overflow-hidden has-[[data-pattern=bulk-bar]]:relative',
+        className,
+      )}
     >
       {children}
     </div>

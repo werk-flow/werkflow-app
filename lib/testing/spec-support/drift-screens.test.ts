@@ -1,6 +1,6 @@
 // Rule test: every company screen has one row in the drift guard's screen table, the unconverted list names only
 // screens, and the Grundlagen reference holds every part whose size the registry fixes.
-// check:changed scans components/ui/*.tsx components/shared/*.tsx tests/ui-contracts/foundation*.tsx
+// check:changed scans app/globals.css components/ui/*.tsx components/shared/*.tsx tests/ui-contracts/foundation*.tsx
 import { expect, test } from 'bun:test';
 import { COMPANY_SCREENS } from '../../../tests/audit/support/company/screens';
 import { SIZED_PARTS } from '../drift/grundlagen';

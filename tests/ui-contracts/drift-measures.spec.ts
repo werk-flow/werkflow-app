@@ -27,6 +27,7 @@ for (const width of [375, 1280])
     test(`a page of registry parts follows Grundlagen at ${width} px, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await show(page, width);
+      await expect(page.getByRole('dialog')).not.toHaveCSS('box-shadow', 'none');
       expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
     });
 
@@ -50,6 +51,7 @@ const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
   'generated-text': 'type',
   'placeholder-colour': 'colour',
   'stray-underline': 'colour',
+  'stray-shadow': 'colour',
   'stray-text-shadow': 'colour',
   'filtered-text': 'colour',
   'svg-gradient': 'colour',

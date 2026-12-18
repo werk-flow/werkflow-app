@@ -4,6 +4,7 @@ import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import { nextFrames } from '../audit/support/layout-measure';
 import { appFonts } from './app-fonts';
+import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
@@ -353,3 +354,154 @@ for (const width of [375, 1280]) {
     await expect(save).toBeEnabled();
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the selection stays in results and its dialog keeps one action row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'selection', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Aufträge auswählen',
+    });
+    const create = page.getByRole('button', { name: 'Auftrag anlegen' });
+    const phoneSlot = page
+      .getByRole('main')
+      .locator('[data-pattern="list-page"] > [data-pattern-region="primary"]');
+    const results = page
+      .getByRole('main')
+      .locator('[data-pattern="list-page"] [data-pattern-region="results"]');
+    const bar = results.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+    await expect(bar).toHaveAttribute('data-pattern', 'bulk-bar');
+    await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('3 ausgewählt');
+    const first = bar.getByRole('button', { name: 'Einplanen' });
+    const clear = bar.getByRole('button', { name: 'Auswahl aufheben' });
+    const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    await expect(bar).toHaveCSS('animation-duration', '0.12s');
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      const tokens = await page.evaluate(() => {
+        const sample = document.body.appendChild(document.createElement('div'));
+        sample.style.backgroundColor = 'var(--sidebar)';
+        sample.style.borderColor = 'var(--border)';
+        const { backgroundColor, borderTopColor } = getComputedStyle(sample);
+        sample.remove();
+        return { backgroundColor, borderTopColor };
+      });
+      await expect(bar).toHaveCSS('background-color', tokens.backgroundColor);
+      await expect(bar).toHaveCSS('border-top-color', tokens.borderTopColor);
+      await expect(bar).toHaveCSS('border-top-width', '1px');
+    }
+    await placeGrundlagenProbes(page);
+    expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+    const bounds = await bar.evaluate((el) => {
+      const { left, right, bottom } = el.getBoundingClientRect();
+      return { left, right, bottom: innerHeight - bottom };
+    });
+    if (width === 375) {
+      await expect(phoneSlot).toHaveCount(0);
+      await expect(create).toHaveCount(0);
+      expect(bounds).toEqual({ left: 16, right: 359, bottom: 12 });
+      await expect(first).toHaveCSS('height', '44px');
+      await expect(first).toHaveCSS('flex-direction', 'column');
+      await expect(first.locator('span')).toBeVisible();
+      await expect(bar.getByRole('button')).toHaveCount(3);
+      await more.click();
+      await page.getByRole('menuitem', { name: 'Exportieren' }).click();
+    } else {
+      await expect(create).toBeVisible();
+      expect(bounds.bottom).toBe(24);
+      // Flex centering can put one edge on a fractional layout unit. Compare the painted margins.
+      expect(Math.round(bounds.left)).toBe(Math.round(width - bounds.right));
+      expect(
+        await bar.evaluate(
+          (node) => node.parentElement && getComputedStyle(node.parentElement).justifyContent,
+        ),
+      ).toBe('center');
+      await expect(first.locator('span')).toBeVisible();
+      await expect(more).toHaveCount(0);
+      await bar.getByRole('button', { name: 'Exportieren' }).click();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Exportieren' });
+    await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
+    await expect(dialog.locator('[data-pattern-region="header"]')).toHaveCSS('text-align', 'left');
+    const body = dialog.locator('[data-pattern-region="body"]');
+    await expect(body).toContainText('Pumpe tauschen');
+    const footer = dialog.locator('[data-pattern-region="actions"]');
+    await expect(footer).toHaveCount(1);
+    await expect(footer.getByRole('button')).toHaveCount(2);
+    await expectDockedActions(footer);
+    if (width === 375)
+      await expect(footer.getByRole('button', { name: 'Übernehmen' })).toHaveCSS('height', '44px');
+    await footer.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog).toBeHidden();
+    await first.focus();
+    await first.press('End');
+    await expect(clear).toBeFocused();
+    const row = results.getByRole('checkbox', { name: 'Heizkreis prüfen' });
+    const top = await row.evaluate((el) => el.getBoundingClientRect().top);
+    await clear.press('Enter');
+    await expect(bar).toHaveCount(0);
+    await expect(create).toBeVisible();
+    if (width === 375) {
+      await expect(create).toBeFocused();
+      const position = await create.boundingBox();
+      expect(position).toEqual({ x: 16, y: 756, width: 343, height: 44 });
+      // A selection arriving while the disappearing action has focus needs a keyboard target.
+      await row.evaluate((node) => {
+        if (node instanceof HTMLElement) node.click();
+      });
+      await expect(clear).toBeFocused();
+      await clear.press('Enter');
+      await expect(create).toBeFocused();
+      expect(await create.boundingBox()).toEqual(position);
+    }
+    expect(await row.evaluate((el) => el.getBoundingClientRect().top)).toBe(top);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await row.click();
+    expect(await bar.evaluate((node) => parseFloat(getComputedStyle(node).animationDuration))).toBe(0.00001);
+    await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('1 ausgewählt');
+  });
+}
+
+// Two 50-row document pages (files and folders) and the longest registered label.
+// The 16 px gutters leave the bar 447 and 448 px respectively.
+test('the selection layout switches at 28 rem of bar width and keeps the last row clear', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 479, height: 667 });
+  await openContractFixture(page, 'selection-limit', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Aufträge auswählen',
+  });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const bar = page.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+  const first = bar.getByRole('button', { name: 'Wiederherstellen' });
+  const count = bar.getByText('100 ausgewählt');
+  const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
+  await expect(first).toHaveCSS('flex-direction', 'column');
+  await expect(count).toHaveCSS('height', '40px');
+  await page.setViewportSize({ width: 480, height: 667 });
+  await expect(first).toHaveCSS('flex-direction', 'row');
+  await expect(count).toHaveCSS('height', '20px');
+  await expect(more).toBeInViewport({ ratio: 1 });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(first).toHaveCSS('flex-direction', 'column');
+  await expect(count).toHaveCSS('height', '40px');
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(more).toBeInViewport({ ratio: 1 });
+  const last = page.getByRole('checkbox', { name: 'Auftrag 100', exact: true });
+  await last.evaluate((node) => {
+    const scroller = node.closest('[data-page-body]');
+    if (!scroller) throw new Error('Expected the list scroll area');
+    scroller.scrollTop = scroller.scrollHeight;
+  });
+  const row = await last.evaluate((node) => node.closest('label')?.getBoundingClientRect().bottom);
+  expect(row).toBeLessThanOrEqual(await bar.evaluate((node) => node.getBoundingClientRect().top));
+});

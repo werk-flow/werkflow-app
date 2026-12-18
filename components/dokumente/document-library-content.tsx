@@ -13,6 +13,7 @@ import type {
   OrganizationDocument,
 } from '@/lib/documents/types';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
+import { DocumentLibrarySelectionActions } from './document-library-selection-actions';
 import { DocumentLibraryBody } from './document-library-body';
 import { DocumentLibraryBreadcrumbs } from './document-library-breadcrumbs';
 import { DocumentLibraryContentToolbar } from './document-library-content-toolbar';
@@ -293,6 +294,11 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
       />
 
       <DocumentLibraryContentMain {...props} library={library} paginationNavigation={paginationNavigation} />
+      {visibleView !== 'work' && library.selection.selectedItemCount > 0 && (
+        <div data-document-selection-preserve="true">
+          <DocumentLibrarySelectionActions library={library} />
+        </div>
+      )}
 
       <DocumentLibraryDialogs
         library={library}

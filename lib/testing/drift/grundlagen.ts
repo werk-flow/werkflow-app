@@ -368,6 +368,15 @@ function measureLayers(): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
   const { elements, add, isToken, isPart } = scan;
+  // Compare whole shadows, never add their individual colours to the palette.
+  // Tailwind prepends transparent zero shadows for its unused ring and inset layers.
+  const shadows = new Set(
+    Array.from(
+      scan.probes.querySelectorAll('[data-shadow-token]'),
+      (node) => getComputedStyle(node).boxShadow,
+    ),
+  );
+  const emptyRings = /^(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, )+/;
   const colours = /(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/g;
   // What is left of a layer once its colours are out: any function but a gradient, an image or a length is unmeasured.
   const measurable = /^(?:repeating-)?(?:linear|radial|conic)-gradient$|^url$|^calc$/;
@@ -380,7 +389,7 @@ function measureLayers(): void {
     ]) {
       const part = pseudo ? `${pseudo} ` : '';
       for (const layer of [
-        style.boxShadow,
+        shadows.has(style.boxShadow.replace(emptyRings, '')) ? 'none' : style.boxShadow,
         style.textShadow,
         style.backgroundImage,
         style.borderImageSource,
