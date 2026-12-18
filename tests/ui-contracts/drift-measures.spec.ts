@@ -4,6 +4,7 @@ import { outermostPatterns } from '../../lib/testing/drift/patterns';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { DriftFault } from './drift-fixture';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // Planted-defect proofs of the drift check's Grundlagen rules (lib/testing/drift/grundlagen.ts,
 // #848 "No drift", rule 4): a page built of registry parts passes, and each planted fault fails its own
@@ -25,7 +26,7 @@ async function show(page: Page, width: number, fault?: DriftFault, converted = f
 for (const width of [375, 1280])
   for (const scheme of ['light', 'dark'] as const)
     test(`a page of registry parts follows Grundlagen at ${width} px, ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await show(page, width);
       expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
     });
@@ -78,4 +79,29 @@ test('a hand-built page has no page part as its root, a converted one has its ow
   await show(page, 1280, undefined, true);
   expect(await outermostPatterns(page)).toEqual(['list-page']);
   expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+});
+
+// A colour read right after a scheme switch catches its transition (lib/testing/scheme.ts).
+test('a colour read at once after a scheme switch is between the schemes, after switchScheme it is the token', async ({
+  page,
+}) => {
+  await switchScheme(page, 'dark');
+  await show(page, 1280);
+  const text = page.getByRole('main').getByText('Übergang', { exact: true });
+  const colour = (): Promise<string> => text.evaluate((element) => getComputedStyle(element).color);
+  const token = (): Promise<string> =>
+    text.evaluate((element) => {
+      const probe = element.ownerDocument.createElement('span');
+      probe.style.color = 'var(--foreground)';
+      element.ownerDocument.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+  // eslint-disable-next-line no-restricted-syntax -- the planted fault: a switch that does not wait.
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await colour()).not.toBe(await token());
+  await switchScheme(page, 'dark');
+  await switchScheme(page, 'light');
+  expect(await colour()).toBe(await token());
 });

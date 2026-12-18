@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-11T09:00:00Z'));
@@ -69,7 +70,7 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
   for (const width of [375, 1280]) {
     test.describe(`focus at ${width} in ${colorScheme}`, () => {
       test.beforeEach(async ({ page }) => {
-        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await switchScheme(page, colorScheme, { reducedMotion: 'reduce' });
         await page.setViewportSize({ width, height: 900 });
       });
       test('@ACCEPT e17-focus pointer surfaces and fields', async ({ page }, testInfo) => {

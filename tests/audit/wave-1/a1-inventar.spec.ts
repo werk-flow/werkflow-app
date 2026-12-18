@@ -77,6 +77,7 @@ import {
   confirmLifecycleReason,
 } from '../../golden/support/steps/work';
 import { bookMaterialDialog, bookMaterialUse } from '../support/a1-steps';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);
@@ -93,7 +94,7 @@ async function captureTransferState(
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
     for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await settled(page);
       if (phase === 'history') await transferHistoryEntry(page, itemName).scrollIntoViewIfNeeded();
       await writeCapture(
@@ -115,7 +116,7 @@ async function captureTransferState(
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ colorScheme: 'light' });
+  await switchScheme(page, 'light');
 }
 
 /** Employee screens use the same capture registry without adding a permanent acceptance set. */
@@ -128,7 +129,7 @@ async function captureEmployeeStock(
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
     for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await settled(page);
       await writeCapture(
         page,
@@ -149,7 +150,7 @@ async function captureEmployeeStock(
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ colorScheme: 'light' });
+  await switchScheme(page, 'light');
 }
 
 test.describe('A1 Inventar @AUDIT-W1-A1', () => {

@@ -121,6 +121,14 @@ export function DriftFixture(): ReactNode {
       {/* A filled field, and generated text that is not shown. */}
       <Input defaultValue="Heizung" aria-label="Gewerk" />
       <p className="drift-hidden text-sm">Notiz</p>
+      {/* A colour that changes slowly with the scheme, as the registry's rows and buttons change theirs. */}
+      <p
+        data-drift-transition=""
+        className="text-sm text-foreground"
+        style={{ transition: 'color 2s linear' }}
+      >
+        Übergang
+      </p>
       {/* Gradients in tokens, as a calendar draws a striped entry. */}
       <div style={{ height: 8, backgroundImage: 'linear-gradient(var(--background), var(--muted))' }} />
       <div

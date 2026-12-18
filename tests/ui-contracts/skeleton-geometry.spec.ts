@@ -6,6 +6,7 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from '../audit/support/layout-measure';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
 test('loading geometry catches moved columns and a replaced tab header', async ({ page }) => {
@@ -271,7 +272,7 @@ test('separate theme recordings do not compare one theme skeleton with the other
     <main><div data-page-body><div data-slot="skeleton"></div></div></main>`);
   const widths: number[] = [];
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+    await switchScheme(page, colorScheme);
     await startSkeletonGeometry(page);
     await nextFrames(page);
     const frame = await readSkeletonGeometry(page);

@@ -17,6 +17,7 @@ import { expectOpeningFocus, expectTabCycle } from './keyboard-path';
 import { openLayerAt } from './open-layer';
 import type { SurfaceContext } from './surface-fixtures';
 import { openSurface, surfaceDestination } from './surface-routes';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 // The rendered audit of the inventories (werkflow-design, "Checklist"): every
 // page of the route inventory in both themes, every in-page tab at every
@@ -41,12 +42,12 @@ const DIALOG_VIEWPORTS = [DESKTOP, { width: 768, height: 1024 }, PHONE] as const
 type Scheme = 'light' | 'dark';
 
 async function inScheme(page: Page, scheme: Scheme, run: () => Promise<void>): Promise<void> {
-  await page.emulateMedia({ colorScheme: scheme });
+  await switchScheme(page, scheme);
   try {
     await nextFrames(page);
     await run();
   } finally {
-    await page.emulateMedia({ colorScheme: 'light' });
+    await switchScheme(page, 'light');
   }
 }
 

@@ -3,6 +3,7 @@ import { captureAcceptance, settleAcceptanceEntries } from '../support/acceptanc
 import { acceptanceSets } from '../support/acceptance-sets';
 import { captureStandalone } from '../support/acceptance-standalone';
 import { DIALOG_OPENERS } from '../support/dialog-openers';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 // Rendered acceptance captures (docs/technical/standards-audit.md, "Rendered
 // design acceptance"): one test per capture of an open set, run on request
@@ -30,7 +31,7 @@ for (const set of acceptanceSets()) {
         // Each width and scheme opens the dialog anew, already in that scheme.
         for (const width of capture.widths)
           for (const scheme of capture.schemes) {
-            await page.emulateMedia({ colorScheme: scheme });
+            await switchScheme(page, scheme);
             await captureAcceptance(
               input,
               set.id,

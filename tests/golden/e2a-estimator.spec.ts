@@ -26,6 +26,7 @@ import {
   startOfferRevision,
 } from './support/steps/angebote';
 import { expectGone } from './support/steps/shared';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // E2a — The estimator's offers (@E2A-K9B, werk-flow/werkflow-planning#625):
 // the office writes a service offer and records it as sent and accepted, and
@@ -97,7 +98,7 @@ test.describe('E2a Angebote schreiben, überarbeiten und annehmen @E2A-K9B', () 
     world,
   }) => {
     // The service offer runs in the light scheme, this journey in the dark one.
-    await adminPage.emulateMedia({ colorScheme: 'dark' });
+    await switchScheme(adminPage, 'dark');
     await seedOfferSender(world);
     const clientId = await seedOfferCustomer(world, 'Hausverwaltung Birkenhof');
     const offerId = await seedInstallationOfferDraft(world, 'Heizungstausch Birkenhof', clientId);

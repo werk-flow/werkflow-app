@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ImportRowOutcome } from '../../lib/inventory/csv-import';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // werk-flow/werkflow-planning#371: the CSV import previews before it books.
 // The preview and the result show the file and the mode the preview was made
@@ -155,7 +156,7 @@ for (const width of [1280, 375]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`capture vorschau-preise at ${width} px, ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
+      await switchScheme(page, colorScheme);
       await previewPriceChanges(page);
       await page.screenshot({
         path: test.info().outputPath(`csv-vorschau-preise-${width}-${colorScheme}.png`),

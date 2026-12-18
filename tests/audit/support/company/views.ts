@@ -7,6 +7,7 @@ import type { TestUser, TestWorld } from '../../../golden/support/world';
 import { expectReady } from '../acceptance-captures';
 import { DESKTOP, VIEWPORT_HEIGHT } from '../open-layer-plan';
 import { openCompanyScreen, type CompanyScreen } from './screens';
+import { switchScheme } from '../../../../lib/testing/scheme';
 
 /** One look at an open company screen: the page and its main scope at one width in one scheme. */
 export type CompanyView = { page: Page; scope: Locator; width: number; scheme: 'light' | 'dark' };
@@ -34,7 +35,7 @@ export async function inEachCompanyView(
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? DESKTOP.height });
     for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await (role === 'support' ? settled(page) : expectReady(page, scope, 'page'));
       await look({ page, scope, width, scheme });
     }

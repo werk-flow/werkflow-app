@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { AiToolRow } from '@/lib/ai/thread-types';
 import { KI_LAYOUTS } from '@/lib/testing/drift/ki-layouts';
+import { switchScheme } from '@/lib/testing/scheme';
 import { PANEL_THREAD } from './ki-panel-thread';
 import { openContractFixture } from './open-fixture';
 
@@ -79,7 +80,7 @@ for (const width of [375, 1280] as const) {
     // The phone's light capture follows the dark desktop view. Check the settled token in both schemes.
     if (width === 375) {
       for (const colorScheme of ['dark', 'light'] as const) {
-        await page.emulateMedia({ colorScheme });
+        await switchScheme(page, colorScheme);
         const foreground = await page.evaluate(() => {
           const probe = document.body.appendChild(document.createElement('span'));
           probe.style.color = 'var(--foreground)';

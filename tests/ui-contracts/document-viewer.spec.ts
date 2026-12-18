@@ -2,6 +2,7 @@ import { expectNoAxeViolations } from '../audit/support/axe';
 import { expect, test } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded viewer', async ({ page }) => {
   const pdf = await PDFDocument.create();
@@ -40,7 +41,7 @@ for (const width of [375, 1280]) {
   for (const theme of ['light', 'dark'] as const) {
     test(`PDF preview is accessible at ${width}px in ${theme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: theme });
+      await switchScheme(page, theme);
       const pdf = await PDFDocument.create();
       pdf.addPage();
       await page.route('http://localhost/contract.pdf', async (route) =>
