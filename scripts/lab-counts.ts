@@ -44,8 +44,7 @@ import { readRunManifest, runDirectory } from '../tests/golden/support/run-state
 //   bun scripts/lab-counts.ts report --runs <keys>
 //   bun scripts/lab-counts.ts gate --metric <m> --stability "<spread>" --relevance "<experiment>" --runs <keys> [--step <id>]
 //   bun scripts/lab-counts.ts reject --metric <m> --job stability|relevance --evidence "<why>" --runs <keys>
-//   bun scripts/lab-counts.ts calibrate --runs <five keys> --reason "<basis>" [--steps <ids>]
-//     (--steps calibrates only those steps; the others keep their references and carry-over)
+//   bun scripts/lab-counts.ts calibrate --runs <five keys> --reason "<basis>"
 //   bun scripts/lab-counts.ts ratchet --run <key>
 //   bun scripts/lab-counts.ts accept --run <key> --step <id> --target <metric or shape> --reason "<what changed>"
 //     (accepting `requests` also accepts each gated shape whose request count the run moved)
@@ -293,10 +292,7 @@ await withWorkspaceTestLock({ operation: `lab counts: ${command}` }, async () =>
       const runs = qualifiedRuns(keys);
       const buildId = oneBuild(runs);
       const reason = required('--reason');
-      const recorded = [...new Set(runs.flatMap((run) => run.observations.map((entry) => entry.stepId)))];
-      const stepIds = values.has('--steps') ? required('--steps').split(',').filter(Boolean) : recorded;
-      const unrecorded = stepIds.filter((id) => !recorded.includes(id));
-      if (unrecorded.length) throw new Error(`The runs recorded no ${unrecorded.join(', ')}.`);
+      const stepIds = [...new Set(runs.flatMap((run) => run.observations.map((entry) => entry.stepId)))];
       let calibrated = references;
       for (const stepId of stepIds) {
         const result = calibrateLabStep(calibrated, {
@@ -314,7 +310,6 @@ await withWorkspaceTestLock({ operation: `lab counts: ${command}` }, async () =>
         calibrated = result.references;
       }
       await writeReferences(calibrated);
-      await pruneCarryover(calibrated);
       return;
     }
     case 'ungate': {
