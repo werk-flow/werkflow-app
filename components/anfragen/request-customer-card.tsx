@@ -4,8 +4,9 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
 import Link from 'next/link';
-import { Building2, Phone, UserPlus } from 'lucide-react';
+import { MapPin, Phone, User, UserPlus } from 'lucide-react';
 
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -16,7 +17,6 @@ import {
   type ClientRequest,
 } from '@/lib/requests/types';
 import type { RequestDetailData } from './request-detail-content';
-import { SectionTitle } from '@/components/shared/section-title';
 
 interface RequestCustomerCardProps {
   request: ClientRequest;
@@ -37,37 +37,50 @@ interface RequestCustomerCardProps {
 /** The matched customer with site, contact and the caller data captured before the match. */
 function MatchedCustomer({ request, data }: Pick<RequestCustomerCardProps, 'request' | 'data'>) {
   return (
-    <div className="mt-3 space-y-1.5 text-sm">
+    <div className="space-y-1.5 text-sm">
       <Link
         href={`/kunden/${request.clientId}`}
         className={cn(
-          'font-medium text-primary-text underline-offset-4 hover:underline',
+          'font-semibold text-foreground underline-offset-4 hover:underline',
           PRESS_FEEDBACK_CLASS,
         )}
       >
         {data.clientName}
       </Link>
-      {data.siteLabel && (
-        <p className="text-muted-foreground">
-          <span className="font-medium text-foreground">Einsatzort:</span> {data.siteLabel}
+      {data.contactLabel && (
+        <p className="flex gap-2">
+          <User className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            <span className="sr-only">Ansprechpartner: </span>
+            {data.contactLabel}
+          </span>
         </p>
       )}
-      {data.contactLabel && (
-        <p className="text-muted-foreground">
-          <span className="font-medium text-foreground">Ansprechpartner:</span> {data.contactLabel}
-          {data.contactPhone && (
-            <>
-              {' · '}
-              <a
-                href={`tel:${data.contactPhone.replace(/[^\d+]/g, '')}`}
-                className="inline-flex items-center gap-1 text-primary-text underline-offset-4 hover:underline"
-              >
-                <Phone className="size-3.5" />
-                {data.contactPhone}
-              </a>
-            </>
-          )}
-        </p>
+      {data.contactLabel && data.contactPhone && (
+        <a
+          href={`tel:${data.contactPhone.replace(/[^\d+]/g, '')}`}
+          className="flex items-center gap-2 underline-offset-4 hover:underline"
+        >
+          <Phone className="size-4 shrink-0" aria-hidden />
+          {data.contactPhone}
+        </a>
+      )}
+      {data.siteLabel && (
+        <div className="pt-3">
+          <Section
+            title="Einsatzort"
+            density="fact"
+            state={{
+              kind: 'ready',
+              content: (
+                <p className="flex gap-2">
+                  <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {data.siteLabel}
+                </p>
+              ),
+            }}
+          />
+        </div>
       )}
       {(request.callerName || request.callerPhone || request.callerEmail || request.callerAddress) && (
         <div className="mt-3 border-t pt-3">
@@ -146,7 +159,7 @@ function UnmatchedCaller({
   onPromote,
 }: Omit<RequestCustomerCardProps, 'data'> & { callerMatches: CallerMatchList | null }) {
   return (
-    <div className="mt-3 space-y-3">
+    <div className="space-y-3">
       <div className="space-y-1 text-sm">
         <p className="font-medium">{request.callerName || 'Unbekannte/r Anrufer/in'}</p>
         {request.callerPhone && <p className="text-muted-foreground">{request.callerPhone}</p>}
@@ -202,11 +215,7 @@ export function RequestCustomerCard({
   onPromote,
 }: RequestCustomerCardProps) {
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <SectionTitle as="h2">
-        <Building2 className="size-4" />
-        Kunde
-      </SectionTitle>
+    <>
       {request.clientId && data.clientName ? (
         <MatchedCustomer request={request} data={data} />
       ) : (
@@ -222,6 +231,6 @@ export function RequestCustomerCard({
           onPromote={onPromote}
         />
       )}
-    </div>
+    </>
   );
 }

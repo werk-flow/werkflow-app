@@ -1,5 +1,6 @@
 'use client';
 
+import { useRecordNavigation } from '@/components/shared/record-title';
 import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
 import type { RegionState } from '@/components/shared/section';
 import { REQUEST_LIST } from './request-list-copy';
@@ -127,12 +128,14 @@ function AnfragenRows({
   entries: RequestListEntry[];
   isOverdue: (entry: RequestListEntry) => boolean;
 }) {
+  const remember = useRecordNavigation();
   return (
     <ListPageRows>
       {entries.map((entry) => (
         <Link
           key={entry.request.id}
           href={`/anfragen/${entry.request.id}`}
+          onNavigate={() => remember?.(`/anfragen/${entry.request.id}`, entry.request.summary)}
           aria-label={`Anfrage öffnen: ${entry.request.summary}`}
         >
           <div className="min-w-0 flex-1">
@@ -170,6 +173,7 @@ function AnfragenTable({
   isOverdue: (entry: RequestListEntry) => boolean;
 }) {
   const router = useRouter();
+  const remember = useRecordNavigation();
   return (
     <div className="hidden md:block">
       <Table>
@@ -179,7 +183,10 @@ function AnfragenTable({
             <TableRow
               key={entry.request.id}
               interactive
-              onClick={() => router.push(`/anfragen/${entry.request.id}`)}
+              onClick={() => {
+                remember?.(`/anfragen/${entry.request.id}`, entry.request.summary);
+                router.push(`/anfragen/${entry.request.id}`);
+              }}
               {...rowIntentPrefetch(() => router.prefetch(`/anfragen/${entry.request.id}`))}
             >
               <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -190,6 +197,7 @@ function AnfragenTable({
                     middle-click, and Cmd+Click. */}
                 <Link
                   href={`/anfragen/${entry.request.id}`}
+                  onNavigate={() => remember?.(`/anfragen/${entry.request.id}`, entry.request.summary)}
                   onClick={(e) => e.stopPropagation()}
                   className="block truncate font-medium focus-control rounded-sm"
                 >

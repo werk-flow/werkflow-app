@@ -228,7 +228,13 @@ export function requestCloseDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: REQUEST_COPY.closeTitle, exact: true });
 }
 
-/** The detail header's edit action. */
+export async function requestEditTrigger(page: Page): Promise<Locator> {
+  await expect(requestMoreActionsButton(page)).toBeVisible();
+  const button = requestEditButton(page);
+  return (await button.isVisible()) ? button : openRequestMenuItem(page, SHARED_COPY.action.edit);
+}
+
+/** On desktop this opens the dialog directly. On a phone its menu owns the focus return. */
 export function requestEditButton(page: Page): Locator {
   return page.getByRole('button', { name: SHARED_COPY.action.edit, exact: true });
 }
@@ -595,7 +601,7 @@ export async function closeRequestOnDetail(page: Page, reasonLabel: string): Pro
 // Assigns a responsible person on the currently open request detail page via
 // the edit dialog (P1-02 storage, first surfaced as an ownership signal here).
 export async function assignRequestAssigneeViaEditDialog(page: Page, assigneeName: string): Promise<void> {
-  await page.getByRole('button', { name: SHARED_COPY.action.edit, exact: true }).click();
+  await (await requestEditTrigger(page)).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#edit-request-assignee'), assigneeName);

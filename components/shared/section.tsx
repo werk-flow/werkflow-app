@@ -9,7 +9,7 @@ export type RegionState =
   | { kind: 'ready'; content: ReactNode }
   | { kind: 'loading'; skeleton?: ReactElement }
   | { kind: 'empty'; empty: EmptyStateProps }
-  | { kind: 'failed'; message: string; retry?: () => void | Promise<unknown> };
+  | { kind: 'failed'; message: string; detail?: string; retry?: () => void | Promise<unknown> };
 
 /** A read keeps its frame and replaces only the region it owns. */
 export function RegionContent({ state }: { state: RegionState }) {
@@ -20,9 +20,11 @@ export function RegionContent({ state }: { state: RegionState }) {
       return <EmptyState {...state.empty} />;
     case 'failed':
       return state.retry ? (
-        <SectionError title={state.message} onRetry={state.retry} />
+        <SectionError title={state.message} onRetry={state.retry}>
+          {state.detail}
+        </SectionError>
       ) : (
-        <RegionLoadError title={state.message} />
+        <RegionLoadError title={state.message}>{state.detail}</RegionLoadError>
       );
     case 'loading':
       return state.skeleton ?? <Skeleton className="h-5 w-3/4" />;
@@ -32,7 +34,7 @@ export function RegionContent({ state }: { state: RegionState }) {
 type SectionProps = {
   title?: string;
   count?: number;
-  density?: 'regular' | 'compact';
+  density?: 'regular' | 'compact' | 'fact';
   state: RegionState;
 };
 
@@ -44,14 +46,14 @@ export function Section({ title, count, density = 'regular', state }: SectionPro
         <div
           data-pattern-region="heading"
           className={
-            density === 'compact' ? 'mb-1 flex items-baseline gap-2.5' : 'mb-2.5 flex items-baseline gap-2.5'
+            density !== 'regular' ? 'mb-1 flex items-baseline gap-2.5' : 'mb-2.5 flex items-baseline gap-2.5'
           }
         >
           {title &&
             (state.kind === 'loading' ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <SectionTitle as="h2" className="text-foreground">
+              <SectionTitle as="h2" fact={density === 'fact'} className="text-foreground">
                 {title}
               </SectionTitle>
             ))}

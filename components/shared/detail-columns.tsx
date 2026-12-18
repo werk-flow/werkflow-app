@@ -14,6 +14,9 @@ import { cn } from '@/lib/utils';
  * it cannot stick out of its card either. A table keeps normal wrapping.
  */
 const DETAIL_COLUMN_LAYOUTS = {
+  /** The left facts column and the work beside it, with room for a third column on wide screens. */
+  record:
+    'gap-6 @4xl/detail:grid-cols-[--spacing(70)_minmax(0,1fr)] @4xl/detail:gap-x-8 @7xl/detail:has-[[data-pattern-region=side]]:grid-cols-[--spacing(70)_minmax(0,1fr)_--spacing(80)]',
   /** Two equal columns from a 56rem content width: the job detail. */
   halves: 'gap-6 @4xl/detail:grid-cols-2',
   /** Facts beside a wider work column from 56rem: the project detail. */
@@ -24,8 +27,6 @@ const DETAIL_COLUMN_LAYOUTS = {
   'main-and-aside': 'gap-6 @4xl/detail:grid-cols-[minmax(0,1fr)_20rem]',
   /** A main column beside a side column of at least 18rem from 56rem: the installed equipment. */
   'main-and-wide-aside': 'gap-6 @4xl/detail:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]',
-  /** Two fact cards side by side from 48rem: the request. */
-  pair: 'gap-4 @3xl/detail:grid-cols-2',
   /** A card grid, two from 48rem and three from 80rem: the personnel record. */
   cards: 'gap-6 @3xl/detail:grid-cols-2 @7xl/detail:grid-cols-3',
 } as const;

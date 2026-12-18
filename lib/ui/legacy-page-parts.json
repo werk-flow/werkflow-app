@@ -23,7 +23,6 @@
   "app/(app)/auftraege/(page)/page.tsx#PageHeader": 2,
   "app/(app)/mitarbeiter/[userId]/loading.tsx#PageHeader": 1,
   "app/(app)/mitarbeiter/(page)/page.tsx#PageHeader": 2,
-  "app/(app)/anfragen/[requestId]/loading.tsx#PageHeader": 1,
   "app/(support)/support/aufnehmen/page.tsx#PageHeader": 1,
   "app/(support)/support/(page)/page.tsx#PageHeader": 1,
   "app/(app)/inventar/bestellungen/[orderId]/page.tsx#PageHeader": 1,

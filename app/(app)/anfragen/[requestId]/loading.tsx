@@ -1,62 +1,106 @@
+import { Link2, Wrench } from 'lucide-react';
+import { REQUEST_DOCUMENTS_DESCRIPTION, requestBack } from '@/components/anfragen/request-frame';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Section } from '@/components/shared/section';
+import { RecordPage } from '@/components/shared/record-page';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
-function FactCardSkeleton({ lines }: { lines: number }) {
+function Lines({ rows }: { rows: number }) {
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <Skeleton className="h-4 w-24" />
-      <div className="mt-3 space-y-1.5">
-        {Array.from({ length: lines }).map((_, index) => (
-          <Skeleton key={index} className="h-5 w-full max-w-64" />
-        ))}
-      </div>
+    <div className="space-y-1.5">
+      {Array.from({ length: rows }, (_, index) => (
+        <Skeleton key={index} className="h-5 w-full max-w-64" />
+      ))}
     </div>
   );
 }
 
-// Mirrors RequestDetailContent: customer and detail cards side by side, the
-// contextual documents section, then the history card.
 export default function AnfrageDetailLoading() {
   return (
-    <PageShell>
-      <PageHeader
-        breadcrumbs={[{ label: 'Anfragen', href: '/anfragen' }]}
-        title={<Skeleton className="h-7 w-64 max-w-full sm:h-8" />}
-        badges={
-          <span className="flex flex-wrap items-center gap-2">
-            <Skeleton className="h-5 w-14 rounded-full" />
-            <Skeleton className="h-5 w-12 rounded-full" />
-          </span>
-        }
-        subtitle={<Skeleton className="h-4 w-72 max-w-full" />}
-        actions={<Skeleton className="h-9 w-32" />}
-      />
-      <PageBody maxWidth="content">
-        <div className="space-y-4">
-          <DetailColumns layout="pair">
-            <FactCardSkeleton lines={4} />
-            <FactCardSkeleton lines={5} />
-          </DetailColumns>
-          <ContextualDocumentsSkeleton
-            description="Fotos, Nachrichten oder Unterlagen zur Anfrage. Bei einer Umwandlung werden sie automatisch mit dem Auftrag oder Projekt verknüpft."
-            canUpload
-          />
-          <div className="rounded-lg border bg-card p-4 sm:p-5">
-            <Skeleton className="h-4 w-24" />
-            <div className="mt-3 space-y-2">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="flex items-baseline gap-2">
-                  <Skeleton className="h-4 w-28 shrink-0" />
-                  <Skeleton className="h-4 w-56 max-w-full" />
+    <RecordPage
+      back={requestBack}
+      number="Anfrage"
+      state={{
+        kind: 'loading',
+        next: {
+          label: 'Umwandeln',
+          secondary: (
+            <>
+              <ButtonSkeleton size="sm" variant="outline">
+                <Wrench />
+                Als Servicefall übernehmen
+              </ButtonSkeleton>
+              <ButtonSkeleton size="sm" variant="outline">
+                <Link2 />
+                Zu Arbeit hinzufügen
+              </ButtonSkeleton>
+            </>
+          ),
+        },
+        facts: {
+          title: 'Kunde',
+          state: {
+            kind: 'loading',
+            skeleton: (
+              <>
+                <Lines rows={1} />
+                <div className="pt-4">
+                  <Section
+                    title="Einsatzort"
+                    density="fact"
+                    state={{ kind: 'loading', skeleton: <Lines rows={2} /> }}
+                  />
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </PageBody>
-    </PageShell>
+              </>
+            ),
+          },
+        },
+        main: {
+          title: 'Details',
+          state: {
+            kind: 'loading',
+            skeleton: <RequestDetailsSkeleton />,
+          },
+        },
+        side: {
+          afterMain: {
+            state: {
+              kind: 'loading',
+              skeleton: (
+                <ContextualDocumentsSkeleton
+                  description={REQUEST_DOCUMENTS_DESCRIPTION}
+                  canUpload
+                  emphasizeUpload={false}
+                />
+              ),
+            },
+          },
+        },
+        history: { title: 'Verlauf', state: { kind: 'loading', skeleton: <Lines rows={2} /> } },
+      }}
+    />
+  );
+}
+
+function RequestDetailsSkeleton() {
+  return (
+    <>
+      <Lines rows={5} />
+      <Skeleton className="mt-1 h-4 w-56 max-w-full" />
+      <Skeleton className="mt-1.5 h-8 w-24" />
+      <div className="mt-1.5">
+        <Lines rows={3} />
+      </div>
+      <div className="mt-3 border-t pt-3">
+        <Section
+          title="Beschreibung"
+          state={{
+            kind: 'loading',
+            skeleton: <Skeleton className="h-5 w-full max-w-xl max-md:h-10" />,
+          }}
+        />
+      </div>
+    </>
   );
 }

@@ -302,11 +302,14 @@ test('primary actions count each view and each dialog separately and exempt only
   await expectPrimaryActions(page, 'probe', testInfo);
   await show(page, primary + '<button style="background:var(--primary-hover)">Weiter</button>');
   await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
-  await show(page, primary + primary + primary + '<div role="dialog">' + primary + '</div>');
-  await expectPrimaryActions(
-    page,
-    'admin:/anfragen/[requestId]:dialog:requests.new-dialog:ready:1280:light',
-    testInfo,
+  // The dialog inherits the request page's single-action limit for the view behind it.
+  const requestDialog = 'admin:/anfragen/[requestId]:dialog:requests.new-dialog:ready:1280:light';
+  const dialog = '<div role="dialog">' + primary + '</div>';
+  await show(page, primary + dialog);
+  await expectPrimaryActions(page, requestDialog, testInfo);
+  await show(page, primary + primary + dialog);
+  await expect(expectPrimaryActions(page, requestDialog, testInfo)).rejects.toThrow(
+    'admin:/anfragen/[requestId]:page::ready:1280:light:main: Speichern, Speichern',
   );
   await show(
     page,
