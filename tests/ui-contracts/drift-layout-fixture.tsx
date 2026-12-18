@@ -1,0 +1,208 @@
+import type { ReactNode } from 'react';
+
+// The pages of the layout check's planted-defect proofs (drift-layouts.spec.ts): a list page, a chat page,
+// a form taller than the phone and a dialog marked as #998's parts mark themselves, each arranged as its layout in the spec says, plus
+// the one fault the spec names. Plain blocks stand in for the parts' content: only the arrangement counts.
+// The page carries only the classes the app's stylesheet holds; other lengths are inline.
+
+export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog';
+
+/** Each fault breaks one promise of a layout. */
+const LAYOUT_FAULTS = [
+  'swapped',
+  'missing',
+  'extra',
+  'wrong-parent',
+  'unnamed-nested',
+  'spilled-list',
+  'covered-last-row',
+  'bar-outside-inset',
+  'undocked-composer',
+  'short-root',
+  'undocked-dialog-actions',
+  'stray-dialog-colour',
+  'clipped-actions',
+  'aside-chats',
+] as const;
+export type LayoutFault = (typeof LAYOUT_FAULTS)[number];
+
+function Rows({ count }: { count: number }): ReactNode {
+  return Array.from({ length: count }, (_, index) => (
+    <p key={index} className="border-b py-2 text-sm">
+      Auftrag {index + 1}
+    </p>
+  ));
+}
+
+function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selected: boolean }): ReactNode {
+  const tools = fault === 'missing' ? null : <div data-pattern-region="tools">Suche</div>;
+  const tabs = (
+    <div data-pattern-region="tabs" className={fault === 'swapped' ? undefined : 'sm:order-first'}>
+      Offen · Erledigt
+    </div>
+  );
+  const bar = fault === 'bar-outside-inset' ? 'fixed inset-x-0 bottom-0' : 'absolute inset-x-0 bottom-0';
+  return (
+    <main className="flex min-h-dvh flex-col bg-background p-4 text-foreground">
+      <div data-pattern="list-page" className="flex flex-col gap-4">
+        <div data-pattern-region="header" className="flex justify-between">
+          <h1 className="text-2xl font-semibold">Aufträge</h1>
+          {fault !== 'wrong-parent' && (
+            <div data-pattern-region="primary" className="hidden md:block">
+              Auftrag anlegen
+            </div>
+          )}
+        </div>
+        {fault === 'wrong-parent' && (
+          <div data-pattern-region="primary" className="hidden md:block">
+            Auftrag anlegen
+          </div>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {fault === 'swapped' && tabs}
+          {tools}
+          {fault !== 'swapped' && tabs}
+        </div>
+        {fault === 'extra' && <div data-pattern-region="filters">Gewerk</div>}
+        <div
+          data-pattern-region="results"
+          className="relative"
+          style={fault === 'covered-last-row' ? undefined : { paddingBottom: '3.5rem' }}
+        >
+          {/* A long list in its scroll body stays inside its region; spilled out, it runs into the next row. */}
+          <div className={fault === 'spilled-list' ? 'max-h-64' : 'max-h-64 overflow-auto'}>
+            <Rows count={40} />
+          </div>
+          {fault === 'unnamed-nested' && (
+            <form data-pattern="form">
+              <div data-pattern-region="fields">Notiz</div>
+            </form>
+          )}
+          {selected && (
+            <div data-pattern="bulk-bar" className={`${bar} flex h-12 items-center gap-4 bg-muted`}>
+              <span data-pattern-region="count">2 ausgewählt</span>
+              <span data-pattern-region="actions">Zuweisen</span>
+              <span data-pattern-region="clear">Aufheben</span>
+            </div>
+          )}
+        </div>
+        <div data-pattern-region="primary" className="md:hidden">
+          Auftrag anlegen
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
+  // On the phone the recent chats stand in the conversation's scroll body, under its messages, and run on
+  // below the fold; on the desktop they stand beside it. The frame keeps room below the page, as the app
+  // keeps it for the clock dock.
+  const chats = (className: string): ReactNode => (
+    <div data-pattern-region="chats" className={className}>
+      <Rows count={10} />
+    </div>
+  );
+  return (
+    <main className="flex h-dvh flex-col bg-background text-foreground">
+      <div className="flex min-h-0 flex-1 flex-col" style={{ paddingBottom: '2.75rem' }}>
+        <div
+          data-pattern="chat-page"
+          className={
+            fault === 'short-root' ? 'flex flex-col md:flex-row' : 'flex min-h-0 flex-1 flex-col md:flex-row'
+          }
+        >
+          {chats(fault === 'aside-chats' ? 'md:w-64' : 'hidden md:block md:w-64')}
+          <div data-pattern-region="conversation" className="flex min-h-0 flex-1 flex-col">
+            <div data-pattern-region="header">
+              <h1 className="text-2xl font-semibold">KI-Assistent</h1>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Rows count={12} />
+              {fault !== 'aside-chats' && chats('md:hidden')}
+            </div>
+            <div
+              data-pattern-region="composer"
+              className={fault === 'undocked-composer' ? 'mb-6' : undefined}
+            >
+              Nachricht
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** A form longer than the phone: the page scrolls to its actions, unless a box that does not scroll cuts them off. */
+function FormPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
+  return (
+    <main className="bg-background p-4 text-foreground">
+      <form data-pattern="form" className="flex flex-col gap-4">
+        <div data-pattern-region="header">
+          <h1 className="text-2xl font-semibold">Mitarbeiter</h1>
+        </div>
+        <div
+          className={
+            fault === 'clipped-actions' ? 'flex max-h-96 flex-col gap-4 overflow-hidden' : 'contents'
+          }
+        >
+          <div data-pattern-region="fields">
+            <Rows count={40} />
+          </div>
+          <div data-pattern-region="actions">Abbrechen · Speichern</div>
+        </div>
+      </form>
+    </main>
+  );
+}
+
+function DialogLayer({ fault }: { fault: LayoutFault | undefined }): ReactNode {
+  return (
+    <>
+      <ListPage fault={undefined} selected={false} />
+      <div
+        role="dialog"
+        aria-label="Termin"
+        className="fixed flex flex-col bg-background"
+        style={{ inset: '4rem 1rem' }}
+      >
+        <div data-pattern="dialog" className="flex min-h-0 flex-1 flex-col">
+          <div data-pattern-region="header">Termin</div>
+          <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
+            <form data-pattern="form" className="flex min-h-0 flex-1 flex-col">
+              <div data-pattern-region="fields" className="min-h-0 flex-1 overflow-auto">
+                <Rows count={20} />
+                {fault === 'stray-dialog-colour' && <p style={{ color: '#7a2be2' }}>Fremd</p>}
+              </div>
+              <div
+                data-pattern-region="actions"
+                className={fault === 'undocked-dialog-actions' ? 'mb-4' : undefined}
+              >
+                Abbrechen · Speichern
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function isFault(name: string | undefined): name is LayoutFault {
+  return LAYOUT_FAULTS.some((fault) => fault === name);
+}
+
+export function DriftLayoutFixture(): ReactNode {
+  const { page, fault: name, selected = false } = window.uiContractDriftLayout ?? { page: 'list' };
+  const fault = isFault(name) ? name : undefined;
+  return page === 'chat' ? (
+    <ChatPage fault={fault} />
+  ) : page === 'form' ? (
+    <FormPage fault={fault} />
+  ) : page === 'dialog' ? (
+    <DialogLayer fault={fault} />
+  ) : (
+    <ListPage fault={fault} selected={selected} />
+  );
+}

@@ -1,0 +1,226 @@
+import { expect, test, type Page } from '@playwright/test';
+import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
+import { layoutFindings } from '../../lib/testing/drift/layout-measure';
+import { arrangementAt, type Layout, type LayoutWidth } from '../../lib/testing/drift/layouts';
+import { SCOPE_ROOT, inScope, outermostPatterns, type Scope } from '../../lib/testing/drift/patterns';
+import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
+import type { LayoutFault, LayoutPage } from './drift-layout-fixture';
+import { openContractFixture } from './open-fixture';
+
+// Planted-defect proofs of the layout check (lib/testing/drift/layout-measure.ts, #848 "No drift", rule 5):
+// each page arranged as its layout says passes, and each planted fault fails. The page carries the app's
+// compiled stylesheet, so widths and breakpoints are the app's.
+
+const BULK_BAR = {
+  pattern: 'bulk-bar',
+  floats: true,
+  when: 'selected',
+  rows: [['count', 'actions', 'clear']],
+} as const;
+
+const LAYOUTS = {
+  list: {
+    pattern: 'list-page',
+    375: { rows: ['header', 'tools', 'tabs', 'results', 'primary'], nested: { results: BULK_BAR } },
+    1280: {
+      rows: ['header', ['tabs', 'tools'], 'results'],
+      inside: { header: ['primary'] },
+      nested: { results: BULK_BAR },
+    },
+  },
+  chat: {
+    pattern: 'chat-page',
+    375: {
+      rows: ['conversation'],
+      inside: { conversation: ['header', 'chats', 'composer'] },
+      docked: ['composer'],
+    },
+    1280: {
+      rows: [['chats', 'conversation']],
+      inside: { conversation: ['header', 'composer'] },
+      docked: ['composer'],
+    },
+  },
+  form: {
+    pattern: 'form',
+    375: { rows: ['header', 'fields', 'actions'] },
+    1280: { rows: ['header', 'fields', 'actions'] },
+  },
+  dialog: {
+    pattern: 'dialog',
+    scope: 'layer',
+    375: {
+      rows: ['header', 'body'],
+      nested: { body: { pattern: 'form', rows: ['fields', 'actions'], docked: ['actions'] } },
+    },
+    1280: {
+      rows: ['header', 'body'],
+      nested: { body: { pattern: 'form', rows: ['fields', 'actions'], docked: ['actions'] } },
+    },
+  },
+} as const satisfies Record<LayoutPage, Layout>;
+
+const HEADING: Record<LayoutPage, string> = {
+  list: 'Aufträge',
+  chat: 'KI-Assistent',
+  form: 'Mitarbeiter',
+  dialog: 'Aufträge',
+};
+
+type Shown = { page: LayoutPage; fault?: LayoutFault; selected?: boolean };
+
+async function show(page: Page, width: LayoutWidth, shown: Shown): Promise<void> {
+  await page.setViewportSize({ width, height: 800 });
+  await page.addInitScript((layout) => {
+    window.uiContractDriftLayout = layout;
+  }, shown);
+  await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: HEADING[shown.page] });
+}
+
+/** The layout check's findings, as the drift check runs it: in the layout's scope, the root alone in it. */
+async function problems(
+  page: Page,
+  width: LayoutWidth,
+  shown: Shown,
+  selected = shown.selected ?? false,
+): Promise<string[]> {
+  const layout: Layout = LAYOUTS[shown.page];
+  const scope: Scope = layout.scope ?? 'main';
+  return inScope(page, scope, async () => {
+    expect(await outermostPatterns(page)).toEqual([layout.pattern]);
+    const arrangement = arrangementAt(layout, width);
+    const found = await layoutFindings(page, { pattern: layout.pattern, arrangement, selected });
+    return found.map(({ found: problem }) => problem);
+  });
+}
+
+for (const width of [375, 1280] as const)
+  for (const shown of [
+    { page: 'list' },
+    { page: 'list', selected: true },
+    { page: 'chat' },
+    { page: 'form' },
+    { page: 'dialog' },
+  ] as const)
+    test(`the ${shown.page} page${'selected' in shown ? ' with rows selected' : ''} keeps its layout at ${width} px`, async ({
+      page,
+    }) => {
+      await show(page, width, shown);
+      expect(await problems(page, width, shown)).toEqual([]);
+    });
+
+/** Each fault, the width it shows at, and the problem the check reports. */
+const FAULTS: readonly {
+  fault: LayoutFault;
+  page: LayoutPage;
+  width: LayoutWidth;
+  selected?: true;
+  problem: string | RegExp;
+}[] = [
+  {
+    fault: 'swapped',
+    page: 'list',
+    width: 375,
+    problem: 'list-page: tabs starts above the end of the row before it in the top',
+  },
+  { fault: 'missing', page: 'list', width: 1280, problem: 'list-page: tools is named, but does not show' },
+  {
+    fault: 'extra',
+    page: 'list',
+    width: 1280,
+    problem: 'list-page: filters shows, but the layout does not name it',
+  },
+  {
+    fault: 'wrong-parent',
+    page: 'list',
+    width: 1280,
+    problem: 'list-page: primary stands in the top, not in header',
+  },
+  {
+    fault: 'unnamed-nested',
+    page: 'list',
+    width: 1280,
+    problem: 'form shows nested in results, where the layout names no form',
+  },
+  {
+    fault: 'spilled-list',
+    page: 'list',
+    width: 375,
+    problem: 'list-page: primary starts above the end of the row before it in the top',
+  },
+  {
+    fault: 'covered-last-row',
+    page: 'list',
+    width: 375,
+    selected: true,
+    problem: /^the floating bulk-bar covers \d+ elements of results, scrolled to its end$/,
+  },
+  {
+    fault: 'bar-outside-inset',
+    page: 'list',
+    width: 375,
+    selected: true,
+    problem: 'the floating bulk-bar leaves the width of results',
+  },
+  {
+    fault: 'undocked-composer',
+    page: 'chat',
+    width: 375,
+    problem: /^chat-page: composer ends at \d+ px, not at the root's bottom, \d+ px$/,
+  },
+  {
+    fault: 'short-root',
+    page: 'chat',
+    width: 1280,
+    problem: /^chat-page: the root ends at \d+ px, not at the bottom of main's content, \d+ px$/,
+  },
+  {
+    fault: 'clipped-actions',
+    page: 'form',
+    width: 375,
+    problem: 'form: actions is named, but does not show',
+  },
+  {
+    fault: 'aside-chats',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: chats stands in the top, not in conversation',
+  },
+  {
+    fault: 'undocked-dialog-actions',
+    page: 'dialog',
+    width: 375,
+    problem: /^form: actions ends at \d+ px, not at the root's bottom, \d+ px$/,
+  },
+];
+
+for (const { fault, page: shownPage, width, selected, problem } of FAULTS)
+  test(`the layout check refuses ${fault} at ${width} px`, async ({ page }) => {
+    const shown: Shown = selected ? { page: shownPage, fault, selected } : { page: shownPage, fault };
+    await show(page, width, shown);
+    const found = await problems(page, width, shown);
+    expect(
+      found.some((entry) => (typeof problem === 'string' ? entry === problem : problem.test(entry))),
+      found.join('\n'),
+    ).toBe(true);
+  });
+
+test('a part shown only while rows are selected does not show without a selection', async ({ page }) => {
+  await show(page, 1280, { page: 'list', selected: true });
+  expect(await problems(page, 1280, { page: 'list' }, false)).toContain(
+    'bulk-bar shows nested in results, where the layout names no bulk-bar',
+  );
+});
+
+test('a part shown only while rows are selected shows with a selection', async ({ page }) => {
+  await show(page, 1280, { page: 'list' });
+  expect(await problems(page, 1280, { page: 'list' }, true)).toContain('bulk-bar does not show in results');
+});
+
+test('in a layer, Grundlagen is measured in the topmost dialog', async ({ page }) => {
+  await show(page, 1280, { page: 'dialog', fault: 'stray-dialog-colour' });
+  await placeGrundlagenProbes(page);
+  const glyphs = grundlagenReference().glyphs;
+  const inLayer = await inScope(page, 'layer', () => grundlagenFindings(page, glyphs, SCOPE_ROOT));
+  expect(inLayer.map(({ rule }) => rule)).toContain('colour');
+});

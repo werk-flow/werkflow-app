@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { AiToolRow } from '@/lib/ai/thread-types';
-import { KI_LAYOUTS } from '@/lib/testing/drift/ki-layouts';
+import { KI_PANEL_LAYOUT } from '@/lib/testing/drift/ki-layouts';
 import { switchScheme } from '@/lib/testing/scheme';
 import { PANEL_THREAD } from './ki-panel-thread';
 import { openContractFixture } from './open-fixture';
@@ -57,7 +57,7 @@ for (const width of [375, 1280] as const) {
     });
     await page.getByRole('button', { name: 'Panel öffnen' }).click();
     const sheet = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
-    const layout = KI_LAYOUTS['admin-ki-auftrag'];
+    const layout = KI_PANEL_LAYOUT;
     const panel = sheet.locator(`[data-pattern="${layout.pattern}"]`);
     await expect
       .poll(() =>
