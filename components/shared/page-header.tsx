@@ -166,9 +166,7 @@ export function PageHeader({
 
 /** A title that fits on one line leaves the rest of the space to the body. */
 export function RecordHeading({ children }: { children: ReactNode }) {
-  return (
-    <h1 className="min-h-7 text-2xl font-semibold leading-7 md:min-h-8 md:pr-48 md:leading-8">{children}</h1>
-  );
+  return <h1 className="min-h-7 text-2xl font-semibold max-md:leading-7 md:min-h-8 md:pr-48">{children}</h1>;
 }
 
 function RecordHeader({
