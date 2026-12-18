@@ -27,6 +27,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
         screen,
         async ({ page, scope, width, scheme }) => {
           await expectNoDrift(page, testInfo, screen.id, { width, scheme });
+          await screen.check?.(page, { width, scheme });
           if (screen.reveal)
             await scope
               .getByText(screen.reveal, { exact: true })

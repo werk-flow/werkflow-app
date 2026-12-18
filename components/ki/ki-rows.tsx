@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronRight, CircleDashed, CircleCheck, ListTodo, Pencil } from 'lucide-react';
+import { Check, ChevronRight, CircleDashed, ListTodo, Pencil } from 'lucide-react';
 // eslint-disable-next-line no-restricted-syntax -- a status glyph, not a search field
 import { Search } from 'lucide-react';
 
@@ -223,9 +223,9 @@ export function KiTodoList({ row }: { row: AiTodoRow }) {
       </p>
       <ul aria-label="Plan" className="space-y-1 pl-6">
         {row.steps.map((step, index) => (
-          <li key={index} className="flex gap-2">
+          <li key={index} className="flex items-start gap-2">
             {step.done ? (
-              <CircleCheck className="mt-0.5 size-4 shrink-0 text-success-text" aria-hidden="true" />
+              <Marker name="fulfilled">{null}</Marker>
             ) : (
               <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             )}

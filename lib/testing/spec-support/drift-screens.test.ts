@@ -35,6 +35,12 @@ test('the Grundlagen reference renders each sized part, plain and in the field-w
 
 test('the Grundlagen reference names the icons Grundlagen shows', () => {
   expect(grundlagenGlyphs()).toEqual(
-    expect.arrayContaining(['lucide-wrench', 'lucide-paperclip', 'lucide-camera']),
+    expect.arrayContaining([
+      'lucide-wrench',
+      'lucide-paperclip',
+      'lucide-camera',
+      'lucide-list-todo',
+      'lucide-circle-dashed',
+    ]),
   );
 });

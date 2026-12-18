@@ -139,8 +139,13 @@ test.describe('@AUDIT-VISUAL rendered references of every page family', () => {
 test.describe('@AUDIT-VISUAL converted screens hold to Grundlagen and their pattern', () => {
   for (const screen of COMPANY_SCREENS.filter(({ id }) => CONVERTED_SCREENS.includes(id)))
     test(`${screen.id} has no drift`, async ({ rolePage, browser, baseURL, world }, testInfo) => {
-      await inEachCompanyView({ rolePage, browser, baseURL, world }, screen, ({ page, width, scheme }) =>
-        expectNoDrift(page, testInfo, screen.id, { width, scheme }),
+      await inEachCompanyView(
+        { rolePage, browser, baseURL, world },
+        screen,
+        async ({ page, width, scheme }) => {
+          await expectNoDrift(page, testInfo, screen.id, { width, scheme });
+          await screen.check?.(page, { width, scheme });
+        },
       );
     });
 });
