@@ -153,6 +153,30 @@
   --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 12v4'/><path d='M12 20h.01'/><path d='M17 18h.5a1 1 0 0 0 0-9h-1.79A7 7 0 1 0 7 17.708'/></svg>");
 }
 
+/* Anchor a selection to its page column, above the clock dock. */
+div:has(> [data-page-body] [data-pattern='bulk-bar']) {
+  position: relative;
+}
+
+/* The bar changes shape only with its available width. Keep the same line height for the count. */
+@layer utilities {
+  @variant @max-md {
+    .bulk-count {
+      width: min-content;
+      font-size: var(--text-action);
+    }
+    .bulk-choice {
+      flex-direction: column;
+      gap: 0;
+      padding-inline: 0;
+      span {
+        font-size: var(--text-xs);
+        line-height: var(--text-xs--line-height);
+      }
+    }
+  }
+}
+
 /*
  * Employee phone targets reach portals too, so the field worker's shell marks the body. One
  * media block and one body selector hold them all: each utility of its own repeated both.

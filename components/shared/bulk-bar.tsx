@@ -74,13 +74,10 @@ function Choice({ action, loading, hidden }: { action: Action; loading: boolean;
       onClick={onClick}
       disabled={loading || disabled}
       inert={hidden}
-      className={cn(
-        'w-auto md:w-auto @md:px-3 @max-md:flex-col @max-md:gap-0',
-        hidden && 'invisible absolute',
-      )}
+      className={cn('bulk-choice w-auto md:w-auto px-3', hidden && 'invisible absolute')}
     >
       <Icon className={tone} />
-      <span className={cn(tone, '@max-md:text-xs')}>{label}</span>
+      <span className={tone}>{label}</span>
     </Button>
   );
 }
@@ -161,7 +158,7 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
           <div
             data-pattern-region="count"
             aria-live="polite"
-            className="ml-2 shrink-0 font-semibold text-accent-foreground text-center @max-md:w-min @max-md:text-action"
+            className="ml-2 shrink-0 font-semibold text-accent-foreground text-center bulk-count"
           >
             {loading ? (
               <Skeleton>
@@ -174,14 +171,14 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
               <ErrorText className="sr-only">Auswahl konnte nicht geladen werden.</ErrorText>
             )}
           </div>
-          <div className="mx-1.5 h-4.5 w-px shrink-0 bg-border" />
+          <div className="ml-1.5 mr-1.5 h-4.5 w-px shrink-0 bg-border" />
           <div data-pattern-region="actions" className="flex min-w-0 grow items-center justify-end gap-1">
             {actions.map((action, index) => (
               <Choice key={action.label} action={action} loading={loading} hidden={index >= limit} />
             ))}
             {limit < actions.length && <MoreActions actions={actions.slice(limit)} loading={loading} />}
           </div>
-          <div className="mx-1.5 h-4.5 w-px shrink-0 bg-border" />
+          <div className="ml-1.5 mr-1.5 h-4.5 w-px shrink-0 bg-border" />
           <Button
             data-pattern-region="clear"
             type="button"
