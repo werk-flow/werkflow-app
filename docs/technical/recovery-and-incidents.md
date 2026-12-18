@@ -96,9 +96,9 @@ Check the path without an outage:
 | Dates | Groups |
 | --- | --- |
 | Days 1, 2, 3, 7 and 14 ahead, retained failed suite dates, the first month end and year end past day 14, and the year turn (00:30 in Berlin, still December 31 in UTC) | Unit, SQL and component |
-| Day 14, on Sundays also that month end and year end, and every date the open issue names for a browser job, each only if it is at least a day before the runner's certificate expires | Every browser group |
+| Day 14, on Sundays also that month end and year end, and every date the open issue names for a browser job | Every browser group |
 
-The runner's agent reaches GitHub over TLS. On a clock past that certificate's expiry, GitHub shuts the runner down 13 to 20 minutes later: after a suite job or one component area ends, before a browser job does. The plan reads the expiry of the agent's hosts. A date whose midday is not a full day before it runs each component area in its own job and no browser jobs, until GitHub renews the certificate. A runner lost this way reports "The runner has received a shutdown signal", or a cancelled job with no log.
+Each date runs only if its job starts at least a day before the runner's certificate expires. The runner's agent reaches GitHub over TLS. On a clock past that certificate's expiry, GitHub shuts the runner down at no fixed time: a 13-minute job survived, and one of a 6- to 9-minute component area was lost on the same date. The plan reads the expiry of the agent's hosts and logs each date it holds, until GitHub renews the certificate. A runner lost this way reports "The runner has received a shutdown signal", or a cancelled job with no log.
 
 Failed midday suite dates stay until passing or arrival. A date keeps its browser jobs while the issue names it, so a green run cannot close the issue on a date it skipped, except a date past the horizon, whose browser jobs could not have run. Started by hand, `gh workflow run date-lookahead.yml -f date=<YYYY-MM-DD>` reruns one date and reports nothing.
 

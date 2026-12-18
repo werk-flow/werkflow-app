@@ -226,49 +226,29 @@ test('a day runs the suite and every component shard, and a browser day also eve
   ]);
 });
 
-test("a browser leg runs only on a date that ends a day before the runner agent's certificate expires", () => {
-  const certificateExpiry = new Date('2026-12-22T23:59:59Z');
+test("a date gets legs only when it ends a day before the runner agent's certificate expires", () => {
   const legs = lookaheadLegs([askedDay('2026-12-21'), askedDay('2026-12-22'), askedDay('2026-12-31')], {
     ...input,
-    certificateExpiry,
+    certificateExpiry: new Date('2026-12-22T23:59:59Z'),
   });
 
-  // Past the expiry GitHub shuts the runner down after 13 to 20 minutes; the suite ends first.
-  expect(legs.filter((leg) => !leg.name.includes('/ Components')).map((leg) => leg.name)).toEqual([
+  // Past the expiry GitHub shuts the runner down at no fixed time, so no leg of any size is safe there.
+  expect(legs.map((leg) => leg.name)).toEqual([
     '2026-12-21 asked / Suite',
+    '2026-12-21 asked / Components 1',
+    '2026-12-21 asked / Components 2',
     '2026-12-21 asked / Browser 1',
     '2026-12-21 asked / Browser 2',
-    '2026-12-22 asked / Suite',
-    '2026-12-31 asked / Suite',
   ]);
 });
 
-test("past the runner agent's certificate each component area runs in a leg of its own, and none is lost", () => {
-  const componentLegs = (date: string) =>
-    lookaheadLegs([askedDay(date)], { ...input, certificateExpiry: new Date('2026-12-22T23:59:59Z') })
-      .filter((leg) => leg.name.includes('/ Components'))
-      .map((leg) => [leg.name, leg.slug, leg.groups]);
+test('a date keeps a whole day between its leg start and the expiry', () => {
+  const legCount = (certificateExpiry: string) =>
+    lookaheadLegs([askedDay('2026-12-21')], { ...input, certificateExpiry: new Date(certificateExpiry) })
+      .length;
 
-  expect(componentLegs('2026-12-21').map(([, , groups]) => groups)).toEqual([
-    'ui:contracts:calendar,ui:contracts:work',
-    'ui:contracts:shell',
-  ]);
-  expect(componentLegs('2026-12-31')).toEqual([
-    ['2026-12-31 asked / Components 1', '2026-12-31-asked-components-1', 'ui:contracts:calendar'],
-    ['2026-12-31 asked / Components 2', '2026-12-31-asked-components-2', 'ui:contracts:work'],
-    ['2026-12-31 asked / Components 3', '2026-12-31-asked-components-3', 'ui:contracts:shell'],
-  ]);
-});
-
-test('a browser leg keeps a whole day between its midday start and the expiry', () => {
-  const browserLegs = (certificateExpiry: string) =>
-    lookaheadLegs([askedDay('2026-12-21')], {
-      ...input,
-      certificateExpiry: new Date(certificateExpiry),
-    }).filter((leg) => leg.browser).length;
-
-  expect(browserLegs('2026-12-22T11:00:00.000Z')).toBe(2);
-  expect(browserLegs('2026-12-22T10:59:59.999Z')).toBe(0);
+  expect(legCount('2026-12-22T11:00:00.000Z')).toBe(5);
+  expect(legCount('2026-12-22T10:59:59.999Z')).toBe(0);
 });
 
 test("the runner agent's hosts are read from its journal, each once", () => {
