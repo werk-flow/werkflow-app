@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { errorCode } from './error-code';
 
@@ -73,24 +73,34 @@ function processGone(processId: number): boolean {
 
 /**
  * Removes the workspace lock of an owner process that no longer runs, as an explicit recovery: a killed
- * run never released it, and no automatic run may take it over. A live owner's lock stays. Returns the
- * released owner's text.
+ * run never released it, and no automatic run may take it over. A live owner's lock stays. Recoveries
+ * run one at a time, so none can remove a lock another recovery already replaced. Returns the released
+ * owner's text.
  */
 export function releaseDeadWorkspaceLock(repositoryRoot?: string): string {
   const path = workspaceTestLockPath(repositoryRoot);
-  const owner = readWorkspaceLockOwner(path);
-  if (!processGone(owner.processId))
+  const recovery = `${path}.release`;
+  let descriptor: number;
+  try {
+    descriptor = openSync(recovery, 'wx');
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error;
     throw new Error(
-      `Process ${owner.processId} still runs "${owner.operation}" and owns ${path}. Wait for it, or stop it first.`,
+      `Another release of ${path} runs (${recovery}). If no \`test:runs release-lock\` process remains, delete that file.`,
     );
-  const moved = `${path}.released-${process.pid}`;
-  renameSync(path, moved);
-  if (readWorkspaceLockOwner(moved).token !== owner.token) {
-    renameSync(moved, path);
-    throw new Error(`The lock at ${path} changed owner while it was released; it stays.`);
   }
-  rmSync(moved);
-  return `process ${owner.processId}, "${owner.operation}", started ${owner.startedAt}`;
+  try {
+    const owner = readWorkspaceLockOwner(path);
+    if (!processGone(owner.processId))
+      throw new Error(
+        `Process ${owner.processId} still runs "${owner.operation}" and owns ${path}. Wait for it, or stop it first.`,
+      );
+    rmSync(path);
+    return `process ${owner.processId}, "${owner.operation}", started ${owner.startedAt}`;
+  } finally {
+    closeSync(descriptor);
+    rmSync(recovery);
+  }
 }
 
 /** Holds ownership across awaited work; unlike a manifest lock, it covers the whole child lifetime. */

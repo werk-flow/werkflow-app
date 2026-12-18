@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   assertWorkspaceTestLock,
@@ -11,7 +11,7 @@ import {
 import { temporaryDirectory } from '../temporary-directory';
 
 // werk-flow/werkflow-app#763: a Boat run killed after SIGTERM left its lock, and only a manual delete helped.
-test('releases only the lock of an owner that no longer runs, as an explicit recovery', async () => {
+test('releases only the lock of an owner that no longer runs, one recovery at a time', async () => {
   const repositoryRoot = temporaryDirectory('werkflow-dead-lock-');
   const path = workspaceTestLockPath(repositoryRoot);
   mkdirSync(join(repositoryRoot, '.agent-logs'), { recursive: true });
@@ -26,6 +26,10 @@ test('releases only the lock of an owner that no longer runs, as an explicit rec
   expect(() => releaseDeadWorkspaceLock(repositoryRoot)).toThrow('still runs');
   const ended = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' });
   writeFileSync(path, owner(Number(ended.stdout)));
+  writeFileSync(`${path}.release`, '');
+  expect(() => releaseDeadWorkspaceLock(repositoryRoot)).toThrow('Another release');
+  expect(existsSync(path)).toBe(true);
+  rmSync(`${path}.release`);
   expect(releaseDeadWorkspaceLock(repositoryRoot)).toContain('"verification on Boat"');
   await withWorkspaceTestLock({ operation: 'next verification', repositoryRoot }, async () =>
     assertWorkspaceTestLock(repositoryRoot),
