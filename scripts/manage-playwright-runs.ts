@@ -17,7 +17,7 @@ import { testWorldSchema } from '../tests/golden/support/world';
 import { existsSync } from 'node:fs';
 import { readRetainedWorldState } from '../lib/testing/runs/archive-state';
 import { resolve } from 'node:path';
-import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
+import { releaseDeadWorkspaceLock, withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 import { currentBackendProvenance } from '../tests/golden/support/run-state';
 import { validateDiagnosticProvenance } from '../lib/testing/evidence/test-evidence';
 import { backendIdentity } from '../lib/testing/evidence/proof-environment';
@@ -241,7 +241,10 @@ try {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const local = supabaseUrl ? localMailpitUrl(supabaseUrl) !== null : false;
   if (command === 'list') await main();
-  else
+  else if (command === 'release-lock') {
+    if (process.argv.length > 3) throw new Error('Usage: test:runs release-lock');
+    console.log(`[werkflow-test] released the workspace lock of ${releaseDeadWorkspaceLock()}.`);
+  } else
     await withWorkspaceTestLock({ operation }, () =>
       ['cleanup', 'cleanup-all'].includes(command) && local
         ? withStackLock({ mode: 'shared', operation, repositoryRoot: resolve(import.meta.dir, '..') }, main)

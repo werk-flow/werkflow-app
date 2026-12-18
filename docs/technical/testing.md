@@ -191,7 +191,7 @@ Classes:
 
 Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A second failure on those inputs needs a change.
 
-A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, confirm the lock owner is gone. Then run `bun run test:runs recover-interrupted <run-key> "<observed interruption>"`.
+A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, stop its leftover processes, then run `bun run test:runs release-lock` and `recover-interrupted <run-key> "<observed interruption>"`.
 
 ## Recurring traps
 

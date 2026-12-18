@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -131,5 +132,24 @@ describe('workspace test operation ownership', () => {
       assertWorkspaceTestLock(repositoryRoot),
     );
     expect(() => assertWorkspaceTestLock(repositoryRoot)).toThrow('active workspace lock');
+  });
+
+  // werk-flow/werkflow-app#763: a Boat run killed after SIGTERM left its lock, and only a manual delete helped.
+  test("a killed owner's lock is never taken over, and the refusal names the command that releases it", async () => {
+    const repositoryRoot = temporaryDirectory('werkflow-dead-lock-');
+    mkdirSync(join(repositoryRoot, '.agent-logs'), { recursive: true });
+    const ended = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' });
+    writeFileSync(
+      workspaceTestLockPath(repositoryRoot),
+      JSON.stringify({
+        token: 'killed',
+        processId: Number(ended.stdout),
+        operation: 'verification on Boat',
+        startedAt: '2026-11-29T10:00:00Z',
+      }),
+    );
+    await expect(
+      withWorkspaceTestLock({ operation: 'next verification', repositoryRoot }, async () => undefined),
+    ).rejects.toThrow('test:runs release-lock');
   });
 });
