@@ -61,6 +61,48 @@ export function assertWorkspaceTestLock(repositoryRoot?: string): void {
   }
 }
 
+/** Whether the process is gone: only "no such process" proves it, a refused signal means it runs. */
+function processGone(processId: number): boolean {
+  try {
+    process.kill(processId, 0);
+    return false;
+  } catch (error) {
+    return errorCode(error) === 'ESRCH';
+  }
+}
+
+/**
+ * Removes the workspace lock of an owner process that no longer runs, as an explicit recovery: a killed
+ * run never released it, and no automatic run may take it over. A live owner's lock stays. Recoveries
+ * run one at a time, so none can remove a lock another recovery already replaced. Returns the released
+ * owner's text.
+ */
+export function releaseDeadWorkspaceLock(repositoryRoot?: string): string {
+  const path = workspaceTestLockPath(repositoryRoot);
+  const recovery = `${path}.release`;
+  let descriptor: number;
+  try {
+    descriptor = openSync(recovery, 'wx');
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error;
+    throw new Error(
+      `Another release of ${path} runs (${recovery}). If no \`test:runs release-lock\` process remains, delete that file.`,
+    );
+  }
+  try {
+    const owner = readWorkspaceLockOwner(path);
+    if (!processGone(owner.processId))
+      throw new Error(
+        `Process ${owner.processId} still runs "${owner.operation}" and owns ${path}. Wait for it, or stop it first.`,
+      );
+    rmSync(path);
+    return `process ${owner.processId}, "${owner.operation}", started ${owner.startedAt}`;
+  } finally {
+    closeSync(descriptor);
+    rmSync(recovery);
+  }
+}
+
 /** Holds ownership across awaited work; unlike a manifest lock, it covers the whole child lifetime. */
 export async function withWorkspaceTestLock<T>(
   input: { operation: string; repositoryRoot?: string },
@@ -94,7 +136,7 @@ export async function withWorkspaceTestLock<T>(
     if (errorCode(error) !== 'EEXIST') throw error;
     const current = readFileSync(path, 'utf8');
     throw new Error(
-      `Another workspace operation owns ${path}: ${current}. Locks are never stolen automatically. Wait for it to finish; recover a killed owner's lock only after checking that no related test, build or cleanup process remains.`,
+      `Another workspace operation owns ${path}: ${current}. Locks are never stolen automatically. Wait for it to finish. If its process was killed, check that no related test, build or cleanup process remains, then run \`bun run test:runs release-lock\`.`,
     );
   }
   const previousToken = process.env.WERKFLOW_TEST_LOCK_TOKEN;
