@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import { expectKiHistory, KI_PHONE_SHELL_HEIGHT } from '@/lib/testing/drift/ki-history';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { recordRenders } from './render-recorder';
 
@@ -379,7 +380,10 @@ for (const role of ['admin', 'buero', 'employee'] as const) {
     }, role);
     await openContractFixture(page, 'ki-chat', {
       stylesheet: true,
-      extraCss: `main { padding-bottom: ${height}px; } main > h1 { position: absolute; clip-path: inset(100%); }`,
+      extraCss: `${appFonts()} main { padding-bottom: ${height}px; } main > h1 { position: absolute; clip-path: inset(100%); }`,
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
     });
     await expectKiHistory(page, role);
   });
