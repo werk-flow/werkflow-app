@@ -28,7 +28,9 @@ test('a control that leaves interaction after its capture, like an exiting banne
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
 
-test('a control hidden only from assistive technology after its capture is still pressed', async ({ page }) => {
+test('a control hidden only from assistive technology after its capture is still pressed', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   // aria-hidden leaves the button pressable, so its missing press feedback still fails.
   await page.setContent(
