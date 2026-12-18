@@ -268,8 +268,10 @@ async function pressVisibleAction(
   }
   const pressPoint = armed.point;
   if (!pressPoint) {
-    breaches.push(key('press', target));
-    return true;
+    // The app can take the control away between the check and the arm, as a banner's auto-dismiss does.
+    const { rendered: stays } = await control.evaluateAll(interactionGeometry);
+    if (stays) breaches.push(key('press', target));
+    return stays;
   }
   const view = page.url();
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
