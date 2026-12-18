@@ -76,6 +76,24 @@ for (const width of [375, 1280] as const) {
     await expect(greeting).toHaveCSS('font-size', '24px');
     await expect(greeting).toHaveCSS('line-height', '26.4px');
     const composer = panel.locator('[data-pattern-region="composer"]');
+    // The phone's light capture follows the dark desktop view. Check the settled token in both schemes.
+    if (width === 375) {
+      for (const colorScheme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme });
+        const foreground = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement('span'));
+          probe.style.color = 'var(--foreground)';
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        await expect(task.getByText('Fasse diesen Auftrag zusammen.')).toHaveCSS('color', foreground);
+        for (const name of ['Datei anhängen', 'Foto aufnehmen']) {
+          const icon = composer.getByRole('button', { name, exact: true }).locator('svg');
+          await expect(icon).toHaveCSS('stroke', foreground);
+        }
+      }
+    }
     await expect
       .poll(() => composer.evaluate((region) => region.getBoundingClientRect().bottom))
       .toBe(await sheet.evaluate((dialog) => dialog.getBoundingClientRect().bottom));
