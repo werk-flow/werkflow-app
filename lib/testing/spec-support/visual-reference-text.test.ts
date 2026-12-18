@@ -1,6 +1,6 @@
 // Rule test: a visual reference of a week that moves with the run day reads the same on every run day.
 import { expect, test } from 'bun:test';
-import { formatCompactCalendarRange } from '../../calendar/header-labels';
+import { formatDateDisplay } from '../../calendar/header-labels';
 import { shiftIsoDateByDays } from '../../personnel/types';
 import { weekLabel } from '../../weekly-numbers/format';
 import { standInPatterns } from '../../../tests/audit/support/visual-references';
@@ -32,8 +32,7 @@ test('the compact week range of the phone header reads alike for every Monday of
   const ranges = new Set<string>();
   for (let week = 0; week < 53; week += 1) {
     const monday = new Date(2026, 9, 26 + week * 7);
-    const sunday = new Date(2026, 9, 26 + week * 7 + 6);
-    ranges.add(standIn(formatCompactCalendarRange(monday, sunday), true));
+    ranges.add(standIn(formatDateDisplay(monday, 'week', 1, true), true));
   }
   expect([...ranges]).toEqual(['01.01. – 01.01.26']);
 });

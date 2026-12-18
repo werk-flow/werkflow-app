@@ -153,6 +153,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('ids-shop-dialog.tsx'))
                 return { path: join(import.meta.dir, 'ids-shop-boundaries.tsx') };
             });
+            // The office start page's calendar placeholder reads the role from its contract.
+            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
+              if (args.importer.endsWith('kalender-page-skeleton.tsx'))
+                return { path: join(import.meta.dir, 'office-start-boundaries.tsx') };
+            });
             // The search dialog reads the active organization from the search contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('global-search-dialog.tsx'))
