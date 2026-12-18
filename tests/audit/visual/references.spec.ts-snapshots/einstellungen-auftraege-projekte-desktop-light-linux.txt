@@ -56,7 +56,6 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
-Kunden
 Aufträge & Projekte
 Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
 Persönliche Einstellungen

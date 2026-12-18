@@ -56,7 +56,6 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
-Kunden
 Dokumente & Briefpapier
 Firmenangaben, Logo und Briefpapier für deine Angebote, dazu ein Musterangebot als PDF.
 Gilt für Haustechnik Krämer GmbH
@@ -77,7 +76,5 @@ E-Mail
 Website
 Register und Steuern
 Registergericht
-Zum Beispiel „Amtsgericht Musterstadt“.
 Registernummer
-Zum Beispiel „HRB 12345“.
 Nicht eingestempelt

@@ -56,7 +56,6 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
-Kunden
 Mitarbeiter
 Zeigt, wer Freigaben verantwortet und wer diese Verantwortung zeitlich begrenzt vertritt.
 Gilt für Haustechnik Krämer GmbH

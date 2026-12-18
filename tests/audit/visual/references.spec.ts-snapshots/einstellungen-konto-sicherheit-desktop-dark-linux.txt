@@ -56,7 +56,6 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
-Kunden
 Konto & Sicherheit
 Kontobezogene Informationen sowie sicherheitsrelevante Einstellungen.
 Persönliche Einstellungen

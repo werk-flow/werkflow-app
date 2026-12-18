@@ -56,7 +56,6 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
-Kunden
 Organisation
 Organisationweite Grundeinstellungen und Standardwerte.
 Gilt für Haustechnik Krämer GmbH

@@ -57,7 +57,6 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
-Kunden
 Umschließt Einstellungen für Kundenstammdaten und Kundenprozesse.
 Gilt für Haustechnik Krämer GmbH
 Noch keine Einstellungen

@@ -56,7 +56,6 @@ Zeiterfassung
 Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
-Kunden
 Dashboard
 Steuert, welche Informationen auf der Startseite priorisiert angezeigt werden.
 Gilt für Haustechnik Krämer GmbH
