@@ -26,6 +26,13 @@ export const BROAD_LINT_FILES = 150;
 const HEAVY_NODE_HEAP_MB = 4096;
 
 /**
+ * The old-space heap, in MiB, for `next build`. Its TypeScript step checks the whole repository
+ * in Node: on 2026-12-18 that took 5.13 GB (`tsc --extendedDiagnostics`, 8,012 files) and ran out
+ * of the 4,096 MiB heap on CI and locally. A build's heavy slot reserves 9 GiB (heavy-slot.ts).
+ */
+export const NEXT_BUILD_HEAP_MB = 6144;
+
+/**
  * NODE_OPTIONS for a whole-repository lint or build: the caller's options plus a fixed heap.
  * Node's default heap scales with the machine's memory (about 2 GiB in a 6 GiB container), so
  * without it the same tree passes on a large runner and runs out of memory on a small one.
