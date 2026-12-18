@@ -107,6 +107,30 @@ export function PageHeader(props: PageHeaderProps) {
   // Breadcrumb pages retain their detail layout until their move to RecordPage.
   const detail = hasPath && !form;
 
+  const summary = !hasPath && Boolean(subtitle);
+  const heading = (
+    <div
+      className={cn(
+        'min-w-0 flex-1 basis-40',
+        // Beside the phone's search and report, a short title shares its line with the page's button.
+        !hasPath && 'max-md:pt-2',
+        !hasPath && !eyebrow && 'max-md:basis-[min-content]',
+      )}
+    >
+      {eyebrow && (
+        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
+      )}
+      {/* The title's line, also while a skeleton bar stands in for the title. */}
+      <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
+        <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
+        {badges}
+      </div>
+      {detail && subtitle && (
+        <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>
+      )}
+    </div>
+  );
+
   return (
     <header
       data-page-header={detail ? '' : 'page'}
@@ -114,7 +138,7 @@ export function PageHeader(props: PageHeaderProps) {
       className={cn(
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
         detail ? 'md:pt-4' : 'md:border-0 md:pt-7 2xl:pt-8',
-        !hasPath && subtitle && 'border-0',
+        summary && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
@@ -124,29 +148,26 @@ export function PageHeader(props: PageHeaderProps) {
         className={cn(
           'flex flex-wrap items-start gap-x-4 gap-y-2',
           !detail && 'pr-(--shell-actions)',
-          !form && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
+          !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
           !detail && !nav && 'md:pb-0',
         )}
       >
-        <div
-          className={cn(
-            'min-w-0 flex-1 basis-40',
-            // Beside the phone's search and report, a short title shares its line with the page's button.
-            !hasPath && 'max-md:basis-[min-content] max-md:pt-2',
-          )}
-        >
-          {eyebrow && (
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
-          )}
-          {/* The title's line, also while a skeleton bar stands in for the title. */}
-          <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
-            <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
-            {badges}
+        {summary ? (
+          // Desktop wraps actions around the whole title block. On a phone the
+          // title and summary are flex items, with the summary below the controls.
+          <div className="contents min-w-0 flex-1 basis-40 md:block">
+            {heading}
+            <div className="order-last mt-1 w-full sm:mt-2 md:mt-1">
+              <div className="-mr-(--shell-actions)">
+                <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6">
+                  {subtitle}
+                </div>
+              </div>
+            </div>
           </div>
-          {detail && subtitle && (
-            <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>
-          )}
-        </div>
+        ) : (
+          heading
+        )}
         {/* Phones: every header action is at least 44 px in both directions
               (design canon, touch targets); desktop keeps the compact sizes.
               `button` also covers a Button inside a menu trigger, whose
@@ -163,15 +184,8 @@ export function PageHeader(props: PageHeaderProps) {
         )}
       </div>
 
-      {!detail && subtitle && (
-        <div
-          className={cn(
-            'min-h-5 break-words text-action text-muted-foreground md:mt-1',
-            form
-              ? 'max-md:hidden'
-              : 'max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6',
-          )}
-        >
+      {form && subtitle && (
+        <div className="min-h-5 break-words text-action text-muted-foreground max-md:hidden md:mt-1">
           {subtitle}
         </div>
       )}
