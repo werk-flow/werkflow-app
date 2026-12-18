@@ -43,6 +43,7 @@ export WERKFLOW_BOAT_MACHINE=1
 phase() { printf '[boat] %s (%ss)\n' "$1" "$SECONDS"; }
 setup_failed() {
   printf '[boat] setup failed: %s\n' "$1" >&2
+  printf '[boat] done, exit 90\n'
   exit 90
 }
 
@@ -192,4 +193,6 @@ if ! bun scripts/boat/result-files.ts "$HOME/evidence-new.txt" "$HOME/results.li
   tr '\n' '\0' < "$HOME/evidence-new.txt" > "$HOME/results.list"
 fi
 tar --create --gzip --file "$HOME/results.tgz" --null --files-from "$HOME/results.list"
+# The last line: the workstation goes on with this exit code even when Boat misses the end (boat-machine.ts).
+printf '[boat] done, exit %s\n' "$code"
 exit "$code"
