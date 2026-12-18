@@ -22,6 +22,7 @@ export function SectionTitle({
   as: Heading = 'h3',
   id,
   icon,
+  fact = false,
   className,
   children,
 }: {
@@ -29,11 +30,12 @@ export function SectionTitle({
   /** For `aria-labelledby` on the section the title names. */
   id?: string;
   icon?: ReactNode;
+  fact?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <Heading id={id} {...sectionTitleProps(className)}>
+    <Heading id={id} {...sectionTitleProps(fact ? 'text-action font-medium' : className)}>
       {icon}
       {children}
     </Heading>

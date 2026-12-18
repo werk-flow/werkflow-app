@@ -12,7 +12,7 @@ export interface PageBreadcrumb {
 }
 
 interface PageHeaderProps {
-  pattern?: 'list-page' | 'chat-page';
+  pattern?: 'list-page' | 'chat-page' | 'record-page';
   title: ReactNode;
   /** Area name above the title on subpages ("Zeiterfassung" over "Zeitkonto"). */
   eyebrow?: string;
@@ -26,7 +26,7 @@ interface PageHeaderProps {
 }
 
 /** The way to a detail page; its first crumb is the way back. */
-function PagePath({ breadcrumbs }: { breadcrumbs: PageBreadcrumb[] }) {
+function PagePath({ breadcrumbs, record = false }: { breadcrumbs: PageBreadcrumb[]; record?: boolean }) {
   const backHref = breadcrumbs[0]?.href;
   return (
     <nav
@@ -41,11 +41,12 @@ function PagePath({ breadcrumbs }: { breadcrumbs: PageBreadcrumb[] }) {
           // so the arrow keeps its place beside the crumb that follows.
           className={cn(
             '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
+            record && 'max-md:mr-0 max-md:text-foreground',
             PRESS_FEEDBACK_CLASS,
             FIELD_WORKER_TARGET_CLASS,
           )}
         >
-          <ArrowLeft className="size-4" />
+          <ArrowLeft className={record ? 'size-5 md:size-4' : 'size-4'} />
           <span className="sr-only sm:not-sr-only">{breadcrumbs[0]?.label}</span>
         </Link>
       ) : (
@@ -94,6 +95,8 @@ export function PageHeader({
   nav,
   breadcrumbs,
 }: PageHeaderProps) {
+  if (pattern === 'record-page')
+    return <RecordHeader title={title} actions={actions} breadcrumbs={breadcrumbs} />;
   const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
 
   return (
@@ -157,6 +160,37 @@ export function PageHeader({
         </div>
       )}
       {nav}
+    </header>
+  );
+}
+
+/** A title that fits on one line leaves the rest of the space to the body. */
+export function RecordHeading({ children }: { children: ReactNode }) {
+  return (
+    <h1 className="min-h-7 text-2xl font-semibold leading-7 md:min-h-8 md:pr-48 md:leading-8">{children}</h1>
+  );
+}
+
+function RecordHeader({
+  title,
+  actions,
+  breadcrumbs,
+}: {
+  title: ReactNode;
+  actions: ReactNode;
+  breadcrumbs: PageBreadcrumb[] | undefined;
+}) {
+  return (
+    <header
+      data-page-header=""
+      data-pattern-region="header"
+      className="relative shrink-0 border-b bg-background px-4 py-1 md:border-0 md:px-8 md:pt-7 md:pb-0 2xl:px-10 2xl:pt-8"
+    >
+      <div className="max-md:pr-11">{breadcrumbs && <PagePath record breadcrumbs={breadcrumbs} />}</div>
+      <div className="hidden md:block">{title}</div>
+      <div className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] flex items-center gap-2 md:top-13.5 md:right-8 2xl:top-14.5 2xl:right-10">
+        {actions}
+      </div>
     </header>
   );
 }

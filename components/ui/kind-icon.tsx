@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -15,14 +16,24 @@ const KINDS = {
 
 export type KindName = keyof typeof KINDS;
 
-const ROUND = 'glyph grid size-8 shrink-0 place-items-center rounded-full before:size-4';
+const ROUND = 'grid size-8 shrink-0 place-items-center rounded-full';
+const GLYPH_ROUND = cn(ROUND, 'glyph before:size-4');
 
 /**
  * The round sign in front of an item that names its kind: grey, because a kind is no state. A `StatusPill`
  * or a `Marker` beside it carries the state.
  */
-export function KindIcon({ kind }: { kind: KindName }): React.ReactNode {
-  return <span data-slot="kind-icon" className={cn(ROUND, 'bg-muted text-foreground', KINDS[kind])} />;
+export function KindIcon(props: { kind: KindName } | { action: LucideIcon }): React.ReactNode {
+  // A next step repeats the glyph of its action.
+  if ('action' in props)
+    return (
+      <span data-slot="kind-icon" className={cn(ROUND, 'bg-muted text-foreground')}>
+        <props.action aria-hidden className="size-4" />
+      </span>
+    );
+  return (
+    <span data-slot="kind-icon" className={cn(GLYPH_ROUND, 'bg-muted text-foreground', KINDS[props.kind])} />
+  );
 }
 
 /**
@@ -34,7 +45,7 @@ export function FailureIcon({ blocked }: { blocked: boolean }): React.ReactNode 
     <span
       data-slot="failure-icon"
       className={cn(
-        ROUND,
+        GLYPH_ROUND,
         'bg-destructive-soft text-destructive-soft-foreground',
         blocked ? 'glyph-review' : 'glyph-load-failed',
       )}

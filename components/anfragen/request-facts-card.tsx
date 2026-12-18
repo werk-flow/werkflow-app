@@ -2,7 +2,7 @@
 
 import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { REQUEST_CATEGORY_LABELS, REQUEST_SOURCE_LABELS, type ClientRequest } from '@/lib/requests/types';
-import { SectionTitle } from '@/components/shared/section-title';
+import { Section } from '@/components/shared/section';
 import { TextLink } from '@/components/ui/text-link';
 import { CallbackOverdueBadge } from './request-badges';
 import { useCallbackOverdue } from './use-callback-overdue';
@@ -34,9 +34,8 @@ export function RequestFactsCard({
 }: RequestFactsCardProps) {
   const isOverdue = useCallbackOverdue([request])(request, callbackOverdue);
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <SectionTitle as="h2">Details</SectionTitle>
-      <dl className="mt-3 space-y-1.5 text-sm">
+    <>
+      <dl className="space-y-1.5 text-sm">
         <div className="flex gap-2">
           <dt className="w-28 shrink-0 text-muted-foreground">Zuständig</dt>
           <dd>{assigneeName || '—'}</dd>
@@ -81,9 +80,15 @@ export function RequestFactsCard({
       </dl>
       {request.details && (
         <div className="mt-3 border-t pt-3">
-          <p className="whitespace-pre-wrap text-sm">{request.details}</p>
+          <Section
+            title="Beschreibung"
+            state={{
+              kind: 'ready',
+              content: <p className="whitespace-pre-wrap text-sm">{request.details}</p>,
+            }}
+          />
         </div>
       )}
-    </div>
+    </>
   );
 }
