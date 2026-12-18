@@ -7,8 +7,9 @@ const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.
 
 // Two runs on 2026-12-18 packed their results and printed their last line, yet Boat reported the
 // command running until someone interrupted the run 9 and 50 minutes later.
-test('a script that printed its done line ends the wait, though Boat keeps reporting it running', async () => {
-  const done = '[boat] 15 result files come back.\n[boat] done, exit 3\n';
+test('a script that printed its whole done line ends the wait, though Boat keeps reporting it running', async () => {
+  // Boat may hand the line over in two reads; only the whole line counts.
+  const chunks = ['[boat] 15 result files come back.\n[boat] done, exit 9', '0\n'];
   let reads = 0;
   const stopped: string[] = [];
   const client = boatClient('boat_secret', withinBudget, async (url, init) => {
@@ -23,9 +24,9 @@ test('a script that printed its done line ends the wait, though Boat keeps repor
       status: 'running',
       running: true,
       exitCode: null,
-      stdout: reads === 1 ? done : '',
+      stdout: chunks[reads - 1] ?? '',
       stderr: '',
-      stdoutNextOffset: Buffer.byteLength(done),
+      stdoutNextOffset: Buffer.byteLength(chunks.slice(0, reads).join('')),
     });
   });
   const lines: string[] = [];
@@ -34,7 +35,7 @@ test('a script that printed its done line ends the wait, though Boat keeps repor
     'bash ~/remote-verify.sh',
     { stdout: () => undefined, stderr: () => undefined },
   );
-  expect(result).toEqual({ exitCode: 3, oomKilled: false });
+  expect(result).toEqual({ exitCode: 90, oomKilled: false });
   expect(stopped).toEqual(['/api/v1/sandboxes/bx_test/commands/7']);
   expect(lines.join('\n')).toContain('Boat still reports it running');
 });

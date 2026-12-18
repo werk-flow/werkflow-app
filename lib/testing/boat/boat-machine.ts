@@ -11,7 +11,7 @@ const POLL_MS = 2_000;
  * command as running for 50 minutes after it ended, on a billed machine, so this many reads after
  * the line the run stops the command and goes on with that exit code.
  */
-const DONE_LINE = /^\[boat\] done, exit (\d+)$/m;
+const DONE_LINE = /^\[boat\] done, exit (\d+)\n/m;
 const DONE_READS = 30;
 /** A deletion is asynchronous; Boat usually completes it in seconds, rarely in minutes. */
 const DELETION_WAIT_MS = 120_000;
