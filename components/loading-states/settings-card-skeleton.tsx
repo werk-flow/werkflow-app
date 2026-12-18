@@ -17,13 +17,16 @@ export function SettingsFieldSkeleton({
   label,
   required,
   description,
+  className,
 }: {
   label: string;
   required?: boolean;
   description?: string;
+  /** The field's place in its grid, as on the page. */
+  className?: string;
 }): ReactElement {
   return (
-    <Field label={label} required={required ?? false} description={description}>
+    <Field label={label} required={required ?? false} description={description} className={cn(className)}>
       <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />
     </Field>
   );

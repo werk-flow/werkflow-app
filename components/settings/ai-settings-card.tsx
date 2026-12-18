@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { AI_SWITCH_NOTES, AiSwitchFrame } from '@/components/settings/ai-switch-frame';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { AI_NOT_RELEASED, SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
 import { Card, CardContent } from '@/components/ui/card';
@@ -114,22 +115,21 @@ function AiSwitch({
   // The checkbox and its sentence show the asked-for value until the refreshed props confirm it.
   return (
     <div role="group" aria-label={AI_PRODUCT_NAME} className="space-y-2" {...unconfirmedMarker(busy)}>
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+      <AiSwitchFrame
+        checkbox={
           <Checkbox
             checked={enabled}
             disabled={busy}
             onCheckedChange={(checked) => void toggle(checked === true)}
           />
-          {AI_PRODUCT_NAME} in dieser Organisation nutzen
-        </label>
-        <InlinePending active={busy} label={`${AI_PRODUCT_NAME} wird umgeschaltet`} />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {enabled
-          ? `Alle Mitglieder können ${AI_PRODUCT_NAME} nutzen, sobald sie verfügbar ist.`
-          : `${AI_PRODUCT_NAME} ist ausgeschaltet. Niemand in deiner Organisation kann sie nutzen.`}
-      </p>
+        }
+        pending={<InlinePending active={busy} label={`${AI_PRODUCT_NAME} wird umgeschaltet`} />}
+        note={
+          <p className="text-sm text-muted-foreground">
+            {enabled ? AI_SWITCH_NOTES.on : AI_SWITCH_NOTES.off}
+          </p>
+        }
+      />
       {error ? <ErrorText>{error}</ErrorText> : null}
     </div>
   );

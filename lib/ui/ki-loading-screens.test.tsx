@@ -1,6 +1,8 @@
 // Rule test: WerkFlow KI's loading screens hold the line their pages show where WerkFlow has not
 // released WerkFlow KI to the active organization, and their own placeholders where it has. The test
-// world releases it to no organization, so the rendered comparison never sees the placeholders. The
+// world releases it to no organization, so the rendered comparison never sees the placeholders.
+// The Organisation settings load the switch and the link to what WerkFlow KI knows exactly where
+// the page shows them. The
 // release reaches the browser as the layout's sidebar entry (components/sidebar/ai-nav-entry.tsx).
 // The file spawns itself: the replaced organization stays in the child.
 import assert from 'node:assert/strict';
@@ -55,12 +57,41 @@ async function runFixture(): Promise<void> {
         `${name}: without the release for the active organization, the page's notice`,
       );
   }
+
+  const { OrganizationSettingsSkeleton } = await import(
+    '@/components/loading-states/settings-section-skeletons'
+  );
+  const { AI_SWITCH_NOTES } = await import('@/components/settings/ai-switch-frame');
+  const { AI_NOT_RELEASED, ORGANIZATION_MEMORY_LINK } = await import(
+    '@/components/settings/settings-card-texts'
+  );
+  for (const canEdit of [true, false]) {
+    const who = canEdit ? 'Admin' : 'Büro';
+    const settings = (released: readonly string[]) =>
+      loadingScreen(() => <OrganizationSettingsSkeleton canEdit={canEdit} />, released);
+    const released = settings(['org-1']);
+    assert.ok(released.includes(ORGANIZATION_MEMORY_LINK), `${who}, released: the link's place`);
+    assert.equal(
+      released.includes(AI_SWITCH_NOTES.on),
+      canEdit,
+      `${who}, released: the switch only for the Admin`,
+    );
+    assert.ok(!released.includes(AI_NOT_RELEASED), `${who}, released: no line of an unreleased organization`);
+    const notReleased = settings(['org-2']);
+    assert.ok(!notReleased.includes(ORGANIZATION_MEMORY_LINK), `${who}, not released: no link`);
+    assert.ok(!notReleased.includes(AI_SWITCH_NOTES.on), `${who}, not released: no switch`);
+    assert.equal(
+      notReleased.includes(AI_NOT_RELEASED),
+      canEdit,
+      `${who}, not released: the line only on the Admin's card`,
+    );
+  }
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test("WerkFlow KI's loading screens follow the active organization's release", async () => {
+  test("WerkFlow KI's loading screens and the Organisation settings' KI parts follow the active organization's release", async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },

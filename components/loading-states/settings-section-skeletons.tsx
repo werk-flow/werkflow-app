@@ -15,11 +15,32 @@ import {
   ProfileAvatarFrame,
 } from '@/components/settings/profile-card-parts';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { AI_NOT_RELEASED, SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { AI_SWITCH_NOTES, AiSwitchFrame } from '@/components/settings/ai-switch-frame';
+import {
+  AI_NOT_RELEASED,
+  ORGANIZATION_MEMORY_LINK,
+  SETTINGS_CARDS,
+  SETTINGS_FIELDS,
+} from '@/components/settings/settings-card-texts';
+import { NO_WHOLESALERS } from '@/components/settings/no-wholesalers';
+import {
+  WHOLESALER_ACCESS_FLAG_TEXT,
+  WholesalerAccessFlagRow,
+  WholesalerAccessFlagsFrame,
+} from '@/components/settings/wholesaler-connection-flags';
+import {
+  secretsNote,
+  WHOLESALER_CONNECTION_FIELDS,
+  WHOLESALER_CONNECTION_STATE,
+  WholesalerConnectionBody,
+  WholesalerConnectionFrame,
+} from '@/components/settings/wholesaler-connection-parts';
+import { StatusPill } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { useKiReleased } from './ki-release';
 import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
 
 // The settings sections while they load. Each is built from its page's own
@@ -131,21 +152,147 @@ export function OrganizationSettingsSkeleton({ canEdit }: { canEdit: boolean }):
           />
         </div>
       </Card>
-      {canEdit && (
-        <Card>
-          <SettingsCardHeading {...SETTINGS_CARDS.ai} />
-          <CardContent>
-            {/* Whether WerkFlow KI is released comes with the data; its usual line gives the height. */}
-            <Skeleton className="text-sm">
-              <span className="invisible">{AI_NOT_RELEASED}</span>
-            </Skeleton>
-          </CardContent>
-        </Card>
-      )}
+      <OrganizationAiSkeleton canEdit={canEdit} />
       <DangerZoneFrame canEdit={canEdit}>
         <Skeleton className="h-8 w-full" />
       </DangerZoneFrame>
     </>
+  );
+}
+
+/**
+ * The page's WerkFlow KI parts. The Admin's card holds the line of an organization without
+ * WerkFlow KI, or where it is released the switch with the note it has when on; Admin and Büro
+ * of a released organization also get the link to what WerkFlow KI knows.
+ */
+function OrganizationAiSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
+  const released = useKiReleased();
+  return (
+    <>
+      {canEdit && (
+        <Card>
+          <SettingsCardHeading {...SETTINGS_CARDS.ai} />
+          <CardContent>
+            {released ? (
+              <div className="space-y-2">
+                <AiSwitchFrame
+                  checkbox={<SettingsCheckboxSkeleton />}
+                  note={<TextSkeleton text={AI_SWITCH_NOTES.on} />}
+                />
+              </div>
+            ) : (
+              <TextSkeleton text={AI_NOT_RELEASED} />
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {/* Inline, as the page's link is, so the column's spacing treats both alike. */}
+      {released && <InlineTextSkeleton text={ORGANIZATION_MEMORY_LINK} />}
+    </>
+  );
+}
+
+function TextSkeleton({ text }: { text: string }): ReactElement {
+  return (
+    <Skeleton className="text-sm">
+      <span className="invisible">{text}</span>
+    </Skeleton>
+  );
+}
+
+/** A wholesaler's name while it loads: the length of an ordinary one. */
+const WHOLESALER_NAME = 'Großhandel Mustermann';
+
+/**
+ * The „Großhändler“ section: one card or row per wholesaler this deployment offers
+ * (next.config.ts); where it offers none, the page's empty state. A card shows a login not
+ * yet set up, in a deployment that can store secrets.
+ */
+export function WholesalerSettingsSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
+  const passwordFields = [...(process.env.WERKFLOW_WHOLESALER_PASSWORD_FIELDS ?? '')].map(
+    (flag) => flag === '1',
+  );
+  if (passwordFields.length === 0) return <NoWholesalersSkeleton />;
+  if (!canEdit)
+    return (
+      <WholesalerAccessFlagsFrame>
+        {passwordFields.map((_, index) => (
+          <WholesalerAccessFlagRow
+            key={index}
+            name={<InlineTextSkeleton text={WHOLESALER_NAME} />}
+            pill={<AccessPillSkeleton text={WHOLESALER_ACCESS_FLAG_TEXT.no} />}
+          />
+        ))}
+      </WholesalerAccessFlagsFrame>
+    );
+  return (
+    <div className="space-y-6">
+      {passwordFields.map((passwordNeeded, index) => (
+        <WholesalerConnectionFrame
+          key={index}
+          title={
+            <>
+              <InlineTextSkeleton text={WHOLESALER_NAME} />
+              <AccessPillSkeleton text={WHOLESALER_CONNECTION_STATE.missing} />
+            </>
+          }
+          description={<InlineTextSkeleton text={secretsNote(passwordNeeded)} />}
+        >
+          {/* In place of the page's form, so the card's gap falls once, as there. */}
+          <div>
+            <WholesalerConnectionBody
+              fields={
+                <>
+                  <SettingsFieldSkeleton
+                    {...WHOLESALER_CONNECTION_FIELDS.supplier}
+                    className="sm:col-span-2"
+                  />
+                  <SettingsFieldSkeleton {...WHOLESALER_CONNECTION_FIELDS.userName} />
+                  <SettingsFieldSkeleton {...WHOLESALER_CONNECTION_FIELDS.customerNumber} />
+                  {passwordNeeded && <SettingsFieldSkeleton {...WHOLESALER_CONNECTION_FIELDS.password} />}
+                  <SettingsFieldSkeleton {...WHOLESALER_CONNECTION_FIELDS.clientSecret} />
+                </>
+              }
+              footer={<ButtonSkeleton>Zugang speichern</ButtonSkeleton>}
+            />
+          </div>
+        </WholesalerConnectionFrame>
+      ))}
+    </div>
+  );
+}
+
+/** Words inside a line of text, unseen, so the placeholder breaks as they do. */
+function InlineTextSkeleton({ text }: { text: string }): ReactElement {
+  return (
+    <span {...skeletonProps()}>
+      <span className="invisible">{text}</span>
+    </span>
+  );
+}
+
+/** The access pill itself, unseen, so the placeholder has its glyph, weight and padding. */
+function AccessPillSkeleton({ text }: { text: string }): ReactElement {
+  return (
+    <span {...skeletonProps('flex w-fit shrink-0 rounded-sm')}>
+      <span className="invisible flex">
+        <StatusPill domain="wholesalerAccess" state="missing">
+          {text}
+        </StatusPill>
+      </span>
+    </span>
+  );
+}
+
+/** The empty state's place, in its layout (components/ui/empty-state.tsx) and with its words. */
+function NoWholesalersSkeleton(): ReactElement {
+  return (
+    <div className="flex flex-col items-start gap-1.5 py-4 wrap-anywhere">
+      <TextSkeleton text={NO_WHOLESALERS.title} />
+      <Skeleton className="max-w-md text-action">
+        <span className="invisible">{`${NO_WHOLESALERS.reason} ${NO_WHOLESALERS.nextStep}`}</span>
+      </Skeleton>
+    </div>
   );
 }
 

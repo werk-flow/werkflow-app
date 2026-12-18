@@ -96,3 +96,6 @@ export const SETTINGS_FIELDS = {
 
 /** What the AI card says until WerkFlow releases WerkFlow KI to the organization. */
 export const AI_NOT_RELEASED = `${AI_PRODUCT_NAME} ist für deine Organisation noch nicht freigeschaltet.`;
+
+/** The link from the organization settings to what WerkFlow KI knows about the organization. */
+export const ORGANIZATION_MEMORY_LINK = `Was ${AI_PRODUCT_NAME} über den Betrieb weiß`;
