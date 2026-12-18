@@ -4191,7 +4191,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 9, "tolerance": 0 },
+        "requests": { "reference": 10, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -4231,7 +4231,7 @@
         },
         "script": {
           "requests": { "reference": 6, "tolerance": 0 },
-          "encodedBytes": { "reference": 57595, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56328, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -4607,6 +4607,32 @@
           "fromDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
           "toDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "raise",
+          "target": "requests",
+          "from": { "reference": 9, "tolerance": 0 },
+          "to": { "reference": 10, "tolerance": 0 },
+          "runKeys": ["2026-12-18T151752396Z-bebb0c"],
+          "reason": "Owner decision 2026-12-18, https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7844884871: allow 10 requests. The shared list page (#1109) makes the page tabs a client reference, which changes the chunk groups Turbopack merges. Zeiterfassung's four next/dynamic loader stubs then stay in a chunk of their own (342 B gzip), which the task list's /zeiterfassung prefetch fetches: script requests 5 to 6, step requests 9 to 10. The route render, the three background reads and the three prefetch requests stay the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 6, "tolerance": 0 },
+            "encodedBytes": { "reference": 57595, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 6, "tolerance": 0 },
+            "encodedBytes": { "reference": 56328, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T151752396Z-bebb0c"],
+          "reason": "Same change as this step's requests accept (owner decision 2026-12-18, https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7844884871). The six scripts are the /zeiterfassung route entry (1,423 B gzip), the loader-stub chunk (342 B) and four Zeiterfassung chunks (14,306, 11,959, 11,648 and 9,653 B). Their module ids cover the chunks the step fetched before #1109, so no code is missing. The 57,595 reference dates from 2026-11-23 at six scripts. After the 2026-11-26 requests ratchet the step fetched five, and a shape with fewer requests than its reference is judged only for growth, so the Zeiterfassung chunks' later shrink shows only now that the stub chunk brings the count back to six."
         }
       ]
     },
