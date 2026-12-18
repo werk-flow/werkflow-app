@@ -1,6 +1,6 @@
 'use client';
 
-import { useShownServerNavEntry } from '@/components/sidebar/app-shell';
+import { useShownServerNavEntry } from '@/components/sidebar/server-nav-entry';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
 /** What a WerkFlow KI page says in an organization WerkFlow has not released it to. */
