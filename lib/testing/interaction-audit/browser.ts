@@ -315,16 +315,22 @@ async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Prom
   }
 }
 
-/** Stage a control or recheck its own hit surface after hover has settled. */
+/**
+ * Stage a control or recheck its own hit surface after hover has settled. A control the hit test
+ * cannot reach names what covers it.
+ */
 export function interactionGeometry(
   elements: Element[],
   input?: { x: number; y: number },
-): { point: { x: number; y: number } | null; rendered: boolean } {
+): { point: { x: number; y: number } | null; rendered: boolean; cover: string | null } {
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
-  const hidden = { point: null, rendered: false };
+  const hidden = { point: null, rendered: false, cover: null };
   if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
     return hidden;
+  // A control that turned inert after its capture (an exiting banner) is gone too: hit testing passes
+  // through it. `aria-hidden` alone leaves it pressable, so its press is still measured.
+  if (element.closest('[inert]')) return hidden;
   const result = { ...hidden, rendered: true };
   const controls: unknown = Reflect.get(globalThis, Symbol.for('werkflow.interaction-audit-controls'));
   const ownsHit = (point: { x: number; y: number }): boolean => {
@@ -342,8 +348,28 @@ export function interactionGeometry(
     }
     return false;
   };
-  if (input) return { ...result, point: ownsHit(input) ? { x: input.x, y: input.y } : null };
+  const named = (node: Element): string => {
+    const slot = node.getAttribute('data-slot');
+    const role = node.getAttribute('role');
+    return `${node.tagName.toLowerCase()}${slot ? `[data-slot="${slot}"]` : role ? `[role="${role}"]` : ''}`;
+  };
+  // The topmost element at the point, and the fixed or sticky layer it belongs to.
+  const coverAt = (point: { x: number; y: number }): string => {
+    const hit = document.elementFromPoint(point.x, point.y);
+    if (!hit) return 'nothing';
+    for (let layer: Element | null = hit; layer; layer = layer.parentElement) {
+      const { position } = getComputedStyle(layer);
+      if (position === 'fixed' || position === 'sticky')
+        return layer === hit ? `${position} ${named(hit)}` : `${named(hit)} in ${position} ${named(layer)}`;
+    }
+    return named(hit);
+  };
+  if (input)
+    return ownsHit(input)
+      ? { ...result, point: { x: input.x, y: input.y } }
+      : { ...result, cover: coverAt(input) };
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  let cover: string | null = null;
   // An inline link's bounding-box center can sit between its wrapped lines.
   for (const box of element.getClientRects()) {
     const left = Math.max(0, box.left),
@@ -362,8 +388,9 @@ export function interactionGeometry(
       { x: center.x, y: bottom - insetY },
     ])
       if (ownsHit(point)) return { ...result, point };
+    cover ??= coverAt(center);
   }
-  return result;
+  return { ...result, cover };
 }
 
 function visibleBox(node: Element): boolean {
@@ -522,10 +549,12 @@ function busySignals({ busy, refresh }: BusySignals): number {
  * press needs no further round trip before its input.
  */
 function armHeldPress(control: Element, input: PressInput) {
-  const { point } = interactionGeometry([control], input);
+  const { point, rendered, cover } = interactionGeometry([control], input);
   const layers = openLayers(input.layers);
   const armed = {
     point,
+    rendered,
+    cover,
     layers: layers.length,
     menus: layers.filter((node) => node.getAttribute('role') === 'menu').length,
     history: historyKey(),
@@ -607,6 +636,8 @@ const pointSchema = z.object({ x: z.number(), y: z.number() }).strict();
 const armedSchema = z
   .object({
     point: pointSchema.nullable(),
+    rendered: z.boolean(),
+    cover: z.string().nullable(),
     layers: z.number().int().min(0),
     menus: z.number().int().min(0),
     history: z.string().nullable(),
