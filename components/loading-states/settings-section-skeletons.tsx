@@ -15,11 +15,18 @@ import {
   ProfileAvatarFrame,
 } from '@/components/settings/profile-card-parts';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { AI_NOT_RELEASED, SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { AI_SWITCH_NOTES, AiSwitchFrame } from '@/components/settings/ai-switch-frame';
+import {
+  AI_NOT_RELEASED,
+  ORGANIZATION_MEMORY_LINK,
+  SETTINGS_CARDS,
+  SETTINGS_FIELDS,
+} from '@/components/settings/settings-card-texts';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { useKiReleased } from './ki-release';
 import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
 
 // The settings sections while they load. Each is built from its page's own
@@ -131,21 +138,55 @@ export function OrganizationSettingsSkeleton({ canEdit }: { canEdit: boolean }):
           />
         </div>
       </Card>
-      {canEdit && (
-        <Card>
-          <SettingsCardHeading {...SETTINGS_CARDS.ai} />
-          <CardContent>
-            {/* Whether WerkFlow KI is released comes with the data; its usual line gives the height. */}
-            <Skeleton className="text-sm">
-              <span className="invisible">{AI_NOT_RELEASED}</span>
-            </Skeleton>
-          </CardContent>
-        </Card>
-      )}
+      <OrganizationAiSkeleton canEdit={canEdit} />
       <DangerZoneFrame canEdit={canEdit}>
         <Skeleton className="h-8 w-full" />
       </DangerZoneFrame>
     </>
+  );
+}
+
+/**
+ * The page's WerkFlow KI parts. The Admin's card holds the line of an organization without
+ * WerkFlow KI, or where it is released the switch with the note it has when on; Admin and Büro
+ * of a released organization also get the link to what WerkFlow KI knows.
+ */
+function OrganizationAiSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
+  const released = useKiReleased();
+  return (
+    <>
+      {canEdit && (
+        <Card>
+          <SettingsCardHeading {...SETTINGS_CARDS.ai} />
+          <CardContent>
+            {released ? (
+              <div className="space-y-2">
+                <AiSwitchFrame
+                  checkbox={<SettingsCheckboxSkeleton />}
+                  note={<TextSkeleton text={AI_SWITCH_NOTES.on} />}
+                />
+              </div>
+            ) : (
+              <TextSkeleton text={AI_NOT_RELEASED} />
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {/* Inline, as the page's link is, so the column's spacing treats both alike. */}
+      {released && (
+        <span {...skeletonProps()}>
+          <span className="invisible">{ORGANIZATION_MEMORY_LINK}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+function TextSkeleton({ text }: { text: string }): ReactElement {
+  return (
+    <Skeleton className="text-sm">
+      <span className="invisible">{text}</span>
+    </Skeleton>
   );
 }
 
