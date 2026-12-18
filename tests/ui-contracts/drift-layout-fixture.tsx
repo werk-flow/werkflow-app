@@ -27,6 +27,9 @@ const LAYOUT_FAULTS = [
   'swapped-in-scroll',
   'hidden-scroller',
   'second-form',
+  'staggered-columns',
+  'actions-above-scroll',
+  'form-in-section',
 ] as const;
 export type LayoutFault = (typeof LAYOUT_FAULTS)[number];
 
@@ -39,13 +42,26 @@ function Rows({ count }: { count: number }): ReactNode {
 }
 
 function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selected: boolean }): ReactNode {
-  const tools = fault === 'missing' ? null : <div data-pattern-region="tools">Suche</div>;
+  // Staggered, each of the row's regions overlaps its neighbour, but the first and the last share no line.
+  const step = (index: number) =>
+    fault === 'staggered-columns' ? { height: '2.5rem', marginTop: `${index * 1.5}rem` } : undefined;
+  const tools =
+    fault === 'missing' ? null : (
+      <div data-pattern-region="tools" style={step(1)}>
+        Suche
+      </div>
+    );
   const tabs = (
-    <div data-pattern-region="tabs" className={fault === 'swapped' ? undefined : 'sm:order-first'}>
+    <div
+      data-pattern-region="tabs"
+      className={fault === 'swapped' ? undefined : 'sm:order-first'}
+      style={step(0)}
+    >
       Offen · Erledigt
     </div>
   );
   const bar = fault === 'bar-outside-inset' ? 'fixed inset-x-0 bottom-0' : 'absolute inset-x-0 bottom-0';
+
   return (
     <main className="flex min-h-dvh flex-col bg-background p-4 text-foreground">
       <div data-pattern="list-page" className="flex flex-col gap-4">
@@ -62,12 +78,18 @@ function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selecte
             Auftrag anlegen
           </div>
         )}
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div
+          className="flex flex-col gap-2 sm:flex-row"
+          style={fault === 'staggered-columns' ? { alignItems: 'flex-start' } : undefined}
+        >
           {fault === 'swapped' && tabs}
           {tools}
           {fault !== 'swapped' && tabs}
+          <div data-pattern-region="filters" className="hidden md:block" style={step(2)}>
+            Gewerk
+          </div>
         </div>
-        {fault === 'extra' && <div data-pattern-region="filters">Gewerk</div>}
+        {fault === 'extra' && <div data-pattern-region="figures">12 offen</div>}
         <div data-pattern-region="results" className="relative">
           {/* A long list in its scroll body stays inside its region; spilled out, it runs into the next row.
               Its end leaves room for the bulk bar, so the last row shows once the body is scrolled to its end. */}
@@ -165,6 +187,14 @@ function FormPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
         {actions}
         {fields}
       </div>
+    ) : fault === 'actions-above-scroll' ? (
+      <>
+        {actions}
+        <div className="overflow-auto" style={{ height: '10rem' }}>
+          <Rows count={12} />
+          {fields}
+        </div>
+      </>
     ) : fault === 'hidden-scroller' ? (
       <div className="overflow-hidden" style={{ height: '6rem' }}>
         <div style={{ height: '10rem' }} />
@@ -200,31 +230,40 @@ function DialogLayer({ fault }: { fault: LayoutFault | undefined }): ReactNode {
       <div
         role="dialog"
         aria-label="Termin"
+        data-pattern="dialog"
         className="fixed flex flex-col bg-background"
         style={{ inset: '4rem 1rem' }}
       >
-        <div data-pattern="dialog" className="flex min-h-0 flex-1 flex-col">
-          <div data-pattern-region="header">Termin</div>
-          <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
-            <form data-pattern="form" className="flex min-h-0 flex-1 flex-col">
-              <div data-pattern-region="fields" className="min-h-0 flex-1 overflow-auto">
-                <Rows count={20} />
-                {fault === 'stray-dialog-colour' && <p style={{ color: '#7a2be2' }}>Fremd</p>}
-              </div>
-              <div
-                data-pattern-region="actions"
-                className={fault === 'undocked-dialog-actions' ? 'mb-4' : undefined}
-              >
-                Abbrechen · Speichern
-              </div>
+        <div data-pattern-region="header">Termin</div>
+        <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
+          <form data-pattern="form" className="flex min-h-0 flex-1 flex-col">
+            <div data-pattern-region="fields" className="min-h-0 flex-1 overflow-auto">
+              <Rows count={20} />
+              {fault === 'stray-dialog-colour' && <p style={{ color: '#7a2be2' }}>Fremd</p>}
+            </div>
+            <div
+              data-pattern-region="actions"
+              className={fault === 'undocked-dialog-actions' ? 'mb-4' : undefined}
+            >
+              Abbrechen · Speichern
+            </div>
+          </form>
+          {fault === 'second-form' && (
+            <form data-pattern="form">
+              <div data-pattern-region="actions">Löschen</div>
+              <div data-pattern-region="fields">Grund</div>
             </form>
-            {fault === 'second-form' && (
-              <form data-pattern="form">
-                <div data-pattern-region="actions">Löschen</div>
-                <div data-pattern-region="fields">Grund</div>
-              </form>
-            )}
-          </div>
+          )}
+          {fault === 'form-in-section' && (
+            <section data-pattern="section">
+              <div data-pattern-region="content">
+                <form data-pattern="form">
+                  <div data-pattern-region="actions">Löschen</div>
+                  <div data-pattern-region="fields">Grund</div>
+                </form>
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </>

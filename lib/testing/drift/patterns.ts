@@ -35,9 +35,12 @@ export async function inScope<T>(page: Page, scope: Scope, measure: () => Promis
   }
 }
 
-/** Runs in the page: the parts that stand outermost in the scope root. */
+/** Runs in the page: the parts that stand outermost in the scope root, the root itself included, as a dialog's. */
 function outermost(mark: string): string[] {
-  const parts = [...(document.querySelector(mark)?.querySelectorAll('[data-pattern]') ?? [])];
+  const scope = document.querySelector(mark);
+  const parts = scope
+    ? [...(scope.matches('[data-pattern]') ? [scope] : []), ...scope.querySelectorAll('[data-pattern]')]
+    : [];
   return parts
     .filter((part) => !parts.some((other) => other !== part && other.contains(part)))
     .map((part) => part.getAttribute('data-pattern') ?? '');

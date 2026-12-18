@@ -23,7 +23,7 @@ const LAYOUTS = {
     pattern: 'list-page',
     375: { rows: ['header', 'tools', 'tabs', 'results', 'primary'], nested: { results: BULK_BAR } },
     1280: {
-      rows: ['header', ['tabs', 'tools'], 'results'],
+      rows: ['header', ['tabs', 'tools', 'filters'], 'results'],
       inside: { header: ['primary'] },
       nested: { results: BULK_BAR },
     },
@@ -128,7 +128,7 @@ const FAULTS: readonly {
     fault: 'extra',
     page: 'list',
     width: 1280,
-    problem: 'list-page: filters shows, but the layout does not name it',
+    problem: 'list-page: figures shows, but the layout does not name it',
   },
   {
     fault: 'wrong-parent',
@@ -205,6 +205,19 @@ const FAULTS: readonly {
     problem: 'form: fields is named, but does not show',
   },
   { fault: 'second-form', page: 'dialog', width: 1280, problem: 'form shows 2 times in body' },
+  { fault: 'form-in-section', page: 'dialog', width: 1280, problem: 'form shows 2 times in body' },
+  {
+    fault: 'staggered-columns',
+    page: 'list',
+    width: 1280,
+    problem: 'list-page: filters does not share a row with tabs',
+  },
+  {
+    fault: 'actions-above-scroll',
+    page: 'form',
+    width: 375,
+    problem: 'form: actions starts above the end of the row before it in the top',
+  },
   {
     fault: 'undocked-dialog-actions',
     page: 'dialog',

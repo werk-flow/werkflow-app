@@ -61,8 +61,9 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
   const container = document.querySelector(mark);
   if (!container) return 'no scope to measure';
   const layer = container.tagName !== 'MAIN';
-  // The caller made sure the part stands alone in the scope (outermostPatterns), so the first is the root.
-  const root = container.querySelector('[data-pattern]');
+  // The caller made sure the part stands alone in the scope (outermostPatterns), so the first is the root; a
+  // dialog's part is the dialog itself.
+  const root = container.matches('[data-pattern]') ? container : container.querySelector('[data-pattern]');
   if (!root || root.getAttribute('data-pattern') !== pattern) return `no ${pattern} root`;
   const frame = layer ? container.getBoundingClientRect() : new DOMRect(0, 0, innerWidth, innerHeight);
   const scrolls = (overflow: string): boolean => overflow === 'auto' || overflow === 'scroll';
@@ -175,13 +176,18 @@ function openParts(): void {
         return at.getAttribute('data-pattern-region');
     return null;
   };
+  // A section or page tabs sit in any region: a part nested in one belongs to the part around it.
+  const wraps = (element: Element): boolean =>
+    ['section', 'page-tabs'].includes(element.getAttribute('data-pattern') ?? '');
+  const hostOf = (element: Element): Element | null => {
+    let at = ownerOf(element);
+    while (at && wraps(at)) at = ownerOf(at);
+    return at;
+  };
   helpers.nestedParts = (part) =>
-    [...part.querySelectorAll('[data-pattern]')].filter((inner) => {
-      const name = inner.getAttribute('data-pattern');
-      return (
-        name !== 'section' && name !== 'page-tabs' && ownerOf(inner) === part && helpers.box(inner) !== null
-      );
-    });
+    [...part.querySelectorAll('[data-pattern]')].filter(
+      (inner) => !wraps(inner) && hostOf(inner) === part && helpers.box(inner) !== null,
+    );
   helpers.partAt = (path) =>
     path.reduce<Element | undefined>(
       (part, step) =>
@@ -229,11 +235,22 @@ function checkPart({ path, arrangement }: PartCheck): void {
   }
   // Two regions compare in the scroll context they share: a scroll body holding both moves them together, one
   // holding only the one keeps its content inside it.
+  // A region scrolled out of view stands where its scroll body shows.
+  const reach = (element: Element, shared: Element): Box | null => {
+    const edges = extent(element, shared);
+    if (edges) return edges;
+    for (let at = element.parentElement; at && at !== shared; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if ([style.overflowX, style.overflowY].some((overflow) => overflow === 'auto' || overflow === 'scroll'))
+        return reach(at, shared);
+    }
+    return null;
+  };
   const pair = (first: Element, then: Element): [Box, Box] | null => {
     let shared = first.parentElement;
     while (shared && !shared.contains(then)) shared = shared.parentElement;
-    const a = shared && extent(first, shared);
-    const b = shared && extent(then, shared);
+    const a = shared && reach(first, shared);
+    const b = shared && reach(then, shared);
     return a && b ? [a, b] : null;
   };
   for (const [parent, rows] of lists) {
@@ -255,11 +272,13 @@ function checkPart({ path, arrangement }: PartCheck): void {
           add(`${entry.region} starts above the end of the row before it in ${parent ?? 'the top'}`);
         const before = row[at - 1];
         const edges = before ? pair(before.element, entry.element) : null;
-        if (!before || !edges) return;
-        const [left, right] = edges;
-        if (right.left < left.right) add(`${entry.region} starts left of the end of ${before.region}`);
-        if (right.top >= left.bottom || right.bottom <= left.top)
-          add(`${entry.region} does not share a row with ${before.region}`);
+        if (before && edges && edges[1].left < edges[0].right)
+          add(`${entry.region} starts left of the end of ${before.region}`);
+        for (const other of row.slice(0, at)) {
+          const both = pair(other.element, entry.element);
+          if (both && (both[1].top >= both[0].bottom || both[1].bottom <= both[0].top))
+            add(`${entry.region} does not share a row with ${other.region}`);
+        }
       }),
     );
   }
