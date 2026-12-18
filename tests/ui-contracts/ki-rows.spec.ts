@@ -255,6 +255,27 @@ test('a question waits for one tap, which sends the answer as the next message a
   await expect(options.getByRole('button', { name: 'Müller Haustechnik' })).toBeDisabled();
 });
 
+test('a plan at 375 px marks only completed steps and wraps the text beside the marker', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Prüf die offenen Arbeiten.', { stylesheet: true });
+  const text = 'Offene Aufträge der Wohnanlage suchen und die Voraussetzungen für jeden Einsatz prüfen';
+  const steps = [
+    { text, done: true },
+    { text: 'Antwort schreiben', done: false },
+  ];
+  await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
+  const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
+  await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
+  const done = items.first();
+  await expect(done.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
+  await expect(done.locator('[data-slot="marker"]')).toHaveText('');
+  const label = done.getByText(text, { exact: true });
+  expect(await label.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
+  expect(await done.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect(items.last().locator('svg.lucide-circle-dashed')).toBeVisible();
+  await expect(items.last().locator('[data-slot="marker"]')).toHaveCount(0);
+});
+
 test('a to-do list ticks off in place, and a saved thread opens with its rows', async ({ page }) => {
   const command = await sendMessage(page, 'Prüf die Kunden.');
   await emit(page, { type: 'row', row: todo(command, 1, false) });
