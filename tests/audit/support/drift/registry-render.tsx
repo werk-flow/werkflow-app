@@ -1,0 +1,143 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import * as lucide from 'lucide-react';
+import { createElement, type ComponentProps, type ComponentType, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { StatusPill, Badge } from '../../../../components/ui/badge';
+import { Button } from '../../../../components/ui/button';
+import { Checkbox } from '../../../../components/ui/checkbox';
+import { Input } from '../../../../components/ui/input';
+import { KindIcon } from '../../../../components/ui/kind-icon';
+import { LiveDot } from '../../../../components/ui/live-dot';
+import { Marker } from '../../../../components/ui/marker';
+
+// What Grundlagen allows, taken from the registry itself (#848, "No drift", rule 4): every size each
+// part offers, as markup the drift check measures where the screen stands, at its width and in its
+// field-worker density, and the icons Grundlagen shows. No number here is copied from a design.
+// Bun renders it (registry.ts): Playwright compiles JSX for its component tests, components included.
+
+type ButtonSize = NonNullable<ComponentProps<typeof Button>['size']>;
+type PillSize = NonNullable<ComponentProps<typeof StatusPill>['size']>;
+
+/** Every size of the registry's parts: `satisfies` fails when a part gains one the list misses. */
+const BUTTON_SIZES = {
+  default: null,
+  sm: null,
+  lg: null,
+  cell: null,
+  icon: null,
+  'icon-sm': null,
+  'icon-lg': null,
+  'icon-touch': null,
+  choice: null,
+} as const satisfies Record<ButtonSize, null>;
+const PILL_SIZES = { md: null, xs: null, sm: null, lg: null, xl: null } as const satisfies Record<
+  PillSize,
+  null
+>;
+
+const keys = <T extends object>(record: T): Extract<keyof T, string>[] =>
+  Object.keys(record).filter((key): key is Extract<keyof T, string> => key in record);
+
+function ProbeButton({ size }: { size: ButtonSize }): ReactElement {
+  return size === 'icon' || size === 'icon-sm' || size === 'icon-lg' || size === 'icon-touch' ? (
+    <Button size={size} label="Probe">
+      <lucide.Plus />
+    </Button>
+  ) : (
+    <Button size={size}>Probe</Button>
+  );
+}
+
+/** One of each part in each of its sizes. */
+function Parts(): ReactElement {
+  return (
+    <>
+      {keys(BUTTON_SIZES).map((size) => (
+        <ProbeButton key={size} size={size} />
+      ))}
+      {keys(PILL_SIZES).map((size) => (
+        <StatusPill key={size} domain="job" state="geparkt" size={size}>
+          Probe
+        </StatusPill>
+      ))}
+      <Badge>Probe</Badge>
+      <Marker name="emergency">Probe</Marker>
+      <Marker name="emergency" secondary>
+        Probe
+      </Marker>
+      <KindIcon kind="job" />
+      <LiveDot />
+      <Checkbox aria-label="Probe" />
+      <Input aria-label="Probe" />
+    </>
+  );
+}
+
+/**
+ * The parts, once as an office worker and once as a field worker sees them: on the phone,
+ * `data-field-worker` grows the targets (components/ui/field-worker-targets.ts).
+ */
+export function registryProbeMarkup(): string {
+  return renderToStaticMarkup(
+    <div>
+      <div>
+        <Parts />
+      </div>
+      <div data-field-worker="">
+        <Parts />
+      </div>
+    </div>,
+  );
+}
+
+const ROOT = resolve(import.meta.dir, '../../../..');
+
+/** The files whose icons Grundlagen shows: its page and the registry parts it renders (lib/ui/foundation-page.test.ts). */
+function grundlagenSources(): string[] {
+  const inFolder = (folder: string, keep: RegExp): string[] =>
+    readdirSync(join(ROOT, folder))
+      .filter((name) => keep.test(name))
+      .map((name) => join(ROOT, folder, name));
+  return [
+    ...inFolder('tests/ui-contracts', /^foundation.*\.tsx$/),
+    ...inFolder('components/ui', /\.tsx$/),
+    ...inFolder('components/shared', /\.tsx$/),
+  ];
+}
+
+const LUCIDE_IMPORT = /import\s*\{([^}]*)\}\s*from\s*'lucide-react'/g;
+
+function isIcon(value: unknown): value is ComponentType {
+  return typeof value === 'object' && value !== null && '$$typeof' in value;
+}
+
+/** The Lucide icons that Grundlagen shows, each by its `lucide-…` classes as the library renders them. */
+export function grundlagenGlyphs(): string[] {
+  const names = new Set<string>();
+  for (const file of grundlagenSources())
+    for (const [, list = ''] of readFileSync(file, 'utf8').matchAll(LUCIDE_IMPORT))
+      for (const entry of list.split(',')) {
+        const name = entry
+          .trim()
+          .replace(/^type\s+/, '')
+          .split(/\s+as\s+/)[0];
+        if (name) names.add(name);
+      }
+  const library: Readonly<Record<string, unknown>> = lucide;
+  return [...names].flatMap((name) => {
+    const icon = library[name];
+    if (!isIcon(icon)) return [];
+    const classes = /class="([^"]*)"/.exec(renderToStaticMarkup(createElement(icon)))?.[1] ?? '';
+    return [
+      classes
+        .split(/\s+/)
+        .filter((entry) => entry.startsWith('lucide-'))
+        .toSorted()
+        .join(' '),
+    ];
+  });
+}
+
+if (import.meta.main)
+  process.stdout.write(JSON.stringify({ markup: registryProbeMarkup(), glyphs: grundlagenGlyphs() }));
