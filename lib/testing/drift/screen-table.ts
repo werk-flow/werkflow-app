@@ -19,13 +19,14 @@ type Mockup =
   | 'ki-start';
 
 /** The part a screen renders as its root (#998). */
-type PagePattern = 'list-page' | 'record-page' | 'form';
+type PagePattern = 'list-page' | 'record-page' | 'form' | 'chat-page';
 
 /** A screen without a mockup of its own takes its pattern's. */
 const PATTERN_MOCKUP: Readonly<Record<PagePattern, Mockup>> = {
   'list-page': 'auftraege',
   'record-page': 'auftrag',
   form: 'formular',
+  'chat-page': 'ki-chat',
 };
 
 type Row = { pattern: PagePattern; mockup?: Mockup };
@@ -34,6 +35,7 @@ const list = (mockup?: Mockup): Row => (mockup ? { pattern: 'list-page', mockup 
 const record = (mockup?: Mockup): Row =>
   mockup ? { pattern: 'record-page', mockup } : { pattern: 'record-page' };
 const form: Row = { pattern: 'form' };
+const chat: Row = { pattern: 'chat-page' };
 
 export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-start': list(),
@@ -78,12 +80,12 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-perioden': list(),
   'admin-periode': record(),
   'admin-zeiterfassung-einstellungen': form,
-  'admin-ki': list('ki-chat'),
-  'admin-ki-freigabe': list('ki-chat'),
-  'admin-ki-fehler': list('ki-chat'),
-  'employee-ki': list('ki-chat'),
-  'admin-ki-gedaechtnis': list(),
-  'employee-ki-gedaechtnis': list(),
+  'admin-ki': chat,
+  'admin-ki-freigabe': chat,
+  'admin-ki-fehler': chat,
+  'employee-ki': chat,
+  'admin-ki-gedaechtnis': form,
+  'employee-ki-gedaechtnis': form,
   'admin-ki-wissen': list(),
   'admin-dokumente': list(),
   'admin-qualifikationen': list(),

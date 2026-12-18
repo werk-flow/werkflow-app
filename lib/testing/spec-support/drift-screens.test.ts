@@ -17,6 +17,7 @@ test('a screen without a mockup of its own takes its pattern’s', () => {
   expect(mockupOf({ pattern: 'list-page' })).toBe('auftraege');
   expect(mockupOf({ pattern: 'record-page' })).toBe('auftrag');
   expect(mockupOf({ pattern: 'form' })).toBe('formular');
+  expect(mockupOf({ pattern: 'chat-page' })).toBe('ki-chat');
   expect(mockupOf({ pattern: 'list-page', mockup: 'kalender' })).toBe('kalender');
 });
 
