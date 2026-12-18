@@ -1,8 +1,6 @@
 'use client';
 
-import { Plus } from 'lucide-react';
-
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
+import { usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,21 +31,10 @@ interface CreateRequestDialogProps {
   currentUserId: string;
 }
 
-/** The header's button with its dialog, which the empty list opens too. */
+/** The list action and the empty state both open this dialog. */
 export function CreateRequestDialog(props: CreateRequestDialogProps) {
   const { open, setOpen } = usePageAction();
-  return (
-    <>
-      <PageActionButton className="gap-2">
-        <Plus className="size-4" />
-        <span className="sr-only sm:not-sr-only">Anfrage erfassen</span>
-        <span className="sm:hidden" aria-hidden="true">
-          Erfassen
-        </span>
-      </PageActionButton>
-      {open && <RequestCaptureDialog {...props} onClose={() => setOpen(false)} />}
-    </>
-  );
+  return open ? <RequestCaptureDialog {...props} onClose={() => setOpen(false)} /> : null;
 }
 
 /** Mounted for one opening, so each starts empty, with the current time and its own attempt key. */

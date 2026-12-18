@@ -6,7 +6,8 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 
 | Need | Component |
 | --- | --- |
-| Page frame | `PageShell`, `PageHeader`, `PageBody` (`components/shared/`) |
+| List page or section | [Page patterns](#page-patterns) |
+| Other page frame | `PageShell`, `PageHeader`, `PageBody` (`components/shared/`) |
 | Route tabs of an area | `AreaNav` in the area's `layout.tsx` (`components/shared/`) |
 | Header action whose dialog lives in suspended content | `PageActionProvider`, `PageActionButton`, `usePageAction` (`components/shared/page-action`) |
 | Header actions that suspended content renders | `PageHeaderSlotProvider`, `PageHeaderSlot`, `PageHeaderActions` (`components/shared/page-action`) |
@@ -17,6 +18,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Columns of a detail page and its skeleton | `DetailColumns` (`components/shared/`) |
 | Form field | `Field`; on an invalid submit, `focusFirstInvalidField` (`lib/ui/field-validation`) |
 | Action or submit | `Button`: `default` for the one primary, `outline` for an action repeated per row, `selected` for the chosen of several or a toggle that is on, `destructive` only for an irreversible step |
+| A touch icon or a choice that can wrap | `Button` with `size="icon-touch"` for a labelled icon or `size="choice"` for text. Both are at least 44 px high on phones and 36 px on desktop. Use `shape="round-on-phone"` for the action inside a round field. |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
 | Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |
@@ -33,7 +35,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Sheet, menu, popover | `Sheet`, `DropdownMenu`, `ContextMenu`, `Popover`. A `DropdownMenu` item that opens a dialog needs no focus handling: the menu leaves focus in the dialog, which returns it to the trigger on close |
 | Row menu that survives an optimistic replace or a Realtime remount | `RowActionsMenu` |
 | Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens); an interactive row's menu or toggle sits in `TableActionsCell`; a number column passes `numeric` to `TableHead` and `TableCell` (tabular figures, a dash when empty; lint refuses `text-right`) |
-| Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`); its menu or checkbox sits in `ListRowActions` |
+| Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`, `variant="panel"` for a surface without a border); its menu or checkbox sits in `ListRowActions` |
 | Form per person in a list | `Table` with a `ListRow` card on phones; the controls join the form through the `form` attribute (`components/zeiterfassung/time-account-person-table.tsx`) |
 | List skeleton | `SkeletonTable`, `SkeletonRows`, `SkeletonList` fed by the list's columns; `hiddenHeader` for a column without a title |
 | Page skeleton | `Skeleton` in `components/loading-states/` |
@@ -64,7 +66,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Failed region | `SectionError` with `title`, or `failure`; its sign is `FailureIcon`; a server-loaded region `RegionLoadError` (`components/shared/`); a whole page `app/(app)/error.tsx` |
 | Empty list or region | `EmptyState` with `reason` and one of `action`, `nextStep`, `onReset`, `done`; `size="compact"` inside a card section |
 | Sideways scroll | `ScrollRegion` (`calendar`, `tab-strip`, `area-nav`, `table`) |
-| In-page tabs | `Tabs`; `panels={false}` without `TabsContent` |
+| In-page tabs | [PageTabs](#page-patterns) |
 | Edit of recorded time in a closed month | `useClosedTimePeriods` with `isEntryInClosedPeriod` |
 | Separate object, person image | `Card`, `Avatar` |
 
@@ -79,3 +81,13 @@ Use them instead of re-implementing: focus return to the opener (a control that 
 - Compose from these components. `DocumentLinkDialog` is the model.
 - A new interaction pattern is allowed. Design it deliberately and add its row here in the same change.
 - Native controls stay out of the web app on phones too. The registry controls are touch-friendly (44 px targets, `inputMode`).
+
+## Page patterns
+
+Use the pattern for the page and its loading view. Pass the same labels, columns and available actions to both. The parts set `data-pattern` on their roots and `data-pattern-region` on the regions you use. Keep the marks and the layout inside the parts.
+
+- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While the route loads, pass `kind: 'loading'` with the same button label. Put the count in the `summary` under the title. Pass `null` while it loads. Use `ListPageRows` for the phone links and their placeholders. Show `pagination` only for multiple pages or to return from a stale page. Desktop puts `primary` in `header`, then shows `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. A wide screen can show `detail` alongside. On phones `tools` precede `tabs` and `primary` follows the body.
+- `PageTabs` draws `page-tabs`. Give the underlined `strip` a label and pass `items` as a named array with literal values for the tab inventory. Use `short` for a phone label and `count` for an optional total per tab. A filter changes the list. A view switch takes a `panel` with its own state. Pass `loading` for the strip placeholder.
+- `Section` in `components/shared/section` draws `section` with an optional `heading` and its `content`. Use regular density on the page and compact density in a preview. List results, sections and tab panels take a `RegionState`. Pass content when ready, a matching skeleton while loading, an empty reason and next step, or a failure message. A client read supplies its retry. A server read retries the route.
+- Use `ChatPage` in `components/shared/chat-page` for a conversation with history. Pass `start` for a new chat. Render each thread with `ChatHistoryLink`. The phone shows recent chats below the introduction. On desktop they stay on the left. A sheet uses `ChatConversation` without history. Both keep the composer outside the scrolling conversation.
+- Use `ChatStart` for the introduction, `ChatMessage` for each message and `ChatPrompt` for a task or question. Pass `ChatComposer` the draft and the send or stop action. Use each part's loading state while its content loads.

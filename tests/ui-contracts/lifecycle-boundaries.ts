@@ -25,6 +25,7 @@ declare global {
       | 'focus'
       | 'foundation'
       | 'drift-measures'
+      | 'chat-page'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'

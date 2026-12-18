@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { ListRow } from '@/components/ui/list-row';
+import { ListRow, type ListRowVariant } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -106,23 +106,25 @@ export function SkeletonTable({
   );
 }
 
-/** Mobile card list placeholder built on `ListRow`, so its hover equals the loaded rows'. */
+/** Mobile list placeholder built on `ListRow`, so its hover equals the loaded rows'. */
 export function SkeletonList({
+  variant,
   count = 6,
   interactive,
   className,
   children,
 }: {
   count?: number;
+  variant?: ListRowVariant;
   interactive?: boolean | undefined;
   className?: string;
   /** Row content; defaults to a title bar and a meta bar. */
   children?: ReactNode;
 }) {
   return (
-    <div className={cn('space-y-2', className)}>
+    <div className={cn(variant === 'plain' ? 'divide-y' : 'space-y-2', className)}>
       {Array.from({ length: count }, (_, index) => (
-        <ListRow key={index} skeleton interactive={interactive}>
+        <ListRow key={index} skeleton interactive={interactive} variant={variant ?? 'card'}>
           {children ?? (
             <div className="min-w-0 flex-1 space-y-2">
               <Skeleton className="h-4 w-2/3" />

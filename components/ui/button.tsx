@@ -10,6 +10,35 @@ import { cn } from '@/lib/utils';
 /** A button's words. A placeholder that stands in for a button takes them too, so it is as wide as the button. */
 export const BUTTON_TEXT_CLASS = 'text-action font-semibold';
 
+export const BUTTON_VARIANTS = {
+  variant: {
+    default: 'bg-primary text-primary-foreground hover:bg-primary-hover press-primary',
+    destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive-hover press-destructive',
+    outline: 'border bg-background hover:bg-hover hover:text-hover-foreground',
+    /** A toggle that is on, or the chosen one of several buttons. */
+    selected: 'bg-accent text-accent-foreground',
+    ghost: 'hover:bg-hover-ghost hover:text-hover-foreground',
+    link: 'text-primary-text underline-offset-4 hover:underline press-link',
+  },
+  size: {
+    default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+    sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
+    lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
+    icon: 'size-9',
+    'icon-sm': 'size-8',
+    'icon-lg': 'size-10',
+    'icon-touch': 'size-11 md:size-9',
+    /** A suggested answer can run to a second line. */
+    choice: 'min-h-11 max-w-full px-4 py-1.5 text-left whitespace-normal md:min-h-9',
+    /** A square that holds text, such as a calendar day; an icon takes an `icon` size and its label. */
+    cell: 'size-9',
+  },
+  shape: {
+    default: '',
+    'round-on-phone': 'max-md:rounded-full',
+  },
+} as const;
+
 const buttonVariants = cva(
   [
     BUTTON_TEXT_CLASS,
@@ -18,36 +47,16 @@ const buttonVariants = cva(
     FIELD_WORKER_TARGET_CLASS,
   ],
   {
-    variants: {
-      variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary-hover press-primary',
-        destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive-hover press-destructive',
-        outline: 'border bg-background hover:bg-hover hover:text-hover-foreground',
-        /** A toggle that is on, or the chosen one of several buttons. */
-        selected: 'bg-accent text-accent-foreground',
-        ghost: 'hover:bg-hover-ghost hover:text-hover-foreground',
-        link: 'text-primary-text underline-offset-4 hover:underline press-link',
-      },
-      size: {
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
-        sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
-        lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
-        icon: 'size-9',
-        'icon-sm': 'size-8',
-        'icon-lg': 'size-10',
-        /** A square that holds text, such as a calendar day; an icon takes an `icon` size and its label. */
-        cell: 'size-9',
-      },
-    },
+    variants: BUTTON_VARIANTS,
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      shape: 'default',
     },
   },
 );
 
-type IconSize = 'icon' | 'icon-sm' | 'icon-lg';
+type IconSize = Extract<keyof typeof BUTTON_VARIANTS.size, `icon${string}`>;
 
 type ButtonProps = Omit<React.ComponentProps<'button'>, 'aria-label'> &
   Omit<VariantProps<typeof buttonVariants>, 'size'> & {
@@ -80,6 +89,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       className,
       variant,
       size,
+      shape,
       label,
       title,
       asChild = false,
@@ -98,7 +108,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         data-slot="button"
         className={cn(
-          buttonVariants({ variant, size, className }),
+          buttonVariants({ variant, size, shape, className }),
           busy && '[&>svg:not([data-slot=spinner])]:hidden',
         )}
         ref={ref}

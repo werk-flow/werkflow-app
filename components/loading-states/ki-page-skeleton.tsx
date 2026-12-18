@@ -1,3 +1,6 @@
+'use client';
+
+import { KiNotReleasedSkeleton, useKiReleased } from '@/components/loading-states/ki-release';
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -5,8 +8,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
 // Mirrors `KiChat`: the thread list beside the timeline from the tablet
-// breakpoint on, and the composer under it.
+// breakpoint on, and the composer under it. Without WerkFlow KI, the page's notice.
 export function KiChatSkeleton() {
+  const released = useKiReleased();
+  if (!released)
+    return (
+      <PageBody maxWidth="content">
+        <KiNotReleasedSkeleton />
+      </PageBody>
+    );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="hidden w-64 shrink-0 flex-col gap-4 border-r p-4 md:flex">

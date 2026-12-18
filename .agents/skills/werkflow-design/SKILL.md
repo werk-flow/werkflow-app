@@ -8,13 +8,13 @@ description: WerkFlow's design language and UI conventions. Use for any UI work:
 - **Tokens** in `app/globals.css` carry color, type, radius, elevation, focus and motion. Change the look there.
 - **Behavior** lives in the components of `components/ui/` and `components/shared/`. Change it in its component, never at the call sites.
 - **Rules** live here. Lint (`eslint.config.mjs`, `eslint-rules/ui-rules.mjs`) and the tests under `lib/ui/` and `lib/conventions/` enforce most of them; their messages name the fix.
-- **Composition is free** inside the tokens: layout, hierarchy, density, type steps, color use. The [design rubric](../../../docs/technical/standards-audit.md#rendered-design-acceptance) scores it against the reference set.
+- **Page patterns** own layout and density. Compose within their regions. The [design rubric](../../../docs/technical/standards-audit.md#rendered-design-acceptance) scores it against the reference set.
 
 When code and a rule disagree, fix the wrong side. Change a rule only by a deliberate design decision.
 
 | File | Read when |
 | --- | --- |
-| [registry.md](registry.md) | You need a control, field, row, dialog or feedback component. |
+| [registry.md](registry.md) | You need a page pattern or control. |
 | [traps.md](traps.md) | You touch hydration, dialogs, banners, `app/globals.css` or a freshness test. |
 | [calendar.md](calendar.md) | You change `components/kalender` or `lib/calendar`. |
 
@@ -24,7 +24,7 @@ Before you place a control or choose a flow, name the role, its task and the nex
 
 ### Add a page
 
-1. Build the frame from `PageShell`, `PageHeader` with the German title and `PageBody`, the data behind `Suspense`. In an area with subpages, the area's `layout.tsx` owns `PageHeader` and `AreaNav`; the subpage renders `SubpageHeader`.
+1. Use the [page pattern](registry.md#page-patterns) with `Suspense`. Other pages use `PageShell`, `PageHeader` and `PageBody`. In an area with subpages, the area's `layout.tsx` owns `PageHeader` and `AreaNav`; the subpage renders `SubpageHeader`.
 2. Render the skeleton in the route's `loading.tsx`; it must cover no other route (`route-loading.test.ts`). A new top-level route gets an entry in `components/sidebar/org-switch-overlay.tsx`.
 3. Return `RegionLoadError` when a server read fails. A client section uses `SectionError`. Its `title` names what is missing, its sentence what still works.
 4. Register the route in `lib/testing/selection/mobile-route-inventory.ts` and `surface-groups.ts`, its in-page tabs in `page-tab-inventory.ts`, its page family in `tests/audit/support/visual-families.ts`. A screen outside the app shell goes to `standalone-route-inventory.ts` and uses `StandaloneScreen` and `StandaloneTitle`.

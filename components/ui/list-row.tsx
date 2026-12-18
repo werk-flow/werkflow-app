@@ -21,11 +21,17 @@ export const LIST_ROW_INTERACTIVE_CLASS = cn(
   PRESS_FEEDBACK_CLASS,
 );
 
-export type ListRowVariant = 'card' | 'plain';
+const LIST_ROW_VARIANTS = {
+  card: LIST_ROW_BASE_CLASS,
+  plain: LIST_ROW_PLAIN_CLASS,
+  panel: 'flex min-h-11 items-center gap-2 rounded-lg bg-panel p-3.5 md:px-4 md:py-3.5',
+} as const;
+
+export type ListRowVariant = keyof typeof LIST_ROW_VARIANTS;
 
 type ListRowProps = React.HTMLAttributes<HTMLDivElement> & {
   interactive?: boolean | undefined;
-  /** `card` (default) is the bordered mobile row; `plain` is a row inside a divided container. */
+  /** A bordered mobile card by default, a plain row in a divided list, or a panel without a border. */
   variant?: ListRowVariant;
   /** Render as the child element (a `Link`), keeping the row classes. */
   asChild?: boolean;
@@ -43,7 +49,7 @@ export function listRowClassName(
   variant: ListRowVariant = 'card',
 ): string {
   return cn(
-    variant === 'plain' ? LIST_ROW_PLAIN_CLASS : LIST_ROW_BASE_CLASS,
+    LIST_ROW_VARIANTS[variant],
     interactive && LIST_ROW_INTERACTIVE_CLASS,
     FIELD_WORKER_ROW_LINK_CLASS,
     className,

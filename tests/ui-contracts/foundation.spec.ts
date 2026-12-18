@@ -171,3 +171,71 @@ test('each stand-in is as wide and as high as its font', async ({ page }) => {
     expect(height, report).toBe(0);
   }
 });
+
+for (const width of [375, 1280, 1920]) {
+  test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 480 });
+    const title = 'Heizkörper im Besprechungsraum';
+    await openContractFixture(page, 'chat-page', { stylesheet: true, heading: title });
+    const chat = page.getByRole('main').locator('[data-pattern="chat-page"]');
+    const composer = chat.locator('[data-pattern-region="composer"]');
+    const history = chat.locator('[data-pattern-region="chats"]:visible');
+    const input = chat.getByRole('textbox', { name: 'Nachricht' });
+    const target = width === 375 ? '44px' : '36px';
+    const send = composer.getByRole('button', { name: 'Senden' });
+    const attach = composer.getByRole('button', { name: 'Datei anhängen' });
+    for (const action of [send, attach]) {
+      await expect(action).toHaveCSS('height', target);
+      await expect(action).toHaveCSS('width', target);
+    }
+    const radius = (node: Element) => parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    const sendRadius = await send.evaluate(radius);
+    if (width === 375) expect(sendRadius).toBeGreaterThanOrEqual(22);
+    else expect(sendRadius).toBe(await attach.evaluate(radius));
+    await expect(chat.getByRole('button', { name: 'Heute', exact: true })).toHaveCSS('height', target);
+    const body = chat.locator('[data-page-body]');
+    const bottom = () => composer.evaluate((element) => element.getBoundingClientRect().bottom);
+    await expect.poll(bottom).toBe(480);
+    await expect.poll(() => chat.evaluate((root) => root.scrollWidth)).toBe(width);
+    if (width === 375) await expect(history).toHaveCount(0);
+    else {
+      const left = await composer.evaluate((element) => element.getBoundingClientRect().left);
+      await expect
+        .poll(() => history.evaluate((element) => element.getBoundingClientRect().right))
+        .toBe(left);
+      const messages = chat.getByRole('list', { name: 'Verlauf' });
+      const firstPixel = await messages.evaluate((element) => element.getBoundingClientRect().left);
+      await expect
+        .poll(() => composer.locator('form').evaluate((element) => element.getBoundingClientRect().left))
+        .toBe(firstPixel);
+    }
+    await input.fill('Später');
+    await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();
+    await expect(history).toHaveCount(1);
+    const task = chat.getByRole('button', { name: 'Fasse diesen Auftrag zusammen.' });
+    await expect(task).toHaveCSS('padding-top', '14px');
+    await expect(task).toHaveCSS('padding-left', width === 375 ? '14px' : '16px');
+    await expect(task).toHaveCSS('border-top-width', '0px');
+    const greeting = chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
+    await expect(greeting).toBeVisible();
+    await expect(greeting).toHaveCSS('font-size', width === 375 ? '24px' : '40px');
+    await expect(greeting).toHaveCSS('line-height', width === 375 ? '26.4px' : '44px');
+    await history.getByRole('link', { name: title, exact: true }).click();
+    await expect(input).toHaveValue('Später');
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(chat.getByRole('status')).toHaveText('schreibt …');
+    await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(bottom).toBe(480);
+    await input.fill('Neue Frage');
+    const stop = composer.getByRole('button', { name: 'Antwort anhalten' });
+    await expect(stop).toHaveCSS('height', target);
+    expect(await stop.evaluate(radius)).toBe(sendRadius);
+    await stop.click();
+    await expect(input).toHaveValue('Neue Frage');
+    await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
+  });
+}

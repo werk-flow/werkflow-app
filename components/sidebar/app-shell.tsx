@@ -33,6 +33,7 @@ import { OrgSwitchOverlay } from './org-switch-overlay';
 import { PhoneTabBar } from './phone-tab-bar';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { isNavItemActive, navItemsFor, type NavGroupName, type NavItem } from './sidebar-nav-items';
+import { ServerNavEntryContext, useShownServerNavEntry, type ServerNavEntry } from './server-nav-entry';
 import { SidebarLogoImage, SidebarSkeleton } from './sidebar-skeleton';
 
 const OrganizationSwitcher = dynamic(
@@ -107,21 +108,6 @@ export function useSidebar() {
 /** What the phone menu does on a navigation and on its report row. */
 type SidebarPresses = { onNavigate?: (() => void) | undefined; onReport?: (() => void) | undefined };
 
-/**
- * A sidebar entry the server renders, shown below „Aufgaben“ in the member's organizations in
- * `organizationIds` only. The layout passes it only when one exists, so no other member's start-up
- * carries its label, icon or route.
- */
-export type ServerNavEntry = {
-  href: string;
-  label: string;
-  group: NavGroupName;
-  icon: React.ReactNode;
-  organizationIds: readonly string[];
-};
-
-const ServerNavEntryContext = createContext<ServerNavEntry | undefined>(undefined);
-
 type SidebarRow = {
   item: Pick<NavItem, 'href' | 'label' | 'group' | 'activePrefix'>;
   icon: React.ReactNode;
@@ -130,11 +116,11 @@ type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
 function useSidebarGroups(): SidebarGroup[] {
   const { activeOrg } = useOrganization();
-  const serverEntry = useContext(ServerNavEntryContext);
+  const serverEntry = useShownServerNavEntry();
   const rows = navItemsFor(activeOrg?.role).map(
     (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
-  if (serverEntry && activeOrg && serverEntry.organizationIds.includes(activeOrg.orgId)) {
+  if (serverEntry) {
     const { href, label, group, icon } = serverEntry;
     rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, {
       item: { href, label, group },

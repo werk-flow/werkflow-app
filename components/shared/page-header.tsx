@@ -12,6 +12,7 @@ export interface PageBreadcrumb {
 }
 
 interface PageHeaderProps {
+  pattern?: 'list-page' | 'chat-page';
   title: ReactNode;
   /** Area name above the title on subpages ("Zeiterfassung" over "Zeitkonto"). */
   eyebrow?: string;
@@ -83,17 +84,31 @@ function PagePath({ breadcrumbs }: { breadcrumbs: PageBreadcrumb[] }) {
  * its first line is as tall as the app shell's search and report, and leaves
  * the right end to them.
  */
-export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, breadcrumbs }: PageHeaderProps) {
+export function PageHeader({
+  pattern,
+  title,
+  eyebrow,
+  subtitle,
+  badges,
+  actions,
+  nav,
+  breadcrumbs,
+}: PageHeaderProps) {
   const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
 
   return (
     <header
       data-page-header=""
-      className="sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6 md:pt-4"
+      {...(pattern ? { 'data-pattern-region': 'header' } : {})}
+      className={cn(
+        'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6 md:pt-4',
+        pattern && 'md:border-0 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8',
+        pattern && subtitle && 'border-0',
+      )}
     >
       {hasPath && <PagePath breadcrumbs={breadcrumbs} />}
 
-      <div className={nav ? 'pb-2' : 'pb-3 sm:pb-4'}>
+      <div className={cn(nav ? 'pb-2' : 'pb-3 sm:pb-4', pattern && 'md:pb-0')}>
         <div
           className={cn(
             'flex flex-wrap items-start justify-between gap-x-4 gap-y-2',
@@ -115,20 +130,32 @@ export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, bre
               <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS)}>{title}</h1>
               {badges}
             </div>
-            {subtitle && <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>}
+            {!pattern && subtitle && (
+              <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>
+            )}
           </div>
           {/* Phones: every header action is at least 44 px in both directions
               (design canon, touch targets); desktop keeps the compact sizes.
               `button` also covers a Button inside a menu trigger, whose
               `data-slot` the trigger replaces. A placeholder has the size of its button. */}
           {actions && (
-            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11">
+            <div
+              className={cn(
+                pattern && 'max-md:hidden',
+                'flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11',
+              )}
+            >
               {actions}
             </div>
           )}
         </div>
       </div>
 
+      {pattern && subtitle && (
+        <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6 md:mt-1">
+          {subtitle}
+        </div>
+      )}
       {nav}
     </header>
   );

@@ -28,6 +28,8 @@ const BUTTON_SIZES = {
   icon: null,
   'icon-sm': null,
   'icon-lg': null,
+  'icon-touch': null,
+  choice: null,
 } as const satisfies Record<ButtonSize, null>;
 const PILL_SIZES = { md: null, xs: null, sm: null, lg: null, xl: null } as const satisfies Record<
   PillSize,
@@ -38,7 +40,7 @@ const keys = <T extends object>(record: T): Extract<keyof T, string>[] =>
   Object.keys(record).filter((key): key is Extract<keyof T, string> => key in record);
 
 function ProbeButton({ size }: { size: ButtonSize }): ReactElement {
-  return size === 'icon' || size === 'icon-sm' || size === 'icon-lg' ? (
+  return size === 'icon' || size === 'icon-sm' || size === 'icon-lg' || size === 'icon-touch' ? (
     <Button size={size} label="Probe">
       <lucide.Plus />
     </Button>

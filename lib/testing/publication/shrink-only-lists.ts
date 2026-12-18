@@ -89,6 +89,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
   },
   {
+    id: 'legacy page parts',
+    file: 'lib/ui/legacy-page-parts.json',
+    extract: { kind: 'json', path: [] },
+  },
+  {
     id: 'filled primary actions',
     file: 'lib/ui/primary-actions-baseline.json',
     extract: { kind: 'json', path: [] },

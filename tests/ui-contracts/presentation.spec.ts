@@ -459,3 +459,54 @@ for (const width of [375, 1280]) {
     },
   );
 }
+
+for (const width of [375, 1280]) {
+  test(
+    `list controls stay in task order with one visible create action at ${width} px`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const list = page.getByRole('region', { name: 'Anfragenliste' }).locator('[data-pattern="list-page"]');
+      const action = list.getByRole('button', { name: 'Aufgabe anlegen' });
+      await expect(action).toHaveCount(1);
+      const header = list.locator('[data-pattern-region="header"]');
+      await expect(header).toContainText('2 Aufgaben');
+      const strip = list.getByRole('tablist', { name: 'Aufgabenstatus' });
+      const first = strip.getByRole('tab', { name: /Offen/ });
+      await expect(first).toBeEnabled();
+      const bounds = await list.evaluate((root) => {
+        function region(name: string) {
+          const part = Array.from(root.querySelectorAll<HTMLElement>('[data-pattern-region]')).find(
+            (el) => el.dataset.patternRegion === name && el.offsetWidth,
+          );
+          if (!part) throw new Error('Missing visible list region ' + name);
+          return part.getBoundingClientRect();
+        }
+        const { top, bottom } = region('primary');
+        const header = region('header');
+        return {
+          actionInHeader: top >= header.top && bottom <= header.bottom,
+          actionBelowResults: top >= region('results').bottom,
+          toolsAboveTabs: region('tools').bottom <= region('tabs').top,
+          tabsBeforeTools: region('tabs').right <= region('tools').left,
+        };
+      });
+      expect(bounds).toEqual({
+        actionInHeader: width === 1280,
+        actionBelowResults: width === 375,
+        toolsAboveTabs: width === 375,
+        tabsBeforeTools: width === 1280,
+      });
+      await first.focus();
+      await first.press('ArrowRight');
+      const next = strip.getByRole('tab', { name: /Erledigt/ });
+      await expect(next).toBeFocused();
+      await expect(next).toHaveAttribute('aria-selected', 'true');
+      await expect(list.getByText('Noch keine erledigten Aufgaben')).toBeVisible();
+      await expect(header).toContainText('0 Aufgaben');
+      await expect(next).not.toHaveAttribute('aria-controls', /.+/);
+      await next.press('ArrowLeft');
+      await expect(list.getByRole('heading', { name: 'Heute' })).toBeVisible();
+    },
+  );
+}
