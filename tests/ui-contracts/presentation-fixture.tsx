@@ -139,6 +139,7 @@ function PresentationControls(): React.JSX.Element {
       <section aria-label="Seitenkopf">
         <PageHeader
           title="Mitarbeiter"
+          subtitle="Zwei Mitarbeiter"
           actions={
             <>
               <Button variant="outline">Personalakte</Button>
@@ -146,6 +147,7 @@ function PresentationControls(): React.JSX.Element {
             </>
           }
         />
+        <PageBody>Teamübersicht</PageBody>
       </section>
       <section aria-label="Lagerabgleich">
         <Button

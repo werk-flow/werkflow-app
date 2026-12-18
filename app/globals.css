@@ -153,6 +153,15 @@
   --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 12v4'/><path d='M12 20h.01'/><path d='M17 18h.5a1 1 0 0 0 0-9h-1.79A7 7 0 1 0 7 17.708'/></svg>");
 }
 
+/* The page title and its scrolling body share the same desktop inset.
+   The sibling selector also covers a Suspense boundary between them. */
+@layer utilities {
+  [data-page-header='page'],
+  [data-page-header='page'] ~ [data-page-body] {
+    @apply md:px-8 2xl:px-10;
+  }
+}
+
 /* Anchor a selection to its page column, above the clock dock. */
 div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   position: relative;

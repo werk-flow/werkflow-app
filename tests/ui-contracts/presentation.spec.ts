@@ -147,6 +147,28 @@ test(
   },
 );
 
+test('a page header and its body share the page inset at every width', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Seitenkopf' });
+  const header = section.locator('[data-page-header]');
+  const body = section.locator('[data-page-body]');
+  const summary = section.getByText('Zwei Mitarbeiter');
+  for (const [width, inset, top] of [
+    [375, 16, 4],
+    [1280, 32, 28],
+    [1920, 40, 32],
+  ] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(header).toHaveCSS('padding-top', top + 'px');
+    await expect(header).toHaveCSS('border-bottom-width', '0px');
+    for (const region of [header, body]) {
+      await expect(region).toHaveCSS('padding-left', inset + 'px');
+      await expect(region).toHaveCSS('padding-right', inset + 'px');
+    }
+    await expect(summary).toHaveCSS('border-top-width', width === 375 ? '1px' : '0px');
+    await expect(section.getByRole('button', { name: 'Hinzufügen' })).toBeVisible();
+  }
+});
+
 test('phone page headings keep their word intact and actions wrap below', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const header = page.getByRole('region', { name: 'Seitenkopf' });
