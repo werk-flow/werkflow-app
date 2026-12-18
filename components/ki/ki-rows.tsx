@@ -1,18 +1,12 @@
 'use client';
 
-import {
-  Check,
-  ChevronRight,
-  CircleDashed,
-  CircleCheck,
-  ListTodo,
-  MessageCircleQuestion,
-  Pencil,
-  TextSearch,
-} from 'lucide-react';
+import { Check, ChevronRight, CircleDashed, CircleCheck, ListTodo, Pencil } from 'lucide-react';
+// eslint-disable-next-line no-restricted-syntax -- a status glyph, not a search field
+import { Search } from 'lucide-react';
 
-import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
-import { Button } from '@/components/ui/button';
+import { ChatPrompt } from '@/components/shared/chat-message';
+import { AiInlineText } from '@/components/shared/ai-markdown';
+import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,8 +23,7 @@ import { cn } from '@/lib/utils';
 // tool calls, questions and to-do lists. Every text in them is model or record
 // text and renders through the one safe renderer (B11).
 
-/** A pencil for a draft, a magnifier over text for a read, a check for a confirmation. */
-const CONTROL_ICONS = { read: TextSearch, draft: Pencil, confirm: Check } as const;
+const CONTROL_ICONS = { read: Search, draft: Pencil, confirm: Check } as const;
 
 const OUTCOME_TEXT: Readonly<Record<Exclude<AiToolOutcome, 'ok'>, string>> = {
   refused: 'Nicht erlaubt',
@@ -126,6 +119,7 @@ export function KiToolRow({
 }) {
   'use memo';
   const Icon = CONTROL_ICONS[row.control];
+  const readComplete = row.control === 'read' && row.status === 'complete' && row.outcome === 'ok';
   const state =
     running === true
       ? 'läuft …'
@@ -138,15 +132,29 @@ export function KiToolRow({
             : null;
   const header = (
     <>
-      <Icon className="text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1">
+      {/* Keep the label outside the marker so even a long tool name can wrap. */}
+      {readComplete ? (
+        <Marker name="fulfilled">{null}</Marker>
+      ) : (
+        running !== 'waiting' && <Icon className="text-muted-foreground" aria-hidden="true" />
+      )}
+      <span className="min-w-0 flex-1 basis-40">
         <AiInlineText text={row.label} />
       </span>
-      {state && (
-        <span className={cn('text-xs text-muted-foreground', running === true && 'animate-live')}>
-          {state}
-        </span>
-      )}
+      {state &&
+        (running === 'waiting' ? (
+          <Marker name="review" secondary>
+            {state}
+          </Marker>
+        ) : row.outcome === 'refused' || row.outcome === 'failed' ? (
+          <Marker family="problem" secondary>
+            {state}
+          </Marker>
+        ) : (
+          <span className={cn('text-xs text-muted-foreground', running === true && 'animate-live')}>
+            {state}
+          </span>
+        ))}
       {row.hasDetail && (
         <ChevronRight
           className={cn('text-muted-foreground transition-transform', open && 'rotate-90')}
@@ -156,7 +164,7 @@ export function KiToolRow({
     </>
   );
   const shape =
-    'flex min-h-11 w-full items-center gap-2 rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0';
+    'flex min-h-11 w-full flex-wrap items-center gap-2 rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0';
   return (
     <li className="text-sm" aria-busy={running === true || undefined}>
       {row.hasDetail ? (
@@ -191,30 +199,15 @@ export function KiQuestion({
 }) {
   'use memo';
   return (
-    <li className="space-y-3 rounded-lg border p-3">
-      <div className="flex gap-2">
-        <MessageCircleQuestion className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <AiMarkdown text={row.question} />
-      </div>
-      <div role="group" aria-label="Antworten" className="flex flex-wrap gap-2">
-        {row.options.map((option) => (
-          <Button
-            key={option}
-            variant={answered === option ? 'selected' : 'outline'}
-            className="h-auto min-h-9 max-w-full whitespace-normal text-left"
-            aria-pressed={answered === option}
-            disabled={!open}
-            onClick={() => onAnswer(option)}
-          >
-            <AiInlineText text={option} links={false} />
-          </Button>
-        ))}
-      </div>
-      {answered !== null && !row.options.includes(answered) && (
-        <p className="text-sm text-muted-foreground">
-          Deine Antwort: <AiInlineText text={answered} />
-        </p>
-      )}
+    <li>
+      <ChatPrompt
+        kind="question"
+        question={row.question}
+        options={row.options}
+        answered={answered}
+        open={open}
+        onAnswer={onAnswer}
+      />
     </li>
   );
 }

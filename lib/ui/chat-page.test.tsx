@@ -15,7 +15,7 @@ test('loading a chat keeps the reading column and composer without offering a se
         kind: 'loading',
         skeleton: (
           <ol>
-            <ChatMessage role="loading" />
+            <ChatMessage kind="loading" />
           </ol>
         ),
       }}
@@ -94,8 +94,9 @@ test('the introduction reserves space for the guidance without offering an actio
   const html = renderToStaticMarkup(<ChatStart kind="loading" />);
   expect(html).toContain('aria-hidden="true"');
   expect(html).not.toContain('<button');
-  expect(html.match(/<li /g)).toHaveLength(4);
-  expect(html.match(/data-slot="list-row"/g)).toHaveLength(4);
+  expect(html.match(/data-slot="skeleton"/g)).toHaveLength(5);
+  expect(html.match(/<li /g)).toHaveLength(3);
+  expect(html.match(/data-slot="list-row"/g)).toHaveLength(3);
 });
 
 test('the task is an interactive row and a round touch action keeps its shape while loading', () => {

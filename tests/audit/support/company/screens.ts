@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
 import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
@@ -25,6 +26,7 @@ export type CompanyScreen = {
   at?: (company: Company) => string;
   /** What the opened page still needs, such as a month only the page can calculate. */
   prepare?: (page: Page, world: TestWorld) => Promise<void>;
+  check?: (page: Page, view: { width: number; scheme: 'light' | 'dark' }) => Promise<void>;
   shows?: readonly (string | RegExp)[];
   /** The same for data that stands in the fields of a form. */
   holds?: readonly string[];
@@ -318,6 +320,24 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Gilt heute'],
   },
   {
+    id: 'buero-ki',
+    role: 'buero',
+    route: '/ki',
+    at: chat('buero'),
+    shows: ['Ist die Trinkwasserprobe in der Praxis Vollmer schon genommen?'],
+  },
+  ...(['admin', 'buero', 'employee'] as const).map(
+    (role): CompanyScreen => ({
+      id: role + '-ki-start',
+      role,
+      route: '/ki',
+      shows: ['Hallo, ich bin WerkFlow KI.'],
+      check: async (page, { width }) => {
+        if (width === 375) await expectKiHistory(page, role);
+      },
+    }),
+  ),
+  {
     id: 'admin-ki',
     role: 'admin',
     route: '/ki',
@@ -338,7 +358,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: chat('fehler'),
     shows: [
       'Wie ist unsere Auslastung im nächsten Monat',
-      'ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.',
+      'Frage übernehmen',
+      'ist gerade nicht erreichbar. Du kannst deine Frage in ein paar Minuten erneut senden.',
     ],
   },
   {

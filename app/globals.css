@@ -424,13 +424,21 @@
   --text-figure-running--line-height: 1;
 }
 
+:root {
+  --text-greeting-phone: 1.5rem;
+}
+
+.narrow-column {
+  --text-greeting: var(--text-greeting-phone);
+}
+
 /* The phone reads at arm's length and in the sun: text a step larger, titles a step smaller. */
 @variant max-sm {
   :root {
     --text-action: 0.875rem;
     --text-sm: 0.9375rem;
     --text-2xl: 1.5rem;
-    --text-greeting: 1.5rem;
+    --text-greeting: var(--text-greeting-phone);
     --text-figure-key: 1.625rem;
     --text-figure-running: 4rem;
   }

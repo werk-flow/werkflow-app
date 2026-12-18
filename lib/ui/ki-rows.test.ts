@@ -9,6 +9,7 @@ import type {
 } from '@/lib/ai/thread-types';
 import {
   approvalShownState,
+  failedQuestion,
   questionAnswer,
   rowRunning,
   timelineOrder,
@@ -207,4 +208,53 @@ test("only the latest settled turn's waiting changes share the card, and an expi
   // A turn still written may add changes: its card waits until the answer ends.
   const writing = message('c2:assistant', 11, { status: 'streaming' });
   expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
+});
+
+test('a late settlement from another tab cannot change which failed question is the latest', () => {
+  const first = message('a:user', 1, { text: 'Erste Frage' });
+  const second = message('b:user', 3, { text: 'Zweite Frage' });
+  const failure = { status: 'failed', failure: 'Abgebrochen.' } as const;
+  const earlier = [first, message('a:assistant', 2)];
+  const latest = [second, message('b:assistant', 4, failure)];
+  expect(failedQuestion([...latest, ...earlier], true)).toEqual({ key: 'b:assistant', text: second.text });
+  expect(
+    failedQuestion([second, message('b:assistant', 4), first, message('a:assistant', 2, failure)], false),
+  ).toBeNull();
+  expect(failedQuestion([...latest].reverse(), true)).toBeNull();
+});
+
+test('a failed question must be complete, text-only and from the latest turn', () => {
+  const question = message('a:user', 2, { text: 'Wo?' });
+  const failure = message('a:assistant', 3, { status: 'failed', failure: 'Abgebrochen.' });
+  const turn = [question, failure];
+  expect(failedQuestion(turn, false)).toEqual({ key: failure.key, text: question.text });
+  expect(failedQuestion(turn, true)).toBeNull();
+  expect(failedQuestion([failure], false)).toBeNull();
+  expect(failedQuestion([...turn, message('b:user', 4)], false)).toBeNull();
+  expect(failedQuestion([question, { ...failure, status: 'cancelled' }], false)).toBeNull();
+  expect(failedQuestion([message('x:assistant', 1, { status: 'streaming' }), ...turn], false)).toBeNull();
+  expect(
+    failedQuestion(
+      [
+        {
+          key: 'a:file:1',
+          sequence: 1,
+          role: 'file',
+          status: 'complete',
+          text: '',
+          failure: null,
+          file: {
+            fileId: '1',
+            name: 'Plan.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 4,
+            pages: 1,
+            origin: 'upload',
+          },
+        },
+        ...turn,
+      ],
+      false,
+    ),
+  ).toBeNull();
 });

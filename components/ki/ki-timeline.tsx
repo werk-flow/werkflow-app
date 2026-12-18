@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import { AiMarkdown } from '@/components/shared/ai-markdown';
-import { ErrorText } from '@/components/ui/error-text';
+import { ChatMessage } from '@/components/shared/chat-message';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import type { AiChatMessage, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
 import { approvalShownState, questionAnswer, rowRunning, timelineOrder } from '@/lib/ui/ki-rows';
@@ -18,6 +18,7 @@ export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
 
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
+export type QuestionRecovery = { key: string; action: React.ReactElement } | null;
 
 const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
   entry.role === 'user' || entry.role === 'assistant' || entry.role === 'file';
@@ -27,7 +28,15 @@ const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
  * another one streams; inside a streaming answer only its last block renders
  * (AiMarkdown, brief non-negotiable 3).
  */
-function KiMessage({ organizationId, message }: { organizationId: string; message: TimelineMessage }) {
+function KiMessage({
+  organizationId,
+  message,
+  recovery,
+}: {
+  organizationId: string;
+  message: TimelineMessage;
+  recovery: React.ReactElement | null;
+}) {
   'use memo';
   if (message.role === 'file')
     return (
@@ -40,24 +49,16 @@ function KiMessage({ organizationId, message }: { organizationId: string; messag
       </li>
     );
   if (message.role === 'user')
-    return (
-      <li className="flex justify-end" {...unconfirmedMarker(message.unconfirmed)}>
-        <p className="max-w-2xl rounded-lg bg-panel px-3 py-2 whitespace-pre-wrap break-words">
-          {message.text}
-        </p>
-      </li>
-    );
-  const writing = message.status === 'streaming';
+    return <ChatMessage kind="user" text={message.text} unconfirmed={message.unconfirmed} />;
   return (
-    <li className="space-y-2" aria-busy={writing || undefined}>
-      {message.text ? <AiMarkdown text={message.text} /> : null}
-      {writing && (
-        <p className="animate-live text-sm text-muted-foreground" role="status">
-          schreibt …
-        </p>
-      )}
-      {message.failure && <ErrorText>{message.failure}</ErrorText>}
-    </li>
+    <ChatMessage
+      kind="assistant"
+      speaker={AI_PRODUCT_NAME}
+      text={message.text}
+      writing={message.status === 'streaming'}
+      failure={message.failure}
+      recovery={recovery}
+    />
   );
 }
 
@@ -143,11 +144,13 @@ function KiRow({
  */
 export function KiTimeline({
   messages,
+  recovery,
   thread,
   unconfirmed,
   onNearTop,
 }: {
   messages: readonly TimelineEntry[];
+  recovery: QuestionRecovery;
   /** The thread the timeline shows; `running` while a turn of this page runs in it. */
   thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
   /** The last known content, shown while a fresh read runs. */
@@ -174,7 +177,7 @@ export function KiTimeline({
     <ol
       ref={listRef}
       aria-label="Verlauf"
-      className="mx-auto flex w-full max-w-4xl flex-col gap-6"
+      className="flex flex-col gap-6 md:gap-7"
       style={{ paddingTop: before, paddingBottom: after }}
       {...unconfirmedMarker(unconfirmed)}
     >
@@ -182,7 +185,12 @@ export function KiTimeline({
         .slice(start, end)
         .map((entry) =>
           isMessage(entry) ? (
-            <KiMessage key={entry.key} organizationId={thread.organizationId} message={entry} />
+            <KiMessage
+              key={entry.key}
+              organizationId={thread.organizationId}
+              message={entry}
+              recovery={recovery?.key === entry.key ? recovery.action : null}
+            />
           ) : (
             <KiRow
               key={entry.key}

@@ -1,14 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { ChatHistoryLink } from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-import { cn } from '@/lib/utils';
 
 /** A plain press opens in place; one that asks for a new tab or window keeps the browser's default. */
 function opensInPlace(event: React.MouseEvent): boolean {
@@ -93,11 +91,11 @@ export function KiThreadList({
       <ul ref={listRef} className="space-y-1">
         {threads.map((thread) => (
           <li key={thread.id}>
-            <Link
+            <ChatHistoryLink
               href={kiThreadHref(thread.id)}
-              prefetch={false}
-              data-thread-id={thread.id}
-              aria-current={thread.id === currentThreadId ? 'page' : undefined}
+              title={thread.title ?? 'Neuer Chat'}
+              threadId={thread.id}
+              current={thread.id === currentThreadId}
               {...rowIntentPrefetch(() => onIntent(thread.id))}
               onPointerDown={(event) => {
                 pressed.current = null;
@@ -112,16 +110,7 @@ export function KiThreadList({
                 if (event.detail === 0 || pressed.current !== thread.id) onOpen(thread.id);
                 pressed.current = null;
               }}
-              className={cn(
-                'block truncate rounded-md px-3 py-1.5 text-sm transition-colors',
-                PRESS_FEEDBACK_CLASS,
-                thread.id === currentThreadId
-                  ? 'bg-accent font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-              )}
-            >
-              {thread.title ?? 'Neuer Chat'}
-            </Link>
+            />
           </li>
         ))}
       </ul>
