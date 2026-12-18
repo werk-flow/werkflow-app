@@ -5,6 +5,7 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 
 type MessageProps =
@@ -109,28 +110,29 @@ export function ChatPrompt(props: PromptProps) {
 }
 
 /** First contact, with the role's guidance visible before the person sends anything. */
-export function ChatStart({
-  title,
-  notes,
-  children,
-}: {
-  title: string;
-  notes: readonly string[];
-  children?: ReactNode;
-}) {
+export function ChatStart(
+  props:
+    | { kind: 'loading' }
+    | { kind: 'ready'; title: string; notes: readonly string[]; children?: ReactNode },
+) {
+  const notes = props.kind === 'loading' ? ['w-full', 'w-3/4', 'w-4/5', 'w-2/3'] : props.notes;
   return (
-    <div className="@container space-y-5">
-      <SectionTitle as="h2" className="text-foreground">
-        <span className="text-2xl">{title}</span>
-      </SectionTitle>
+    <div className="@container space-y-5" aria-hidden={props.kind === 'loading' || undefined}>
+      {props.kind === 'loading' ? (
+        <Skeleton className="h-8 w-2/3" />
+      ) : (
+        <SectionTitle as="h2" className="text-foreground">
+          <span className="text-2xl">{props.title}</span>
+        </SectionTitle>
+      )}
       <ul className="grid gap-2 @lg:grid-cols-2 @lg:gap-2.5">
         {notes.map((note) => (
           <li key={note} className="rounded-lg bg-panel px-4 py-3.5 text-sm wrap-anywhere">
-            {note}
+            {props.kind === 'loading' ? <Skeleton className={cn('h-10', note)} /> : note}
           </li>
         ))}
       </ul>
-      {children}
+      {props.kind === 'ready' && props.children}
     </div>
   );
 }

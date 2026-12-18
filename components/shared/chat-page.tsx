@@ -1,11 +1,12 @@
-import { ArrowLeft, Brain, SquarePen } from 'lucide-react';
+import { ArrowLeft, Brain, ChevronRight, SquarePen } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -58,13 +59,50 @@ type ChatPageProps = { title: string } & (
       ))
 );
 
+const historyRow =
+  'flex min-h-11 items-center gap-2 px-0 py-2.5 text-sm md:min-h-10 md:rounded-md md:px-3 md:text-action';
+
+type HistoryLinkProps = Pick<
+  ComponentProps<typeof Link>,
+  'href' | 'onPointerDown' | 'onClick' | 'onFocus' | 'onPointerMove' | 'onPointerLeave'
+> & {
+  threadId: string;
+  title: string;
+  current: boolean;
+};
+
+/** The link keeps the full title as its accessible name when the visible line ends in an ellipsis. */
+export function ChatHistoryLink({ threadId, title, current, ...events }: HistoryLinkProps) {
+  return (
+    <ListRow
+      variant="plain"
+      interactive
+      asChild
+      className={cn(historyRow, current ? 'bg-accent font-semibold' : 'font-medium')}
+    >
+      <Link
+        {...events}
+        prefetch={false}
+        data-thread-id={threadId}
+        aria-current={current ? 'page' : undefined}
+        aria-label={title}
+        title={title}
+      >
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden="true" />
+      </Link>
+    </ListRow>
+  );
+}
+
 function ChatHistorySkeleton() {
   return (
-    <div aria-hidden="true" className="space-y-5 px-3 py-2">
-      <Skeleton className="h-5 w-28" />
-      <Skeleton className="h-5 w-3/4" />
-      <Skeleton className="h-5 w-2/3" />
-      <Skeleton className="h-5 w-4/5" />
+    <div aria-hidden="true" className="space-y-1">
+      {['w-28', 'w-3/4', 'w-2/3', 'w-4/5'].map((width) => (
+        <ListRow key={width} variant="plain" interactive skeleton className={historyRow}>
+          <Skeleton className={cn('h-5', width)} />
+        </ListRow>
+      ))}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
 import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
-import { ChatConversation, ChatPage } from '@/components/shared/chat-page';
+import { ChatConversation, ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { Group, Stage } from './foundation-parts';
 
@@ -92,15 +92,23 @@ export function FoundationChat() {
       chats={{
         kind: 'ready',
         content: (
-          <Button type="button" variant={start ? 'ghost' : 'selected'} onClick={() => setStart(false)}>
-            {title}
-          </Button>
+          <ChatHistoryLink
+            title={title}
+            href="#heizung"
+            threadId="heizung"
+            current={!start}
+            onClick={(event) => {
+              event.preventDefault();
+              setStart(false);
+            }}
+          />
         ),
       }}
       conversation={{
         kind: 'ready',
         content: start ? (
           <ChatStart
+            kind="ready"
             title="Hallo, ich bin WerkFlow KI."
             notes={['Prüf die Angaben am Auftrag.', 'Lies jede Karte vor dem Bestätigen.']}
           >

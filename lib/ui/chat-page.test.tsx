@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChatComposer } from '@/components/shared/chat-composer';
-import { ChatMessage, ChatPrompt } from '@/components/shared/chat-message';
-import { ChatPage } from '@/components/shared/chat-page';
+import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
+import { ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
 
 test('loading a chat keeps the reading column and composer without offering a send or new chat action', () => {
   const html = renderToStaticMarkup(
@@ -75,4 +75,23 @@ test('an answered question keeps the written answer and never puts a link inside
   expect(html).toContain('Am Freitag');
   expect(html).toContain('disabled');
   expect(html).not.toContain('href=');
+});
+
+test('only the active chat marks the current page and a long title stays readable to assistive technology', () => {
+  const title = 'Wartung der Fußbodenheizung im Besprechungsraum';
+  const link = (current: boolean) =>
+    renderToStaticMarkup(
+      <ChatHistoryLink title={title} threadId="heizung" current={current} href="/ki?chat=heizung" />,
+    );
+  expect(link(true)).toContain('aria-current="page"');
+  expect(link(false)).not.toContain('aria-current');
+  expect(link(false)).toContain('data-thread-id="heizung"');
+  expect(link(false)).toContain(`aria-label="${title}"`);
+});
+
+test('the introduction reserves space for the guidance without offering an action while loading', () => {
+  const html = renderToStaticMarkup(<ChatStart kind="loading" />);
+  expect(html).toContain('aria-hidden="true"');
+  expect(html).not.toContain('<button');
+  expect(html.match(/<li /g)).toHaveLength(4);
 });

@@ -196,7 +196,7 @@ for (const width of [375, 1280, 1920]) {
     await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();
     await expect(history).toHaveCount(1);
     await expect(chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' })).toBeVisible();
-    await history.getByRole('button', { name: title }).click();
+    await history.getByRole('link', { name: title, exact: true }).click();
     await expect(input).toHaveValue('Später');
     await input.press('Enter');
     await expect(input).toHaveValue('');
