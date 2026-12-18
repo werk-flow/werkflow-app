@@ -19,31 +19,34 @@ import { getLabStep } from './lab-steps';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 
-test('a change to how the lab names and counts request shapes orphans the lab references', () => {
-  const step = getLabStep('lab.field.clock-out');
-  const shapes = 'lib/testing/lab-shapes.ts';
-  const copy = mkdtempSync(join(tmpdir(), 'lab-digest-'));
-  try {
-    for (const file of [
-      step.file,
-      'tests/audit/support/lab-probe.ts',
-      'tests/audit/support/lab-network.ts',
-      'tests/audit/support/lab-recorder.ts',
-      shapes,
-    ]) {
-      mkdirSync(dirname(join(copy, file)), { recursive: true });
-      copyFileSync(resolve(repositoryRoot, file), join(copy, file));
+for (const counter of ['lib/testing/lab-shapes.ts', 'lib/testing/route-render-count.ts']) {
+  test(`a change to ${counter}, which decides lab counts, orphans the lab references`, () => {
+    const step = getLabStep('lab.field.clock-out');
+    const copy = mkdtempSync(join(tmpdir(), 'lab-digest-'));
+    try {
+      for (const file of [
+        step.file,
+        'tests/audit/support/lab-probe.ts',
+        'tests/audit/support/lab-network.ts',
+        'tests/audit/support/lab-recorder.ts',
+        'lib/testing/lab-shapes.ts',
+        'lib/testing/route-render-count.ts',
+      ]) {
+        mkdirSync(dirname(join(copy, file)), { recursive: true });
+        copyFileSync(resolve(repositoryRoot, file), join(copy, file));
+      }
+      const current = labMeasurementDigest(repositoryRoot, step);
+      expect(labMeasurementDigest(copy, step)).toBe(current);
+      writeFileSync(
+        join(copy, counter),
+        `${readFileSync(join(copy, counter), 'utf8')}\nexport const planted = 1;\n`,
+      );
+      expect(labMeasurementDigest(copy, step)).not.toBe(current);
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
     }
-    const current = labMeasurementDigest(repositoryRoot, step);
-    expect(labMeasurementDigest(copy, step)).toBe(current);
-    const source = readFileSync(join(copy, shapes), 'utf8');
-    writeFileSync(join(copy, shapes), source.replace(".replace(SECOND_FRACTION, '$1')", ''));
-    expect(readFileSync(join(copy, shapes), 'utf8')).not.toBe(source);
-    expect(labMeasurementDigest(copy, step)).not.toBe(current);
-  } finally {
-    rmSync(copy, { recursive: true, force: true });
-  }
-});
+  });
+}
 
 test('every carry-over entry names a recorded reference and the current digest of its step', () => {
   const references = labReferencesSchema.parse(referenceFile);
