@@ -98,9 +98,9 @@ Check the path without an outage:
 | Days 1, 2, 3, 7 and 14 ahead, retained failed suite dates, the first month end and year end past day 14, and the year turn (00:30 in Berlin, still December 31 in UTC) | Unit, SQL and component |
 | Day 14, on Sundays also that month end and year end, and every date the open issue names for a browser job | Every browser group |
 
-Each date runs only if its job starts at least a day before the runner's certificate expires. The runner's agent reaches GitHub over TLS. On a clock past that certificate's expiry, GitHub shuts the runner down at no fixed time: a 13-minute job survived, and one of a 6- to 9-minute component area was lost on the same date. The plan reads the expiry of the agent's hosts and logs each date it holds, until GitHub renews the certificate. A runner lost this way reports "The runner has received a shutdown signal", or a cancelled job with no log.
+Each date runs only if its job starts at least a day before the runner's certificate expires. The runner's agent reaches GitHub over TLS. On a clock past that certificate's expiry, GitHub shuts the runner down at no fixed time: a 13-minute job survived, and one of a 6- to 9-minute component area was lost on the same date. The plan reads the expiry of the agent's hosts and logs each held date. A runner lost this way reports "The runner has received a shutdown signal", or a cancelled job with no log.
 
-Failed midday suite dates stay until passing or arrival. A date keeps its browser jobs while the issue names it, so a green run cannot close the issue on a date it skipped. The exception is a date past the horizon: the plan holds all its jobs, so its failure was a lost runner, and a green run closes the issue. Started by hand, `gh workflow run date-lookahead.yml -f date=<YYYY-MM-DD>` reruns one date and reports nothing.
+Failed midday suite dates stay until passing or arrival. A date keeps its browser jobs while the issue names it, so a green run cannot close the issue on a date it skipped. Past the horizon the plan holds every job, so a failure there was a lost runner, and a green run closes the issue. Started by hand, `gh workflow run date-lookahead.yml -f date=<YYYY-MM-DD>` reruns one date and reports nothing.
 
 The look-ahead does not cover:
 
