@@ -79,9 +79,9 @@
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -704,6 +704,24 @@
           },
           "runKeys": ["2026-12-17T075739015Z-bea4d2"],
           "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T162632110Z-ef4255"],
+          "reason": "Lead decision 2026-12-18 under werk-flow/werkflow-planning#848: #1118 (shared chat on WerkFlow KI and in the job sheet) builds the KI chat layout of the signed-off ki-start and ki-chat mockups and adds its rules to the start-up stylesheet: @lg:h-10, md:gap-2.5, md:gap-5, md:gap-7, sm:col-span-3, sm:gap-1, border-info-mid, h-15 and the KI narrow column (.narrow-column), +229 B against its parent, which drops @lg:grid-cols-2, grid-cols-[auto_1fr], max-h-72 and pb-4. #1121 cut 980 B from the same sheet on the same branch (117,890 to about 116,910). Fitting the mockups' spacing to the ceiling would make the screens drift from them."
         }
       ]
     },
@@ -2288,9 +2306,9 @@
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -2840,6 +2858,24 @@
           },
           "runKeys": ["2026-12-17T075739016Z-b3d339"],
           "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T162632111Z-dd2702"],
+          "reason": "Lead decision 2026-12-18 under werk-flow/werkflow-planning#848: #1118 (shared chat on WerkFlow KI and in the job sheet) builds the KI chat layout of the signed-off ki-start and ki-chat mockups and adds its rules to the start-up stylesheet: @lg:h-10, md:gap-2.5, md:gap-5, md:gap-7, sm:col-span-3, sm:gap-1, border-info-mid, h-15 and the KI narrow column (.narrow-column), +229 B against its parent, which drops @lg:grid-cols-2, grid-cols-[auto_1fr], max-h-72 and pb-4. #1121 cut 980 B from the same sheet on the same branch (117,890 to about 116,910). Fitting the mockups' spacing to the ceiling would make the screens drift from them."
         }
       ]
     },
