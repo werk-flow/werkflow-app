@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronRight, CircleDashed, CircleCheck, ListTodo, Pencil, TextSearch } from 'lucide-react';
+import { Check, ChevronRight, CircleDashed, CircleCheck, ListTodo, Pencil, Search } from 'lucide-react';
 
 import { ChatPrompt } from '@/components/shared/chat-message';
 import { AiInlineText } from '@/components/shared/ai-markdown';
@@ -21,8 +21,7 @@ import { cn } from '@/lib/utils';
 // tool calls, questions and to-do lists. Every text in them is model or record
 // text and renders through the one safe renderer (B11).
 
-/** A pencil for a draft, a magnifier over text for a read, a check for a confirmation. */
-const CONTROL_ICONS = { read: TextSearch, draft: Pencil, confirm: Check } as const;
+const CONTROL_ICONS = { read: Search, draft: Pencil, confirm: Check } as const;
 
 const OUTCOME_TEXT: Readonly<Record<Exclude<AiToolOutcome, 'ok'>, string>> = {
   refused: 'Nicht erlaubt',
@@ -118,6 +117,7 @@ export function KiToolRow({
 }) {
   'use memo';
   const Icon = CONTROL_ICONS[row.control];
+  const readComplete = row.control === 'read' && row.status === 'complete' && row.outcome === 'ok';
   const state =
     running === true
       ? 'läuft …'
@@ -130,7 +130,12 @@ export function KiToolRow({
             : null;
   const header = (
     <>
-      {running !== 'waiting' && <Icon className="text-muted-foreground" aria-hidden="true" />}
+      {/* Keep the label outside the marker so even a long tool name can wrap. */}
+      {readComplete ? (
+        <Marker name="fulfilled">{null}</Marker>
+      ) : (
+        running !== 'waiting' && <Icon className="text-muted-foreground" aria-hidden="true" />
+      )}
       <span className="min-w-0 flex-1 basis-40">
         <AiInlineText text={row.label} />
       </span>
