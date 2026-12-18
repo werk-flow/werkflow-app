@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { resolve } from 'node:path';
 import { calculateBuildInputs, type BuildReceipt } from '../lib/testing/evidence/build-identity';
 import { assertAppPortFree, workspacePorts } from '../lib/testing/runner/app-port';
-import { withHeavyNodeHeap } from '../lib/testing/runner/heavy-command';
+import { NEXT_BUILD_HEAP_MB, withHeavyNodeHeap } from '../lib/testing/runner/heavy-command';
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 
@@ -31,7 +31,7 @@ await withWorkspaceTestLock({ operation: 'production build', repositoryRoot }, a
         env: {
           ...process.env,
           NODE_ENV: 'production',
-          NODE_OPTIONS: withHeavyNodeHeap(process.env.NODE_OPTIONS),
+          NODE_OPTIONS: withHeavyNodeHeap(process.env.NODE_OPTIONS, NEXT_BUILD_HEAP_MB),
           WERKFLOW_BUILD_ID: buildId,
         },
       },
