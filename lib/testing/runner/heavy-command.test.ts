@@ -12,7 +12,6 @@ import {
   heavyCommandRefusal,
   lintedFileCount,
   lintRuns,
-  NEXT_BUILD_HEAP_MB,
   WHOLE_LINT_PARTS,
   withHeavyNodeHeap,
 } from './heavy-command';
@@ -207,7 +206,9 @@ test('lint and build fix their Node heap instead of inheriting the machine defau
 });
 
 // next build's TypeScript step checks the whole repository in Node and needed 5.13 GB on 2026-12-18.
-test('next build runs under its own heap, above the lint heap and inside a heavy slot', () => {
+test('next build runs under its own heap, above the lint heap and inside a heavy slot', async () => {
+  // Loaded at run time, so on a base without the constant the assertions fail instead of the import.
+  const { NEXT_BUILD_HEAP_MB } = await import('./heavy-command');
   expect(NEXT_BUILD_HEAP_MB).toBeGreaterThan(4096);
   expect(NEXT_BUILD_HEAP_MB * 1024 * 1024).toBeLessThan(START_COST.heavy);
   expect(readFileSync(resolve(repositoryRoot, 'scripts/build.ts'), 'utf8')).toContain(
