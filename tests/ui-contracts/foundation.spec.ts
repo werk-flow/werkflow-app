@@ -191,6 +191,11 @@ for (const width of [375, 1280, 1920]) {
       await expect
         .poll(() => history.evaluate((element) => element.getBoundingClientRect().right))
         .toBe(left);
+      const messages = chat.getByRole('list', { name: 'Verlauf' });
+      const firstPixel = await messages.evaluate((element) => element.getBoundingClientRect().left);
+      await expect
+        .poll(() => composer.locator('form').evaluate((element) => element.getBoundingClientRect().left))
+        .toBe(firstPixel);
     }
     await input.fill('Später');
     await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();

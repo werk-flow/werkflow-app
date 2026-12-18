@@ -42,7 +42,7 @@ export function ChatConversation({
       </PageBody>
       <div
         data-pattern-region="composer"
-        className="max-h-2/3 shrink-0 overflow-y-auto bg-background px-3 pt-2.5 pb-4 max-md:border-t sm:px-6 md:px-8 md:pt-2 md:pb-3.5 2xl:px-10"
+        className="max-h-2/3 shrink-0 overflow-y-auto bg-background px-3 pt-2.5 pb-4 max-md:border-t sm:px-6 sm:[scrollbar-gutter:stable] md:px-8 md:pt-2 md:pb-3.5 2xl:px-10"
       >
         <div className={column}>{composer}</div>
       </div>
@@ -109,7 +109,7 @@ function ChatHistorySkeleton() {
 
 function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
   return (
-    <div className="flex shrink-0 items-center [&>header]:min-w-0 [&>header]:flex-1">
+    <div className="flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0">
       {props.kind === 'ready' && !props.start && (
         <Button
           type="button"
