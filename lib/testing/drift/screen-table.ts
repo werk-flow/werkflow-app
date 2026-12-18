@@ -29,7 +29,12 @@ const PATTERN_MOCKUP: Readonly<Record<PagePattern, Mockup>> = {
   'chat-page': 'ki-chat',
 };
 
-type Row = { pattern: PagePattern; mockup?: Mockup };
+type Row = {
+  pattern: PagePattern;
+  mockup?: Mockup;
+  /** The capture opens with rows selected, so a part shown only then shows (lib/testing/drift/layouts.ts). */
+  selected?: true;
+};
 
 const list = (mockup?: Mockup): Row => (mockup ? { pattern: 'list-page', mockup } : { pattern: 'list-page' });
 const record = (mockup?: Mockup): Row =>

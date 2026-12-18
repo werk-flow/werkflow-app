@@ -22,6 +22,7 @@ import {
   settlePage,
 } from '../support/visual-references';
 import { prepareVisualWorld, standaloneReplacements, visualReplacements } from '../support/visual-fixtures';
+import { LAYOUTS, layoutWidths } from '../../../lib/testing/drift/layouts';
 import { CONVERTED_SCREENS } from '../../../lib/testing/drift/screen-table';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
@@ -140,6 +141,7 @@ test.describe('@AUDIT-VISUAL rendered references of every page family', () => {
 test.describe('@AUDIT-VISUAL converted screens hold to Grundlagen and their pattern', () => {
   for (const screen of COMPANY_SCREENS.filter(({ id }) => CONVERTED_SCREENS.includes(id)))
     test(`${screen.id} has no drift`, async ({ rolePage, browser, baseURL, world }, testInfo) => {
+      const layout = LAYOUTS[screen.id];
       await inEachCompanyView(
         { rolePage, browser, baseURL, world },
         screen,
@@ -147,6 +149,7 @@ test.describe('@AUDIT-VISUAL converted screens hold to Grundlagen and their patt
           await expectNoDrift(page, testInfo, screen.id, { width, scheme });
           await screen.check?.(page, { width, scheme });
         },
+        layout ? layoutWidths(layout) : undefined,
       );
     });
 });

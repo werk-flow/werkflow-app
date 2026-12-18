@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grundlagenFindings, type DriftRule } from '../../lib/testing/drift/grundlagen';
-import { outermostPatterns } from '../../lib/testing/drift/patterns';
+import { grundlagenFindings, type DriftFinding, type DriftRule } from '../../lib/testing/drift/grundlagen';
+import { SCOPE_ROOT, inScope, outermostPatterns } from '../../lib/testing/drift/patterns';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { DriftFault } from './drift-fixture';
 import { openContractFixture } from './open-fixture';
@@ -23,13 +23,17 @@ async function show(page: Page, width: number, fault?: DriftFault, converted = f
   await placeGrundlagenProbes(page);
 }
 
+/** Grundlagen in main, as the drift check measures a page. */
+const measure = (page: Page): Promise<DriftFinding[]> =>
+  inScope(page, 'main', () => grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT));
+
 for (const width of [375, 1280])
   for (const scheme of ['light', 'dark'] as const)
     test(`a page of registry parts follows Grundlagen at ${width} px, ${scheme}`, async ({ page }) => {
       await switchScheme(page, scheme);
       await show(page, width);
       await expect(page.getByRole('dialog')).not.toHaveCSS('box-shadow', 'none');
-      expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+      expect(await measure(page)).toEqual([]);
     });
 
 const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
@@ -70,17 +74,17 @@ const faults = Object.keys(FAULTS).filter((name): name is DriftFault => name in 
 for (const fault of faults)
   test(`the fault ${fault} breaks the ${FAULTS[fault]} rule, and only it`, async ({ page }) => {
     await show(page, 1280, fault);
-    const findings = await grundlagenFindings(page, grundlagenReference().glyphs);
+    const findings = await measure(page);
     expect([...new Set(findings.map(({ rule }) => rule))], JSON.stringify(findings)).toEqual([FAULTS[fault]]);
   });
 
 // Rule 7, no page left behind: a screen off the unconverted list renders its page part as its root.
 test('a hand-built page has no page part as its root, a converted one has its own', async ({ page }) => {
   await show(page, 1280);
-  expect(await outermostPatterns(page)).toEqual([]);
+  expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual([]);
   await show(page, 1280, undefined, true);
-  expect(await outermostPatterns(page)).toEqual(['list-page']);
-  expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+  expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual(['list-page']);
+  expect(await measure(page)).toEqual([]);
 });
 
 // A colour read right after a scheme switch catches its transition (lib/testing/scheme.ts).
