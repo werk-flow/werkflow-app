@@ -65,6 +65,10 @@ type DriftScan = {
   isStatus: (colour: string) => boolean;
   /** A colour, a shadow or a gradient is ours to fade or filter only when a registry or page part sets it. */
   isPart: (element: Element) => boolean;
+  /** The generated parts an element paints: shown, with content; `text` when the content is words. */
+  generated: (element: Element) => { pseudo: string; style: CSSStyleDeclaration; text: boolean }[];
+  /** True when the element shows text of its own: a text node, or the value of a field. */
+  hasText: (element: Element) => boolean;
   text: number[][];
   painted: number[][];
   steps: Set<number>;
@@ -132,6 +136,22 @@ function openScan(root: string): string | null {
       return value !== null && (value[3] ?? 1) > 0 && statusTones.some((tone) => near(value, tone, false));
     },
     isPart: (element) => element.matches('[data-slot],[data-pattern],[data-pattern-region]'),
+    generated: (element) =>
+      ['::before', '::after'].flatMap((pseudo) => {
+        const style = getComputedStyle(element, pseudo);
+        const shown = style.content !== 'none' && style.display !== 'none' && style.visibility === 'visible';
+        return shown ? [{ pseudo, style, text: /^(["']).+\1$/.test(style.content) }] : [];
+      }),
+    hasText: (element) =>
+      [...element.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim(),
+      ) ||
+      // A field's value is text without a text node; a box or a slider shows none.
+      (element instanceof HTMLTextAreaElement && element.value !== '') ||
+      (element instanceof HTMLSelectElement && element.value !== '') ||
+      (element instanceof HTMLInputElement &&
+        element.value !== '' &&
+        !['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'image'].includes(element.type)),
     text,
     painted,
     steps: new Set(),
@@ -163,6 +183,8 @@ function collectElements(root: string): void {
   const seen = (element: Element): boolean => {
     const box = element.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) return element.checkVisibility(visible);
+    // An empty host still paints what its generated parts draw, such as a positioned ::after.
+    if (scan.generated(element).length > 0) return element.checkVisibility(visible);
     const style = getComputedStyle(element);
     return (
       style.display === 'contents' &&
@@ -272,7 +294,7 @@ function readTokens({ root, families }: { root: string; families: string[] }): v
 function measureText(): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
-  const { elements, add, px, isToken, steps } = scan;
+  const { elements, add, px, isToken, steps, generated, hasText } = scan;
   const lettering = (style: CSSStyleDeclaration, part: string, element: Element): void => {
     if (!steps.has(px(style.fontSize))) add('type', `${part}text at ${px(style.fontSize)} px`, element);
     for (const colour of new Set([style.color, style.getPropertyValue('-webkit-text-fill-color')]))
@@ -280,20 +302,14 @@ function measureText(): void {
   };
   for (const element of elements) {
     const style = getComputedStyle(element);
-    const ownText = [...element.childNodes].some(
-      (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim(),
-    );
-    if (ownText) lettering(style, '', element);
+    if (hasText(element)) lettering(style, '', element);
     if (
       (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
       element.placeholder &&
       !element.value
     )
       lettering(getComputedStyle(element, '::placeholder'), 'placeholder ', element);
-    for (const pseudo of ['::before', '::after']) {
-      const generated = getComputedStyle(element, pseudo);
-      if (/^(["']).+\1$/.test(generated.content)) lettering(generated, `${pseudo} `, element);
-    }
+    for (const part of generated(element)) if (part.text) lettering(part.style, `${part.pseudo} `, element);
     if (style.display === 'list-item' && style.listStyleType !== 'none')
       lettering(getComputedStyle(element, '::marker'), '::marker ', element);
     if (element instanceof SVGSVGElement && !isToken(style.color, true))
@@ -330,9 +346,7 @@ function measureSurfaces(): void {
   for (const element of elements) {
     const style = getComputedStyle(element);
     surface(style, '', element);
-    for (const pseudo of ['::before', '::after'])
-      if (getComputedStyle(element, pseudo).content !== 'none')
-        surface(getComputedStyle(element, pseudo), `${pseudo} `, element);
+    for (const part of scan.generated(element)) surface(part.style, `${part.pseudo} `, element);
     if (!(element instanceof SVGGeometryElement || element instanceof SVGTextContentElement)) continue;
     for (const [kind, value] of [
       ['fill', style.fill],
@@ -360,9 +374,10 @@ function measureLayers(): void {
   const unmeasured = (rest: string): boolean =>
     [...rest.matchAll(/([a-z][a-z-]*)\(/g)].some(([, name]) => !measurable.test(name ?? ''));
   for (const element of elements)
-    for (const pseudo of [null, '::before', '::after']) {
-      const style = getComputedStyle(element, pseudo);
-      if (pseudo && style.content === 'none') continue;
+    for (const { pseudo, style } of [
+      { pseudo: '', style: getComputedStyle(element) },
+      ...scan.generated(element),
+    ]) {
       const part = pseudo ? `${pseudo} ` : '';
       for (const layer of [
         style.boxShadow,
@@ -389,15 +404,18 @@ function measureLayers(): void {
 function measureFades(): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
-  const { elements, add, isPart } = scan;
+  const { elements, add, isPart, generated, hasText } = scan;
   // Opacity fades text as a lighter colour would: only a registry or page part sets it, such as a disabled button.
   // An icon may fade to the registry's one icon step, on itself (the select triggers' chevrons, components/ui/).
   const allowed = (at: Element, faded: Element): boolean =>
     isPart(at) || (at === faded && faded instanceof SVGSVGElement && getComputedStyle(at).opacity === '0.5');
   for (const element of elements) {
-    const ownText = [...element.childNodes].some(
-      (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim(),
-    );
+    const words = generated(element).filter((part) => part.text);
+    // Generated text fades with its own opacity too.
+    for (const { pseudo, style } of words)
+      if (parseFloat(style.opacity) < 1 && !isPart(element))
+        add('colour', `${pseudo} text faded to ${style.opacity}`, element);
+    const ownText = hasText(element) || words.length > 0;
     if (!ownText && !(element instanceof SVGSVGElement)) continue;
     for (let at: Element | null = element; at && at !== document.body; at = at.parentElement)
       if (parseFloat(getComputedStyle(at).opacity) < 1 && !allowed(at, element))

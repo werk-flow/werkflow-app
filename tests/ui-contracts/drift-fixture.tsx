@@ -26,6 +26,10 @@ const GENERATED = [
   '.drift-after::after { content: ""; display: block; width: 40px; height: 40px; background: #e4ff00 }',
   '.drift-generated::after { content: "neu"; font-size: 19px }',
   '.drift-placeholder::placeholder { color: #7a2be2 }',
+  '.drift-zero { position: relative; height: 0 }',
+  '.drift-zero::after { content: ""; position: absolute; top: 0; left: 0; width: 40px; height: 40px; background: #e4ff00 }',
+  '.drift-faded::after { content: "neu"; opacity: 0.3 }',
+  '.drift-hidden::after { content: "versteckt"; display: none; color: #7a2be2; font-size: 19px }',
 ].join('\n');
 
 // The page of the drift check's planted-defect proofs (drift-measures.spec.ts): registry parts in their
@@ -58,6 +62,9 @@ const DRIFT_FAULTS = {
     </div>
   ),
   'after-fill': <div className="drift-after" />,
+  'empty-host-after-fill': <div className="drift-zero" />,
+  'faded-generated-text': <p className="drift-faded">Stand</p>,
+  'input-value-colour': <Input defaultValue="Auftrag" aria-label="Auftrag" style={{ color: '#7a2be2' }} />,
   'generated-text': <p className="drift-generated">Stand</p>,
   'placeholder-colour': <Input className="drift-placeholder" placeholder="Suchen" aria-label="Suchen" />,
   'stray-underline': <p style={{ textDecoration: 'underline', textDecorationColor: '#7a2be2' }}>Verweis</p>,
@@ -111,6 +118,9 @@ export function DriftFixture(): ReactNode {
       <KindIcon kind="job" />
       {/* The registry's one icon fade, as the select triggers draw their chevron. */}
       <ChevronDown className="size-4 opacity-50" />
+      {/* A filled field, and generated text that is not shown. */}
+      <Input defaultValue="Heizung" aria-label="Gewerk" />
+      <p className="drift-hidden text-sm">Notiz</p>
       {/* Gradients in tokens, as a calendar draws a striped entry. */}
       <div style={{ height: 8, backgroundImage: 'linear-gradient(var(--background), var(--muted))' }} />
       <div
