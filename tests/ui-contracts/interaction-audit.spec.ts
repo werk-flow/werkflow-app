@@ -17,6 +17,27 @@ for (const covered of [false, true]) {
   });
 }
 
+test('a control that leaves interaction after its capture, like an exiting banner, is not pressed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // The first press turns the banner inert, as a banner's exit does; hit testing then passes through it.
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} aside {position:fixed;top:0;right:0}</style><button onpointerdown="this.style.background='black';document.querySelector('aside').inert=true">Umlagern</button><aside><button onpointerdown="this.style.background='black'">Hinweis schließen</button></aside>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+});
+
+test('a control under a fixed overlay still fails, and its breach names the overlay', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} div {position:fixed;inset:0}</style><button onpointerdown="this.style.background='black'">Los</button><div data-slot="planted-overlay"></div>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+    expect.stringMatching(/^press\|.* — covered by fixed div\[data-slot="planted-overlay"\]$/),
+  ]);
+});
+
 test('text entry and labels use native focus feedback, while their phone targets are still measured', async ({
   page,
 }) => {
