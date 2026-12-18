@@ -1,7 +1,7 @@
 'use client';
 
 import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
-import { KiNotReleased, useKiReleased } from '@/components/shared/ki-release';
+import { KiNotReleasedSkeleton, useKiReleased } from '@/components/loading-states/ki-release';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,7 +11,7 @@ import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
 // Without WerkFlow KI, the page's notice.
 export function KiMemorySkeleton() {
   const released = useKiReleased();
-  if (!released) return <KiNotReleased />;
+  if (!released) return <KiNotReleasedSkeleton />;
   return (
     <div className="space-y-6">
       <Skeleton className="h-4 w-full max-w-xl" />

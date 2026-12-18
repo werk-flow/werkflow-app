@@ -1,6 +1,6 @@
 'use client';
 
-import { KiNotReleased, useKiReleased } from '@/components/shared/ki-release';
+import { KiNotReleasedSkeleton, useKiReleased } from '@/components/loading-states/ki-release';
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -14,7 +14,7 @@ export function KiChatSkeleton() {
   if (!released)
     return (
       <PageBody maxWidth="content">
-        <KiNotReleased />
+        <KiNotReleasedSkeleton />
       </PageBody>
     );
   return (

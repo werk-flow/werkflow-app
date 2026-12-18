@@ -1,9 +1,9 @@
 import dynamic from 'next/dynamic';
 
 import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
-import { KiNotReleased } from '@/components/shared/ki-release';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readOrganizationMemoryPage } from '@/lib/ai/memory/organization-memory';
+import { AI_NOT_RELEASED_NOTICE } from '@/lib/ai/name';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
@@ -21,7 +21,8 @@ const KiOrganizationMemory = dynamic(() =>
 async function Content() {
   const auth = await resolveActionContext();
   if (!auth.success) return <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden" />;
-  if (!isAiReleasedFor(auth.context.orgId)) return <KiNotReleased />;
+  if (!isAiReleasedFor(auth.context.orgId))
+    return <p className="text-sm text-muted-foreground">{AI_NOT_RELEASED_NOTICE}</p>;
   const memory = await readOrganizationMemoryPage(auth.context);
   // A failed read still renders the editors' host, so a refresh that fails keeps the drafts.
   return (
