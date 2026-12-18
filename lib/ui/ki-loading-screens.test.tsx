@@ -21,9 +21,8 @@ async function runFixture(): Promise<void> {
   const { aiNavEntry } = await import('@/components/sidebar/ai-nav-entry');
   const { ServerNavEntryContext } = await import('@/components/sidebar/server-nav-entry');
   const { KiPageSkeleton } = await import('@/components/loading-states/ki-page-skeleton');
-  const { KiMemoryPageSkeleton, KiOrganizationMemorySkeleton } = await import(
-    '@/components/loading-states/ki-memory-skeleton'
-  );
+  const { KiMemoryPageSkeleton } = await import('@/components/loading-states/ki-memory-page-skeleton');
+  const { KiOrganizationMemorySkeleton } = await import('@/components/loading-states/ki-memory-skeleton');
 
   const screens = { KiPageSkeleton, KiMemoryPageSkeleton, KiOrganizationMemorySkeleton };
   /** The loading screen in an app whose layout released WerkFlow KI to these organizations. */

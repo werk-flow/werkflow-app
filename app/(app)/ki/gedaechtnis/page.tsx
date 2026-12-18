@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { MEMORY_FORM } from '@/components/ki/memory-form';
-import { KiMemoryPageSkeleton } from '@/components/loading-states/ki-memory-skeleton';
+import { KiMemoryPageSkeleton } from '@/components/loading-states/ki-memory-page-skeleton';
 import { FormLayout } from '@/components/shared/form-layout';
 import { readOwnPersonMemory } from '@/lib/ai/memory/person-memory';
 import { AI_NOT_RELEASED_NOTICE } from '@/lib/ai/name';
