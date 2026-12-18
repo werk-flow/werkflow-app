@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { builtStylesheetDrift, describeStylesheetDrift } from '../lib/build/stylesheet-drift';
 import { calculateBuildInputs, type BuildReceipt } from '../lib/testing/evidence/build-identity';
 import { assertAppPortFree, workspacePorts } from '../lib/testing/runner/app-port';
 import { NEXT_BUILD_HEAP_MB, withHeavyNodeHeap } from '../lib/testing/runner/heavy-command';
@@ -13,15 +14,9 @@ import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock
 // It holds one of the machine's heavy slots until it exits (lib/testing/runner/heavy-slot.ts);
 // inside `bun run test:server`, it reuses the server's slot.
 const repositoryRoot = realpathSync(resolve(import.meta.dir, '..'));
-await withWorkspaceTestLock({ operation: 'production build', repositoryRoot }, async () => {
-  await acquireHeavySlot('build');
-  const ports = workspacePorts(repositoryRoot);
-  for (const port of new Set([ports.app, ports.dev])) await assertAppPortFree(port);
-  const receiptPath = resolve(repositoryRoot, '.next/werkflow-build-receipt.json');
-  if (existsSync(receiptPath)) rmSync(receiptPath);
-  const inputs = calculateBuildInputs(repositoryRoot);
-  const buildId = randomUUID();
-  const exitCode = await new Promise<number>((resolveExit, reject) => {
+
+function runNextBuild(buildId: string): Promise<number> {
+  return new Promise<number>((resolveExit, reject) => {
     const child = spawn(
       'node',
       [resolve(repositoryRoot, 'node_modules/next/dist/bin/next'), 'build', ...process.argv.slice(2)],
@@ -39,6 +34,37 @@ await withWorkspaceTestLock({ operation: 'production build', repositoryRoot }, a
     child.once('error', reject);
     child.once('exit', (code) => resolveExit(code ?? 1));
   });
+}
+
+/**
+ * Builds, and rebuilds once without Turbopack's build cache when the shipped
+ * stylesheet does not match app/globals.css (lib/build/stylesheet-drift.ts).
+ */
+async function buildWithCurrentStylesheet(buildId: string): Promise<number> {
+  const exitCode = await runNextBuild(buildId);
+  if (exitCode !== 0) return exitCode;
+  const drift = await builtStylesheetDrift(repositoryRoot);
+  if (!drift.missing.length && !drift.extra.length) return 0;
+  console.warn(`[werkflow-build] ${describeStylesheetDrift(drift)}`);
+  console.warn("[werkflow-build] Turbopack's build cache served an older compile. Rebuilding once without it.");
+  rmSync(resolve(repositoryRoot, '.next/cache/turbopack'), { recursive: true, force: true });
+  const rebuilt = await runNextBuild(buildId);
+  if (rebuilt !== 0) return rebuilt;
+  const remaining = await builtStylesheetDrift(repositoryRoot);
+  if (remaining.missing.length || remaining.extra.length)
+    throw new Error(`A cold build still ships another stylesheet. ${describeStylesheetDrift(remaining)}`);
+  return 0;
+}
+
+await withWorkspaceTestLock({ operation: 'production build', repositoryRoot }, async () => {
+  await acquireHeavySlot('build');
+  const ports = workspacePorts(repositoryRoot);
+  for (const port of new Set([ports.app, ports.dev])) await assertAppPortFree(port);
+  const receiptPath = resolve(repositoryRoot, '.next/werkflow-build-receipt.json');
+  if (existsSync(receiptPath)) rmSync(receiptPath);
+  const inputs = calculateBuildInputs(repositoryRoot);
+  const buildId = randomUUID();
+  const exitCode = await buildWithCurrentStylesheet(buildId);
   if (exitCode !== 0) {
     process.exitCode = exitCode;
     return;
