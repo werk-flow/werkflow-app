@@ -323,7 +323,13 @@ export function interactionGeometry(
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
   const hidden = { point: null, rendered: false };
-  if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
+  // A control the app took out of interaction (a banner that is dismissing itself) is gone, as removed.
+  if (
+    !element ||
+    !element.getClientRects().length ||
+    getComputedStyle(element).visibility === 'hidden' ||
+    element.closest('[inert], [aria-hidden="true"]')
+  )
     return hidden;
   const result = { ...hidden, rendered: true };
   const controls: unknown = Reflect.get(globalThis, Symbol.for('werkflow.interaction-audit-controls'));
