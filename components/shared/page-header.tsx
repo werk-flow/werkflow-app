@@ -98,16 +98,8 @@ function PagePath({
  * its first line is as tall as the app shell's search and report, and leaves
  * the right end to them.
  */
-export function PageHeader({
-  pattern,
-  title,
-  eyebrow,
-  subtitle,
-  badges,
-  actions,
-  nav,
-  breadcrumbs,
-}: PageHeaderProps) {
+export function PageHeader(props: PageHeaderProps) {
+  const { pattern, title, eyebrow, subtitle, badges, actions, nav, breadcrumbs } = props;
   if (pattern === 'record-page')
     return <RecordHeader title={title} actions={actions} breadcrumbs={breadcrumbs} />;
   const form = pattern === 'form';

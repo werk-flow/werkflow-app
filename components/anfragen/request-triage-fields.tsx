@@ -30,24 +30,15 @@ interface RequestTriageFieldsProps {
 
 /** Category, urgency and received-at time of the create and edit dialogs. */
 export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps) {
-  const {
-    category,
-    setCategory,
-    urgency,
-    setUrgency,
-    receivedAt,
-    setReceivedAt,
-    receivedAtError,
-    isLoading,
-  } = form;
+  const { urgency, receivedAtError, isLoading } = form;
 
   const choices = [
     <Field key="category" label="Kategorie" htmlFor={`${idPrefix}-category`}>
       <Select
-        value={category}
+        value={form.category}
         onValueChange={(value) => {
           const nextCategory = REQUEST_CATEGORY_ORDER.find((candidate) => candidate === value);
-          if (nextCategory) setCategory(nextCategory);
+          if (nextCategory) form.setCategory(nextCategory);
         }}
         disabled={isLoading}
       >
@@ -68,7 +59,7 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
         value={urgency}
         onValueChange={(value) => {
           const nextUrgency = REQUEST_URGENCY_ORDER.find((candidate) => candidate === value);
-          if (nextUrgency) setUrgency(nextUrgency);
+          if (nextUrgency) form.setUrgency(nextUrgency);
         }}
         disabled={isLoading}
       >
@@ -103,8 +94,8 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
       <Field label="Eingangszeit" htmlFor={`${idPrefix}-received-at-date`} error={receivedAtError}>
         <DateTimeField
           idPrefix={`${idPrefix}-received-at`}
-          value={receivedAt}
-          onChange={setReceivedAt}
+          value={form.receivedAt}
+          onChange={form.setReceivedAt}
           disabled={isLoading}
           dateAriaLabel="Eingangsdatum"
           invalid={receivedAtError !== null}
