@@ -7,5 +7,5 @@ export const MEMORY_FORM = {
   intro: `Das merkt sich ${AI_PRODUCT_NAME} über dich und deine Arbeit, nur für diesen Betrieb. Nur du siehst es. ${AI_PRODUCT_NAME} ändert die Notiz erst, wenn du es im Chat bestätigst.`,
   versions: 'Frühere Fassungen',
   submit: 'Speichern',
-  failed: { kind: 'failed', message: 'Die Notiz konnte nicht geladen werden' },
-} as const;
+  failed: { kind: 'failed' as const, message: 'Die Notiz konnte nicht geladen werden' },
+};
