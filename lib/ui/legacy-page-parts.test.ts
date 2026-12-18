@@ -18,6 +18,7 @@ function legacyParts(files: ReadonlyMap<string, string>) {
       file === 'components/shared/list-page.tsx' ||
       file === 'components/shared/chat-page.tsx' ||
       file === 'components/shared/record-page.tsx' ||
+      file === 'components/shared/form-layout.tsx' ||
       file === 'components/ui/page-tabs.tsx' ||
       !/PageHeader|Tabs|TabStripSkeleton/.test(text)
     )

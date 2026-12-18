@@ -1,3 +1,4 @@
+import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
 import { FoundationRecord } from './foundation-record';
 import { FoundationList } from './foundation-list';
@@ -280,6 +281,7 @@ export function PageBlock() {
       <FoundationList />
       <ChatBlock />
       <FoundationRecord />
+      <FormBlock />
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">
           <PageShell>

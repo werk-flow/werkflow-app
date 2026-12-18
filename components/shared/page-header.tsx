@@ -12,7 +12,7 @@ export interface PageBreadcrumb {
 }
 
 interface PageHeaderProps {
-  pattern?: 'list-page' | 'chat-page' | 'record-page';
+  pattern?: 'list-page' | 'chat-page' | 'record-page' | 'form';
   title: ReactNode;
   /** Area name above the title on subpages ("Zeiterfassung" over "Zeitkonto"). */
   eyebrow?: string;
@@ -26,13 +26,23 @@ interface PageHeaderProps {
 }
 
 /** The way to a detail page; its first crumb is the way back. */
-function PagePath({ breadcrumbs, record = false }: { breadcrumbs: PageBreadcrumb[]; record?: boolean }) {
+function PagePath({
+  breadcrumbs,
+  pattern,
+}: {
+  breadcrumbs: PageBreadcrumb[];
+  pattern: 'record-page' | 'form' | undefined;
+}) {
   const backHref = breadcrumbs[0]?.href;
   return (
     <nav
       aria-label="Pfad"
       // The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place.
-      className="-mx-4 flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pr-[calc(var(--shell-actions)+--spacing(4))] pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0"
+      className={cn(
+        'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0',
+        '-mx-4',
+        pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
+      )}
     >
       {backHref ? (
         <Link
@@ -41,13 +51,16 @@ function PagePath({ breadcrumbs, record = false }: { breadcrumbs: PageBreadcrumb
           // so the arrow keeps its place beside the crumb that follows.
           className={cn(
             '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
-            record && 'max-md:mr-0 max-md:text-foreground',
+            pattern && 'max-md:mr-0 max-md:text-foreground',
+            pattern === 'form' && 'min-h-11 md:min-h-0',
             PRESS_FEEDBACK_CLASS,
             FIELD_WORKER_TARGET_CLASS,
           )}
         >
-          <ArrowLeft className={record ? 'size-5 md:size-4' : 'size-4'} />
-          <span className="sr-only sm:not-sr-only">{breadcrumbs[0]?.label}</span>
+          <ArrowLeft className={pattern ? 'size-5 md:size-4' : 'size-4'} />
+          <span className={pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
+            {breadcrumbs[0]?.label}
+          </span>
         </Link>
       ) : (
         <span className="shrink-0">{breadcrumbs[0]?.label}</span>
@@ -85,18 +98,11 @@ function PagePath({ breadcrumbs, record = false }: { breadcrumbs: PageBreadcrumb
  * its first line is as tall as the app shell's search and report, and leaves
  * the right end to them.
  */
-export function PageHeader({
-  pattern,
-  title,
-  eyebrow,
-  subtitle,
-  badges,
-  actions,
-  nav,
-  breadcrumbs,
-}: PageHeaderProps) {
+export function PageHeader(props: PageHeaderProps) {
+  const { pattern, title, eyebrow, subtitle, badges, actions, nav, breadcrumbs } = props;
   if (pattern === 'record-page')
     return <RecordHeader title={title} actions={actions} breadcrumbs={breadcrumbs} />;
+  const form = pattern === 'form';
   const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
 
   return (
@@ -106,16 +112,17 @@ export function PageHeader({
       className={cn(
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6 md:pt-4',
         pattern && 'md:border-0 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8',
-        pattern && subtitle && 'border-0',
+        pattern && subtitle && !form && 'border-0',
+        form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
-      {hasPath && <PagePath breadcrumbs={breadcrumbs} />}
+      {hasPath && <PagePath breadcrumbs={breadcrumbs} pattern={form ? 'form' : undefined} />}
 
-      <div className={cn(nav ? 'pb-2' : 'pb-3 sm:pb-4', pattern && 'md:pb-0')}>
+      <div className={cn(!form && (nav ? 'pb-2' : 'pb-3 sm:pb-4'), pattern && 'md:pb-0')}>
         <div
           className={cn(
             'flex flex-wrap items-start justify-between gap-x-4 gap-y-2',
-            !hasPath && 'pr-(--shell-actions)',
+            (!hasPath || form) && 'pr-(--shell-actions)',
           )}
         >
           <div
@@ -130,7 +137,7 @@ export function PageHeader({
             )}
             {/* The title's line, also while a skeleton bar stands in for the title. */}
             <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
-              <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS)}>{title}</h1>
+              <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
               {badges}
             </div>
             {!pattern && subtitle && (
@@ -155,7 +162,14 @@ export function PageHeader({
       </div>
 
       {pattern && subtitle && (
-        <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6 md:mt-1">
+        <div
+          className={cn(
+            'min-h-5 break-words text-action text-muted-foreground md:mt-1',
+            form
+              ? 'max-md:hidden'
+              : 'max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6',
+          )}
+        >
           {subtitle}
         </div>
       )}
@@ -186,7 +200,9 @@ function RecordHeader({
       data-pattern-region="header"
       className="relative shrink-0 border-b bg-background px-4 py-1 md:border-0 md:px-8 md:pt-7 md:pb-0 2xl:px-10 2xl:pt-8"
     >
-      <div className="max-md:pr-11">{breadcrumbs && <PagePath record breadcrumbs={breadcrumbs} />}</div>
+      <div className="max-md:pr-11">
+        {breadcrumbs && <PagePath pattern="record-page" breadcrumbs={breadcrumbs} />}
+      </div>
       <div className="hidden md:block">{title}</div>
       <div className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] flex items-center gap-2 md:top-13.5 md:right-8 2xl:top-14.5 2xl:right-10">
         {actions}
