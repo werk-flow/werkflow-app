@@ -217,6 +217,17 @@ export function documentLibraryCreateMenu(page: Page): Locator {
   return page.getByRole('button', { name: LIBRARY.createMenu });
 }
 
+export function documentLibrarySelection(page: Page) {
+  const library = page.getByRole('main');
+  return {
+    file: (name: string) => library.getByRole('checkbox', { name: `Datei ${name} auswählen`, exact: true }),
+    folder: (name: string) =>
+      library.getByRole('checkbox', { name: `Ordner ${name} auswählen`, exact: true }),
+    count: (count: number) => library.getByText(`${count} ausgewählt`, { exact: true }),
+    clear: library.getByRole('button', { name: 'Auswahl aufheben' }),
+  };
+}
+
 export function documentLibraryUploadFilesItem(page: Page): Locator {
   return page.getByRole('menuitem', { name: LIBRARY.uploadFiles });
 }
