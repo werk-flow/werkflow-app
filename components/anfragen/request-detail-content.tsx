@@ -2,24 +2,16 @@
 
 import { isDocumentLinkRefreshEvent } from '@/lib/documents/realtime';
 
-import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { useState, type ComponentProps } from 'react';
-
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RecordPage, type RecordSections } from '@/components/shared/record-page';
+import { InlinePending } from '@/components/ui/inline-pending';
+import { REQUEST_DOCUMENTS_DESCRIPTION, requestBack } from './request-frame';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
-import {
-  REQUEST_CATEGORY_LABELS,
-  REQUEST_SOURCE_LABELS,
-  type CallerMatchList,
-  type ClientRequest,
-} from '@/lib/requests/types';
+import { type CallerMatchList, type ClientRequest } from '@/lib/requests/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { RequestHeaderBadges } from './request-badges';
 import { AttachRequestDialog } from './attach-request-dialog';
@@ -29,7 +21,8 @@ import { EditRequestDialog } from './edit-request-dialog';
 import { RequestCustomerCard } from './request-customer-card';
 import { RequestFactsCard } from './request-facts-card';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
-import { RequestHeaderActions } from './request-header-actions';
+import { ConvertRequestToServiceDialog } from './convert-request-to-service-dialog';
+import { requestActions } from './request-header-actions';
 import { RequestHistoryCard } from './request-history-card';
 import { RequestMatchFields } from './request-match-fields';
 import { RequestOutcomeNotices } from './request-outcome-notices';
@@ -71,69 +64,69 @@ export type RequestDetailData = {
   assignees: Array<{ userId: string; name: string }>;
 };
 
-/** Breadcrumbs, title, badges and the header actions of one request. */
-function RequestDetailHeader(props: ComponentProps<typeof RequestHeaderActions>) {
-  const { request, shownStatus } = props;
-  return (
-    <DetailPageHeader
-      breadcrumbs={[{ label: 'Anfragen', href: '/anfragen' }, { label: request.requestNumber || 'Anfrage' }]}
-      title={request.summary}
-      subtitle={`${REQUEST_CATEGORY_LABELS[request.category]} · ${REQUEST_SOURCE_LABELS[request.source]} · Eingegangen am ${formatDateTime(request.receivedAt)}`}
-      badges={<RequestHeaderBadges status={shownStatus} urgency={request.urgency} />}
-      actions={<RequestHeaderActions {...props} />}
-    />
-  );
-}
-
 type RequestDetailSectionsProps = Omit<ComponentProps<typeof RequestCustomerCard>, 'request' | 'data'> & {
   data: RequestDetailData;
 };
 
-/** Customer and facts side by side, then the documents and the history, each failing on its own. */
-function RequestDetailSections({ data, isEditable, ...customerProps }: RequestDetailSectionsProps) {
+function requestSections({ data, isEditable, ...customerProps }: RequestDetailSectionsProps): RecordSections {
   const { request } = data;
-  return (
-    <>
-      <DetailColumns layout="pair">
-        {/* Customer / caller context */}
-        <RequestCustomerCard request={request} data={data} isEditable={isEditable} {...customerProps} />
-
-        {/* Request facts */}
-        <RequestFactsCard
-          request={request}
-          assigneeName={data.assigneeName}
-          callbackOverdue={data.callbackOverdue}
-          equipment={data.equipment}
-          billingParties={data.billingParties}
-          isEditable={isEditable}
-        />
-      </DetailColumns>
-
-      {data.documents ? (
-        <ContextualDocumentsSection
-          title="Dokumente & Bilder"
-          description="Fotos, Nachrichten oder Unterlagen zur Anfrage. Beim Umwandeln oder Hinzufügen zu bestehender Arbeit werden sie automatisch dort mit verknüpft."
-          documents={data.documents}
-          documentTarget={{ kind: 'request', requestId: request.id }}
-          canUpload={isEditable}
-          canManage
-        />
-      ) : (
-        <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
-      )}
-
-      {/* History */}
-      {data.events ? (
-        <RequestHistoryCard events={data.events} />
-      ) : (
-        <RegionLoadError title="Der Verlauf der Anfrage konnte nicht geladen werden" />
-      )}
-    </>
-  );
+  return {
+    facts: {
+      title: 'Kunde',
+      state: {
+        kind: 'ready',
+        content: (
+          <RequestCustomerCard request={request} data={data} isEditable={isEditable} {...customerProps} />
+        ),
+      },
+    },
+    main: {
+      title: 'Details',
+      state: {
+        kind: 'ready',
+        content: (
+          <RequestFactsCard
+            request={request}
+            assigneeName={data.assigneeName}
+            callbackOverdue={data.callbackOverdue}
+            equipment={data.equipment}
+            billingParties={data.billingParties}
+            isEditable={isEditable}
+          />
+        ),
+      },
+    },
+    side: {
+      afterMain: {
+        state: data.documents
+          ? {
+              kind: 'ready',
+              content: (
+                <ContextualDocumentsSection
+                  title="Dokumente & Bilder"
+                  description={REQUEST_DOCUMENTS_DESCRIPTION}
+                  documents={data.documents}
+                  documentTarget={{ kind: 'request', requestId: request.id }}
+                  canUpload={isEditable}
+                  emphasizeUpload={false}
+                  canManage
+                />
+              ),
+            }
+          : { kind: 'failed', message: 'Dokumente und Bilder konnten nicht geladen werden' },
+      },
+    },
+    history: {
+      title: 'Verlauf',
+      state: data.events
+        ? { kind: 'ready', content: <RequestHistoryCard events={data.events} /> }
+        : { kind: 'failed', message: 'Der Verlauf der Anfrage konnte nicht geladen werden' },
+    },
+  };
 }
 
 /** The one header dialog that is open, if any. */
-type RequestDialog = 'convert' | 'attach' | 'close' | 'edit';
+type RequestDialog = 'service' | 'convert' | 'attach' | 'close' | 'edit';
 
 interface RequestDetailDialogsProps {
   data: RequestDetailData;
@@ -149,6 +142,9 @@ function RequestDetailDialogs({ data, openDialog, onOpenDialogChange, onSaved }:
   const { request } = data;
   return (
     <>
+      {openDialog === 'service' && request.clientId && request.siteId && (
+        <ConvertRequestToServiceDialog requestId={request.id} onOpenChange={openChange('service')} />
+      )}
       <ConvertRequestDialog
         request={request}
         requestClient={
@@ -201,52 +197,15 @@ function useRequestLiveUpdates(callerUnmatched: boolean, namesEquipment: boolean
 export function RequestDetailContent({ data }: { data: RequestDetailData }) {
   const { request } = data;
   const actions = useRequestDetailActions(request, (data.callerMatches?.matches.length ?? 0) > 0);
-  const { isPending, shownStatus, markSettling } = actions;
+  const { isPending, markSettling } = actions;
   const [openDialog, setOpenDialog] = useState<RequestDialog | null>(null);
 
   const isEditable = request.status === 'offen' || request.status === 'in_klaerung';
   useRequestLiveUpdates(isEditable && !request.clientId, request.equipmentId !== null);
 
   return (
-    <PageShell>
-      <RequestDetailHeader
-        request={request}
-        shownStatus={shownStatus}
-        isEditable={isEditable}
-        isPending={isPending}
-        isSettling={actions.isSettling}
-        onConvert={() => setOpenDialog('convert')}
-        onAttach={() => setOpenDialog('attach')}
-        onEdit={() => setOpenDialog('edit')}
-        onStatusToggle={actions.handleStatusToggle}
-        onClose={() => setOpenDialog('close')}
-        onReopen={actions.handleReopen}
-      />
-      {actions.headerError ? (
-        <ErrorText className="mx-4 mt-4 sm:mx-6">{actions.headerError}</ErrorText>
-      ) : null}
-
-      <PageBody maxWidth="content">
-        <div className="space-y-4">
-          <RequestOutcomeNotices
-            request={request}
-            convertedLink={data.convertedLink}
-            attachedLink={data.attachedLink}
-          />
-
-          <RequestDetailSections
-            data={data}
-            isEditable={isEditable}
-            isPending={isPending}
-            promoteArmed={actions.promoteArmed}
-            customerError={actions.customerError}
-            onMatch={() => actions.setMatchOpen(true)}
-            onAssignMatch={actions.handleAssignMatch}
-            onPromote={actions.handlePromote}
-          />
-        </div>
-      </PageBody>
-
+    <>
+      <RequestRecord data={data} actions={actions} isEditable={isEditable} setOpenDialog={setOpenDialog} />
       <RequestDetailDialogs
         data={data}
         openDialog={openDialog}
@@ -278,6 +237,70 @@ export function RequestDetailContent({ data }: { data: RequestDetailData }) {
           />
         </DialogContent>
       </Dialog>
-    </PageShell>
+    </>
+  );
+}
+
+function RequestRecord({
+  data,
+  actions,
+  isEditable,
+  setOpenDialog,
+}: {
+  data: RequestDetailData;
+  actions: ReturnType<typeof useRequestDetailActions>;
+  isEditable: boolean;
+  setOpenDialog: (dialog: RequestDialog) => void;
+}) {
+  const { request } = data;
+  const { shownStatus, isPending } = actions;
+  return (
+    <RecordPage
+      back={requestBack}
+      number={request.requestNumber || 'Anfrage'}
+      state={{
+        kind: 'ready',
+        title: request.summary,
+        badges: <RequestHeaderBadges status={shownStatus} urgency={request.urgency} />,
+        customer: data.clientName ?? request.callerName,
+        address: data.siteAddress ?? request.callerAddress,
+        feedback: (
+          <>
+            <InlinePending active={isPending || actions.isSettling} label="Anfrage wird gespeichert" />
+            {actions.headerError && <ErrorText>{actions.headerError}</ErrorText>}
+          </>
+        ),
+        notice: (
+          <RequestOutcomeNotices
+            request={request}
+            convertedLink={data.convertedLink}
+            attachedLink={data.attachedLink}
+          />
+        ),
+        ...requestActions({
+          request,
+          shownStatus,
+          isEditable,
+          isPending,
+          onConvert: () => setOpenDialog('convert'),
+          onService: () => setOpenDialog('service'),
+          onAttach: () => setOpenDialog('attach'),
+          onEdit: () => setOpenDialog('edit'),
+          onStatusToggle: actions.handleStatusToggle,
+          onClose: () => setOpenDialog('close'),
+          onReopen: actions.handleReopen,
+        }),
+        ...requestSections({
+          data,
+          isEditable,
+          isPending,
+          promoteArmed: actions.promoteArmed,
+          customerError: actions.customerError,
+          onMatch: () => actions.setMatchOpen(true),
+          onAssignMatch: actions.handleAssignMatch,
+          onPromote: actions.handlePromote,
+        }),
+      }}
+    />
   );
 }

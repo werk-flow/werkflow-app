@@ -16,6 +16,7 @@ import {
   requestConvertToServiceButton,
   requestConvertToServiceDialog,
   requestEditButton,
+  requestEditTrigger,
   requestEditDialog,
   requestMatchCustomerButton,
   requestMatchCustomerDialog,
@@ -85,7 +86,8 @@ export const REQUESTS_OPENERS = {
     layer: requestCaptureDialog,
   },
   'requests.edit': {
-    trigger: async ({ page }) => requestEditButton(page),
+    trigger: ({ page }) => requestEditTrigger(page),
+    returnFocus: ({ page }) => requestEditButton(page).or(requestMoreActionsButton(page)).first(),
     layer: requestEditDialog,
   },
   'requests.close': {

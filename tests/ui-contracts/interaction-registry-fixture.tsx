@@ -1,3 +1,4 @@
+import { FoundationRecord } from './foundation-record';
 import { FoundationList } from './foundation-list';
 import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
 import { MetadataSection } from '@/components/shared/metadata-section';
@@ -127,6 +128,9 @@ export function InteractionRegistryFixture() {
           }}
           onDismiss={() => undefined}
         />
+      </section>
+      <section aria-label="Anfragedetails">
+        <FoundationRecord />
       </section>
       <section aria-label="Anfragenliste">
         <FoundationList />

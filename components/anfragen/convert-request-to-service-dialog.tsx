@@ -2,7 +2,6 @@
 
 import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
-import { Wrench } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -28,13 +27,12 @@ const CONVERT_TO_SERVICE_ERROR_MESSAGES = {
 
 export function ConvertRequestToServiceDialog({
   requestId,
-  enabled,
+  onOpenChange,
 }: {
   requestId: string;
-  enabled: boolean;
-}): ReactElement | null {
+  onOpenChange: (open: boolean) => void;
+}): ReactElement {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Stays true while the navigation to the new case is in flight, so a second
   // click cannot start a second conversion.
@@ -65,39 +63,26 @@ export function ConvertRequestToServiceDialog({
     router.push(`/service/faelle/${result.serviceCase.case_number}`);
   });
   const isBusy = isPending || hasConverted;
-  const openDialog = () => {
-    serviceCase.renewAttemptKey();
-    attempt.renewAttemptKey();
-    setError(null);
-    setOpen(true);
-  };
-  if (!enabled) return null;
   return (
-    <>
-      <Button type="button" size="sm" onClick={openDialog}>
-        <Wrench className="size-4" />
-        Als Servicefall übernehmen
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen} pending={isBusy}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Anfrage als Servicefall übernehmen?</DialogTitle>
-            <DialogDescription>
-              Die ursprüngliche Kundenaussage, Dringlichkeit sowie Kunde, Ansprechpartner, Einsatzort und
-              Anlage bleiben erhalten. Die Anfrage kann danach nicht nochmals umgewandelt werden.
-            </DialogDescription>
-          </DialogHeader>
-          <ErrorText>{error}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isBusy}>
-              Abbrechen
-            </Button>
-            <Button pending={isBusy} type="button" onClick={() => void run()} disabled={isBusy}>
-              {isBusy ? 'Übernimmt…' : 'Übernehmen'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open onOpenChange={onOpenChange} pending={isBusy}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Anfrage als Servicefall übernehmen?</DialogTitle>
+          <DialogDescription>
+            Die ursprüngliche Kundenaussage, Dringlichkeit sowie Kunde, Ansprechpartner, Einsatzort und Anlage
+            bleiben erhalten. Die Anfrage kann danach nicht nochmals umgewandelt werden.
+          </DialogDescription>
+        </DialogHeader>
+        <ErrorText>{error}</ErrorText>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isBusy}>
+            Abbrechen
+          </Button>
+          <Button pending={isBusy} type="button" onClick={() => void run()} disabled={isBusy}>
+            {isBusy ? 'Übernimmt…' : 'Übernehmen'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

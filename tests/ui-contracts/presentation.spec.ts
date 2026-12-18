@@ -510,3 +510,60 @@ for (const width of [375, 1280]) {
     },
   );
 }
+
+for (const width of [375, 1280, 1920]) {
+  test(
+    `record actions and sections stay in task order at ${width} px`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const record = page
+        .getByRole('region', { name: 'Anfragedetails' })
+        .locator('[data-pattern="record-page"]');
+      const next = record.getByRole('button', { name: 'Rückruf erledigt' });
+      await expect(next).toBeEnabled();
+      const bounds = await record.evaluate((root) => {
+        function region(name: string) {
+          const part = root.querySelector('[data-pattern-region="' + name + '"]');
+          if (!part) throw new Error('Missing record region ' + name);
+          return part.getBoundingClientRect();
+        }
+        const main = region('main'),
+          facts = region('facts'),
+          side = region('side'),
+          quick = region('quick'),
+          next = region('next');
+        return {
+          factsLeft: facts.right <= main.left,
+          sideRight: side.left >= main.right,
+          quickAbove: quick.width > 0 && quick.bottom <= next.top,
+          nextFirst: main.top === next.top,
+          historyLast:
+            (root.querySelector('[aria-label="Verlauf"]')?.getBoundingClientRect().top ?? 0) >=
+            Math.max(main.bottom, facts.bottom),
+          factsAfterWork: facts.top >= main.bottom,
+        };
+      });
+      expect(bounds).toEqual({
+        factsLeft: width !== 375,
+        sideRight: width === 1920,
+        quickAbove: width === 375,
+        nextFirst: true,
+        historyLast: true,
+        factsAfterWork: width === 375,
+      });
+      if (width === 375) {
+        const title = record.getByRole('heading', { level: 1 }).getByRole('button');
+        await title.click();
+        await expect(title).toHaveAttribute('aria-expanded', 'true');
+        await title.click();
+        await expect(title).toHaveAttribute('aria-expanded', 'false');
+      }
+      await next.click();
+      await expect(record.getByText('Rückruf bestätigt')).toBeVisible();
+      const shortTitle = record.getByRole('heading', { name: 'Rückruf', exact: true });
+      await expect(shortTitle).toBeVisible();
+      await expect(shortTitle.getByRole('button')).toHaveCount(0);
+    },
+  );
+}
