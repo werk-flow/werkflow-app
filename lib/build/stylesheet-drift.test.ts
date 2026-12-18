@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { builtStylesheetDrift, describeStylesheetDrift, sheetRules, stylesheetDrift } from './stylesheet-drift';
+import {
+  buildWithCurrentStylesheet,
+  builtStylesheetDrift,
+  describeStylesheetDrift,
+  sheetRules,
+  stylesheetDrift,
+} from './stylesheet-drift';
 
 const INSET = '[data-page-header="page"] { padding-inline: 2rem; }';
 const SOURCE = `.card { color: red; }\n${INSET}`;
@@ -23,7 +29,9 @@ describe('the shipped stylesheet matches its source', () => {
   });
 
   test('a sheet from before a rule was added misses it (build e75216d2)', () => {
-    const drift = stylesheetDrift(sheetRules(SOURCE), [sheet('app.css', `${NEXT_FONT}.card { color: red; }`)]);
+    const drift = stylesheetDrift(sheetRules(SOURCE), [
+      sheet('app.css', `${NEXT_FONT}.card { color: red; }`),
+    ]);
     expect(drift.missing).toEqual(['[data-page-header=page]{padding-inline:2rem']);
     expect(drift.extra).toEqual([]);
     expect(describeStylesheetDrift(drift)).toContain('1 rules missing');
@@ -37,7 +45,9 @@ describe('the shipped stylesheet matches its source', () => {
 
   test("the source's own font faces count; only next/font's faces and classes are left out", () => {
     const fallback = "@font-face { font-family: 'Text Fallback'; src: local('Arial'); }";
-    const drift = stylesheetDrift(sheetRules(`${fallback}${SOURCE}`), [sheet('app.css', `${NEXT_FONT}${SOURCE}`)]);
+    const drift = stylesheetDrift(sheetRules(`${fallback}${SOURCE}`), [
+      sheet('app.css', `${NEXT_FONT}${SOURCE}`),
+    ]);
     expect(drift.missing).toEqual(['@font-face{font-family:Text Fallback;src:local(Arial)']);
   });
 
@@ -82,5 +92,51 @@ describe('a checkout compiles its stylesheet and reads its build', () => {
   test('an emitted chunk older than the source on disk is drift', async () => {
     const drift = await builtStylesheetDrift(checkout(SOURCE, '.card{color:red}'));
     expect(drift.missing).toEqual(['[data-page-header=page]{padding-inline:2rem']);
+  });
+});
+
+describe('a build with a stale stylesheet rebuilds once cold', () => {
+  function steps(checks: Array<string | null>, builds: number[] = [0, 0]) {
+    const calls: string[] = [];
+    return {
+      calls,
+      steps: {
+        build: async () => {
+          calls.push('build');
+          return builds.shift() ?? 0;
+        },
+        check: async () => {
+          calls.push('check');
+          return checks.shift() ?? null;
+        },
+        moveCacheAside: () => calls.push('move cache aside'),
+        warn: () => undefined,
+      },
+    };
+  }
+
+  test('a current sheet needs no second build', async () => {
+    const run = steps([null]);
+    expect(await buildWithCurrentStylesheet(run.steps)).toBe(0);
+    expect(run.calls).toEqual(['build', 'check']);
+  });
+
+  test('a stale sheet moves the cache aside, rebuilds and checks again', async () => {
+    const run = steps(['stale', null]);
+    expect(await buildWithCurrentStylesheet(run.steps)).toBe(0);
+    expect(run.calls).toEqual(['build', 'check', 'move cache aside', 'build', 'check']);
+  });
+
+  test('a cold build that still ships another sheet fails', async () => {
+    const run = steps(['stale', 'still stale']);
+    await expect(buildWithCurrentStylesheet(run.steps)).rejects.toThrow(
+      'A cold build still ships another stylesheet.',
+    );
+  });
+
+  test('a failed build is never checked or rebuilt', async () => {
+    const run = steps([], [2]);
+    expect(await buildWithCurrentStylesheet(run.steps)).toBe(2);
+    expect(run.calls).toEqual(['build']);
   });
 });

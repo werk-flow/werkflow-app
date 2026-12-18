@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { builtStylesheetDrift, describeStylesheetDrift } from '../lib/build/stylesheet-drift';
+import { buildWithCurrentStylesheet } from '../lib/build/stylesheet-drift';
+import { checkBuiltStylesheet } from './check-stylesheet';
 import { calculateBuildInputs, type BuildReceipt } from '../lib/testing/evidence/build-identity';
 import { assertAppPortFree, workspacePorts } from '../lib/testing/runner/app-port';
 import { NEXT_BUILD_HEAP_MB, withHeavyNodeHeap } from '../lib/testing/runner/heavy-command';
@@ -36,24 +37,14 @@ function runNextBuild(buildId: string): Promise<number> {
   });
 }
 
-/**
- * Builds, and rebuilds once without Turbopack's build cache when the shipped
- * stylesheet does not match app/globals.css (lib/build/stylesheet-drift.ts).
- */
-async function buildWithCurrentStylesheet(buildId: string): Promise<number> {
-  const exitCode = await runNextBuild(buildId);
-  if (exitCode !== 0) return exitCode;
-  const drift = await builtStylesheetDrift(repositoryRoot);
-  if (!drift.missing.length && !drift.extra.length) return 0;
-  console.warn(`[werkflow-build] ${describeStylesheetDrift(drift)}`);
-  console.warn("[werkflow-build] Turbopack's build cache served an older compile. Rebuilding once without it.");
-  rmSync(resolve(repositoryRoot, '.next/cache/turbopack'), { recursive: true, force: true });
-  const rebuilt = await runNextBuild(buildId);
-  if (rebuilt !== 0) return rebuilt;
-  const remaining = await builtStylesheetDrift(repositoryRoot);
-  if (remaining.missing.length || remaining.extra.length)
-    throw new Error(`A cold build still ships another stylesheet. ${describeStylesheetDrift(remaining)}`);
-  return 0;
+// Moved aside, never deleted: the next build starts cold, and the last stale cache stays for a look.
+const TURBOPACK_CACHE = resolve(repositoryRoot, '.next/cache/turbopack');
+const STALE_TURBOPACK_CACHE = resolve(repositoryRoot, '.next/cache/turbopack-stale');
+
+function moveTurbopackCacheAside(): void {
+  if (!existsSync(TURBOPACK_CACHE)) return;
+  rmSync(STALE_TURBOPACK_CACHE, { recursive: true, force: true });
+  renameSync(TURBOPACK_CACHE, STALE_TURBOPACK_CACHE);
 }
 
 await withWorkspaceTestLock({ operation: 'production build', repositoryRoot }, async () => {
@@ -64,7 +55,12 @@ await withWorkspaceTestLock({ operation: 'production build', repositoryRoot }, a
   if (existsSync(receiptPath)) rmSync(receiptPath);
   const inputs = calculateBuildInputs(repositoryRoot);
   const buildId = randomUUID();
-  const exitCode = await buildWithCurrentStylesheet(buildId);
+  const exitCode = await buildWithCurrentStylesheet({
+    build: () => runNextBuild(buildId),
+    check: () => checkBuiltStylesheet(repositoryRoot),
+    moveCacheAside: moveTurbopackCacheAside,
+    warn: (message) => console.warn(`[werkflow-build] ${message}`),
+  });
   if (exitCode !== 0) {
     process.exitCode = exitCode;
     return;

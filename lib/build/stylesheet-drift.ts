@@ -100,3 +100,33 @@ export function describeStylesheetDrift(drift: StylesheetDrift): string {
     drift.extra.length ? ` ${drift.extra.length} rules no longer in the source${sample(drift.extra)}` : '',
   ].join('');
 }
+
+/** The steps of a build that must ship the current stylesheet; scripts/build.ts gives the real ones. */
+export type StylesheetBuildSteps = {
+  build: () => Promise<number>;
+  /** The drift's description, or null when the shipped sheet matches the source. */
+  check: () => Promise<string | null>;
+  /** Moves Turbopack's build cache aside, so the next build compiles cold. */
+  moveCacheAside: () => void;
+  warn: (message: string) => void;
+};
+
+/**
+ * Builds, and rebuilds once cold when the shipped stylesheet does not match
+ * its source: Turbopack's build cache can serve an older compile of
+ * app/globals.css. A cold build that still ships another sheet fails.
+ */
+export async function buildWithCurrentStylesheet(steps: StylesheetBuildSteps): Promise<number> {
+  const exitCode = await steps.build();
+  if (exitCode !== 0) return exitCode;
+  const drift = await steps.check();
+  if (drift === null) return 0;
+  steps.warn(drift);
+  steps.warn("Turbopack's build cache served an older compile. Rebuilding once without it.");
+  steps.moveCacheAside();
+  const rebuilt = await steps.build();
+  if (rebuilt !== 0) return rebuilt;
+  const remaining = await steps.check();
+  if (remaining !== null) throw new Error(`A cold build still ships another stylesheet. ${remaining}`);
+  return 0;
+}
