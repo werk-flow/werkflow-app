@@ -18,9 +18,6 @@ const YEAR_TURN_UTC = 'T23:30:00Z';
 /** A leg may use its whole 45-minute timeout on the shifted clock; a day holds that. */
 const LEG_MARGIN_MS = 24 * 60 * 60 * 1000;
 
-/** The soonest GitHub shut a runner down after its clock passed the agent's certificate expiry (#286). */
-export const AGENT_CUTOFF_SECONDS = 13 * 60;
-
 export type LookaheadDay = {
   date: string;
   label: string;
@@ -114,35 +111,26 @@ export function askedDay(date: string): LookaheadDay {
 
 /**
  * The hosts the runner's agent reaches GitHub through, as its journal names them. A clock past the
- * expiry of their certificates cuts the agent off, and GitHub shuts the runner down 13 to 20 minutes
- * later, mid-leg.
+ * expiry of their certificates cuts the agent off, and GitHub shuts the runner down mid-leg.
  */
 export function agentHosts(journal: string): string[] {
   return [...new Set([...journal.matchAll(/https:\/\/([a-z0-9.-]+)/gi)].flatMap((match) => match[1] ?? []))];
 }
 
 /**
- * Whether the runner holds a leg of any length on this day, because the leg ends before the agent's
- * certificate expires. On any other day a leg must end before `AGENT_CUTOFF_SECONDS`: a suite leg
- * and a single component area do, a browser shard and a full component shard do not.
+ * Whether the runner holds a leg on this day: the leg ends before the agent's certificate expires.
+ * Past it GitHub shuts the runner down at no fixed time: a 13-minute leg survived, and a leg of one
+ * 6- to 9-minute component area was lost on the same date (#1088).
  */
-export function holdsLongLegs(day: LookaheadDay, certificateExpiry: Date): boolean {
+export function runnerHolds(day: LookaheadDay, certificateExpiry: Date): boolean {
   return Date.parse(day.instant) + LEG_MARGIN_MS <= certificateExpiry.getTime();
 }
 
-/** One leg per component area: a shard of several areas took up to 13.6 min (#1088). */
-function oneAreaEach(shards: readonly LookaheadShard[]): LookaheadShard[] {
-  return shards
-    .flatMap(({ groups }) => groups.split(','))
-    .map((groups, index) => ({ shard: index + 1, groups }));
-}
-
 /**
- * Every day's suite leg (unit and SQL), one leg per component shard of the full run, and, on a
- * browser day the runner can hold, one leg per browser shard. The component contracts take CI's
- * own shards, each sized to end well inside a job's timeout (`COMPONENT_SHARD_SECONDS`): in the
- * suite leg they took it to its 45-minute timeout (#1018). On a day past the runner's certificate
- * each area takes a leg of its own.
+ * On every day the runner holds, its suite leg (unit and SQL), one leg per component shard of the
+ * full run, and on a browser day one leg per browser shard. The component contracts take CI's own
+ * shards, each sized to end well inside a job's timeout (`COMPONENT_SHARD_SECONDS`): in the suite
+ * leg they took it to its 45-minute timeout (#1018). A day the runner cannot hold gets no leg.
  */
 export function lookaheadLegs(
   days: readonly LookaheadDay[],
@@ -153,32 +141,33 @@ export function lookaheadLegs(
     certificateExpiry: Date;
   },
 ): LookaheadLeg[] {
-  return days.flatMap((day) => {
-    const name = `${day.date} ${day.label}`;
-    const slug = name.replaceAll(' ', '-');
-    const long = holdsLongLegs(day, input.certificateExpiry);
-    return [
-      {
-        name: `${name} / Suite`,
-        slug: `${slug}-suite`,
-        instant: day.instant,
-        groups: `unit:all,${input.sql}`,
-        browser: false,
-      },
-      ...(long ? input.components : oneAreaEach(input.components)).map(({ shard, groups }) => ({
-        name: `${name} / Components ${shard}`,
-        slug: `${slug}-components-${shard}`,
-        instant: day.instant,
-        groups,
-        browser: false,
-      })),
-      ...(day.browser && long ? input.shards : []).map(({ shard, groups }) => ({
-        name: `${name} / Browser ${shard}`,
-        slug: `${slug}-browser-${shard}`,
-        instant: day.instant,
-        groups,
-        browser: true,
-      })),
-    ];
-  });
+  return days
+    .filter((day) => runnerHolds(day, input.certificateExpiry))
+    .flatMap((day) => {
+      const name = `${day.date} ${day.label}`;
+      const slug = name.replaceAll(' ', '-');
+      return [
+        {
+          name: `${name} / Suite`,
+          slug: `${slug}-suite`,
+          instant: day.instant,
+          groups: `unit:all,${input.sql}`,
+          browser: false,
+        },
+        ...input.components.map(({ shard, groups }) => ({
+          name: `${name} / Components ${shard}`,
+          slug: `${slug}-components-${shard}`,
+          instant: day.instant,
+          groups,
+          browser: false,
+        })),
+        ...(day.browser ? input.shards : []).map(({ shard, groups }) => ({
+          name: `${name} / Browser ${shard}`,
+          slug: `${slug}-browser-${shard}`,
+          instant: day.instant,
+          groups,
+          browser: true,
+        })),
+      ];
+    });
 }

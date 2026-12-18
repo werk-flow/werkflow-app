@@ -3,7 +3,6 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { CI_DAG } from '../ci/dag';
-import { AGENT_CUTOFF_SECONDS } from '../date-lookahead';
 import { COMPONENT_SHARD_SECONDS, componentShards } from './ci-plan';
 import { groupSecondsOf, readGroupDurations, type GroupDurations } from './group-durations';
 import { getTestGroups } from './test-groups';
@@ -56,13 +55,6 @@ test('every shard of a full component set ends inside the Components timeout on 
     { shard: 1, groups: 'ui:contracts:customers' },
   ]);
   expect(componentShards([], recorded)).toEqual([]);
-});
-
-test('every component area ends before GitHub shuts down a date look-ahead runner past its certificate', () => {
-  const seconds = groupSecondsOf(readGroupDurations(repositoryRoot));
-  // Such a leg runs one area. An area that fails here needs its specs split.
-  for (const { id } of getTestGroups(repositoryRoot).filter((entry) => entry.kind === 'ui'))
-    expect(seconds(id) * SLOWEST_RUNNER_FACTOR, id).toBeLessThan(AGENT_CUTOFF_SECONDS);
 });
 
 test('component areas take the fewest jobs whose longest holds a job, at most one per area', () => {
