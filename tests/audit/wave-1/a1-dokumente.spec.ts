@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 
 import { expect, test } from '../support/fixtures';
+import { seedStoredImageDocument } from '../../golden/support/db/documents';
 import { createCustomer } from '../../golden/support/steps/customers';
 import {
   FOLDER_UPLOAD_FIXTURE_NAME,
@@ -20,6 +21,7 @@ import {
   documentLibraryFoldersViewLink,
   documentLibraryNewFolderItem,
   documentLibrarySearch,
+  documentLibrarySelection,
   documentLibraryTrashButton,
   documentLibraryUploadFilesItem,
   documentMessage,
@@ -59,6 +61,35 @@ function onePixelPng(): Buffer {
 }
 
 test.describe('A1 Dokumente @AUDIT-W1-A1', () => {
+  for (const role of ['admin', 'buero'] as const) {
+    test(`at 375 px ${role} can keep a folder and a file selected together`, async ({ rolePage, world }) => {
+      const page = await rolePage(role);
+      await page.setViewportSize({ width: 375, height: 812 });
+      const file = `Heizkreis-${role}.png`;
+      const folder = `Aufmaß-${role}`;
+      await seedStoredImageDocument({ orgId: world.orgId, actorId: world.users[role].id, displayName: file });
+      await page.goto('/dokumente');
+      await documentLibraryCreateMenu(page).click();
+      await documentLibraryNewFolderItem(page).click();
+      await createDocumentFolder(page, folder);
+
+      const selection = documentLibrarySelection(page);
+      const fileBox = selection.file(file);
+      const folderBox = selection.folder(folder);
+      // Exercise both controls as the second click, when outside clicks already clear the selection.
+      const [first, second] = role === 'admin' ? [fileBox, folderBox] : [folderBox, fileBox];
+      await first.click();
+      await expect(first).toBeChecked();
+      await second.click();
+      await selection.count(2).click();
+      await expect(first).toBeChecked();
+      await expect(second).toBeChecked();
+      await selection.clear.click();
+      await expect(fileBox).not.toBeChecked();
+      await expect(folderBox).not.toBeChecked();
+    });
+  }
+
   test('A1-33: Stapel, Ordner, Drag & Drop und großer Upload mit echtem Fortschritt [BASE-DOCUMENT-F02/P1-00A-F01]', async ({
     adminPage,
     world,
