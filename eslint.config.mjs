@@ -734,12 +734,13 @@ const persistedImportSelectors = [
 ];
 // A scheme switch waits for the colour transitions it starts (lib/testing/scheme.ts): read at once, a colour
 // stands between the two schemes, so a capture freezes a wrong frame and the drift check reports a stray colour.
+// Every emulateMedia call is refused, not only an inline colorScheme key: a variable, a spread or a quoted key
+// would pass that. lib/testing/scheme.ts owns the one call (lib/conventions/scheme-switch-lint.test.mjs).
+const schemeMessage =
+  'Switch the colour scheme with switchScheme (lib/testing/scheme.ts): it waits until the colour transitions have settled.';
 const schemeSelectors = [
-  {
-    selector: 'CallExpression[callee.property.name="emulateMedia"] Property[key.name="colorScheme"]',
-    message:
-      'Switch the colour scheme with switchScheme (lib/testing/scheme.ts): it waits until the colour transitions have settled.',
-  },
+  { selector: 'CallExpression[callee.property.name="emulateMedia"]', message: schemeMessage },
+  { selector: 'CallExpression[callee.property.value="emulateMedia"]', message: schemeMessage },
 ];
 const testSelectors = [
   ...alwaysOnSelectors,
