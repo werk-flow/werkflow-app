@@ -31,6 +31,7 @@ import { shellSettlePlan } from './acceptance-settle-plan';
 import { settleShell } from './settle-shell';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { openSurface, surfaceDestination, type SurfaceDestination } from './surface-routes';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 // The capture fixture of rendered acceptance (docs/technical/standards-audit.md,
 // "Rendered design acceptance"). It refuses to write a capture of a screen that
@@ -306,14 +307,14 @@ async function captureState(
           await revealCapture(scope, capture.reveal, 'if-shown');
         }
         for (const scheme of capture.schemes) {
-          await page.emulateMedia({ colorScheme: scheme });
+          await switchScheme(page, scheme);
           await prove();
           const last = scheme === capture.schemes.at(-1);
           await writeCapture(page, testInfo, set, identity, route, width, scheme, scope, last);
         }
       });
   } finally {
-    await page.emulateMedia({ colorScheme: 'light' });
+    await switchScheme(page, 'light');
   }
 }
 
@@ -415,17 +416,17 @@ export async function captureAcceptance(
         ),
       };
       for (const scheme of capture.schemes) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await expectReady(page, scope, view.kind);
         // A clocked-in capture shows the running clock, or it proves nothing about it.
         if (clockedIn) await expect(runningClockLauncher(page)).toBeVisible();
         const last = scheme === capture.schemes.at(-1);
         await writeCapture(page, testInfo, set, identity, destination.route, width, scheme, scope, last);
       }
-      if (view.kind === 'dialog') await page.emulateMedia({ colorScheme: 'light' });
+      if (view.kind === 'dialog') await switchScheme(page, 'light');
     }
   } finally {
-    await page.emulateMedia({ colorScheme: 'light' });
+    await switchScheme(page, 'light');
     if (clockedIn) await clockOut(page);
   }
 }

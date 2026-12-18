@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // The unit list in the catalog (docs/features/inventory.md, "Units"): an
 // article saved before the list with a unit outside it shows „Einheit
@@ -58,7 +59,7 @@ test('captures of the marked catalog row and form, phone and desktop, light and 
   for (const width of [1280, 375]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
+      await switchScheme(page, colorScheme);
       await openUnitFixture(page);
       await expect(page.getByLabel(`Karte ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
       await page.screenshot({

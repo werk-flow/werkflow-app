@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { nextFrames } from '../audit/support/layout-measure';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 const FONTS = resolve(__dirname, '../../fonts');
 
@@ -63,7 +64,7 @@ for (const width of [375, 1280]) {
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         const size = await page.evaluate(() => ({
           width: document.documentElement.scrollWidth,
           height: document.documentElement.scrollHeight,
@@ -103,7 +104,7 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
   await test.step('a new token appears by itself', async () => {
     await page.addStyleTag({ content: ':root { --unknown-role: #123456; }' });
     // The page reads its colours again when the theme changes.
-    await page.emulateMedia({ colorScheme: 'dark' });
+    await switchScheme(page, 'dark');
     await expect(page.getByRole('region', { name: 'Farben' })).toContainText(
       '--unknown-roleNoch ohne Erklärung.#123456',
     );

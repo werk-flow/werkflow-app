@@ -3,6 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import { expectDialogFits } from '../audit/support/layout-measure';
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
+import { switchScheme } from '../../lib/testing/scheme';
 
 test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
@@ -33,7 +34,7 @@ for (const scheme of ['light', 'dark'] as const) {
     { annotation: { type: 'fixture', description: 'interaction-registry' } },
     async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
@@ -51,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
     },
     async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
       const breaches = await measureInteractions(
         page,
@@ -71,7 +72,7 @@ for (const scheme of ['light', 'dark'] as const) {
     { annotation: { type: 'fixture', description: 'interaction-registry' } },
     async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       const banner = page.getByRole('region', { name: 'Hinweis', exact: true });
       await expect(banner.getByRole('button', { name: 'Hinweis schließen', exact: true })).toBeVisible();
       expect(
@@ -390,7 +391,7 @@ for (const scheme of ['light', 'dark'] as const) {
     { annotation: { type: 'fixture', description: 'interaction-registry' } },
     async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
       const breaches = await measureInteractions(
         page,
@@ -427,7 +428,7 @@ for (const scheme of ['light', 'dark'] as const) {
       { annotation: { type: 'fixture', description: 'interaction-registry' } },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await expect(page.getByRole('button', { name: 'Passwort anzeigen' })).toBeEnabled();
         const breaches = await measureInteractions(
           page,

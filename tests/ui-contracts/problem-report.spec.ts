@@ -3,6 +3,7 @@ import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
 import { nextFrames } from '../audit/support/layout-measure';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // The report dialog (docs/features/problem-reports.md) over stub actions:
 // the real launcher, recorder, context builder, redaction and upload client.
@@ -248,7 +249,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`the cover lets nothing of the page through, only its own two colours, in ${colorScheme} mode`, async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme });
+    await switchScheme(page, colorScheme);
     const puts = await openReportFixture(page);
     // A probe colour no cover colour mixes into: anything of it inside the box came from the page.
     await page.evaluate(() => {

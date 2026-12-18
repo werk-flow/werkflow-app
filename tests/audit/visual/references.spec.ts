@@ -26,6 +26,7 @@ import { CONVERTED_SCREENS } from '../../../lib/testing/drift/screen-table';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
 import { expectNoDrift } from '../support/drift/check';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 // Visual references (release mode only): one reference per page family
 // (tests/audit/support/visual-families.ts), so a change that alters how an
@@ -52,13 +53,13 @@ async function expectFamilyReferences(
     ['desktop', DESKTOP],
     ['phone', PHONE],
   ] as const) {
-    await page.emulateMedia({ colorScheme: 'light' });
+    await switchScheme(page, 'light');
     await open(viewport);
     await expectReference(page, `${id}-${name}-light`, replacements, options);
-    await page.emulateMedia({ colorScheme: 'dark' });
+    await switchScheme(page, 'dark');
     await expectReference(page, `${id}-${name}-dark`, replacements, options);
   }
-  await page.emulateMedia({ colorScheme: 'light' });
+  await switchScheme(page, 'light');
 }
 
 async function expectAppFamily(

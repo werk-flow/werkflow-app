@@ -732,12 +732,22 @@ const persistedImportSelectors = [
       'Only the readers in tests/golden/support/db/ brand a row as persisted; call one of them instead.',
   },
 ];
+// A scheme switch waits for the colour transitions it starts (lib/testing/scheme.ts): read at once, a colour
+// stands between the two schemes, so a capture freezes a wrong frame and the drift check reports a stray colour.
+const schemeSelectors = [
+  {
+    selector: 'CallExpression[callee.property.name="emulateMedia"] Property[key.name="colorScheme"]',
+    message:
+      'Switch the colour scheme with switchScheme (lib/testing/scheme.ts): it waits until the colour transitions have settled.',
+  },
+];
 const testSelectors = [
   ...alwaysOnSelectors,
   ...prodRefSelectors,
   ...testBusySelectors,
   ...persistedCastSelectors,
   ...persistedImportSelectors,
+  ...schemeSelectors,
 ];
 
 // Spec-lint set (docs/technical/testing.md). Spec files compose named steps

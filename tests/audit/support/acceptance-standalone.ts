@@ -10,6 +10,7 @@ import { SKELETON_SELECTOR, standaloneTarget } from './acceptance-state-plan';
 import { withStandaloneLoading } from './acceptance-states';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import { openStandaloneScreen } from './standalone-sessions';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 /**
  * Captures a screen outside the app shell at each width and scheme. The screen
@@ -36,7 +37,7 @@ export async function captureStandalone(
     const { address } = target;
     const captureSchemes = async (width: number, ready: () => Promise<void>): Promise<void> => {
       for (const scheme of capture.schemes) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await ready();
         await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
         await showAppFonts(page);

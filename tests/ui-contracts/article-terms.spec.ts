@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // An article's suppliers and dated prices in the article dialog
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
@@ -172,7 +173,7 @@ for (const width of [1280, 375]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`captures of the tabs at ${width} px, ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
+      await switchScheme(page, colorScheme);
       for (const [label, tabs] of SHOTS) {
         const dialog = await openArticle(page, label);
         for (const [tab, name] of tabs) {

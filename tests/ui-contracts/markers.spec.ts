@@ -1,5 +1,6 @@
 import { expect, test, webkit, type Browser, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // Nothing cuts a marker or a sign, read from pixels. WebKit cuts an svg to its rounded content box and
 // Chromium does not, so an iPhone once showed cut signs that every Chromium check passed.
@@ -194,12 +195,12 @@ for (const [engine, connect] of Object.entries(ENGINES)) {
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`nothing cuts a marker or a kind icon in the ${scheme} theme`, async () => {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         expect(await cutSigns(page, markers(page), SIGN)).toEqual([]);
       });
 
       test(`a pill does not cut its glyph in the ${scheme} theme`, async () => {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         const block = page.getByRole('region', { name: 'Zustände als Pill' });
         // Its first columns show one pill of each family.
         const pills = block.locator('> div').filter({ hasText: 'Ohne Familie' });

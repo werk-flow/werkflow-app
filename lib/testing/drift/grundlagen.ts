@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { settleTransitions } from '../scheme';
 import { filledPrimaryActions } from '../primary-actions';
 
 // Grundlagen on a rendered screen (#848, "No drift", rule 4): the measured rules that held the signed-off
@@ -484,14 +485,7 @@ function closeScan(): DriftFinding[] {
 export async function grundlagenFindings(page: Page, glyphs: readonly string[]): Promise<DriftFinding[]> {
   // A colour mid-transition, as after a change of scheme, is no token yet: the scan waits for it to settle.
   // A cancelled transition paints nothing more, so a settled promise of either kind will do.
-  await page.evaluate(async () => {
-    await Promise.allSettled(
-      document
-        .getAnimations()
-        .filter((animation) => animation instanceof CSSTransition)
-        .map((animation) => animation.finished),
-    );
-  });
+  await settleTransitions(page);
   let measured: DriftFinding[];
   try {
     const missing = await page.evaluate(openScan, 'main');
