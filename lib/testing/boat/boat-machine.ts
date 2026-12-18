@@ -6,6 +6,13 @@ import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES
 // kept for the next run in its checkout (machine-reuse.ts).
 
 const POLL_MS = 2_000;
+/**
+ * A script's last line, `[boat] done, exit <code>`, says it ended. Boat has kept reporting such a
+ * command as running for 50 minutes after it ended, on a billed machine, so this many reads after
+ * the line the run stops the command and goes on with that exit code.
+ */
+const DONE_LINE = /^\[boat\] done, exit (\d+)\n/m;
+const DONE_READS = 30;
 /** A deletion is asynchronous; Boat usually completes it in seconds, rarely in minutes. */
 const DELETION_WAIT_MS = 120_000;
 
@@ -85,6 +92,9 @@ export async function runScript(
   const processId = await client.start(id, `bash -lc ${shellQuote(script)}`);
   const offsets = { stdout: 0, stderr: 0 };
   let failures = 0;
+  // The output's end, where the done line appears, and the reads since it did.
+  let tail = '';
+  let done: { exitCode: number; reads: number } | undefined;
   for (;;) {
     if (signal?.aborted) {
       await client.stop(id, processId).catch((error: unknown) => {
@@ -105,6 +115,19 @@ export async function runScript(
     }
     if (status.stdout) write.stdout(status.stdout);
     if (status.stderr) write.stderr(status.stderr);
+    tail = (tail + status.stdout).slice(-4_096);
+    const announced = done ? undefined : DONE_LINE.exec(tail);
+    if (announced) done = { exitCode: Number(announced[1]), reads: 0 };
+    if (done && status.running && ++done.reads > DONE_READS) {
+      machine.log(
+        `The script on ${id} printed its last line ${DONE_READS} reads ago, but Boat still reports it running; it is stopped, and the run goes on with exit ${done.exitCode}.`,
+      );
+      await client.stop(id, processId).catch((error: unknown) => {
+        // -- The script already ended its work; a failed stop leaves a process the machine's deletion or wipe ends.
+        machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
+      });
+      return { exitCode: done.exitCode, oomKilled: false };
+    }
     offsets.stdout = status.stdoutNextOffset ?? offsets.stdout + Buffer.byteLength(status.stdout);
     offsets.stderr = status.stderrNextOffset ?? offsets.stderr + Buffer.byteLength(status.stderr);
     if (status.more) continue;
