@@ -9,6 +9,7 @@ import type {
 } from '@/lib/ai/thread-types';
 import {
   approvalShownState,
+  failedQuestion,
   questionAnswer,
   rowRunning,
   timelineOrder,
@@ -207,4 +208,40 @@ test("only the latest settled turn's waiting changes share the card, and an expi
   // A turn still written may add changes: its card waits until the answer ends.
   const writing = message('c2:assistant', 11, { status: 'streaming' });
   expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
+});
+
+test('a failed question must be complete, text-only and from the latest turn', () => {
+  const question = message('a:user', 2, { text: 'Wo?' });
+  const failure = message('a:assistant', 3, { status: 'failed', failure: 'Abgebrochen.' });
+  const turn = [question, failure];
+  expect(failedQuestion(turn, false)).toEqual({ key: failure.key, text: question.text });
+  expect(failedQuestion(turn, true)).toBeNull();
+  expect(failedQuestion([failure], false)).toBeNull();
+  expect(failedQuestion([...turn, message('b:user', 4)], false)).toBeNull();
+  expect(failedQuestion([question, { ...failure, status: 'cancelled' }], false)).toBeNull();
+  expect(failedQuestion([message('x:assistant', 1, { status: 'streaming' }), ...turn], false)).toBeNull();
+  expect(
+    failedQuestion(
+      [
+        {
+          key: 'a:file:1',
+          sequence: 1,
+          role: 'file',
+          status: 'complete',
+          text: '',
+          failure: null,
+          file: {
+            fileId: '1',
+            name: 'Plan.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 4,
+            pages: 1,
+            origin: 'upload',
+          },
+        },
+        ...turn,
+      ],
+      false,
+    ),
+  ).toBeNull();
 });

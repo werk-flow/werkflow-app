@@ -60,9 +60,9 @@ export function FoundationChat() {
   );
   const thread = (
     <ol aria-label="Verlauf" className="space-y-6">
-      <ChatMessage role="user" text={task} />
+      <ChatMessage kind="user" text={task} />
       <ChatMessage
-        role="assistant"
+        kind="assistant"
         speaker="WerkFlow KI"
         text="Der Heizkörper bleibt kalt. **Ein Rückruf steht noch aus.**"
         writing={false}
@@ -78,8 +78,8 @@ export function FoundationChat() {
           answered={answer || null}
         />
       </li>
-      {answer && <ChatMessage role="user" text={answer} />}
-      {writing && <ChatMessage role="assistant" text="" writing speaker="WerkFlow KI" failure={null} />}
+      {answer && <ChatMessage kind="user" text={answer} />}
+      {writing && <ChatMessage kind="assistant" text="" writing speaker="WerkFlow KI" failure={null} />}
     </ol>
   );
   return (
@@ -138,7 +138,7 @@ export function ChatBlock() {
               skeleton: (
                 <>
                   <ol>
-                    <ChatMessage role="loading" />
+                    <ChatMessage kind="loading" />
                   </ol>
                   <ChatPrompt kind="loading" />
                 </>

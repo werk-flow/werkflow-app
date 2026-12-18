@@ -17,7 +17,6 @@
   "app/(app)/rechnungen/freigabe/page.tsx#PageHeader": 1,
   "app/(app)/rechnungen/(page)/page.tsx#PageHeader": 1,
   "app/(app)/ki/gedaechtnis/page.tsx#PageHeader": 1,
-  "app/(app)/ki/(page)/page.tsx#PageHeader": 1,
   "app/(app)/inventar/(page)/page.tsx#PageHeader": 1,
   "app/(app)/auftraege/[jobNumber]/loading.tsx#PageHeader": 1,
   "app/(app)/auftraege/(page)/page.tsx#PageHeader": 2,

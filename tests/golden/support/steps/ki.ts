@@ -37,7 +37,8 @@ export const KI_REPLAY = {
   offerRefine: 'Nimm noch die Anfahrt dazu.',
   /** A stream that breaks after it began (`abbruch`), and what the panel then says. */
   offerFailing: '[replay:abbruch] Ergänze die Montage.',
-  offerFailure: 'WerkFlow KI ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.',
+  offerFailure:
+    'WerkFlow KI ist gerade nicht erreichbar. Du kannst deine Frage in ein paar Minuten erneut senden.',
   draftLabel: 'KI-Entwurf',
   /** The free Positionen the label names: the draft's, the refinement's, and the one left after one price. */
   missingAfterDraft: '1.2 Altheizkörper entsorgen',
@@ -122,7 +123,8 @@ export async function askKiPanel(page: Page): Promise<Locator> {
   ).filter({
     hasText: KI_REPLAY.panelAnswer,
   });
-  await expect(answer).toHaveText(KI_REPLAY.panelAnswer);
+  await expect(answer.getByText(KI_COPY.name, { exact: true })).toBeVisible();
+  await expect(answer.getByText(KI_REPLAY.panelAnswer, { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
   return answer;
 }

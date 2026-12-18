@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { AiToolRow } from '@/lib/ai/thread-types';
+import { KI_LAYOUTS } from '@/lib/testing/drift/ki-layouts';
 import { PANEL_THREAD } from './ki-panel-thread';
 import { openContractFixture } from './open-fixture';
 
@@ -43,3 +44,46 @@ test('a change proposed in the panel waits on its card in place of the composer'
   await expect(card.getByRole('button', { name: 'Bestätigen', exact: true })).toBeEnabled();
   await expect(panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeHidden();
 });
+
+for (const width of [375, 1280] as const) {
+  test(`at ${width} px the job sheet keeps the task with its context and the draft at the bottom`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'ki-panel', { stylesheet: true });
+    await page.evaluate(() => {
+      window.uiContractKiReadsFail = 'not_found';
+    });
+    await page.getByRole('button', { name: 'Panel öffnen' }).click();
+    const sheet = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
+    const layout = KI_LAYOUTS['admin-ki-auftrag'];
+    const panel = sheet.locator(`[data-pattern="${layout.pattern}"]`);
+    await expect
+      .poll(() =>
+        panel
+          .locator('[data-pattern-region]')
+          .evaluateAll((regions) => regions.map((region) => region.getAttribute('data-pattern-region'))),
+      )
+      .toEqual(layout[width].rows);
+    await expect(panel.locator('[data-pattern-region="header"]')).toContainText(
+      'Deine Fragen beziehen sich auf diesen Auftrag.',
+    );
+    const task = panel.locator('[data-pattern-region="conversation"]').getByRole('button', {
+      name: 'Fasse diesen Auftrag zusammen.',
+    });
+    await expect(task).toBeInViewport();
+    const greeting = panel.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
+    await expect(greeting).toHaveCSS('font-size', '24px');
+    await expect(greeting).toHaveCSS('line-height', '26.4px');
+    const composer = panel.locator('[data-pattern-region="composer"]');
+    await expect
+      .poll(() => composer.evaluate((region) => region.getBoundingClientRect().bottom))
+      .toBe(await sheet.evaluate((dialog) => dialog.getBoundingClientRect().bottom));
+    const input = composer.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+    await input.fill('Wo ist die Baustelle?');
+    await expect(task).toHaveCount(0);
+    await input.clear();
+    await expect(task).toBeVisible();
+    expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([]);
+  });
+}

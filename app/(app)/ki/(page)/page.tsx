@@ -2,10 +2,8 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { KiChat } from '@/components/ki/ki-chat';
-import { KiChatSkeleton } from '@/components/loading-states/ki-page-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { KiPageSkeleton } from '@/components/loading-states/ki-page-skeleton';
+import { ChatPage } from '@/components/shared/chat-page';
 import { TextLink } from '@/components/ui/text-link';
 import { AI_MEMORY_PAGE_TITLE, AI_NOT_RELEASED_NOTICE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
@@ -18,22 +16,25 @@ type SearchParams = Promise<{ chat?: string | string[] }>;
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <PageBody maxWidth="content">
-      <p className="text-sm text-muted-foreground">{children}</p>
-    </PageBody>
+    <ChatPage
+      kind="notice"
+      title={AI_PRODUCT_NAME}
+      state={{ kind: 'ready', content: <p className="text-sm text-muted-foreground">{children}</p> }}
+    />
   );
 }
 
 const loadError = (
-  <PageBody maxWidth="content">
-    <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`} />
-  </PageBody>
+  <ChatPage
+    kind="notice"
+    title={AI_PRODUCT_NAME}
+    state={{ kind: 'failed', message: `${AI_PRODUCT_NAME} konnte nicht geladen werden` }}
+  />
 );
 
 // One page for the new chat (`/ki`) and every thread (`/ki?chat=<id>`):
 // switching threads changes only the address, so the page and its composer stay.
-async function KiData({ searchParams }: { searchParams: SearchParams }) {
-  const { chat } = await searchParams;
+async function KiData({ chat }: { chat: Awaited<SearchParams>['chat'] }) {
   const parsed = chat === undefined ? null : uuidSchema.safeParse(chat);
   if (parsed?.success === false) notFound();
   const threadId = parsed?.success ? parsed : null;
@@ -75,13 +76,11 @@ async function KiData({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-export default function KiPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function KiPage({ searchParams }: { searchParams: SearchParams }) {
+  const { chat } = await searchParams;
   return (
-    <PageShell>
-      <PageHeader title={AI_PRODUCT_NAME} />
-      <Suspense fallback={<KiChatSkeleton />}>
-        <KiData searchParams={searchParams} />
-      </Suspense>
-    </PageShell>
+    <Suspense fallback={<KiPageSkeleton start={chat === undefined} />}>
+      <KiData chat={chat} />
+    </Suspense>
   );
 }

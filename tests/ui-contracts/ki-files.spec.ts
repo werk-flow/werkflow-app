@@ -698,3 +698,79 @@ test('a new chat takes its files along once saved, and a refusal after sign-out 
   await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.calls.length)).toBe(before + 1);
   await expect(composer(page)).toHaveValue('');
 });
+
+test('only the final failed question can fill an empty draft, with no send or upload in progress', async ({
+  page,
+}) => {
+  const text = 'Wann ist der nächste Termin?';
+  const failure = 'Die Antwort wurde unterbrochen. Versuch es noch einmal.';
+  const saved: AiThreadWindow = {
+    hasOlder: false,
+    messages: [
+      {
+        key: 'first:user',
+        sequence: 1,
+        role: 'user',
+        status: 'complete',
+        text: 'Wo ist die Baustelle?',
+        failure: null,
+      },
+      {
+        key: 'first:assistant',
+        sequence: 2,
+        role: 'assistant',
+        status: 'failed',
+        text: '',
+        failure: 'Die Antwort hat zu lange gedauert und wurde abgebrochen.',
+      },
+      { key: 'last:user', sequence: 3, role: 'user', status: 'complete', text, failure: null },
+      { key: 'last:assistant', sequence: 4, role: 'assistant', status: 'failed', text: '', failure },
+    ],
+  };
+  await page.addInitScript(
+    ([id, thread]) => {
+      window.uiContractKiWindows = { [id]: thread };
+    },
+    [THREAD_A, saved] as const,
+  );
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const threads = page.getByRole('complementary', { name: 'Chats' });
+  const open = threads.getByRole('link', { name: 'Material für die Heizung' });
+  await open.click();
+  const reuse = timeline(page).getByRole('button', { name: 'Frage übernehmen', exact: true });
+  await expect(reuse).toHaveCount(1);
+  await expect(
+    timeline(page)
+      .getByRole('listitem')
+      .filter({ hasText: failure })
+      .getByRole('button', { name: 'Frage übernehmen' }),
+  ).toBeVisible();
+  await composer(page).fill('Mein Entwurf');
+  await expect(reuse).toHaveCount(0);
+  await composer(page).fill('');
+  await reuse.click();
+  await expect(composer(page)).toBeFocused();
+  await expect(composer(page)).toHaveValue(text);
+  await expect(reuse).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([]);
+
+  await composer(page).fill('');
+  await expect(reuse).toBeVisible();
+  await choose(page, [pdf('Aufmaß.pdf')]);
+  await expect(attached(page).getByRole('status')).toBeVisible();
+  await expect(reuse).toHaveCount(0);
+  await finishUpload(page, FILE_ID, 1);
+  await expect(attached(page).getByRole('status')).toHaveCount(0);
+  await expect(reuse).toHaveCount(0);
+  await attached(page).getByRole('button', { name: 'Aufmaß.pdf entfernen' }).click();
+  await expect(reuse).toBeVisible();
+
+  await threads.getByRole('link', { name: 'Entlüften' }).click();
+  await composer(page).fill('Andere Frage');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Antwort anhalten' })).toBeVisible();
+  await open.click();
+  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed', '');
+  await expect(timeline(page).getByText(text, { exact: true })).toBeVisible();
+  await expect(reuse).toHaveCount(0);
+});
