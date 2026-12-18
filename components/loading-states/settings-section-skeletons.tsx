@@ -22,12 +22,23 @@ import {
   SETTINGS_CARDS,
   SETTINGS_FIELDS,
 } from '@/components/settings/settings-card-texts';
+import { NO_WHOLESALERS } from '@/components/settings/no-wholesalers';
+import {
+  WHOLESALER_ACCESS_FLAG_TEXT,
+  WholesalerAccessFlagRow,
+  WholesalerAccessFlagsFrame,
+} from '@/components/settings/wholesaler-connection-flags';
+import { badgeVariants } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useKiReleased } from './ki-release';
-import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
+import {
+  SettingsCardSkeleton,
+  SettingsCheckboxSkeleton,
+  SettingsFieldSkeleton,
+} from './settings-card-skeleton';
 
 // The settings sections while they load. Each is built from its page's own
 // layout parts and fixed words, with a placeholder where data or a control
@@ -187,6 +198,57 @@ function TextSkeleton({ text }: { text: string }): ReactElement {
     <Skeleton className="text-sm">
       <span className="invisible">{text}</span>
     </Skeleton>
+  );
+}
+
+/**
+ * The „Großhändler“ section: as many wholesalers as this deployment offers (next.config.ts),
+ * as the Admin's cards or Büro's rows; where it offers none, the page's empty state.
+ */
+export function WholesalerSettingsSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
+  const offered = Array.from(
+    { length: Number(process.env.WERKFLOW_WHOLESALER_COUNT ?? '0') },
+    (_, index) => index,
+  );
+  if (offered.length === 0) return <NoWholesalersSkeleton />;
+  if (!canEdit)
+    return (
+      <WholesalerAccessFlagsFrame>
+        {offered.map((index) => (
+          <WholesalerAccessFlagRow
+            key={index}
+            name={
+              <span {...skeletonProps()}>
+                <span className="invisible">Großhändler</span>
+              </span>
+            }
+            pill={
+              <span {...skeletonProps(cn(badgeVariants(), 'bg-muted'))}>
+                <span className="invisible">{WHOLESALER_ACCESS_FLAG_TEXT.no}</span>
+              </span>
+            }
+          />
+        ))}
+      </WholesalerAccessFlagsFrame>
+    );
+  return (
+    <>
+      {offered.map((index) => (
+        <SettingsCardSkeleton key={index} fieldCount={4} footer />
+      ))}
+    </>
+  );
+}
+
+/** The empty state's place, in its layout (components/ui/empty-state.tsx) and with its words. */
+function NoWholesalersSkeleton(): ReactElement {
+  return (
+    <div className="flex flex-col items-start gap-1.5 py-4 wrap-anywhere">
+      <TextSkeleton text={NO_WHOLESALERS.title} />
+      <Skeleton className="max-w-md text-action">
+        <span className="invisible">{`${NO_WHOLESALERS.reason} ${NO_WHOLESALERS.nextStep}`}</span>
+      </Skeleton>
+    </div>
   );
 }
 

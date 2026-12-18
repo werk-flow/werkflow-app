@@ -19,6 +19,7 @@ import {
   JobsProjectsSettingsSkeleton,
   OrganizationExportSkeleton,
   OrganizationSettingsSkeleton,
+  WholesalerSettingsSkeleton,
   ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
@@ -137,13 +138,7 @@ const SECTION_SKELETONS = {
     </>
   ),
   rechnungen: ({ canEdit }) => <InvoiceSettingsSkeleton canEdit={canEdit} />,
-  // One card per offered wholesaler (components/settings/wholesaler-connection-list.tsx).
-  grosshaendler: () => (
-    <>
-      <SettingsCardSkeleton fieldCount={4} footer />
-      <SettingsCardSkeleton fieldCount={4} footer />
-    </>
-  ),
+  grosshaendler: ({ canEdit }) => <WholesalerSettingsSkeleton canEdit={canEdit} />,
   mitarbeiter: () => (
     <>
       <div className="space-y-4 border-b pb-5">
