@@ -49,7 +49,7 @@ const STATUS_FAMILIES = ['neutral', 'info', 'ongoing', 'warning', 'success', 'de
 /** What the scan's steps share in the page. Each step runs alone in the page, so each reads it from the window. */
 type DriftScan = {
   findings: DriftFinding[];
-  /** The visible elements under the root, the probes left out. */
+  /** The visible elements under the root, open shadow roots included, the probes left out. */
   elements: Element[];
   probes: Element;
   add: (rule: DriftRule, found: string, element: Element) => void;
@@ -61,10 +61,14 @@ type DriftScan = {
   rgba: (value: string) => number[] | null;
   /** A token of this theme: text at full strength, a fill or a line at any. An unreadable colour is none. */
   isToken: (colour: string, full: boolean) => boolean;
+  /** A status colour at any strength, whatever its notation. */
+  isStatus: (colour: string) => boolean;
+  /** A colour, a shadow or a gradient is ours to fade or filter only when a registry or page part sets it. */
+  isPart: (element: Element) => boolean;
   text: number[][];
   painted: number[][];
   steps: Set<number>;
-  statusTones: Set<string>;
+  statusTones: number[][];
 };
 declare global {
   interface Window {
@@ -72,31 +76,12 @@ declare global {
   }
 }
 
-/** Runs in the page: opens the scan of `root`, or says what is missing. */
+/** Runs in the page: opens the scan, or says what is missing. */
 function openScan(root: string): string | null {
   const scope = document.querySelector(root);
   const probes = document.querySelector('[data-drift-probes]');
   if (!scope || !probes) return `no ${scope ? 'probes' : root} to measure`;
   const findings: DriftFinding[] = [];
-  const visible = { opacityProperty: true, visibilityProperty: true };
-  // A line of one pixel is painted too. An element without a box (display: contents) shows its own text.
-  const seen = (element: Element): boolean => {
-    const box = element.getBoundingClientRect();
-    if (box.width > 0 && box.height > 0) return element.checkVisibility(visible);
-    if (getComputedStyle(element).display !== 'contents') return false;
-    const shown = (node: ChildNode): boolean => {
-      if (node.nodeType !== Node.TEXT_NODE || !(node.textContent ?? '').trim()) return false;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const text = range.getBoundingClientRect();
-      return text.width > 0 && text.height > 0;
-    };
-    return (
-      getComputedStyle(element).visibility === 'visible' &&
-      (element.parentElement?.checkVisibility(visible) ?? false) &&
-      [...element.childNodes].some(shown)
-    );
-  };
   const probe = document.createElement('div');
   probe.style.color = 'rgb(1, 2, 3)';
   const inner = probe.appendChild(document.createElement('div'));
@@ -113,15 +98,14 @@ function openScan(root: string): string | null {
   };
   const text: number[][] = [];
   const painted: number[][] = [];
+  const statusTones: number[][] = [];
   const near = (a: number[], b: number[], alpha: boolean): boolean =>
     [0, 1, 2].every((index) => Math.abs((a[index] ?? 0) - (b[index] ?? 0)) <= 1.5) &&
     (!alpha || Math.abs((a[3] ?? 1) - (b[3] ?? 1)) <= 0.01);
   const known = new Map<string, boolean>();
   window.__driftScan = {
     findings,
-    elements: [scope, ...scope.querySelectorAll('*')].filter(
-      (element) => !element.closest('[data-drift-probes]') && seen(element),
-    ),
+    elements: [],
     probes,
     add: (rule, found, element) => {
       const words = (element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -143,12 +127,57 @@ function openScan(root: string): string | null {
       known.set(key, result);
       return result;
     },
+    isStatus: (colour) => {
+      const value = rgba(colour);
+      return value !== null && (value[3] ?? 1) > 0 && statusTones.some((tone) => near(value, tone, false));
+    },
+    isPart: (element) => element.matches('[data-slot],[data-pattern],[data-pattern-region]'),
     text,
     painted,
     steps: new Set(),
-    statusTones: new Set(),
+    statusTones,
   };
   return null;
+}
+
+/** Runs in the page: the visible elements under `root`, through open shadow roots, the probes left out. */
+function collectElements(root: string): void {
+  const scan = window.__driftScan;
+  const scope = document.querySelector(root);
+  if (!scan || !scope) throw new Error('The drift scan is not open.');
+  const visible = { opacityProperty: true, visibilityProperty: true };
+  // An element without a box (display: contents) shows its own text where its nearest boxed ancestor shows.
+  const boxedAncestor = (element: Element): Element | null => {
+    for (let at = element.parentElement; at; at = at.parentElement)
+      if (getComputedStyle(at).display !== 'contents') return at;
+    return null;
+  };
+  const shown = (node: ChildNode): boolean => {
+    if (node.nodeType !== Node.TEXT_NODE || !(node.textContent ?? '').trim()) return false;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const text = range.getBoundingClientRect();
+    return text.width > 0 && text.height > 0;
+  };
+  // A line of one pixel is painted too.
+  const seen = (element: Element): boolean => {
+    const box = element.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) return element.checkVisibility(visible);
+    const style = getComputedStyle(element);
+    return (
+      style.display === 'contents' &&
+      style.visibility === 'visible' &&
+      (boxedAncestor(element)?.checkVisibility(visible) ?? false) &&
+      [...element.childNodes].some(shown)
+    );
+  };
+  const all = (from: ParentNode): Element[] =>
+    [...from.querySelectorAll('*')].flatMap((element) =>
+      element.shadowRoot ? [element, ...all(element.shadowRoot)] : [element],
+    );
+  scan.elements = [scope, ...all(scope)].filter(
+    (element) => !element.closest('[data-drift-probes]') && seen(element),
+  );
 }
 
 /** Runs in the page: each sized part against the sizes its probes have, at this width and density. */
@@ -232,36 +261,54 @@ function readTokens({ root, families }: { root: string; families: string[] }): v
   for (const family of families)
     for (const tone of [family, `${family}-text`, `${family}-mid`, `${family}-line`]) {
       inner.style.color = `var(--${tone})`;
-      statusTones.add(getComputedStyle(inner).color);
+      const colour = getComputedStyle(inner).color;
+      const value = colour === 'rgb(1, 2, 3)' ? null : rgba(colour);
+      if (value) statusTones.push(value);
     }
   inner.style.color = '';
-  statusTones.delete('rgb(1, 2, 3)');
 }
 
-/** Runs in the page: text on a step of the type scale, and every painted colour a token. */
-function measureColours(): void {
+/** Runs in the page: text, a placeholder and generated text on a step of the type scale, in a text token. */
+function measureText(): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
   const { elements, add, px, isToken, steps } = scan;
+  const lettering = (style: CSSStyleDeclaration, part: string, element: Element): void => {
+    if (!steps.has(px(style.fontSize))) add('type', `${part}text at ${px(style.fontSize)} px`, element);
+    for (const colour of new Set([style.color, style.getPropertyValue('-webkit-text-fill-color')]))
+      if (colour && !isToken(colour, true)) add('colour', `${part}text ${colour}`, element);
+  };
   for (const element of elements) {
     const style = getComputedStyle(element);
     const ownText = [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim(),
     );
-    if (ownText) {
-      if (!steps.has(px(style.fontSize))) add('type', `text at ${px(style.fontSize)} px`, element);
-      if (!isToken(style.color, true)) add('colour', `text ${style.color}`, element);
+    if (ownText) lettering(style, '', element);
+    if (
+      (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
+      element.placeholder &&
+      !element.value
+    )
+      lettering(getComputedStyle(element, '::placeholder'), 'placeholder ', element);
+    for (const pseudo of ['::before', '::after']) {
+      const generated = getComputedStyle(element, pseudo);
+      if (/^(["']).+\1$/.test(generated.content)) lettering(generated, `${pseudo} `, element);
     }
+    if (style.display === 'list-item' && style.listStyleType !== 'none')
+      lettering(getComputedStyle(element, '::marker'), '::marker ', element);
     if (element instanceof SVGSVGElement && !isToken(style.color, true))
       add('colour', `icon ${style.color}`, element);
-    if (element instanceof SVGGeometryElement)
-      for (const [kind, value] of [
-        ['fill', style.fill],
-        ['stroke', style.stroke],
-      ])
-        if (value && value !== 'none' && !value.startsWith('url(') && !isToken(value, false))
-          add('colour', `${kind} ${value}`, element);
-    if (!isToken(style.backgroundColor, false)) add('colour', `fill ${style.backgroundColor}`, element);
+  }
+}
+
+/** Runs in the page: every fill, line and shape of an element and its generated parts in a token. */
+function measureSurfaces(): void {
+  const scan = window.__driftScan;
+  if (!scan) throw new Error('The drift scan is not open.');
+  const { elements, add, isToken } = scan;
+  const surface = (style: CSSStyleDeclaration, part: string, element: Element): void => {
+    if (!isToken(style.backgroundColor, false))
+      add('colour', `${part}fill ${style.backgroundColor}`, element);
     for (const side of ['top', 'right', 'bottom', 'left']) {
       const colour = style.getPropertyValue(`border-${side}-color`);
       if (
@@ -269,49 +316,91 @@ function measureColours(): void {
         style.getPropertyValue(`border-${side}-style`) !== 'none' &&
         !isToken(colour, false)
       )
-        add('colour', `border ${colour}`, element);
+        add('colour', `${part}border ${colour}`, element);
     }
     if (
       style.outlineStyle !== 'none' &&
       parseFloat(style.outlineWidth) > 0 &&
       !isToken(style.outlineColor, false)
     )
-      add('colour', `outline ${style.outlineColor}`, element);
-    const before = getComputedStyle(element, '::before');
-    if (before.content !== 'none' && !isToken(before.backgroundColor, false))
-      add('colour', `glyph ${before.backgroundColor}`, element);
+      add('colour', `${part}outline ${style.outlineColor}`, element);
+    if (style.textDecorationLine !== 'none' && !isToken(style.textDecorationColor, false))
+      add('colour', `${part}underline ${style.textDecorationColor}`, element);
+  };
+  for (const element of elements) {
+    const style = getComputedStyle(element);
+    surface(style, '', element);
+    for (const pseudo of ['::before', '::after'])
+      if (getComputedStyle(element, pseudo).content !== 'none')
+        surface(getComputedStyle(element, pseudo), `${pseudo} `, element);
+    if (!(element instanceof SVGGeometryElement || element instanceof SVGTextContentElement)) continue;
+    for (const [kind, value] of [
+      ['fill', style.fill],
+      ['stroke', style.stroke],
+    ]) {
+      // A paint server, such as an SVG gradient, paints in the colours of its stops.
+      const server = /^url\("?#([^")]+)"?\)/.exec(value ?? '')?.[1];
+      const stops = server ? [...(document.getElementById(server)?.querySelectorAll('stop') ?? [])] : [];
+      const colours = server ? stops.map((stop) => getComputedStyle(stop).stopColor) : [value ?? 'none'];
+      if (server && stops.length === 0) add('colour', `${kind} ${value} not measured`, element);
+      for (const colour of colours)
+        if (colour !== 'none' && !isToken(colour, false)) add('colour', `${kind} ${colour}`, element);
+    }
   }
 }
 
-/** Runs in the page: shadows and gradients in tokens, and text and icons faded only by the registry. */
-function measureLayersAndFades(): void {
+/** Runs in the page: shadows, gradients and border images in tokens; filters and blends only on parts. */
+function measureLayers(): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
-  const { elements, add, isToken } = scan;
+  const { elements, add, isToken, isPart } = scan;
   const colours = /(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/g;
   // What is left of a layer once its colours are out: any function but a gradient, an image or a length is unmeasured.
   const measurable = /^(?:repeating-)?(?:linear|radial|conic)-gradient$|^url$|^calc$/;
   const unmeasured = (rest: string): boolean =>
     [...rest.matchAll(/([a-z][a-z-]*)\(/g)].some(([, name]) => !measurable.test(name ?? ''));
-  // Opacity fades text as a lighter colour would: only a registry part sets it, such as a disabled button.
-  // An icon may fade to the registry's one icon step, on itself (the select triggers' chevrons, components/ui/).
-  const registryFade = (at: Element, faded: Element): boolean =>
-    at.hasAttribute('data-slot') ||
-    (at === faded && faded instanceof SVGSVGElement && getComputedStyle(at).opacity === '0.5');
-  for (const element of elements) {
-    const style = getComputedStyle(element);
-    for (const layer of [style.boxShadow, style.backgroundImage]) {
-      for (const colour of layer.match(colours) ?? [])
-        if (!isToken(colour, false)) add('colour', `shadow or gradient ${colour}`, element);
-      if (unmeasured(layer.replace(colours, '')))
-        add('colour', `shadow or gradient not measured: ${layer.slice(0, 60)}`, element);
+  for (const element of elements)
+    for (const pseudo of [null, '::before', '::after']) {
+      const style = getComputedStyle(element, pseudo);
+      if (pseudo && style.content === 'none') continue;
+      const part = pseudo ? `${pseudo} ` : '';
+      for (const layer of [
+        style.boxShadow,
+        style.textShadow,
+        style.backgroundImage,
+        style.borderImageSource,
+      ]) {
+        for (const colour of layer.match(colours) ?? [])
+          if (!isToken(colour, false)) add('colour', `${part}shadow or gradient ${colour}`, element);
+        if (unmeasured(layer.replace(colours, '')))
+          add('colour', `${part}shadow or gradient not measured: ${layer.slice(0, 60)}`, element);
+      }
+      // A filter or a blend repaints what lies under it in colours of its own.
+      for (const [kind, value, plain] of [
+        ['filter', style.filter, 'none'],
+        ['backdrop filter', style.backdropFilter, 'none'],
+        ['blend', style.mixBlendMode, 'normal'],
+      ])
+        if (value !== plain && !isPart(element)) add('colour', `${part}${kind} ${value}`, element);
     }
+}
+
+/** Runs in the page: text and icons at full strength, faded only by a registry part or the icon step. */
+function measureFades(): void {
+  const scan = window.__driftScan;
+  if (!scan) throw new Error('The drift scan is not open.');
+  const { elements, add, isPart } = scan;
+  // Opacity fades text as a lighter colour would: only a registry or page part sets it, such as a disabled button.
+  // An icon may fade to the registry's one icon step, on itself (the select triggers' chevrons, components/ui/).
+  const allowed = (at: Element, faded: Element): boolean =>
+    isPart(at) || (at === faded && faded instanceof SVGSVGElement && getComputedStyle(at).opacity === '0.5');
+  for (const element of elements) {
     const ownText = [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim(),
     );
     if (!ownText && !(element instanceof SVGSVGElement)) continue;
     for (let at: Element | null = element; at && at !== document.body; at = at.parentElement)
-      if (parseFloat(getComputedStyle(at).opacity) < 1 && !registryFade(at, element))
+      if (parseFloat(getComputedStyle(at).opacity) < 1 && !allowed(at, element))
         add('colour', `${ownText ? 'text' : 'icon'} faded to ${getComputedStyle(at).opacity}`, element);
   }
 }
@@ -322,7 +411,7 @@ type GlyphRules = { glyphs: readonly string[]; statusHosts: string; discParts: s
 function measureGlyphs({ glyphs, statusHosts, discParts }: GlyphRules): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
-  const { elements, add, statusTones } = scan;
+  const { elements, add, isStatus } = scan;
   const glyphSet = new Set(glyphs);
   for (const element of elements) {
     const style = getComputedStyle(element);
@@ -339,7 +428,7 @@ function measureGlyphs({ glyphs, statusHosts, discParts }: GlyphRules): void {
         const own = getComputedStyle(part);
         return [own.color, own.stroke, own.fill];
       });
-      const status = paint.find((colour) => statusTones.has(colour));
+      const status = paint.find(isStatus);
       if (status && !element.closest(statusHosts))
         add(
           'glyph',
@@ -389,10 +478,13 @@ export async function grundlagenFindings(page: Page, glyphs: readonly string[]):
   try {
     const missing = await page.evaluate(openScan, 'main');
     if (missing) throw new Error(`Grundlagen cannot be measured: ${missing}.`);
+    await page.evaluate(collectElements, 'main');
     await page.evaluate(measureSizes, SIZED_PARTS);
     await page.evaluate(readTokens, { root: 'main', families: STATUS_FAMILIES });
-    await page.evaluate(measureColours);
-    await page.evaluate(measureLayersAndFades);
+    await page.evaluate(measureText);
+    await page.evaluate(measureSurfaces);
+    await page.evaluate(measureLayers);
+    await page.evaluate(measureFades);
     await page.evaluate(measureGlyphs, { glyphs, statusHosts: STATUS_HOSTS, discParts: DISC_PARTS });
   } finally {
     measured = await page.evaluate(closeScan);

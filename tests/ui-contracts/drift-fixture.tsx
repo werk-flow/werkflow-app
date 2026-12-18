@@ -3,7 +3,30 @@ import type { ReactNode } from 'react';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { KindIcon } from '@/components/ui/kind-icon';
+import { Input } from '@/components/ui/input';
 import { Marker } from '@/components/ui/marker';
+
+/** Text inside an open shadow root, where a query of the page does not reach. */
+function ShadowText(): ReactNode {
+  return (
+    <div
+      ref={(host) => {
+        if (!host || host.shadowRoot) return;
+        const text = document.createElement('p');
+        text.textContent = 'Schatten';
+        text.style.fontSize = '19px';
+        host.attachShadow({ mode: 'open' }).append(text);
+      }}
+    />
+  );
+}
+
+// Paint on generated parts, which only a stylesheet sets.
+const GENERATED = [
+  '.drift-after::after { content: ""; display: block; width: 40px; height: 40px; background: #e4ff00 }',
+  '.drift-generated::after { content: "neu"; font-size: 19px }',
+  '.drift-placeholder::placeholder { color: #7a2be2 }',
+].join('\n');
 
 // The page of the drift check's planted-defect proofs (drift-measures.spec.ts): registry parts in their
 // own sizes, text on the scale and token colours, plus the one fault the spec names.
@@ -29,9 +52,32 @@ const DRIFT_FAULTS = {
   'lab-gradient': (
     <div style={{ height: 20, backgroundImage: 'linear-gradient(lab(50 40 20), lab(30 20 10))' }} />
   ),
+  'nested-boxless-text': (
+    <div style={{ display: 'contents' }}>
+      <span style={{ display: 'contents', fontSize: 19 }}>Zwischenstand</span>
+    </div>
+  ),
+  'after-fill': <div className="drift-after" />,
+  'generated-text': <p className="drift-generated">Stand</p>,
+  'placeholder-colour': <Input className="drift-placeholder" placeholder="Suchen" aria-label="Suchen" />,
+  'stray-underline': <p style={{ textDecoration: 'underline', textDecorationColor: '#7a2be2' }}>Verweis</p>,
+  'stray-text-shadow': <p style={{ textShadow: '0 0 2px #7a2be2' }}>Schatten</p>,
+  'filtered-text': <p style={{ filter: 'hue-rotate(90deg)' }}>Gedreht</p>,
+  'svg-gradient': (
+    <svg width={20} height={20} aria-hidden="true">
+      <defs>
+        <linearGradient id="drift-stops">
+          <stop offset="0" stopColor="#e4ff00" />
+        </linearGradient>
+      </defs>
+      <rect width={20} height={20} fill="url(#drift-stops)" />
+    </svg>
+  ),
+  'shadow-root-text': <ShadowText />,
   'unlisted-icon': <Anchor />,
   'status-coloured-icon': <Wrench className="text-destructive" />,
   'status-stroked-icon': <Wrench stroke="var(--destructive)" />,
+  'status-mixed-icon': <Wrench stroke="color-mix(in srgb, var(--destructive) 100%, transparent)" />,
   'own-disc': (
     <span className="inline-grid size-5.5 place-items-center rounded-full bg-muted">
       <Plus className="size-3.5" />
@@ -50,6 +96,7 @@ export function DriftFixture(): ReactNode {
   const fault = window.uiContractDriftFault;
   const content = (
     <>
+      <style>{GENERATED}</style>
       <h1 className="text-2xl font-semibold">Aufträge</h1>
       <p className="text-sm text-muted-foreground">Was heute offen ist.</p>
       <Button>Auftrag anlegen</Button>
