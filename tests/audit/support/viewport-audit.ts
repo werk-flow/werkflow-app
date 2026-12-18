@@ -320,7 +320,9 @@ export async function expectRequestControlsOnPhone(page: Page): Promise<void> {
   const tabsBox = await tabs.boundingBox();
   if (!searchBox || !refreshBox || !tabsBox) throw new Error('Request filter strip is not visible.');
   expect(searchBox.width).toBeGreaterThan(150);
-  expect(searchBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height);
+  // The list page's order at 375 px (components/shared/list-page.tsx): the search strip, then the tabs.
+  const stripBottom = Math.max(searchBox.y + searchBox.height, refreshBox.y + refreshBox.height);
+  expect(tabsBox.y).toBeGreaterThanOrEqual(stripBottom);
   expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(refreshBox.x);
   await refresh.click();
   await expect(search).not.toBeFocused();

@@ -12,4 +12,12 @@ Große Organisationen erhalten den Export in mehreren Teilen. Lade jeden Teil he
 Bleib auf dieser Seite, bis alle Teile fertig sind. Ein fehlender Teil lässt sich hier nachholen.
 Jeder Teil lässt sich 7 Tage lang herunterladen. Danach löscht WerkFlow ihn.
 Export starten
+Noch keine Exporte
+Du hast die Daten deiner Organisation noch nie exportiert. Starte oben einen Export, um alles herunterzuladen.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

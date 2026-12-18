@@ -1,3 +1,4 @@
+import { CircleDashed, ListTodo } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { FailureIcon, KindIcon, type KindName } from '@/components/ui/kind-icon';
@@ -105,6 +106,20 @@ export function MarkerBlock(): ReactNode {
               <KindIcon kind={kind} />
             </Example>
           ))}
+        </Row>
+      </Group>
+      {/* Plain symbols from fingerabdruck-symbole at 375 and 1280 px. */}
+      <Group
+        title="Arbeitsschritte"
+        note="Ein offener Schritt bleibt grau. Erledigte Schritte tragen den Marker „Erfüllt“."
+      >
+        <Row>
+          <Example label="Plan">
+            <ListTodo className="size-4 text-muted-foreground" aria-hidden="true" />
+          </Example>
+          <Example label="Offener Schritt">
+            <CircleDashed className="size-4 text-muted-foreground" aria-hidden="true" />
+          </Example>
         </Row>
       </Group>
       <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">

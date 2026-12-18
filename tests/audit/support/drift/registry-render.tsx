@@ -17,11 +17,13 @@ import { Marker } from '../../../../components/ui/marker';
 // Bun renders it (registry.ts): Playwright compiles JSX for its component tests, components included.
 
 type ButtonSize = NonNullable<ComponentProps<typeof Button>['size']>;
+type ButtonShape = NonNullable<ComponentProps<typeof Button>['shape']>;
 type PillSize = NonNullable<ComponentProps<typeof StatusPill>['size']>;
 
 /** Every size of the registry's parts: `satisfies` fails when a part gains one the list misses. */
 const BUTTON_SIZES = {
   default: null,
+  'form-submit': null,
   sm: null,
   lg: null,
   cell: null,
@@ -31,6 +33,7 @@ const BUTTON_SIZES = {
   'icon-touch': null,
   choice: null,
 } as const satisfies Record<ButtonSize, null>;
+const BUTTON_SHAPES = { default: null, 'round-on-phone': null } as const satisfies Record<ButtonShape, null>;
 const PILL_SIZES = { md: null, xs: null, sm: null, lg: null, xl: null } as const satisfies Record<
   PillSize,
   null
@@ -39,13 +42,15 @@ const PILL_SIZES = { md: null, xs: null, sm: null, lg: null, xl: null } as const
 const keys = <T extends object>(record: T): Extract<keyof T, string>[] =>
   Object.keys(record).filter((key): key is Extract<keyof T, string> => key in record);
 
-function ProbeButton({ size }: { size: ButtonSize }): ReactElement {
+function ProbeButton({ size, shape }: { size: ButtonSize; shape: ButtonShape }): ReactElement {
   return size === 'icon' || size === 'icon-sm' || size === 'icon-lg' || size === 'icon-touch' ? (
-    <Button size={size} label="Probe">
+    <Button size={size} shape={shape} label="Probe">
       <lucide.Plus />
     </Button>
   ) : (
-    <Button size={size}>Probe</Button>
+    <Button size={size} shape={shape}>
+      Probe
+    </Button>
   );
 }
 
@@ -53,9 +58,9 @@ function ProbeButton({ size }: { size: ButtonSize }): ReactElement {
 function Parts(): ReactElement {
   return (
     <>
-      {keys(BUTTON_SIZES).map((size) => (
-        <ProbeButton key={size} size={size} />
-      ))}
+      {keys(BUTTON_SIZES).flatMap((size) =>
+        keys(BUTTON_SHAPES).map((shape) => <ProbeButton key={size + shape} size={size} shape={shape} />),
+      )}
       {keys(PILL_SIZES).map((size) => (
         <StatusPill key={size} domain="job" state="geparkt" size={size}>
           Probe

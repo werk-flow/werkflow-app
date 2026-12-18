@@ -5,11 +5,18 @@ Perioden
 Regeln & Export
 Zeitkonto
 Abgeschlossene Monatswerte und nachvollziehbare Kontobewegungen.
-Dein Zeitkonto wurde noch nicht eröffnet. Die Zeiterfassung funktioniert unverändert weiter.
+Noch kein Zeitkonto
+Dein Zeitkonto wurde noch nicht eröffnet. Deine Zeiten werden trotzdem erfasst. Ein Admin eröffnet es unter „Zeitregeln & Lohnexport“.
 Monatsabschlüsse
 Noch keine Monatsabschlüsse
 Das Büro hat noch keinen Monat für dich vorbereitet. Danach stehen hier deine Monatswerte.
 Kontobewegungen
 Noch keine Kontobewegungen
 Auf deinem Zeitkonto wurde noch nichts korrigiert, ausgezahlt oder gestrichen. Jede solche Buchung erscheint hier.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

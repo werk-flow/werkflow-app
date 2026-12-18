@@ -4,8 +4,7 @@ Gastherme warten und Abgasmessung
 Nicht begonnen
 Auftrag A-2026-0101
 Vor dem Einsatz
-Priorität
-Mittel
+Priorität Mittel
 Termin
 Noch kein Termin geplant
 Kontakt
@@ -25,4 +24,11 @@ Nicht geplant
 Startbereit
 Ausführung starten
 Einsatzbereitschaft
+Kapazität & Verfügbarkeit
+Nicht bewertet
+Prüft das Büro bei der Einplanung.
+Dashboard
+Kalender
+Aufgaben
+Mehr
 Nicht eingestempelt

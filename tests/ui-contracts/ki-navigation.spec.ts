@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import { expectKiHistory, KI_PHONE_SHELL_HEIGHT } from '@/lib/testing/drift/ki-history';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { recordRenders } from './render-recorder';
 
@@ -365,3 +367,24 @@ test('a live catch-up that lands after the latest read failed keeps its retry', 
   await expect(failure).toBeVisible();
   await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
 });
+
+// The heading is always visible, the full first row for admin (target set by the lead, 2026-12-18, revised: mockup padding outranks the first-row target).
+for (const role of ['admin', 'buero', 'employee'] as const) {
+  const height = KI_PHONE_SHELL_HEIGHT[role];
+  test(`the phone shows recent history above the composer with the ${role} clock and navigation (${height} px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((current) => {
+      window.uiContractKiRole = current;
+    }, role);
+    await openContractFixture(page, 'ki-chat', {
+      stylesheet: true,
+      extraCss: `${appFonts()} main { padding-bottom: ${height}px; } main > h1 { position: absolute; clip-path: inset(100%); }`,
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await expectKiHistory(page, role);
+  });
+}

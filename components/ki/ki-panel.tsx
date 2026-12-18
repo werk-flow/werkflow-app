@@ -4,7 +4,8 @@ import { MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { PageBody } from '@/components/shared/page-shell';
+import { ChatConversation } from '@/components/shared/chat-page';
+import { ChatPrompt } from '@/components/shared/chat-message';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
@@ -12,8 +13,7 @@ import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
 import { type AiThreadWindow, kiThreadHref } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
-import { KiInput, KiIntro, KiThread, shownMessages } from './ki-chat';
-import { KiComposer } from './ki-composer';
+import { KiIntro, useKiConversation } from './ki-chat';
 import { useKiChat } from './use-ki-chat';
 
 // WerkFlow KI as a panel on the page of the object it is about (werk-flow/werkflow-planning#540):
@@ -57,14 +57,9 @@ function KiPanelStart({
     () => '',
   );
   return (
-    <div className="space-y-4">
-      <KiIntro role={role} />
-      {!typed.trim() && (
-        <Button variant="outline" className="h-auto whitespace-normal text-left" onClick={onAsk}>
-          {AI_SUBJECT_TASKS[subject.kind].task}
-        </Button>
-      )}
-    </div>
+    <KiIntro role={role}>
+      {!typed.trim() && <ChatPrompt kind="task" label={AI_SUBJECT_TASKS[subject.kind].task} onAsk={onAsk} />}
+    </KiIntro>
   );
 }
 
@@ -75,9 +70,10 @@ function KiPanelChat({
   subject,
   kept,
   onKeep,
-}: KiPanelChatProps): React.JSX.Element {
+  header,
+}: KiPanelChatProps & { header: React.ReactElement }): React.JSX.Element {
   'use memo';
-  const { views, readWindow, threadId, show, turn, error, place } = useKiChat({
+  const chat = useKiChat({
     organizationId,
     userId,
     initialThreadId: kept?.threadId ?? null,
@@ -85,6 +81,7 @@ function KiPanelChat({
     initialWindow: kept?.window ?? null,
     subject,
   });
+  const { views, threadId, show, turn } = chat;
   // A reopened panel shows what it last showed at once, marked unconfirmed, and reads the thread
   // again; a thread the person can no longer open leaves the panel and what the page keeps.
   // The thread the panel opened with stays for the mount, so a replayed effect reads it again.
@@ -98,53 +95,17 @@ function KiPanelChat({
   useEffect(() => {
     onKeep(threadId && shown ? { threadId, window: shown } : null);
   }, [threadId, shown, onKeep]);
-  const live = turn.live?.threadId === threadId ? turn.live : null;
-  const { draft } = turn;
-  return (
-    <>
-      <PageBody>
-        <div className="space-y-6">
-          {threadId === null ? (
-            <KiPanelStart
-              role={role}
-              subject={subject}
-              draft={draft}
-              onAsk={() => turn.send(AI_SUBJECT_TASKS[subject.kind].task, draft, [])}
-            />
-          ) : (
-            <KiThread
-              organizationId={organizationId}
-              threadId={threadId}
-              view={views[threadId]}
-              live={live}
-              onRetry={show}
-              onLoadOlder={readWindow}
-              onAnswer={(text) => turn.send(text, draft, [], true)}
-            />
-          )}
-        </div>
-      </PageBody>
-      {/* A proposed change waits on its card in place of the composer, as on the chat page. */}
-      <KiInput
-        organizationId={organizationId}
-        threadId={live ? null : threadId}
-        entries={threadId ? shownMessages(views[threadId], live) : []}
-        onDecided={(id, rows) => {
-          for (const row of rows) place(id, row);
-        }}
-      >
-        <KiComposer
-          organizationId={organizationId}
-          draft={draft}
-          running={live !== null}
-          stopping={turn.live !== null && turn.live.stoppedAt !== null}
-          error={error}
-          onSend={turn.send}
-          onStop={turn.stop}
-        />
-      </KiInput>
-    </>
+  const conversation = useKiConversation(
+    organizationId,
+    chat,
+    <KiPanelStart
+      role={role}
+      subject={subject}
+      draft={turn.draft}
+      onAsk={() => turn.send(AI_SUBJECT_TASKS[subject.kind].task, turn.draft, [])}
+    />,
   );
+  return <ChatConversation {...conversation} panelHeader={header} width="narrow" />;
 }
 
 export function KiPanel({
@@ -156,20 +117,24 @@ export function KiPanel({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="gap-1 border-b p-4 pr-12">
-          <SheetTitle>{AI_PRODUCT_NAME}</SheetTitle>
-          <SheetDescription>{AI_SUBJECT_TASKS[chat.subject.kind].about}</SheetDescription>
-          {/* The page stays in the router's cache: it comes back with its panel closed. */}
-          {chat.kept && (
-            <Button variant="link" className="h-auto self-start p-0" asChild>
-              <Link href={kiThreadHref(chat.kept.threadId)} onClick={() => onOpenChange(false)}>
-                <MessageSquare />
-                Im Chat weiterschreiben
-              </Link>
-            </Button>
-          )}
-        </SheetHeader>
-        <KiPanelChat {...chat} />
+        <KiPanelChat
+          {...chat}
+          header={
+            <SheetHeader className="space-y-1 border-b p-4 pr-12 text-left">
+              <SheetTitle>{AI_PRODUCT_NAME}</SheetTitle>
+              <SheetDescription>{AI_SUBJECT_TASKS[chat.subject.kind].about}</SheetDescription>
+              {/* The page stays in the router's cache: it comes back with its panel closed. */}
+              {chat.kept && (
+                <Button variant="link" className="self-start" asChild>
+                  <Link href={kiThreadHref(chat.kept.threadId)} onClick={() => onOpenChange(false)}>
+                    <MessageSquare />
+                    Im Chat weiterschreiben
+                  </Link>
+                </Button>
+              )}
+            </SheetHeader>
+          }
+        />
       </SheetContent>
     </Sheet>
   );

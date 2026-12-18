@@ -24,4 +24,13 @@ Shop 4,30 € je Meter
 Enthält Metallzuschlag laut Großhandel
 Übernahme von Position 1
 Artikel wählen
+Artikel für Position 1
+*
+Pflichtfeld
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

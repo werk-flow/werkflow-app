@@ -5,7 +5,9 @@ import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { KiGoodsReceiptLines } from '@/components/ki/ki-goods-receipt-lines';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Marker } from '@/components/ui/marker';
 import { ErrorText } from '@/components/ui/error-text';
 import { TextLink } from '@/components/ui/text-link';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -57,10 +59,10 @@ const KIND_TEXT = {
 const CORRECTION_INVALID = 'Gib jede Menge als positive Zahl mit höchstens drei Nachkommastellen ein.';
 // What the waiting card says it will do: create records, change the person's note, or both.
 const INTRO = {
-  record: `${AI_PRODUCT_NAME} möchte das anlegen. Prüf die Werte; erst wenn du bestätigst, wird es angelegt.`,
+  record: `${AI_PRODUCT_NAME} möchte das anlegen. Prüf vor dem Bestätigen alle Angaben.`,
   memory: `${AI_PRODUCT_NAME} möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.`,
-  both: `${AI_PRODUCT_NAME} möchte das anlegen und sich etwas merken. Prüf die Werte; erst wenn du bestätigst, ändert sich etwas.`,
-  receipt: `${AI_PRODUCT_NAME} schlägt diesen Wareneingang vor. Prüf jede Menge und Einheit am Lieferschein und korrigiere sie hier; erst wenn du bestätigst, wird gebucht.`,
+  both: `${AI_PRODUCT_NAME} möchte das anlegen und sich etwas merken. Prüf vor dem Bestätigen alle Angaben.`,
+  receipt: `${AI_PRODUCT_NAME} schlägt diesen Wareneingang vor. Prüf jede Menge und Einheit am Lieferschein und korrigiere sie hier. Erst wenn du bestätigst, wird gebucht.`,
 } as const;
 function introOf(approvals: readonly AiApprovalCard[]): keyof typeof INTRO {
   if (approvals.some((approval) => approval.kind === 'goods_receipt')) return 'receipt';
@@ -137,13 +139,13 @@ function KiChange({
   return (
     <div className="space-y-2">
       <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <dl className="grid gap-2 text-sm sm:gap-1">
         {approval.fields.map((field) => (
-          <div key={field.label} className="contents">
+          <div key={field.label} className="gap-x-3 sm:grid sm:grid-cols-4">
             <dt className="text-muted-foreground">{field.label}</dt>
             <dd
               className={cn(
-                'min-w-0 break-words whitespace-pre-wrap',
+                'min-w-0 break-words whitespace-pre-wrap sm:col-span-3',
                 field.change && cn('rounded-sm px-1', CHANGE[field.change].tone),
               )}
             >
@@ -264,13 +266,15 @@ export function KiApprovalCard({
   }
 
   return (
-    <section
+    <Card
+      role="region"
       aria-label={`Änderung von ${AI_PRODUCT_NAME}`}
-      className="space-y-3 rounded-lg border bg-card p-3 text-foreground"
+      className={cn('gap-3 p-4', decide && 'border-dashed border-info-mid bg-background')}
     >
+      {decide && <Marker name="proposal">Vorschlag</Marker>}
       {decide && <p className="text-sm text-muted-foreground">{INTRO[introOf(approvals)]}</p>}
-      {/* Waiting in place of the composer, long values scroll so the decision stays in reach on a phone. */}
-      <div className={cn('space-y-3', decide && 'max-h-72 overflow-y-auto')}>
+      {/* The composer scrolls the whole proposal, so the decision follows the last field. */}
+      <div className="space-y-3">
         {approvals.map((approval) => (
           <KiChange
             key={approval.id}
@@ -288,6 +292,6 @@ export function KiApprovalCard({
         />
       )}
       <ErrorText>{invalid ? CORRECTION_INVALID : decide?.failure}</ErrorText>
-    </section>
+    </Card>
   );
 }

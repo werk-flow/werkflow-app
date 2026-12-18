@@ -30,8 +30,17 @@ test('the Grundlagen reference renders each sized part, plain and in the field-w
   const missing = Object.keys(SIZED_PARTS).filter((slot) => markup.split(`data-slot="${slot}"`).length < 3);
   expect(missing).toEqual([]);
   expect(markup).toContain('data-field-worker');
+  expect(markup).toContain('max-md:rounded-full');
 });
 
 test('the Grundlagen reference names the icons Grundlagen shows', () => {
-  expect(grundlagenGlyphs()).toContain('lucide-wrench');
+  expect(grundlagenGlyphs()).toEqual(
+    expect.arrayContaining([
+      'lucide-wrench',
+      'lucide-paperclip',
+      'lucide-camera',
+      'lucide-list-todo',
+      'lucide-circle-dashed',
+    ]),
+  );
 });

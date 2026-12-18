@@ -2,7 +2,6 @@ Service
 Servicefälle
 Anlagen & Geräte
 Wartung
-Bereitschaft
 Anlagen & Geräte
 Installierte Anlagen an Kundeneinsatzorten mit Kennungen, Dokumenten und Servicehistorie.
 Anlage erfassen
@@ -24,4 +23,10 @@ Aktiv
 1–2
 von
 2
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

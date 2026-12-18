@@ -2,7 +2,6 @@ Service
 Servicefälle
 Anlagen & Geräte
 Wartung
-Bereitschaft
 Servicefälle
 Störungen, Reparaturen und vermutete Gewährleistungsfälle vom Eingang bis zur Nacharbeit.
 Servicefall erfassen
@@ -17,4 +16,10 @@ Neu
 1–1
 von
 1
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

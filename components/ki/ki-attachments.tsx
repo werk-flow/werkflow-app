@@ -23,7 +23,6 @@ import type { AiUploadedFile } from '@/lib/ai/files/types';
 import { AI_UPLOAD_LIMITS } from '@/lib/ai/limits';
 import { uploadAiFile } from '@/lib/ai/files/upload-client';
 import { describeUploadRefusal } from '@/lib/ai/files/upload-messages';
-import { cn } from '@/lib/utils';
 import { FileTypeIcon, fileFacts } from './ki-file-card';
 
 // The files of the composer's draft (werk-flow/werkflow-planning#534): each
@@ -234,9 +233,9 @@ function FilePicker({
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size="icon-touch"
         label={label}
-        className={cn('size-11', className)}
+        className={className}
         onClick={() => inputRef.current?.click()}
       >
         {icon}
@@ -303,9 +302,8 @@ export function KiAttachmentList({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-touch"
             label={`${file.name} entfernen`}
-            className="size-11 sm:size-8"
             onClick={() => onRemove(file.fileId)}
           >
             <X />
@@ -328,9 +326,8 @@ export function KiAttachmentList({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-touch"
             label={`Hochladen von ${item.name} abbrechen`}
-            className="size-11 sm:size-8"
             onClick={() => onCancel(item.id)}
           >
             <X />

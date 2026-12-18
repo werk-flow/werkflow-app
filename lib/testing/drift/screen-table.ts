@@ -36,6 +36,7 @@ const record = (mockup?: Mockup): Row =>
   mockup ? { pattern: 'record-page', mockup } : { pattern: 'record-page' };
 const form: Row = { pattern: 'form' };
 const chat: Row = { pattern: 'chat-page' };
+const chatStart: Row = { pattern: 'chat-page', mockup: 'ki-start' };
 
 export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-start': list(),
@@ -80,7 +81,11 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-perioden': list(),
   'admin-periode': record(),
   'admin-zeiterfassung-einstellungen': form,
+  'admin-ki-start': chatStart,
+  'buero-ki-start': chatStart,
+  'employee-ki-start': chatStart,
   'admin-ki': chat,
+  'buero-ki': chat,
   'admin-ki-freigabe': chat,
   'admin-ki-fehler': chat,
   'employee-ki': chat,

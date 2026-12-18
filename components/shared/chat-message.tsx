@@ -4,6 +4,7 @@ import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
+import { Marker } from '@/components/ui/marker';
 import { ListRow } from '@/components/ui/list-row';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,13 +12,20 @@ import { cn } from '@/lib/utils';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 
 type MessageProps =
-  | { role: 'user'; text: string; unconfirmed?: boolean | undefined }
-  | { role: 'assistant'; speaker: string; text: string; writing: boolean; failure: string | null }
-  | { role: 'loading' };
+  | { kind: 'user'; text: string; unconfirmed?: boolean | undefined }
+  | {
+      kind: 'assistant';
+      speaker: string;
+      text: string;
+      writing: boolean;
+      failure: string | null;
+      recovery?: ReactNode;
+    }
+  | { kind: 'loading' };
 
 /** A timeline entry is one list item, including while its answer streams. */
 export function ChatMessage(props: MessageProps) {
-  if (props.role === 'loading')
+  if (props.kind === 'loading')
     return (
       <li aria-hidden="true" className="space-y-3">
         <Skeleton className="ml-auto h-10 w-2/3 rounded-lg" />
@@ -26,7 +34,7 @@ export function ChatMessage(props: MessageProps) {
         <Skeleton className="h-4 w-2/3" />
       </li>
     );
-  if (props.role === 'user')
+  if (props.kind === 'user')
     return (
       <li className="flex justify-end" {...unconfirmedMarker(props.unconfirmed)}>
         <p className="max-w-4/5 rounded-lg rounded-br-xs bg-panel px-3.5 py-2.5 text-sm wrap-anywhere whitespace-pre-wrap">
@@ -49,7 +57,9 @@ export function ChatMessage(props: MessageProps) {
           schreibt …
         </p>
       )}
+      {props.failure && props.recovery && <Marker family="problem">Antwort abgebrochen</Marker>}
       <ErrorText>{props.failure}</ErrorText>
+      {props.failure && props.recovery}
     </li>
   );
 }
@@ -114,26 +124,37 @@ export function ChatStart(
     | { kind: 'loading' }
     | { kind: 'ready'; title: string; notes: readonly string[]; children?: ReactNode },
 ) {
-  const notes = props.kind === 'loading' ? ['w-full', 'w-3/4', 'w-4/5', 'w-2/3'] : props.notes;
+  const [intro, ...notes] = props.kind === 'loading' ? ['w-full', 'w-3/4', 'w-4/5', 'w-2/3'] : props.notes;
   return (
-    <div className="@container space-y-5" aria-hidden={props.kind === 'loading' || undefined}>
-      {props.kind === 'loading' ? (
-        <Skeleton className="h-lh w-2/3 text-greeting" />
-      ) : (
-        <SectionTitle as="h2" className="text-greeting text-foreground">
-          {props.title}
-        </SectionTitle>
-      )}
-      <ul className="grid gap-2 @lg:grid-cols-2 @lg:gap-2.5">
+    <div
+      className="@container flex flex-col gap-3 md:gap-5"
+      aria-hidden={props.kind === 'loading' || undefined}
+    >
+      <div className="flex flex-col gap-2 md:gap-2.5">
+        {props.kind === 'loading' ? (
+          <>
+            <Skeleton className="h-lh w-2/3 text-greeting" />
+            <Skeleton className="h-15 w-full @lg:h-10" />
+          </>
+        ) : (
+          <>
+            <SectionTitle as="h2" className="text-greeting text-foreground">
+              {props.title}
+            </SectionTitle>
+            <p className="text-sm text-muted-foreground">{intro}</p>
+          </>
+        )}
+      </div>
+      {props.kind === 'ready' && props.children}
+      <ul className="grid gap-2 @lg:gap-2.5">
         {notes.map((note) => (
           <ListRow key={note} variant="panel" skeleton={props.kind === 'loading'} asChild>
             <li className="text-sm wrap-anywhere">
-              {props.kind === 'loading' ? <Skeleton className={cn('h-10', note)} /> : note}
+              {props.kind === 'loading' ? <Skeleton className={cn('h-15 @lg:h-10', note)} /> : note}
             </li>
           </ListRow>
         ))}
       </ul>
-      {props.kind === 'ready' && props.children}
     </div>
   );
 }

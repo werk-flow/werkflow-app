@@ -37,14 +37,14 @@ export function ChatComposer(props: ComposerProps) {
       <Field label={props.label} hideLabel htmlFor={props.id} error={props.error}>
         <div
           className={cn(
-            'flex min-w-0 items-end gap-1 rounded-lg max-md:has-[textarea:placeholder-shown]:rounded-full border border-input p-1 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:inset-ring-1 has-[textarea:focus-visible]:inset-ring-ring',
+            'flex min-w-0 items-end gap-1 rounded-lg max-md:has-[textarea:placeholder-shown]:rounded-full border border-input p-1 focus-field',
             'md:flex-wrap md:gap-2 md:rounded-lg md:px-3 md:pt-3 md:pb-2',
             props.error && 'border-destructive',
           )}
         >
           <div className="flex shrink-0 items-center md:order-2">{props.tools}</div>
           <Textarea
-            className="max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2.5 focus-visible:shadow-none md:order-first md:min-h-10 md:basis-full md:py-0"
+            className="max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2.5 md:order-first md:min-h-10 md:basis-full md:py-0"
             value={props.value}
             placeholder={props.placeholder}
             onChange={(event) => props.onChange(event.target.value)}
