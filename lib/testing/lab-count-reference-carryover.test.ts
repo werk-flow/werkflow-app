@@ -1,5 +1,7 @@
 // Rule test: a carried-over lab reference re-keys exactly one recorded reference to the current digest.
-import { resolve } from 'node:path';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import carryoverFile from './lab-count-reference-carryover.json';
@@ -16,6 +18,32 @@ import { labMeasurementDigest } from './lab-count-context';
 import { getLabStep } from './lab-steps';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
+
+test('a change to how the lab names and counts request shapes orphans the lab references', () => {
+  const step = getLabStep('lab.field.clock-out');
+  const shapes = 'lib/testing/lab-shapes.ts';
+  const copy = mkdtempSync(join(tmpdir(), 'lab-digest-'));
+  try {
+    for (const file of [
+      step.file,
+      'tests/audit/support/lab-probe.ts',
+      'tests/audit/support/lab-network.ts',
+      'tests/audit/support/lab-recorder.ts',
+      shapes,
+    ]) {
+      mkdirSync(dirname(join(copy, file)), { recursive: true });
+      copyFileSync(resolve(repositoryRoot, file), join(copy, file));
+    }
+    const current = labMeasurementDigest(repositoryRoot, step);
+    expect(labMeasurementDigest(copy, step)).toBe(current);
+    const source = readFileSync(join(copy, shapes), 'utf8');
+    writeFileSync(join(copy, shapes), source.replace(".replace(SECOND_FRACTION, '$1')", ''));
+    expect(readFileSync(join(copy, shapes), 'utf8')).not.toBe(source);
+    expect(labMeasurementDigest(copy, step)).not.toBe(current);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+});
 
 test('every carry-over entry names a recorded reference and the current digest of its step', () => {
   const references = labReferencesSchema.parse(referenceFile);

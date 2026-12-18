@@ -73,8 +73,8 @@ export const CLOCK_READ_SHAPE = 'api:/api/time-tracking-state';
 
 // An elapsed-minutes value with a fraction: the clock read sends unrounded floats.
 const FRACTIONAL_MINUTES = /("\w*[mM]inutes":-?\d+)\.\d+(?:[eE][-+]?\d+)?/g;
-// The fraction of a second in a timestamp: Postgres drops its trailing zeros.
-const SECOND_FRACTION = /(\d{2}:\d{2}:\d{2})\.\d+(?=(?:Z|[+-]\d{2}(?::?\d{2})?)")/g;
+// The fraction of a second in a value that is a whole timestamp: Postgres drops its trailing zeros.
+const SECOND_FRACTION = /(":"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})\.\d+(?=(?:Z|[+-]\d{2}(?::?\d{2})?)")/g;
 
 /**
  * The decoded bytes the lab counts for a clock read's body. Two of its parts

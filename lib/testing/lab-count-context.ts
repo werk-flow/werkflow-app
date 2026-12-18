@@ -1,4 +1,4 @@
-// check:changed scans tests/audit/lab/*.spec.ts tests/audit/support/lab-{probe,network,recorder}.ts
+// check:changed scans tests/audit/lab/*.spec.ts tests/audit/support/lab-{probe,network,recorder}.ts lib/testing/lab-shapes.ts
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -25,6 +25,8 @@ const LAB_SUPPORT_FILES = [
   'tests/audit/support/lab-probe.ts',
   'tests/audit/support/lab-network.ts',
   'tests/audit/support/lab-recorder.ts',
+  // How the network side names a request's shape and counts its rows and bytes.
+  'lib/testing/lab-shapes.ts',
 ] as const;
 
 /** The identity of a step's measured code: the step contract, the tests that record it, and the recorder. */

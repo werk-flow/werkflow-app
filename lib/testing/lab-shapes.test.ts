@@ -87,6 +87,9 @@ describe('lab request shapes', () => {
       1,
     );
     expect(clockReadBytes('{"note":"Überstunden"}')).toBe(23);
+    // A text that only ends in a timestamp, such as a job title, keeps every byte.
+    const titled = '{"activeJobInfo":{"title":"Prüfung 2026-12-18T15:27:52.595350Z"}}';
+    expect(clockReadBytes(titled)).toBe(new TextEncoder().encode(titled).length);
     expect(CLOCK_READ_SHAPE).toBe(
       payloadShape({
         method: 'GET',
