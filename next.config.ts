@@ -9,7 +9,11 @@ import { buildContentSecurityPolicy, buildReportOnlyContentSecurityPolicy } from
 import { collectUiStringCatalog } from './lib/problem-reports/screenshot/extract-ui-strings';
 import { serviceWorkerScript } from './lib/offline/service-worker-script';
 import { REACT_COMPILER_OPTIONS } from './lib/react-compiler';
-import { listKnownWholesalers, offersWholesalerPrices } from './lib/wholesaler-access/known-wholesalers';
+import {
+  listKnownWholesalers,
+  offersWholesalerPrices,
+  wholesalerNeedsPassword,
+} from './lib/wholesaler-access/known-wholesalers';
 
 type HeaderEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -71,11 +75,14 @@ export function buildLaunchPathHeaders(env: HeaderEnvironment): Array<{ key: str
  */
 export function buildDeploymentFacts(
   env: HeaderEnvironment,
-): Record<'WERKFLOW_WHOLESALER_PRICES' | 'WERKFLOW_WHOLESALER_COUNT', string> {
+): Record<'WERKFLOW_WHOLESALER_PRICES' | 'WERKFLOW_WHOLESALER_PASSWORD_FIELDS', string> {
   return {
     WERKFLOW_WHOLESALER_PRICES: offersWholesalerPrices(env) ? 'offered' : '',
-    // How many wholesalers the „Großhändler“ settings show, never which.
-    WERKFLOW_WHOLESALER_COUNT: String(listKnownWholesalers(env).length),
+    // One character per wholesaler the „Großhändler“ settings show, never which: '1' where its
+    // form asks for a password, '0' where it does not.
+    WERKFLOW_WHOLESALER_PASSWORD_FIELDS: listKnownWholesalers(env)
+      .map((wholesaler) => (wholesalerNeedsPassword(wholesaler) ? '1' : '0'))
+      .join(''),
   };
 }
 
