@@ -58,7 +58,11 @@ export function StaleRegion({
           </Button>
         </div>
       )}
-      <div className={cn(className, stale && 'opacity-60')} inert={stale || undefined}>
+      <div
+        data-slot={stale ? 'stale-content' : undefined}
+        className={cn(className, stale && 'opacity-60')}
+        inert={stale || undefined}
+      >
         {children}
       </div>
     </div>

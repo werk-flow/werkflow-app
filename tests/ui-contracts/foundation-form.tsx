@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { FormLayout, FormPair } from '@/components/shared/form-layout';
+import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Group, Stage } from './foundation-parts';
 import { holdWrite } from './held-write-boundary';
@@ -66,5 +68,51 @@ export function FormBlock() {
         <FoundationForm />
       </Stage>
     </Group>
+  );
+}
+
+export function FormReadFixture() {
+  const next = {
+    checking: 'notice',
+    notice: 'loading',
+    loading: 'ready',
+    ready: 'stale',
+    stale: 'stale',
+  } as const;
+  const [phase, setPhase] = useState<keyof typeof next>('checking');
+  const header = { title: 'Rückruf vorbereiten', back: { href: '/anfragen', label: 'Anfragen' } };
+  const submit = { label: 'Speichern' };
+  const notice = { kind: 'notice', message: 'Für diese Anfrage ist kein Rückruf vorgesehen.' } as const;
+  const sections = [
+    {
+      title: 'Kontakt',
+      fields: <Field label="Name">{phase === 'loading' ? <Skeleton className="h-9" /> : <Input />}</Field>,
+    },
+  ];
+  return (
+    <>
+      <Button variant="outline" onClick={() => setPhase(next[phase])}>
+        Lesestatus ändern
+      </Button>
+      <FormLayout
+        header={header}
+        cancel={false}
+        state={
+          phase === 'checking'
+            ? { ...notice, loading: true }
+            : phase === 'notice'
+              ? notice
+              : phase === 'loading'
+                ? { kind: 'loading', submit, sections }
+                : {
+                    kind: 'ready',
+                    submit: { ...submit, pending: false },
+                    sections,
+                    stale: { stale: phase === 'stale', onRetry: async () => setPhase('ready') },
+                    onSubmit: () => void holdWrite('saveNote', 'Anruf'),
+                  }
+        }
+      />
+    </>
   );
 }
