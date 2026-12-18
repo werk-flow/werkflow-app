@@ -39,8 +39,9 @@ function PagePath({
       aria-label="Pfad"
       // The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place.
       className={cn(
-        '-mx-4 flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pr-[calc(var(--shell-actions)+--spacing(4))] pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0',
-        pattern === 'form' && 'max-md:mr-0 max-md:pr-0',
+        'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0',
+        '-mx-4',
+        pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
       )}
     >
       {backHref ? (
@@ -51,13 +52,13 @@ function PagePath({
           className={cn(
             '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
             pattern && 'max-md:mr-0 max-md:text-foreground',
-            pattern === 'form' && 'max-md:min-h-11',
+            pattern === 'form' && 'min-h-11 md:min-h-0',
             PRESS_FEEDBACK_CLASS,
             FIELD_WORKER_TARGET_CLASS,
           )}
         >
           <ArrowLeft className={pattern ? 'size-5 md:size-4' : 'size-4'} />
-          <span className={pattern === 'form' ? 'sr-only md:not-sr-only' : 'sr-only sm:not-sr-only'}>
+          <span className={pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
             {breadcrumbs[0]?.label}
           </span>
         </Link>
@@ -120,17 +121,16 @@ export function PageHeader({
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6 md:pt-4',
         pattern && 'md:border-0 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8',
         pattern && subtitle && !form && 'border-0',
-        form &&
-          'max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-center max-md:pr-(--shell-actions) max-md:pb-1',
+        form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
       {hasPath && <PagePath breadcrumbs={breadcrumbs} pattern={form ? 'form' : undefined} />}
 
-      <div className={cn(nav ? 'pb-2' : 'pb-3 sm:pb-4', pattern && 'md:pb-0', form && 'max-md:pb-0')}>
+      <div className={cn(!form && (nav ? 'pb-2' : 'pb-3 sm:pb-4'), pattern && 'md:pb-0')}>
         <div
           className={cn(
             'flex flex-wrap items-start justify-between gap-x-4 gap-y-2',
-            !hasPath && 'pr-(--shell-actions)',
+            (!hasPath || form) && 'pr-(--shell-actions)',
           )}
         >
           <div
@@ -145,9 +145,7 @@ export function PageHeader({
             )}
             {/* The title's line, also while a skeleton bar stands in for the title. */}
             <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
-              <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'max-md:text-base')}>
-                {title}
-              </h1>
+              <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
               {badges}
             </div>
             {!pattern && subtitle && (

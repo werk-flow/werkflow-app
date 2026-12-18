@@ -69,6 +69,23 @@ for (const width of [375, 1280]) {
     await expect(form.locator('[data-pattern-region="header"]')).toHaveCount(0);
     const save = form.getByRole('button', { name: 'Anfrage erfassen' });
     const cancel = form.getByRole('button', { name: 'Abbrechen' });
+    await expect(form.getByRole('heading', { name: 'Anrufer' })).toHaveCount(1);
+    const actions = form.locator('[data-pattern-region="actions"]');
+    await expect(actions).toHaveCSS('border-top-width', '1px');
+    await expect(actions).toHaveCSS('padding-top', '16px');
+    const { edge, line, first } = await actions.evaluate((row) => {
+      const body = row.parentElement?.querySelector('[data-slot="dialog-body"]');
+      const button = Array.from(row.querySelectorAll('button')).find((node) => node.getClientRects().length);
+      if (!body || !button) throw new Error('Expected a scroll body and a visible action');
+      body.scrollTop = 0;
+      return {
+        edge: body.getBoundingClientRect().bottom,
+        line: row.getBoundingClientRect().top,
+        first: button.getBoundingClientRect().top,
+      };
+    });
+    expect(edge).toBeLessThanOrEqual(line);
+    expect(line).toBeLessThan(first);
     await form.getByLabel('Anliegen').fill('Warmwasser fällt aus');
     await save.click();
     await heldSaveKeys(page, 1);

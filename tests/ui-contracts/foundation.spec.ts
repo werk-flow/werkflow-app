@@ -263,6 +263,12 @@ for (const width of [375, 1280, 1920]) {
       ['16px', '14px', '0px'],
       ['16px', '14px', '30px'],
     ]);
+    const rowGap = width === 375 ? '16px' : '18px';
+    const rows = root.locator('[data-pattern-region="content"] > div');
+    expect(await rows.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).rowGap))).toEqual([
+      rowGap,
+      rowGap,
+    ]);
     const description = root
       .locator('[data-pattern-region="header"]')
       .getByText('Ergänze die Angaben für das Telefonat.');

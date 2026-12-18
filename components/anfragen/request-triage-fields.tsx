@@ -41,52 +41,58 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
     isLoading,
   } = form;
 
+  const choices = [
+    <Field key="category" label="Kategorie" htmlFor={`${idPrefix}-category`}>
+      <Select
+        value={category}
+        onValueChange={(value) => {
+          const nextCategory = REQUEST_CATEGORY_ORDER.find((candidate) => candidate === value);
+          if (nextCategory) setCategory(nextCategory);
+        }}
+        disabled={isLoading}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {REQUEST_CATEGORY_ORDER.map((value) => (
+            <SelectItem key={value} value={value}>
+              {REQUEST_CATEGORY_LABELS[value]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>,
+    <Field key="urgency" label="Dringlichkeit" htmlFor={`${idPrefix}-urgency`}>
+      <Select
+        value={urgency}
+        onValueChange={(value) => {
+          const nextUrgency = REQUEST_URGENCY_ORDER.find((candidate) => candidate === value);
+          if (nextUrgency) setUrgency(nextUrgency);
+        }}
+        disabled={isLoading}
+      >
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {REQUEST_URGENCY_ORDER.map((value) => (
+            <SelectItem key={value} value={value}>
+              {REQUEST_URGENCY_LABELS[value]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>,
+  ] as const;
+
   return (
     <>
-      <FormPair>
-        <Field label="Kategorie" htmlFor={`${idPrefix}-category`}>
-          <Select
-            value={category}
-            onValueChange={(value) => {
-              const nextCategory = REQUEST_CATEGORY_ORDER.find((candidate) => candidate === value);
-              if (nextCategory) setCategory(nextCategory);
-            }}
-            disabled={isLoading}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {REQUEST_CATEGORY_ORDER.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {REQUEST_CATEGORY_LABELS[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Dringlichkeit" htmlFor={`${idPrefix}-urgency`}>
-          <Select
-            value={urgency}
-            onValueChange={(value) => {
-              const nextUrgency = REQUEST_URGENCY_ORDER.find((candidate) => candidate === value);
-              if (nextUrgency) setUrgency(nextUrgency);
-            }}
-            disabled={isLoading}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {REQUEST_URGENCY_ORDER.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {REQUEST_URGENCY_LABELS[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </FormPair>
+      {idPrefix === 'request' ? (
+        <FormPair>{choices}</FormPair>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">{choices}</div>
+      )}
 
       {urgency === 'notfall' && (
         <p role="note" className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm">

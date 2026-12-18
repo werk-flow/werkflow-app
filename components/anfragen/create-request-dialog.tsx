@@ -86,7 +86,7 @@ function RequestCaptureDialog({
                   </>
                 ),
               },
-              { title: 'Kunde', fields: <CreateRequestCustomerFields form={form} /> },
+              { title: 'Anrufer', fields: <CreateRequestCustomerFields form={form} /> },
               {
                 title: 'Weitere Angaben',
                 fields: <CreateRequestFurtherFields assignees={assignees} form={form} />,

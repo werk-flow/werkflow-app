@@ -43,7 +43,7 @@ type SectionProps = {
 export function Section({ title, count, density = 'regular', state }: SectionProps) {
   const form = density === 'form';
   return (
-    <section data-pattern="section" aria-label={title} className={cn('min-w-0', form && 'mt-7.5 first:mt-0')}>
+    <section data-pattern="section" aria-label={title} className={cn('min-w-0', form && 'not-first:mt-7.5')}>
       {(title || count !== undefined) && (
         <div
           data-pattern-region="heading"

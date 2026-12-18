@@ -30,12 +30,8 @@ type Loading = {
 type FormState = Edit | Loading | Extract<RegionState, { kind: 'empty' | 'failed' }>;
 
 /** A pair stays together on desktop and follows the field order on phones. */
-export function FormPair({ children }: { children: [ReactElement, ReactElement] }) {
-  return (
-    <div className="grid grid-cols-2 gap-3 @max-md/form:grid-cols-1 @max-md/form:gap-4 @2xl/form:gap-6">
-      {children}
-    </div>
-  );
+export function FormPair({ children }: { children: readonly [ReactElement, ReactElement] }) {
+  return <div className="grid grid-cols-1 gap-4 sm:gap-x-6 md:grid-cols-2">{children}</div>;
 }
 
 function FormFields({ state }: { state: FormState }) {
@@ -67,7 +63,7 @@ function FormActions({
   cancel: string | (() => void) | undefined;
 }) {
   const size = 'max-md:h-13 max-md:w-full';
-  const cancelSize = 'hidden md:inline-flex';
+  const cancelSize = 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
       <>
@@ -109,13 +105,11 @@ function FormActions({
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
 export function FormLayout({ header, dialog, state }: Frame & { state: FormState }) {
   const fields = (
-    <div data-pattern-region="fields" className="@container/form" inert={state.kind === 'loading'}>
+    <div data-pattern-region="fields" inert={state.kind === 'loading'}>
       <FormFields state={state} />
     </div>
   );
-  const actions = (state.kind === 'ready' || state.kind === 'loading') && (
-    <FormActions state={state} cancel={header?.back.href ?? dialog?.onCancel} />
-  );
+  const Actions = dialog ? DialogFooter : 'div';
   const form = (
     <form
       data-pattern={header ? undefined : 'form'}
@@ -135,14 +129,14 @@ export function FormLayout({ header, dialog, state }: Frame & { state: FormState
           <ErrorText>{state.error}</ErrorText>
         </div>
       )}
-      {actions &&
-        (dialog ? (
-          <DialogFooter data-pattern-region="actions">{actions}</DialogFooter>
-        ) : (
-          <div data-pattern-region="actions" className="mt-7 flex justify-end gap-2 border-t pt-4">
-            {actions}
-          </div>
-        ))}
+      {(state.kind === 'ready' || state.kind === 'loading') && (
+        <Actions
+          data-pattern-region="actions"
+          className={cn('mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
+        >
+          <FormActions state={state} cancel={header?.back.href ?? dialog?.onCancel} />
+        </Actions>
+      )}
     </form>
   );
   if (!header) return form;
