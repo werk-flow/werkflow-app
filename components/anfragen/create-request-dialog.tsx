@@ -1,19 +1,10 @@
 'use client';
 
 import { usePageAction } from '@/components/shared/page-action';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormLayout } from '@/components/shared/form-layout';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
-import { ErrorText } from '@/components/ui/error-text';
 import { CreateRequestCustomerFields } from './create-request-customer-fields';
 import { CreateRequestFurtherFields } from './create-request-further-fields';
 import { RequestCallbackField } from './request-callback-field';
@@ -62,47 +53,47 @@ function RequestCaptureDialog({
             andere kannst du später ergänzen.
           </DialogDescription>
         </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.stopPropagation();
-            // handleSubmit reports its own failures in the dialog.
-            void handleSubmit(e);
+        <FormLayout
+          dialog={{ onCancel: onClose }}
+          state={{
+            kind: 'ready',
+            onSubmit: (event) => void handleSubmit(event),
+            submit: { label: 'Anfrage erfassen', pending: isLoading, pendingLabel: 'Wird gespeichert…' },
+            error: formError,
+            sections: [
+              {
+                title: 'Eingang',
+                fields: (
+                  <>
+                    <Field label="Anliegen" htmlFor="request-summary" required error={summaryError}>
+                      <Input
+                        placeholder="z. B. Heizung fällt aus, kein Warmwasser"
+                        value={summary}
+                        onChange={(e) => setSummary(e.target.value)}
+                        disabled={isLoading}
+                      />
+                    </Field>
+
+                    <RequestTriageFields idPrefix="request" form={form} />
+
+                    <RequestCallbackField
+                      idPrefix="request"
+                      value={form.callbackDueAt}
+                      onChange={form.setCallbackDueAt}
+                      error={form.callbackDueAtError}
+                      disabled={isLoading}
+                    />
+                  </>
+                ),
+              },
+              { title: 'Anrufer', fields: <CreateRequestCustomerFields form={form} /> },
+              {
+                title: 'Weitere Angaben',
+                fields: <CreateRequestFurtherFields assignees={assignees} form={form} />,
+              },
+            ],
           }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="grid gap-4 py-2">
-            <Field label="Anliegen" htmlFor="request-summary" required error={summaryError}>
-              <Input
-                placeholder="z. B. Heizung fällt aus, kein Warmwasser"
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                disabled={isLoading}
-              />
-            </Field>
-
-            <RequestTriageFields idPrefix="request" form={form} />
-
-            <RequestCallbackField
-              idPrefix="request"
-              value={form.callbackDueAt}
-              onChange={form.setCallbackDueAt}
-              error={form.callbackDueAtError}
-              disabled={isLoading}
-            />
-
-            <CreateRequestCustomerFields form={form} />
-
-            <CreateRequestFurtherFields assignees={assignees} form={form} />
-
-            <ErrorText>{formError}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button pending={isLoading} type="submit" disabled={isLoading}>
-              {isLoading ? 'Wird gespeichert…' : 'Anfrage erfassen'}
-            </Button>
-          </DialogFooter>
-        </form>
+        />
       </DialogContent>
     </Dialog>
   );

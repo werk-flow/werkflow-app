@@ -43,12 +43,35 @@ export function dateTimeFieldGrid(scope: Locator, datePickerId: string): Locator
   return scope.getByTestId('date-time-field-grid').filter({ has: scope.page().locator(`#${datePickerId}`) });
 }
 
-export function layoutNames(
-  world: TestWorld,
-): Record<
-  'client' | 'project' | 'job' | 'nestedJob' | 'request' | 'equipment' | 'serviceCase' | 'offer',
-  string
-> {
+type LayoutRecord =
+  | 'client'
+  | 'project'
+  | 'job'
+  | 'nestedJob'
+  | 'request'
+  | 'equipment'
+  | 'serviceCase'
+  | 'offer';
+
+/**
+ * The names a skeleton sweep gives its records: per record type, a name of median length
+ * among the made-up company's (`tests/audit/support/company/`). A loading screen reserves
+ * the room a usual title needs; the long world names below prove wrapping in every other
+ * layout audit, which opens each record page at 375 px.
+ */
+const ORDINARY_NAMES: Record<LayoutRecord, string> = {
+  client: 'Bäckerei & Konditorei Wiesner GmbH',
+  project: 'Kinderwaschraum mit zwei Waschrinnen',
+  job: 'Trinkwasserstränge Haus 4 und 5 erneuern',
+  nestedJob: 'Alte Gaskessel und Verteiler demontieren',
+  request: 'Küchenarmatur aus dem Internet einbauen',
+  equipment: 'Gas-Brennwertgerät im Hauswirtschaftsraum',
+  serviceCase: 'Heizung im 3. Stock wird nicht warm',
+  offer: 'Austausch der Umwälzpumpen und hydraulischer Abgleich',
+};
+
+export function layoutNames(world: TestWorld): Record<LayoutRecord, string> {
+  if (world.auditGroup?.startsWith('layout/skeletons-')) return ORDINARY_NAMES;
   return {
     client: worldName('Layout Heizungsbau Kunde', world.runId),
     project: worldName('Layout Modernisierung Heizungsanlage', world.runId),

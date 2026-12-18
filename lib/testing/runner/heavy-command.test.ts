@@ -15,6 +15,7 @@ import {
   WHOLE_LINT_PARTS,
   withHeavyNodeHeap,
 } from './heavy-command';
+import { START_COST } from './machine-room';
 import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -202,6 +203,17 @@ test('lint and build fix their Node heap instead of inheriting the machine defau
         'withHeavyNodeHeap(process.env.NODE_OPTIONS',
       ),
     ]).toEqual([script, true]);
+});
+
+// next build's TypeScript step checks the whole repository in Node and needed 5.13 GB on 2026-12-18.
+test('next build runs under its own heap, above the lint heap and inside a heavy slot', async () => {
+  // Loaded at run time, so on a base without the constant the assertions fail instead of the import.
+  const { NEXT_BUILD_HEAP_MB } = await import('./heavy-command');
+  expect(NEXT_BUILD_HEAP_MB).toBeGreaterThan(4096);
+  expect(NEXT_BUILD_HEAP_MB * 1024 * 1024).toBeLessThan(START_COST.heavy);
+  expect(readFileSync(resolve(repositoryRoot, 'scripts/build.ts'), 'utf8')).toContain(
+    'withHeavyNodeHeap(process.env.NODE_OPTIONS, NEXT_BUILD_HEAP_MB)',
+  );
 });
 
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
