@@ -7,7 +7,7 @@ import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 // colour beside it drops it.
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: ['action', 'figure-entry', 'figure-row', 'figure-key', 'figure-running'] },
+    theme: { text: ['action', 'greeting', 'figure-entry', 'figure-row', 'figure-key', 'figure-running'] },
   },
 });
 

@@ -20,7 +20,7 @@ export function PageShell({
   pattern,
   children,
 }: {
-  pattern?: 'list-page';
+  pattern?: 'list-page' | 'chat-page';
   className?: string;
   children: ReactNode;
 }) {

@@ -1,0 +1,153 @@
+import { Paperclip } from 'lucide-react';
+import { useState } from 'react';
+import { ChatComposer } from '@/components/shared/chat-composer';
+import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
+import { ChatConversation, ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
+import { Button } from '@/components/ui/button';
+import { Group, Stage } from './foundation-parts';
+
+const title = 'Heizkörper im Besprechungsraum';
+const task = 'Fasse diesen Auftrag zusammen.';
+const question = 'Wann möchtest du den Kunden anrufen?';
+
+export function FoundationChat() {
+  const [start, setStart] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [writing, setWriting] = useState(false);
+  const [missing, setMissing] = useState(false);
+  function send(text: string) {
+    if (!text.trim()) {
+      setMissing(true);
+      return;
+    }
+    setAnswer(text);
+    setDraft('');
+    setStart(false);
+    setWriting(true);
+  }
+  const composer = (
+    <ChatComposer
+      {...(writing
+        ? ({ kind: 'stop', stopping: false, onStop: () => setWriting(false) } as const)
+        : ({ kind: 'send' } as const))}
+      id="beispiel-nachricht"
+      label="Nachricht"
+      placeholder="Frag etwas …"
+      value={draft}
+      onChange={(value) => {
+        setMissing(false);
+        setDraft(value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !writing) {
+          event.preventDefault();
+          event.currentTarget.form?.requestSubmit();
+        }
+      }}
+      error={missing ? 'Schreib zuerst eine Nachricht.' : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!writing) send(draft);
+      }}
+      tools={
+        <Button type="button" size="icon" label="Datei anhängen" variant="ghost" disabled>
+          <Paperclip />
+        </Button>
+      }
+      notes="Prüf die Angaben vor der Übernahme."
+    />
+  );
+  const thread = (
+    <ol aria-label="Verlauf" className="space-y-6">
+      <ChatMessage role="user" text={task} />
+      <ChatMessage
+        role="assistant"
+        speaker="WerkFlow KI"
+        text="Der Heizkörper bleibt kalt. **Ein Rückruf steht noch aus.**"
+        writing={false}
+        failure={null}
+      />
+      <li>
+        <ChatPrompt
+          kind="question"
+          question={question}
+          options={['Heute', 'Morgen']}
+          open={!answer}
+          onAnswer={send}
+          answered={answer || null}
+        />
+      </li>
+      {answer && <ChatMessage role="user" text={answer} />}
+      {writing && <ChatMessage role="assistant" text="" writing speaker="WerkFlow KI" failure={null} />}
+    </ol>
+  );
+  return (
+    <ChatPage
+      kind="ready"
+      title={start ? 'WerkFlow KI' : title}
+      memory={{ href: '#notiz', label: 'Meine Notiz' }}
+      start={start}
+      onNew={() => setStart(true)}
+      chats={{
+        kind: 'ready',
+        content: (
+          <ChatHistoryLink
+            title={title}
+            href="#heizung"
+            threadId="heizung"
+            current={!start}
+            onClick={(event) => {
+              event.preventDefault();
+              setStart(false);
+            }}
+          />
+        ),
+      }}
+      conversation={{
+        kind: 'ready',
+        content: start ? (
+          <ChatStart
+            kind="ready"
+            title="Hallo, ich bin WerkFlow KI."
+            notes={['Prüf die Angaben am Auftrag.', 'Lies jede Karte vor dem Bestätigen.']}
+          >
+            <ChatPrompt kind="task" label={task} onAsk={() => send(task)} />
+          </ChatStart>
+        ) : (
+          thread
+        ),
+      }}
+      composer={composer}
+    />
+  );
+}
+
+export function ChatBlock() {
+  return (
+    <Group title="Chat" note="Am Handy findest du die letzten Chats auf der Startseite.">
+      <Stage height={580}>
+        <FoundationChat />
+      </Stage>
+      <Stage height={430}>
+        <div className="flex h-full flex-col bg-background">
+          <ChatConversation
+            start={false}
+            conversation={{
+              kind: 'loading',
+              skeleton: (
+                <>
+                  <ol>
+                    <ChatMessage role="loading" />
+                  </ol>
+                  <ChatPrompt kind="loading" />
+                </>
+              ),
+            }}
+            composer={<ChatComposer kind="loading" />}
+          />
+        </div>
+      </Stage>
+    </Group>
+  );
+}

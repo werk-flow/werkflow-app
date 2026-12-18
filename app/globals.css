@@ -408,6 +408,9 @@
   /* Page titles. */
   --text-2xl: 1.625rem;
   --text-2xl--line-height: 2rem;
+  /* The greeting at the start of a conversation. */
+  --text-greeting: 2.5rem;
+  --text-greeting--line-height: 1.1;
 
   /* The figure font runs small, so it has its own steps: a time in a calendar entry, a time in a
      row, a key figure, the running time. */
@@ -427,6 +430,7 @@
     --text-action: 0.875rem;
     --text-sm: 0.9375rem;
     --text-2xl: 1.5rem;
+    --text-greeting: 1.5rem;
     --text-figure-key: 1.625rem;
     --text-figure-running: 4rem;
   }

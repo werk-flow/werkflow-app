@@ -20,6 +20,7 @@ declare global {
       | 'interaction-registry'
       | 'focus'
       | 'foundation'
+      | 'chat-page'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'
