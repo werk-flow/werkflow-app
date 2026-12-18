@@ -1,5 +1,6 @@
 import { CreateRequestDialog } from '@/components/anfragen/create-request-dialog';
-import { PageActionProvider } from '@/components/shared/page-action';
+import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
+import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
 import type { CreateClientRequestInput } from '@/lib/requests/actions';
 import type { ClientRequestResult } from '@/lib/requests/types';
@@ -33,6 +34,7 @@ export function RequestCaptureContractFixture(): React.JSX.Element {
       <main>
         <h1>Komponentenverträge</h1>
         <PageActionProvider>
+          <PageActionButton>{REQUEST_LIST.create}</PageActionButton>
           <CreateRequestDialog assignees={[]} currentUserId="contract-user" />
         </PageActionProvider>
       </main>

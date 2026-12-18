@@ -63,6 +63,13 @@ export function usePageActionLoader(preload: (() => void) | null, waiting: boole
   }, [setLoader, preload, waiting]);
 }
 
+/** Keep the slot occupied and the trigger busy until the dialog's data arrives. */
+const alreadyLoading = () => undefined;
+export function PageActionLoading(): null {
+  usePageActionLoader(alreadyLoading, true);
+  return null;
+}
+
 /**
  * Rendered by a region whose read failed in place of its content: the dialog
  * the header button opens lives in that content, so the button hides until the

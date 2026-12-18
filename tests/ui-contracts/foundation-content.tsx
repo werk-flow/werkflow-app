@@ -1,3 +1,4 @@
+import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
@@ -274,6 +275,7 @@ export function PageBlock() {
       title="Seitenaufbau"
       purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
     >
+      <FoundationList />
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">
           <PageShell>
