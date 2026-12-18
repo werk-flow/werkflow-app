@@ -9,17 +9,21 @@ import { SCOPE_ROOT } from './patterns';
 // 1. The root: the one part outermost in the scope root, as lib/testing/drift/patterns.ts found it.
 // 2. Exactly the regions the layout names show. What shows of an element is its rect clipped by each ancestor
 //    that hides its overflow without scrolling, and sideways by the viewport or the dialog; clipped to
-//    nothing, it is hidden. Content below the fold, or in a scroll container, scrolls into view and shows.
-//    A region extends over what shows of it and its content within the root's scroll bodies, so a list
-//    spilling out of its region runs into the next row, while the same list in a scroll body stays inside.
-// 3. Each region stands in the region the layout puts it in. 4. Rows stack, and a row runs left to right.
-// 5. A docked region ends at the root's bottom; in main, such a root ends where main's content ends. In a dialog the
-//    root's bottom is the dialog's.
-// 6. A part nests in another only where the layout names it. One shown only while rows are selected shows
-//    exactly then. A floating one covers none of its region's content, scrolled to its end, and stays
-//    within the region's width and the viewport.
+//    nothing, it is hidden. Content below the fold, or in a scroll container that itself shows, scrolls into
+//    view and shows.
+// 3. Each region stands in the region the layout puts it in. 4. Rows stack, and a row runs left to right on
+//    one line. Two regions compare in the scroll context they share: a scroll body holding both moves them
+//    together, one holding only the one keeps its content inside it. So a list spilling out of its region
+//    runs into the next row, while the same list in a scroll body stays inside.
+// 5. A docked region ends at the root's bottom; in main, such a root ends where main's content ends. In a
+//    dialog the root's bottom is the dialog's.
+// 6. A part nests in another only where the layout names it, once. One shown only while rows are selected
+//    shows exactly then. A floating one covers none of its region's content, its own scroll bodies and the
+//    page scrolled to their ends, and stays within the region's width and the viewport.
 
 type Box = { left: number; top: number; right: number; bottom: number };
+/** One step from a part to a part nested in it: the region it stands in and its pattern. */
+type Step = { region: string; pattern: string };
 type LayoutHelpers = {
   root: Element;
   /** The edge docked regions end at. */
@@ -30,8 +34,13 @@ type LayoutHelpers = {
    * `within`: the root's scroll bodies hold their content. Clipped to nothing, it is hidden.
    */
   box: (element: Element, within?: Element) => Box | null;
-  /** What shows of an element and of everything in it: content that spills out of a region counts as its. */
-  extent: (element: Element) => Box | null;
+  /**
+   * What shows of an element and of everything in it, in the scroll context `within`: content that spills
+   * out of a region counts as its.
+   */
+  extent: (element: Element, within: Element) => Box | null;
+  /** The part at `path`: each step the region a nested part stands in and its pattern. */
+  partAt: (path: readonly Step[]) => Element | undefined;
   /** The shown regions a part marks itself, by name. */
   regions: (part: Element) => Map<string, Element[]>;
   /** The region of `part` that holds `element`, or null at the part's top. */
@@ -75,8 +84,12 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
         top = Math.max(top, outer.top + at.clientTop);
         bottom = Math.min(bottom, outer.top + at.clientTop + at.clientHeight);
       }
-      freeX ||= !inBody && scrolls(style.overflowX);
-      freeY ||= !inBody && scrolls(style.overflowY);
+      const freesX: boolean = !freeX && !inBody && scrolls(style.overflowX);
+      const freesY: boolean = !freeY && !inBody && scrolls(style.overflowY);
+      // Content scrolls into view only where the scroll container itself shows.
+      if ((freesX || freesY) && !box(at)) return null;
+      freeX ||= freesX;
+      freeY ||= freesY;
     }
     const edges = {
       left: Math.round(freeX ? left : Math.max(left, frame.left)),
@@ -86,9 +99,9 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
     };
     return edges.right > edges.left && edges.bottom > edges.top ? edges : null;
   };
-  const extent = (element: Element): Box | null =>
+  const extent = (element: Element, within: Element): Box | null =>
     [element, ...element.querySelectorAll('*')].reduce<Box | null>((union, inner) => {
-      const edges = box(inner, root);
+      const edges = box(inner, within);
       if (!edges || !union) return union ?? edges;
       return {
         left: Math.min(union.left, edges.left),
@@ -111,6 +124,7 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
     regions: unopened,
     regionAround: unopened,
     nestedParts: unopened,
+    partAt: unopened,
     problems,
   };
   return null;
@@ -168,19 +182,29 @@ function openParts(): void {
         name !== 'section' && name !== 'page-tabs' && ownerOf(inner) === part && helpers.box(inner) !== null
       );
     });
+  helpers.partAt = (path) =>
+    path.reduce<Element | undefined>(
+      (part, step) =>
+        part &&
+        helpers
+          .nestedParts(part)
+          .find(
+            (inner) =>
+              inner.getAttribute('data-pattern') === step.pattern &&
+              helpers.regionAround(part, inner) === step.region,
+          ),
+      helpers.root,
+    );
 }
 
-/** The part at `path`: the patterns of the nested parts leading from the root to it. */
-type PartCheck = { path: string[]; arrangement: Arrangement<string> };
+type PartCheck = { path: Step[]; arrangement: Arrangement<string> };
 
 /** Runs in the page: one part's regions, their parents, rows and docked regions. */
 function checkPart({ path, arrangement }: PartCheck): void {
   const helpers = window.__driftLayout;
   if (!helpers) throw new Error('The layout check is not open.');
   const { extent, regions, regionAround, problems, floor } = helpers;
-  let part: Element | undefined = helpers.root;
-  for (const step of path)
-    part = part && helpers.nestedParts(part).find((inner) => inner.getAttribute('data-pattern') === step);
+  const part = helpers.partAt(path);
   if (!part) return;
   const name = part.getAttribute('data-pattern');
   const add = (problem: string): number => problems.push(`${name}: ${problem}`);
@@ -203,23 +227,41 @@ function checkPart({ path, arrangement }: PartCheck): void {
     else if (around !== parent)
       add(`${region} stands in ${around ?? 'the top'}, not in ${parent ?? 'the top'}`);
   }
+  // Two regions compare in the scroll context they share: a scroll body holding both moves them together, one
+  // holding only the one keeps its content inside it.
+  const pair = (first: Element, then: Element): [Box, Box] | null => {
+    let shared = first.parentElement;
+    while (shared && !shared.contains(then)) shared = shared.parentElement;
+    const a = shared && extent(first, shared);
+    const b = shared && extent(then, shared);
+    return a && b ? [a, b] : null;
+  };
   for (const [parent, rows] of lists) {
-    let above = -Infinity;
-    for (const row of rows) {
-      const edges = (typeof row === 'string' ? [row] : row).flatMap((region) => {
+    const placed = rows.map((row) =>
+      (typeof row === 'string' ? [row] : row).flatMap((region) => {
         const element = shown.get(region)?.[0];
-        const edge = element ? extent(element) : null;
-        return edge ? [{ region, ...edge }] : [];
-      });
-      edges.forEach((edge, index) => {
-        if (edge.top < above)
-          add(`${edge.region} starts above the end of the row before it in ${parent ?? 'the top'}`);
-        const before = edges[index - 1];
-        if (before && edge.left < before.right)
-          add(`${edge.region} starts left of the end of ${before.region}`);
-      });
-      above = Math.max(above, ...edges.map((edge) => edge.bottom));
-    }
+        return element ? [{ region, element }] : [];
+      }),
+    );
+    placed.forEach((row, index) =>
+      row.forEach((entry, at) => {
+        const earlier = placed.slice(0, index).flat();
+        if (
+          earlier.some((above) => {
+            const edges = pair(above.element, entry.element);
+            return edges !== null && edges[1].top < edges[0].bottom;
+          })
+        )
+          add(`${entry.region} starts above the end of the row before it in ${parent ?? 'the top'}`);
+        const before = row[at - 1];
+        const edges = before ? pair(before.element, entry.element) : null;
+        if (!before || !edges) return;
+        const [left, right] = edges;
+        if (right.left < left.right) add(`${entry.region} starts left of the end of ${before.region}`);
+        if (right.top >= left.bottom || right.bottom <= left.top)
+          add(`${entry.region} does not share a row with ${before.region}`);
+      }),
+    );
   }
   for (const region of arrangement.docked ?? []) {
     const element = shown.get(region)?.[0];
@@ -229,18 +271,15 @@ function checkPart({ path, arrangement }: PartCheck): void {
   }
 }
 
-type NestedCheck = { path: string[]; nested: Partial<Record<string, Nested>>; selected: boolean };
+type NestedCheck = { path: Step[]; nested: Partial<Record<string, Nested>>; selected: boolean };
 
 /** Runs in the page: parts nested only where and when the layout names them, and floating ones covering nothing. */
 function checkNesting({ path, nested, selected }: NestedCheck): void {
   const helpers = window.__driftLayout;
   if (!helpers) throw new Error('The layout check is not open.');
   const { box, regionAround, problems, root } = helpers;
-  let part: Element | undefined = helpers.root;
-  for (const step of path)
-    part = part && helpers.nestedParts(part).find((inner) => inner.getAttribute('data-pattern') === step);
-  if (!part) return;
-  const host = part;
+  const host = helpers.partAt(path);
+  if (!host) return;
   const inners = helpers.nestedParts(host);
   for (const inner of inners) {
     const region = regionAround(host, inner);
@@ -253,10 +292,12 @@ function checkNesting({ path, nested, selected }: NestedCheck): void {
   }
   for (const [region, named] of Object.entries(nested)) {
     if (!named) continue;
-    const inner = inners.find(
+    const matching = inners.filter(
       (candidate) =>
         candidate.getAttribute('data-pattern') === named.pattern && regionAround(host, candidate) === region,
     );
+    const inner = matching[0];
+    if (matching.length > 1) problems.push(`${named.pattern} shows ${matching.length} times in ${region}`);
     if (!inner && (named.when !== 'selected' || selected))
       problems.push(`${named.pattern} does not show in ${region}`);
     const holder = helpers.regions(host).get(region)?.[0];
@@ -266,8 +307,11 @@ function checkNesting({ path, nested, selected }: NestedCheck): void {
   function checkFloat(inner: Element, holder: Element): void {
     const name = inner.getAttribute('data-pattern');
     const region = holder.getAttribute('data-pattern-region');
-    // Scrolled to its end, the region's content still ends above the floating part.
-    const scrollers = [holder, ...ancestors(holder)].filter((at) => at.scrollHeight > at.clientHeight);
+    // Scrolled to its end, its scroll bodies' and the page's included, the region's content still ends above
+    // the floating part.
+    const scrollers = [...holder.querySelectorAll('*'), holder, ...ancestors(holder)].filter(
+      (at) => !inner.contains(at) && at.scrollHeight > at.clientHeight,
+    );
     const before = scrollers.map((scroller) => scroller.scrollTop);
     for (const scroller of scrollers) scroller.scrollTop = scroller.scrollHeight;
     const floating = box(inner);
@@ -346,14 +390,14 @@ export async function layoutFindings(
 
 async function checkTree(
   page: Page,
-  path: string[],
+  path: Step[],
   arrangement: Arrangement<string>,
   selected: boolean,
 ): Promise<void> {
   await page.evaluate(checkPart, { path, arrangement });
   const nested = arrangement.nested ?? {};
   await page.evaluate(checkNesting, { path, nested, selected });
-  for (const part of Object.values(nested))
+  for (const [region, part] of Object.entries(nested))
     if (part && (part.when !== 'selected' || selected))
-      await checkTree(page, [...path, part.pattern], part, selected);
+      await checkTree(page, [...path, { region, pattern: part.pattern }], part, selected);
 }

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
 // The pages of the layout check's planted-defect proofs (drift-layouts.spec.ts): a list page, a chat page,
-// a form taller than the phone and a dialog marked as #998's parts mark themselves, each arranged as its layout in the spec says, plus
-// the one fault the spec names. Plain blocks stand in for the parts' content: only the arrangement counts.
+// a form taller than the phone and a dialog marked as #998's parts mark themselves, each arranged as its
+// layout in the spec says, plus the one fault the spec names. Plain blocks stand in for the parts' content: only the arrangement counts.
 // The page carries only the classes the app's stylesheet holds; other lengths are inline.
 
 export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog';
@@ -23,6 +23,10 @@ const LAYOUT_FAULTS = [
   'stray-dialog-colour',
   'clipped-actions',
   'aside-chats',
+  'stacked-columns',
+  'swapped-in-scroll',
+  'hidden-scroller',
+  'second-form',
 ] as const;
 export type LayoutFault = (typeof LAYOUT_FAULTS)[number];
 
@@ -64,13 +68,13 @@ function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selecte
           {fault !== 'swapped' && tabs}
         </div>
         {fault === 'extra' && <div data-pattern-region="filters">Gewerk</div>}
-        <div
-          data-pattern-region="results"
-          className="relative"
-          style={fault === 'covered-last-row' ? undefined : { paddingBottom: '3.5rem' }}
-        >
-          {/* A long list in its scroll body stays inside its region; spilled out, it runs into the next row. */}
-          <div className={fault === 'spilled-list' ? 'max-h-64' : 'max-h-64 overflow-auto'}>
+        <div data-pattern-region="results" className="relative">
+          {/* A long list in its scroll body stays inside its region; spilled out, it runs into the next row.
+              Its end leaves room for the bulk bar, so the last row shows once the body is scrolled to its end. */}
+          <div
+            className={fault === 'spilled-list' ? 'max-h-64' : 'max-h-64 overflow-auto'}
+            style={fault === 'covered-last-row' ? undefined : { paddingBottom: '3.5rem' }}
+          >
             <Rows count={40} />
           </div>
           {fault === 'unnamed-nested' && (
@@ -109,11 +113,20 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
         <div
           data-pattern="chat-page"
           className={
-            fault === 'short-root' ? 'flex flex-col md:flex-row' : 'flex min-h-0 flex-1 flex-col md:flex-row'
+            fault === 'short-root'
+              ? 'flex flex-col md:flex-row'
+              : fault === 'stacked-columns'
+                ? 'flex min-h-0 flex-1 flex-col'
+                : 'flex min-h-0 flex-1 flex-col md:flex-row'
           }
         >
           {chats(fault === 'aside-chats' ? 'md:w-64' : 'hidden md:block md:w-64')}
-          <div data-pattern-region="conversation" className="flex min-h-0 flex-1 flex-col">
+          {/* Stacked, the conversation still starts right of the chats, but below them. */}
+          <div
+            data-pattern-region="conversation"
+            className="flex min-h-0 flex-1 flex-col"
+            style={fault === 'stacked-columns' ? { marginLeft: '16rem' } : undefined}
+          >
             <div data-pattern-region="header">
               <h1 className="text-2xl font-semibold">KI-Assistent</h1>
             </div>
@@ -134,24 +147,47 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
   );
 }
 
-/** A form longer than the phone: the page scrolls to its actions, unless a box that does not scroll cuts them off. */
+/**
+ * A form longer than the phone: the page scrolls to its actions, unless a box that does not scroll cuts them
+ * off. Two faults put the regions in a scroll body below its fold: swapped, or with the body itself cut off.
+ */
 function FormPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
+  const fields = (
+    <div data-pattern-region="fields">
+      <Rows count={40} />
+    </div>
+  );
+  const actions = <div data-pattern-region="actions">Abbrechen · Speichern</div>;
+  const body =
+    fault === 'swapped-in-scroll' ? (
+      <div className="overflow-auto" style={{ height: '10rem' }}>
+        <Rows count={12} />
+        {actions}
+        {fields}
+      </div>
+    ) : fault === 'hidden-scroller' ? (
+      <div className="overflow-hidden" style={{ height: '6rem' }}>
+        <div style={{ height: '10rem' }} />
+        <div className="overflow-auto" style={{ height: '10rem' }}>
+          {fields}
+          {actions}
+        </div>
+      </div>
+    ) : (
+      <div
+        className={fault === 'clipped-actions' ? 'flex max-h-96 flex-col gap-4 overflow-hidden' : 'contents'}
+      >
+        {fields}
+        {actions}
+      </div>
+    );
   return (
     <main className="bg-background p-4 text-foreground">
       <form data-pattern="form" className="flex flex-col gap-4">
         <div data-pattern-region="header">
           <h1 className="text-2xl font-semibold">Mitarbeiter</h1>
         </div>
-        <div
-          className={
-            fault === 'clipped-actions' ? 'flex max-h-96 flex-col gap-4 overflow-hidden' : 'contents'
-          }
-        >
-          <div data-pattern-region="fields">
-            <Rows count={40} />
-          </div>
-          <div data-pattern-region="actions">Abbrechen · Speichern</div>
-        </div>
+        {body}
       </form>
     </main>
   );
@@ -182,6 +218,12 @@ function DialogLayer({ fault }: { fault: LayoutFault | undefined }): ReactNode {
                 Abbrechen · Speichern
               </div>
             </form>
+            {fault === 'second-form' && (
+              <form data-pattern="form">
+                <div data-pattern-region="actions">Löschen</div>
+                <div data-pattern-region="fields">Grund</div>
+              </form>
+            )}
           </div>
         </div>
       </div>

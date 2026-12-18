@@ -187,6 +187,25 @@ const FAULTS: readonly {
     problem: 'chat-page: chats stands in the top, not in conversation',
   },
   {
+    fault: 'stacked-columns',
+    page: 'chat',
+    width: 1280,
+    problem: 'chat-page: conversation does not share a row with chats',
+  },
+  {
+    fault: 'swapped-in-scroll',
+    page: 'form',
+    width: 375,
+    problem: 'form: actions starts above the end of the row before it in the top',
+  },
+  {
+    fault: 'hidden-scroller',
+    page: 'form',
+    width: 375,
+    problem: 'form: fields is named, but does not show',
+  },
+  { fault: 'second-form', page: 'dialog', width: 1280, problem: 'form shows 2 times in body' },
+  {
     fault: 'undocked-dialog-actions',
     page: 'dialog',
     width: 375,
