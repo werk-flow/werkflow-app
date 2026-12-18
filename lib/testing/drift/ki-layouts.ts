@@ -18,6 +18,8 @@ const start = {
   1280: desktop,
 } as const;
 const panel = { rows: ['header', 'conversation', 'composer'], docked: ['composer'] } as const;
+const memoryPage = { rows: ['header', 'fields', 'actions'] } as const;
+const memory = { pattern: 'form', 375: memoryPage, 1280: memoryPage } as const;
 
 export const KI_LAYOUTS = {
   'admin-ki': chat,
@@ -29,4 +31,7 @@ export const KI_LAYOUTS = {
   'buero-ki-start': start,
   'employee-ki-start': start,
   'admin-ki-auftrag': { pattern: 'chat-panel', scope: 'layer', 375: panel, 1280: panel },
+  'admin-ki-gedaechtnis': memory,
+  'buero-ki-gedaechtnis': memory,
+  'employee-ki-gedaechtnis': memory,
 } as const;

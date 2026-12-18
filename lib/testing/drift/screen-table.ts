@@ -90,6 +90,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-ki-fehler': chat,
   'employee-ki': chat,
   'admin-ki-gedaechtnis': form,
+  'buero-ki-gedaechtnis': form,
   'employee-ki-gedaechtnis': form,
   'admin-ki-wissen': list(),
   'admin-dokumente': list(),

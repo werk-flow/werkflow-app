@@ -20,8 +20,8 @@ declare global {
 const FIRST = 'Kurze Antworten, bitte.';
 window.uiContractMemoryRefreshLate = false;
 window.uiContractMemoryReleaseRefresh = null;
-window.uiContractMemoryReadFails = false;
-window.uiContractMemory = {
+window.uiContractMemoryReadFails ??= false;
+window.uiContractMemory ??= {
   content: FIRST,
   version: 1,
   versions: [{ version: 1, content: FIRST, source: 'person', createdAt: '2026-12-04T09:00:00.000Z' }],
