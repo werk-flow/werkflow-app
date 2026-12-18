@@ -11,6 +11,7 @@ import { PresentationFixture } from './presentation-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
+import { DriftFixture } from './drift-fixture';
 import {
   CreateClientContractFixture,
   CustomerContractFixture,
@@ -796,6 +797,8 @@ createRoot(root).render(
     <FocusFixture />
   ) : window.uiContractFixture === 'foundation' ? (
     <FoundationPage />
+  ) : window.uiContractFixture === 'drift-measures' ? (
+    <DriftFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'presentation' ? (

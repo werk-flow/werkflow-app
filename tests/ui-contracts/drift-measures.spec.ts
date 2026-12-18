@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test';
+import { grundlagenFindings, type DriftRule } from '../../lib/testing/drift/grundlagen';
+import { outermostPatterns } from '../../lib/testing/drift/patterns';
+import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
+import type { DriftFault } from './drift-fixture';
+import { openContractFixture } from './open-fixture';
+
+// Planted-defect proofs of the drift check's Grundlagen rules (lib/testing/drift/grundlagen.ts,
+// #848 "No drift", rule 4): a page built of registry parts passes, and each planted fault fails its own
+// rule. The page carries the app's compiled stylesheet, so sizes, the type scale and colours are the app's.
+
+async function show(page: Page, width: number, fault?: DriftFault, converted = false): Promise<void> {
+  await page.setViewportSize({ width, height: 900 });
+  await page.addInitScript(
+    ({ name, asConverted }) => {
+      window.uiContractDriftFault = name;
+      window.uiContractDriftConverted = asConverted;
+    },
+    { name: fault, asConverted: converted },
+  );
+  await openContractFixture(page, 'drift-measures', { stylesheet: true, heading: 'Aufträge' });
+  await placeGrundlagenProbes(page);
+}
+
+for (const width of [375, 1280])
+  for (const scheme of ['light', 'dark'] as const)
+    test(`a page of registry parts follows Grundlagen at ${width} px, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await show(page, width);
+      expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+    });
+
+const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
+  'resized-button': 'size',
+  'off-scale-text': 'type',
+  'stray-text-colour': 'colour',
+  'faded-text': 'colour',
+  'stray-fill': 'colour',
+  'unlisted-icon': 'glyph',
+  'status-coloured-icon': 'glyph',
+  'own-disc': 'glyph',
+  'second-primary': 'primary',
+};
+
+const faults = Object.keys(FAULTS).filter((name): name is DriftFault => name in FAULTS);
+
+for (const fault of faults)
+  test(`the fault ${fault} breaks the ${FAULTS[fault]} rule, and only it`, async ({ page }) => {
+    await show(page, 1280, fault);
+    const findings = await grundlagenFindings(page, grundlagenReference().glyphs);
+    expect([...new Set(findings.map(({ rule }) => rule))], JSON.stringify(findings)).toEqual([FAULTS[fault]]);
+  });
+
+// Rule 7, no page left behind: a screen off the unconverted list renders its page part as its root.
+test('a hand-built page has no page part as its root, a converted one has its own', async ({ page }) => {
+  await show(page, 1280);
+  expect(await outermostPatterns(page)).toEqual([]);
+  await show(page, 1280, undefined, true);
+  expect(await outermostPatterns(page)).toEqual(['list-page']);
+  expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+});

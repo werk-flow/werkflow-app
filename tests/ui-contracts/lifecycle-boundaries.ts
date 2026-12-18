@@ -14,12 +14,17 @@ type LifecycleBoundaryState = {
 
 declare global {
   interface Window {
+    /** The planted fault of the drift-measures fixture (drift-fixture.tsx). */
+    uiContractDriftFault?: string | undefined;
+    /** Whether the drift-measures fixture renders its page as a converted one, inside its page part. */
+    uiContractDriftConverted?: boolean;
     uiContractFixture:
       | 'planning-options'
       | 'presentation'
       | 'interaction-registry'
       | 'focus'
       | 'foundation'
+      | 'drift-measures'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'
