@@ -1,6 +1,5 @@
 // Rule test: each converted screen has a layout, every layout keeps its pattern's order rules, a nested part
 // brings only what its host lacks, and a part shown only while rows are selected has a capture that selects.
-// The KI panel, a layer of no screen, keeps them too.
 import { expect, test } from 'bun:test';
 import { KI_LAYOUTS, KI_PANEL_LAYOUT } from '../drift/ki-layouts';
 import { LAYOUTS, layoutProblems, needsSelectedCapture, type Layout } from '../drift/layouts';
@@ -115,8 +114,9 @@ test('a part nests only in a region the layout shows', () => {
   );
 });
 
-test('the KI panel over the job sheet keeps the chat panel’s order rules', () => {
-  expect(layoutProblems(KI_PANEL_LAYOUT)).toEqual([]);
+test('the job capture checks the same open KI panel as its component contract', () => {
+  expect(LAYOUTS['admin-ki-auftrag']).toBe(KI_PANEL_LAYOUT);
+  expect(KI_PANEL_LAYOUT.scope).toBe('layer');
 });
 
 test('on the phone the recent chats stand in the conversation, never in an aside, and the composer docks', () => {

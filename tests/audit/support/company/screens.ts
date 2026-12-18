@@ -3,9 +3,14 @@ import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
 import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
+import { KI_REPLAY, kiPanel } from '../../../golden/support/steps/ki';
 import type { KiRole } from '../../../golden/support/db/ki';
 import type { TestWorld } from '../../../golden/support/world';
 import type { StandaloneRoute } from '../../../../lib/testing/selection/standalone-route-inventory';
+import { shellSettlePlan } from '../acceptance-settle-plan';
+import type { DialogOpener } from '../dialog-opener';
+import { openLayerAt } from '../open-layer';
+import { settleShell } from '../settle-shell';
 import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { seedCompany } from './company';
@@ -20,7 +25,6 @@ type CompanyRoute = InventoriedRoute | StandaloneRoute;
 /** A screen of the company: who opens it, and the words on it that only its own data puts there. */
 export type CompanyScreen = {
   id: string;
-  role: KiRole | 'support';
   route: CompanyRoute;
   /** The address behind the route's pattern, or a tab of the page. */
   at?: (company: Company) => string;
@@ -34,7 +38,7 @@ export type CompanyScreen = {
   reveal?: string;
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
-};
+} & ({ role: KiRole; dialog?: DialogOpener } | { role: 'support'; dialog?: never });
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
   await prepareMonth(page, world);
@@ -318,6 +322,17 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/zeiterfassung/einstellungen',
     shows: ['Gilt heute'],
+  },
+  {
+    id: 'admin-ki-auftrag',
+    role: 'admin',
+    route: '/auftraege/[jobNumber]',
+    at: job('122'),
+    dialog: {
+      trigger: async ({ page }) => page.getByRole('button', { name: KI_REPLAY.panelButton, exact: true }),
+      layer: kiPanel,
+    },
+    shows: [KI_REPLAY.panelTask],
   },
   {
     id: 'buero-ki',
@@ -685,11 +700,21 @@ export async function openCompanyScreen(
   page: Page,
   world: TestWorld,
   screen: CompanyScreen,
+  width: number,
 ): Promise<Locator> {
   const company = await companyFor(world);
-  await openSurface(page, { route: screen.at?.(company) ?? screen.route });
+  const route = screen.at?.(company) ?? screen.route;
+  await openSurface(page, { route });
   await screen.prepare?.(page, world);
-  const scope = page.getByRole('main').locator('[data-page-body]');
+  let scope = page.getByRole('main').locator('[data-page-body]');
+  if (screen.dialog) {
+    const context = { page, world, role: screen.role, businessDate: company.today, route };
+    const { layer } = await openLayerAt(context, screen.dialog, width, {
+      fresh: false,
+      beforeOpen: () => settleShell(page, shellSettlePlan('dialog').beforeOpen),
+    });
+    scope = layer;
+  }
   await expectData(scope, screen);
   return scope;
 }

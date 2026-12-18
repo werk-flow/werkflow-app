@@ -9,7 +9,7 @@ import { DESKTOP, VIEWPORT_HEIGHT } from '../open-layer-plan';
 import { openCompanyScreen, type CompanyScreen } from './screens';
 import { switchScheme } from '../../../../lib/testing/scheme';
 
-/** One look at an open company screen: the page and its main scope at one width in one scheme. */
+/** One look at an open company screen: the page and its open layer or main scope at one width in one scheme. */
 export type CompanyView = { page: Page; scope: Locator; width: number; scheme: 'light' | 'dark' };
 
 type Opener = {
@@ -35,12 +35,16 @@ export async function inEachCompanyView(
     role === 'support'
       ? (await createSupportPage({ browser, baseUrl: baseURL })).page
       : await rolePage(role, { user: users[role], organizationId });
-  const scope = await openCompanyScreen(page, world, screen);
+  let scope: Locator | undefined;
   for (const width of widths) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? DESKTOP.height });
+    // Open a layer from its trigger at each width. A page keeps its state when the viewport narrows.
+    if (!scope || screen.dialog) scope = await openCompanyScreen(page, world, screen, width);
     for (const scheme of ['light', 'dark'] as const) {
       await switchScheme(page, scheme);
-      await (role === 'support' ? settled(page) : expectReady(page, scope, 'page'));
+      await (role === 'support'
+        ? settled(page)
+        : expectReady(page, scope, screen.dialog ? 'dialog' : 'page'));
       await look({ page, scope, width, scheme });
     }
   }
