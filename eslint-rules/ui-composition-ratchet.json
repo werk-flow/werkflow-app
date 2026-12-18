@@ -1,7 +1,5 @@
 {
   "boxes": [
-    "app/(app)/anfragen/[requestId]/loading.tsx:07fff82136845d20:1",
-    "app/(app)/anfragen/[requestId]/loading.tsx:07fff82136845d20:2",
     "app/(app)/auftraege/[jobNumber]/loading.tsx:07fff82136845d20:1",
     "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:1",
     "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:2",
@@ -15,10 +13,7 @@
     "app/not-found.tsx:ea84eaf5e8169994:1",
     "components/anfragen/create-request-customer-fields.tsx:82c99dea36bb124c:1",
     "components/anfragen/edit-request-caller-fields.tsx:82c99dea36bb124c:1",
-    "components/anfragen/request-customer-card.tsx:07fff82136845d20:1",
     "components/anfragen/request-customer-card.tsx:82c99dea36bb124c:1",
-    "components/anfragen/request-facts-card.tsx:07fff82136845d20:1",
-    "components/anfragen/request-history-card.tsx:07fff82136845d20:1",
     "components/anfragen/request-outcome-notices.tsx:6c733d370e0bdfb0:1",
     "components/anfragen/request-outcome-notices.tsx:6c733d370e0bdfb0:2",
     "components/anfragen/request-outcome-notices.tsx:6c733d370e0bdfb0:3",

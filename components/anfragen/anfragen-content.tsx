@@ -184,9 +184,8 @@ function AnfragenTable({
               key={entry.request.id}
               interactive
               onClick={() => {
-                const href = `/anfragen/${entry.request.id}`;
-                remember?.(href, entry.request.summary);
-                router.push(href);
+                remember?.(`/anfragen/${entry.request.id}`, entry.request.summary);
+                router.push(`/anfragen/${entry.request.id}`);
               }}
               {...rowIntentPrefetch(() => router.prefetch(`/anfragen/${entry.request.id}`))}
             >

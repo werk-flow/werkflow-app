@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -148,9 +149,7 @@ function Next({ step }: { step: NextStep | NonNullable<Loading['next']> }) {
         {'action' in step ? (
           <>
             <div className="flex min-w-0 items-start gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                <step.action.icon className="size-4" aria-hidden />
-              </span>
+              <KindIcon action={step.action.icon} />
               <div>
                 <p className="text-sm font-semibold">Nächster Schritt: {step.title}</p>
                 {step.detail && <p className="mt-1 text-action text-muted-foreground">{step.detail}</p>}
