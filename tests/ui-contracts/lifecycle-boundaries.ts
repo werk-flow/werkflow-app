@@ -21,6 +21,7 @@ declare global {
       | 'focus'
       | 'foundation'
       | 'chat-page'
+      | 'form-page'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'

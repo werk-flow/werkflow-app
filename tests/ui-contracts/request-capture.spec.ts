@@ -58,3 +58,30 @@ test('a retry after a lost answer reuses the attempt key; the next opening gets 
   expect(keys[2]).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
   expect(keys[2]).not.toBe(firstKey);
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the request form keeps a failed save and its retry in view`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'request-capture', { stylesheet: true });
+    await page.getByRole('button', { name: 'Anfrage erfassen' }).click();
+    const dialog = page.getByRole('dialog');
+    const form = dialog.locator('[data-pattern="form"]');
+    await expect(form.locator('[data-pattern-region="header"]')).toHaveCount(0);
+    const save = form.getByRole('button', { name: 'Anfrage erfassen' });
+    const cancel = form.getByRole('button', { name: 'Abbrechen' });
+    await form.getByLabel('Anliegen').fill('Warmwasser fällt aus');
+    await save.click();
+    await heldSaveKeys(page, 1);
+    if (width === 375) await expect(cancel).toBeHidden();
+    else await expect(cancel).toBeDisabled();
+    await answerHeldWrite(page, 'lost');
+    await expect(form.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    if (width === 1280) {
+      await cancel.click();
+      await expect(dialog).toBeHidden();
+    }
+  });
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { FormPair } from '@/components/shared/form-layout';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -42,7 +43,7 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <FormPair>
         <Field label="Kategorie" htmlFor={`${idPrefix}-category`}>
           <Select
             value={category}
@@ -85,7 +86,7 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
             </SelectContent>
           </Select>
         </Field>
-      </div>
+      </FormPair>
 
       {urgency === 'notfall' && (
         <p role="note" className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm">

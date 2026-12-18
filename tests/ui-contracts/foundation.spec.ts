@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { nextFrames } from '../audit/support/layout-measure';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 const FONTS = resolve(__dirname, '../../fonts');
 
@@ -237,5 +237,80 @@ for (const width of [375, 1280, 1920]) {
     await stop.click();
     await expect(input).toHaveValue('Neue Frage');
     await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
+  });
+}
+
+for (const width of [375, 1280, 1920]) {
+  test(`the form at ${width} px keeps edits through a failed submit and sends them on retry`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-page', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const main = page.getByRole('main');
+    const root = main.locator(':scope > [data-pattern="form"]');
+    await expect(root).toHaveCount(1);
+    await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
+    const headings = root.getByRole('heading', { level: 2 });
+    const dimensions = await headings.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { fontSize, marginBottom } = getComputedStyle(node);
+        const section = node.closest('section');
+        return [fontSize, marginBottom, section && getComputedStyle(section).marginTop];
+      }),
+    );
+    expect(dimensions).toEqual([
+      ['16px', '14px', '0px'],
+      ['16px', '14px', '30px'],
+    ]);
+    const description = root
+      .locator('[data-pattern-region="header"]')
+      .getByText('Ergänze die Angaben für das Telefonat.');
+    if (width === 375) await expect(description).toBeHidden();
+    else await expect(description).toBeVisible();
+    const first = root.getByRole('textbox', { name: 'Name' });
+    const second = root.getByRole('textbox', { name: 'Betrieb' });
+    const note = root.getByRole('textbox', { name: 'Notiz' });
+    const actions = root.locator('[data-pattern-region="actions"]');
+    const save = actions.getByRole('button', { name: 'Speichern' });
+    const cancel = actions.getByRole('link', { name: 'Abbrechen' });
+    const rect = async (control: Locator) =>
+      control.evaluate((node) => {
+        const { left, top, bottom, right, width } = node.getBoundingClientRect();
+        return { left, top, bottom, right, width };
+      });
+    const a = await rect(first);
+    const b = await rect(second);
+    if (width === 375) {
+      const back = await rect(root.getByRole('link', { name: 'Anfragen' }));
+      const title = await rect(root.getByRole('heading', { level: 1 }));
+      expect(back.right).toBeLessThanOrEqual(title.left);
+      expect(title.top).toBeLessThan(back.bottom);
+      expect(a.left).toBe(b.left);
+      expect(b.top).toBeGreaterThan(a.bottom);
+      expect((await rect(save)).width).toBe((await rect(actions)).width);
+      await expect(cancel).toBeHidden();
+    } else {
+      expect(a.top).toBe(b.top);
+      expect(b.left).toBeGreaterThan(a.right);
+      expect((await rect(cancel)).right).toBeLessThan((await rect(save)).left);
+      expect((await rect(save)).right).toBe((await rect(actions)).right);
+    }
+    await note.fill('Rückruf morgen');
+    await first.press('Enter');
+    await expect(save).toBeDisabled();
+    await note.fill('Rückruf morgen vormittags');
+    await answerHeldWrite(page, 'lost');
+    await expect(root.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeVisible();
+    await expect(note).toHaveValue('Rückruf morgen vormittags');
+    await save.click();
+    await expect(save).toBeDisabled();
+    expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input))).toEqual([
+      'Rückruf morgen',
+      'Rückruf morgen vormittags',
+    ]);
+    await answerHeldWrite(page, null);
+    await expect(save).toBeEnabled();
+    await expect(root.locator('[data-pattern-region="feedback"]')).toHaveCount(0);
   });
 }
