@@ -4,6 +4,7 @@ import { KiMemory } from '@/components/ki/ki-memory';
 import { KiMemorySkeleton } from '@/components/loading-states/ki-memory-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { KiNotReleased } from '@/components/shared/ki-release';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readOwnPersonMemory } from '@/lib/ai/memory/person-memory';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
@@ -18,12 +19,7 @@ const loadError = <RegionLoadError title="Die Notiz konnte nicht geladen werden"
 async function KiMemoryData() {
   const auth = await resolveActionContext();
   if (!auth.success) return loadError;
-  if (!isAiReleasedFor(auth.context.orgId))
-    return (
-      <p className="text-sm text-muted-foreground">
-        {AI_PRODUCT_NAME} ist für deinen Betrieb noch nicht freigeschaltet.
-      </p>
-    );
+  if (!isAiReleasedFor(auth.context.orgId)) return <KiNotReleased />;
   const note = await readOwnPersonMemory(auth.context);
   // A failed read still renders the editor's host, so a refresh that fails keeps the person's draft.
   return (

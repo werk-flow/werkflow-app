@@ -1,10 +1,16 @@
+'use client';
+
+import { KiNotReleased, useKiReleased } from '@/components/shared/ki-release';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
 
 // Mirrors `KiMemory`: the intro, the note's field with its save button, and the kept versions.
+// Without WerkFlow KI, the page's notice.
 export function KiMemorySkeleton() {
+  const released = useKiReleased();
+  if (!released) return <KiNotReleased />;
   return (
     <div className="space-y-6">
       <Skeleton className="h-4 w-full max-w-xl" />

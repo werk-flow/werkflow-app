@@ -128,13 +128,22 @@ type SidebarRow = {
 };
 type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
-function useSidebarGroups(): SidebarGroup[] {
+/** The server's sidebar entry where the active organization shows it, else null. */
+export function useShownServerNavEntry(): ServerNavEntry | null {
   const { activeOrg } = useOrganization();
   const serverEntry = useContext(ServerNavEntryContext);
+  return serverEntry && activeOrg && serverEntry.organizationIds.includes(activeOrg.orgId)
+    ? serverEntry
+    : null;
+}
+
+function useSidebarGroups(): SidebarGroup[] {
+  const { activeOrg } = useOrganization();
+  const serverEntry = useShownServerNavEntry();
   const rows = navItemsFor(activeOrg?.role).map(
     (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
-  if (serverEntry && activeOrg && serverEntry.organizationIds.includes(activeOrg.orgId)) {
+  if (serverEntry) {
     const { href, label, group, icon } = serverEntry;
     rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, {
       item: { href, label, group },
