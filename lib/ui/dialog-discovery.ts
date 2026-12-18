@@ -19,6 +19,7 @@ const LAYER_ROOTS: Readonly<Record<string, DialogKind>> = {
  * that layer, keyed by its `title` prop, and its own file holds no layer.
  */
 const WRAPPED_LAYERS: Readonly<Record<string, { file: string; kind: DialogKind }>> = {
+  DialogLayout: { file: 'components/shared/dialog-layout.tsx', kind: 'dialog' },
   ConfirmActionDialog: { file: 'components/shared/confirm-action-dialog.tsx', kind: 'alert-dialog' },
 };
 
@@ -50,6 +51,7 @@ const portalBoundaries = new Set([
   'Dialog',
   'DialogContent',
   'DialogPortal',
+  'DialogLayout',
   'AlertDialog',
   'AlertDialogContent',
   'Sheet',
@@ -284,7 +286,12 @@ function readLayerTitle(sources: ParsedSources, layer: ts.JsxElement, titleTag: 
 }
 
 /** One layer's walk: the parsed sources, the layer root and the contract it fills. */
-type LayerWalk = { sources: ParsedSources; layer: ts.JsxElement; contract: DialogContract };
+type LayerWalk = {
+  sources: ParsedSources;
+  layer: ts.JsxElement;
+  contract: DialogContract;
+  mode?: 'form' | 'read' | undefined;
+};
 
 /**
  * Records a rendered element on the contract: a submitting form, a submit
@@ -359,6 +366,8 @@ function walkLayerElement(
   const opening = ts.isJsxElement(current) ? current.openingElement : current;
   const tag = layerTagName(walk.sources, opening);
   if (current !== walk.layer && portalBoundaries.has(tag)) return;
+  // A read-only use of DialogLayout cannot borrow the submitting form from its other branch.
+  if (walk.mode === 'read' && tag === 'FormLayout') return;
   inForm = recordLayerElement(walk.contract, current, opening, tag, inForm);
   const implementation = editableControls.has(tag)
     ? undefined
@@ -380,6 +389,19 @@ function walkLayer(
   active: ReadonlySet<ts.Node>,
   children: readonly ts.JsxChild[] = [],
 ): void {
+  // Only the active DialogLayout branch can supply this layer's scroll body.
+  if (walk.mode && ts.isConditionalExpression(current) && ts.isBinaryExpression(current.condition)) {
+    const { left, operatorToken, right } = current.condition;
+    if (
+      left.getText() === 'state.kind' &&
+      operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+      ts.isStringLiteral(right) &&
+      right.text === 'form'
+    ) {
+      walkLayer(walk, walk.mode === 'form' ? current.whenTrue : current.whenFalse, inForm, active, children);
+      return;
+    }
+  }
   if (
     ts.isJsxExpression(current) &&
     current.expression &&
@@ -409,6 +431,7 @@ function inspectLayer(
   source: ts.SourceFile,
   node: ts.JsxElement,
   kind: DialogKind,
+  mode?: LayerWalk['mode'],
 ): DialogContract {
   const owner = `${file}#${ownerName(node)}`;
   const contract: DialogContract = {
@@ -426,8 +449,43 @@ function inspectLayer(
     (attribute) => ts.isJsxAttribute(attribute) && attribute.name.getText() === 'className',
   );
   if (classAttribute) contract.contentScrolls = classScrolls(classAttribute, source);
-  walkLayer({ sources, layer: node, contract }, node, false, new Set());
+  walkLayer({ sources, layer: node, contract, mode }, node, false, new Set());
   return contract;
+}
+
+/** The shared dialog renders its form inside the wrapper. Follow the actual form and scroll
+ * boundary while keeping the caller's title and checking the controls supplied in its state. */
+function inspectDialogLayout(
+  sources: ParsedSources,
+  opening: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
+  caller: DialogContract,
+): DialogContract {
+  const component = findComponentImplementation(sources, opening.getSourceFile(), opening.tagName.getText());
+  function content(node: ts.Node): ts.JsxElement | undefined {
+    if (ts.isJsxElement(node) && layerTagName(sources, node.openingElement) === 'DialogContent') return node;
+    return ts.forEachChild(node, content);
+  }
+  const layer = component && content(component);
+  if (!layer) return caller;
+  const value = opening.attributes.properties.find(
+    (part): part is ts.JsxAttribute => ts.isJsxAttribute(part) && part.name.getText() === 'state',
+  )?.initializer;
+  const expression = value && ts.isJsxExpression(value) ? value.expression : undefined;
+  const state = expression && ts.isIdentifier(expression) ? localInitializer(expression) : expression;
+  const form =
+    state &&
+    ts.isObjectLiteralExpression(state) &&
+    state.properties.some(
+      (prop) =>
+        ts.isPropertyAssignment(prop) &&
+        prop.name.getText() === 'kind' &&
+        ts.isStringLiteral(prop.initializer) &&
+        prop.initializer.text === 'form',
+    );
+  const source = layer.getSourceFile();
+  const contract = inspectLayer(sources, source.fileName, source, layer, 'dialog', form ? 'form' : 'read');
+  if (state) walkLayer({ sources, layer, contract }, state, Boolean(form && contract.forms), new Set());
+  return { ...contract, key: caller.key, owner: caller.owner };
 }
 
 /** One use of a wrapped layer: its title prop as the title's source text, its children as content. */
@@ -453,6 +511,7 @@ function inspectWrappedLayer(
     formBoundaries: [],
     associatedSubmits: [],
   };
+  if (kind === 'dialog') return inspectDialogLayout(sources, opening, contract);
   if (ts.isJsxElement(node)) {
     const walk = { sources, layer: node, contract };
     for (const child of node.children) walkLayer(walk, child, false, new Set());

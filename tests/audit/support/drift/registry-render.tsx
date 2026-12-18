@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as lucide from 'lucide-react';
+import { parse as parseCss } from 'postcss';
 import { createElement, type ComponentProps, type ComponentType, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StatusPill, Badge } from '../../../../components/ui/badge';
@@ -24,6 +25,7 @@ type PillSize = NonNullable<ComponentProps<typeof StatusPill>['size']>;
 const BUTTON_SIZES = {
   default: null,
   'form-submit': null,
+  'dialog-action': null,
   sm: null,
   lg: null,
   cell: null,
@@ -79,6 +81,18 @@ function Parts(): ReactElement {
   );
 }
 
+/** Tailwind inlines shadow colours and can omit the variables from the built sheet.
+ * The browser resolves the original declarations in the same theme as the page. */
+function shadowProbes() {
+  const probes: ReactElement[] = [];
+  parseCss(readFileSync(join(ROOT, 'app/globals.css'), 'utf8')).walkAtRules('theme', (theme) => {
+    theme.walkDecls(/^--shadow-[\w-]+$/, ({ prop, value }) => {
+      probes.push(<div key={prop} data-shadow-token={prop} style={{ boxShadow: value }} />);
+    });
+  });
+  return probes;
+}
+
 /**
  * The parts, once as an office worker and once as a field worker sees them: on the phone,
  * `data-field-worker` grows the targets (components/ui/field-worker-targets.ts).
@@ -86,6 +100,7 @@ function Parts(): ReactElement {
 export function registryProbeMarkup(): string {
   return renderToStaticMarkup(
     <div>
+      {shadowProbes()}
       <div>
         <Parts />
       </div>

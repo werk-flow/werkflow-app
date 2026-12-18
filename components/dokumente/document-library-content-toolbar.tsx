@@ -1,7 +1,6 @@
 'use client';
 
 import type { DocumentLibraryCategoryFilter, DocumentLibraryLinkFilter } from '@/lib/documents/types';
-import { DocumentLibrarySelectionActions } from './document-library-selection-actions';
 import { DocumentLibraryToolbar } from './document-library-toolbar';
 import { DocumentLibraryViewSwitch } from './document-library-view-switch';
 import type { DocumentLibrary } from './use-document-library';
@@ -13,14 +12,14 @@ type DocumentLibraryContentToolbarProps = {
   isNavigationPending: boolean;
 };
 
-/** The library page's toolbar, wired to the library state: view switch, search, selection actions, filters. */
+/** The library page's toolbar, wired to the library state: view switch, search and filters. */
 export function DocumentLibraryContentToolbar({
   library,
   category,
   linkFilter,
   isNavigationPending,
 }: DocumentLibraryContentToolbarProps) {
-  const { isTrashView, selection, navigation, dropTargets, deleteActions } = library;
+  const { navigation, dropTargets } = library;
   const { searchQuery, visibleView } = navigation;
 
   return (
@@ -42,22 +41,6 @@ export function DocumentLibraryContentToolbar({
           onTrashDragOverChange={dropTargets.setIsTrashDragOver}
           onTrashDrop={dropTargets.handleTrashDrop}
         />
-      }
-      selectionActions={
-        selection.selectedItemCount > 0 &&
-        visibleView !== 'work' && (
-          <DocumentLibrarySelectionActions
-            selectedItemCount={selection.selectedItemCount}
-            isTrashView={isTrashView}
-            isBusy={library.mutations.busy.anyBusy}
-            canRestore={selection.selectedDocuments.length > 0}
-            onClearSelection={selection.clearSelection}
-            onRestore={deleteActions.handleBatchRestore}
-            onMove={library.openBatchMoveSelectionDialog}
-            onCopy={library.openBatchCopySelectionDialog}
-            onDelete={deleteActions.handleBatchDelete}
-          />
-        )
       }
       onSearchQueryChange={navigation.setSearchQuery}
       onSubmitSearch={(query) =>

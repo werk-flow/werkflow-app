@@ -14,13 +14,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 type Header = { title: string; description?: string; back: { label: string; href: string } };
+export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }
   | {
       header?: never;
       cancel?: never;
-      dialog?: { onCancel: () => void };
-      state: FormState & { stale?: never };
+      dialog?: { onCancel?: () => void };
+      state: EmbeddedFormState;
     };
 type FormSection = { title: string; fields: ReactElement };
 type Edit = {
@@ -79,9 +80,11 @@ function FormFields({ state }: { state: FormState }) {
 }
 
 function FormActions({
+  size,
   state,
   cancel,
 }: {
+  size: 'form-submit' | 'dialog-action';
   state: Edit | Loading;
   cancel: string | (() => void) | undefined;
 }) {
@@ -94,7 +97,7 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
-        <ButtonSkeleton size="form-submit">{state.submit.label}</ButtonSkeleton>
+        <ButtonSkeleton size={size}>{state.submit.label}</ButtonSkeleton>
       </>
     );
   }
@@ -117,7 +120,7 @@ function FormActions({
             Abbrechen
           </Button>
         ))}
-      <Button type="submit" size="form-submit" pending={submit.pending}>
+      <Button type="submit" size={size} pending={submit.pending}>
         {submit.pending && submit.pendingLabel ? submit.pendingLabel : submit.label}
       </Button>
     </>
@@ -159,6 +162,7 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
           className={cn('mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
         >
           <FormActions
+            size={dialog ? 'dialog-action' : 'form-submit'}
             state={state}
             cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
           />

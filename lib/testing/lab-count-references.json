@@ -1006,8 +1006,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 1, "tolerance": 0 },
-        "backendRequests": { "reference": 52, "tolerance": 1 },
-        "componentRenders": { "reference": 459, "tolerance": 9 }
+        "backendRequests": { "reference": 52, "tolerance": 1 }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1231,6 +1230,19 @@
           },
           "runKeys": ["2026-12-16T232017430Z-e34644"],
           "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
+        },
+        {
+          "kind": "ungate",
+          "target": "componentRenders",
+          "from": { "reference": 459, "tolerance": 9 },
+          "to": null,
+          "runKeys": [
+            "2026-12-18T175851043Z-72ae54",
+            "2026-12-18T181229246Z-33074e",
+            "2026-12-18T181933511Z-90330e",
+            "2026-12-18T183127278Z-87d4ba"
+          ],
+          "reason": "componentRenders took two values on one build (67945fde) and one tree: 456 in runs 2026-12-18T181229246Z-33074e and 2026-12-18T183127278Z-87d4ba, 423 in runs 2026-12-18T175851043Z-72ae54 and 2026-12-18T181933511Z-90330e."
         }
       ]
     },
