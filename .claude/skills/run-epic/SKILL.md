@@ -83,7 +83,7 @@ Trap: relaying CI or review news into a running child with `t3_thread_send`. A d
 The notifier checks every 10 minutes that your PRs and your epic move: a thread of yours ran in the last 20 minutes, or a reason to wait shows ([keep the agents moving](../../../docs/technical/machine-setup.md#keep-the-agents-moving)). When you wait on purpose, record the reason where it can read it:
 
 - the owner: an open [question thread](#ask-the-owner);
-- a time: snooze your thread until then with `t3_thread_update` (`snoozedUntil`), and say why in the State;
+- a time: snooze your thread until then with `t3_thread_organize` (`action: "snooze"`, `snoozedUntil`), and say why in the State;
 - another epic's issue or PR: a `Waiting: <your threadId>` comment on it.
 - a `ci-alert` issue: a `Waiting:` comment counts only while a live thread owns the alert. If nobody owns it, take it: comment `ci-alert owner: <your threadId>` on it and fix it.
 
