@@ -18,15 +18,15 @@ import { isNavItemActive, navItemsFor, type NavItem } from './sidebar-nav-items'
 const OFFICE_TABS = [['/aufgaben', '/auftraege'], ['/kalender']] as const;
 const FIELD_TABS = [['/dashboard', '/kalender'], ['/aufgaben']] as const;
 
-const TAB_CLASS = 'flex h-full flex-col items-center gap-1 rounded-md pt-2.5 text-2xs font-semibold';
+const TAB_CLASS = 'flex h-full items-start justify-center rounded-md pt-2';
 
 /** The symbol above its word; the current place has its symbol in the rail's marker colour. */
 function tabFace(icon: ReactNode, label: string, isActive: boolean): ReactElement {
   return (
-    <>
+    <span className="flex flex-col items-center gap-1 text-2xs leading-normal font-semibold">
       <span className={isActive ? 'text-sidebar-primary' : 'text-muted-foreground'}>{icon}</span>
-      {label}
-    </>
+      <span>{label}</span>
+    </span>
   );
 }
 
@@ -55,7 +55,7 @@ const PhoneTab = memo(function PhoneTab({
       {tabFace(<Icon className="size-5.5" />, label, isActive)}
       {count > 0 && (
         <>
-          <CountBadge tone="soft" aria-hidden="true" className="absolute top-1 left-1/2 ml-1 font-bold">
+          <CountBadge tone="soft" size="phone" aria-hidden="true" className="absolute top-1 left-1/2 ml-1.5">
             {count}
           </CountBadge>
           <span className="sr-only">{`${count} ${words}`}</span>

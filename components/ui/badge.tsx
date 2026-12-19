@@ -50,13 +50,17 @@ function Badge({
   );
 }
 
+const NAVIGATION_COUNT = 'h-4.5 rounded-sm text-2xs leading-normal tabular-nums';
+
 const COUNT_TONES = {
   /** What the person set or chose here: active filters, picked rows. */
   filled: QUIET,
   /** The same on an outline button. */
   inverted: QUIET,
   /** Work that is open behind a link. */
-  soft: QUIET,
+  soft: `${QUIET} ${NAVIGATION_COUNT}`,
+  /** The current sidebar link already has the quiet fill. */
+  current: `bg-background text-sidebar-primary ${NAVIGATION_COUNT}`,
   /** The same on a tab, whose strip has the fill of the quiet tone. */
   tab: 'bg-background text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground',
   /** Questions that wait for an answer. */
@@ -65,8 +69,9 @@ const COUNT_TONES = {
 } as const;
 
 const COUNT_SIZES = {
-  /** A circle that grows with its digits. */
+  /** A counter that grows with its digits. */
   md: 'inline-flex h-5 min-w-5 items-center justify-center px-1.5 font-semibold',
+  phone: 'inline-flex items-center justify-center tab-count font-bold',
   /** As high as its line, inside a button. */
   inline: 'px-1.5 py-0.5 font-semibold',
   xs: 'px-1.5',

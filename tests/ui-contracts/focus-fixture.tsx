@@ -46,7 +46,7 @@ export function FocusFixture(): React.JSX.Element {
           <ListRow interactive tabIndex={0} role="button" aria-label="Auftragszeile">
             Auftrag öffnen
           </ListRow>
-          <SidebarProfileCard />
+          <SidebarProfileCard role="admin" />
           <Button variant="outline" onClick={() => setInvalid(true)}>
             Fehler markieren
           </Button>
