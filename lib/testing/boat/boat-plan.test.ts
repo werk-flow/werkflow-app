@@ -167,6 +167,31 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
   ]);
 });
 
+// A 55-group verify outlived its kept machine on 2026-12-18 and brought no results back.
+test('a plan too long for one Boat machine is refused before a machine starts', async () => {
+  const run = (index: number) => `RUN   audit:visual-${index} | Explicit selection | 788 proof inputs | x`;
+  const { repository } = refusingRepository(Array.from({ length: 70 }, (_, index) => run(index)).join('\n'));
+  const lines: unknown[] = [];
+  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
+    lines.push(line);
+  });
+  try {
+    expect(
+      await prepareAndRun(
+        ['--group', 'audit:visual'],
+        repository,
+        'boat_secret',
+        new AbortController().signal,
+      ),
+    ).toBe(1);
+  } finally {
+    info.mockRestore();
+  }
+  expect(String(lines[0])).toMatch(
+    /^\[verify\] refused: the plan is too long for Boat: its \d+ groups need about \d+\.\d h/,
+  );
+});
+
 test('a full disk on this workstation refuses only here, so the plan still goes to Boat', async () => {
   const { repository } = refusingRepository(
     '[verify] refused on this machine: Only 2.0 GB is available for browser evidence; keep at least 20 GB free.',
