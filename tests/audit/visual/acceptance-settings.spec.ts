@@ -1,5 +1,9 @@
 import { test } from '../support/fixtures';
-import { ACCEPTANCE_BROWSER, captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
+import {
+  ACCEPTANCE_BROWSER,
+  captureAcceptance,
+  settleAcceptanceEntries,
+} from '../support/acceptance-captures';
 import { roundCaptures } from '../support/acceptance-rounds';
 import { SETTINGS_OPENERS } from '../support/dialog-openers/settings';
 

@@ -14,9 +14,10 @@ import { expectNoDrift } from '../support/drift/check';
 
 const SET = 'shk-betrieb';
 
-// The images stand beside the signed-off mockup renders: at 2x, and on the phone at the page's whole height.
 test.use(ACCEPTANCE_BROWSER);
-test.use({ captureScale: 2 });
+// The images stand beside the signed-off mockup renders: at 2x, and on the phone at the page's whole height.
+// A role page's own context takes the scale from here, as from every other context option.
+test.use({ deviceScaleFactor: 2 });
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);

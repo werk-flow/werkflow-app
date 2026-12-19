@@ -58,16 +58,12 @@ function ensureImage(image: string): void {
 }
 
 /**
- * Starts the pinned browser server and returns the environment that points
- * Playwright at it, with the stop that removes the container by its id.
+ * The container's `docker run` arguments. Its server lets a client choose launch arguments and the
+ * browser's executable (--unsafe), so the port is published on the host's loopback only and the
+ * container stays on Docker's default bridge, never the host's network.
  */
-export async function startVisualBrowser(repositoryRoot: string): Promise<{
-  environment: Readonly<Record<string, string>>;
-  stop: () => void;
-}> {
-  const image = visualBrowserImage(repositoryRoot);
-  ensureImage(image);
-  const containerId = docker([
+export function visualBrowserRunArguments(repositoryRoot: string, image: string): string[] {
+  return [
     'run',
     '--detach',
     '--rm',
@@ -91,7 +87,20 @@ export async function startVisualBrowser(repositoryRoot: string): Promise<{
     // Lets a client's launch arguments through; without it the server drops them silently, such as
     // the acceptance captures' --disable-lcd-text. It listens on the loopback port published above.
     '--unsafe',
-  ]);
+  ];
+}
+
+/**
+ * Starts the pinned browser server and returns the environment that points
+ * Playwright at it, with the stop that removes the container by its id.
+ */
+export async function startVisualBrowser(repositoryRoot: string): Promise<{
+  environment: Readonly<Record<string, string>>;
+  stop: () => void;
+}> {
+  const image = visualBrowserImage(repositoryRoot);
+  ensureImage(image);
+  const containerId = docker(visualBrowserRunArguments(repositoryRoot, image));
   const stop = (): void => {
     try {
       docker(['rm', '--force', containerId]);

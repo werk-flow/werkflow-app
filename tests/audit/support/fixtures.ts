@@ -17,10 +17,7 @@ export const test = sharedTest.extend<{
    * every session it opened, as the page fixtures do.
    */
   rolePage: (role: SessionRole, account?: { user: TestUser; organizationId: string }) => Promise<Page>;
-  /** Device pixels per CSS pixel of the pages `rolePage` opens: 2 where captures are held to the 2x mockup renders. */
-  captureScale: number;
 }>({
-  captureScale: [1, { option: true }],
   auditWorldReady: [
     async ({}, provide, testInfo) => {
       const group = relative(resolve(__dirname, '..'), testInfo.file).replaceAll('\\', '/');
@@ -38,7 +35,7 @@ export const test = sharedTest.extend<{
     },
     { auto: true },
   ],
-  rolePage: async ({ browser, baseURL, captureScale }, provide) => {
+  rolePage: async ({ browser, baseURL }, provide) => {
     const sessions: BrowserContext[] = [];
     await provide(async (role, account) => {
       const { context, page } = await openRolePage({
@@ -47,7 +44,6 @@ export const test = sharedTest.extend<{
         world: loadWorld(),
         role,
         account,
-        deviceScaleFactor: captureScale,
       });
       sessions.push(context);
       return page;

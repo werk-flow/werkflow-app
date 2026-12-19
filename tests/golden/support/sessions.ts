@@ -16,8 +16,6 @@ export async function createRolePage(input: {
   role: SessionRole;
   /** A person of an organization a spec seeded itself, instead of the world's role. */
   account?: { user: TestUser; organizationId: string } | undefined;
-  /** Device pixels per CSS pixel: 2 for an acceptance capture held to a 2x mockup render. */
-  deviceScaleFactor?: number | undefined;
 }): Promise<{ context: BrowserContext; page: Page }> {
   const user =
     input.account?.user ??
@@ -31,7 +29,6 @@ export async function createRolePage(input: {
     baseURL: baseUrl,
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
-    ...(input.deviceScaleFactor ? { deviceScaleFactor: input.deviceScaleFactor } : {}),
   });
   try {
     const supabase = createServerClient(

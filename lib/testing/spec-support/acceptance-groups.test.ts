@@ -157,6 +157,8 @@ test('every acceptance spec renders text in grayscale, as the signed-off mockup 
   const specs = [...new Glob('tests/audit/visual/acceptance-*.spec.ts').scanSync(ROOT)].sort();
   expect(specs.length).toBeGreaterThan(0);
   expect(
-    specs.filter((spec) => !/^test\.use\(ACCEPTANCE_BROWSER\);$/m.test(readFileSync(join(ROOT, spec), 'utf8'))),
+    specs.filter(
+      (spec) => !/^test\.use\(ACCEPTANCE_BROWSER\);$/m.test(readFileSync(join(ROOT, spec), 'utf8')),
+    ),
   ).toEqual([]);
 });
