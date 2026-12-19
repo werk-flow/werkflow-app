@@ -110,6 +110,24 @@ async function installFrameReader(page: Page): Promise<void> {
           (region.closest('[data-page-header]') ? 'header' : (contentRegions.get(region) ?? 'content:-1'));
         (skeletons[key] ??= []).push(boxOf(element));
       });
+      // The rail and the phone's tab bar frame every page; their regions and links hold still while it loads.
+      document.querySelectorAll('[data-shell-region]').forEach((region) => {
+        if (!visible(region)) return;
+        const key = `shell:${region.getAttribute('data-shell-region')}`;
+        parts[key] = boxOf(region);
+        Array.from(region.children).forEach((child, index) => {
+          if (visible(child)) parts[`${key}:${index}`] = boxOf(child);
+        });
+        region.querySelectorAll('a[href]').forEach((link) => {
+          if (!visible(link)) return;
+          let linkKey = `${key}:link:${link.getAttribute('href')}`;
+          while (parts[linkKey]) linkKey += '+';
+          parts[linkKey] = boxOf(link);
+        });
+        region.querySelectorAll('[data-slot="skeleton"]').forEach((element) => {
+          if (visible(element)) (skeletons[key] ??= []).push(boxOf(element));
+        });
+      });
       const currentHeaders = Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible);
       return {
         parts,

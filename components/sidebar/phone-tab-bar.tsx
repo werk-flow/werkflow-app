@@ -104,6 +104,7 @@ export function PhoneTabBar({
     <nav
       aria-label="Schnellzugriff"
       data-app-shell=""
+      data-shell-region="tabs"
       className="rail grid h-18 shrink-0 grid-cols-5 md:hidden"
     >
       {tabs(before)}

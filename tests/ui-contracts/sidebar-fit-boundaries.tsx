@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
+import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { OrgRole } from '@/lib/roles';
@@ -42,5 +43,15 @@ export function SidebarFitContractFixture(): ReactElement {
         </OpenDialogProvider>
       </OrganizationProvider>
     </BannerProvider>
+  );
+}
+
+/** The layout's static shell, the first frame of a page load before the member is known. */
+export function AppShellSkeletonContractFixture(): ReactElement {
+  return (
+    <>
+      <AppShellSkeleton />
+      <h1 className="sr-only">Komponentenverträge</h1>
+    </>
   );
 }
