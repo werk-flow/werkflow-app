@@ -62,6 +62,7 @@ declare global {
       | 'document-version-upload'
       | 'calendar-board'
       | 'calendar-day'
+      | 'calendar-day-loading'
       | 'calendar-month'
       | 'organization'
       | 'organization-export'
