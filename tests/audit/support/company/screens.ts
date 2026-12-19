@@ -352,7 +352,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       id: role + '-ki-start',
       role,
       route: '/ki',
-      shows: ['Hallo, ich bin WerkFlow KI.'],
+      shows: [/^Guten (Morgen|Tag|Abend)\b/],
       check: async (page, { width }) => {
         await checkKiStart(page);
         if (width === 375) await expectKiHistory(page, role);

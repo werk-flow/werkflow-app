@@ -52,7 +52,8 @@ import { useStop } from './use-ki-stop';
 // The list reads the windows of the threads it shows ahead (use-thread-prefetch.ts).
 
 export type ThreadView = { window: AiThreadWindow | null; confirmed: boolean; failed: boolean };
-export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean };
+/** The threads read so far, whether more follow, and how many the person has in all. */
+export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean; total: number };
 
 export type LiveTurn = {
   threadId: string;
@@ -160,6 +161,7 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
     setAppended(before);
     setList((current) => ({
       hasMore: page.hasMore,
+      total: current.total,
       threads: [
         ...current.threads,
         ...page.threads.filter((thread) => !current.threads.some((known) => known.id === thread.id)),
@@ -182,12 +184,15 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
         preview: threadPreview(text) ?? known?.preview ?? null,
         waiting: known?.waiting ?? [],
       };
-      return { ...current, threads: [touched, ...others] };
+      return { ...current, total: current.total + (known ? 0 : 1), threads: [touched, ...others] };
     });
   }, []);
   /** Drops a thread the person can no longer open, title included. */
   const evict = useCallback((id: string) => {
-    setList((current) => ({ ...current, threads: current.threads.filter((thread) => thread.id !== id) }));
+    setList((current) => {
+      const threads = current.threads.filter((thread) => thread.id !== id);
+      return { ...current, total: current.total - (current.threads.length - threads.length), threads };
+    });
   }, []);
   return { list, failure: older.failure, loadingMore: older.loading, loadMore, touch, evict };
 }

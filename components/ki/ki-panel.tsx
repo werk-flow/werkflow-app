@@ -8,6 +8,7 @@ import { ChatConversation } from '@/components/shared/chat-page';
 import { ChatPrompt } from '@/components/shared/chat-message';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { AI_SUBJECT_TASKS, type AiSubject } from '@/lib/ai/subject';
@@ -33,7 +34,7 @@ type KiPanelChatProps = {
   onKeep: (kept: KiPanelKept | null) => void;
 };
 
-const NO_THREADS = { threads: [], hasMore: false };
+const NO_THREADS = { threads: [], hasMore: false, total: 0 };
 
 /**
  * First contact says that this is AI (B20), and offers the page's task while the
@@ -56,8 +57,9 @@ function KiPanelStart({
     () => readDraft(draft),
     () => '',
   );
+  const now = useWallClockTick(60_000);
   return (
-    <KiIntro role={role}>
+    <KiIntro role={role} now={now}>
       {!typed.trim() && <ChatPrompt kind="task" label={AI_SUBJECT_TASKS[subject.kind].task} onAsk={onAsk} />}
     </KiIntro>
   );

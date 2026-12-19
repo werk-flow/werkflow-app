@@ -211,7 +211,7 @@ for (const width of [375, 1280, 1920]) {
     await expect(task).toHaveCSS('padding-top', '14px');
     await expect(task).toHaveCSS('padding-left', width === 375 ? '14px' : '16px');
     await expect(task).toHaveCSS('border-top-width', '0px');
-    const greeting = chat.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
+    const greeting = chat.getByRole('heading', { name: 'Guten Morgen, Tobias.' });
     await expect(greeting).toBeVisible();
     await expect(greeting).toHaveCSS('font-size', width === 375 ? '24px' : '40px');
     await expect(greeting).toHaveCSS('line-height', width === 375 ? '26.4px' : '44px');
