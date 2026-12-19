@@ -1,7 +1,8 @@
 // The picked layout of each converted screen (#848, "No drift", rule 5): which regions of its page part it
-// shows at each width, in which rows, nested where, and docked where. lib/testing/drift/layout-measure.ts
-// compares a rendered screen with its entry; lib/testing/spec-support/drift-layouts.test.ts holds each
-// entry to its pattern's order rules. The lead approves every change to an entry.
+// shows at each width, in which rows, nested where, docked where, and which registry parts each region
+// draws. lib/testing/drift/layout-measure.ts compares a rendered screen with its entry;
+// lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
+// registry. The lead approves every change to an entry.
 
 import { KI_LAYOUTS } from './ki-layouts';
 
@@ -45,6 +46,11 @@ export type Arrangement<R extends string> = {
   docked?: readonly R[];
   /** A part nested in that region. */
   nested?: Partial<Record<R, Nested>>;
+  /**
+   * The registry parts (`data-slot`) the picked design draws in a region: each renders there, visible, at
+   * this width. A region the layout does not place names none.
+   */
+  components?: Partial<Record<R, readonly string[]>>;
 };
 
 type NestedOf<P extends NestablePattern> = Arrangement<RegionOf<P>> & {
@@ -238,10 +244,40 @@ export function layoutProblems(layout: Layout): string[] {
     const strange = named
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
-    return [...own.map((rule) => rule(arrangement, width)), ...nested, ...nesting, ...twice, ...strange]
+    const parts = [arrangement, ...Object.values(arrangement.nested ?? {})].flatMap((part) =>
+      part ? componentProblems(part) : [],
+    );
+    return [
+      ...own.map((rule) => rule(arrangement, width)),
+      ...nested,
+      ...nesting,
+      ...twice,
+      ...strange,
+      ...parts,
+    ]
       .filter((problem): problem is string => problem !== null)
       .map((problem) => `${width} px: ${problem}`);
   });
+}
+
+/** Parts are named only for a region the arrangement places, each once. */
+function componentProblems(arrangement: Arrangement<string>): string[] {
+  const placed = placedRegions(arrangement).map(({ region }) => region);
+  return Object.entries(arrangement.components ?? {}).flatMap(([region, slots = []]) => [
+    ...(placed.includes(region) ? [] : [`parts are named for ${region}, which the layout does not show`]),
+    ...slots
+      .filter((slot, index) => slots.indexOf(slot) !== index)
+      .map((slot) => `${slot} is named twice for ${region}`),
+  ]);
+}
+
+/** Every registry part a layout names, at any width and in any nested part. */
+export function namedComponents(layout: Layout): string[] {
+  const of = (arrangement: Arrangement<string>): string[] => [
+    ...Object.values(arrangement.components ?? {}).flatMap((slots = []) => [...slots]),
+    ...Object.values(arrangement.nested ?? {}).flatMap((part) => (part ? of(part) : [])),
+  ];
+  return [...new Set(layoutWidths(layout).flatMap((width) => of(arrangementAt(layout, width))))];
 }
 
 /** A nested part stands in a placed region and brings only what its host lacks. */

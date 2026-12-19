@@ -69,6 +69,10 @@ const entrySchema = z
     view: z.enum(['page', 'tab', 'dialog', 'standalone']),
     width: z.number().int().positive(),
     height: z.number().int().nonnegative(),
+    /** Device pixels per CSS pixel of the image. */
+    scale: z.number().positive().optional(),
+    /** Shot at the page's whole height rather than its viewport. */
+    tall: z.boolean().optional(),
     scheme: z.enum(['light', 'dark']),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     capturedAt: z.iso.datetime(),
@@ -180,6 +184,8 @@ export async function writeCapture(
    * recipes, which the component contracts press in both schemes (tests/ui-contracts/presentation.spec.ts).
    */
   lastScheme: boolean,
+  /** Shoot the page at its whole height, as the mockup's phone renders show it. A dialog keeps its viewport. */
+  options: { tall?: boolean } = {},
 ): Promise<void> {
   if (capture.view === 'dialog' && !scope)
     throw new Error('A dialog interaction audit requires its open layer');
@@ -213,7 +219,11 @@ export async function writeCapture(
           : {}),
       },
     );
-  const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
+  const shoot = (): Promise<Buffer> =>
+    page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
+  const tall = options.tall === true && capture.view === 'page' && viewport !== null;
+  const image = tall ? await atWholeHeight(page, viewport, shoot) : await shoot();
+  const scale = await page.evaluate(() => devicePixelRatio);
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),
     {
@@ -226,6 +236,8 @@ export async function writeCapture(
       view: capture.view,
       width: renderedWidth,
       height: viewport?.height ?? 0,
+      scale,
+      tall,
       scheme,
       sha256: createHash('sha256').update(image).digest('hex'),
       capturedAt: new Date().toISOString(),
@@ -240,6 +252,45 @@ export async function writeCapture(
     { role: capture.role, id: capture.id, width: renderedWidth, scheme },
     capture.view === 'dialog' ? scope : undefined,
   );
+}
+
+/** The part of the page that still scrolls inside main: the tallest scroll body's hidden height. */
+function hiddenHeight(): number {
+  const main = document.querySelector('main');
+  const scrollers = main ? [main, ...main.querySelectorAll('*')] : [];
+  return Math.max(
+    0,
+    ...scrollers.map((element) => {
+      const overflow = getComputedStyle(element).overflowY;
+      return overflow === 'auto' || overflow === 'scroll' ? element.scrollHeight - element.clientHeight : 0;
+    }),
+  );
+}
+
+/**
+ * Shoots the page grown to its whole height, so nothing scrolls, then gives it back its viewport. A body that
+ * grows with the room it gets, such as a virtual list, can show more once taller, so it grows until nothing
+ * is hidden or for at most four steps.
+ */
+async function atWholeHeight(
+  page: Page,
+  viewport: { width: number; height: number },
+  shoot: () => Promise<Buffer>,
+): Promise<Buffer> {
+  let height = viewport.height;
+  for (let step = 0; step < 4; step += 1) {
+    const hidden = await page.evaluate(hiddenHeight);
+    if (hidden <= 0) break;
+    height += hidden;
+    await page.setViewportSize({ width: viewport.width, height });
+    await settled(page);
+  }
+  try {
+    return await shoot();
+  } finally {
+    await page.setViewportSize(viewport);
+    await settled(page);
+  }
 }
 
 /**
