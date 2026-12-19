@@ -11,6 +11,12 @@ import {
   REALTIME_REFRESH_COUNT_ATTRIBUTE,
 } from '../../../lib/ui/route-refresh-signal';
 import { workspaceAppOrigin } from '../../../lib/testing/runner/app-port';
+import {
+  clientReachedGateway,
+  gatewayClientToken,
+  ownGatewayRequests,
+  type GatewayWindow,
+} from '../../../lib/testing/gateway-clients';
 import { requireEnv } from '../../golden/support/env';
 import { currentRunKey, readRunManifest, runDirectory } from '../../golden/support/run-state';
 import { settled } from '../../golden/support/steps/interaction';
@@ -47,14 +53,20 @@ const IDLE_FRAMES = 180;
 /** Per-step diagnosis in the run directory; never compared, never a reference. */
 const LAB_DIAGNOSIS = 'lab-diagnosis.ndjson';
 
-/** Server requests through the local Supabase gateway, read from its access log between two marker requests. */
+/**
+ * Requests through the local Supabase gateway, read from its access log between two marker
+ * requests. The gateway serves every checkout on the machine; only this checkout's browser and
+ * server carry its token (lib/testing/gateway-clients.ts).
+ */
 type BackendLog = {
-  mark: (label: string) => Promise<number>;
-  requestsBetween: (from: number, to: number) => string[];
+  /** Sends a marker request, by default from this process, and returns its line. */
+  mark: (label: string, send?: (url: string) => Promise<unknown>) => Promise<number>;
+  requestsBetween: (from: number, to: number) => GatewayWindow;
+  linesBetween: (from: number, to: number) => string[];
   stop: () => void;
 };
 
-function followBackendLog(): BackendLog {
+function followBackendLog(appOrigin: string): BackendLog {
   const projectId = readFileSync(resolve(REPOSITORY_ROOT, 'supabase/config.toml'), 'utf8').match(
     /^project_id\s*=\s*"([^"]+)"\s*$/m,
   )?.[1];
@@ -83,14 +95,14 @@ function followBackendLog(): BackendLog {
   follower.stderr?.on('data', collect);
   const gateway = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).origin;
   return {
-    mark: async (label) => {
+    mark: async (label, send = fetch) => {
       if (failure) throw new Error(`The gateway log follower could not start: ${failure.message}`);
       const token = `lab_marker=${label}`;
       await expect
         .poll(
           async () => {
             // A failed marker request fails the step: the count needs both markers.
-            await fetch(`${gateway}/rest/v1/?${token}`);
+            await send(`${gateway}/rest/v1/?${token}`);
             return lines.findIndex((line) => line.includes(token));
           },
           { message: 'The gateway log follower sees the marker request', timeout: 20_000, intervals: [500] },
@@ -98,14 +110,8 @@ function followBackendLog(): BackendLog {
         .toBeGreaterThanOrEqual(0);
       return lines.findLastIndex((line) => line.includes(token));
     },
-    // Method and path only: query strings carry ids and filter values.
-    requestsBetween: (from, to) =>
-      lines
-        .slice(from + 1, to)
-        .filter((line) => !line.includes('lab_marker='))
-        .map((line) => line.match(/"([A-Z]+) ([^ ?"]+)/))
-        .filter((match): match is RegExpMatchArray => match !== null)
-        .map((match) => `${match[1]} ${match[2]}`),
+    requestsBetween: (from, to) => ownGatewayRequests(lines.slice(from + 1, to), appOrigin),
+    linesBetween: (from, to) => lines.slice(from, to + 1),
     stop: () => {
       follower.kill();
     },
@@ -125,6 +131,49 @@ export type LabSession = {
 };
 
 /**
+ * The warm-up and the measured page, each proving its token reaches the gateway. A lost token
+ * would count that client's requests as another checkout's: a step would measure fewer requests
+ * than it made, and a ratchet would bank the fall. So the session fails before any step instead.
+ */
+async function openMeasuredPage(
+  input: Parameters<typeof openLabSession>[0],
+  step: LabStep,
+  backend: BackendLog,
+  appOrigin: string,
+): Promise<{ page: Page; dispose: () => Promise<void>; cdp: CDPSession }> {
+  // The warm-up reads the gateway through the served build.
+  const warmupStart = await backend.mark(`warm-up-start-${Date.now()}`);
+  const { page, dispose } = await createPerformancePage({
+    browser: input.browser,
+    baseUrl: input.baseURL,
+    world: input.world,
+    role: step.role,
+  });
+  try {
+    const warmupEnd = await backend.mark(`warm-up-end-${Date.now()}`);
+    if (!clientReachedGateway(backend.linesBetween(warmupStart, warmupEnd), appOrigin, 'server'))
+      throw new Error(
+        `No gateway request of the warm-up carried ${gatewayClientToken(appOrigin, 'server')}: serve the build with bun run test:server local, which loads lib/testing/runner/gateway-client-preload.mjs.`,
+      );
+    const cdp = await page.context().newCDPSession(page);
+    // Appended, never replaced: the app reads the user agent (phone or desktop, the shortcut keys).
+    const userAgent = await page.evaluate(() => navigator.userAgent);
+    const browserToken = gatewayClientToken(appOrigin, 'browser');
+    await cdp.send('Network.setUserAgentOverride', { userAgent: `${userAgent} ${browserToken}` });
+    const probe = await backend.mark(`browser-probe-${Date.now()}`, (url) =>
+      // An opaque answer: the page reads nothing from the gateway, the log records the request.
+      page.evaluate((target) => fetch(target, { mode: 'no-cors' }).then(() => undefined), url),
+    );
+    if (!clientReachedGateway(backend.linesBetween(probe, probe), appOrigin, 'browser'))
+      throw new Error(`The measured page's gateway request did not carry ${browserToken}.`);
+    return { page, dispose, cdp };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}
+
+/**
  * A warm server and a fresh measured context with the role, viewport and CPU
  * profile of `profileStep`, the probe, the tracker and the CDP session.
  */
@@ -135,25 +184,21 @@ export async function openLabSession(input: {
   profileStep: string;
 }): Promise<LabSession> {
   const step = getLabStep(input.profileStep);
-  const { page, dispose } = await createPerformancePage({
-    browser: input.browser,
-    baseUrl: input.baseURL,
-    world: input.world,
-    role: step.role,
+  const appOrigin = new URL(input.baseURL ?? workspaceAppOrigin(REPOSITORY_ROOT)).origin;
+  const backend = followBackendLog(appOrigin);
+  const opened = await openMeasuredPage(input, step, backend, appOrigin).catch((error: unknown) => {
+    backend.stop();
+    throw error;
   });
+  const { page, dispose, cdp } = opened;
   const gotoForMeasurement = page.goto.bind(page);
   revealStreamedContentAfterEachLoad(page);
   await page.setViewportSize(step.viewport);
   await installLabProbe(page);
   await installShiftRecorder(page);
-  const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: step.cpuThrottle });
-  const network = await trackLabNetwork(
-    cdp,
-    new URL(input.baseURL ?? workspaceAppOrigin(REPOSITORY_ROOT)).origin,
-  );
-  const backend = followBackendLog();
+  const network = await trackLabNetwork(cdp, appOrigin);
   return {
     page,
     gotoForMeasurement,
@@ -308,7 +353,8 @@ export async function recordLabStep(
   const traffic = network.read();
   const echoRenders = (await realtimeRefreshes(page)) - (documents ? 0 : echoesBefore);
   const endMark = await backend.mark(`${stepId}-end-${Date.now()}`);
-  const backendRequests = backend.requestsBetween(startMark, endMark);
+  const gatewayWindow = backend.requestsBetween(startMark, endMark);
+  const backendRequests = gatewayWindow.own;
   const rows = options.rows ? await options.rows() : null;
   // Before the reveal, which may move content the test itself streamed in.
   await expectNoShiftAfterUsable(page, stepId, stepId in SHIFT_BASELINE);
@@ -364,7 +410,7 @@ export async function recordLabStep(
   for (const request of backendRequests) backendByPath[request] = (backendByPath[request] ?? 0) + 1;
   appendFileSync(
     resolve(directory, LAB_DIAGNOSIS),
-    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((engineAfter.taskSeconds - engineBefore.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads })}\n`,
+    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((engineAfter.taskSeconds - engineBefore.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads, otherGatewayClients: gatewayWindow.foreign })}\n`,
   );
   // A repeat of the same answer is a read the app did not need, whatever the step's references allow.
   if (traffic.duplicateReads.length)

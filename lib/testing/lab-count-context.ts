@@ -28,6 +28,8 @@ const LAB_SUPPORT_FILES = [
   // How the network side names a request's shape, counts its rows and bytes, and counts route renders.
   'lib/testing/lab-shapes.ts',
   'lib/testing/route-render-count.ts',
+  // Which gateway requests a step counts as its own checkout's.
+  'lib/testing/gateway-clients.ts',
 ] as const;
 
 /** The identity of a step's measured code: the step contract, the tests that record it, and the recorder. */

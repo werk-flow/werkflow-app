@@ -19,6 +19,7 @@ Candidates for [decision 0005](../decisions/0005-enforcement-ladder.md). Check e
 | Candidate | Gap | Target |
 | --- | --- | --- |
 | Server Actions passed as values | `lib/conventions/live-view-reads.test.ts` misses an action returned by a hook or passed through `memo(…)` or `forwardRef(…)`. | Tier 1: a branded type on Server Action references that an effect or a live-view `read` cannot call. |
+| Edge runtime requests in lab counts | A lab step counts gateway requests carrying its checkout's token (`lib/testing/gateway-clients.ts`). The edge runtime's calls (`Deno/…`) carry none, so a step calling a function would miss them. | Tier 2: a function forwards its caller's token. |
 | Calendar draft reset in an effect | `components/kalender/use-entry-details-draft.ts` sits on `derivedStateEffectExceptions` in `eslint.config.mjs`. | Tier 2: in the run that recalibrates the calendar references, adopt the open key during render and delete the exception. |
 | Browser version in a reference | `lib/testing/reference-digests.ts` compares only digests, so a Playwright upgrade that moves `browserVersion` in a lab context fails in the next lab run, not on its PR. | Tier 2: compare the references with the Chromium version `playwright-core/browsers.json` pins. |
 | Live signals | Readers in every area have explicit view/table gaps in `lib/conventions/live-view-table-gaps.json`: work and requests (Aufträge, Projekte, Anfragen, offers, invoices), personnel and time, service (Anlagen, Servicefälle, Wartungen, reports), inventory, calendar and dispatch, documents, settings, Aufgaben and support reports. | Tier 2: per area, prove each source emits a subscribed owning signal or add its table, then remove its exact baseline entry; verify the affected live journey. |
@@ -64,6 +65,7 @@ Candidates for [decision 0005](../decisions/0005-enforcement-ladder.md). Check e
 
 | Candidate | Gap | Target |
 | --- | --- | --- |
+| Tree changes during `check:changed` | While a check holds the workspace lock, the edit guard (`lib/testing/runner/edit-guard.ts`) refuses file tools and commands such as `sed -i`, but not a write from `python3`, `bun -e` or `node -e`. `check:changed` has no drift check, so it can pass a tree that changed under it. | Tier 2: hash the changed set's contents when the check starts and ends, and fail the run when they differ. No more command patterns. |
 | Focused Boat runs while iterating | Captures, visual reference updates and migration types still use Boat on an uncommitted tree. | Tier 2: `focused-on-boat.ts` accepts only a committed tree. |
 | Spawned fixture clocks | `eslint-rules/unpinned-clock-ratchet.json` bounds existing fixture reads whose process pin is absent or not locally provable. | Tier 2 without allowances: pin each spawned process before its first read, prove the fixture across period boundaries, and lower its entry. |
 | Browser fixture clocks | The same list bounds browser-spec reads in test processes and page callbacks. | Tier 2 without allowances: derive fixture dates from the run, pin page clocks for controlled scenarios, and remove each entry after its journey passes. |
