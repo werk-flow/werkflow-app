@@ -5,7 +5,7 @@ import { parse as parseCss } from 'postcss';
 import { createElement, type ComponentProps, type ComponentType, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StatusPill, Badge } from '../../../../components/ui/badge';
-import { Button } from '../../../../components/ui/button';
+import { BUTTON_VARIANTS, Button } from '../../../../components/ui/button';
 import { Checkbox } from '../../../../components/ui/checkbox';
 import { Input } from '../../../../components/ui/input';
 import { KindIcon } from '../../../../components/ui/kind-icon';
@@ -13,29 +13,15 @@ import { LiveDot } from '../../../../components/ui/live-dot';
 import { Marker } from '../../../../components/ui/marker';
 
 // What Grundlagen allows, taken from the registry itself (#848, "No drift", rule 4): every size each
-// part offers, as markup the drift check measures where the screen stands, at its width and in its
+// part offers, the Button's read from its variant table in every shape, as markup the drift check measures where the screen stands, at its width and in its
 // field-worker density, and the icons Grundlagen shows. No number here is copied from a design.
 // Bun renders it (registry.ts): Playwright compiles JSX for its component tests, components included.
 
-type ButtonSize = NonNullable<ComponentProps<typeof Button>['size']>;
-type ButtonShape = NonNullable<ComponentProps<typeof Button>['shape']>;
+type ButtonSize = keyof typeof BUTTON_VARIANTS.size;
+type ButtonShape = keyof typeof BUTTON_VARIANTS.shape;
 type PillSize = NonNullable<ComponentProps<typeof StatusPill>['size']>;
 
-/** Every size of the registry's parts: `satisfies` fails when a part gains one the list misses. */
-const BUTTON_SIZES = {
-  default: null,
-  'form-submit': null,
-  'dialog-action': null,
-  sm: null,
-  lg: null,
-  cell: null,
-  icon: null,
-  'icon-sm': null,
-  'icon-lg': null,
-  'icon-touch': null,
-  choice: null,
-} as const satisfies Record<ButtonSize, null>;
-const BUTTON_SHAPES = { default: null, 'round-on-phone': null } as const satisfies Record<ButtonShape, null>;
+/** Every size of the status pill: `satisfies` fails when it gains one the list misses. */
 const PILL_SIZES = { md: null, xs: null, sm: null, lg: null, xl: null } as const satisfies Record<
   PillSize,
   null
@@ -44,8 +30,12 @@ const PILL_SIZES = { md: null, xs: null, sm: null, lg: null, xl: null } as const
 const keys = <T extends object>(record: T): Extract<keyof T, string>[] =>
   Object.keys(record).filter((key): key is Extract<keyof T, string> => key in record);
 
+const isIconSize = (size: ButtonSize): size is Extract<ButtonSize, `icon${string}`> =>
+  size.startsWith('icon');
+
+/** A button in one size and shape of the registry's variant table: an icon size holds an icon and its label. */
 function ProbeButton({ size, shape }: { size: ButtonSize; shape: ButtonShape }): ReactElement {
-  return size === 'icon' || size === 'icon-sm' || size === 'icon-lg' || size === 'icon-touch' ? (
+  return isIconSize(size) ? (
     <Button size={size} shape={shape} label="Probe">
       <lucide.Plus />
     </Button>
@@ -60,8 +50,10 @@ function ProbeButton({ size, shape }: { size: ButtonSize; shape: ButtonShape }):
 function Parts(): ReactElement {
   return (
     <>
-      {keys(BUTTON_SIZES).flatMap((size) =>
-        keys(BUTTON_SHAPES).map((shape) => <ProbeButton key={size + shape} size={size} shape={shape} />),
+      {keys(BUTTON_VARIANTS.size).flatMap((size) =>
+        keys(BUTTON_VARIANTS.shape).map((shape) => (
+          <ProbeButton key={`${size}-${shape}`} size={size} shape={shape} />
+        )),
       )}
       {keys(PILL_SIZES).map((size) => (
         <StatusPill key={size} domain="job" state="geparkt" size={size}>

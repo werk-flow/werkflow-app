@@ -12,7 +12,7 @@ import { filledPrimaryActions } from '../primary-actions';
 //   entry, a message or a button, and a small disc around a glyph is a registry part;
 // - primary: one filled action in the view.
 
-export type DriftRule = 'size' | 'type' | 'colour' | 'glyph' | 'primary';
+export type DriftRule = 'size' | 'type' | 'colour' | 'glyph' | 'primary' | 'layout';
 
 /** A breach: its rule, what it found (without the screen's words, so equal breaches read the same), and where. */
 export type DriftFinding = { rule: DriftRule; found: string; where: string };
@@ -488,20 +488,24 @@ function closeScan(): DriftFinding[] {
 }
 
 /**
- * Every breach of Grundlagen in the page's main region, measured against the probes that
+ * Every breach of Grundlagen in the selected page or dialog, measured against the probes that
  * tests/audit/support/drift/registry.ts placed in the page; they leave with the call.
  */
-export async function grundlagenFindings(page: Page, glyphs: readonly string[]): Promise<DriftFinding[]> {
+export async function grundlagenFindings(
+  page: Page,
+  glyphs: readonly string[],
+  root: string,
+): Promise<DriftFinding[]> {
   // A colour mid-transition, as after a change of scheme, is no token yet: the scan waits for it to settle.
   // A cancelled transition paints nothing more, so a settled promise of either kind will do.
   await settleTransitions(page);
   let measured: DriftFinding[];
   try {
-    const missing = await page.evaluate(openScan, 'main');
+    const missing = await page.evaluate(openScan, root);
     if (missing) throw new Error(`Grundlagen cannot be measured: ${missing}.`);
-    await page.evaluate(collectElements, 'main');
+    await page.evaluate(collectElements, root);
     await page.evaluate(measureSizes, SIZED_PARTS);
-    await page.evaluate(readTokens, { root: 'main', families: STATUS_FAMILIES });
+    await page.evaluate(readTokens, { root, families: STATUS_FAMILIES });
     await page.evaluate(measureText);
     await page.evaluate(measureSurfaces);
     await page.evaluate(measureLayers);
@@ -510,7 +514,9 @@ export async function grundlagenFindings(page: Page, glyphs: readonly string[]):
   } finally {
     measured = await page.evaluate(closeScan);
   }
-  const crowded = (await page.evaluate(filledPrimaryActions)).filter(({ actions }) => actions.length > 1);
+  const crowded = (await page.evaluate(filledPrimaryActions, root)).filter(
+    ({ actions }) => actions.length > 1,
+  );
   const primary = crowded.map(
     ({ region, actions }): DriftFinding => ({
       rule: 'primary',

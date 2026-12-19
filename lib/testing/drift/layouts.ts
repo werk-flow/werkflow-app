@@ -1,0 +1,272 @@
+// The picked layout of each converted screen (#848, "No drift", rule 5): which regions of its page part it
+// shows at each width, in which rows, nested where, and docked where. lib/testing/drift/layout-measure.ts
+// compares a rendered screen with its entry; lib/testing/spec-support/drift-layouts.test.ts holds each
+// entry to its pattern's order rules. The lead approves every change to an entry.
+
+import { KI_LAYOUTS } from './ki-layouts';
+
+/** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
+const PATTERN_REGIONS = {
+  'list-page': [
+    'header',
+    'figures',
+    'tabs',
+    'tools',
+    'filters',
+    'results',
+    'detail',
+    'pagination',
+    'primary',
+  ],
+  'record-page': ['header', 'quick', 'next', 'facts', 'main', 'side'],
+  form: ['header', 'fields', 'feedback', 'actions'],
+  'chat-page': ['header', 'chats', 'conversation', 'composer'],
+  'chat-panel': ['header', 'conversation', 'composer'],
+  dialog: ['header', 'body', 'actions'],
+  'bulk-bar': ['count', 'actions', 'clear'],
+} as const;
+
+/** A part that lays out a screen or a layer. `section` and `page-tabs` sit inside any region and have no spec. */
+type LayoutPattern = keyof typeof PATTERN_REGIONS;
+type RegionOf<P extends LayoutPattern> = (typeof PATTERN_REGIONS)[P][number];
+
+/** The parts a spec may nest in a region of another part: nowhere else may one part hold another. */
+type NestablePattern = Extract<LayoutPattern, 'form' | 'bulk-bar'>;
+
+/** Top to bottom; a row is one region, or regions side by side, left to right. */
+type Rows<R extends string> = readonly (R | readonly R[])[];
+
+export type Arrangement<R extends string> = {
+  /** The part's own top-level regions. */
+  rows: Rows<R>;
+  /** Regions nested in a region of the same part, in the same row form. */
+  inside?: Partial<Record<R, Rows<R>>>;
+  /** Regions whose bottom edge is the outermost root's bottom: a docked composer or a dialog's actions. */
+  docked?: readonly R[];
+  /** A part nested in that region. */
+  nested?: Partial<Record<R, Nested>>;
+};
+
+type NestedOf<P extends NestablePattern> = Arrangement<RegionOf<P>> & {
+  pattern: P;
+  /** Floats over its region, so it takes no row in the region's stack, such as the bulk bar. */
+  floats?: true;
+  /** Shown only in this state: absent is fine, present must match. */
+  when?: 'selected';
+};
+export type Nested = { [P in NestablePattern]: NestedOf<P> }[NestablePattern];
+
+export type LayoutWidth = 375 | 1280 | 1920;
+
+type LayoutOf<P extends LayoutPattern> = {
+  pattern: P;
+  /** Where the root stands: main, or the topmost open dialog (a layer outside main). */
+  scope?: 'main' | 'layer';
+  375: Arrangement<RegionOf<P>>;
+  1280: Arrangement<RegionOf<P>>;
+  /** Left out: as at 1280. */
+  1920?: Arrangement<RegionOf<P>>;
+};
+export type Layout = { [P in LayoutPattern]: LayoutOf<P> }[LayoutPattern];
+
+/** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
+export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = { ...KI_LAYOUTS };
+
+/** The arrangement a screen shows at a width. */
+export function arrangementAt(layout: Layout, width: LayoutWidth): Arrangement<string> {
+  return width === 1920 ? (layout[1920] ?? layout[1280]) : layout[width];
+}
+
+/** The widths a layout is held at. */
+export function layoutWidths(layout: Layout): LayoutWidth[] {
+  return layout[1920] ? [1920, 1280, 375] : [1280, 375];
+}
+
+function regionsOf(pattern: LayoutPattern): readonly string[] {
+  return PATTERN_REGIONS[pattern];
+}
+
+const flat = <R extends string>(rows: Rows<R>): R[] =>
+  rows.flatMap((row) => (typeof row === 'string' ? [row] : row));
+
+/** The row a region stands in, or -1. */
+const rowOf = <R extends string>(rows: Rows<R>, region: R): number =>
+  rows.findIndex((row) => (typeof row === 'string' ? row === region : row.includes(region)));
+
+/** Every region an arrangement names, in reading order, with the region that holds it (null at the top). */
+function placedRegions(arrangement: Arrangement<string>): { region: string; parent: string | null }[] {
+  const top = flat(arrangement.rows).map((region) => ({ region, parent: null }));
+  const nested = Object.entries(arrangement.inside ?? {}).flatMap(([parent, rows]) =>
+    flat(rows ?? []).map((region) => ({ region, parent })),
+  );
+  return [...top, ...nested];
+}
+
+type Rule = (arrangement: Arrangement<string>, width: LayoutWidth) => string | null;
+
+const firstRow =
+  (region: string): Rule =>
+  (arrangement) =>
+    arrangement.rows[0] === region || !flat(arrangement.rows).includes(region)
+      ? null
+      : `${region} is the first row`;
+const before =
+  (first: string, then: string): Rule =>
+  (arrangement) => {
+    const a = rowOf(arrangement.rows, first);
+    const b = rowOf(arrangement.rows, then);
+    return a < 0 || b < 0 || a < b ? null : `${first} stands in a row above ${then}`;
+  };
+const lastRow =
+  (region: string): Rule =>
+  (arrangement) => {
+    const rows = arrangement.rows;
+    return rowOf(rows, region) < 0 || rowOf(rows, region) === rows.length - 1
+      ? null
+      : `${region} is the last row`;
+  };
+const oneColumn: Rule = (arrangement) =>
+  arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
+const firstInside =
+  (parent: string, region: string): Rule =>
+  (arrangement) => {
+    const rows = arrangement.inside?.[parent];
+    const placed = flat(arrangement.rows).includes(parent);
+    return !placed || rows?.[0] === region ? null : `${region} opens ${parent}`;
+  };
+const insideHeader =
+  (region: string): Rule =>
+  (arrangement) =>
+    !flat(arrangement.rows).includes(region) ? null : `${region} sits in the header, not in a row of its own`;
+const sideBySide =
+  (left: string, right: string): Rule =>
+  (arrangement) => {
+    const row = arrangement.rows.find((entry) => typeof entry !== 'string' && entry.includes(left));
+    const both = typeof row !== 'string' && row !== undefined && row.indexOf(left) + 1 === row.indexOf(right);
+    return both ? null : `${left} stands left of ${right} in one row`;
+  };
+/** Wherever the region stands, at the top or inside another region, it is docked. */
+const docked =
+  (region: string): Rule =>
+  (arrangement) =>
+    !placedRegions(arrangement).some((placed) => placed.region === region) ||
+    arrangement.docked?.includes(region)
+      ? null
+      : `${region} is docked`;
+const absent =
+  (region: string): Rule =>
+  (arrangement) =>
+    placedRegions(arrangement).some((placed) => placed.region === region) ? `${region} is not shown` : null;
+/** If shown, the region stands inside `parent` only, below `first` and above `last`. */
+const onlyBetween =
+  (parent: string, first: string, region: string, last: string): Rule =>
+  (arrangement) => {
+    const placed = placedRegions(arrangement).find((entry) => entry.region === region);
+    const rows = arrangement.inside?.[parent] ?? [];
+    const at = rowOf(rows, region);
+    return !placed || (placed.parent === parent && rowOf(rows, first) < at && at < rowOf(rows, last))
+      ? null
+      : `${region} stands only in ${parent}, between ${first} and ${last}`;
+  };
+const formOrder: Rule = (arrangement) => {
+  const order = ['header', 'fields', 'feedback', 'actions'];
+  const rows = flat(arrangement.rows);
+  return rows.every(
+    (region, index) => index === 0 || order.indexOf(rows[index - 1] ?? '') < order.indexOf(region),
+  )
+    ? null
+    : 'header, fields, feedback and actions stand in this order';
+};
+
+/** The order rules of each part, per width: the phone at 375, the desktop at 1280 and 1920. */
+const ORDER_RULES: Record<LayoutPattern, { phone: Rule[]; desktop: Rule[]; wide?: Rule[] }> = {
+  'list-page': {
+    phone: [firstRow('header'), before('tools', 'tabs'), before('results', 'primary'), lastRow('primary')],
+    desktop: [firstRow('header'), insideHeader('primary')],
+  },
+  'record-page': {
+    phone: [
+      firstRow('header'),
+      before('quick', 'main'),
+      oneColumn,
+      firstInside('main', 'next'),
+      absent('side'),
+    ],
+    desktop: [firstRow('header'), sideBySide('facts', 'main'), firstInside('main', 'next'), absent('side')],
+    wide: [
+      firstRow('header'),
+      sideBySide('facts', 'main'),
+      sideBySide('main', 'side'),
+      firstInside('main', 'next'),
+    ],
+  },
+  form: { phone: [oneColumn, formOrder, lastRow('actions')], desktop: [formOrder, lastRow('actions')] },
+  'chat-page': {
+    // On the phone the recent chats stand in the conversation, under its header; no aside beside or above it.
+    phone: [oneColumn, docked('composer'), onlyBetween('conversation', 'header', 'chats', 'composer')],
+    desktop: [sideBySide('chats', 'conversation')],
+  },
+  'chat-panel': {
+    phone: [oneColumn, firstRow('header'), docked('composer')],
+    desktop: [firstRow('header'), docked('composer')],
+  },
+  dialog: {
+    phone: [firstRow('header'), docked('actions')],
+    desktop: [firstRow('header'), docked('actions')],
+  },
+  'bulk-bar': { phone: [], desktop: [] },
+};
+
+/** Where a layout breaks its pattern's order rules, or its own shape. Empty when it keeps them. */
+export function layoutProblems(layout: Layout): string[] {
+  return layoutWidths(layout).flatMap((width) => {
+    const arrangement = arrangementAt(layout, width);
+    const rules = ORDER_RULES[layout.pattern];
+    const own = width === 375 ? rules.phone : width === 1920 ? (rules.wide ?? rules.desktop) : rules.desktop;
+    const nested = Object.values(arrangement.nested ?? {}).flatMap((part) =>
+      part
+        ? (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>
+            rule(part, width),
+          )
+        : [],
+    );
+    const nesting = nestingProblems(layout.pattern, arrangement);
+    const named = placedRegions(arrangement).map(({ region }) => region);
+    const twice = named
+      .filter((region, index) => named.indexOf(region) !== index)
+      .map((region) => `${region} is named twice`);
+    const strange = named
+      .filter((region) => !regionsOf(layout.pattern).includes(region))
+      .map((region) => `${region} is no region of ${layout.pattern}`);
+    return [...own.map((rule) => rule(arrangement, width)), ...nested, ...nesting, ...twice, ...strange]
+      .filter((problem): problem is string => problem !== null)
+      .map((problem) => `${width} px: ${problem}`);
+  });
+}
+
+/** A nested part stands in a placed region and brings only what its host lacks. */
+function nestingProblems(pattern: LayoutPattern, arrangement: Arrangement<string>): string[] {
+  const placed = placedRegions(arrangement).map(({ region }) => region);
+  return Object.entries(arrangement.nested ?? {}).flatMap(([region, part]) => {
+    if (!part) return [];
+    const own = placedRegions(part).map((placed) => placed.region);
+    return [
+      placed.includes(region)
+        ? null
+        : `${part.pattern} is nested in ${region}, which the layout does not show`,
+      part.pattern === 'form' && own.includes('header')
+        ? `the form nested in ${region} shows no header of its own`
+        : null,
+      pattern === 'dialog' && part.pattern === 'form' && placed.includes('actions')
+        ? `the dialog shows no actions of its own: the form nested in ${region} brings them`
+        : null,
+    ].filter((problem): problem is string => problem !== null);
+  });
+}
+
+/** Whether a layout names a part shown only while rows are selected. */
+export function needsSelectedCapture(layout: Layout): boolean {
+  return layoutWidths(layout).some((width) =>
+    Object.values(arrangementAt(layout, width).nested ?? {}).some((part) => part?.when === 'selected'),
+  );
+}

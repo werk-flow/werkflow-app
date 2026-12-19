@@ -36,7 +36,7 @@ export async function expectPrimaryActions(
   options: { soft?: boolean; mainIdentity?: string } = {},
 ): Promise<void> {
   await nextFrames(page);
-  const regions = await page.evaluate(filledPrimaryActions);
+  const regions = await page.evaluate(filledPrimaryActions, null);
   await testInfo.attach('primary-actions.json', {
     body: JSON.stringify({ identity, regions }),
     contentType: 'application/json',

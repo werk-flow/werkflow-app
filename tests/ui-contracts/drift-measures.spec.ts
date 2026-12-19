@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grundlagenFindings, type DriftRule } from '../../lib/testing/drift/grundlagen';
-import { outermostPatterns } from '../../lib/testing/drift/patterns';
+import { grundlagenFindings, type DriftFinding, type DriftRule } from '../../lib/testing/drift/grundlagen';
+import { filledPrimaryActions } from '../../lib/testing/primary-actions';
+import { SCOPE_ROOT, inScope, outermostPatterns } from '../../lib/testing/drift/patterns';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { DriftFault } from './drift-fixture';
 import { openContractFixture } from './open-fixture';
@@ -23,14 +24,35 @@ async function show(page: Page, width: number, fault?: DriftFault, converted = f
   await placeGrundlagenProbes(page);
 }
 
+/** Grundlagen in main, as the drift check measures a page. */
+const measure = (page: Page): Promise<DriftFinding[]> =>
+  inScope(page, 'main', () => grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT));
+
 for (const width of [375, 1280])
   for (const scheme of ['light', 'dark'] as const)
     test(`a page of registry parts follows Grundlagen at ${width} px, ${scheme}`, async ({ page }) => {
       await switchScheme(page, scheme);
       await show(page, width);
       await expect(page.getByRole('dialog')).not.toHaveCSS('box-shadow', 'none');
-      expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+      expect(await measure(page)).toEqual([]);
     });
+
+// The job behind an open KI panel can still have several filled actions. Only the panel is under review.
+for (const count of [1, 2])
+  test(`only the open dialog counts over a page with two filled actions (dialog count ${count})`, async ({
+    page,
+  }) => {
+    await show(page, 1280, 'second-primary');
+    const confirm = page.getByRole('dialog').getByRole('button', { name: 'Bestätigen' });
+    if (count === 2) await confirm.evaluate((button) => button.after(button.cloneNode(true)));
+    const findings = await inScope(page, 'layer', () =>
+      grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT),
+    );
+    expect(findings.map(({ found }) => found)).toEqual(count === 1 ? [] : ['2 filled actions in a dialog']);
+    // The full acceptance audit still counts both regions independently.
+    const all = await page.evaluate(filledPrimaryActions, null);
+    expect(all.map(({ actions }) => actions.length)).toEqual([2, count]);
+  });
 
 const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
   'resized-button': 'size',
@@ -70,17 +92,17 @@ const faults = Object.keys(FAULTS).filter((name): name is DriftFault => name in 
 for (const fault of faults)
   test(`the fault ${fault} breaks the ${FAULTS[fault]} rule, and only it`, async ({ page }) => {
     await show(page, 1280, fault);
-    const findings = await grundlagenFindings(page, grundlagenReference().glyphs);
+    const findings = await measure(page);
     expect([...new Set(findings.map(({ rule }) => rule))], JSON.stringify(findings)).toEqual([FAULTS[fault]]);
   });
 
 // Rule 7, no page left behind: a screen off the unconverted list renders its page part as its root.
 test('a hand-built page has no page part as its root, a converted one has its own', async ({ page }) => {
   await show(page, 1280);
-  expect(await outermostPatterns(page)).toEqual([]);
+  expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual([]);
   await show(page, 1280, undefined, true);
-  expect(await outermostPatterns(page)).toEqual(['list-page']);
-  expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+  expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual(['list-page']);
+  expect(await measure(page)).toEqual([]);
 });
 
 // A colour read right after a scheme switch catches its transition (lib/testing/scheme.ts).
