@@ -1,5 +1,5 @@
 import { formatLocalCalendarDay } from '@/lib/utils';
-import type { CalendarNavigationView } from './navigation';
+import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
 
 /** Explicit punctuation keeps Node and browser ICU versions from changing SSR text. */
 function formatCompactCalendarRange(start: Date, end: Date): string {
@@ -23,6 +23,16 @@ const MONTH_NAMES = [
 ];
 
 const DAY_NAMES = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+
+/** The phone header shows only the date. Give the employee one line of context even on an ordinary day. */
+export function employeeDayLabel(
+  dateIso: string,
+  header: string | null,
+  status: string | null,
+): string | undefined {
+  if (header && status && header !== status) return `${header} · ${status}`;
+  return header || status || DAY_NAMES[calendarAnchorDate(dateIso).getDay()];
+}
 
 function getISOWeekNumber(date: Date): number {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));

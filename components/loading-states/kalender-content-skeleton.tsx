@@ -122,9 +122,11 @@ function BoardRowSkeleton({ person = false }: { person?: boolean }): ReactElemen
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
-/** The day's hour axis, opened at the same hour as the day view; on a phone the line of a day without entries. */
+/** The day's hour axis on desktop. On phones each list begins with a name or the employee's day label. */
 function DaySkeleton({ rows }: { rows: number }): ReactElement {
   const people = Array.from({ length: rows }, (_, row) => row);
+  const label = <Skeleton className="h-5 w-32" />;
+  const entry = <Skeleton className="h-4 w-64 max-w-full" />;
   return (
     <>
       <div aria-hidden="true" className={cn(DAY_HEADER_CLASS, 'hidden sm:flex')} style={FITTED_DAY_CSS}>
@@ -156,16 +158,21 @@ function DaySkeleton({ rows }: { rows: number }): ReactElement {
           </div>
         ))}
       </div>
-      <div aria-hidden="true" className="mx-4 my-3 space-y-5 sm:hidden">
-        {people.map((row) => (
-          <div key={row} className="space-y-2">
-            {rows > 1 && <Skeleton className="h-5 w-32" />}
-            <div className="py-0.5">
-              <Skeleton className="h-4 w-64 max-w-full" />
+      {rows === 1 ? (
+        <>
+          <div className="mx-4 mt-3 sm:hidden">{label}</div>
+          <div className="mx-4 mt-2 py-0.5 sm:hidden">{entry}</div>
+        </>
+      ) : (
+        <div aria-hidden="true" className="mx-4 my-3 space-y-5 sm:hidden">
+          {people.map((row) => (
+            <div key={row} className="space-y-2">
+              {label}
+              <div className="py-0.5">{entry}</div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
