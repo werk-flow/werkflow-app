@@ -174,7 +174,9 @@ test('a wrapped row of five actions follows the whole desktop title block', asyn
   const header = page.getByRole('region', { name: 'Viele Aktionen' });
   const title = await header.getByRole('heading', { name: 'Inventar' }).boundingBox();
   const summary = await header.getByText('Ein Artikel').boundingBox();
-  const action = await header.getByRole('button').first().boundingBox();
+  const action = await header
+    .getByRole('button', { name: 'Artikel aus einer Datei importieren', exact: true })
+    .boundingBox();
   if (!title || !summary || !action) throw new Error('Missing header geometry');
   expect(summary.y - (title.y + title.height)).toBe(4);
   expect(action.y).toBeGreaterThanOrEqual(summary.y + summary.height);
@@ -186,7 +188,7 @@ test('phone page actions wrap before they split the eyebrow', async ({ page }) =
   const eyebrow = header.getByText('WerkFlow Support');
   const label = await eyebrow.boundingBox();
   const title = await header.getByRole('heading', { name: 'Meldungen' }).boundingBox();
-  const action = await header.getByRole('button').first().boundingBox();
+  const action = await header.getByRole('button', { name: 'Aktualisieren', exact: true }).boundingBox();
   if (!label || !title || !action) throw new Error('Missing header geometry');
   expect(label.height).toBe(await eyebrow.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight)));
   expect(action.y).toBeGreaterThanOrEqual(title.y + title.height);
