@@ -1,6 +1,6 @@
 # Verify application changes
 
-[Decision 0007](../decisions/0007-independent-test-groups.md) owns the test model, and [its amendment on browser tests](../decisions/0007-independent-test-groups.md#amendment-2026-10-01-browser-tests-are-a-sanity-check) owns the browser rules. [Decision 0006](../decisions/0006-testing-architecture.md) keeps the local backend and the cloud providers apart.
+[Decision 0007](../decisions/0007-independent-test-groups.md) owns the test model, [its amendment](../decisions/0007-independent-test-groups.md#amendment-2026-10-01-browser-tests-are-a-sanity-check) the browser rules. [Decision 0006](../decisions/0006-testing-architecture.md) keeps the local backend and the cloud providers apart.
 
 ## How to work
 
@@ -54,7 +54,7 @@ Start a notified run:
 bun scripts/run-notified.ts --began "[verify] starting " -- bun run test:verify --mode release
 ```
 
-Use a reachable thread. A systemd user service keeps the supervisor outside the agent's scope when available. Otherwise, a detached launcher does. One wake reports unheard exits after your turn.
+Use a reachable thread. A systemd user service, else a detached launcher, keeps the supervisor outside the agent's scope. One wake reports unheard exits after your turn.
 
 - For `--began`, use log text only real work prints. The script returns on that text or with the command's exit code. Exit 75 means work is unproven.
 - A lead may end its turn after `began work`. A delegated child stays and polls with the printed command.
@@ -102,7 +102,7 @@ After a failed release run, pass every failed group with `--group` before the ne
 
 `.github/workflows/ci.yml` runs on new PR heads, queue entries and pushes; `Check` is required ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)). Jobs: `lib/testing/ci/dag.ts`, `scripts/ci/job.ts`.
 
-- **Tiers.** A PR's run is the fast tier: Fast, SQL and E-invoices, skipped on empty selections. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
+- **Tiers.** A PR's run is the fast tier: Fast, SQL and E-invoices, skipped on empty selections. Integration, and each push to an epic branch (`e<N>/…`), add Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
 - **Selection and cost.** Tier 2: Plan checks each PR against the [measured integration limit](../../lib/testing/selection/ci-cost-limit.json). Above it, require a verified integration input, an unreadable Git diff, an open `ci-alert` reference, or a `CI cost: <reason>` line with the owner's `approved: ci cost` label. `lib/testing/ci/cost-guard.ts` enforces the rule before reuse. Add the reason before the label. CI cost label changes rerun Plan.
 - **Reuse and Check.** A push of an integration-tested landing skips jobs; a CI runner's pass stands for its job on an identical tree and base (`lib/testing/ci/reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
 - **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
