@@ -30,5 +30,9 @@ export function occurrenceSaveEcho(saved: SavedOccurrence): SaveEcho {
     if (event.table === 'job_assignments') return row?.job_id === saved.jobId;
     return false;
   };
-  return { table: 'planning_occurrences', id: saved.occurrenceId, version: saved.version, wrote };
+  const names = (event: RealtimeChangeEvent): boolean =>
+    event.table === 'planning_occurrences' &&
+    event.new?.id === saved.occurrenceId &&
+    event.new.version === saved.version;
+  return { names, wrote };
 }

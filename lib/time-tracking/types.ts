@@ -402,7 +402,13 @@ export type AddManualEntryResult =
   | TimeValidationActionFailure
   | ActionFailure;
 
-export type ReviewEntryResult = { success: true; reviewed: number } | ActionFailure;
+/** One reviewed entry with the `updated_at` its review wrote: the review transaction's `now()`. */
+export type ReviewStamp = { entryId: string; updatedAt: string };
+
+/** `stamp` is null when the review saved but its stamp could not be read back. */
+export type ReviewEntryResult =
+  | { success: true; reviewed: number; stamp: ReviewStamp | null }
+  | ActionFailure;
 
 export type UpdateEntryResult =
   | { success: true; entry: TimeEntry }

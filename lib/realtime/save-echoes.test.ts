@@ -22,9 +22,8 @@ function event(
 
 // The save wrote its occurrence and job j1, nothing else.
 const saved: SaveEcho = {
-  table: 'planning_occurrences',
-  id: OCCURRENCE,
-  version: 2,
+  names: (change) =>
+    change.table === 'planning_occurrences' && change.new?.id === OCCURRENCE && change.new.version === 2,
   wrote: (change) => change.new?.id === OCCURRENCE || change.new?.id === 'j1',
 };
 const echo = event('planning_occurrences', { id: OCCURRENCE, version: 2 }, SAVE_COMMIT);

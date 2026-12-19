@@ -368,7 +368,11 @@ assert.equal(statusOf(ownPending), 'pending');
 // entries' organization and the people the caller was authorized for.
 rpcRefusal = null;
 rpcCalls.length = 0;
-assert.deepEqual(await reviewEntries([ownPending], 'approved'), { success: true, reviewed: 1 });
+assert.deepEqual(await reviewEntries([ownPending], 'approved'), {
+  success: true,
+  reviewed: 1,
+  stamp: { entryId: ownPending, updatedAt: yesterday(6) },
+});
 assert.deepEqual(rpcCalls, [
   {
     name: 'review_time_entries',

@@ -1,6 +1,8 @@
 // Hosts of the immediate-feedback contracts: each renders one real product
 // surface over the isolated server state in the matching boundary module. A
 // route refresh re-reads that state as new props, as a server render would.
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
@@ -42,6 +44,7 @@ import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundar
 
 const FEEDBACK_FIXTURES = [
   'time-approvals',
+  'time-approval-echo',
   'entry-details',
   'material-plan',
   'material-use',
@@ -424,6 +427,20 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           />
           <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
         </>
+      );
+    case 'time-approval-echo':
+      // The live list with Realtime: the spec emits through the fake channel (calendar-service-boundaries.tsx).
+      return (
+        <OpenDialogProvider>
+          <RealtimeProvider>
+            <PendingApprovals
+              organizationId="contract-organization"
+              isAdmin={false}
+              currentUserRole="buero"
+              currentUserId="contract-office"
+            />
+          </RealtimeProvider>
+        </OpenDialogProvider>
       );
     case 'entry-details':
       return <EntryDetailsHost />;

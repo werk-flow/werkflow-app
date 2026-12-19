@@ -6,6 +6,7 @@ import type {
   ChangeRequest,
   ChangeRequestWithDetails,
   PendingSession,
+  ReviewEntryResult,
   TimeEntry,
 } from '@/lib/time-tracking/types';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
@@ -118,14 +119,20 @@ declare global {
       sessions: PendingSession[];
       changeRequests: ChangeRequestWithDetails[];
       corrections: TimeCorrectionRequest[];
+      /** Reads of the pending sessions so far. */
+      sessionReads: number;
     };
   }
 }
+
+/** The `updated_at` every review writes: its transaction's stamp. */
+export const REVIEW_STAMP = '2026-10-02T08:00:00.123456+00:00';
 
 window.uiContractTimeApprovals = {
   sessions: [pendingSession],
   changeRequests: [changeRequest],
   corrections: [correctionRequest],
+  sessionReads: 0,
 };
 
 export function readTimeApprovalContract(
@@ -135,7 +142,10 @@ export function readTimeApprovalContract(
   | { success: true; requests: ChangeRequestWithDetails[] }
   | { success: true; requests: TimeCorrectionRequest[] } {
   const state = window.uiContractTimeApprovals;
-  if (kind === 'pending-sessions') return { success: true, sessions: structuredClone(state.sessions) };
+  if (kind === 'pending-sessions') {
+    state.sessionReads += 1;
+    return { success: true, sessions: structuredClone(state.sessions) };
+  }
   if (kind === 'pending-change-requests')
     return { success: true, requests: structuredClone(state.changeRequests) };
   return { success: true, requests: structuredClone(state.corrections) };
@@ -144,12 +154,13 @@ export function readTimeApprovalContract(
 export async function reviewEntriesContract(
   entryIds: string[],
   decision: 'approved' | 'rejected',
-): Promise<{ success: true; reviewed: number } | { success: false; error: string }> {
+): Promise<ReviewEntryResult> {
   const refusal = await holdWrite('review-entries', { entryIds, decision });
   if (refusal) return { success: false, error: refusal };
   const state = window.uiContractTimeApprovals;
   state.sessions = state.sessions.filter((session) => !session.entryIds.some((id) => entryIds.includes(id)));
-  return { success: true, reviewed: entryIds.length };
+  const [entryId = ''] = entryIds;
+  return { success: true, reviewed: entryIds.length, stamp: { entryId, updatedAt: REVIEW_STAMP } };
 }
 
 export async function reviewChangeRequestContract(

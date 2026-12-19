@@ -20,7 +20,9 @@ function change(
 
 describe('the rows one visit save wrote', () => {
   test('are its occurrence, its replaced and new assignments, its job and the job team', () => {
-    expect(echo).toMatchObject({ table: 'planning_occurrences', id: 'occ', version: 2 });
+    expect(echo.names(change('planning_occurrences', { id: 'occ', version: 2 }))).toBe(true);
+    expect(echo.names(change('planning_occurrences', { id: 'occ', version: 3 }))).toBe(false);
+    expect(echo.names(change('jobs', { id: 'occ', version: 2 }))).toBe(false);
     expect(echo.wrote(change('planning_occurrences', { id: 'occ' }))).toBe(true);
     expect(echo.wrote(change('planning_occurrence_assignments', null, { id: 'old-assignment' }))).toBe(true);
     expect(echo.wrote(change('planning_occurrence_assignments', { id: 'new', occurrence_id: 'occ' }))).toBe(
