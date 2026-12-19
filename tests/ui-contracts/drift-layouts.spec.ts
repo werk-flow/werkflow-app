@@ -257,6 +257,13 @@ const FAULTS: readonly {
     problem: 'chat-page: marker does not render in conversation',
   },
   {
+    // The chats' holder stands inside the conversation on the phone, and holds the chats, not the conversation.
+    fault: 'region-holder-as-part',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: marker does not render in conversation',
+  },
+  {
     fault: 'holder-without-part',
     page: 'dialog',
     width: 1280,

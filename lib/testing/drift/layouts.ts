@@ -244,9 +244,7 @@ export function layoutProblems(layout: Layout): string[] {
     const strange = named
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
-    const parts = [arrangement, ...Object.values(arrangement.nested ?? {})].flatMap((part) =>
-      part ? componentProblems(part) : [],
-    );
+    const parts = componentProblems(arrangement);
     return [
       ...own.map((rule) => rule(arrangement, width)),
       ...nested,
@@ -260,15 +258,18 @@ export function layoutProblems(layout: Layout): string[] {
   });
 }
 
-/** Parts are named only for a region the arrangement places, each once. */
+/** Parts are named only for a region the arrangement places, each once, here and in every part nested in it. */
 function componentProblems(arrangement: Arrangement<string>): string[] {
   const placed = placedRegions(arrangement).map(({ region }) => region);
-  return Object.entries(arrangement.components ?? {}).flatMap(([region, slots = []]) => [
-    ...(placed.includes(region) ? [] : [`parts are named for ${region}, which the layout does not show`]),
-    ...slots
-      .filter((slot, index) => slots.indexOf(slot) !== index)
-      .map((slot) => `${slot} is named twice for ${region}`),
-  ]);
+  return [
+    ...Object.entries(arrangement.components ?? {}).flatMap(([region, slots = []]) => [
+      ...(placed.includes(region) ? [] : [`parts are named for ${region}, which the layout does not show`]),
+      ...slots
+        .filter((slot, index) => slots.indexOf(slot) !== index)
+        .map((slot) => `${slot} is named twice for ${region}`),
+    ]),
+    ...Object.values(arrangement.nested ?? {}).flatMap((part) => (part ? componentProblems(part) : [])),
+  ];
 }
 
 /** Every registry part a layout names, at any width and in any nested part. */

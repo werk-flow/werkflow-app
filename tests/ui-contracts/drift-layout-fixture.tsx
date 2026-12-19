@@ -34,6 +34,7 @@ const LAYOUT_FAULTS = [
   'hidden-part',
   'part-in-other-region',
   'holder-without-part',
+  'region-holder-as-part',
 ] as const;
 export type LayoutFault = (typeof LAYOUT_FAULTS)[number];
 
@@ -129,14 +130,18 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
   // below the fold; on the desktop they stand beside it. The frame keeps room below the page, as the app
   // keeps it for the clock dock.
   // Each chat is a registry row, and the answer carries a marker: the parts the layout names. The faults draw
-  // plain text for the rows, hide the marker, or draw it among the chats.
+  // plain text for the rows, hide the marker, draw it among the chats, or make the chats' holder the marker.
   const marker = (
     <span data-slot="marker" hidden={fault === 'hidden-part'}>
       Vorschlag
     </span>
   );
   const chats = (className: string): ReactNode => (
-    <div data-pattern-region="chats" className={className}>
+    <div
+      data-pattern-region="chats"
+      data-slot={fault === 'region-holder-as-part' ? 'marker' : undefined}
+      className={className}
+    >
       {fault === 'text-for-part' ? (
         <Rows count={10} />
       ) : (
@@ -173,7 +178,7 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
               <h1 className="text-2xl font-semibold">KI-Assistent</h1>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
-              {fault !== 'part-in-other-region' && marker}
+              {fault !== 'part-in-other-region' && fault !== 'region-holder-as-part' && marker}
               <Rows count={12} />
               {fault !== 'aside-chats' && chats('md:hidden')}
             </div>

@@ -303,10 +303,15 @@ function checkComponents({ path, arrangement }: PartCheck): void {
     // A region that does not show is reported by checkPart.
     const holder = shown.get(region)?.[0];
     if (!holder) continue;
-    // A part in a region nested inside this one, such as the chats inside the conversation, is that region's.
-    // The holder can be the part itself, as DialogBody carries the body region.
+    // A part belongs to the innermost region of this part around it, or that it holds: a part in the chats
+    // inside the conversation, or the chats' holder itself, is the chats'. The holder can be the part itself,
+    // as DialogBody carries the body region.
+    const holders = new Map(
+      [...shown].flatMap(([name, elements]) => elements.map((element) => [element, name])),
+    );
     const drawn = (element: Element): boolean =>
-      (element === holder || helpers.regionAround(part, element) === region) && helpers.box(element) !== null;
+      (holders.get(element) ?? helpers.regionAround(part, element)) === region &&
+      helpers.box(element) !== null;
     for (const slot of slots) {
       const selector = `[data-slot="${slot}"]`;
       const candidates = [

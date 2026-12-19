@@ -173,6 +173,24 @@ test('every part a layout names for a region is a registry part', () => {
   expect(strays).toEqual([]);
 });
 
+test('parts are named only for a region a nested part shows, each once, at any depth', () => {
+  const deep: Layout = {
+    ...DIALOG,
+    1280: {
+      ...DIALOG[1280],
+      nested: {
+        body: {
+          pattern: 'form',
+          rows: ['fields', 'actions'],
+          docked: ['actions'],
+          nested: { fields: { ...BULK_BAR, components: { count: ['marker', 'marker'] } } },
+        },
+      },
+    },
+  };
+  expect(layoutProblems(deep)).toContain('1280 px: marker is named twice for count');
+});
+
 test('parts are named only for a region the layout shows, each once', () => {
   const misplaced: Layout = {
     ...LIST,
