@@ -50,19 +50,19 @@ test('loading geometry catches a rail link that comes late and a rail region tha
   page,
 }) => {
   await page.setContent(`<aside data-shell-region="rail" style="width:248px;height:600px">
-      <div style="height:32px">Logo</div>
+      <div role="banner" style="height:32px">Logo</div>
       <nav style="height:400px"><a href="/aufgaben" style="display:block;height:30px">Aufgaben</a></nav>
     </aside>
     <main><div data-page-body><div data-slot="skeleton" style="width:100px;height:20px"></div></div></main>`);
   await startSkeletonGeometry(page);
   await nextFrames(page);
   const loading = await readSkeletonGeometry(page);
-  await page.locator('nav').evaluate((nav) => {
+  await page.getByRole('navigation').evaluate((nav) => {
     nav.insertAdjacentHTML('beforeend', '<a href="/kunden" style="display:block;height:30px">Kunden</a>');
   });
   await nextFrames(page);
   expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual(['shell:rail:link:/kunden']);
-  await page.locator('aside > div').evaluate((logo) => {
+  await page.getByRole('banner').evaluate((logo) => {
     logo.style.height = '48px';
   });
   await nextFrames(page);
@@ -71,7 +71,7 @@ test('loading geometry catches a rail link that comes late and a rail region tha
     .locator('[data-slot="skeleton"]')
     .evaluate((element) => element.removeAttribute('data-slot'));
   await nextFrames(page);
-  await page.locator('aside > div').evaluate((logo) => {
+  await page.getByRole('banner').evaluate((logo) => {
     logo.style.height = '32px';
   });
   await nextFrames(page);
