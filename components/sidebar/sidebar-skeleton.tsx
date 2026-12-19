@@ -18,9 +18,13 @@ export function SidebarSkeleton({ search }: { search: boolean }) {
       </div>
       <Skeleton className="h-11 w-full rounded-md" />
       {search && <Skeleton className="h-8 w-full rounded-md" />}
-      <nav aria-label="Hauptnavigation" className="min-h-0 flex-1 space-y-4 overflow-hidden px-2 pt-4">
+      {/* Ten link bars, drawn by `static-rail-links`. */}
+      <nav
+        aria-label="Hauptnavigation"
+        className="static-rail-links min-h-0 flex-1 space-y-4 overflow-hidden px-2 pt-4"
+      >
         {Array.from({ length: 10 }, (_, index) => (
-          <Skeleton key={index} className="h-4 w-32" />
+          <i key={index} />
         ))}
       </nav>
       <div className="flex items-center gap-2 border-t px-2 pt-2">
