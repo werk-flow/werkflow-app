@@ -1,5 +1,5 @@
 import { test } from '../support/fixtures';
-import { captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
+import { ACCEPTANCE_BROWSER, captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
 import { roundCaptures } from '../support/acceptance-rounds';
 import { TIME_OPENERS } from '../support/dialog-openers/time';
 
@@ -7,6 +7,8 @@ import { TIME_OPENERS } from '../support/dialog-openers/time';
 // the time-tracking dialogs of the office, the field worker's dialogs and the app shell's report dialog.
 // The spec imports only this area's openers, so a changed helper of another area does not select it.
 // Tags: @AUDIT-VISUAL-ACCEPT, @ACCEPT <set>.
+
+test.use(ACCEPTANCE_BROWSER);
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);

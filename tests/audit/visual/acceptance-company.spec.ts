@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures';
-import { settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
+import { ACCEPTANCE_BROWSER, settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
 import { expectNoDrift } from '../support/drift/check';
@@ -15,6 +15,7 @@ import { expectNoDrift } from '../support/drift/check';
 const SET = 'shk-betrieb';
 
 // The images stand beside the signed-off mockup renders: at 2x, and on the phone at the page's whole height.
+test.use(ACCEPTANCE_BROWSER);
 test.use({ captureScale: 2 });
 
 test.afterEach(async ({}, testInfo) => {

@@ -88,6 +88,9 @@ export async function startVisualBrowser(repositoryRoot: string): Promise<{
     String(SERVER_PORT),
     '--host',
     '0.0.0.0',
+    // Lets a client's launch arguments through; without it the server drops them silently, such as
+    // the acceptance captures' --disable-lcd-text. It listens on the loopback port published above.
+    '--unsafe',
   ]);
   const stop = (): void => {
     try {

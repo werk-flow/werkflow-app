@@ -109,6 +109,13 @@ function updateIndex(change: (entries: AcceptanceEntry[]) => AcceptanceEntry[]):
   });
 }
 
+/**
+ * The browser every acceptance spec uses (`test.use(ACCEPTANCE_BROWSER)`): text in grayscale,
+ * as the signed-off mockup renders show it. The pinned image smooths text for an RGB screen,
+ * which leaves coloured fringes beside each letter; the visual references keep that default.
+ */
+export const ACCEPTANCE_BROWSER = { launchOptions: { args: ['--disable-lcd-text'] } };
+
 /** After the test: its captures count as evidence only when the test passed. */
 export function settleAcceptanceEntries(testInfo: TestInfo): void {
   const status = testInfo.status === 'passed' ? 'passed' : 'failed';

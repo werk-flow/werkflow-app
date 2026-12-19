@@ -1,4 +1,4 @@
-// Rule test: every rendered acceptance capture runs in exactly one registered group, every open set file is loaded into exactly one group, and a group's spec imports only the dialog openers its captures use.
+// Rule test: every acceptance spec renders text as the mockup renders do (ACCEPTANCE_BROWSER), every rendered acceptance capture runs in exactly one registered group, every open set file is loaded into exactly one group, and a group's spec imports only the dialog openers its captures use.
 // check:changed scans {app,components,hooks,lib,tests,scripts,supabase,public,eslint-rules}/** packages/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { Glob } from 'bun';
@@ -151,4 +151,12 @@ test(`at most ${MAX_OPEN_SETS} set files exist, so the sets group stays short`, 
 
 test('without an open set, the directory is absent and the sets are empty', () => {
   expect(acceptanceSetFiles(join(ROOT, 'tests/audit/support/no-such-directory'))).toEqual([]);
+});
+
+test('every acceptance spec renders text in grayscale, as the signed-off mockup renders do', () => {
+  const specs = [...new Glob('tests/audit/visual/acceptance-*.spec.ts').scanSync(ROOT)].sort();
+  expect(specs.length).toBeGreaterThan(0);
+  expect(
+    specs.filter((spec) => !/^test\.use\(ACCEPTANCE_BROWSER\);$/m.test(readFileSync(join(ROOT, spec), 'utf8'))),
+  ).toEqual([]);
 });

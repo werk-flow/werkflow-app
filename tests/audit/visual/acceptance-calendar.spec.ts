@@ -1,5 +1,5 @@
 import { test } from '../support/fixtures';
-import { captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
+import { ACCEPTANCE_BROWSER, captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
 import { roundCaptures } from '../support/acceptance-rounds';
 import { CALENDAR_OPENERS } from '../support/dialog-openers/calendar';
 
@@ -7,6 +7,8 @@ import { CALENDAR_OPENERS } from '../support/dialog-openers/calendar';
 // the calendar and Plantafel dialogs. The spec imports only this area's
 // openers, so a changed helper of another area does not select it.
 // Tags: @AUDIT-VISUAL-ACCEPT, @ACCEPT <set>.
+
+test.use(ACCEPTANCE_BROWSER);
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);
