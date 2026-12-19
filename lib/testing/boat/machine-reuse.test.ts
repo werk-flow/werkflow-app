@@ -147,8 +147,9 @@ function fakeBoat(
   return { client, calls, commands, labels };
 }
 
-const acquire = (client: ReturnType<typeof boatClient>, records: string) =>
+const acquire = (client: ReturnType<typeof boatClient>, records: string, life?: number) =>
   acquireMachine(client, {
+    life,
     repository,
     from: 'werkflow-verify',
     name: 'verify-test',
@@ -172,7 +173,6 @@ test("a wiped machine serves the checkout's next run, and the run deletes every 
   // removes, and a passed wipe marks the machine idle.
   expect(boat.commands[0]).toBe(`set -- 'wipe' '${repository}' 'linked'\n${wipeScript()}${MARK_IDLE}`);
   expect(reapers).toHaveLength(1);
-
   const lease = await acquire(boat.client, records);
   expect(lease).toMatchObject({ machine: { id: 'bx_kept0001' }, reused: true });
   // The listing asks for this checkout's machines only; the leftover one is deleted, the kept one not.
@@ -207,7 +207,6 @@ test('over the budget a run takes no kept machine and starts none; the kept one 
   await expect(acquire(over, records)).rejects.toEqual(new BoatBudgetRefusal(spent));
   expect(boat.calls.slice(calls)).toEqual([]);
   expect(readdirSync(records)).toHaveLength(1);
-
   const lines: string[] = [];
   const lease = await acquireMachine(boat.client, {
     repository,
@@ -263,7 +262,7 @@ test('a kept machine nobody takes is deleted by its reaper', async () => {
   expect(readdirSync(records)).toEqual([]);
 });
 
-test('a machine with too little life left for a run, or none Boat would end, is neither kept nor reused', async () => {
+test('a machine with too little life left for a run, or for this run, or none Boat would end, is not reused', async () => {
   const records = temporaryDirectory('boat-idle-');
   const boat = fakeBoat({ bx_short001: { lifeMs: 59 * MINUTE } });
   const keep = (id: string) =>
@@ -280,6 +279,7 @@ test('a machine with too little life left for a run, or none Boat would end, is 
   const machines: Record<string, { lifeMs: number | null }> = {
     bx_short001: { lifeMs: 120 * MINUTE },
     bx_endless1: { lifeMs: 120 * MINUTE },
+    bx_brief001: { lifeMs: 120 * MINUTE }, // this run needs 150 minutes
   };
   const infinite = fakeBoat(machines);
   for (const id of Object.keys(machines))
@@ -293,11 +293,12 @@ test('a machine with too little life left for a run, or none Boat would end, is 
   infinite.commands.length = 0;
   // A record that is not one, beside them, is ignored.
   writeFileSync(join(records, 'unrelated--bx_other001.json'), JSON.stringify({ id: 'bx_other001' }));
-  const lease = await acquire(infinite.client, records);
+  const lease = await acquire(infinite.client, records, 150 * 60);
   expect(lease).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
   expect(infinite.calls).toContain('POST /sandboxes');
   expect(infinite.calls).toContain('DELETE /sandboxes/bx_short001');
   expect(infinite.calls).toContain('DELETE /sandboxes/bx_endless1');
+  expect(infinite.calls).toContain('DELETE /sandboxes/bx_brief001');
   expect(infinite.commands[0]).toContain("set -- 'record'");
   expect(readdirSync(records)).toEqual(['unrelated--bx_other001.json']);
 });
