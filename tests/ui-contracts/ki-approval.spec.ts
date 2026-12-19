@@ -147,6 +147,103 @@ test('a decision on its way stays with its own chat: another chat shows no card,
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
 });
 
+/** The two chats of the fixture, with the changes the list's read found waiting in the first. */
+async function listChats(page: Page, firstWaiting: readonly string[]): Promise<void> {
+  await page.addInitScript(
+    ([a, b, waits]) => {
+      window.uiContractKiListedThreads = [
+        {
+          id: a,
+          title: 'Material für die Heizung',
+          updatedAt: '2026-11-26T09:00:00.000Z',
+          preview: null,
+          waiting: waits.map((key) => ({ key, expiresAt: '2099-01-01T00:00:00.000Z' })),
+        },
+        { id: b, title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z', preview: null, waiting: [] },
+      ];
+    },
+    [THREAD_A, THREAD_B, firstWaiting] as const,
+  );
+}
+
+const chatRow = (page: Page, title: string) =>
+  page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name: title });
+
+test('a decided card clears its chat’s „Wartet auf dich“ in the list, also once another chat is open', async ({
+  page,
+}) => {
+  await listChats(page, ['k:tool:1']);
+  await openWaitingCard(page);
+  const row = chatRow(page, 'Material für die Heizung');
+  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
+  await page.evaluate((decided) => {
+    window.uiContractKiDecided = { approve: [decided] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await answerHeldWrite(page, null);
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+  await chatRow(page, 'Entlüften').click();
+  await expect(chatRow(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+  // Opened again, the chat reads anew; a read that fails keeps what its rows last showed.
+  await page.evaluate(() => {
+    window.uiContractKiReadsFail = 'background_read_failed';
+  });
+  await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' }),
+  ).toBeVisible();
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
+test('a decided card’s chat shows no „Wartet auf dich“ while its next message runs', async ({ page }) => {
+  await listChats(page, ['k:tool:1']);
+  await openWaitingCard(page);
+  await page.evaluate((decided) => {
+    window.uiContractKiDecided = { approve: [decided] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await answerHeldWrite(page, null);
+  const row = chatRow(page, 'Material für die Heizung');
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+  const message = page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+  await message.fill('Danke, und jetzt?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
+  await page.evaluate(() =>
+    window.uiContractKiTurn.emit?.({
+      type: 'started',
+      userItem: { id: 'item-3', sequence: 3 },
+      assistantItem: { id: 'item-4', sequence: 4 },
+    }),
+  );
+  // The turn runs and its line is the new question; the decided change still waits no more.
+  await expect(row).toHaveAccessibleDescription(/Danke, und jetzt\?/);
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
+test('a card the list did not know shows its chat’s „Wartet auf dich“ once read, also once another chat is open', async ({
+  page,
+}) => {
+  await listChats(page, []);
+  await openWaitingCard(page);
+  const row = chatRow(page, 'Material für die Heizung');
+  await expect(waiting(page)).toBeVisible();
+  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
+  await chatRow(page, 'Entlüften').click();
+  await expect(chatRow(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
+test('a waiting change older than the read rows keeps its chat’s „Wartet auf dich“', async ({ page }) => {
+  // The list's read found an older change waiting; the rows the chat reads hold only a decided one.
+  await listChats(page, ['alt:tool:1']);
+  await openWaitingCard(page, card('executed'));
+  await expect(page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
+  await expect(chatRow(page, 'Material für die Heizung')).toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
 for (const first of ['Material für die Heizung', 'Entlüften'] as const) {
   test(`two chats decide at once, and the one in „${first}“ settling first leaves the other busy`, async ({
     page,
