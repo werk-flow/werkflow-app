@@ -20,6 +20,8 @@ import { SCOPE_ROOT } from './patterns';
 // 6. A part nests in another only where the layout names it, once. One shown only while rows are selected
 //    shows exactly then. A floating one covers none of its region's content, its own scroll bodies and the
 //    page scrolled to their ends, and stays within the region's width and the viewport.
+// 7. Each registry part the layout names for a region renders inside it, visible: the picked design's
+//    components, not text in their place.
 
 type Box = { left: number; top: number; right: number; bottom: number };
 /** One step from a part to a part nested in it: the region it stands in and its pattern. */
@@ -290,6 +292,38 @@ function checkPart({ path, arrangement }: PartCheck): void {
   }
 }
 
+/** Runs in the page: each registry part the layout names for a region renders in it, visible. */
+function checkComponents({ path, arrangement }: PartCheck): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  const part = helpers.partAt(path);
+  if (!part) return;
+  const shown = helpers.regions(part);
+  for (const [region, slots = []] of Object.entries(arrangement.components ?? {})) {
+    // A region that does not show is reported by checkPart.
+    const holder = shown.get(region)?.[0];
+    if (!holder) continue;
+    // A part belongs to the innermost region of this part around it, or that it holds: a part in the chats
+    // inside the conversation, or the chats' holder itself, is the chats'. The holder can be the part itself,
+    // as DialogBody carries the body region.
+    const holders = new Map(
+      [...shown].flatMap(([name, elements]) => elements.map((element) => [element, name])),
+    );
+    const drawn = (element: Element): boolean =>
+      (holders.get(element) ?? helpers.regionAround(part, element)) === region &&
+      helpers.box(element) !== null;
+    for (const slot of slots) {
+      const selector = `[data-slot="${slot}"]`;
+      const candidates = [
+        ...(holder.matches(selector) ? [holder] : []),
+        ...holder.querySelectorAll(selector),
+      ];
+      if (!candidates.some(drawn))
+        helpers.problems.push(`${part.getAttribute('data-pattern')}: ${slot} does not render in ${region}`);
+    }
+  }
+}
+
 type NestedCheck = { path: Step[]; nested: Partial<Record<string, Nested>>; selected: boolean };
 
 /** Runs in the page: parts nested only where and when the layout names them, and floating ones covering nothing. */
@@ -414,6 +448,7 @@ async function checkTree(
   selected: boolean,
 ): Promise<void> {
   await page.evaluate(checkPart, { path, arrangement });
+  await page.evaluate(checkComponents, { path, arrangement });
   const nested = arrangement.nested ?? {};
   await page.evaluate(checkNesting, { path, nested, selected });
   for (const [region, part] of Object.entries(nested))

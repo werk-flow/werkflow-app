@@ -23,6 +23,7 @@ import type { CaptureSpec } from './acceptance-rounds';
 import { stateCapturePlan, type CaptureState } from './acceptance-state-plan';
 import { withState, type OpenedView } from './acceptance-states';
 import { showAppFonts } from './app-fonts';
+import { atWholeHeight } from './whole-height';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
@@ -69,6 +70,10 @@ const entrySchema = z
     view: z.enum(['page', 'tab', 'dialog', 'standalone']),
     width: z.number().int().positive(),
     height: z.number().int().nonnegative(),
+    /** Device pixels per CSS pixel of the image. */
+    scale: z.number().positive().optional(),
+    /** Shot at the page's whole height rather than its viewport. */
+    tall: z.boolean().optional(),
     scheme: z.enum(['light', 'dark']),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     capturedAt: z.iso.datetime(),
@@ -180,6 +185,8 @@ export async function writeCapture(
    * recipes, which the component contracts press in both schemes (tests/ui-contracts/presentation.spec.ts).
    */
   lastScheme: boolean,
+  /** Shoot the page at its whole height, as the mockup's phone renders show it. A dialog keeps its viewport. */
+  options: { tall?: boolean } = {},
 ): Promise<void> {
   if (capture.view === 'dialog' && !scope)
     throw new Error('A dialog interaction audit requires its open layer');
@@ -213,7 +220,13 @@ export async function writeCapture(
           : {}),
       },
     );
-  const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
+  let image: Buffer = Buffer.alloc(0);
+  const shoot = async (): Promise<void> => {
+    image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
+  };
+  const tall = options.tall === true && capture.view === 'page' && viewport !== null;
+  await (tall ? atWholeHeight(page, viewport, shoot) : shoot());
+  const scale = await page.evaluate(() => devicePixelRatio);
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),
     {
@@ -226,6 +239,8 @@ export async function writeCapture(
       view: capture.view,
       width: renderedWidth,
       height: viewport?.height ?? 0,
+      scale,
+      tall,
       scheme,
       sha256: createHash('sha256').update(image).digest('hex'),
       capturedAt: new Date().toISOString(),

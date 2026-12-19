@@ -18,6 +18,9 @@ const BULK_BAR = {
   rows: [['count', 'actions', 'clear']],
 } as const;
 
+/** The registry parts the chat page's design draws: a row per chat, and a marker in the answer. */
+const CHAT_PARTS = { chats: ['list-row'], conversation: ['marker'] } as const;
+
 const LAYOUTS = {
   list: {
     pattern: 'list-page',
@@ -34,11 +37,13 @@ const LAYOUTS = {
       rows: ['conversation'],
       inside: { conversation: ['header', 'chats', 'composer'] },
       docked: ['composer'],
+      components: CHAT_PARTS,
     },
     1280: {
       rows: [['chats', 'conversation']],
       inside: { conversation: ['header', 'composer'] },
       docked: ['composer'],
+      components: CHAT_PARTS,
     },
   },
   form: {
@@ -51,10 +56,12 @@ const LAYOUTS = {
     scope: 'layer',
     375: {
       rows: ['header', 'body'],
+      components: { body: ['dialog-body'] },
       nested: { body: { pattern: 'form', rows: ['fields', 'actions'], docked: ['actions'] } },
     },
     1280: {
       rows: ['header', 'body'],
+      components: { body: ['dialog-body'] },
       nested: { body: { pattern: 'form', rows: ['fields', 'actions'], docked: ['actions'] } },
     },
   },
@@ -217,6 +224,50 @@ const FAULTS: readonly {
     page: 'form',
     width: 375,
     problem: 'form: actions starts above the end of the row before it in the top',
+  },
+  {
+    fault: 'text-for-part',
+    page: 'chat',
+    width: 1280,
+    problem: 'chat-page: list-row does not render in chats',
+  },
+  {
+    fault: 'text-for-part',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: list-row does not render in chats',
+  },
+  {
+    fault: 'hidden-part',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: marker does not render in conversation',
+  },
+  {
+    fault: 'part-in-other-region',
+    page: 'chat',
+    width: 1280,
+    problem: 'chat-page: marker does not render in conversation',
+  },
+  {
+    // On the phone the chats sit inside the conversation: a part there is still not the conversation's.
+    fault: 'part-in-other-region',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: marker does not render in conversation',
+  },
+  {
+    // The chats' holder stands inside the conversation on the phone, and holds the chats, not the conversation.
+    fault: 'region-holder-as-part',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: marker does not render in conversation',
+  },
+  {
+    fault: 'holder-without-part',
+    page: 'dialog',
+    width: 1280,
+    problem: 'dialog: dialog-body does not render in body',
   },
   {
     fault: 'undocked-dialog-actions',
