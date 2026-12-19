@@ -50,7 +50,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
       >
         {CALENDAR_ACTIONS.parkplatz}
         {count > 0 && (
-          <CountBadge tone="parked" className="absolute -right-1.5 -top-1.5 px-1 font-bold">
+          <CountBadge tone="parked" className="absolute -right-1.5 -top-1.5 px-1">
             {count}
           </CountBadge>
         )}

@@ -80,7 +80,7 @@ function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; 
       <SlidersHorizontal className="size-4" />
       <span className="sr-only sm:not-sr-only">Filter</span>
       {activeCount > 0 && (
-        <span className="flex size-5 items-center justify-center rounded-full bg-neutral-soft text-xs font-bold text-neutral-soft-foreground">
+        <span className="flex size-5 items-center justify-center rounded-full bg-neutral-soft text-xs font-semibold text-neutral-soft-foreground">
           {activeCount}
         </span>
       )}
