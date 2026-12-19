@@ -119,7 +119,9 @@ function isProductFile(file: string): boolean {
       file,
     ) ||
     // The fonts app/layout.tsx loads by path; fonts/build.py writes them.
-    /^fonts\/[^/]+\.woff2$/.test(file)
+    /^fonts\/[^/]+\.woff2$/.test(file) ||
+    // A patch rewrites a dependency at install, so a pass on the old patch says nothing about the new one.
+    file.startsWith('patches/')
   );
 }
 

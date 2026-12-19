@@ -308,6 +308,16 @@ test('a browser pass counts only when it ran on the current content of the files
   expect(
     passedSinceSelection({ then, now: { ...then, 'lib/inventory/b.ts': '2' }, selection: undefined }),
   ).toBe(false);
+  // A changed font or dependency patch is such a product file: an older pass no longer counts.
+  for (const file of ['fonts/text.woff2', 'patches/@supabase%2Fssr@0.7.0.patch'])
+    expect([
+      file,
+      passedSinceSelection({
+        then: { ...then, [file]: '1' },
+        now: { ...then, [file]: '2' },
+        selection: undefined,
+      }),
+    ]).toEqual([file, false]);
   expect(
     passedSinceSelection({
       then,
