@@ -1,8 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
-import { ROLE_LABELS } from '@/lib/roles';
+import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
+import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
 import { loadContractBundle, openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
@@ -188,3 +190,48 @@ for (const way of ['Einstellungen', 'Meine Meldungen']) {
     await expect(more).toBeFocused();
   });
 }
+
+// A page load paints the layout's static shell first (components/sidebar/app-shell-skeleton.tsx),
+// then the member's shell. The static shell knows no role, so it holds the regions, not the links:
+// each region of the rail and the tab bar stays within the skeleton geometry's 8 px.
+async function shellRegions(page: Page): Promise<LoadingFrame> {
+  await startSkeletonGeometry(page);
+  const frame = await readSkeletonGeometry(page);
+  const parts = Object.entries(frame.parts).filter(
+    ([key]) => key.startsWith('shell:') && !key.includes(':link:'),
+  );
+  return { ...frame, parts: Object.fromEntries(parts) };
+}
+
+/** The breaches between the static shell, with `staticCss` added, and the role's shell. */
+async function staticShellBreaches(
+  page: Page,
+  role: OrgRole,
+  width: number,
+  staticCss = '',
+): Promise<string[]> {
+  await page.setViewportSize({ width, height: 800 });
+  await page.addInitScript((member) => {
+    window.sidebarFitRole = member;
+  }, role);
+  await openContractFixture(page, 'app-shell-skeleton', { stylesheet: true, extraCss: staticCss });
+  const loading = await shellRegions(page);
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+  await expect(page.getByRole('combobox', { name: 'Organisation wählen' })).toHaveCount(width < 768 ? 0 : 1);
+  const ready = await shellRegions(page);
+  expect(Object.keys(ready.parts).length, 'the shell regions are measured').toBeGreaterThan(1);
+  return frameBreaches(loading, ready);
+}
+
+for (const role of Constants.public.Enums.org_role) {
+  for (const width of [375, 1280]) {
+    test(`the static shell holds the ${role} shell's regions at ${width} px`, async ({ page }) => {
+      expect(await staticShellBreaches(page, role, width)).toEqual([]);
+    });
+  }
+}
+
+test('a static rail placeholder 16 px taller than its control breaks the frame', async ({ page }) => {
+  const taller = '[data-shell-region="rail"] > :nth-child(2) { height: calc(var(--spacing) * 11 + 16px) }';
+  expect(await staticShellBreaches(page, 'admin', 1280, taller)).toContain('shell:rail:1');
+});

@@ -12,6 +12,7 @@ export function AppShellSkeleton() {
     <div className="flex h-dvh flex-col bg-background md:flex-row">
       <aside
         aria-label="Seitenleiste"
+        data-shell-region="rail"
         className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
       >
         <SidebarSkeleton search />
@@ -24,7 +25,19 @@ export function AppShellSkeleton() {
           </div>
         </main>
       </div>
-      <div className="h-18 shrink-0 bg-sidebar md:hidden" />
+      {/* The phone's tab bar (phone-tab-bar.tsx): four tabs around the clock's free middle. */}
+      <div data-shell-region="tabs" className="rail grid h-18 shrink-0 grid-cols-5 md:hidden">
+        {[0, 1, 2, 3, 4].map((cell) =>
+          cell === 2 ? (
+            <span key={cell} />
+          ) : (
+            <div key={cell} className="flex h-full flex-col items-center gap-1 pt-2.5">
+              <Skeleton className="size-5.5 rounded-md" />
+              <Skeleton className="h-3 w-12" />
+            </div>
+          ),
+        )}
+      </div>
     </div>
   );
 }

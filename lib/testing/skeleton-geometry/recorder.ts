@@ -6,6 +6,7 @@ type Recorder = {
   headers: Element[];
   visible: (element: Element) => boolean;
   boxOf: (element: Element) => LoadingFrame['parts'][string];
+  readShell: (parts: LoadingFrame['parts'], skeletons: LoadingFrame['skeletons']) => void;
   stop: () => void;
   read: () => LoadingFrame;
 };
@@ -35,6 +36,9 @@ async function initializeRecorder(page: Page): Promise<void> {
       headers: Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible),
       visible,
       boxOf,
+      readShell: () => {
+        throw new Error('The shell reader is not installed yet.');
+      },
       stop: () => undefined,
       read: () => {
         throw new Error('The geometry reader is not installed yet.');
@@ -110,6 +114,7 @@ async function installFrameReader(page: Page): Promise<void> {
           (region.closest('[data-page-header]') ? 'header' : (contentRegions.get(region) ?? 'content:-1'));
         (skeletons[key] ??= []).push(boxOf(element));
       });
+      recorder.readShell(parts, skeletons);
       const currentHeaders = Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible);
       return {
         parts,
@@ -123,9 +128,38 @@ async function installFrameReader(page: Page): Promise<void> {
   });
 }
 
+/** The rail and the phone's tab bar frame every page; their regions and links hold still while it loads. */
+async function installShellReader(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const recorder = window.__skeletonGeometry;
+    if (!recorder) throw new Error('Initialize the geometry recorder before installing its shell reader.');
+    const { visible, boxOf } = recorder;
+    recorder.readShell = (parts, skeletons) => {
+      document.querySelectorAll('[data-shell-region]').forEach((region) => {
+        if (!visible(region)) return;
+        const key = `shell:${region.getAttribute('data-shell-region')}`;
+        parts[key] = boxOf(region);
+        Array.from(region.children).forEach((child, index) => {
+          if (visible(child)) parts[`${key}:${index}`] = boxOf(child);
+        });
+        region.querySelectorAll('a[href]').forEach((link) => {
+          if (!visible(link)) return;
+          let linkKey = `${key}:link:${link.getAttribute('href')}`;
+          while (parts[linkKey]) linkKey += '+';
+          parts[linkKey] = boxOf(link);
+        });
+        region.querySelectorAll('[data-slot="skeleton"]').forEach((element) => {
+          if (visible(element)) (skeletons[key] ??= []).push(boxOf(element));
+        });
+      });
+    };
+  });
+}
+
 /** Starts before the gesture and samples every painted frame, including intermediate Suspense fallbacks. */
 export async function startSkeletonGeometry(page: Page): Promise<void> {
   await initializeRecorder(page);
+  await installShellReader(page);
   await installFrameReader(page);
   await page.evaluate(() => {
     const recorder = window.__skeletonGeometry;

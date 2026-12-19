@@ -38,7 +38,8 @@ export function skeletonFrameBreaches(frames: readonly LoadingFrame[], ready: Lo
         unknownRegion ||
         regions.includes(part) ||
         part.startsWith('[data-page-') ||
-        part.startsWith('[data-scroll-region=')
+        part.startsWith('[data-scroll-region=') ||
+        part.startsWith('shell:')
       )
         changed.add(part);
     }
