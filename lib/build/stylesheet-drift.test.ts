@@ -40,14 +40,14 @@ describe('the shipped stylesheet matches the compile of its source on disk', () 
         'app.css': `${NEXT_FONT}${SOURCE}`,
       }),
     );
-    expect(drift).toEqual({ sheet: 'app.css', missing: [], extra: [] });
+    expect(drift).toEqual({ sheet: 'app.css', missing: [], extra: [], moved: null });
   });
 
   test('a sheet from before a rule was added misses it (build e75216d2)', async () => {
     const drift = await builtStylesheetDrift(
       checkout(SOURCE, { 'app.css': `${NEXT_FONT}.card { color: red; }` }),
     );
-    expect(drift.missing).toEqual(['[data-page-header=page]{padding-inline:2rem']);
+    expect(drift.missing).toEqual(['[data-page-header=page]{padding-inline:2rem}']);
     expect(drift.extra).toEqual([]);
     expect(describeStylesheetDrift(drift)).toContain('1 rules missing');
   });
@@ -55,7 +55,7 @@ describe('the shipped stylesheet matches the compile of its source on disk', () 
   test('a sheet from before a rule was removed still ships it', async () => {
     const drift = await builtStylesheetDrift(checkout('.card { color: red; }', { 'app.css': SOURCE }));
     expect(drift.missing).toEqual([]);
-    expect(drift.extra).toEqual(['[data-page-header=page]{padding-inline:2rem']);
+    expect(drift.extra).toEqual(['[data-page-header=page]{padding-inline:2rem}']);
   });
 
   test("the source's own font faces count; only next/font's faces and classes are left out", async () => {
@@ -63,7 +63,7 @@ describe('the shipped stylesheet matches the compile of its source on disk', () 
     const drift = await builtStylesheetDrift(
       checkout(`${fallback}${SOURCE}`, { 'app.css': `${NEXT_FONT}${SOURCE}` }),
     );
-    expect(drift.missing).toEqual(['@font-face{font-family:Text Fallback;src:local(Arial)']);
+    expect(drift.missing).toEqual(['@font-face{font-family:Text Fallback;src:local(Arial)}']);
   });
 
   test("Tailwind's infinite radius equals Turbopack's capped one", async () => {
@@ -72,7 +72,25 @@ describe('the shipped stylesheet matches the compile of its source on disk', () 
         'app.css': '.rounded-full{border-radius:2147480000px}',
       }),
     );
-    expect(drift).toEqual({ sheet: 'app.css', missing: [], extra: [] });
+    expect(drift).toEqual({ sheet: 'app.css', missing: [], extra: [], moved: null });
+  });
+
+  test('a sheet that moved a rule into a media query misses it there', async () => {
+    const drift = await builtStylesheetDrift(
+      checkout('@media (width >= 600px) { .a { color: red; } } .b { color: blue; }', {
+        'app.css': '@media (width >= 600px) { .a { color: red; } .b { color: blue; } }',
+      }),
+    );
+    expect(drift.missing).toEqual(['.b{color:#00f}']);
+    expect(drift.extra).toEqual(['@media (min-width:600px){.b{color:#00f}}']);
+  });
+
+  test('a sheet with the same rules in another cascade order differs', async () => {
+    const drift = await builtStylesheetDrift(
+      checkout('.b { color: blue; } .a { color: red; }', { 'app.css': '.a{color:red}.b{color:blue}' }),
+    );
+    expect(drift).toEqual({ sheet: 'app.css', missing: [], extra: [], moved: '.b{color:#00f}' });
+    expect(describeStylesheetDrift(drift)).toContain('the cascade order differs from the source at');
   });
 
   test('a build without a stylesheet misses every rule', async () => {

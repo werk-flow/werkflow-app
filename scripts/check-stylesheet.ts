@@ -9,7 +9,9 @@ import { builtStylesheetDrift, describeStylesheetDrift } from '../lib/build/styl
  */
 export async function checkBuiltStylesheet(repositoryRoot: string): Promise<string | null> {
   const drift = await builtStylesheetDrift(repositoryRoot);
-  return drift.missing.length || drift.extra.length ? describeStylesheetDrift(drift) : null;
+  return drift.missing.length || drift.extra.length || drift.moved !== null
+    ? describeStylesheetDrift(drift)
+    : null;
 }
 
 if (import.meta.main) {
