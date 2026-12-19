@@ -341,7 +341,7 @@ for (const width of [375, 1280]) {
     const retry = root.getByRole('button', { name: 'Erneut versuchen' });
     await expect(retry).toBeVisible();
     await placeGrundlagenProbes(page);
-    expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+    expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
     await expect(root.locator('[inert] input')).toHaveValue('Muster');
     await expect(root.locator('[inert] button[type="submit"]')).toHaveCount(1);
     await root.locator('[inert] form').dispatchEvent('submit');
@@ -396,7 +396,7 @@ for (const width of [375, 1280]) {
       await expect(bar).toHaveCSS('border-top-width', '1px');
     }
     await placeGrundlagenProbes(page);
-    expect(await grundlagenFindings(page, grundlagenReference().glyphs)).toEqual([]);
+    expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
     const bounds = await bar.evaluate((el) => {
       const { left, right, bottom } = el.getBoundingClientRect();
       return { left, right, bottom: innerHeight - bottom };

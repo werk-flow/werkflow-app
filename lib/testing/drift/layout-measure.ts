@@ -1,0 +1,422 @@
+import type { Page } from '@playwright/test';
+import type { DriftFinding } from './grundlagen';
+import type { Arrangement, Nested } from './layouts';
+import { SCOPE_ROOT } from './patterns';
+
+// The picked layout on a rendered screen (#848, "No drift", rule 5). Each step runs alone in the page, so the
+// steps share their helpers through the window, as the Grundlagen scan does. The scope root, main or the
+// topmost open dialog, carries the mark lib/testing/drift/patterns.ts puts on it.
+// 1. The root: the one part outermost in the scope root, as lib/testing/drift/patterns.ts found it.
+// 2. Exactly the regions the layout names show. What shows of an element is its rect clipped by each ancestor
+//    that hides its overflow without scrolling, and sideways by the viewport or the dialog; clipped to
+//    nothing, it is hidden. Content below the fold, or in a scroll container that itself shows, scrolls into
+//    view and shows.
+// 3. Each region stands in the region the layout puts it in. 4. Rows stack, and a row runs left to right on
+//    one line. Two regions compare in the scroll context they share: a scroll body holding both moves them
+//    together, one holding only the one keeps its content inside it. So a list spilling out of its region
+//    runs into the next row, while the same list in a scroll body stays inside.
+// 5. A docked region ends at the root's bottom; in main, such a root ends where main's content ends. In a
+//    dialog the root's bottom is the dialog's.
+// 6. A part nests in another only where the layout names it, once. One shown only while rows are selected
+//    shows exactly then. A floating one covers none of its region's content, its own scroll bodies and the
+//    page scrolled to their ends, and stays within the region's width and the viewport.
+
+type Box = { left: number; top: number; right: number; bottom: number };
+/** One step from a part to a part nested in it: the region it stands in and its pattern. */
+type Step = { region: string; pattern: string };
+type LayoutHelpers = {
+  root: Element;
+  /** The edge docked regions end at. */
+  floor: number;
+  /**
+   * What shows of an element: its rect clipped by each ancestor that hides its overflow and, sideways, by the
+   * frame. A scroll container hides nothing, for its content scrolls into view, unless it stands inside
+   * `within`: the root's scroll bodies hold their content. Clipped to nothing, it is hidden.
+   */
+  box: (element: Element, within?: Element) => Box | null;
+  /**
+   * What shows of an element and of everything in it, in the scroll context `within`: content that spills
+   * out of a region counts as its.
+   */
+  extent: (element: Element, within: Element) => Box | null;
+  /** The part at `path`: each step the region a nested part stands in and its pattern. */
+  partAt: (path: readonly Step[]) => Element | undefined;
+  /** The shown regions a part marks itself, by name. */
+  regions: (part: Element) => Map<string, Element[]>;
+  /** The region of `part` that holds `element`, or null at the part's top. */
+  regionAround: (part: Element, element: Element) => string | null;
+  /** The shown parts nested in `part`, without `section` and `page-tabs`, which sit in any region. */
+  nestedParts: (part: Element) => Element[];
+  problems: string[];
+};
+declare global {
+  interface Window {
+    __driftLayout?: LayoutHelpers;
+  }
+}
+
+/** Runs in the page: finds the root and opens the helpers, or says why it cannot. */
+function openLayout({ pattern, root: mark }: { pattern: string; root: string }): string | null {
+  const shown = { opacityProperty: true, visibilityProperty: true };
+  const container = document.querySelector(mark);
+  if (!container) return 'no scope to measure';
+  const layer = container.tagName !== 'MAIN';
+  // The caller made sure the part stands alone in the scope (outermostPatterns), so the first is the root; a
+  // dialog's part is the dialog itself.
+  const root = container.matches('[data-pattern]') ? container : container.querySelector('[data-pattern]');
+  if (!root || root.getAttribute('data-pattern') !== pattern) return `no ${pattern} root`;
+  const frame = layer ? container.getBoundingClientRect() : new DOMRect(0, 0, innerWidth, innerHeight);
+  const scrolls = (overflow: string): boolean => overflow === 'auto' || overflow === 'scroll';
+  const box = (element: Element, within?: Element): Box | null => {
+    if (!element.checkVisibility(shown)) return null;
+    let { left, top, right, bottom } = element.getBoundingClientRect();
+    // Past a scroll container on an axis, the element scrolls into view, so nothing above it clips that axis.
+    let freeX = false;
+    let freeY = false;
+    for (let at = element.parentElement; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      const outer = at.getBoundingClientRect();
+      const inBody = at !== within && within?.contains(at) === true;
+      if (!freeX && style.overflowX !== 'visible' && (inBody || !scrolls(style.overflowX))) {
+        left = Math.max(left, outer.left + at.clientLeft);
+        right = Math.min(right, outer.left + at.clientLeft + at.clientWidth);
+      }
+      if (!freeY && style.overflowY !== 'visible' && (inBody || !scrolls(style.overflowY))) {
+        top = Math.max(top, outer.top + at.clientTop);
+        bottom = Math.min(bottom, outer.top + at.clientTop + at.clientHeight);
+      }
+      const freesX: boolean = !freeX && !inBody && scrolls(style.overflowX);
+      const freesY: boolean = !freeY && !inBody && scrolls(style.overflowY);
+      // Content scrolls into view only where the scroll container itself shows.
+      if ((freesX || freesY) && !box(at)) return null;
+      freeX ||= freesX;
+      freeY ||= freesY;
+    }
+    const edges = {
+      left: Math.round(freeX ? left : Math.max(left, frame.left)),
+      top: Math.round(top),
+      right: Math.round(freeX ? right : Math.min(right, frame.right)),
+      bottom: Math.round(bottom),
+    };
+    return edges.right > edges.left && edges.bottom > edges.top ? edges : null;
+  };
+  const extent = (element: Element, within: Element): Box | null =>
+    [element, ...element.querySelectorAll('*')].reduce<Box | null>((union, inner) => {
+      const edges = box(inner, within);
+      if (!edges || !union) return union ?? edges;
+      return {
+        left: Math.min(union.left, edges.left),
+        top: Math.min(union.top, edges.top),
+        right: Math.max(union.right, edges.right),
+        bottom: Math.max(union.bottom, edges.bottom),
+      };
+    }, null);
+  const rootBottom = Math.round(root.getBoundingClientRect().bottom);
+  const containerBottom = Math.round(container.getBoundingClientRect().bottom);
+  const problems: string[] = [];
+  const unopened = (): never => {
+    throw new Error('The layout check has not opened its parts.');
+  };
+  window.__driftLayout = {
+    root,
+    floor: layer ? containerBottom : rootBottom,
+    box,
+    extent,
+    regions: unopened,
+    regionAround: unopened,
+    nestedParts: unopened,
+    partAt: unopened,
+    problems,
+  };
+  return null;
+}
+
+/**
+ * Runs in the page: a root in main with docked regions ends where main's content ends, above the padding and
+ * borders from main down to it, such as the room the app frame keeps for the clock dock.
+ */
+function checkRootFill(mark: string): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  const { root, problems } = helpers;
+  const main = document.querySelector(mark);
+  if (main?.tagName !== 'MAIN') return;
+  let contentBottom = main.getBoundingClientRect().bottom;
+  for (let at = root.parentElement; at; at = at === main ? null : at.parentElement) {
+    const style = getComputedStyle(at);
+    contentBottom -= parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+  }
+  const rootBottom = Math.round(root.getBoundingClientRect().bottom);
+  if (rootBottom !== Math.round(contentBottom))
+    problems.push(
+      `${root.getAttribute('data-pattern')}: the root ends at ${rootBottom} px, not at the bottom of main's content, ${Math.round(contentBottom)} px`,
+    );
+}
+
+/** Runs in the page: how a part's regions and nested parts are found. */
+function openParts(): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  /** The part an element belongs to: a nested part's root belongs to the part around it. */
+  const ownerOf = (element: Element): Element | null =>
+    (element.hasAttribute('data-pattern') ? element.parentElement : element)?.closest('[data-pattern]') ??
+    null;
+  helpers.regions = (part) => {
+    const found = new Map<string, Element[]>();
+    for (const region of part.querySelectorAll('[data-pattern-region]')) {
+      const name = region.getAttribute('data-pattern-region') ?? '';
+      if (ownerOf(region) === part && helpers.box(region))
+        found.set(name, [...(found.get(name) ?? []), region]);
+    }
+    return found;
+  };
+  helpers.regionAround = (part, element) => {
+    for (let at = element.parentElement; at && at !== part; at = at.parentElement)
+      if (at.hasAttribute('data-pattern-region') && ownerOf(at) === part)
+        return at.getAttribute('data-pattern-region');
+    return null;
+  };
+  // A section or page tabs sit in any region: a part nested in one belongs to the part around it.
+  const wraps = (element: Element): boolean =>
+    ['section', 'page-tabs'].includes(element.getAttribute('data-pattern') ?? '');
+  const hostOf = (element: Element): Element | null => {
+    let at = ownerOf(element);
+    while (at && wraps(at)) at = ownerOf(at);
+    return at;
+  };
+  helpers.nestedParts = (part) =>
+    [...part.querySelectorAll('[data-pattern]')].filter(
+      (inner) => !wraps(inner) && hostOf(inner) === part && helpers.box(inner) !== null,
+    );
+  helpers.partAt = (path) =>
+    path.reduce<Element | undefined>(
+      (part, step) =>
+        part &&
+        helpers
+          .nestedParts(part)
+          .find(
+            (inner) =>
+              inner.getAttribute('data-pattern') === step.pattern &&
+              helpers.regionAround(part, inner) === step.region,
+          ),
+      helpers.root,
+    );
+}
+
+type PartCheck = { path: Step[]; arrangement: Arrangement<string> };
+
+/** Runs in the page: one part's regions, their parents, rows and docked regions. */
+function checkPart({ path, arrangement }: PartCheck): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  const { extent, regions, regionAround, problems, floor } = helpers;
+  const part = helpers.partAt(path);
+  if (!part) return;
+  const name = part.getAttribute('data-pattern');
+  const add = (problem: string): number => problems.push(`${name}: ${problem}`);
+  const shown = regions(part);
+  type Rows = Arrangement<string>['rows'];
+  const lists: [string | null, Rows][] = [
+    [null, arrangement.rows],
+    ...Object.entries(arrangement.inside ?? {}).map(([parent, rows]): [string, Rows] => [parent, rows ?? []]),
+  ];
+  const named = lists.flatMap(([parent, rows]) => rows.flat().map((region) => ({ region, parent })));
+  for (const [region, elements] of shown) {
+    if (elements.length > 1) add(`${region} shows ${elements.length} times`);
+    if (!named.some((entry) => entry.region === region))
+      add(`${region} shows, but the layout does not name it`);
+  }
+  for (const { region, parent } of named) {
+    const element = shown.get(region)?.[0];
+    const around = element ? regionAround(part, element) : null;
+    if (!element) add(`${region} is named, but does not show`);
+    else if (around !== parent)
+      add(`${region} stands in ${around ?? 'the top'}, not in ${parent ?? 'the top'}`);
+  }
+  // Two regions compare in the scroll context they share: a scroll body holding both moves them together, one
+  // holding only the one keeps its content inside it.
+  // A region scrolled out of view stands where its scroll body shows.
+  const reach = (element: Element, shared: Element): Box | null => {
+    const edges = extent(element, shared);
+    if (edges) return edges;
+    for (let at = element.parentElement; at && at !== shared; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if ([style.overflowX, style.overflowY].some((overflow) => overflow === 'auto' || overflow === 'scroll'))
+        return reach(at, shared);
+    }
+    return null;
+  };
+  const pair = (first: Element, then: Element): [Box, Box] | null => {
+    let shared = first.parentElement;
+    while (shared && !shared.contains(then)) shared = shared.parentElement;
+    const a = shared && reach(first, shared);
+    const b = shared && reach(then, shared);
+    return a && b ? [a, b] : null;
+  };
+  for (const [parent, rows] of lists) {
+    const placed = rows.map((row) =>
+      (typeof row === 'string' ? [row] : row).flatMap((region) => {
+        const element = shown.get(region)?.[0];
+        return element ? [{ region, element }] : [];
+      }),
+    );
+    placed.forEach((row, index) =>
+      row.forEach((entry, at) => {
+        const earlier = placed.slice(0, index).flat();
+        if (
+          earlier.some((above) => {
+            const edges = pair(above.element, entry.element);
+            return edges !== null && edges[1].top < edges[0].bottom;
+          })
+        )
+          add(`${entry.region} starts above the end of the row before it in ${parent ?? 'the top'}`);
+        const before = row[at - 1];
+        const edges = before ? pair(before.element, entry.element) : null;
+        if (before && edges && edges[1].left < edges[0].right)
+          add(`${entry.region} starts left of the end of ${before.region}`);
+        for (const other of row.slice(0, at)) {
+          const both = pair(other.element, entry.element);
+          if (both && (both[1].top >= both[0].bottom || both[1].bottom <= both[0].top))
+            add(`${entry.region} does not share a row with ${other.region}`);
+        }
+      }),
+    );
+  }
+  for (const region of arrangement.docked ?? []) {
+    const element = shown.get(region)?.[0];
+    const bottom = element ? Math.round(element.getBoundingClientRect().bottom) : null;
+    if (bottom !== null && bottom !== floor)
+      add(`${region} ends at ${bottom} px, not at the root's bottom, ${floor} px`);
+  }
+}
+
+type NestedCheck = { path: Step[]; nested: Partial<Record<string, Nested>>; selected: boolean };
+
+/** Runs in the page: parts nested only where and when the layout names them, and floating ones covering nothing. */
+function checkNesting({ path, nested, selected }: NestedCheck): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  const { box, regionAround, problems, root } = helpers;
+  const host = helpers.partAt(path);
+  if (!host) return;
+  const inners = helpers.nestedParts(host);
+  for (const inner of inners) {
+    const region = regionAround(host, inner);
+    const named = region ? nested[region] : undefined;
+    const pattern = inner.getAttribute('data-pattern');
+    if (named?.pattern !== pattern || (named.when === 'selected' && !selected))
+      problems.push(
+        `${pattern} shows nested in ${region ?? 'the top'}, where the layout names no ${pattern}`,
+      );
+  }
+  for (const [region, named] of Object.entries(nested)) {
+    if (!named) continue;
+    const matching = inners.filter(
+      (candidate) =>
+        candidate.getAttribute('data-pattern') === named.pattern && regionAround(host, candidate) === region,
+    );
+    const inner = matching[0];
+    if (matching.length > 1) problems.push(`${named.pattern} shows ${matching.length} times in ${region}`);
+    if (!inner && (named.when !== 'selected' || selected))
+      problems.push(`${named.pattern} does not show in ${region}`);
+    const holder = helpers.regions(host).get(region)?.[0];
+    if (inner && holder && named.floats) checkFloat(inner, holder);
+  }
+
+  function checkFloat(inner: Element, holder: Element): void {
+    const name = inner.getAttribute('data-pattern');
+    const region = holder.getAttribute('data-pattern-region');
+    // Scrolled to its end, its scroll bodies' and the page's included, the region's content still ends above
+    // the floating part.
+    const scrollers = [...holder.querySelectorAll('*'), holder, ...ancestors(holder)].filter(
+      (at) => !inner.contains(at) && at.scrollHeight > at.clientHeight,
+    );
+    const before = scrollers.map((scroller) => scroller.scrollTop);
+    for (const scroller of scrollers) scroller.scrollTop = scroller.scrollHeight;
+    const floating = box(inner);
+    const covered = [...holder.querySelectorAll('*')].filter((element) => {
+      const edges = !inner.contains(element) && ownContent(element) ? box(element, root) : null;
+      return (
+        floating !== null &&
+        edges !== null &&
+        edges.left < floating.right &&
+        edges.right > floating.left &&
+        edges.top < floating.bottom &&
+        edges.bottom > floating.top
+      );
+    });
+    if (covered.length > 0)
+      problems.push(
+        `the floating ${name} covers ${covered.length} elements of ${region}, scrolled to its end`,
+      );
+    const rect = inner.getBoundingClientRect();
+    const bounds = holder.getBoundingClientRect();
+    if (Math.round(rect.left) < Math.round(bounds.left) || Math.round(rect.right) > Math.round(bounds.right))
+      problems.push(`the floating ${name} leaves the width of ${region}`);
+    if (Math.round(rect.top) < 0 || Math.round(rect.bottom) > innerHeight)
+      problems.push(`the floating ${name} leaves the viewport`);
+    scrollers.forEach((scroller, index) => {
+      scroller.scrollTop = before[index] ?? 0;
+    });
+  }
+  function ownContent(element: Element): boolean {
+    const text = [...element.childNodes].some(
+      (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+    );
+    return text || element.childElementCount === 0;
+  }
+  function ancestors(element: Element): Element[] {
+    return element.parentElement ? [element.parentElement, ...ancestors(element.parentElement)] : [];
+  }
+}
+
+/** Runs in the page: closes the check and returns its problems. */
+function closeLayout(): string[] {
+  const problems = window.__driftLayout?.problems ?? [];
+  delete window.__driftLayout;
+  return problems;
+}
+
+/** Whether an arrangement docks a region, its nested parts' included. */
+const docksAnything = (arrangement: Arrangement<string>): boolean =>
+  (arrangement.docked?.length ?? 0) > 0 ||
+  Object.values(arrangement.nested ?? {}).some((part) => part !== undefined && docksAnything(part));
+
+/**
+ * Every way the layout in the scope root (lib/testing/drift/patterns.ts) differs from `arrangement`, the
+ * screen's layout at this width. `selected` says the capture has rows selected.
+ */
+export async function layoutFindings(
+  page: Page,
+  {
+    pattern,
+    arrangement,
+    selected,
+  }: { pattern: string; arrangement: Arrangement<string>; selected: boolean },
+): Promise<DriftFinding[]> {
+  let problems: string[];
+  try {
+    const missing = await page.evaluate(openLayout, { pattern, root: SCOPE_ROOT });
+    if (missing) return [{ rule: 'layout', found: missing, where: pattern }];
+    if (docksAnything(arrangement)) await page.evaluate(checkRootFill, SCOPE_ROOT);
+    await page.evaluate(openParts);
+    await checkTree(page, [], arrangement, selected);
+  } finally {
+    problems = await page.evaluate(closeLayout);
+  }
+  return problems.map((found) => ({ rule: 'layout', found, where: pattern }));
+}
+
+async function checkTree(
+  page: Page,
+  path: Step[],
+  arrangement: Arrangement<string>,
+  selected: boolean,
+): Promise<void> {
+  await page.evaluate(checkPart, { path, arrangement });
+  const nested = arrangement.nested ?? {};
+  await page.evaluate(checkNesting, { path, nested, selected });
+  for (const [region, part] of Object.entries(nested))
+    if (part && (part.when !== 'selected' || selected))
+      await checkTree(page, [...path, { region, pattern: part.pattern }], part, selected);
+}
