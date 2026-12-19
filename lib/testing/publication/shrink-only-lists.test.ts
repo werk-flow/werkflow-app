@@ -25,8 +25,17 @@ import {
 } from './shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
-/** The trunk every pull request merges into: the merge base with it is what the change adds to. */
-const PUBLICATION_REFS = ['origin/main'];
+/**
+ * The trunk every pull request merges into: the merge base with it is what the change adds to. A
+ * push run (to main or an epic branch, ci.yml) measures from its own branch, so from its head: the
+ * run of each pull request it holds already judged that one's growth, with its approval.
+ */
+const PUBLICATION_REFS = [
+  ...(process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF_NAME
+    ? [`origin/${process.env.GITHUB_REF_NAME}`]
+    : []),
+  'origin/main',
+];
 /** CI sets it from the owner's `approved: list growth` label on the pull request; nobody else sets it. */
 const GROWTH_APPROVED = process.env.SHRINK_ONLY_GROWTH_APPROVED === 'true';
 

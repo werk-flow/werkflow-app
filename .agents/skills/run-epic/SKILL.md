@@ -74,7 +74,7 @@ For each hand-back:
 5. Classify every failed job by [Failures](../../../docs/technical/testing.md#failures) before any rerun. Only an `environment` failure gets its one retry; cite its issue.
 6. Once `gh pr view <n> --json state` reports `MERGED`, close the child issue with "Merged in <PR>." Then settle the child's threads, fix rounds included, and remove their worktrees ([remove a finished worktree](../../../docs/technical/machine-setup.md#remove-a-finished-worktree)).
 
-7. A PR into an epic branch (`e<N>/…`) has no queue run, so CI runs the component and browser groups it skipped on the branch's new head after the merge. Find that run with `gh run list --workflow ci.yml --commit <merge SHA>`, wait with `gh run watch <id> --exit-status` as a background command and `t3_background_wait`, and treat a red one as that child's failure: classify it by step 5 and fix it before the next stage.
+7. A PR into an epic branch (`e<N>/…`) has no queue run, so CI runs the component and browser groups it skipped on the branch's new head after the merge. GitHub reads `ci.yml` from the epic branch, so bring main's copy into an older epic branch first. Find that run with `gh run list --workflow ci.yml --commit <merge SHA>`, wait with `gh run watch <id> --exit-status` as a background command and `t3_background_wait`, and treat a red one as that child's failure: classify it by step 5 and fix it before the next stage.
 
 Start the next stage only after every child of this stage merged and its runs on the epic branch passed.
 

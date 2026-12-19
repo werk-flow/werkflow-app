@@ -18,6 +18,7 @@ name: CI
 # - An epic branch (`e<N>/...`, such as e17/new-design) has no queue, so its PRs merge after the fast
 #   tier alone. Each push to it runs as a push to main does, on the commit's own diff: the groups
 #   its PR skipped run once, right after the merge, and a red run shows on the branch's head.
+#   GitHub reads this file from the pushed branch: an epic branch needs main's copy of it first.
 # - A call with `full` (the nightly run, main's full run, the release gate) runs every browser group
 #   and never the device jobs, so the phone holds back no web release.
 # `Plan` maps the diff to browser groups (lib/testing/selection/ci-plan.ts) and fails open: an
@@ -39,7 +40,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [main, 'e[0-9]*/**']
+    branches: [main, 'e[0-9]+/**']
   workflow_call:
     inputs:
       full:
