@@ -84,6 +84,7 @@ export function OwnVacationBalanceSummary({
 
         <div className="mt-3">
           <Button
+            variant="outline"
             size="sm"
             className="gap-1.5"
             onClick={() => setShowRequestDialog(true)}
