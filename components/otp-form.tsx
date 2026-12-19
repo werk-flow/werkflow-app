@@ -121,7 +121,10 @@ function OtpResendPrompt({ resendCooldown, isResending, handleResend }: ReturnTy
     <p className="text-center text-sm text-muted-foreground">
       Code nicht erhalten?{' '}
       {resendCooldown > 0 ? (
-        <span className="whitespace-nowrap text-muted-foreground">Erneut senden in {resendCooldown}{'\u202F'}s</span>
+        <span className="whitespace-nowrap text-muted-foreground">
+          Erneut senden in {resendCooldown}
+          {'\u202F'}s
+        </span>
       ) : (
         <PlainButton
           type="button"
