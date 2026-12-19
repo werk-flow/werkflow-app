@@ -511,7 +511,9 @@ export function ratchetBase(
   repositoryRoot: string,
   env: Readonly<Record<string, string | undefined>>,
 ): string {
-  const ref = `origin/${env.GITHUB_BASE_REF?.trim() || 'main'}`;
+  // A push run (ci.yml: main or an epic branch) measures from its own branch; it reads no approval labels.
+  const pushed = env.GITHUB_EVENT_NAME === 'push' ? env.GITHUB_REF_NAME?.trim() : undefined;
+  const ref = `origin/${env.GITHUB_BASE_REF?.trim() || pushed || 'main'}`;
   const found = spawnSync('git', ['merge-base', 'HEAD', ref], { cwd: repositoryRoot, encoding: 'utf8' });
   if (found.status === 0) return found.stdout.trim();
   throw new Error(

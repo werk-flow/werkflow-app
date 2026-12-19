@@ -15,6 +15,10 @@ name: CI
 #   werk-flow/werkflow-planning#503).
 # - A push to main runs the same, unless a green queue run passed its exact tree: then Check cites
 #   that run and no other job runs.
+# - An epic branch (`e<N>/...`, such as e17/new-design) has no queue, so its PRs merge after the fast
+#   tier alone. Each push to it runs as a push to main does, on the commit's own diff: the groups
+#   its PR skipped run once, right after the merge, and a red run shows on the branch's head.
+#   GitHub reads this file from the pushed branch: an epic branch needs main's copy of it first.
 # - A call with `full` (the nightly run, main's full run, the release gate) runs every browser group
 #   and never the device jobs, so the phone holds back no web release.
 # `Plan` maps the diff to browser groups (lib/testing/selection/ci-plan.ts) and fails open: an
@@ -36,7 +40,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [main]
+    branches: [main, 'e[0-9]+/**']
   workflow_call:
     inputs:
       full:
@@ -67,9 +71,10 @@ env:
   # A pull request is checked out as GitHub's merge commit with the current main; its first parent
   # is that main, so the plan diffs exactly the PR's own changes. The event's base.sha can predate
   # main's newer commits, which then counted as the PR's own (2026-10-30: #85 ran all 82 groups for
-  # #77's heavy-slot.ts). A force push or a new branch has no readable `before`, so the plan fails
-  # open to a full run. The queue's commit sits on its base, the main it will land on.
-  CI_BASE_SHA: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+  # #77's heavy-slot.ts). A force push has no readable `before`, so the plan fails
+  # open to a full run. The queue's commit sits on its base, the main it will land on. A new epic
+  # branch is diffed with itself, so creating one from main runs only the gates every plan runs.
+  CI_BASE_SHA: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.created && github.sha || github.event.before }}
   CI_FULL_REASON: ${{ inputs.full || (inputs.midnight_proof_minutes && 'Midnight proof run') || '' }}
   CI_PRODUCER: github-actions
   CI_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
