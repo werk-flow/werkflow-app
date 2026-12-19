@@ -1,8 +1,4 @@
-import {
-  OFFICE_START_PANE_LABELS,
-  OFFICE_START_SWITCH_CLASS,
-  OfficeStartFrame,
-} from '@/components/dashboard/office-start-frame';
+import { OFFICE_START_PANE_LABELS, OfficeStartFrame } from '@/components/dashboard/office-start-frame';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
@@ -15,12 +11,7 @@ export function OfficeStartPageSkeleton() {
     <PageShell>
       <OfficeStartFrame
         pane="calendar"
-        switcher={
-          <TabStripSkeleton
-            labels={Object.values(OFFICE_START_PANE_LABELS)}
-            className={OFFICE_START_SWITCH_CLASS}
-          />
-        }
+        switcher={<TabStripSkeleton labels={Object.values(OFFICE_START_PANE_LABELS)} viewSwitch />}
         calendar={<KalenderPageSkeleton embedded />}
         tasks={
           <div className="mx-auto max-w-3xl space-y-6">

@@ -73,16 +73,10 @@ function ConvertRequestTargetFields({ form }: { form: ConvertRequestForm }) {
           if (nextTarget) setTarget(nextTarget);
         }}
       >
-        <TabsList className="h-9 w-full">
-          <TabsTrigger value="job" className="flex-1">
-            Auftrag
-          </TabsTrigger>
-          <TabsTrigger value="project" className="flex-1">
-            Projekt
-          </TabsTrigger>
-          <TabsTrigger value="offer" className="flex-1">
-            Angebot
-          </TabsTrigger>
+        <TabsList>
+          <TabsTrigger value="job">Auftrag</TabsTrigger>
+          <TabsTrigger value="project">Projekt</TabsTrigger>
+          <TabsTrigger value="offer">Angebot</TabsTrigger>
         </TabsList>
       </Tabs>
 

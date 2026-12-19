@@ -87,12 +87,12 @@ function CreateAuftragProjectTrigger() {
 
 function CreateAuftragProjectTabsList() {
   return (
-    <TabsList className="w-full">
-      <TabsTrigger value="job" className="flex-1 gap-1.5">
+    <TabsList>
+      <TabsTrigger value="job">
         <Briefcase className="h-3.5 w-3.5" />
         Auftrag erstellen
       </TabsTrigger>
-      <TabsTrigger value="project" className="flex-1 gap-1.5">
+      <TabsTrigger value="project">
         <FolderKanban className="h-3.5 w-3.5" />
         Projekt erstellen
       </TabsTrigger>

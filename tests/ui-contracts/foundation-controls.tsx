@@ -162,7 +162,7 @@ export function ControlBlock() {
         </Group>
         <Group title="Tabs" note="Wechselt die Ansicht auf derselben Seite.">
           <Tabs value={page} onValueChange={setPage} panels={false}>
-            <TabsList>
+            <TabsList viewSwitch aria-label="Ansicht">
               <TabsTrigger value="day">Tag</TabsTrigger>
               <TabsTrigger value="week">Woche</TabsTrigger>
               <TabsTrigger value="month" disabled>

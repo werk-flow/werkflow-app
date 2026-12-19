@@ -44,6 +44,55 @@ for (const width of [375, 1280]) {
     });
     test.afterAll(() => page.close());
 
+    test('route links and in-page tabs share the underline and keep their semantics', async () => {
+      const area = page
+        .getByRole('navigation', { name: 'Beispielbereich' })
+        .getByRole('link', { name: 'Übersicht' });
+      const selectedTab = (name: string) =>
+        page.getByRole('tablist', { name, exact: true }).getByRole('tab', { selected: true });
+      const tab = selectedTab('Aufgabenstatus');
+      const view = selectedTab('Ansicht');
+      await expect(area).toHaveAttribute('href', '/ui-contracts');
+      await expect(area).toHaveAttribute('aria-current', 'page');
+      const measure = (active: Locator) =>
+        active.evaluate((item) => {
+          const label = getComputedStyle(item);
+          const line = getComputedStyle(item, '::after');
+          const strip = getComputedStyle(item.parentElement ?? item);
+          return {
+            size: label.fontSize,
+            weight: label.fontWeight,
+            padding: label.padding,
+            height: label.height,
+            gap: strip.columnGap,
+            divider: strip.borderBottomWidth,
+            underline: line.height,
+            offset: line.bottom,
+            coversLabel: line.left === '0px' && line.right === '0px' && line.backgroundColor === label.color,
+          };
+        });
+      const expected = {
+        size: width === 375 ? '14px' : '13px',
+        weight: '600',
+        padding: '0px 1px',
+        height: '38px',
+        gap: '20px',
+        divider: '1px',
+        underline: '3px',
+        offset: '0px',
+        coversLabel: true,
+      };
+      expect(await Promise.all([measure(area), measure(tab), measure(view)])).toEqual([
+        expected,
+        expected,
+        { ...expected, divider: '0px', gap: '16px', height: width === 375 ? '44px' : '36px' },
+      ]);
+      const loading = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
+      await expect(loading).toHaveCSS('height', '39px');
+    });
+
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
         await switchScheme(page, scheme);
