@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES } from './boat-api';
+import { BoatBudgetRefusal } from './boat-budget';
 
 // One short-lived Boat machine: created, used and deleted with its deletion confirmed, or wiped and
 // kept for the next run in its checkout (machine-reuse.ts).
@@ -47,20 +48,27 @@ export type Machine = {
 
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
-  const id = await client.create(
-    {
-      type: 'large',
-      noEnv: true,
-      snapshots: options.purpose === 'snapshot',
-      monitoring: options.purpose === 'snapshot',
-      failFast: true,
-      ttlSeconds: options.ttlSeconds,
-      name: options.name,
-      labels: { ...options.labels, purpose: 'werkflow-verify' },
-      ...(options.from ? { from: options.from } : {}),
-    },
-    randomUUID(),
-  );
+  // The start's idempotency key is also its label, so a start whose answer was lost can be found.
+  const start = randomUUID().replaceAll('-', '');
+  const id = await client
+    .create(
+      {
+        type: 'large',
+        noEnv: true,
+        snapshots: options.purpose === 'snapshot',
+        monitoring: options.purpose === 'snapshot',
+        failFast: true,
+        ttlSeconds: options.ttlSeconds,
+        name: options.name,
+        labels: { ...options.labels, purpose: 'werkflow-verify', start },
+        ...(options.from ? { from: options.from } : {}),
+      },
+      start,
+    )
+    .catch(async (error: unknown) => {
+      if (!(error instanceof BoatBudgetRefusal)) await deleteLostStart(client, start, options.log);
+      throw error;
+    });
   const machine = { id, client, log: options.log };
   try {
     const deadline = Date.now() + 300_000;
@@ -75,6 +83,27 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
   } catch (error) {
     await deleteMachine(machine);
     throw error;
+  }
+}
+
+/**
+ * Deletes the machine a failed create may still have started: Boat can accept a start whose answer
+ * never arrives, and that machine would bill unseen until its time limit (werk-flow/werkflow-planning#833).
+ * Only a machine that carries this start's label is deleted.
+ */
+async function deleteLostStart(
+  client: BoatClient,
+  start: string,
+  log: (line: string) => void,
+): Promise<void> {
+  const found = await client.list({ start }).catch((error: unknown) => {
+    log(`Looking for a machine the failed start may have left failed: ${String(error)}.`);
+    return [];
+  });
+  for (const { id, labels } of found) {
+    if (labels?.start !== start) continue;
+    log(`Boat started machine ${id}, though its answer was lost; it is deleted.`);
+    await deleteMachine({ id, client, log });
   }
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
-import { runScript } from './boat-machine';
+import { createMachine, runScript } from './boat-machine';
 
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
@@ -38,4 +38,40 @@ test('a script that printed its whole done line ends the wait, though Boat keeps
   expect(result).toEqual({ exitCode: 90, oomKilled: false });
   expect(stopped).toEqual(['/api/v1/sandboxes/bx_test/commands/7']);
   expect(lines.join('\n')).toContain('Boat still reports it running');
+});
+
+// werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
+test('a start whose answer was lost deletes the machine Boat started for it, and only that one', async () => {
+  const deleted: string[] = [];
+  let start = '';
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
+      start = String(new Headers(init.headers).get('idempotency-key'));
+      throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
+    }
+    if (init?.method === 'DELETE') {
+      deleted.push(pathname.split('/').at(-1) ?? '');
+      return Response.json({ operation: { id: 'op_1', status: 'pending' } });
+    }
+    if (searchParams.has('label'))
+      return Response.json({
+        sandboxes: [
+          { id: 'bx_lost', state: 'provisioning', labels: { start } },
+          { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
+        ],
+      });
+    return Response.json({ code: 'not_found' }, { status: 404 });
+  });
+  const lines: string[] = [];
+  const failure = await createMachine(client, {
+    from: undefined,
+    name: 'verify-test',
+    ttlSeconds: 600,
+    purpose: 'run',
+    log: (line) => lines.push(line),
+  }).catch((error: unknown) => error);
+  expect(String(failure)).toContain('socket closed');
+  expect(deleted).toEqual(['bx_lost']);
+  expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
 });
