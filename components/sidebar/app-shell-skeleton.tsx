@@ -25,13 +25,25 @@ export function AppShellSkeleton() {
           </div>
         </main>
       </div>
-      {/* The phone's tab bar (phone-tab-bar.tsx): four tabs around the clock's free middle, drawn by `static-tabs`. */}
-      <div data-shell-region="tabs" className="static-tabs">
-        <i />
-        <i />
-        <i />
-        <i />
-        <i />
+      {/* The phone's tab bar (phone-tab-bar.tsx): four tabs around the clock's free middle, drawn by `static-tabs` (app/globals.css). */}
+      <div data-shell-region="tabs" className="static-tabs rail grid h-18 shrink-0 grid-cols-5 md:hidden">
+        <div>
+          <p />
+          <p />
+        </div>
+        <div>
+          <p />
+          <p />
+        </div>
+        <div />
+        <div>
+          <p />
+          <p />
+        </div>
+        <div>
+          <p />
+          <p />
+        </div>
       </div>
     </div>
   );

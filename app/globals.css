@@ -156,32 +156,27 @@
 /*
  * The layout's static shell (components/sidebar/app-shell-skeleton.tsx) is the app layout's
  * Suspense fallback, so it rides in every document, route and action payload. Its repeated
- * placeholders are therefore empty elements drawn here: as `Skeleton`s, their class names cost
- * about 100 bytes each in every payload (lab byte counts). Each shape is a Skeleton's.
+ * placeholders are therefore empty paragraphs drawn here: as `Skeleton`s, their class names cost
+ * about 100 bytes each in every payload (lab byte counts). Each keeps its Skeleton's size, colour
+ * (`bg-muted`, the rail's own muted) and pulse. A tab is a symbol above its word.
  */
-@utility static-rail-links {
-  & > i {
-    @apply block h-4 w-32 animate-pulse rounded-md bg-muted;
-  }
+.static-links > p,
+.static-tabs p {
+  width: --spacing(32);
+  height: --spacing(4);
+  border-radius: var(--radius-md);
+  background-color: var(--muted);
+  animation: var(--animate-pulse);
 }
-
-/* The phone's tab bar: four tabs, each a symbol above its word, around the clock's free middle. */
-@utility static-tabs {
-  @apply rail grid h-18 shrink-0 grid-cols-5 md:hidden;
-  & > i:not(:nth-child(3)) {
-    @apply flex h-full flex-col items-center gap-1 pt-2.5;
-  }
-  & > i:not(:nth-child(3))::before,
-  & > i:not(:nth-child(3))::after {
-    content: '';
-    @apply animate-pulse rounded-md bg-muted;
-  }
-  & > i:not(:nth-child(3))::before {
-    @apply size-5.5;
-  }
-  & > i:not(:nth-child(3))::after {
-    @apply h-3 w-12;
-  }
+.static-tabs p {
+  width: --spacing(5.5);
+  height: --spacing(5.5);
+  margin: --spacing(2.5) auto var(--spacing);
+}
+.static-tabs p + p {
+  width: --spacing(12);
+  height: --spacing(3);
+  margin-top: 0;
 }
 
 /* The page title and its scrolling body share the same desktop inset.
