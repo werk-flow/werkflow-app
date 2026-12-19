@@ -3,7 +3,7 @@
 // guard (lib/testing/drift/grundlagen.ts).
 
 /** Page audits count main and each dialog separately. A layer audit checks only the marked dialog. */
-export function filledPrimaryActions(scope?: string): { region: string; actions: string[] }[] {
+export function filledPrimaryActions(scope: string | null): { region: string; actions: string[] }[] {
   // Captures disable animations too: inspect the settled background paint.
   for (const animation of document.getAnimations())
     if (animation instanceof CSSTransition && animation.transitionProperty === 'background-color')

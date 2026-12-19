@@ -50,7 +50,7 @@ for (const count of [1, 2])
     );
     expect(findings.map(({ found }) => found)).toEqual(count === 1 ? [] : ['2 filled actions in a dialog']);
     // The full acceptance audit still counts both regions independently.
-    const all = await page.evaluate(filledPrimaryActions);
+    const all = await page.evaluate(filledPrimaryActions, null);
     expect(all.map(({ actions }) => actions.length)).toEqual([2, count]);
   });
 
