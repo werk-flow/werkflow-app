@@ -115,6 +115,20 @@ test('a workspace package edit invalidates builds; its linked dependencies are n
   expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(before.sourceDigest);
 });
 
+test('a changed font or dependency patch invalidates builds', () => {
+  const root = fixture();
+  mkdirSync(join(root, 'fonts'));
+  mkdirSync(join(root, 'patches'));
+  writeFileSync(join(root, 'fonts/text.woff2'), 'font one');
+  writeFileSync(join(root, 'patches/@supabase%2Fssr@0.7.0.patch'), 'patch one');
+  const before = calculateBuildInputs(root, {});
+  writeFileSync(join(root, 'fonts/text.woff2'), 'font two');
+  const font = calculateBuildInputs(root, {});
+  expect(font.sourceDigest).not.toBe(before.sourceDigest);
+  writeFileSync(join(root, 'patches/@supabase%2Fssr@0.7.0.patch'), 'patch two');
+  expect(calculateBuildInputs(root, {}).sourceDigest).not.toBe(font.sourceDigest);
+});
+
 test('a changed install section of bunfig.toml invalidates builds', () => {
   const root = fixture();
   writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "hoisted"\n');
