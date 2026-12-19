@@ -225,24 +225,22 @@ export function EinstellungenContentSkeleton(): ReactElement {
   return <SettingsSectionSkeleton slug={isSettingsSkeletonSlug(slug) ? slug : 'profil'} />;
 }
 
-/** Org-switch overlay: mirrors `SettingsShell` (area header, `w-72` section nav from `md`, subpage heading). */
+/** Org-switch overlay: mirrors `SettingsShell` (area header, `w-72` section nav from `lg`, subpage heading). */
 export function EinstellungenPageSkeleton(): ReactElement {
   return (
     <PageShell className="bg-background">
       <PageHeader
         title="Einstellungen"
         nav={
-          <div className="md:pb-2">
-            <div className="flex h-9 items-center gap-1 md:hidden">
-              <Skeleton className="mx-3 h-4 w-14" />
-              <Skeleton className="mx-3 h-4 w-32" />
-              <Skeleton className="mx-3 h-4 w-28" />
-            </div>
+          <div className="flex h-9 items-center gap-1 lg:hidden">
+            <Skeleton className="mx-3 h-4 w-14" />
+            <Skeleton className="mx-3 h-4 w-32" />
+            <Skeleton className="mx-3 h-4 w-28" />
           </div>
         }
       />
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside aria-label="Einstellungsbereiche" className="hidden w-72 shrink-0 border-r p-4 md:block">
+        <aside aria-label="Einstellungsbereiche" className="hidden w-72 shrink-0 border-r p-4 lg:block">
           <div className="space-y-1">
             <Skeleton className="mb-2 h-4 w-24" />
             {Array.from({ length: 9 }).map((_, index) => (

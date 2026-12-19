@@ -1,4 +1,3 @@
-// check:changed scans lib/ui/legacy-page-parts.json
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
 // check:changed scans lib/testing/drift/unconverted-screens.json

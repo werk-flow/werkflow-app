@@ -91,6 +91,15 @@ function PagePath({
   );
 }
 
+// Phone actions and their placeholders share a 44 px minimum target. A menu
+// trigger replaces its Button's data-slot, so match the button element too.
+function headerActionsClass(pattern: PageHeaderProps['pattern']) {
+  return cn(
+    pattern && 'max-md:hidden',
+    'flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11',
+  );
+}
+
 /**
  * The one page header: sticky inside the page column, one title style, one
  * padding. Area headers put `AreaNav` in `nav`; detail pages pass
@@ -104,72 +113,75 @@ export function PageHeader(props: PageHeaderProps) {
     return <RecordHeader title={title} actions={actions} breadcrumbs={breadcrumbs} />;
   const form = pattern === 'form';
   const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
+  // Breadcrumb pages retain their detail layout until their move to RecordPage.
+  const detail = hasPath && !form;
+
+  const summary = !hasPath && Boolean(subtitle);
+  const heading = (
+    <div
+      className={cn(
+        'min-w-0 flex-1 basis-40',
+        // Beside the phone's search and report, a short title shares its line with the page's button.
+        !hasPath && 'max-md:pt-2',
+        !hasPath && !eyebrow && 'max-md:basis-[min-content]',
+      )}
+    >
+      {eyebrow && (
+        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
+      )}
+      {/* The title's line, also while a skeleton bar stands in for the title. */}
+      <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
+        <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
+        {badges}
+      </div>
+      {detail && subtitle && (
+        <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>
+      )}
+    </div>
+  );
 
   return (
     <header
-      data-page-header=""
+      data-page-header={detail ? '' : 'page'}
       {...(pattern ? { 'data-pattern-region': 'header' } : {})}
       className={cn(
-        'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6 md:pt-4',
-        pattern && 'md:border-0 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8',
-        pattern && subtitle && !form && 'border-0',
+        'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
+        detail ? 'md:pt-4' : 'md:border-0 md:pt-7 2xl:pt-8',
+        summary && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
       {hasPath && <PagePath breadcrumbs={breadcrumbs} pattern={form ? 'form' : undefined} />}
 
-      <div className={cn(!form && (nav ? 'pb-2' : 'pb-3 sm:pb-4'), pattern && 'md:pb-0')}>
-        <div
-          className={cn(
-            'flex flex-wrap items-start justify-between gap-x-4 gap-y-2',
-            (!hasPath || form) && 'pr-(--shell-actions)',
-          )}
-        >
-          <div
-            className={cn(
-              'min-w-0 flex-1 basis-40',
-              // Beside the phone's search and report, a short title shares its line with the page's button.
-              !hasPath && 'max-md:basis-[min-content] max-md:pt-2',
-            )}
-          >
-            {eyebrow && (
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
-            )}
-            {/* The title's line, also while a skeleton bar stands in for the title. */}
-            <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
-              <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
-              {badges}
+      <div
+        className={cn(
+          'flex flex-wrap items-start gap-x-4 gap-y-2',
+          !detail && 'pr-(--shell-actions)',
+          !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
+          !detail && !nav && 'md:pb-0',
+        )}
+      >
+        {summary ? (
+          // Desktop wraps actions around the whole title block. On a phone the
+          // title and summary are flex items, with the summary below the controls.
+          <div className="contents min-w-0 flex-1 basis-40 md:block">
+            {heading}
+            <div className="order-last mt-1 w-full sm:mt-2 md:mt-1">
+              <div className="-mr-(--shell-actions)">
+                <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6">
+                  {subtitle}
+                </div>
+              </div>
             </div>
-            {!pattern && subtitle && (
-              <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>
-            )}
           </div>
-          {/* Phones: every header action is at least 44 px in both directions
-              (design canon, touch targets); desktop keeps the compact sizes.
-              `button` also covers a Button inside a menu trigger, whose
-              `data-slot` the trigger replaces. A placeholder has the size of its button. */}
-          {actions && (
-            <div
-              className={cn(
-                pattern && 'max-md:hidden',
-                'flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11',
-              )}
-            >
-              {actions}
-            </div>
-          )}
-        </div>
+        ) : (
+          heading
+        )}
+        {actions && <div className={headerActionsClass(pattern)}>{actions}</div>}
       </div>
 
-      {pattern && subtitle && (
-        <div
-          className={cn(
-            'min-h-5 break-words text-action text-muted-foreground md:mt-1',
-            form
-              ? 'max-md:hidden'
-              : 'max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6',
-          )}
-        >
+      {form && subtitle && (
+        <div className="min-h-5 break-words text-action text-muted-foreground max-md:hidden md:mt-1">
           {subtitle}
         </div>
       )}

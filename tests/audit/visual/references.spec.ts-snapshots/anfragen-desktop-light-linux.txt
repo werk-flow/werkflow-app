@@ -30,8 +30,8 @@ MK
 Martin Krämer
 martin.kraemer@haustechnik-kraemer.de
 Anfragen
-Anfrage erfassen
 3 Anfragen
+Anfrage erfassen
 Aktiv
 Umgewandelt
 Geschlossen
