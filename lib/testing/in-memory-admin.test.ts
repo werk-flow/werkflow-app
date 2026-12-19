@@ -149,3 +149,41 @@ test('a ->> filter on a nested value is refused instead of answered differently 
     .eq('event_payload->>documentId', 'doc-1');
   await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
 });
+
+test('a filter on an embed the select names never drops its parent; an embedded ->> filter tests each item; an embed limit keeps its first items, [] when unseeded', async () => {
+  const tables: InMemoryTables = {
+    threads: [
+      { id: 'unseeded' },
+      {
+        id: 'seeded',
+        items: [
+          { id: 'empty', kind: 'assistant_message', body: { text: '' } },
+          { id: 'tool', kind: 'tool_call', body: { text: 'Werkzeug' } },
+          { id: 'newest-words', kind: 'user_message', body: { text: 'Hallo' } },
+          { id: 'no-text', kind: 'user_message', body: {} },
+          { id: 'older-words', kind: 'assistant_message', body: { text: 'Servus' } },
+        ],
+      },
+    ],
+  };
+  const read = (limit: number) =>
+    createInMemoryAdmin(tables)
+      .from('threads')
+      .select('id, items(body)')
+      .in('items.kind', ['user_message', 'assistant_message'])
+      .neq('items.body->>text', '')
+      .limit(limit, { referencedTable: 'items' });
+  const shape = (data: unknown) =>
+    Array.isArray(data)
+      ? data.map((row) => [row.id, row.items.map((item: { id: string }) => item.id)])
+      : data;
+
+  expect(shape((await read(5)).data)).toEqual([
+    ['unseeded', []],
+    ['seeded', ['newest-words', 'older-words']],
+  ]);
+  expect(shape((await read(1)).data)).toEqual([
+    ['unseeded', []],
+    ['seeded', ['newest-words']],
+  ]);
+});

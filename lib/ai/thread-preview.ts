@@ -1,0 +1,33 @@
+// The line of a thread's last message the chat list shows under its title
+// (werk-flow/werkflow-planning#862): plain text on one line, read when the
+// list is read, so the list carries a few words and never a whole answer.
+
+/** Characters of the last message the list carries; the row cuts it to its width. */
+const THREAD_PREVIEW_CHARACTERS = 160;
+
+/** Markdown syntax that wraps words, without the words it wraps. */
+const WRAPPERS = /(\*\*|__|~~|`+)/gu;
+
+/**
+ * A message's text as one line of plain words: links and images keep their
+ * label, headings, list and quote marks and emphasis lose their syntax, and
+ * every run of white space becomes one space. Null when no word is left.
+ */
+export function threadPreview(text: string): string | null {
+  const plain = text
+    .replace(/^```.*$/gmu, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
+    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gmu, '')
+    .replace(WRAPPERS, '')
+    .replace(/(^|\s)\*(\S[^*]*\S|\S)\*(?=\s|[.,;:!?]|$)/gu, '$1$2')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (plain === '') return null;
+  const characters = Array.from(plain);
+  return characters.length <= THREAD_PREVIEW_CHARACTERS
+    ? plain
+    : `${characters
+        .slice(0, THREAD_PREVIEW_CHARACTERS - 1)
+        .join('')
+        .trimEnd()}…`;
+}

@@ -5,6 +5,7 @@ import type { AiTurnFailure } from '@/lib/ai/turn';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { logError } from '@/lib/logging';
 import { resolveActionContextFor } from '@/lib/org/action-context';
+import { threadPreview } from '@/lib/ai/thread-preview';
 import { rowFromItem } from '@/lib/ai/thread-rows';
 import {
   type AiThreadEntry,
@@ -15,6 +16,7 @@ import {
   aiToolDetailInput,
 } from '@/lib/ai/thread-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { z } from '@/lib/zod';
 
@@ -59,31 +61,68 @@ export async function getAiThreadPage(
   if (!auth.success) return auth;
   const { orgId, userId } = auth.context;
   const supabase = await createSupabaseServerClient();
+  // Each thread with its last message that has words: a failed answer without any shows the message before.
   let query = supabase
     .from('ai_threads')
-    .select('id, title, updated_at')
+    .select('id, title, updated_at, ai_thread_items(body)')
     .eq('organization_id', orgId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .in('ai_thread_items.kind', ['user_message', 'assistant_message'])
+    .neq('ai_thread_items.body->>text', '')
+    .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
+    .limit(1, { referencedTable: 'ai_thread_items' });
   const before = parsed.data.before;
   if (before)
     query = query.or(
       `updated_at.lt.${before.updatedAt},and(updated_at.eq.${before.updatedAt},id.gt.${before.id})`,
     );
-  const { data, error } = await query
-    .order('updated_at', { ascending: false })
-    .order('id')
-    .limit(THREAD_PAGE_SIZE + 1);
+  const [{ data, error }, waiting] = await Promise.all([
+    query
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .limit(THREAD_PAGE_SIZE + 1),
+    readCompleteRows(
+      (from, to) => pendingApprovalsOf(auth.context).order('id').range(from, to),
+      LIST_ROW_CAP,
+    ),
+  ]);
   if (error) {
     logError('getAiThreadPage: thread read failed', error);
     return { success: false, error: 'load_failed' };
   }
+  if (waiting.error) {
+    logError('getAiThreadPage: waiting card read failed', waiting.error);
+    return { success: false, error: 'load_failed' };
+  }
+  const waitingThreads = new Set(waiting.data.map((approval) => approval.thread_id));
   return {
     success: true,
-    threads: data
-      .slice(0, THREAD_PAGE_SIZE)
-      .map((thread) => ({ id: thread.id, title: thread.title, updatedAt: thread.updated_at })),
+    threads: data.slice(0, THREAD_PAGE_SIZE).map((thread) => {
+      const body = bodySchema.safeParse(thread.ai_thread_items[0]?.body);
+      return {
+        id: thread.id,
+        title: thread.title,
+        updatedAt: thread.updated_at,
+        preview: body.success ? threadPreview(body.data.text) : null,
+        waiting: waitingThreads.has(thread.id),
+      };
+    }),
     hasMore: data.length > THREAD_PAGE_SIZE,
   };
+}
+
+/**
+ * The caller's changes that still wait for them: pending and not expired.
+ * Approvals are server-only: the author's own, read by the service.
+ */
+function pendingApprovalsOf(caller: { orgId: string; userId: string }) {
+  return createSupabaseAdminClient()
+    .from('ai_approvals')
+    .select('thread_id, item_key')
+    .eq('organization_id', caller.orgId)
+    .eq('user_id', caller.userId)
+    .eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString());
 }
 
 /**
@@ -144,15 +183,8 @@ async function readWaitingTurnStarts(
   caller: { orgId: string; userId: string },
   threadId: string,
 ): Promise<number[] | 'load_failed'> {
-  // Approvals are server-only: the author's own, read by the service.
-  const waiting = await createSupabaseAdminClient()
-    .from('ai_approvals')
-    .select('item_key')
-    .eq('organization_id', caller.orgId)
-    .eq('user_id', caller.userId)
+  const waiting = await pendingApprovalsOf(caller)
     .eq('thread_id', threadId)
-    .eq('status', 'pending')
-    .gt('expires_at', new Date().toISOString())
     .order('created_at', { ascending: false })
     .limit(WAITING_CHANGES);
   if (waiting.error) {

@@ -72,6 +72,7 @@ async function KiData({ chat }: { chat: Awaited<SearchParams>['chat'] }) {
       initialThreadId={threadId && !missing ? threadId.data : null}
       initialThreads={{ threads: threads.threads, hasMore: threads.hasMore }}
       initialWindow={window?.success ? window.window : null}
+      renderedAt={new Date().toISOString()}
     />
   );
 }

@@ -99,6 +99,8 @@ export type StatusStates = {
   offerRevision: 'replaced';
   /** What WerkFlow KI drafted and no person has taken over yet. */
   aiDraft: 'draft';
+  /** A change WerkFlow KI proposed that waits for its author to confirm it. */
+  aiApproval: 'pending';
   /** A price or a customer's terms, on their own time line. */
   priceVersion: 'aktuell' | 'kommend' | 'frueher' | 'ersetzt';
   articlePrice: ArticlePriceState;
@@ -243,6 +245,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   offerAcceptance: { late: 'waiting', withdrawn: 'quiet' },
   offerRevision: { replaced: 'quiet' },
   aiDraft: { draft: 'open' },
+  aiApproval: { pending: 'waiting' },
   priceVersion: { aktuell: 'quiet', kommend: 'planned', frueher: 'quiet', ersetzt: 'quiet' },
   articlePrice: { current: 'quiet', upcoming: 'planned', earlier: 'quiet' },
   archive: { archived: 'quiet' },

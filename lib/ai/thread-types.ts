@@ -18,7 +18,14 @@ export const aiSubjectSchema = z.discriminatedUnion('kind', [
   }),
 ]) satisfies z.ZodType<AiSubject>;
 
-export type AiThreadSummary = { id: string; title: string | null; updatedAt: string };
+/** A thread in the list: its last message as one line of plain text, and whether a change in it waits for its author. */
+export type AiThreadSummary = {
+  id: string;
+  title: string | null;
+  updatedAt: string;
+  preview: string | null;
+  waiting: boolean;
+};
 
 /** The chat page's address of a thread, or of a new chat. */
 export function kiThreadHref(threadId: string | null): string {

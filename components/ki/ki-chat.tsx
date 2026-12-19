@@ -76,11 +76,15 @@ function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): rea
 function KiThreads({
   list,
   threadId,
+  waiting,
+  renderedAt,
   onOpen,
   prefetch,
 }: {
   list: ReturnType<typeof useThreadList>;
   threadId: string | null;
+  waiting: boolean | null;
+  renderedAt: string;
   onOpen: (threadId: string | null) => void;
   prefetch: ReturnType<typeof useThreadPrefetch>;
 }): React.JSX.Element {
@@ -90,6 +94,8 @@ function KiThreads({
       <KiThreadList
         threads={list.list.threads}
         currentThreadId={threadId}
+        currentWaiting={waiting}
+        renderedAt={renderedAt}
         hasMore={list.list.hasMore}
         loadingMore={list.loadingMore}
         onOpen={onOpen}
@@ -289,7 +295,9 @@ export function useKiConversation(
         onAnswer={(text) => turn.send(text, turn.draft, [], true)}
       />
     );
-  return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer };
+  // A change waits in the open thread while its card shows; unknown until its rows are read or while it runs.
+  const waiting = threadId && view?.confirmed && !live ? blocked : null;
+  return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer, waiting };
 }
 
 export function KiChat(props: {
@@ -299,12 +307,18 @@ export function KiChat(props: {
   initialThreadId: string | null;
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
+  /** The server's instant of the page (KiThreadList). */
+  renderedAt: string;
 }): React.JSX.Element {
   'use memo';
   const chat = useKiChat(props);
   const { list, threadId, openThread, known, readWindow } = chat;
   const prefetch = useThreadPrefetch(known, readWindow);
-  const conversation = useKiConversation(props.organizationId, chat, <KiIntro role={props.role} />);
+  const { waiting, ...conversation } = useKiConversation(
+    props.organizationId,
+    chat,
+    <KiIntro role={props.role} />,
+  );
   const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
   return (
     <ChatPage
@@ -315,7 +329,16 @@ export function KiChat(props: {
       onNew={() => openThread(null)}
       chats={{
         kind: 'ready',
-        content: <KiThreads list={list} threadId={threadId} onOpen={openThread} prefetch={prefetch} />,
+        content: (
+          <KiThreads
+            list={list}
+            threadId={threadId}
+            waiting={waiting}
+            renderedAt={props.renderedAt}
+            onOpen={openThread}
+            prefetch={prefetch}
+          />
+        ),
       }}
     />
   );

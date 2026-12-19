@@ -1,0 +1,37 @@
+import { describe, expect, test } from 'bun:test';
+
+import { threadPreview } from './thread-preview';
+
+describe('the chat list line of a message', () => {
+  test('a plain sentence stays as it is', () => {
+    expect(threadPreview('Soll ich den Einsatz so anlegen?')).toBe('Soll ich den Einsatz so anlegen?');
+  });
+
+  test('markdown keeps its words and loses its syntax, on one line', () => {
+    expect(
+      threadPreview(
+        '## Aufträge ohne Termin\n\n- **A-1042** Heizung *Familie Berger*\n- `A-1043` [Bad Hoffmann](/auftraege/1)\n> Hinweis',
+      ),
+    ).toBe('Aufträge ohne Termin A-1042 Heizung Familie Berger A-1043 Bad Hoffmann Hinweis');
+  });
+
+  test('a code fence leaves its content, and an image its label', () => {
+    expect(threadPreview('```json\n{"a": 1}\n```\n![Lieferschein](blob:x)')).toBe('{"a": 1} Lieferschein');
+  });
+
+  test('a multiplication or an underscore inside a word is no emphasis', () => {
+    expect(threadPreview('2 * 3 Rohre, Artikel rohr_15')).toBe('2 * 3 Rohre, Artikel rohr_15');
+  });
+
+  test('a message without words has no line', () => {
+    expect(threadPreview('  \n**  **\n')).toBeNull();
+  });
+
+  test('a long answer is cut on a character, ending in an ellipsis', () => {
+    const line = threadPreview(`${'Übergabe '.repeat(40)}`);
+    expect(line).not.toBeNull();
+    expect(Array.from(line ?? '').length).toBeLessThanOrEqual(160);
+    expect(line?.endsWith('…')).toBe(true);
+    expect(line?.startsWith('Übergabe Übergabe')).toBe(true);
+  });
+});

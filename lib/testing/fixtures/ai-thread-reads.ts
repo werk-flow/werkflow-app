@@ -68,6 +68,59 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
   );
 }
 
+// A thread waits for its author only on their own approval that is pending and not expired; the row
+// previews its newest message with words, without Markdown.
+{
+  const previewed = '40000000-0000-4000-8000-000000000003';
+  // The stand-in database keeps the seeded embed in table order, newest first as the read orders it.
+  tableRows(world, 'ai_threads').push({
+    id: previewed,
+    organization_id: organizationId,
+    user_id: world.callerId,
+    title: 'Wartung Müller',
+    updated_at: '2026-11-26T08:00:00.000Z',
+    ai_thread_items: [
+      { kind: 'assistant_message', body: { text: '' } },
+      { kind: 'tool_call', body: { label: 'Aufträge finden' } },
+      { kind: 'assistant_message', body: { text: 'Die **Wartung** ist für Freitag geplant.' } },
+    ],
+  });
+  const approval = (id: string, threadId: string, fields: Record<string, unknown>) =>
+    tableRows(world, 'ai_approvals').push({
+      id,
+      organization_id: organizationId,
+      user_id: world.callerId,
+      thread_id: threadId,
+      item_key: `${id}:tool:1`,
+      status: 'pending',
+      expires_at: '2099-01-01T00:00:00.000Z',
+      created_at: '2026-11-26T09:00:00.000Z',
+      ...fields,
+    });
+  approval('44000000-0000-4000-8000-000000000001', previewed, { user_id: OTHER_USER_ID });
+  approval('44000000-0000-4000-8000-000000000002', previewed, { expires_at: '2026-01-01T00:00:00.000Z' });
+  approval('44000000-0000-4000-8000-000000000003', previewed, { status: 'approved' });
+  approval('44000000-0000-4000-8000-000000000004', THREAD_ID, {});
+  const page = await getAiThreadPage({ organizationId });
+  assert.ok(page.success);
+  assert.deepEqual(
+    page.threads
+      .filter((thread) => thread.id === THREAD_ID || thread.id === previewed)
+      .map((thread) => [thread.id, thread.waiting]),
+    [
+      [THREAD_ID, true],
+      [previewed, false],
+    ],
+    "a thread waits only on its author's own pending approval that has not expired",
+  );
+  assert.equal(
+    page.threads.find((thread) => thread.id === previewed)?.preview,
+    'Die Wartung ist für Freitag geplant.',
+    'the row previews the newest message with words, without Markdown',
+  );
+  tableRows(world, 'ai_approvals').length = 0;
+}
+
 // Another organization's id is refused before any read, and so is a caller without membership.
 {
   const reads = world.adminClientRequests;
