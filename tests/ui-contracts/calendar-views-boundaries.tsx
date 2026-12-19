@@ -162,6 +162,7 @@ function ViewHarness({
   const pendingPark = useRef<ReturnType<ReturnType<typeof useCalendarMutations>['beginPark']> | null>(null);
   const mutations = useCalendarMutations({
     beginMutation: owner.beginMutation,
+    coverSaveEcho: owner.coverSaveEcho,
     updateJobs: owner.updateJobs,
     updateParkedJobs: setParked,
     jobsRef,

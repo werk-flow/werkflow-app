@@ -7,6 +7,11 @@ export type RealtimeChangeEvent = {
   eventType: 'INSERT' | 'UPDATE' | 'DELETE';
   new: Record<string, unknown> | null;
   old: Record<string, unknown> | null;
+  /**
+   * When the change's transaction committed, as Realtime sends it (milliseconds); every event of one
+   * transaction carries the same value. Absent on a synthetic resync.
+   */
+  commitTimestamp?: string;
 };
 
 function isRealtimeTable(value: unknown): value is RealtimeTable {

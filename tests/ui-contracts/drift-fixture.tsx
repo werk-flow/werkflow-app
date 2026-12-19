@@ -108,6 +108,7 @@ export function DriftFixture(): ReactNode {
       <h1 className="text-2xl font-semibold">Aufträge</h1>
       <div role="dialog" aria-label="Bestätigung" className="shadow-pop">
         Bestätigung
+        <Button>Bestätigen</Button>
       </div>
       <div className="shadow-float">Auswahl</div>
       <p className="text-sm text-muted-foreground">Was heute offen ist.</p>

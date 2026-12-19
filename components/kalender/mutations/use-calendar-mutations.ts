@@ -5,6 +5,7 @@ import type { CalendarJob } from '@/lib/jobs/types';
 import type { CalendarTimeCorrectionDraft } from '@/lib/time-corrections/calendar-draft';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { PlanningConflict } from '@/lib/planning/types';
+import type { SaveEcho } from '@/lib/realtime/save-echoes';
 import { useMutationFeedback } from './use-mutation-feedback';
 import { useOptimisticRun } from './use-optimistic-run';
 import { useCalendarVisitWrites } from './use-calendar-visit-writes';
@@ -22,6 +23,8 @@ import { useCalendarParkMutations } from './use-calendar-park-mutations';
 
 export type UseCalendarMutationsOptions = {
   beginMutation: () => () => void;
+  /** Names a successful save's echo for the range owner's settlement read (CalendarRangeData). */
+  coverSaveEcho: (echo: SaveEcho) => void;
   updateJobs: (update: (previous: CalendarJob[]) => CalendarJob[]) => void;
   updateParkedJobs: (update: (previous: CalendarJob[]) => CalendarJob[]) => void;
   jobsRef: React.RefObject<CalendarJob[]>;
@@ -44,6 +47,7 @@ export type UseCalendarMutationsOptions = {
 export function useCalendarMutations(options: UseCalendarMutationsOptions) {
   const {
     beginMutation,
+    coverSaveEcho,
     updateJobs,
     updateParkedJobs,
     jobsRef,
@@ -66,6 +70,7 @@ export function useCalendarMutations(options: UseCalendarMutationsOptions) {
   }, [lastUndoRef]);
 
   const { writeJob, moveJob, copyJob } = useCalendarVisitWrites({
+    coverSaveEcho,
     updateJobs,
     requestApproval,
     requestPlanningApproval,
