@@ -80,6 +80,7 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
     title: 'Wartung Müller',
     updated_at: '2026-11-26T08:00:00.000Z',
     ai_thread_items: [
+      { kind: 'assistant_message', body: { text: '\n\n' } },
       { kind: 'assistant_message', body: { text: '' } },
       { kind: 'tool_call', body: { label: 'Aufträge finden' } },
       { kind: 'assistant_message', body: { text: 'Die **Wartung** ist für Freitag geplant.' } },
@@ -106,10 +107,10 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
   assert.deepEqual(
     page.threads
       .filter((thread) => thread.id === THREAD_ID || thread.id === previewed)
-      .map((thread) => [thread.id, thread.waiting]),
+      .map((thread) => [thread.id, thread.waitingKeys]),
     [
-      [THREAD_ID, true],
-      [previewed, false],
+      [THREAD_ID, ['44000000-0000-4000-8000-000000000004:tool:1']],
+      [previewed, []],
     ],
     "a thread waits only on its author's own pending approval that has not expired",
   );

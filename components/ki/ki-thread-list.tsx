@@ -71,7 +71,7 @@ function KiThreadRow({
         threadId={thread.id}
         when={{ label, dateTime: thread.updatedAt }}
         preview={thread.preview}
-        waiting={thread.waiting}
+        waiting={thread.waitingKeys.length > 0}
         current={current}
         {...rowIntentPrefetch(() => onIntent(thread.id))}
         onPointerDown={(event) => {

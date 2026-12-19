@@ -61,14 +61,15 @@ export async function getAiThreadPage(
   if (!auth.success) return auth;
   const { orgId, userId } = auth.context;
   const supabase = await createSupabaseServerClient();
-  // Each thread with its last message that has words: a failed answer without any shows the message before.
+  // Each thread with its last message that has words (a character other than white space): a failed answer
+  // without any shows the message before.
   let query = supabase
     .from('ai_threads')
     .select('id, title, updated_at, ai_thread_items(body)')
     .eq('organization_id', orgId)
     .eq('user_id', userId)
     .in('ai_thread_items.kind', ['user_message', 'assistant_message'])
-    .neq('ai_thread_items.body->>text', '')
+    .filter('ai_thread_items.body->>text', 'match', '\\S')
     .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
     .limit(1, { referencedTable: 'ai_thread_items' });
   const before = parsed.data.before;
@@ -94,7 +95,7 @@ export async function getAiThreadPage(
     logError('getAiThreadPage: waiting card read failed', waiting.error);
     return { success: false, error: 'load_failed' };
   }
-  const waitingThreads = new Set(waiting.data.map((approval) => approval.thread_id));
+  const waitingKeys = Map.groupBy(waiting.data, (approval) => approval.thread_id);
   return {
     success: true,
     threads: data.slice(0, THREAD_PAGE_SIZE).map((thread) => {
@@ -104,7 +105,7 @@ export async function getAiThreadPage(
         title: thread.title,
         updatedAt: thread.updated_at,
         preview: body.success ? threadPreview(body.data.text) : null,
-        waiting: waitingThreads.has(thread.id),
+        waitingKeys: (waitingKeys.get(thread.id) ?? []).map((approval) => approval.item_key),
       };
     }),
     hasMore: data.length > THREAD_PAGE_SIZE,

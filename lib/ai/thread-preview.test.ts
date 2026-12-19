@@ -23,6 +23,8 @@ describe('the chat list line of a message', () => {
     expect(threadPreview('_Wartung_ am Freitag, *nicht* am _Montag_.')).toBe(
       'Wartung am Freitag, nicht am Montag.',
     );
+    // Emphasis may span a soft line break.
+    expect(threadPreview('*Heizung\nprüfen*')).toBe('Heizung prüfen');
   });
 
   test('a multiplication or an underscore inside a word is no emphasis', () => {

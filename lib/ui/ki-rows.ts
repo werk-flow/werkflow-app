@@ -144,19 +144,26 @@ export function waitingApprovals(
 }
 
 /**
- * A read thread's line and „Wartet auf dich“ in the chat list, from its own rows, which are newer than the
- * list's read: the newest message with words, null when the rows hold none, and whether a change waits.
+ * A read thread's line and waiting changes in the chat list, from its own rows, which are newer than the
+ * list's read: the newest message with words, null when the rows hold none, and the keys of the changes
+ * that wait. The rows judge only the changes they hold; one the list found beyond them still waits.
  */
 export function threadListState(
   entries: readonly AiThreadEntry[],
+  listedKeys: readonly string[],
   now: number,
-): { preview: string | null; waiting: boolean } {
+): { preview: string | null; waitingKeys: string[] } {
   const lines = entries.flatMap((entry) => {
     const line = entry.role === 'user' || entry.role === 'assistant' ? threadPreview(entry.text) : null;
     return line === null ? [] : [{ sequence: entry.sequence, line }];
   });
   const newest = lines.toSorted((left, right) => left.sequence - right.sequence).at(-1);
-  return { preview: newest?.line ?? null, waiting: waitingApprovals(entries, now) !== null };
+  const held = new Set(entries.map((entry) => entry.key));
+  const shown = waitingApprovals(entries, now)?.rows.map((row) => row.key) ?? [];
+  return {
+    preview: newest?.line ?? null,
+    waitingKeys: [...shown, ...listedKeys.filter((key) => !held.has(key))],
+  };
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

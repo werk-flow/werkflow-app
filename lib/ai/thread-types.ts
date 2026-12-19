@@ -18,13 +18,17 @@ export const aiSubjectSchema = z.discriminatedUnion('kind', [
   }),
 ]) satisfies z.ZodType<AiSubject>;
 
-/** A thread in the list: its last message as one line of plain text, and whether a change in it waits for its author. */
+/**
+ * A thread in the list: its last message as one line of plain text, and the keys of its rows whose change
+ * waits for its author („Wartet auf dich“ while there is one). Keys, not a flag, so rows the page read later
+ * judge only the changes they hold, and one beyond them still waits.
+ */
 export type AiThreadSummary = {
   id: string;
   title: string | null;
   updatedAt: string;
   preview: string | null;
-  waiting: boolean;
+  waitingKeys: string[];
 };
 
 /** The chat page's address of a thread, or of a new chat. */

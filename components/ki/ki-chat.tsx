@@ -100,8 +100,8 @@ function KiThreads({
   const threads = list.list.threads.map((thread) => {
     const view = views[thread.id];
     if (thread.id === runningThreadId || !view?.confirmed || view.failed || !view.window) return thread;
-    const rows = threadListState(view.window.messages, now);
-    return { ...thread, preview: rows.preview ?? thread.preview, waiting: rows.waiting };
+    const rows = threadListState(view.window.messages, thread.waitingKeys, now);
+    return { ...thread, preview: rows.preview ?? thread.preview, waitingKeys: rows.waitingKeys };
   });
   return (
     <>

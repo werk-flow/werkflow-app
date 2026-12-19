@@ -180,7 +180,7 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
         title: known?.title ?? text,
         updatedAt: new Date().toISOString(),
         preview: threadPreview(text) ?? known?.preview ?? null,
-        waiting: known?.waiting ?? false,
+        waitingKeys: known?.waitingKeys ?? [],
       };
       return { ...current, threads: [touched, ...others] };
     });

@@ -158,6 +158,7 @@ test('a filter on an embed the select names never drops its parent; an embedded 
         id: 'seeded',
         items: [
           { id: 'empty', kind: 'assistant_message', body: { text: '' } },
+          { id: 'blank', kind: 'assistant_message', body: { text: '\n\n' } },
           { id: 'tool', kind: 'tool_call', body: { text: 'Werkzeug' } },
           { id: 'newest-words', kind: 'user_message', body: { text: 'Hallo' } },
           { id: 'no-text', kind: 'user_message', body: {} },
@@ -171,7 +172,7 @@ test('a filter on an embed the select names never drops its parent; an embedded 
       .from('threads')
       .select('id, items(body)')
       .in('items.kind', ['user_message', 'assistant_message'])
-      .neq('items.body->>text', '')
+      .filter('items.body->>text', 'match', '\\S')
       .limit(limit, { referencedTable: 'items' });
   const shape = (data: unknown) =>
     Array.isArray(data)

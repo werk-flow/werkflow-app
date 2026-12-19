@@ -216,15 +216,21 @@ test("a read thread's list row shows its newest message with words, and waits on
   const answered = message('c1:assistant', 2, { text: 'Öffne das **Entlüftungsventil**.' });
   const empty = message('c2:assistant', 5, { status: 'failed', text: '' });
   // Rows come in any order; the newest by sequence wins.
-  expect(threadListState([answered, empty, asked], NOW)).toEqual({
+  expect(threadListState([answered, empty, asked], [], NOW)).toEqual({
     preview: 'Öffne das Entlüftungsventil.',
-    waiting: false,
+    waitingKeys: [],
   });
-  expect(threadListState([asked, answered, change('c1:tool:1', 3, card('pending'))], NOW).waiting).toBe(true);
-  expect(threadListState([asked, answered, change('c1:tool:1', 3, card('executed'))], NOW).waiting).toBe(
-    false,
-  );
-  expect(threadListState([tool('c1:tool:2', 4)], NOW)).toEqual({ preview: null, waiting: false });
+  const pending = change('c1:tool:1', 3, card('pending'));
+  expect(threadListState([asked, answered, pending], [], NOW).waitingKeys).toEqual(['c1:tool:1']);
+  expect(threadListState([tool('c1:tool:2', 4)], [], NOW)).toEqual({ preview: null, waitingKeys: [] });
+});
+
+test('the rows judge only the waiting changes they hold; one the list found beyond them still waits', () => {
+  const decided = change('c1:tool:1', 3, card('executed'));
+  // The list read found c1:tool:1 waiting; the rows show it decided since.
+  expect(threadListState([decided], ['c1:tool:1'], NOW).waitingKeys).toEqual([]);
+  // A change older than the rows reach is not in them: it still waits.
+  expect(threadListState([decided], ['c0:tool:1'], NOW).waitingKeys).toEqual(['c0:tool:1']);
 });
 
 test('a late settlement from another tab cannot change which failed question is the latest', () => {

@@ -20,7 +20,7 @@ export function threadPreview(text: string): string | null {
     .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gmu, '')
     .replace(WRAPPERS, '')
     // Single `*` or `_` emphasis opens after a space and closes before one or a mark; inside a word it stays.
-    .replace(/(^|[\s(])([*_])(\S(?:.*?\S)?)\2(?=[\s.,;:!?)]|$)/gu, '$1$3')
+    .replace(/(^|[\s(])([*_])(\S(?:[\s\S]*?\S)?)\2(?=[\s.,;:!?)]|$)/gu, '$1$3')
     .replace(/\s+/gu, ' ')
     .trim();
   if (plain === '') return null;
