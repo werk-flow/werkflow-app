@@ -154,13 +154,13 @@ A paginated live list uses one server reader for its first render and its GET re
 The two live-view hooks implement the contract; a surface never re-implements it. ESLint messages cite these rules by number.
 
 1. **The provider owns subscriptions.** Components use hooks, never channels. Unsubscribe channels without disconnecting the browser client's socket. Each hook debounces its tables together. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
-2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A shorter absence dispatches nothing: the open socket delivered every event. A reconnect always catches up.
+2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A reconnect always catches up.
 3. **Server props are mount-time data for live components.** `initialData` seeds the first paint; after mount the reader is authoritative. Key a live component by entity id, or pass `resetKey` where remounting is impossible.
 4. **Mutations refresh route-first, then refetch.** Start `router.refresh()` and finish with `view.refresh()`. Reversed, a stale payload overwrites the fresh read.
 5. **Reads run in order and keep the last known data.** A same-input read follows the one in flight once; another `readKey` or `replace()` aborts it. A person's refresh or retry control calls `replace()`, a save `refresh()`. A reader writes nothing: `onCommit` applies what it learned. A failed read keeps the data and sets `isStale`, which keeps dependent actions inert.
 6. **Dialogs suspend, then catch up once.** Open dialogs, sheets and dropdown menus suspend reads and route refreshes through `components/ui/open-dialog-context.tsx`; one catch-up fires after close. A held catch-up sets `<html data-live-read-held>`.
 7. **The own save's echo renders nothing**, because its response rendered the route. A save runs through `ownWrites.track`. The route refresh skips an event of a row the save named whose `updated_at` it returned, and holds a stamped event for a running save, until `OWN_SAVE_HOLD_MS` after the newest save started.
-8. **A live view reads its own save once.** Its settling read covers each event with the save's `commit_timestamp` on a row it wrote (`lib/realtime/save-echoes.ts`). Accepted exposure: another writer's same-millisecond change to such a row waits for the next read.
+8. **A live view reads its own save once.** The save's echo, its row at the returned version or `updated_at`, names its `commit_timestamp`; the settling read covers that commit's events on rows the save wrote (`lib/realtime/save-echoes.ts`). Accepted exposure: another writer's same-millisecond change to such a row reads late.
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 

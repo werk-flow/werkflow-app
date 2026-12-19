@@ -1,10 +1,9 @@
 import type { RealtimeChangeEvent } from './events';
-import type { RealtimeTable } from './tables';
 
 /**
  * The echo of a save that a read after its response already covers
  * (docs/technical/realtime-and-caching.md, client freshness contract, rule 8). A save
- * names its echo by one row it wrote and the version it returned. When that
+ * names its echo by one row it wrote and the version or stamp it returned. When that
  * event arrives, its commit timestamp names the save's transaction. Another
  * event is covered only when it carries that same commit timestamp and its row
  * is one the save wrote (`wrote`). Only equality covers: another writer's
@@ -19,11 +18,10 @@ import type { RealtimeTable } from './tables';
 /** How long a named echo and its transaction stay covered; the echo lands within about a second. */
 const SAVE_ECHO_LIFETIME_MS = 60_000;
 
-/** The row a save wrote and the version the save returned for it, with every other row the save wrote. */
+/** The one event only this save sends, and every row the save wrote. */
 export type SaveEcho = {
-  table: RealtimeTable;
-  id: string;
-  version: number;
+  /** A row the save wrote, at the version or stamp the save returned for it. */
+  names: (event: RealtimeChangeEvent) => boolean;
   wrote: (event: RealtimeChangeEvent) => boolean;
 };
 
@@ -50,13 +48,7 @@ export function createSaveEchoes(): SaveEchoes {
       prune(now);
       const { commitTimestamp } = event;
       if (commitTimestamp === undefined) return false;
-      const row = event.new;
-      const echo = row
-        ? expected.find(
-            (candidate) =>
-              candidate.table === event.table && candidate.id === row.id && candidate.version === row.version,
-          )
-        : undefined;
+      const echo = expected.find((candidate) => candidate.names(event));
       if (echo) {
         expected = expected.filter((candidate) => candidate !== echo);
         transactions.push({ commitTimestamp, wrote: echo.wrote, at: now });

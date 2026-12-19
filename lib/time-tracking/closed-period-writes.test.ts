@@ -170,7 +170,11 @@ async function runFixture(): Promise<void> {
   database.refusesEntryWrites = false;
   assert.equal((await addManualEntry(manualPair('2026-04-14'))).success, true);
   assert.equal(entryCount(), 6);
-  assert.deepEqual(await reviewEntries([ids.openPending], 'approved'), { success: true, reviewed: 1 });
+  assert.deepEqual(await reviewEntries([ids.openPending], 'approved'), {
+    success: true,
+    reviewed: 1,
+    stamp: { entryId: ids.openPending, updatedAt: '2026-04-08T07:00:00.000Z' },
+  });
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
