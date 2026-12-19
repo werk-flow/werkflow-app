@@ -18,12 +18,12 @@ import { isNavItemActive, navItemsFor, type NavItem } from './sidebar-nav-items'
 const OFFICE_TABS = [['/aufgaben', '/auftraege'], ['/kalender']] as const;
 const FIELD_TABS = [['/dashboard', '/kalender'], ['/aufgaben']] as const;
 
-const TAB_CLASS = 'flex h-full items-start justify-center rounded-md pt-2';
+const TAB_CLASS = 'flex h-full items-start justify-center rounded-md pt-2 font-semibold';
 
 /** The symbol above its word; the current place has its symbol in the rail's marker colour. */
 function tabFace(icon: ReactNode, label: string, isActive: boolean): ReactElement {
   return (
-    <span className="flex flex-col items-center gap-1 text-2xs leading-normal font-semibold">
+    <span className="flex flex-col items-center gap-1 text-2xs leading-normal">
       <span className={isActive ? 'text-sidebar-primary' : 'text-muted-foreground'}>{icon}</span>
       <span>{label}</span>
     </span>
