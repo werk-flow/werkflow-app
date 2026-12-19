@@ -98,6 +98,14 @@ test("a PR into e17/new-design that grows a list only that branch holds fails; t
     expect(() => ratchetBase(directory, { GITHUB_BASE_REF: 'e18/unknown' })).toThrow(
       'The merge base with origin/e18/unknown cannot be read',
     );
+    // A push run (ci.yml, an epic branch) reads no labels; it measures from its own branch, whose
+    // pull request runs already judged each growth with its approval.
+    git('update-ref', 'refs/remotes/origin/e17/new-design', 'HEAD');
+    const push = { GITHUB_EVENT_NAME: 'push', GITHUB_REF_NAME: 'e17/new-design' };
+    expect(ratchetBase(directory, push)).toBe(git('rev-parse', 'HEAD'));
+    expect(problems(push)).toEqual([]);
+    // A pull request's own base wins over a ref name.
+    expect(problems({ ...push, GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main' })).toEqual([]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
