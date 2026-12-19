@@ -193,10 +193,9 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                       {open && open.count > 0 && (
                         <>
                           <CountBadge
-                            tone="soft"
+                            tone={isActive ? 'current' : 'soft'}
                             aria-hidden="true"
                             data-testid="sidebar-badge"
-                            className={isActive ? 'bg-sidebar text-sidebar-primary' : undefined}
                           >
                             {open.count}
                           </CountBadge>
