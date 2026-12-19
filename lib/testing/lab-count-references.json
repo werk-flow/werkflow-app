@@ -50,7 +50,7 @@
         },
         "font": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -770,6 +770,24 @@
           },
           "runKeys": ["2026-12-19T121141081Z-794f28"],
           "reason": "heading.woff2 carries a one-instruction hint program so FreeType keeps IBM Plex's own letter widths (+8 B), inside the band the owner approved: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T143522864Z-58a1b0"],
+          "reason": "text.woff2 holds Inter from 400 to the source's own top at 900, so weights 400, 600 and 700 match the signed-off renders exactly (+2,368 B); the owner chose the exact file: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7868615410"
         }
       ]
     },
@@ -2415,7 +2433,7 @@
         },
         "font": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -3056,6 +3074,24 @@
           },
           "runKeys": ["2026-12-19T121141081Z-85866c"],
           "reason": "heading.woff2 carries a one-instruction hint program so FreeType keeps IBM Plex's own letter widths (+8 B), inside the band the owner approved: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T143522864Z-058b99"],
+          "reason": "text.woff2 holds Inter from 400 to the source's own top at 900, so weights 400, 600 and 700 match the signed-off renders exactly (+2,368 B); the owner chose the exact file: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7868615410"
         }
       ]
     },
