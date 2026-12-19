@@ -197,6 +197,32 @@ test('a decided card clears its chat’s „Wartet auf dich“ in the list, also
   await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
 });
 
+test('a decided card’s chat shows no „Wartet auf dich“ while its next message runs', async ({ page }) => {
+  await listChats(page, ['k:tool:1']);
+  await openWaitingCard(page);
+  await page.evaluate((decided) => {
+    window.uiContractKiDecided = { approve: [decided] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await answerHeldWrite(page, null);
+  const row = chatRow(page, 'Material für die Heizung');
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+  const message = page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+  await message.fill('Danke, und jetzt?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
+  await page.evaluate(() =>
+    window.uiContractKiTurn.emit?.({
+      type: 'started',
+      userItem: { id: 'item-3', sequence: 3 },
+      assistantItem: { id: 'item-4', sequence: 4 },
+    }),
+  );
+  // The turn runs and its line is the new question; the decided change still waits no more.
+  await expect(row).toHaveAccessibleDescription(/Danke, und jetzt\?/);
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
 test('a card the list did not know shows its chat’s „Wartet auf dich“ once read, also once another chat is open', async ({
   page,
 }) => {

@@ -11,6 +11,14 @@ const SOURCE_CHARACTERS = THREAD_PREVIEW_CHARACTERS * 8;
 const WRAPPERS = /(\*\*|__|~~|`+)/gu;
 
 /**
+ * Text cut off before its syntax closed, without that syntax: a link or image keeps the label it reached,
+ * and an emphasis mark whose closing mark lay past the cut goes.
+ */
+function openedBeforeTheCut(text: string): string {
+  return text.replace(/!?\[([^\]]*)(?:\]\([^)]*)?$/u, '$1').replace(/(^|[\s(])[*_](?=\S)/gu, '$1');
+}
+
+/**
  * A message's text as one line of plain words: links and images keep their
  * label, headings, list and quote marks and emphasis lose their syntax, and
  * every run of white space becomes one space. Null when no word is left.
@@ -25,12 +33,11 @@ export function threadPreview(text: string): string | null {
     .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gmu, '')
     .replace(WRAPPERS, '')
     // Single `*` or `_` emphasis opens after a space and closes before one or a mark; inside a word it stays.
-    .replace(/(^|[\s(])([*_])(\S(?:[\s\S]*?\S)?)\2(?=[\s.,;:!?)]|$)/gu, '$1$3')
-    .replace(/\s+/gu, ' ')
-    .trim();
-  if (plain === '') return null;
-  const characters = Array.from(plain);
-  if (!cut && characters.length <= THREAD_PREVIEW_CHARACTERS) return plain;
+    .replace(/(^|[\s(])([*_])(\S(?:[\s\S]*?\S)?)\2(?=[\s.,;:!?)]|$)/gu, '$1$3');
+  const line = (cut ? openedBeforeTheCut(plain) : plain).replace(/\s+/gu, ' ').trim();
+  if (line === '') return null;
+  const characters = Array.from(line);
+  if (!cut && characters.length <= THREAD_PREVIEW_CHARACTERS) return line;
   return `${characters
     .slice(0, THREAD_PREVIEW_CHARACTERS - 1)
     .join('')

@@ -36,11 +36,18 @@ describe('the chat list line of a message', () => {
   });
 
   test('only the beginning of a long message is read, and its line ends in an ellipsis', () => {
-    // Unmatched emphasis marks over the whole message: the line comes from its beginning only.
+    // Unmatched emphasis marks over the whole message: the line comes from its beginning only, without them.
     const line = threadPreview(`Rohre ${'*a '.repeat(2600)}`);
-    expect(line?.startsWith('Rohre *a *a')).toBe(true);
+    expect(line?.startsWith('Rohre a a')).toBe(true);
     expect(line?.endsWith('…')).toBe(true);
     expect(Array.from(line ?? '').length).toBeLessThanOrEqual(160);
+  });
+
+  test('a link or emphasis that closes past the read beginning loses its syntax too', () => {
+    expect(threadPreview(`[Materialliste](/dokumente/${'a'.repeat(1500)})`)).toBe('Materialliste…');
+    const emphasis = threadPreview(`*${'Wartung prüfen. '.repeat(100)}*`);
+    expect(emphasis?.startsWith('Wartung prüfen.')).toBe(true);
+    expect(emphasis?.endsWith('…')).toBe(true);
   });
 
   test('a long answer is cut on a character, ending in an ellipsis', () => {

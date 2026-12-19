@@ -99,9 +99,10 @@ function KiThreads({
   const now = useMountedWallClockTick(60_000) ?? Date.parse(renderedAt);
   const threads = list.list.threads.map((thread) => {
     // The rows last read stay while a reopened thread reads again, and when that read fails.
-    const rows = thread.id === runningThreadId ? [] : (views[thread.id]?.window?.messages ?? []);
-    const state = threadListState(rows, thread.waiting, now);
-    return { ...thread, preview: state.preview ?? thread.preview, waiting: state.waiting };
+    const state = threadListState(views[thread.id]?.window?.messages ?? [], thread.waiting, now);
+    // A running turn keeps the line it was sent with; its rows still judge the changes.
+    const preview = thread.id === runningThreadId ? thread.preview : (state.preview ?? thread.preview);
+    return { ...thread, preview, waiting: state.waiting };
   });
   return (
     <>
