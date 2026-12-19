@@ -10,6 +10,7 @@ import {
 } from '@/components/kalender/use-calendar-range-data';
 import { useParkedJobs, useParkingContexts } from '@/components/kalender/use-parking-data';
 import { calendarActionResult } from '@/lib/calendar/action-result';
+import { occurrenceSaveEcho } from '@/lib/planning/occurrence-save-echo';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { getCalendarFetchRange } from '@/lib/calendar/navigation';
@@ -97,6 +98,22 @@ function CalendarReader({
         Speichern starten
       </button>
       <button onClick={() => completion?.()}>Speichern beenden</button>
+      <button
+        onClick={() => {
+          // A visit move that succeeded: its occurrence row came back at version 2.
+          view.coverSaveEcho(
+            occurrenceSaveEcho({
+              occurrenceId: 'occ-1',
+              version: 2,
+              jobId: 'job-1',
+              replacedAssignmentIds: ['22222222-2222-4222-8222-222222222222'],
+            }),
+          );
+          completion?.();
+        }}
+      >
+        Verschieben bestätigen
+      </button>
       <button
         onClick={() => {
           const release = view.beginMutation();

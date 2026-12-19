@@ -35,8 +35,8 @@ import {
   type WindowReadPurpose,
 } from '@/lib/calendar/window-read-plan';
 import type { CalendarJob } from '@/lib/jobs/types';
-import { REALTIME_DEBOUNCE_MS, REALTIME_MAX_DEFER_MS } from '@/lib/realtime/events';
-import { createTrailingScheduler } from '@/lib/realtime/scheduler';
+import type { SaveEcho } from '@/lib/realtime/save-echoes';
+import { CalendarMutationOwnership, type WindowReadOutcome } from './calendar-mutation-ownership';
 import { liveUpdatesHeld } from '@/lib/ui/interaction-hold';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import type { EntryChangeRequestMap, TimeEntry } from '@/lib/time-tracking/types';
@@ -102,7 +102,6 @@ type Generations = Record<CalendarDataset, number>;
  * over before this read could commit. It is neither a success nor a failure.
  */
 /** `held`: an event-only result arrived while the user dragged or typed and was not applied. */
-type WindowReadOutcome = 'committed' | 'failed' | 'superseded' | 'held';
 type InFlightRead = {
   scopeKey: string;
   controller: AbortController;
@@ -157,49 +156,6 @@ function windowDatasets(
       rowlessAssignees: board.rowlessAssignees,
     },
   };
-}
-
-/** Async ownership belongs to one caller scope, including its pending waiters. */
-class CalendarMutationOwnership {
-  active = true;
-  count = 0;
-  waiting: Array<(outcome: WindowReadOutcome) => void> = [];
-  // The settlement read waits for the shared debounce and its maximum deferral.
-  scheduled: (() => void) | null = null;
-  readonly settlementRead = createTrailingScheduler({
-    delayMs: REALTIME_DEBOUNCE_MS,
-    maxWaitMs: REALTIME_MAX_DEFER_MS,
-    run: () => {
-      const callback = this.scheduled;
-      this.scheduled = null;
-      callback?.();
-    },
-  });
-
-  constructor(readonly scopeKey: string) {}
-  begin(): void {
-    this.count += 1;
-    this.cancelTimer();
-  }
-  settle(): void {
-    this.count = Math.max(0, this.count - 1);
-  }
-  cancelTimer(): void {
-    this.settlementRead.cancel();
-    this.scheduled = null;
-  }
-  schedule(callback: () => void): void {
-    this.scheduled = callback;
-    this.settlementRead.schedule();
-  }
-  activate(): void {
-    this.active = true;
-  }
-  dispose(): void {
-    this.active = false;
-    this.cancelTimer();
-    for (const resolve of this.waiting.splice(0)) resolve('superseded');
-  }
 }
 
 /**
@@ -589,6 +545,8 @@ function useCalendarLiveRead({
     },
     initialData: null,
     suspend: isMutating,
+    // A save's own transaction is the settlement read's to show; its echo reads nothing more.
+    eventFilter: (event) => !ownership.echoes.covers(event),
   });
 }
 
@@ -663,6 +621,11 @@ export type CalendarRangeData = {
   updateJobs: (update: (previous: CalendarJob[]) => CalendarJob[]) => void;
   /** Takes ownership and returns this operation's idempotent, scope-bound release. */
   beginMutation: () => () => void;
+  /**
+   * Names the echo of a save that succeeded while it held ownership: its settlement read, which
+   * starts after the response, covers that save's transaction, so the echo reads nothing more.
+   */
+  coverSaveEcho: (echo: SaveEcho) => void;
   /** Reads the current window; awaited by the refresh control. */
   refreshAll: () => Promise<void>;
 };
@@ -688,6 +651,48 @@ function datasetValues(state: State) {
     board: state.datasets.board.data,
     isUnconfirmed: holdsUnconfirmedEdits(ALL_DATASETS.map((dataset) => state.datasets[dataset])),
   };
+}
+
+type SettlementRefs = {
+  neededRef: RefObject<CalendarFetchRange>;
+  readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>;
+  onReadFailedRef: RefObject<() => void>;
+};
+
+/** The user's own change takes ownership; its release schedules the one settlement read. */
+function useMutationLease({
+  ownership,
+  readWindow,
+  cancelRunningRead,
+  setMutationCount,
+  refs: { neededRef, readPlanningExtrasRef, onReadFailedRef },
+}: {
+  ownership: CalendarMutationOwnership;
+  readWindow: WindowRead;
+  cancelRunningRead: () => void;
+  setMutationCount: (count: number) => void;
+  refs: SettlementRefs;
+}): () => () => void {
+  const settleMutation = useCallback(() => {
+    if (!ownership.active) return;
+    ownership.settle();
+    setMutationCount(ownership.count);
+    if (ownership.count > 0) return;
+    // The one guaranteed authoritative read after the user's own change: the
+    // server action has already committed, so the shared debounce is the only
+    // delay, and it coalesces a chain of undo/redo settlements.
+    ownership.schedule(() =>
+      runSettlementRead(ownership, readWindow, neededRef, readPlanningExtrasRef, onReadFailedRef),
+    );
+  }, [readWindow, ownership, setMutationCount, neededRef, readPlanningExtrasRef, onReadFailedRef]);
+
+  return useCallback((): (() => void) => {
+    if (!ownership.active) return () => {};
+    ownership.begin();
+    setMutationCount(ownership.count);
+    cancelRunningRead();
+    return releaseOnce(settleMutation);
+  }, [cancelRunningRead, ownership, settleMutation, setMutationCount]);
 }
 
 export function useCalendarRangeData(options: UseCalendarRangeDataOptions): CalendarRangeData {
@@ -740,26 +745,13 @@ export function useCalendarRangeData(options: UseCalendarRangeDataOptions): Cale
 
   const isMutating = mutationCount > 0;
 
-  const settleMutation = useCallback(() => {
-    if (!ownership.active) return;
-    ownership.settle();
-    setMutationCount(ownership.count);
-    if (ownership.count > 0) return;
-    // The one guaranteed authoritative read after the user's own change: the
-    // server action has already committed, so the shared debounce is the only
-    // delay, and it coalesces a chain of undo/redo settlements.
-    ownership.schedule(() =>
-      runSettlementRead(ownership, readWindow, neededRef, readPlanningExtrasRef, onReadFailedRef),
-    );
-  }, [readWindow, ownership]);
-
-  const beginMutation = useCallback((): (() => void) => {
-    if (!ownership.active) return () => {};
-    ownership.begin();
-    setMutationCount(ownership.count);
-    cancelRunningRead();
-    return releaseOnce(settleMutation);
-  }, [cancelRunningRead, ownership, settleMutation]);
+  const beginMutation = useMutationLease({
+    ownership,
+    readWindow,
+    cancelRunningRead,
+    setMutationCount,
+    refs: { neededRef, readPlanningExtrasRef, onReadFailedRef },
+  });
 
   useOwnershipLifetime(ownership, inFlightRef);
   useCalendarLiveRead({
@@ -783,6 +775,7 @@ export function useCalendarRangeData(options: UseCalendarRangeDataOptions): Cale
     updateEntries,
     updateJobs,
     beginMutation,
+    coverSaveEcho: ownership.coverSaveEcho,
     refreshAll,
   };
 }

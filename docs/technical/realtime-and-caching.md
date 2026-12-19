@@ -117,9 +117,9 @@ One scheduler per server process (`lib/supabase/request-scheduler.ts`) caps conc
 
 ## Server-paginated lists
 
-A server-paginated list selects and counts the matching identities in the database before it fetches page rows.
+A server-paginated list selects and counts matching identities in the database before it fetches page rows.
 
-- Search, filters, aggregate counts and deterministic order apply before the page boundary. Slicing a complete organization in the client is not server pagination.
+- Slicing a complete organization in the client is not server pagination.
 - A record number such as `ANL-2026-1000` orders by prefix, year and numeric sequence, never as text. A reader that sorts in TypeScript uses `compareRecordNumbers` in `lib/format/record-number.ts`. A `.range` or `.limit` on a text-ordered number column picks the wrong records before any sort.
 - The paging functions are service-only and receive an already-authorized organization (for jobs, also role and identity). Joined tenant tables stay organization-scoped.
 - Document link predicates use database existence checks, never an organization's link ids as a URL filter.
@@ -142,8 +142,6 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ### Reads outside the Server Action queue
 
-A read on mount, on join or beside a save uses a GET handler, because a client runs its Server Actions and router refreshes one after another.
-
 - `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a new public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
 - Every such GET authenticates the session, requires the requested organization to equal the active one, and returns a private, non-cacheable response.
 
@@ -162,6 +160,7 @@ The two live-view hooks implement the contract; a surface never re-implements it
 5. **Reads run in order and keep the last known data.** A same-input read follows the one in flight once; another `readKey` or `replace()` aborts it. A person's refresh or retry control calls `replace()`, a save `refresh()`. A reader writes nothing: `onCommit` applies what it learned. A failed read keeps the data and sets `isStale`, which keeps dependent actions inert.
 6. **Dialogs suspend, then catch up once.** Open dialogs, sheets and dropdown menus suspend reads and route refreshes through `components/ui/open-dialog-context.tsx`; one catch-up fires after close. A held catch-up sets `<html data-live-read-held>`.
 7. **The own save's echo renders nothing**, because its response rendered the route. A save runs through `ownWrites.track`. The route refresh skips an event of a row the save named whose `updated_at` it returned, and holds a stamped event for a running save, until `OWN_SAVE_HOLD_MS` after the newest save started.
+8. **A live view reads its own save once.** Its settling read covers each event with the save's `commit_timestamp` on a row it wrote (`lib/realtime/save-echoes.ts`). Accepted exposure: another writer's same-millisecond change to such a row waits for the next read.
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 

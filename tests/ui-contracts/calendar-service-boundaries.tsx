@@ -3,7 +3,7 @@ import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/a
 import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/board-actions';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
-import type { RealtimeTable } from '@/lib/realtime/tables';
+import type { REALTIME_DELETION_TABLE, RealtimeTable } from '@/lib/realtime/tables';
 
 export const CalendarOrganizationContext = createContext('org-a');
 export function useOrganization(): { activeOrgId: string } {
@@ -50,7 +50,12 @@ declare global {
       status: (status: string) => void;
       system: (payload: unknown) => void;
       captureLateDelivery: () => () => void;
-      emit: (table?: RealtimeTable, row?: Record<string, unknown>) => void;
+      /** One row change; `commitTimestamp` names its transaction (default: now). */
+      emit: (
+        table?: RealtimeTable | typeof REALTIME_DELETION_TABLE,
+        row?: Record<string, unknown>,
+        commitTimestamp?: string,
+      ) => void;
       /** While true, each parked-jobs read waits for `resolveParked`. */
       holdParked: boolean;
       parkedReads: number;
@@ -134,7 +139,7 @@ window.calendarContract = {
         });
     };
   },
-  emit(table = 'jobs', row = { id: 'changed' }) {
+  emit(table = 'jobs', row = { id: 'changed' }, commitTimestamp = new Date().toISOString()) {
     for (const channel of channels)
       for (const listener of channel.listeners) {
         if (listener.table === table)
@@ -142,7 +147,7 @@ window.calendarContract = {
             eventType: 'UPDATE',
             new: row,
             old: {},
-            commit_timestamp: new Date().toISOString(),
+            commit_timestamp: commitTimestamp,
           });
       }
   },

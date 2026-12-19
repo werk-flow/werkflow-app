@@ -48,6 +48,7 @@ import type {
 import { logError } from '@/lib/logging';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { availabilityNote } from './availability';
+import type { SavedOccurrence } from './occurrence-save-echo';
 
 export async function getPlanningOptions(input: PlanningOptionRequest): Promise<PlanningOptionResult> {
   const auth = await authenticateAndAuthorize();
@@ -211,7 +212,7 @@ export async function extendPlanningSeriesHorizon(
   if (!assignmentsByOriginalStartLocal) {
     return { success: false, error: 'team_load_failed' };
   }
-  const assessed = await assessSeriesChange({
+  const assessed = await assessPlanningChange({
     orgId: auth.context.orgId,
     jobId: series.job_id,
     occurrences,
@@ -270,7 +271,7 @@ function occurrenceUpdateFailure(message: string): string {
 export async function updatePlanningCalendarEntry(
   occurrenceId: string,
   rawInput: UpdatePlanningCalendarInput,
-): Promise<{ success: true; version: number } | PlanningActionFailure> {
+): Promise<({ success: true } & Omit<SavedOccurrence, 'occurrenceId'>) | PlanningActionFailure> {
   const parsed = updatePlanningCalendarSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false as const, error: 'invalid_input' };
   const input = parsed.data;
@@ -296,7 +297,7 @@ export async function updatePlanningCalendarEntry(
   }
   const { data: currentAssignments, error: assignmentError } = await admin
     .from('planning_occurrence_assignments')
-    .select('employee_record_id, team_source_id')
+    .select('id, employee_record_id, team_source_id')
     .eq('organization_id', auth.context.orgId)
     .eq('occurrence_id', occurrenceId);
   if (assignmentError) {
@@ -314,19 +315,17 @@ export async function updatePlanningCalendarEntry(
 
   const edit = materializeOccurrenceEdit(occurrence, input);
   if (!edit.success) return edit;
-  const assessment = await assessPlanningOccurrences({
+  const assessed = await assessPlanningChange({
     orgId: auth.context.orgId,
     jobId: occurrence.job_id,
     occurrences: [edit.materialized],
     assignments,
     excludeOccurrenceId: occurrenceId,
-  });
-  if (!assessment) return { success: false as const, error: 'assessment_failed' };
-  const conflictRejection = rejectUnacknowledgedConflicts(assessment, {
     overrideReason: input.overrideReason ?? null,
     assessmentFingerprint: input.assessmentFingerprint ?? null,
   });
-  if (conflictRejection) return conflictRejection;
+  if (!assessed.success) return assessed;
+  const { assessment } = assessed;
   const { data: version, error: updateError } = await admin.rpc(
     'update_planning_occurrence',
     rpcArgs('update_planning_occurrence', {
@@ -347,31 +346,29 @@ export async function updatePlanningCalendarEntry(
     logError('Failed to update planning occurrence', updateError);
     return { success: false as const, error: occurrenceUpdateFailure(updateError.message) };
   }
-  return { success: true as const, version };
+  // The rows the save replaced, for its echo (lib/planning/occurrence-save-echo.ts). A row added after this
+  // read is missing here; its deletion notice then reads, which costs a read and never hides a change.
+  const replacedAssignmentIds = (currentAssignments ?? []).map((assignment) => assignment.id);
+  return { success: true as const, version, jobId: occurrence.job_id, replacedAssignmentIds };
 }
 
-/** The assessment of a series change, refused while it holds a conflict the manager has not acknowledged. */
-async function assessSeriesChange(input: {
-  orgId: string;
-  jobId: string | null;
-  occurrences: MaterializedOccurrence[];
-  assignmentsByOriginalStartLocal: Map<string, PlanningAssignmentDraft[]>;
-  excludeOccurrenceIds: string[];
+/** The assessment of a planning change, refused while it holds a conflict the manager has not acknowledged. */
+async function assessPlanningChange({
+  overrideReason,
+  assessmentFingerprint,
+  assignments = [],
+  ...request
+}: Omit<Parameters<typeof assessPlanningOccurrences>[0], 'assignments'> & {
+  /** The direct assignments of a single visit; a series passes its own per visit instead. */
+  assignments?: PlanningAssignmentDraft[];
   overrideReason: string | null;
   assessmentFingerprint: string | null;
 }): Promise<{ success: true; assessment: PlanningAssessment } | PlanningActionFailure> {
-  const assessment = await assessPlanningOccurrences({
-    orgId: input.orgId,
-    jobId: input.jobId,
-    occurrences: input.occurrences,
-    assignments: [],
-    assignmentsByOriginalStartLocal: input.assignmentsByOriginalStartLocal,
-    excludeOccurrenceIds: input.excludeOccurrenceIds,
-  });
+  const assessment = await assessPlanningOccurrences({ ...request, assignments });
   if (!assessment) return { success: false as const, error: 'assessment_failed' };
   const conflictRejection = rejectUnacknowledgedConflicts(assessment, {
-    overrideReason: input.overrideReason,
-    assessmentFingerprint: input.assessmentFingerprint,
+    overrideReason,
+    assessmentFingerprint,
   });
   if (conflictRejection) return conflictRejection;
   return { success: true, assessment };
@@ -455,7 +452,7 @@ export async function reschedulePlanningSeries(
   });
   if (!assignmentResolution.success) return assignmentResolution;
   const { assignmentsByOriginalStartLocal } = assignmentResolution;
-  const assessed = await assessSeriesChange({
+  const assessed = await assessPlanningChange({
     orgId: auth.context.orgId,
     jobId: selected.job_id,
     occurrences: plan.generated,

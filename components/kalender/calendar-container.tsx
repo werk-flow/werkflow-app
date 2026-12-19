@@ -160,6 +160,7 @@ function useScopedCalendarMutations({
 }: ScopedCalendarReads): CalendarMutations {
   return useCalendarMutations({
     beginMutation: data.handleOperationStart,
+    coverSaveEcho: data.range.coverSaveEcho,
     updateJobs: data.range.updateJobs,
     updateParkedJobs: data.updateParkedJobs,
     jobsRef: data.calendarJobsRef,
