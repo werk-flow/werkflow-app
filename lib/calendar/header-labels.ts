@@ -1,10 +1,13 @@
 import { formatLocalCalendarDay } from '@/lib/utils';
 import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
 
-/** Explicit punctuation keeps Node and browser ICU versions from changing SSR text. */
+/**
+ * The phone names the week by day and month only, so the range keeps one line beside the
+ * arrows and „Heute“ even across the year end. Explicit punctuation keeps Node and browser
+ * ICU versions from changing SSR text.
+ */
 function formatCompactCalendarRange(start: Date, end: Date): string {
-  const startYear = start.getFullYear() === end.getFullYear() ? '' : String(start.getFullYear()).slice(-2);
-  return `${start.getDate()}.${start.getMonth() + 1}.${startYear} – ${end.getDate()}.${end.getMonth() + 1}.${String(end.getFullYear()).slice(-2)}`;
+  return `${start.getDate()}.${start.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
 }
 
 const MONTH_NAMES = [
