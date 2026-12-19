@@ -30,7 +30,7 @@ const INFINITE_LENGTH = /\b(?:3\.40282e38|2147480000)px/g;
  * source's compile and a built sheet pass through the same transform, without
  * next/font's rules.
  */
-export function sheetRules(css: string): Set<string> {
+function sheetRules(css: string): Set<string> {
   const minified = optimize(css, { minify: true }).code;
   return new Set(
     minified
@@ -52,7 +52,7 @@ export type StylesheetDrift = {
 };
 
 /** The emitted sheet closest to the source rules, with what it lacks and what it ships beyond them. */
-export function stylesheetDrift(
+function stylesheetDrift(
   source: ReadonlySet<string>,
   sheets: readonly { name: string; rules: ReadonlySet<string> }[],
 ): StylesheetDrift {
