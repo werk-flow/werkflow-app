@@ -123,6 +123,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   },
   offerRevision: { title: 'Ältere Fassung eines Angebots', words: { replaced: 'Ersetzt durch Revision 2' } },
   aiDraft: { title: 'Entwurf von WerkFlow KI', words: { draft: 'KI-Entwurf' } },
+  aiApproval: { title: 'Änderung von WerkFlow KI', words: { pending: 'Wartet auf dich' } },
   priceVersion: {
     title: 'Preis oder Kondition über die Zeit',
     words: { aktuell: 'Gilt heute', kommend: 'Kommt', frueher: 'Früher', ersetzt: 'Ersetzt' },

@@ -155,13 +155,21 @@ export function stopTurn(input: { threadId: string; commandId: string }): Promis
   return stops ? new Promise((resolve) => stops.push({ release: resolve })) : Promise.resolve(held.stopTaken);
 }
 
-export const KI_CONTRACT_THREADS = [
+export const KI_CONTRACT_THREADS: AiThreadSummary[] = [
   {
     id: '00000000-0000-4000-8000-0000000000c1',
     title: 'Material für die Heizung',
     updatedAt: '2026-11-26T09:00:00.000Z',
+    preview: 'Welche Rohre brauchen wir für die Heizung?',
+    waiting: [],
   },
-  { id: '00000000-0000-4000-8000-0000000000c2', title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z' },
+  {
+    id: '00000000-0000-4000-8000-0000000000c2',
+    title: 'Entlüften',
+    updatedAt: '2026-11-25T09:00:00.000Z',
+    preview: 'Wie entlüfte ich den Heizkörper?',
+    waiting: [],
+  },
 ];
 
 const listedThreads = (): AiThreadSummary[] => window.uiContractKiListedThreads ?? KI_CONTRACT_THREADS;
@@ -183,6 +191,7 @@ export function KiChatContractFixture(): React.JSX.Element {
             initialThreadId={null}
             initialThreads={{ threads: listedThreads(), hasMore: false }}
             initialWindow={null}
+            renderedAt="2026-11-26T10:00:00.000Z"
           />
         )}
       </main>

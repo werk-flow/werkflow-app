@@ -4,7 +4,9 @@ import type {
   AiThreadEntry,
   AiThreadRow,
   AiToolRow,
+  AiWaitingChange,
 } from '@/lib/ai/thread-types';
+import { threadPreview } from '@/lib/ai/thread-preview';
 import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 
 // What the WerkFlow KI timeline derives from its entries (werk-flow/werkflow-planning#533):
@@ -140,6 +142,31 @@ export function waitingApprovals(
   if (!latest) return null;
   const turn = commandOf(latest.key);
   return { turn, rows: waiting.filter((row) => commandOf(row.key) === turn) };
+}
+
+/**
+ * A thread's line and waiting changes in the chat list, from the rows the page last read of it, which are
+ * newer than the list's read: the newest message with words, null when the rows hold none, and the changes
+ * that wait at `now`. The rows judge only the changes they hold; one the list found beyond them waits until
+ * it expires.
+ */
+export function threadListState(
+  entries: readonly AiThreadEntry[],
+  listed: readonly AiWaitingChange[],
+  now: number,
+): { preview: string | null; waiting: AiWaitingChange[] } {
+  let preview: string | null = null;
+  // Newest first, and only until one has words: a window may hold many long messages.
+  for (const entry of entries.toSorted((left, right) => right.sequence - left.sequence)) {
+    preview = entry.role === 'user' || entry.role === 'assistant' ? threadPreview(entry.text) : null;
+    if (preview !== null) break;
+  }
+  const held = new Set(entries.map((entry) => entry.key));
+  const shown = (waitingApprovals(entries, now)?.rows ?? []).flatMap((row) =>
+    row.approval ? [{ key: row.key, expiresAt: row.approval.expiresAt }] : [],
+  );
+  const beyond = listed.filter((change) => !held.has(change.key) && Date.parse(change.expiresAt) > now);
+  return { preview, waiting: [...shown, ...beyond] };
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

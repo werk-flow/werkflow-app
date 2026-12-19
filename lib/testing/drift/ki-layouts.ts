@@ -2,10 +2,14 @@ import type { Layout } from './layouts';
 
 // The KI screens' picked layouts (#848, "No drift", rule 5); lib/testing/drift/layouts.ts holds them with the rest.
 
+// The chat list draws its designed rows in date groups beside the conversation, and the rows alone on the phone's start.
+const CHAT_LIST = ['chat-history-group', 'chat-history-row'] as const;
+
 const desktop = {
   rows: [['chats', 'conversation']],
   inside: { conversation: ['header', 'composer'] },
   docked: ['composer'],
+  components: { chats: CHAT_LIST },
 } as const;
 const chat = {
   pattern: 'chat-page',
@@ -18,6 +22,7 @@ const start = {
     rows: ['conversation'],
     inside: { conversation: ['header', 'chats', 'composer'] },
     docked: ['composer'],
+    components: { chats: ['chat-history-row'] },
   },
   1280: desktop,
 } as const;
