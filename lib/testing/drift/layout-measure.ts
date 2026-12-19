@@ -303,8 +303,11 @@ function checkComponents({ path, arrangement }: PartCheck): void {
     // A region that does not show is reported by checkPart.
     const holder = shown.get(region)?.[0];
     if (!holder) continue;
+    // A part in a region nested inside this one, such as the chats inside the conversation, is that region's.
+    const drawn = (element: Element): boolean =>
+      helpers.regionAround(part, element) === region && helpers.box(element) !== null;
     for (const slot of slots)
-      if (![...holder.querySelectorAll(`[data-slot="${slot}"]`)].some((element) => helpers.box(element)))
+      if (![...holder.querySelectorAll(`[data-slot="${slot}"]`)].some(drawn))
         helpers.problems.push(`${part.getAttribute('data-pattern')}: ${slot} does not render in ${region}`);
   }
 }

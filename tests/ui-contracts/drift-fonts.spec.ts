@@ -5,14 +5,21 @@ import { APP_FONTS, fontFindings } from '../../lib/testing/drift/fonts';
 import { SCOPE_ROOT, inScope } from '../../lib/testing/drift/patterns';
 
 // Planted-defect proofs of the font check (lib/testing/drift/fonts.ts, #848 "No drift"): a page set in the
-// app's own font files passes, and each planted fault fails: a family of its own, a weight the file does not
-// hold, a file that never arrives, and a character the file lacks.
+// app's own font files passes, also with a text font button inside a heading and with form fields, and each
+// planted fault fails: a family of its own, a weight the file does not hold, a file that never arrives, a
+// character the file lacks, and a field's value or placeholder in a family of its own.
 
 const ORIGIN = 'http://localhost/drift-fonts';
 const FAMILIES = ['textFont', 'headingFont', 'figureFont'] as const;
 const FILES = { textFont: 'text.woff2', headingFont: 'heading.woff2', figureFont: 'heading.woff2' } as const;
 
-type Fault = 'foreign-family' | 'weight' | 'missing-file' | 'missing-glyph';
+type Fault =
+  | 'foreign-family'
+  | 'weight'
+  | 'missing-file'
+  | 'missing-glyph'
+  | 'field-value'
+  | 'field-placeholder';
 
 /** The faces as app/layout.tsx wires them, waiting for their files so the proof does not race them. */
 function faces(fault: Fault | undefined): string {
@@ -29,7 +36,15 @@ function body(fault: Fault | undefined): string {
     <p style="font-family: ${fault === 'foreign-family' ? 'monospace' : 'textFont'}">Heizkreis spülen und die Übergabe vorbereiten.</p>
     <span style="font-family: figureFont; font-weight: 600">07:30–16:00</span>
     <p style="font-family: textFont">Kalender${fault === 'missing-glyph' ? ' 漢' : ''}</p>
+    <h2 style="font-family: headingFont; font-weight: 600">Aufträge <button style="font-family: textFont; font-weight: 400">Bearbeiten</button></h2>
+    <input value="Heizkreis" style="font-family: ${fault === 'field-value' ? 'monospace' : 'textFont'}">
+    <textarea placeholder="Nachricht schreiben" style="font-family: textFont"></textarea>
   </main>`;
+}
+
+/** The placeholder's own style, which a field draws apart from its value. */
+function placeholder(fault: Fault | undefined): string {
+  return fault === 'field-placeholder' ? 'textarea::placeholder { font-family: monospace; }' : '';
 }
 
 async function show(page: Page, fault?: Fault): Promise<void> {
@@ -41,7 +56,7 @@ async function show(page: Page, fault?: Fault): Promise<void> {
     if (file.endsWith('.woff2')) return route.fulfill({ status: 404 });
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
-      body: `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${faces(fault)}</style></head><body>${body(fault)}</body></html>`,
+      body: `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${faces(fault)}${placeholder(fault)}</style></head><body>${body(fault)}</body></html>`,
     });
   });
   await page.goto(ORIGIN);
@@ -61,7 +76,7 @@ test('a page drawn in the app’s own font files passes, and its evidence names 
   await show(page);
   const { findings: found, evidence } = await inScope(page, 'main', () => fontFindings(page, SCOPE_ROOT));
   expect(found).toEqual([]);
-  expect(evidence.texts).toBe(4);
+  expect(evidence.texts).toBe(8);
   expect(evidence.drawn).toEqual({
     textFont: ['WerkFlow Text'],
     headingFont: ['WerkFlow Heading'],
@@ -84,8 +99,19 @@ const FAULTS: readonly { fault: Fault; problem: string | RegExp }[] = [
     problem: /^a p in the scope in textFont is drawn with (?!WerkFlow Text).+, not with WerkFlow Text alone$/,
   },
   {
+    fault: 'field-value',
+    problem: 'a input in the scope is set in monospace, not in textFont, headingFont, figureFont',
+  },
+  {
+    fault: 'field-placeholder',
+    problem:
+      'a textarea placeholder in the scope is set in monospace, not in textFont, headingFont, figureFont',
+  },
+  {
     fault: 'missing-glyph',
-    problem: /^a p in the scope in textFont is drawn with WerkFlow Text, .+, not with WerkFlow Text alone$/,
+    // The file draws the word, a stand-in draws the glyph it lacks; the fonts are named in sorted order.
+    problem:
+      /^a p in the scope in textFont is drawn with (?=.*, )(?:.+, )?WerkFlow Text(?:, .+)?, not with WerkFlow Text alone$/,
   },
 ];
 

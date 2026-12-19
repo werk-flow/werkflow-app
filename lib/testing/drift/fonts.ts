@@ -21,7 +21,10 @@ export type FontEvidence = {
   texts: number;
 };
 
-/** The mark on each text the browser is asked about while a check runs. */
+/**
+ * The mark on each text the browser is asked about while a check runs: `own` for an element's own text,
+ * `field` for the value, placeholder or choice a form field draws in its shadow tree.
+ */
 const MARK = 'data-drift-font';
 
 /** A checked text: its family, and where it stands. */
@@ -42,24 +45,43 @@ function markTexts({
   const problems: string[] = [];
   const shown = { opacityProperty: true, visibilityProperty: true };
   const names = Object.keys(fonts);
+  const letters = /[\p{L}\p{N}]/u;
+  // Fields that draw no letters of their own text.
+  const unlettered = ['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'image', 'password'];
+  /** What a form field draws, and whether it is the placeholder; undefined for any other element. */
+  const fieldText = (element: Element): { text: string; placeholder: boolean } | undefined => {
+    if (element instanceof HTMLSelectElement)
+      return { text: element.selectedOptions[0]?.text ?? '', placeholder: false };
+    const typed =
+      element instanceof HTMLTextAreaElement ||
+      (element instanceof HTMLInputElement && !unlettered.includes(element.type));
+    if (!typed) return undefined;
+    return element.value
+      ? { text: element.value, placeholder: false }
+      : { text: element.placeholder, placeholder: true };
+  };
   for (const element of root ? [root, ...root.querySelectorAll('*')] : []) {
-    const own = [...element.childNodes].some(
-      (node) => node.nodeType === Node.TEXT_NODE && /[\p{L}\p{N}]/u.test(node.nodeValue ?? ''),
-    );
+    const field = fieldText(element);
+    const own = field
+      ? letters.test(field.text)
+      : [...element.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && letters.test(node.nodeValue ?? ''),
+        );
     if (!own || element.closest('svg') || !element.checkVisibility(shown)) continue;
-    const style = getComputedStyle(element);
+    const style = field?.placeholder ? getComputedStyle(element, '::placeholder') : getComputedStyle(element);
     const family = style.fontFamily.split(',')[0]?.replace(/["']/g, '').trim() ?? '';
     const weight = Number(style.fontWeight);
     const font = Object.entries(fonts).find(([name]) => name === family)?.[1];
     // Named by its tag, part and region, never by its words, so equal breaches read the same.
     const slot = element.closest('[data-slot]')?.getAttribute('data-slot');
     const region = element.closest('[data-pattern-region]')?.getAttribute('data-pattern-region');
-    const text = `a ${element.tagName.toLowerCase()}${slot ? ` of ${slot}` : ''} in ${region ?? 'the scope'}`;
+    const kind = field?.placeholder ? ' placeholder' : '';
+    const text = `a ${element.tagName.toLowerCase()}${kind}${slot ? ` of ${slot}` : ''} in ${region ?? 'the scope'}`;
     if (!font) problems.push(`${text} is set in ${family}, not in ${names.join(', ')}`);
     else if (weight < font.weights[0] || weight > font.weights[1])
       problems.push(`${text} asks ${family} for weight ${weight}, which its file does not hold`);
     else {
-      element.setAttribute(attribute, '');
+      element.setAttribute(attribute, field ? 'field' : 'own');
       marked.push({ family, text });
     }
   }
@@ -78,7 +100,35 @@ function unmarkTexts(attribute: string): void {
   for (const element of document.querySelectorAll(`[${attribute}]`)) element.removeAttribute(attribute);
 }
 
-/** The fonts the browser drew each marked text with, in document order, as the marks were set. */
+/** The parts of a DevTools DOM node the check reads. */
+type DomNode = {
+  nodeType: number;
+  nodeValue: string;
+  backendNodeId: number;
+  children?: DomNode[];
+  shadowRoots?: DomNode[];
+};
+
+/** The DOM's node type of a text node. */
+const TEXT_NODE = 3;
+
+/** The text nodes a marked element draws: its own children, or for a field every text in its shadow tree. */
+function drawnTexts(node: DomNode, field: boolean): DomNode[] {
+  const lettered = (child: DomNode): boolean =>
+    child.nodeType === TEXT_NODE && /[\p{L}\p{N}]/u.test(child.nodeValue);
+  if (!field) return (node.children ?? []).filter(lettered);
+  const all = (at: DomNode): DomNode[] => [
+    ...(lettered(at) ? [at] : []),
+    ...[...(at.shadowRoots ?? []), ...(at.children ?? [])].flatMap(all),
+  ];
+  return all(node);
+}
+
+/**
+ * The fonts the browser drew each marked text with, in document order, as the marks were set. The browser is
+ * asked for each text node, because asked for an element it also names the fonts of the element's descendants.
+ * A text node the browser does not draw, such as a textarea's own text beside its shadow copy, names none.
+ */
 async function drawnFonts(cdp: CDPSession): Promise<string[][]> {
   await cdp.send('DOM.enable');
   await cdp.send('CSS.enable');
@@ -86,8 +136,18 @@ async function drawnFonts(cdp: CDPSession): Promise<string[][]> {
   const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: `[${MARK}]` });
   const drawn: string[][] = [];
   for (const nodeId of nodeIds) {
-    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
-    drawn.push(fonts.map((font) => font.familyName));
+    const { attributes } = await cdp.send('DOM.getAttributes', { nodeId });
+    const field = attributes[attributes.indexOf(MARK) + 1] === 'field';
+    const { node } = await cdp.send('DOM.describeNode', { nodeId, depth: field ? -1 : 1, pierce: field });
+    const texts = drawnTexts(node, field);
+    const { nodeIds: textIds } = await cdp.send('DOM.pushNodesByBackendIdsToFrontend', {
+      backendNodeIds: texts.map((text) => text.backendNodeId),
+    });
+    const fonts = new Set<string>();
+    for (const textId of textIds)
+      for (const font of (await cdp.send('CSS.getPlatformFontsForNode', { nodeId: textId })).fonts)
+        fonts.add(font.familyName);
+    drawn.push([...fonts].toSorted());
   }
   return drawn;
 }

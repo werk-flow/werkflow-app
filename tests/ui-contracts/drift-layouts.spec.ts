@@ -248,6 +248,13 @@ const FAULTS: readonly {
     problem: 'chat-page: marker does not render in conversation',
   },
   {
+    // On the phone the chats sit inside the conversation: a part there is still not the conversation's.
+    fault: 'part-in-other-region',
+    page: 'chat',
+    width: 375,
+    problem: 'chat-page: marker does not render in conversation',
+  },
+  {
     fault: 'undocked-dialog-actions',
     page: 'dialog',
     width: 375,
