@@ -15,6 +15,6 @@ export const PAGE_TAB = cn(
 export const INTERACTIVE_TAB = cn(
   PAGE_TAB,
   'relative focus-control focus-visible:-outline-offset-2 transition-colors text-muted-foreground hover:text-foreground',
-  'data-[state=active]:text-primary-text data-[state=active]:font-semibold data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.75 data-[state=active]:after:bg-primary-text',
+  'data-[state=active]:text-primary-text data-[state=active]:font-bold data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.75 data-[state=active]:after:bg-primary-text',
   PRESS_FEEDBACK_CLASS,
 );

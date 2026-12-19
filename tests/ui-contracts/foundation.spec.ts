@@ -73,7 +73,7 @@ for (const width of [375, 1280]) {
         });
       const expected = {
         size: width === 375 ? '14px' : '13px',
-        weight: '600',
+        weight: '700',
         padding: '0px 1px',
         height: '38px',
         gap: '20px',
