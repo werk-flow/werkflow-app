@@ -2,7 +2,7 @@
 // names the incident or canon rule that motivated it so the why travels with
 // the no (decision 0005).
 
-import { relative, resolve } from 'node:path';
+import { posix, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import statusStyleBaseline from './ui-status-style-ratchet.json' with { type: 'json' };
 import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
@@ -2304,7 +2304,7 @@ const hoverApartFromSelectedRule = {
 // pattern-parts-ratchet.json holds the reviewed ones and only shrinks.
 const CONVERTED_FILES = new Set(Object.values(convertedScreens).flat());
 const FRAME_IMPORT =
-  /^@\/components\/(?:shared\/(?:page-header|page-shell|page-title|subpage-header)|ui\/(?:tabs|card))$/;
+  /^@\/components\/(?:shared\/(?:page-header|page-shell|page-title|subpage-header)|ui\/(?:tabs|card))(?:\/index)?(?:\.tsx?)?$/;
 const PLACEMENT_UTILITY = new RegExp(
   `^-?(?:${[
     // Layout: display, flex and grid with their alignment, position, overflow and stacking.
@@ -2317,8 +2317,17 @@ const PLACEMENT_UTILITY = new RegExp(
     'inline',
     'contents',
     'flow-root',
+    'list-item',
     'table',
+    'inline-table',
+    'table-.+',
     'hidden',
+    'container',
+    'box-(?:border|content)',
+    'aspect-.+',
+    '(?:translate|scale)-.+',
+    // An arbitrary property can set any of them.
+    '\\[[^\\]]+\\]',
     'isolate',
     'static',
     'fixed',
@@ -2327,17 +2336,38 @@ const PLACEMENT_UTILITY = new RegExp(
     'sticky',
     'grow',
     'shrink',
-    '(?:flex|grid|items|justify|content|self|place|order|col|row|auto-cols|auto-rows|basis|grow|shrink|columns|float|clear|inset|top|right|bottom|left|start|end|z|overflow)-.+',
+    'content-(?:normal|center|start|end|between|around|evenly|baseline|stretch)',
+    '(?:flex|grid|items|justify|self|place|order|col|row|auto-cols|auto-rows|basis|grow|shrink|columns|float|clear|inset|top|right|bottom|left|start|end|z|overflow)-.+',
     // Spacing.
     '(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-.+',
     // Size.
     '(?:w|h|size|min-w|max-w|min-h|max-h)-.+',
   ].join('|')})$`,
 );
-const CLASS_JOINERS = new Set(['cn', 'clsx']);
+/** The class joiners a converted file may call, by the module that exports them. */
+const CLASS_JOINERS = new Map([
+  ['cn', '@/lib/utils'],
+  ['clsx', 'clsx'],
+]);
 
-/** The class tokens an expression can produce, or null when some of them cannot be read here. */
-function readableClasses(expression, sourceCode, seen = new Set()) {
+/** Whether a callee is one of CLASS_JOINERS, imported from its own module. */
+function isClassJoiner(callee, sourceCode) {
+  if (callee.type !== 'Identifier') return false;
+  const definition = variableOf(callee, sourceCode)?.defs[0];
+  return (
+    definition?.type === 'ImportBinding' &&
+    definition.node.type === 'ImportSpecifier' &&
+    definition.node.imported.type === 'Identifier' &&
+    CLASS_JOINERS.get(definition.node.imported.name) === definition.parent.source.value
+  );
+}
+
+/**
+ * The class tokens an expression can produce, or null when some of them cannot be read here. A const
+ * binding is followed only to a value no later statement can change: an array or object it holds
+ * counts as unreadable, unless a class joiner, which returns a string, receives it in place.
+ */
+function readableClasses(expression, sourceCode, seen = new Set(), bound = false) {
   const node = withoutTypeWrappers(expression);
   if (!node) return [];
   if (node.type === 'Literal')
@@ -2346,40 +2376,47 @@ function readableClasses(expression, sourceCode, seen = new Set()) {
       : node.value == null || node.value === false
         ? []
         : null;
-  const all = (parts) => {
-    const read = parts.map((part) => readableClasses(part, sourceCode, seen));
+  const all = (parts, inBinding = bound) => {
+    const read = parts.map((part) => readableClasses(part, sourceCode, seen, inBinding));
     return read.some((part) => part === null) ? null : read.flat();
   };
   if (node.type === 'TemplateLiteral') {
-    // An expression glued to text, as in `p-${size}`, builds a token no part of it names.
+    // An expression must stand apart: `p-${size}` or `${a}${b}` builds a token no part of it names.
     const text = (index) => node.quasis[index].value.cooked ?? node.quasis[index].value.raw;
-    if (node.expressions.some((_, index) => /\S$/.test(text(index)) || /^\S/.test(text(index + 1))))
-      return null;
+    const last = node.expressions.length - 1;
+    const apart = (index) =>
+      (index === 0 ? /(?:^|\s)$/ : /\s$/).test(text(index)) &&
+      (index === last ? /^(?:\s|$)/ : /^\s/).test(text(index + 1));
+    if (!node.expressions.every((_, index) => apart(index))) return null;
     const inner = all(node.expressions);
-    return inner && [...node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw), ...inner];
+    return inner && [...node.quasis.map((_, index) => text(index)), ...inner];
   }
   if (node.type === 'ConditionalExpression') return all([node.consequent, node.alternate]);
   if (node.type === 'LogicalExpression')
     return node.operator === '&&' ? all([node.right]) : all([node.left, node.right]);
-  if (node.type === 'BinaryExpression' && node.operator === '+') return all([node.left, node.right]);
-  if (node.type === 'ArrayExpression') return all(node.elements);
   if (node.type === 'CallExpression')
-    return node.callee.type === 'Identifier' && CLASS_JOINERS.has(node.callee.name)
-      ? all(node.arguments)
-      : null;
+    return isClassJoiner(node.callee, sourceCode) ? all(node.arguments, false) : null;
+  if (node.type === 'ArrayExpression') return bound ? null : all(node.elements);
   if (node.type === 'ObjectExpression')
-    return node.properties.every((property) => property.type === 'Property' && !property.computed)
+    return !bound && node.properties.every((property) => property.type === 'Property' && !property.computed)
       ? node.properties.map((property) =>
           property.key.type === 'Identifier' ? property.key.name : String(property.key.value),
         )
       : null;
   if (node.type === 'Identifier') {
     const binding = variableOf(node, sourceCode);
-    const definition = binding?.defs.find(
-      (candidate) => candidate.type === 'Variable' && candidate.parent.kind === 'const',
-    );
-    if (!binding || seen.has(binding) || !definition?.node.init) return null;
-    return readableClasses(definition.node.init, sourceCode, new Set([...seen, binding]));
+    const [definition, ...others] = binding?.defs ?? [];
+    if (
+      !binding ||
+      seen.has(binding) ||
+      others.length > 0 ||
+      definition?.type !== 'Variable' ||
+      definition.parent.kind !== 'const' ||
+      definition.node.id.type !== 'Identifier' ||
+      !definition.node.init
+    )
+      return null;
+    return readableClasses(definition.node.init, sourceCode, new Set([...seen, binding]), true);
   }
   return null;
 }
@@ -2406,7 +2443,9 @@ const patternPartsOnlyRule = {
     };
     return {
       ImportDeclaration(node) {
-        if (FRAME_IMPORT.test(String(node.source.value))) report(node, `imports ${node.source.value}`);
+        const source = String(node.source.value);
+        const imported = source.startsWith('.') ? `@/${posix.join(posix.dirname(file), source)}` : source;
+        if (FRAME_IMPORT.test(imported)) report(node, `imports ${imported}`);
       },
       JSXOpeningElement(node) {
         const name = node.name.type === 'JSXIdentifier' ? node.name.name : null;
@@ -2423,9 +2462,14 @@ const patternPartsOnlyRule = {
           const value =
             attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : attribute.value;
           if (prop === 'style') report(attribute, 'sets a style');
-          else if (prop === 'role' && value?.type === 'Literal' && value.value === 'heading')
-            report(attribute, 'renders a heading');
-          else if (/(?:^c|C)lassName$/.test(prop)) {
+          else if (prop === 'role') {
+            // On a component, `role` may name something else, such as the member's role in the organization.
+            const roles = value ? readableClasses(value, context.sourceCode) : [];
+            if (roles === null && name && /^[a-z]/.test(name))
+              report(attribute, `sets a role it cannot read: ${context.sourceCode.getText(value)}`);
+            else if (roles?.join(' ').split(/\s+/).includes('heading'))
+              report(attribute, 'renders a heading');
+          } else if (/(?:^c|C)lassName$/.test(prop)) {
             const classes = value ? readableClasses(value, context.sourceCode) : [];
             if (classes === null) {
               report(attribute, `sets ${prop} it cannot read: ${context.sourceCode.getText(value)}`);
