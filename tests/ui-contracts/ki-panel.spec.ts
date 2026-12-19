@@ -60,6 +60,10 @@ for (const width of [375, 1280] as const) {
     const sheet = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
     await expect(sheet).toHaveCSS('width', width === 375 ? '375px' : '512px');
     await expect(sheet).toHaveCSS('border-left-width', width === 375 ? '0px' : '1px');
+    const close = sheet.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS('outline-style', 'none');
+    await expect(close).toHaveCSS('opacity', '1');
     const layout = KI_PANEL_LAYOUT;
     const panel = sheet.locator(`[data-pattern="${layout.pattern}"]`);
     await expect

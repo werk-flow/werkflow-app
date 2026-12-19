@@ -204,7 +204,9 @@ for (const width of [375, 1280]) {
     );
     const messageBox = await message.boundingBox();
     const actionBox = await banner.getByRole('button', { name: 'Für offline neu laden' }).boundingBox();
-    const closeBox = await banner.getByRole('button', { name: 'Hinweis schließen' }).boundingBox();
+    const close = banner.getByRole('button', { name: 'Hinweis schließen' });
+    await expect(close).toHaveCSS('opacity', '1');
+    const closeBox = await close.boundingBox();
     if (!messageBox || !actionBox || !closeBox) throw new Error('Missing banner geometry');
     if (width < 640) {
       expect(messageBox.width).toBeGreaterThanOrEqual(200);
