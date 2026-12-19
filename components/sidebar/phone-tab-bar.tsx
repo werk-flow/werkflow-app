@@ -55,7 +55,7 @@ const PhoneTab = memo(function PhoneTab({
       {tabFace(<Icon className="size-5.5" />, label, isActive)}
       {count > 0 && (
         <>
-          <CountBadge tone="soft" aria-hidden="true" className="absolute top-1 left-1/2 ml-1">
+          <CountBadge tone="soft" aria-hidden="true" className="absolute top-1 left-1/2 ml-1 font-bold">
             {count}
           </CountBadge>
           <span className="sr-only">{`${count} ${words}`}</span>
