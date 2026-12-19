@@ -2303,8 +2303,12 @@ const hoverApartFromSelectedRule = {
 // recipe, counts too, so none passes unread. Each finding is keyed like the composition rules;
 // pattern-parts-ratchet.json holds the reviewed ones and only shrinks.
 const CONVERTED_FILES = new Set(Object.values(convertedScreens).flat());
-const FRAME_IMPORT =
-  /^@\/components\/(?:shared\/(?:page-header|page-shell|page-title|subpage-header)|ui\/(?:tabs|card))(?:\/index)?(?:\.tsx?)?$/;
+/**
+ * The page frame, Tabs and Card, by import specifier, and what wraps the frame outside a pattern part.
+ * lib/conventions/pattern-parts-lint.test.mjs also follows a converted file's imports to them.
+ */
+export const FRAME_IMPORT =
+  /^@\/components\/(?:shared\/(?:page-header|page-shell|page-title|subpage-header|detail-page-header)|ui\/(?:tabs|card))(?:\/index)?(?:\.tsx?)?$/;
 const PLACEMENT_UTILITY = new RegExp(
   `^-?(?:${[
     // Layout: display, flex and grid with their alignment, position, overflow and stacking.
