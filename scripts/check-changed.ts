@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  CHANGED_CHECK_BASE,
   SELECTION_SOURCES,
+  changedCheckBaseBranch,
+  changedCheckBaseCommit,
   changedCheckPlan,
   isChangedCheckFile,
   testSelectionSourcesOf,
@@ -27,8 +28,45 @@ function git(...args: string[]): string[] {
     .filter(Boolean);
 }
 
-const [base] = git('merge-base', 'HEAD', CHANGED_CHECK_BASE);
-if (!base) throw new Error(`No merge base with ${CHANGED_CHECK_BASE}; fetch it first.`);
+/** The base branch of this branch's open pull request, read with gh; null without one. */
+function openPullRequestBase(): string | null {
+  const [branch] = git('branch', '--show-current');
+  if (!branch) return null;
+  const found = spawnSync(
+    'gh',
+    [
+      'api',
+      '--paginate',
+      `repos/{owner}/{repo}/pulls?state=open&head={owner}:${encodeURIComponent(branch)}`,
+      '--jq',
+      '.[].base.ref',
+    ],
+    { cwd: repositoryRoot, encoding: 'utf8', timeout: 30_000 },
+  );
+  if (found.status === 0) return found.stdout.split('\n')[0]?.trim() || null;
+  console.warn(`[check:changed] gh could not read the pull request of ${branch}: ${found.stderr.trim()}`);
+  return null;
+}
+
+/** The base branch and its tip; a wrong argument or a HEAD that lacks the tip ends the check. */
+function checkedBase(): { branch: string; source: string; commit: string } {
+  try {
+    const { branch, source } = changedCheckBaseBranch(process.argv.slice(2), openPullRequestBase);
+    if (source === 'default')
+      console.warn(
+        `[check:changed] No --base and no open pull request: checking against origin/${branch}. Pass --base <branch> when the work merges into another branch.`,
+      );
+    if (spawnSync('git', ['fetch', '--quiet', 'origin', branch], { cwd: repositoryRoot }).status !== 0)
+      console.warn(`[check:changed] git fetch failed; using origin/${branch} as last fetched.`);
+    return { branch, source, commit: changedCheckBaseCommit(repositoryRoot, branch) };
+  } catch (error) {
+    console.error(`[check:changed] ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
+const baseBranch = checkedBase();
+const base = baseBranch.commit;
 const present = (file: string): boolean => isChangedCheckFile(repositoryRoot, file);
 const changed = [
   ...new Set([
@@ -52,6 +90,6 @@ const importGraph = changed.some((file) => file.startsWith('packages/'))
 const plan = changedCheckPlan(changed, present, selectionSources, importGraph);
 
 console.info(
-  `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (merge base with ${CHANGED_CHECK_BASE}); ${plan.unitTests.length} unit test files.`,
+  `[check:changed] ${changed.length} changed files since ${base.slice(0, 12)} (tip of origin/${baseBranch.branch}, from the ${baseBranch.source}); ${plan.unitTests.length} unit test files.`,
 );
 process.exitCode = await runChangedCheck(changedCheckSteps(plan), repositoryRoot);
