@@ -2,7 +2,13 @@ import { Camera, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
 import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
-import { ChatConversation, ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
+import {
+  ChatConversation,
+  ChatHistoryGroup,
+  ChatHistoryLink,
+  ChatHistoryList,
+  ChatPage,
+} from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { Group, Stage } from './foundation-parts';
 
@@ -105,16 +111,51 @@ export function FoundationChat() {
       chats={{
         kind: 'ready',
         content: (
-          <ChatHistoryLink
-            title={title}
-            href="#heizung"
-            threadId="heizung"
-            current={!start}
-            onClick={(event) => {
-              event.preventDefault();
-              setStart(false);
-            }}
-          />
+          <ChatHistoryList>
+            <ChatHistoryGroup label="Heute">
+              <li>
+                <ChatHistoryLink
+                  title={title}
+                  href="#heizung"
+                  threadId="heizung"
+                  when={{ label: '09:41', dateTime: '2026-12-16T08:41:00Z' }}
+                  preview="Der Heizkörper im Besprechungsraum bleibt kalt."
+                  waiting={false}
+                  current={!start}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setStart(false);
+                  }}
+                />
+              </li>
+              <li>
+                <ChatHistoryLink
+                  title="Aufträge ohne Termin"
+                  href="#termine"
+                  threadId="termine"
+                  when={{ label: '08:16', dateTime: '2026-12-16T07:16:00Z' }}
+                  preview="Soll ich den Einsatz so anlegen?"
+                  waiting
+                  current={false}
+                  onClick={(event) => event.preventDefault()}
+                />
+              </li>
+            </ChatHistoryGroup>
+            <ChatHistoryGroup label="Diese Woche">
+              <li>
+                <ChatHistoryLink
+                  title="Material für Bad Eichengrund"
+                  href="#material"
+                  threadId="material"
+                  when={{ label: 'Gestern', dateTime: '2026-12-15T15:02:00Z' }}
+                  preview={null}
+                  waiting={false}
+                  current={false}
+                  onClick={(event) => event.preventDefault()}
+                />
+              </li>
+            </ChatHistoryGroup>
+          </ChatHistoryList>
         ),
       }}
       conversation={{

@@ -1,10 +1,11 @@
 import { ArrowLeft, Brain, ChevronRight, SquarePen } from 'lucide-react';
 import Link from 'next/link';
-import type { ComponentProps, ReactElement } from 'react';
+import { type ComponentProps, type ReactElement, type ReactNode, type Ref, useId } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -86,8 +87,16 @@ type ChatPageProps = { title: string } & (
       ))
 );
 
+/**
+ * A chat in the list: on the desktop a tinted row on the column, on the phone a row with its chevron that
+ * its list divides from the next (`historyDividers`). The column, the group labels and „Neuer Chat“ share
+ * the rows' inset.
+ */
 const historyRow =
-  'flex min-h-11 items-center gap-2 px-0 py-2.5 text-sm md:min-h-10 md:rounded-md md:px-3 md:text-action';
+  'flex min-h-13 items-start gap-3 px-0 py-3 md:min-h-0 md:flex-col md:gap-0.75 md:rounded-md md:px-3 md:py-2.5';
+
+/** The phone divides each chat from the next, across groups, and none after the last. */
+const historyDividers = 'max-md:divide-y';
 
 type HistoryLinkProps = Pick<
   ComponentProps<typeof Link>,
@@ -95,39 +104,138 @@ type HistoryLinkProps = Pick<
 > & {
   threadId: string;
   title: string;
+  /** Beside the title: the time today, the day this week, else the date (lib/ui/chat-history.ts). */
+  when: { label: string; dateTime: string };
+  /** The last message with words, on one line; none before a message has any. */
+  preview: string | null;
+  /** A change in the chat waits for the person to confirm it. */
+  waiting: boolean;
   current: boolean;
 };
 
-/** The link keeps the full title as its accessible name when the visible line ends in an ellipsis. */
-export function ChatHistoryLink({ threadId, title, current, ...events }: HistoryLinkProps) {
+/**
+ * The link's name is the title, and its time, line and „Wartet auf dich“ describe it. The full title stays
+ * reachable as its tooltip when its line ends in an ellipsis.
+ */
+export function ChatHistoryLink({
+  threadId,
+  title,
+  when,
+  preview,
+  waiting,
+  current,
+  ...events
+}: HistoryLinkProps) {
+  const id = useId();
+  const described = [`${id}-when`, preview && `${id}-preview`, waiting && `${id}-waiting`].filter(Boolean);
   return (
     <ListRow
       variant="plain"
       interactive
       asChild
-      className={cn(historyRow, current ? 'bg-accent font-semibold' : 'font-medium')}
+      data-slot="chat-history-row"
+      className={cn(historyRow, current && 'md:bg-accent')}
     >
       <Link
         {...events}
         prefetch={false}
         data-thread-id={threadId}
         aria-current={current ? 'page' : undefined}
-        aria-label={title}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={described.join(' ')}
         title={title}
       >
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden="true" />
+        <span className="flex w-full min-w-0 flex-1 flex-col md:gap-0.75">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span
+              id={`${id}-title`}
+              className={cn(
+                'min-w-0 flex-1 truncate text-sm font-semibold',
+                current ? 'md:font-semibold' : 'md:font-medium',
+              )}
+            >
+              {title}
+            </span>
+            <time
+              id={`${id}-when`}
+              dateTime={when.dateTime}
+              className={cn(
+                'shrink-0 text-xs tabular-nums',
+                current ? 'text-muted-foreground md:text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {when.label}
+            </time>
+          </span>
+          {preview && (
+            <span
+              id={`${id}-preview`}
+              className={cn(
+                'truncate text-xs leading-snug',
+                current ? 'text-muted-foreground md:text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {preview}
+            </span>
+          )}
+          {waiting && (
+            <span id={`${id}-waiting`} className="mt-1 block">
+              <StatusPill domain="aiApproval" state="pending">
+                Wartet auf dich
+              </StatusPill>
+            </span>
+          )}
+        </span>
+        <ChevronRight className="mt-3 size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden="true" />
       </Link>
     </ListRow>
   );
 }
 
+/** The chats, in `ChatHistoryGroup`s: one list on the phone, labelled groups on the desktop. */
+export function ChatHistoryList({ ref, children }: { ref?: Ref<HTMLUListElement>; children: ReactNode }) {
+  return (
+    <ul ref={ref} className={cn(historyDividers, 'flex flex-col md:gap-3.5')}>
+      {children}
+    </ul>
+  );
+}
+
+/** Chats of one stretch of time under its label: „Heute“, „Diese Woche“, „Älter“. The phone lists them without one. */
+export function ChatHistoryGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <li data-slot="chat-history-group" className="md:flex md:flex-col md:gap-0.5">
+      <p className="px-3 pb-1 text-xs font-medium text-muted-foreground max-md:hidden">{label}</p>
+      <ul className={cn(historyDividers, 'md:flex md:flex-col md:gap-0.5')}>{children}</ul>
+    </li>
+  );
+}
+
+/** The skeleton of the chats: a title and its line per row, six on the desktop and four on the phone. */
 function ChatHistorySkeleton() {
   return (
-    <div aria-hidden="true" className="space-y-1">
-      {['w-28', 'w-3/4', 'w-2/3', 'w-4/5'].map((width) => (
-        <ListRow key={width} variant="plain" interactive skeleton className={historyRow}>
-          <Skeleton className={cn('h-5', width)} />
+    <div aria-hidden="true" className={cn(historyDividers, 'md:flex md:flex-col md:gap-0.5')}>
+      {(
+        [
+          ['w-2/3', 'w-2/5'],
+          ['w-1/2', 'w-3/5'],
+          ['w-3/4', 'w-1/3'],
+          ['w-3/5', 'w-1/2'],
+          ['w-2/3', 'w-1/3'],
+          ['w-1/2', 'w-1/2'],
+        ] as const
+      ).map(([title, line], index) => (
+        <ListRow
+          key={index}
+          variant="plain"
+          interactive
+          skeleton
+          className={cn(historyRow, index > 3 && 'max-md:hidden')}
+        >
+          <span className="flex w-full flex-1 flex-col gap-1.5">
+            <Skeleton className={cn('h-4', title)} />
+            <Skeleton className={cn('h-3', line)} />
+          </span>
         </ListRow>
       ))}
     </div>

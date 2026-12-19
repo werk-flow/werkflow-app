@@ -18,7 +18,21 @@ export const aiSubjectSchema = z.discriminatedUnion('kind', [
   }),
 ]) satisfies z.ZodType<AiSubject>;
 
-export type AiThreadSummary = { id: string; title: string | null; updatedAt: string };
+/** A change that waits for its author: the key of its row and when it expires. */
+export type AiWaitingChange = { key: string; expiresAt: string };
+
+/**
+ * A thread in the list: its last message as one line of plain text, and its changes that wait for its author
+ * („Wartet auf dich“ while one has not expired). Changes, not a flag, so rows the page read later judge only
+ * the changes they hold, one beyond them still waits, and one that expires stops waiting.
+ */
+export type AiThreadSummary = {
+  id: string;
+  title: string | null;
+  updatedAt: string;
+  preview: string | null;
+  waiting: AiWaitingChange[];
+};
 
 /** The chat page's address of a thread, or of a new chat. */
 export function kiThreadHref(threadId: string | null): string {

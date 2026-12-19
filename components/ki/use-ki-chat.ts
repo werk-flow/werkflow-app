@@ -21,6 +21,7 @@ import {
   placeRow,
 } from '@/lib/ai/live/follow';
 import type { AiSubject } from '@/lib/ai/subject';
+import { threadPreview } from '@/lib/ai/thread-preview';
 import type { AiThreadEntry, AiThreadRow, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import { kiThreadHref } from '@/lib/ai/thread-types';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -169,12 +170,19 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
   const loadMore = useCallback(() => {
     if (last) setBefore({ updatedAt: last.updatedAt, id: last.id });
   }, [last]);
-  /** Puts a thread that just took a message at the top. */
+  /** Puts a thread that just took a message at the top, with that message as its line. */
   const touch = useCallback((id: string, text: string) => {
     setList((current) => {
-      const title = current.threads.find((thread) => thread.id === id)?.title ?? text;
+      const known = current.threads.find((thread) => thread.id === id);
       const others = current.threads.filter((thread) => thread.id !== id);
-      return { ...current, threads: [{ id, title, updatedAt: new Date().toISOString() }, ...others] };
+      const touched: AiThreadSummary = {
+        id,
+        title: known?.title ?? text,
+        updatedAt: new Date().toISOString(),
+        preview: threadPreview(text) ?? known?.preview ?? null,
+        waiting: known?.waiting ?? [],
+      };
+      return { ...current, threads: [touched, ...others] };
     });
   }, []);
   /** Drops a thread the person can no longer open, title included. */
