@@ -58,7 +58,7 @@ const CLOCK_TEXT: readonly (readonly [string, string])[] = [
  */
 const CALENDAR_WEEK_TEXT: readonly (readonly [string, string])[] = [
   [`\\b\\d{1,2}\\.(\\s(${MONTHS}))?\\s-\\s\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`, '1. - 1. Januar 2026'],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.(\\d{2})?\\s–\\s\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\b', '01.01. – 01.01.26'],
+  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\s–\\s\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', '01.01. – 01.01.'],
   ['\\bKW\\s?\\d{1,2}(–\\d{1,2})?\\b', 'KW 1'],
 ];
 

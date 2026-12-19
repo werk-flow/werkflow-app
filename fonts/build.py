@@ -1,13 +1,14 @@
 """Builds the app's two font files from the families' own sources (werkflow-planning#988).
 
-Why two files for three families: a cold start may load two fonts and 54,464 bytes
+Why two files for three families: a cold start may load two fonts and 54,556 bytes
 (lib/testing/lab-count-references.json). Barlow Condensed is needed for figures only, so its
 digits ride in the heading file as alternates behind the OpenType feature `ss20`, which the
 `figure` role switches on (components/ui/figure.ts). The characters stay digits for copying,
 searching and screen readers.
 
-- text.woff2: Inter, weights 400 to 600, with the single-storey a (cv11) and the open digits
-  (ss01) as its default shapes, and tabular figures.
+- text.woff2: Inter, weights 400 to 600, in the shapes the signed-off design renders show: Inter's
+  defaults, with the double-storey a and the standard digits, its tabular figures, and its hint
+  program, without which browsers round its widths differently from those renders.
 - heading.woff2: IBM Plex Sans 600 with Barlow Condensed Bold's figures behind `ss20`.
 
 The character set is LATIN below: German, every other European language in Latin script, Turkish,
@@ -70,11 +71,11 @@ def source(folder, name):
     return TTFont(io.BytesIO(data), recalcTimestamp=False)
 
 
-def cut(font, characters, features):
-    """Keeps the characters and the named features, without hints."""
+def cut(font, characters, features, hinting=False):
+    """Keeps the characters and the named features, without hints unless asked."""
     options = subset.Options()
     options.layout_features = features
-    options.hinting = False
+    options.hinting = hinting
     options.notdef_outline = True
     options.drop_tables += ["STAT"]
     worker = subset.Subsetter(options)
@@ -130,8 +131,7 @@ def write(font, path):
 
 def text_font(folder):
     inter = source(folder, "inter/Inter%5Bopsz,wght%5D.ttf")
-    set_default_shapes(inter, ["cv11", "ss01"])
-    inter = cut(inter, LATIN, ["kern", "tnum"])
+    inter = cut(inter, LATIN, ["kern", "tnum"], hinting=True)
     inter = instancer.instantiateVariableFont(inter, {"opsz": 14, "wght": (400, 600)})
     rename(inter, "WerkFlow Text")
     return inter
