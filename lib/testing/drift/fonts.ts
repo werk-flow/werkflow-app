@@ -45,27 +45,30 @@ function markTexts({
   const problems: string[] = [];
   const shown = { opacityProperty: true, visibilityProperty: true };
   const names = Object.keys(fonts);
-  const letters = /[\p{L}\p{N}]/u;
-  // Fields that draw no letters of their own text.
-  const unlettered = ['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'image', 'password'];
+  // Any visible character, a lone dash for a missing value too.
+  const drawn = /\S/u;
+  // Fields that draw no text of their own.
+  const textless = ['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'image'];
   /** What a form field draws, and whether it is the placeholder; undefined for any other element. */
   const fieldText = (element: Element): { text: string; placeholder: boolean } | undefined => {
     if (element instanceof HTMLSelectElement)
       return { text: element.selectedOptions[0]?.text ?? '', placeholder: false };
     const typed =
       element instanceof HTMLTextAreaElement ||
-      (element instanceof HTMLInputElement && !unlettered.includes(element.type));
+      (element instanceof HTMLInputElement && !textless.includes(element.type));
     if (!typed) return undefined;
-    return element.value
-      ? { text: element.value, placeholder: false }
-      : { text: element.placeholder, placeholder: true };
+    if (!element.value) return { text: element.placeholder, placeholder: true };
+    // A password draws only its mask, never its letters.
+    return element instanceof HTMLInputElement && element.type === 'password'
+      ? { text: '', placeholder: false }
+      : { text: element.value, placeholder: false };
   };
   for (const element of root ? [root, ...root.querySelectorAll('*')] : []) {
     const field = fieldText(element);
     const own = field
-      ? letters.test(field.text)
+      ? drawn.test(field.text)
       : [...element.childNodes].some(
-          (node) => node.nodeType === Node.TEXT_NODE && letters.test(node.nodeValue ?? ''),
+          (node) => node.nodeType === Node.TEXT_NODE && drawn.test(node.nodeValue ?? ''),
         );
     if (!own || element.closest('svg') || !element.checkVisibility(shown)) continue;
     const style = field?.placeholder ? getComputedStyle(element, '::placeholder') : getComputedStyle(element);
@@ -114,11 +117,10 @@ const TEXT_NODE = 3;
 
 /** The text nodes a marked element draws: its own children, or for a field every text in its shadow tree. */
 function drawnTexts(node: DomNode, field: boolean): DomNode[] {
-  const lettered = (child: DomNode): boolean =>
-    child.nodeType === TEXT_NODE && /[\p{L}\p{N}]/u.test(child.nodeValue);
-  if (!field) return (node.children ?? []).filter(lettered);
+  const drawnText = (child: DomNode): boolean => child.nodeType === TEXT_NODE && /\S/u.test(child.nodeValue);
+  if (!field) return (node.children ?? []).filter(drawnText);
   const all = (at: DomNode): DomNode[] => [
-    ...(lettered(at) ? [at] : []),
+    ...(drawnText(at) ? [at] : []),
     ...[...(at.shadowRoots ?? []), ...(at.children ?? [])].flatMap(all),
   ];
   return all(node);

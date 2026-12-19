@@ -7,7 +7,8 @@ import { SCOPE_ROOT, inScope } from '../../lib/testing/drift/patterns';
 // Planted-defect proofs of the font check (lib/testing/drift/fonts.ts, #848 "No drift"): a page set in the
 // app's own font files passes, also with a text font button inside a heading and with form fields, and each
 // planted fault fails: a family of its own, a weight the file does not hold, a file that never arrives, a
-// character the file lacks, and a field's value or placeholder in a family of its own.
+// character the file lacks, a field's value or placeholder (a password's too) and a lone dash in a family of
+// its own.
 
 const ORIGIN = 'http://localhost/drift-fonts';
 const FAMILIES = ['textFont', 'headingFont', 'figureFont'] as const;
@@ -19,7 +20,9 @@ type Fault =
   | 'missing-file'
   | 'missing-glyph'
   | 'field-value'
-  | 'field-placeholder';
+  | 'field-placeholder'
+  | 'password-placeholder'
+  | 'dash';
 
 /** The faces as app/layout.tsx wires them, waiting for their files so the proof does not race them. */
 function faces(fault: Fault | undefined): string {
@@ -39,6 +42,8 @@ function body(fault: Fault | undefined): string {
     <h2 style="font-family: headingFont; font-weight: 600">Aufträge <button style="font-family: textFont; font-weight: 400">Bearbeiten</button></h2>
     <input value="Heizkreis" style="font-family: ${fault === 'field-value' ? 'monospace' : 'textFont'}">
     <textarea placeholder="Nachricht schreiben" style="font-family: textFont"></textarea>
+    <input type="password" placeholder="Neues Passwort" style="font-family: ${fault === 'password-placeholder' ? 'monospace' : 'textFont'}">
+    <span style="font-family: ${fault === 'dash' ? 'monospace' : 'textFont'}">—</span>
   </main>`;
 }
 
@@ -76,7 +81,7 @@ test('a page drawn in the app’s own font files passes, and its evidence names 
   await show(page);
   const { findings: found, evidence } = await inScope(page, 'main', () => fontFindings(page, SCOPE_ROOT));
   expect(found).toEqual([]);
-  expect(evidence.texts).toBe(8);
+  expect(evidence.texts).toBe(10);
   expect(evidence.drawn).toEqual({
     textFont: ['WerkFlow Text'],
     headingFont: ['WerkFlow Heading'],
@@ -106,6 +111,14 @@ const FAULTS: readonly { fault: Fault; problem: string | RegExp }[] = [
     fault: 'field-placeholder',
     problem:
       'a textarea placeholder in the scope is set in monospace, not in textFont, headingFont, figureFont',
+  },
+  {
+    fault: 'password-placeholder',
+    problem: 'a input placeholder in the scope is set in monospace, not in textFont, headingFont, figureFont',
+  },
+  {
+    fault: 'dash',
+    problem: 'a span in the scope is set in monospace, not in textFont, headingFont, figureFont',
   },
   {
     fault: 'missing-glyph',

@@ -14,6 +14,9 @@ import { z } from 'zod';
  * local Supabase stack) back through the runner.
  */
 const VISUAL_SPEC_DIRECTORY = 'tests/audit/visual/';
+const ACCEPTANCE_SPEC = /^tests\/audit\/visual\/acceptance-[^/]+\.spec\.ts$/;
+/** Mounted as the image's local fontconfig for acceptance captures: text in grayscale, as the mockup renders. */
+const GRAYSCALE_FONTCONFIG = 'lib/testing/runner/visual-browser-grayscale.conf';
 const SERVER_PORT = 3333;
 const READY_TIMEOUT_MS = 60_000;
 
@@ -42,6 +45,21 @@ export function selectsVisualBrowser(selectedFiles: readonly string[]): boolean 
   return true;
 }
 
+/**
+ * How the selected visual specs smooth text. Acceptance captures stand beside the signed-off mockup renders,
+ * which smooth text in grayscale; the visual references keep the image's RGB subpixels they were recorded
+ * with. One run renders one way, so a run that mixes them is refused.
+ */
+export function visualTextSmoothing(selectedFiles: readonly string[]): 'grayscale' | 'subpixel' {
+  const visual = selectedFiles.filter((file) => file.startsWith(VISUAL_SPEC_DIRECTORY));
+  const acceptance = visual.filter((file) => ACCEPTANCE_SPEC.test(file));
+  if (acceptance.length && acceptance.length !== visual.length)
+    throw new Error(
+      'Acceptance captures render text in grayscale and the visual references in RGB subpixels. Select them in separate runs.',
+    );
+  return acceptance.length ? 'grayscale' : 'subpixel';
+}
+
 function docker(args: readonly string[], timeoutMs = 120_000): string {
   return execFileSync('docker', args, { encoding: 'utf8', timeout: timeoutMs }).trim();
 }
@@ -58,11 +76,15 @@ function ensureImage(image: string): void {
 }
 
 /**
- * The container's `docker run` arguments. Its server lets a client choose launch arguments and the
- * browser's executable (--unsafe), so the port is published on the host's loopback only and the
- * container stays on Docker's default bridge, never the host's network.
+ * The container's `docker run` arguments: the port published on the host's loopback only, the container on
+ * Docker's default bridge, never the host's network. The server takes no client's launch arguments or
+ * executable (no --unsafe), so a page that reaches the port can only drive a browser as Playwright allows.
  */
-export function visualBrowserRunArguments(repositoryRoot: string, image: string): string[] {
+export function visualBrowserRunArguments(
+  repositoryRoot: string,
+  image: string,
+  smoothing: 'grayscale' | 'subpixel',
+): string[] {
   return [
     'run',
     '--detach',
@@ -76,6 +98,9 @@ export function visualBrowserRunArguments(repositoryRoot: string, image: string)
     // The client's own playwright-core serves the protocol, so server and client cannot drift.
     '--volume',
     `${resolve(repositoryRoot, 'node_modules/playwright-core')}:/opt/playwright-core:ro`,
+    ...(smoothing === 'grayscale'
+      ? ['--volume', `${resolve(repositoryRoot, GRAYSCALE_FONTCONFIG)}:/etc/fonts/local.conf:ro`]
+      : []),
     image,
     'node',
     '/opt/playwright-core/cli.js',
@@ -84,9 +109,6 @@ export function visualBrowserRunArguments(repositoryRoot: string, image: string)
     String(SERVER_PORT),
     '--host',
     '0.0.0.0',
-    // Lets a client's launch arguments through; without it the server drops them silently, such as
-    // the acceptance captures' --disable-lcd-text. It listens on the loopback port published above.
-    '--unsafe',
   ];
 }
 
@@ -94,13 +116,16 @@ export function visualBrowserRunArguments(repositoryRoot: string, image: string)
  * Starts the pinned browser server and returns the environment that points
  * Playwright at it, with the stop that removes the container by its id.
  */
-export async function startVisualBrowser(repositoryRoot: string): Promise<{
+export async function startVisualBrowser(
+  repositoryRoot: string,
+  smoothing: 'grayscale' | 'subpixel',
+): Promise<{
   environment: Readonly<Record<string, string>>;
   stop: () => void;
 }> {
   const image = visualBrowserImage(repositoryRoot);
   ensureImage(image);
-  const containerId = docker(visualBrowserRunArguments(repositoryRoot, image));
+  const containerId = docker(visualBrowserRunArguments(repositoryRoot, image, smoothing));
   const stop = (): void => {
     try {
       docker(['rm', '--force', containerId]);

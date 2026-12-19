@@ -1,9 +1,5 @@
 import { test } from '../support/fixtures';
-import {
-  ACCEPTANCE_BROWSER,
-  captureAcceptance,
-  settleAcceptanceEntries,
-} from '../support/acceptance-captures';
+import { captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
 import { roundCaptures } from '../support/acceptance-rounds';
 import { REQUESTS_OPENERS } from '../support/dialog-openers/requests';
 
@@ -11,8 +7,6 @@ import { REQUESTS_OPENERS } from '../support/dialog-openers/requests';
 // the Anfrage and work-template dialogs. The spec imports only this area's
 // openers, so a changed helper of another area does not select it.
 // Tags: @AUDIT-VISUAL-ACCEPT, @ACCEPT <set>.
-
-test.use(ACCEPTANCE_BROWSER);
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);

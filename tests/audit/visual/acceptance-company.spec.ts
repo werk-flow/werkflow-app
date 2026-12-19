@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures';
-import { ACCEPTANCE_BROWSER, settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
+import { settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
 import { expectNoDrift } from '../support/drift/check';
@@ -14,7 +14,6 @@ import { expectNoDrift } from '../support/drift/check';
 
 const SET = 'shk-betrieb';
 
-test.use(ACCEPTANCE_BROWSER);
 // The images stand beside the signed-off mockup renders: at 2x, and on the phone at the page's whole height.
 // A role page's own context takes the scale from here, as from every other context option.
 test.use({ deviceScaleFactor: 2 });

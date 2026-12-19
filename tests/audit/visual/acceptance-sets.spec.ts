@@ -1,9 +1,5 @@
 import { test } from '../support/fixtures';
-import {
-  ACCEPTANCE_BROWSER,
-  captureAcceptance,
-  settleAcceptanceEntries,
-} from '../support/acceptance-captures';
+import { captureAcceptance, settleAcceptanceEntries } from '../support/acceptance-captures';
 import { acceptanceSets } from '../support/acceptance-sets';
 import { captureStandalone } from '../support/acceptance-standalone';
 import { DIALOG_OPENERS } from '../support/dialog-openers';
@@ -16,8 +12,6 @@ import { switchScheme } from '../../../lib/testing/scheme';
 // when its test passed. A set may open any dialog, so this spec imports every
 // opener; the rounds over the whole inventory run in the acceptance-<group>
 // specs beside it. Tags: @AUDIT-VISUAL-ACCEPT, @ACCEPT <set>.
-
-test.use(ACCEPTANCE_BROWSER);
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);
