@@ -282,15 +282,13 @@ for (const width of [375, 1280]) {
       const offset = await tasks.evaluate((el) => {
         const icon = el.querySelector('svg')?.getBoundingClientRect();
         const badge = el.querySelector('span[aria-hidden="true"]')?.getBoundingClientRect();
-        if (!icon || !badge || !el.firstElementChild?.lastElementChild)
-          throw new Error('The task tab needs its icon and count.');
-        const face = el.firstElementChild;
-        const label = el.firstElementChild.lastElementChild;
+        const label = el.querySelector('svg + span')?.getBoundingClientRect();
+        if (!icon || !badge || !label) throw new Error('The task tab needs its icon, label and count.');
         return {
           top: icon.top - el.getBoundingClientRect().top,
           badge: badge.top - icon.top,
-          height: face.getBoundingClientRect().height,
-          gap: label.getBoundingClientRect().top - icon.bottom,
+          height: label.bottom - icon.top,
+          gap: label.top - icon.bottom,
         };
       });
       expect(offset).toEqual({ top: 8, badge: -4, height: 42.5, gap: 4 });
