@@ -215,7 +215,7 @@ test('a full disk on this workstation refuses only here, so the plan still goes 
   expect(lines).toEqual([]);
 });
 
-test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the final verify', async () => {
+test('a tree that differs from HEAD goes to no Boat machine: Boat runs each commit, never an uncommitted edit', async () => {
   const { repository, reads } = refusingRepository('');
   writeFileSync(join(repository, 'edited.ts'), 'export {};\n');
   const lines: unknown[] = [];
@@ -235,7 +235,7 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the 
   }
   expect(outcome).toEqual({
     unavailable:
-      "Boat runs only the final verify before `gh pr ready`, on a committed tree, and 1 paths differ from HEAD, such as edited.ts. Commit, or leave the heavy groups to the merge queue's run.",
+      "Boat runs each commit's heavy groups, and 1 paths differ from HEAD, such as edited.ts. Commit, then run test:verify again to send them to Boat.",
   });
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);

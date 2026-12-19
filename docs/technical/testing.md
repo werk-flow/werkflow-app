@@ -39,10 +39,10 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run committed, or in [the merge queue](boat-budget.md#spend-less).
+1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run on Boat after each [commit](boat-budget.md#spend-less).
 2. Before pushing, run `bun run check:changed` on changes since the merge base, uncommitted too. After merging `main`, run `bun run test:unit`.
 3. `bun run test:plan` shows why each group runs.
-4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
+4. After each commit, before pushing: `bun run test:verify` ([on Boat](boat-verification.md)).
 
 Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
@@ -70,7 +70,7 @@ A proof is a passing result whose fingerprint matches the current inputs; a late
 
 ## How selection works
 
-Change mode compares the tree with the baseline: the latest passing automatic plan, or `HEAD`.
+Change mode compares the tree with the latest passing automatic plan, or the merge base with `origin/main`.
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 

@@ -1,6 +1,5 @@
 import { withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -14,7 +13,6 @@ import {
   groupResultSchema,
   INPUT_DRIFT_REASON,
   inputSnapshotSchema,
-  isDocumentationInput,
   reusableGroupResult,
   type GroupResult,
 } from '../lib/testing/evidence/group-evidence';
@@ -88,6 +86,7 @@ import { PLAYWRIGHT_SUITES } from '../lib/testing/runner/run-policy';
 import { ensureRealtimeHealthy } from '../lib/testing/local-stack/realtime-health';
 import { formatCampaignSummary, summarizeCampaign } from '../lib/testing/evidence/campaign-summary';
 import { runPlaywrightPreflight } from './playwright-preflight';
+import { branchInputChanges } from '../lib/testing/selection/branch-changes';
 import { lastCommitTime, readCampaignReports } from './campaign-summary';
 import { probeRealtimeReadiness, restartLocalRealtimeContainer } from './realtime-probe';
 import { requireEnv } from '../tests/golden/support/env';
@@ -148,22 +147,6 @@ const reportSchema = z.object({
   /** The lab tables of the lab groups (docs/technical/performance.md), as the author and the reviewer read them. */
   labCounts: z.record(z.string(), labEvidenceSchema).default({}),
 });
-
-function uncommittedInputChanges(snapshot: z.infer<typeof inputSnapshotSchema>): string[] {
-  const options = { cwd: repository, encoding: 'utf8' as const, maxBuffer: 16 * 1024 * 1024 };
-  const changed = execFileSync(
-    'git',
-    ['-c', 'core.safecrlf=false', 'diff', '--name-only', '-z', 'HEAD', '--'],
-    options,
-  );
-  const added = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], options);
-  return [...new Set([...changed.split('\0'), ...added.split('\0')])].filter(
-    (file) =>
-      file &&
-      !isDocumentationInput(file) &&
-      (file in snapshot.files || !existsSync(resolve(repository, file))),
-  );
-}
 
 function parseArguments(): {
   execute: boolean;
@@ -302,7 +285,9 @@ async function main(): Promise<void> {
   );
   const browserHistory = listRunManifests();
   const baseline = selectionBaseline(history);
-  const changed = baseline ? changedInputs(baseline.snapshot, snapshot) : uncommittedInputChanges(snapshot);
+  const changed = baseline
+    ? changedInputs(baseline.snapshot, snapshot)
+    : branchInputChanges(repository, snapshot.files);
   console.log(
     `[verify] Inputs and history read in ${((performance.now() - planningStarted) / 1000).toFixed(1)}s; qualifying groups...`,
   );
@@ -426,7 +411,7 @@ async function main(): Promise<void> {
     planning.some((entry) => selections.get(entry.group.id)?.reason.startsWith('Repair'));
   console.log(`[verify] Plan prepared in ${((performance.now() - planningStarted) / 1000).toFixed(1)}s.`);
   console.log(
-    `Verification ${options.mode}/${options.target}: ${changed.length} changed inputs since ${baseline ? `report ${baseline.id}` : 'HEAD'}; ${planning.length} required groups; ${freshBrowserEntries.length} browser groups to run on up to ${options.jobs} workers. Performance, freshness, SQL and setup gates run alone.`,
+    `Verification ${options.mode}/${options.target}: ${changed.length} changed inputs since ${baseline ? `report ${baseline.id}` : 'the branch left origin/main'}; ${planning.length} required groups; ${freshBrowserEntries.length} browser groups to run on up to ${options.jobs} workers. Performance, freshness, SQL and setup gates run alone.`,
   );
   if (options.untimed)
     console.log(
