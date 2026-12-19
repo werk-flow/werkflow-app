@@ -2,6 +2,7 @@ Einstellungen
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
+Abonnement & Abrechnung
 Aufträge & Projekte
 Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
 Persönliche Einstellungen

@@ -1,12 +1,13 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ZeiterfassungDashboardSkeleton } from './zeiterfassung-dashboard-skeleton';
 
-/** Suspense fallback inside the overview: the `h-9` state-tab strip and the dashboard. */
+/** Suspense fallback inside the overview: the state-tab strip and the dashboard. */
 export function ZeiterfassungContentSkeleton() {
   return (
-    <div>
-      <Skeleton className="mb-4 h-9 w-[300px]" />
+    <div className="space-y-6">
+      <TabStripSkeleton count={3} viewSwitch />
       <ZeiterfassungDashboardSkeleton />
     </div>
   );

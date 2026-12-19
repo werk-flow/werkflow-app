@@ -8,6 +8,7 @@ import {
 import { MaintenanceDueListSkeleton } from '@/components/service/maintenance-lists';
 import { ServiceReportListSkeleton } from '@/components/service/service-report-list-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 
 /**
  * Search, the in-page tabs, and the due list. Due rows carry their own
@@ -21,12 +22,7 @@ export function MaintenanceContentSkeleton() {
         <span role="status" className="sr-only">
           Wartung wird geladen.
         </span>
-        <div className="flex h-9 w-fit max-w-full items-center gap-1 overflow-hidden rounded-md bg-muted p-0.5">
-          <Skeleton className="bg-background h-8 w-28" />
-          <Skeleton className="bg-background h-8 w-20" />
-          <Skeleton className="bg-background h-8 w-28" />
-          <Skeleton className="bg-background h-8 w-32" />
-        </div>
+        <TabStripSkeleton labels={['Fälligkeiten', 'Pläne', 'Verträge', 'Abrechnung']} />
         <MaintenanceDueListSkeleton />
       </div>
     </>
