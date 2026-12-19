@@ -42,7 +42,7 @@ NR-4712
 Kommission
 Lager auffüllen
 Empfangen
-01.01.2026, 08:00
+12.01.2026, 08:00
 Positionen
 Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert aus dem Shop.
 1

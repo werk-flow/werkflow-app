@@ -1,15 +1,13 @@
 // Rule test: a visual reference of a week that moves with the run day reads the same on every run day.
+import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
 import { expect, test } from 'bun:test';
+import { WEEKDAY_SHORT } from '../../calendar/board-layout';
 import { formatDateDisplay } from '../../calendar/header-labels';
-import { shiftIsoDateByDays } from '../../personnel/types';
+import { calendarAnchorDate } from '../../calendar/navigation';
+import { getHolidayName, HOLIDAY_REGIONS } from '../../personnel/holidays';
+import { formatBerlin } from '../../utils';
 import { weekLabel } from '../../weekly-numbers/format';
-import { standInPatterns } from '../../../tests/audit/support/visual-references';
-
-// The calendar references show the week that `ownedBerlinWeekAtOffset` gives
-// the run day (tests/audit/support/visual-families.ts), so its labels move
-// with the run day. The stand-ins replace a whole range before the clock
-// patterns see its parts: a week inside one month, across two months, across
-// the year end and a horizon of two weeks all read alike.
+import { BOARD_DATES, DATE_SEGMENTS, standInPatterns } from '../../../tests/audit/support/visual-references';
 
 function standIn(text: string, calendarWeek: boolean): string {
   let next = text;
@@ -18,6 +16,49 @@ function standIn(text: string, calendarWeek: boolean): string {
   return next;
 }
 
+const monday = standIn('2026-08-07', false);
+const sunday = addLocalDays(monday, 6);
+const week = weekLabel({ weekStart: monday, lastDay: sunday });
+const fullWeek = formatDateDisplay(calendarAnchorDate(monday), 'week', 1);
+const compactWeek = `${formatBerlin(monday, 'date').slice(0, 6)} – ${formatBerlin(sunday, 'date').slice(0, 6)}`;
+
+test('the weekday and every date stand-in name the same Monday', () => {
+  expect(monday).toBe('2026-01-12');
+  expect(getLocalWeekday(monday)).toBe(0);
+  const date = formatBerlin(monday, 'date');
+  const long = formatBerlin(monday, 'longDate');
+  const abbreviated = long.replace('Januar', 'Jan.');
+  for (const calendar of [false, true]) {
+    expect(standIn('Freitag, 7.8.26', calendar)).toBe(`Montag, ${formatBerlin(monday, 'shortYearDate')}`);
+    expect(standIn('Freitag, 7. August 2026', calendar)).toBe(
+      formatDateDisplay(calendarAnchorDate(monday), 'day', 1),
+    );
+    expect(standIn('7. Aug. 2026 | 7. August | 7. Aug. | August 2026', calendar)).toBe(
+      [abbreviated, long.slice(0, -5), abbreviated.slice(0, -5), formatBerlin(monday, 'monthYear')].join(
+        ' | ',
+      ),
+    );
+    expect(standIn('Sept. 2027', calendar)).toBe(formatBerlin(monday, 'shortMonthYear'));
+    expect(standIn('7.8.2026 | 7.8. | 08.2026 | 2026-08-07', calendar)).toBe(
+      [date, date.slice(0, 6), date.slice(3), monday].join(' | '),
+    );
+  }
+});
+
+test('segmented date fields show the same Monday as a single date string', () => {
+  const { year, month, day } = DATE_SEGMENTS;
+  expect(`${year}-${month}-${day}`).toBe(monday);
+});
+
+test('every board heading shows its day of the week, with no public holiday in any region', () => {
+  for (const [offset, weekday] of WEEKDAY_SHORT.entries()) {
+    const date = addLocalDays(monday, offset);
+    expect(BOARD_DATES[weekday]).toBe(formatBerlin(date, 'date').slice(0, 6));
+    for (const region of HOLIDAY_REGIONS)
+      expect(getHolidayName(region, date), `${region} ${date}`).toBeNull();
+  }
+});
+
 test('the week label of the calendar header reads alike for every week', () => {
   const labels = [
     '6. - 12. April 2027 · KW 14',
@@ -25,44 +66,47 @@ test('the week label of the calendar header reads alike for every week', () => {
     '28. Dezember - 3. Januar 2027 · KW 53',
     '6. - 19. April 2027 · KW 14–15',
   ];
-  expect(labels.map((label) => standIn(label, true))).toEqual(labels.map(() => '1. - 1. Januar 2026 · KW 1'));
+  expect(labels.map((label) => standIn(label, true))).toEqual(labels.map(() => fullWeek));
 });
 
 test('the compact week range of the phone header reads alike for every Monday of a year', () => {
   const ranges = new Set<string>();
-  for (let week = 0; week < 53; week += 1) {
-    const monday = new Date(2026, 9, 26 + week * 7);
-    ranges.add(standIn(formatDateDisplay(monday, 'week', 1, true), true));
+  for (let offset = 0; offset < 53; offset += 1) {
+    const start = new Date(2026, 9, 26 + offset * 7);
+    ranges.add(standIn(formatDateDisplay(start, 'week', 1, true), true));
   }
-  expect([...ranges]).toEqual(['01.01. – 01.01.']);
+  expect([...ranges]).toEqual([compactWeek]);
 });
 
 test('probe: without the week patterns the clock text splits a range, so the stand-in moves with the run day', () => {
-  expect(standIn('6. - 12. April 2027', false)).toBe('6. - 1. Januar 2026');
-  expect(standIn('30. März - 5. April 2026', false)).toBe('1. Januar - 1. Januar 2026');
-  // The stand-ins are fixed points: the clock patterns that run after them leave them unchanged.
-  expect(standIn('1. - 1. Januar 2026 · KW 1', false)).toBe('1. - 1. Januar 2026 · KW 1');
+  expect(standIn('6. - 12. April 2027', false)).toBe(`6. - ${formatBerlin(monday, 'longDate')}`);
+  expect(standIn('30. März - 5. April 2026', false)).toBe(
+    `${formatBerlin(monday, 'longDate').slice(0, -5)} - ${formatBerlin(monday, 'longDate')}`,
+  );
+});
+
+test('the observer and the second theme keep both ends of a normalized week', () => {
+  for (const label of [fullWeek, compactWeek, week.range]) expect(standIn(label, true)).toBe(label);
 });
 
 // The Wochenzahlen (`/kennzahlen`) show the last 12 weeks before the run day,
 // so their labels move every week too. Their format („KW 9“, „23.02.–01.03.“)
-// is no calendar range: the clock patterns alone replace each part, so the
-// family needs no calendar-week stand-ins (tests/audit/support/visual-families.ts).
+// appears outside the calendar too.
 test('the week labels of the Wochenzahlen read alike for every week and every day of the running week', () => {
   const shown = new Set<string>();
   // Two years of Mondays: the year end with a week 53 (28.12.2026), a month end and the leap day 2028-02-29.
-  for (let week = 0; week < 106; week += 1) {
-    const weekStart = shiftIsoDateByDays('2026-01-05', week * 7);
+  for (let offset = 0; offset < 106; offset += 1) {
+    const weekStart = addLocalDays('2026-01-05', offset * 7);
     for (let day = 0; day < 7; day += 1) {
-      const { title, range } = weekLabel({ weekStart, lastDay: shiftIsoDateByDays(weekStart, day) });
+      const { title, range } = weekLabel({ weekStart, lastDay: addLocalDays(weekStart, day) });
       // The text nodes the desktop table and the phone cards render.
       for (const text of [title, range, `${range} bis jetzt`, `· ${range}`]) shown.add(standIn(text, false));
     }
   }
   expect([...shown].toSorted()).toEqual([
-    '01.01.–01.01.',
-    '01.01.–01.01. bis jetzt',
-    'KW 1',
-    '· 01.01.–01.01.',
+    week.range,
+    `${week.range} bis jetzt`,
+    week.title,
+    `· ${week.range}`,
   ]);
 });
