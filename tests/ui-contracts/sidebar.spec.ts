@@ -91,7 +91,9 @@ for (const role of Constants.public.Enums.org_role) {
       navItemsFor(role).length + 1,
     );
     // The organization switcher has settled: its trigger took the place of its skeleton.
-    await expect(sidebar.getByRole('combobox', { name: 'Organisation wählen' })).toBeVisible();
+    const switcher = sidebar.getByRole('combobox', { name: 'Organisation wählen' });
+    await expect(switcher).toBeVisible();
+    await expect(switcher.getByText('MH', { exact: true })).toHaveCSS('font-weight', '700');
     const card = sidebar.getByRole('button', { name: 'Kontomenü öffnen' });
     const label = role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role];
     await expect(card).toHaveCSS('padding', '6px 8px');
