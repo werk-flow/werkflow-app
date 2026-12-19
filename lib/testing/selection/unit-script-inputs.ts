@@ -451,4 +451,8 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     path: '.github/scripts/credential-expiry.tsv',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],
   },
+  {
+    path: 'lib/testing/runner/visual-browser-grayscale.conf',
+    tests: ['lib/testing/runner/visual-browser.test.ts'],
+  },
 ];

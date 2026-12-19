@@ -1,3 +1,4 @@
+// check:changed scans lib/testing/runner/visual-browser-grayscale.conf
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -51,7 +52,12 @@ test('acceptance captures smooth text in grayscale, the references keep subpixel
       'tests/audit/visual/acceptance-company.spec.ts',
     ]),
   ).toThrow('Select them in separate runs');
-  const mount = `${resolve(repositoryRoot, 'lib/testing/runner/visual-browser-grayscale.conf')}:/etc/fonts/local.conf:ro`;
+  const conf = resolve(repositoryRoot, 'lib/testing/runner/visual-browser-grayscale.conf');
+  // The mounted file turns the image's RGB subpixel smoothing off for every font.
+  expect(readFileSync(conf, 'utf8')).toMatch(
+    /<match target="font">\s*<edit name="rgba" mode="assign"><const>none<\/const><\/edit>/,
+  );
+  const mount = `${conf}:/etc/fonts/local.conf:ro`;
   expect(visualBrowserRunArguments(repositoryRoot, 'image', 'grayscale')).toContain(mount);
   expect(visualBrowserRunArguments(repositoryRoot, 'image', 'subpixel')).not.toContain(mount);
 });
