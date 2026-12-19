@@ -305,6 +305,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   { path: 'scripts/report-thread.ts', tests: ['lib/problem-reports/report-thread-helper.test.ts'] },
+  { path: 'scripts/vercel-build.ts', tests: ['lib/build/vercel-build.test.ts'] },
   {
     path: 'scripts/require-installed-dependencies.ts',
     coveredBy: [
