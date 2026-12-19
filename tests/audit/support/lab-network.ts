@@ -1,6 +1,15 @@
+import { createHash } from 'node:crypto';
+
 import type { CDPSession } from '@playwright/test';
 
-import { CLOCK_READ_SHAPE, clockReadBytes, jsonRows, payloadShape } from '../../../lib/testing/lab-shapes';
+import { JOIN_CATCH_UP, READ_CAUSE_HEADER } from '../../../lib/realtime/read-cause';
+import {
+  CLOCK_READ_SHAPE,
+  clockReadBytes,
+  duplicateReads,
+  jsonRows,
+  payloadShape,
+} from '../../../lib/testing/lab-shapes';
 import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-render-count';
 
 // The requests of a lab step (docs/technical/performance.md): what started,
@@ -8,12 +17,17 @@ import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-r
 // the wire and decoded. The browser's network events count the bytes as they
 // arrive, so a streamed route render that the client stops reading still
 // counts what the server sent. Bodies are measured and dropped; no body,
-// header value or query value other than the background-read kind is kept.
+// header value or query value other than the background-read kind and the
+// fixed read-cause value is kept. A GET's URL and JSON body are kept only as
+// one digest, which finds a read that brought the same answer twice.
 
 type Tracked = {
   shape: string;
   startedAt: number;
   method: string;
+  url: string;
+  /** The digest of a GET's URL and JSON body together, once the body arrived. */
+  readDigest: string | null;
   requestHeaders: Record<string, string>;
   finished: boolean;
   /** The request ended without a body: the app aborted a read it superseded, or the network failed. */
@@ -45,6 +59,8 @@ type LabNetworkRead = {
   sequence: string[];
   /** Each JSON body whose row count is missing, with the cause; its shape records no rows. */
   missingRows: string[];
+  /** Each shape the step read again with the same request and the same answer (`duplicateReads`). */
+  duplicateReads: string[];
 };
 
 export type LabNetwork = {
@@ -99,6 +115,8 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       shape,
       startedAt: lastActivity,
       method: event.request.method,
+      url: event.request.url,
+      readDigest: null,
       requestHeaders,
       finished: false,
       failed: false,
@@ -143,6 +161,8 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
         const text = response.base64Encoded
           ? Buffer.from(response.body, 'base64').toString('utf8')
           : response.body;
+        if (entry.method === 'GET')
+          entry.readDigest = createHash('sha256').update(entry.url).update('\0').update(text).digest('hex');
         const read = rowsOf(text);
         entry.rows = read.rows;
         if (entry.shape === CLOCK_READ_SHAPE) entry.decodedBytes = clockReadBytes(text);
@@ -221,6 +241,19 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
         missingRows: entries
           .filter((entry) => entry.rowsMissing !== null)
           .map((entry) => `${entry.shape}: ${entry.rowsMissing}`),
+        duplicateReads: duplicateReads(
+          entries.flatMap((entry) =>
+            entry.readDigest !== null && !entry.shape.startsWith('prefetch:')
+              ? [
+                  {
+                    shape: entry.shape,
+                    readDigest: entry.readDigest,
+                    joinCatchUp: entry.requestHeaders[READ_CAUSE_HEADER] === JOIN_CATCH_UP,
+                  },
+                ]
+              : [],
+          ),
+        ),
       };
     },
   };

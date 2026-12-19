@@ -2,6 +2,7 @@ import { z } from '@/lib/zod';
 
 import type { BackgroundReadInput, BackgroundReadKind, BackgroundReadResult } from './background-reads';
 import type { ActionFailure } from '@/lib/action-result';
+import { readCauseHeaders } from '@/lib/realtime/read-cause';
 
 export type BackgroundReadFailure = ActionFailure<'background_read_failed'>;
 
@@ -25,6 +26,7 @@ export async function readInBackground<Kind extends BackgroundReadKind>(
     const response = await fetch(`/api/background-read?${query}`, {
       cache: 'no-store',
       credentials: 'same-origin',
+      headers: readCauseHeaders(signal),
       signal: signal ?? null,
     });
     const parsed = envelopeSchema.safeParse(await response.json());

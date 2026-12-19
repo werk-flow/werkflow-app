@@ -23,6 +23,7 @@ import {
 } from '@/lib/realtime/events';
 import { logError } from '@/lib/logging';
 import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/realtime/live-reads';
+import { createReadCauses, type ReadCauses } from '@/lib/realtime/read-cause';
 import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
 import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
@@ -214,12 +215,16 @@ function createViewReads<T>(
   },
   liveRead: LiveReadMarker,
   setters: ReadStateSetters<T>,
+  causes: ReadCauses,
 ): LiveReads {
   const { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef } = refs;
   const { setData, setIsRefreshing, setIsStale, setError, setHasSettled } = setters;
   return createLiveReads<LiveViewResult<T>>({
-    read: (signal, onlyEvents) =>
-      readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents }),
+    read: (signal, onlyEvents) => {
+      // A join catch-up's fetch says so (lib/realtime/read-cause.ts); the read itself is unchanged.
+      causes.started(signal, onlyEvents);
+      return readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents });
+    },
     readKey: () => readKeyRef.current,
     reading: (on) => {
       liveRead.reading(on);
@@ -344,6 +349,7 @@ type SchedulingRefs = {
 
 type SchedulingInputs = {
   runRead: (kind: LiveReadRequest) => Promise<void>;
+  causes: ReadCauses;
   liveRead: LiveReadMarker;
   clearTimer: () => void;
   suspended: boolean;
@@ -373,7 +379,7 @@ function useEventReads(
     schedulerRef,
     eventFilterRef,
   } = refs;
-  const { runRead, liveRead, clearTimer, suspended } = inputs;
+  const { runRead, causes, liveRead, clearTimer, suspended } = inputs;
   const { subscribe, tables, enabled, serverData } = subscription;
 
   const scheduleRead = useCallback(
@@ -416,7 +422,9 @@ function useEventReads(
     enabled,
     serverData,
     onEvent: (event: RealtimeChangeEvent) => {
-      if (shouldScheduleRealtimeRefresh(event, eventFilterRef.current)) scheduleRead();
+      if (!shouldScheduleRealtimeRefresh(event, eventFilterRef.current)) return;
+      causes.scheduled(event);
+      scheduleRead();
     },
   });
 }
@@ -510,11 +518,13 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
   const hasDataRef = useRef(initialData !== undefined);
   const enabledRef = useRef(enabled);
   const invalidatedAtRef = useRef(0);
+  const [causes] = useState(createReadCauses);
   const [reads] = useState(() =>
     createViewReads(
       { readRef, readKeyRef, invalidatedAtRef, hasDataRef, suspendedRef, pendingWhileSuspendedRef },
       liveRead,
       { setData, setIsRefreshing, setIsStale, setError, setHasSettled },
+      causes,
     ),
   );
 
@@ -545,7 +555,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   useEventReads(
     { enabledRef, invalidatedAtRef, suspendedRef, pendingWhileSuspendedRef, schedulerRef, eventFilterRef },
-    { runRead, liveRead, clearTimer, suspended },
+    { runRead, causes, liveRead, clearTimer, suspended },
     { subscribe, tables, enabled, serverData: initialData !== undefined },
   );
 
