@@ -14,8 +14,9 @@ function microseconds(value: unknown): number | null {
 /**
  * The echo of one review (`review_time_entries`): it wrote only the reviewed
  * entries, all in one transaction, so each carries that transaction's
- * `updated_at`. The stamped entry at that `updated_at` names the echo; any
- * other entry reads, even in the same millisecond.
+ * `updated_at`, the stamp. Any reviewed entry at the stamp names the echo, as
+ * one UPDATE writes its rows in no promised order; any other entry reads,
+ * even in the same millisecond.
  */
 export function reviewSaveEcho(entryIds: readonly string[], stamp: ReviewStamp): SaveEcho {
   const reviewed = new Set(entryIds);
@@ -23,7 +24,8 @@ export function reviewSaveEcho(entryIds: readonly string[], stamp: ReviewStamp):
   return {
     names: (event: RealtimeChangeEvent) =>
       event.table === 'time_entries' &&
-      event.new?.id === stamp.entryId &&
+      typeof event.new?.id === 'string' &&
+      reviewed.has(event.new.id) &&
       stampedAt !== null &&
       microseconds(event.new.updated_at) === stampedAt,
     wrote: (event: RealtimeChangeEvent) =>
