@@ -2,6 +2,7 @@ Einstellungen
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
+Abonnement & Abrechnung
 Konto & Sicherheit
 Kontobezogene Informationen sowie sicherheitsrelevante Einstellungen.
 Persönliche Einstellungen

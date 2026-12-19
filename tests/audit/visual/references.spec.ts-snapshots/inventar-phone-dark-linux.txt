@@ -19,6 +19,7 @@ Alle Artikel
 Lager
 Geplant
 Bewegungen
+Bestellungen
 Alle Typen
 Alle Bestände
 Alle Lager
