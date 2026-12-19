@@ -89,3 +89,32 @@ export function clockReadBytes(body: string): number {
   return new TextEncoder().encode(body.replace(FRACTIONAL_MINUTES, '$1').replace(SECOND_FRACTION, '$1'))
     .length;
 }
+
+/**
+ * One read whose body arrived, in the order the reads started, keyed by its
+ * request and its body together, so neither is kept. `joinCatchUp` marks a
+ * read that only a Realtime join catch-up asked for (lib/realtime/read-cause.ts).
+ */
+export type ArrivedRead = { shape: string; readDigest: string; joinCatchUp: boolean };
+
+/**
+ * The shapes a step read more than once with the same request and the same
+ * body. The repeat brought nothing new: a live view read again for an event
+ * its own read already covered (lab.office.visit-move). A join catch-up may
+ * repeat an answer: it covers writes between the server render and database
+ * readiness, which no event reports. Each entry names the shape and how often
+ * the same answer came.
+ */
+export function duplicateReads(reads: readonly ArrivedRead[]): string[] {
+  const seen = new Map<string, { shape: string; times: number }>();
+  for (const read of reads) {
+    const key = `${read.shape}\0${read.readDigest}`;
+    const current = seen.get(key);
+    if (!current) seen.set(key, { shape: read.shape, times: 1 });
+    else if (!read.joinCatchUp) current.times += 1;
+  }
+  return [...seen.values()]
+    .filter((read) => read.times > 1)
+    .map((read) => `${read.shape} came ${read.times} times with the same answer`)
+    .sort();
+}

@@ -1,6 +1,6 @@
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
-// check:changed scans lib/testing/drift/unconverted-screens.json
+// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
@@ -166,6 +166,39 @@ test('array lists key by their identifying strings, and a setter added to an ent
   expect(growthProblems(list, listEntries(list, array(`'setA'`)), current, { growthApproved: true })).toEqual(
     ['planted array (eslint.config.mjs) gained "a.ts.setters#...MORE"'],
   );
+});
+
+test('a grow-only list refuses a lost entry and lets entries join; the owner waives a loss, never a list that is gone', () => {
+  const list: ShrinkOnlyList = {
+    id: 'planted grow-only',
+    file: 'lib/planted-grow.json',
+    extract: { kind: 'json', path: [] },
+    direction: 'grow',
+  };
+  const screens = (files: Record<string, string[]>): string => JSON.stringify(files);
+  const base = screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'] });
+  const run = (current: string | null, growthApproved = false) =>
+    shrinkOnlyProblems(
+      () => base,
+      () => current,
+      [list],
+      { growthApproved },
+    );
+  expect(
+    run(screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'], 'admin-kunden': ['a.tsx'] })),
+  ).toEqual([]);
+  expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }))).toEqual([
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
+  ]);
+  expect(run(screens({}))).toEqual([
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki"',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#app/ki/page.tsx"',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
+  ]);
+  expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }), true)).toEqual([]);
+  expect(run(null, true)).toEqual([
+    'planted grow-only: lib/planted-grow.json no longer holds the list; update SHRINK_ONLY_LISTS',
+  ]);
 });
 
 test('a list absent at the base starts its own baseline, a list gone from the tree is a problem, and approval waives only growth', () => {

@@ -107,7 +107,7 @@ function watchLongAbsence(registry: ListenerRegistry): () => void {
     if (awaySince === null) return;
     const absenceMs = Date.now() - awaySince;
     awaySince = null;
-    if (absenceMs >= REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS) registry.dispatchAll();
+    if (absenceMs >= REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS) registry.dispatchAll('focus');
   }
   function handleVisibilityChange() {
     if (document.visibilityState === 'hidden') markAway();

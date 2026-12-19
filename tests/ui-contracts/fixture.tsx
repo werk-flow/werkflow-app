@@ -10,6 +10,7 @@ import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
+import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
@@ -883,6 +884,8 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'live-read-cause' ? (
+    <LiveReadCauseFixture />
   ) : window.uiContractFixture === 'live-view' ? (
     <main>
       <h1>Komponentenverträge</h1>

@@ -364,8 +364,11 @@ export async function recordLabStep(
   for (const request of backendRequests) backendByPath[request] = (backendByPath[request] ?? 0) + 1;
   appendFileSync(
     resolve(directory, LAB_DIAGNOSIS),
-    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((engineAfter.taskSeconds - engineBefore.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows })}\n`,
+    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((engineAfter.taskSeconds - engineBefore.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads })}\n`,
   );
+  // A repeat of the same answer is a read the app did not need, whatever the step's references allow.
+  if (traffic.duplicateReads.length)
+    throw new Error(`${stepId} read the same answer again: ${traffic.duplicateReads.join('; ')}.`);
   test.info().annotations.push({
     type: 'lab-step',
     description: `${stepId}: ${wallClockMs} ms, ${counts.routeRenders} route renders, ${counts.requests} requests`,

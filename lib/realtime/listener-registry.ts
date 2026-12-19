@@ -1,4 +1,4 @@
-import type { RealtimeChangeEvent } from './events';
+import type { RealtimeChangeEvent, RealtimeResyncCause } from './events';
 import { REALTIME_TABLES, type RealtimeTable } from './tables';
 
 export type RealtimeCallback = (event: RealtimeChangeEvent) => void;
@@ -13,14 +13,14 @@ export type ListenerRegistry = {
    */
   subscribe: (table: RealtimeTable, callback: RealtimeCallback, serverData?: boolean) => () => void;
   dispatch: (event: RealtimeChangeEvent) => void;
-  /** The catch-up of every current listener; `joined` records database readiness. */
-  dispatchAll: (options?: { joined?: boolean }) => void;
+  /** The catch-up of every current listener; a `join` records database readiness. */
+  dispatchAll: (cause: RealtimeResyncCause) => void;
   /** A closed or replaced channel: the next readiness catches up again. */
   leave: () => void;
 };
 
-function catchUpEvent(table: RealtimeTable): RealtimeChangeEvent {
-  return { table, eventType: 'UPDATE', new: null, old: null };
+function catchUpEvent(table: RealtimeTable, cause: RealtimeResyncCause): RealtimeChangeEvent {
+  return { table, eventType: 'UPDATE', new: null, old: null, cause };
 }
 
 /** The provider's listeners per table and its join state (client freshness contract). */
@@ -33,7 +33,7 @@ export function createListenerRegistry(): ListenerRegistry {
       tableListeners?.add(callback);
       if (serverData && joined) {
         queueMicrotask(() => {
-          if (tableListeners?.has(callback)) callback(catchUpEvent(table));
+          if (tableListeners?.has(callback)) callback(catchUpEvent(table, 'join'));
         });
       }
       return () => {
@@ -42,10 +42,10 @@ export function createListenerRegistry(): ListenerRegistry {
     },
     // Every event identity reaches every listener; the hooks coalesce with the shared debounce.
     dispatch: (event) => listeners.get(event.table)?.forEach((callback) => callback(event)),
-    dispatchAll: (options = {}) => {
-      if (options.joined) joined = true;
+    dispatchAll: (cause) => {
+      if (cause === 'join') joined = true;
       for (const [table, tableListeners] of listeners) {
-        tableListeners.forEach((callback) => callback(catchUpEvent(table)));
+        tableListeners.forEach((callback) => callback(catchUpEvent(table, cause)));
       }
     },
     leave: () => {

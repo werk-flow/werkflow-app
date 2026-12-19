@@ -52,7 +52,7 @@ function watchDatabaseSubscription(
       dataset.realtimePostgresState = 'ready';
       onReady();
       // Read after database readiness to cover writes between join and readiness.
-      registry.dispatchAll({ joined: true });
+      registry.dispatchAll('join');
     } else if (payload.status === 'error') {
       clearWatchdog();
       recover('error');
@@ -118,7 +118,7 @@ export function startRealtimeSubscription({
         const delayRetry = recovering && failure === 'error';
         if (!recovering) {
           recovering = true;
-          registry.dispatchAll();
+          registry.dispatchAll('reconnect');
         }
         // Wait for the topic to be removed before rejoining.
         void leaveChannel(channel)
