@@ -18,9 +18,14 @@ export function SidebarSkeleton({ search }: { search: boolean }) {
       </div>
       <Skeleton className="h-11 w-full rounded-md" />
       {search && <Skeleton className="h-8 w-full rounded-md" />}
-      <nav aria-label="Hauptnavigation" className="min-h-0 flex-1 space-y-4 overflow-hidden px-2 pt-4">
+      {/* Ten link bars. The list pulses as a whole, so each bar carries only its shape: as Skeletons,
+          the layout's static shell sent their class names in every payload (lab byte counts). */}
+      <nav
+        aria-label="Hauptnavigation"
+        className="min-h-0 flex-1 animate-pulse space-y-4 overflow-hidden px-2 pt-4"
+      >
         {Array.from({ length: 10 }, (_, index) => (
-          <Skeleton key={index} className="h-4 w-32" />
+          <p key={index} className="h-4 w-32 rounded-md bg-muted" />
         ))}
       </nav>
       <div className="flex items-center gap-2 border-t px-2 pt-2">

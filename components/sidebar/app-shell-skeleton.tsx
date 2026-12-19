@@ -31,9 +31,10 @@ export function AppShellSkeleton() {
           cell === 2 ? (
             <span key={cell} />
           ) : (
-            <div key={cell} className="flex h-full flex-col items-center gap-1 pt-2.5">
-              <Skeleton className="size-5.5 rounded-md" />
-              <Skeleton className="h-3 w-12" />
+            // A tab pulses as a whole; its symbol and word carry only their shapes (lab byte counts).
+            <div key={cell} className="flex h-full animate-pulse flex-col items-center gap-1 pt-2.5">
+              <p className="size-5.5 rounded-md bg-muted" />
+              <p className="h-3 w-12 rounded-md bg-muted" />
             </div>
           ),
         )}
