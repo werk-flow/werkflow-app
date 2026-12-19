@@ -316,6 +316,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
+                args.importer.endsWith('aufgaben-notifications-section.tsx') ||
+                args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
@@ -526,6 +528,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offline-today.tsx'))
                 return { path: join(import.meta.dir, 'offline-today-service-boundaries.ts') };
             });
+            // Aufgaben hands its counts to the badge provider and marks notifications read; this contract
+            // judges neither.
+            builder.onResolve(
+              { filter: /^@\/(components\/realtime\/attention-count-provider|lib\/attention\/actions)$/ },
+              (args) => {
+                if (args.importer.endsWith('use-aufgaben-overview.ts'))
+                  return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
+              },
+            );
             // The field worker's start page: its device day, saved signal, clock, counts and the on-call
             // card's organization answer from the spec.
             builder.onResolve(

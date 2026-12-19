@@ -121,6 +121,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'sidebar',
       'streamed-content',
       'table-columns',
+      'aufgaben',
       'task-section-anchor',
       'task-sections',
       'today-refresh',

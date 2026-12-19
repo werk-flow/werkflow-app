@@ -29,6 +29,7 @@ import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
+import { readAttentionOverviewContract } from './aufgaben-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -76,7 +77,11 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'work-artifact-detail') return readWorkArtifactDetailContract();
   if (kind === 'work-artifacts') return readDraftJobAccessContract();
   if (kind === 'document-view-url') return readSignatureViewContract();
-  if (kind === 'own-personnel-actions') return getOwnPersonnelActions();
+  if (kind === 'own-personnel-actions') {
+    window.uiContractAufgaben.ownActionReads += 1;
+    return getOwnPersonnelActions();
+  }
+  if (kind === 'attention-overview') return readAttentionOverviewContract();
   // The chat's threads open empty: the spec drives each turn (ki-chat-boundaries.tsx).
   if (kind === 'ki-thread-window') return readKiThreadWindowContract(input);
   if (kind === 'ki-tool-detail') return readKiToolDetailContract(input);

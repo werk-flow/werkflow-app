@@ -15,44 +15,39 @@ import { useAufgabenOverview } from './use-aufgaben-overview';
 export function AufgabenContent() {
   const { view, overview, busy, isMarkingAllRead, handleMarkRead, handleMarkAllRead } = useAufgabenOverview();
 
-  if (view.isLoading) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-8">
-        <PersonnelOwnActionsSection />
-        <AufgabenListSkeleton />
-      </div>
-    );
-  }
-
-  // Settled without any data: the first load failed.
-  if (!overview) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-8">
-        <PersonnelOwnActionsSection />
-        <SectionError title="Die Aufgaben konnten nicht geladen werden" onRetry={view.replace} />
-      </div>
-    );
-  }
-
+  const loaded = !view.isLoading && Boolean(overview);
+  // The personnel section keeps one place while the overview loads, so it mounts and reads once.
+  // Only the loaded marker's attributes change; it still spans the personnel section.
   return (
-    <UsableContent name="aufgaben" count={overview.tasks.length}>
-      <div className="mx-auto max-w-3xl space-y-8" data-testid="aufgaben-content" data-loaded="true">
-        <PersonnelOwnActionsSection />
-        <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-8">
-          <AufgabenTaskSection tasks={overview.tasks} />
+    <div
+      className="mx-auto max-w-3xl space-y-8"
+      data-testid={loaded ? 'aufgaben-content' : undefined}
+      data-loaded={loaded ? 'true' : undefined}
+    >
+      <PersonnelOwnActionsSection />
+      {view.isLoading ? (
+        <AufgabenListSkeleton />
+      ) : !overview ? (
+        // Settled without any data: the first load failed.
+        <SectionError title="Die Aufgaben konnten nicht geladen werden" onRetry={view.replace} />
+      ) : (
+        <UsableContent name="aufgaben" count={overview.tasks.length}>
+          <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-8">
+            <AufgabenTaskSection tasks={overview.tasks} />
 
-          <AufgabenNotificationsSection
-            notifications={overview.notifications}
-            busy={busy}
-            isMarkingAllRead={isMarkingAllRead}
-            handleMarkRead={handleMarkRead}
-            handleMarkAllRead={handleMarkAllRead}
-          />
+            <AufgabenNotificationsSection
+              notifications={overview.notifications}
+              busy={busy}
+              isMarkingAllRead={isMarkingAllRead}
+              handleMarkRead={handleMarkRead}
+              handleMarkAllRead={handleMarkAllRead}
+            />
 
-          <AufgabenOwnRequestsSection ownRequests={overview.ownRequests} />
-        </StaleRegion>
-      </div>
-    </UsableContent>
+            <AufgabenOwnRequestsSection ownRequests={overview.ownRequests} />
+          </StaleRegion>
+        </UsableContent>
+      )}
+    </div>
   );
 }
 

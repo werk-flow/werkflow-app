@@ -175,6 +175,7 @@ import { initializeLifecycleBoundary, ROUTE_REFRESH_EVENT } from './lifecycle-bo
 
 import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-lifecycle-section';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
+import { AufgabenContractFixture } from './aufgaben-boundaries';
 import { JoinRequestsSection } from '@/components/mitarbeiter/join-requests-section';
 import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
@@ -1013,6 +1014,8 @@ createRoot(root).render(
       <h1>Komponentenverträge</h1>
       <OwnerStartContractFixture />
     </main>
+  ) : window.uiContractFixture === 'aufgaben' ? (
+    <AufgabenContractFixture />
   ) : window.uiContractFixture === 'own-personnel' ? (
     <BannerProvider>
       <main>
