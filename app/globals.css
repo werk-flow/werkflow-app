@@ -732,6 +732,13 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
     stroke-width: 1.75;
   }
 
+  /* Bold text is the text font's own 600: every app font file stops there, and the browser would fake the
+     700 that preflight's `bolder` asks for (lib/testing/drift/fonts.ts). */
+  b,
+  strong {
+    font-weight: 600;
+  }
+
   /* A plain link answers a press itself, also inside a row that answers with its fill. */
   a[href]:active {
     color: var(--primary-text);

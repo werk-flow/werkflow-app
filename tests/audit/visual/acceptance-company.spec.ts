@@ -1,4 +1,4 @@
-import { test } from '../support/fixtures';
+import { expect, test } from '../support/fixtures';
 import { settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
@@ -13,6 +13,10 @@ import { expectNoDrift } from '../support/drift/check';
 // calendar has hundreds. Tags: @AUDIT-VISUAL-ACCEPT, @ACCEPT shk-betrieb.
 
 const SET = 'shk-betrieb';
+
+// The images stand beside the signed-off mockup renders: at 2x, and on the phone at the page's whole height.
+// A role page's own context takes the scale from here, as from every other context option.
+test.use({ deviceScaleFactor: 2 });
 
 test.afterEach(async ({}, testInfo) => {
   settleAcceptanceEntries(testInfo);
@@ -38,6 +42,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
               .getByText(screen.reveal, { exact: true })
               .filter({ visible: true })
               .scrollIntoViewIfNeeded();
+          expect(await page.evaluate(() => devicePixelRatio), 'the capture renders at 2x').toBe(2);
           await writeCapture(
             page,
             testInfo,
@@ -48,6 +53,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
             scheme,
             screen.dialog ? scope : null,
             false,
+            { tall: width === 375 },
           );
         },
       );

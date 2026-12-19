@@ -2,7 +2,11 @@ import { createWriteStream, existsSync, readFileSync, writeFileSync } from 'node
 import { resolve } from 'node:path';
 import { parseRunnerArguments } from '../lib/testing/runner/runner-arguments';
 import { withStackLock } from '../lib/testing/runner/stack-lock';
-import { selectsVisualBrowser, startVisualBrowser } from '../lib/testing/runner/visual-browser';
+import {
+  selectsVisualBrowser,
+  startVisualBrowser,
+  visualTextSmoothing,
+} from '../lib/testing/runner/visual-browser';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 import {
   validateDiagnosticProvenance,
@@ -290,8 +294,9 @@ async function main(signal: AbortSignal): Promise<number> {
   });
 
   // Started before the log and the progress timer, so a container that fails to start leaks neither.
-  const visualBrowser = selectsVisualBrowser(requestedSelection.tests.map((test) => test.file))
-    ? await startVisualBrowser(repositoryRoot)
+  const selectedFiles = requestedSelection.tests.map((test) => test.file);
+  const visualBrowser = selectsVisualBrowser(selectedFiles)
+    ? await startVisualBrowser(repositoryRoot, visualTextSmoothing(selectedFiles))
     : null;
   const logPath = resolve(runDirectory(runKey), 'runner.log');
   const log = createWriteStream(logPath, { flags: 'a' });

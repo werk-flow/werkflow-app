@@ -1,8 +1,19 @@
 // Rule test: each converted screen has a layout, every layout keeps its pattern's order rules, a nested part
-// brings only what its host lacks, and a part shown only while rows are selected has a capture that selects.
+// brings only what its host lacks, a part shown only while rows are selected has a capture that selects, and
+// every registry part a layout names exists in the registry.
+// check:changed scans components/{ui,shared}/**/*.tsx
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Glob } from 'bun';
 import { KI_LAYOUTS, KI_PANEL_LAYOUT } from '../drift/ki-layouts';
-import { LAYOUTS, layoutProblems, needsSelectedCapture, type Layout } from '../drift/layouts';
+import {
+  LAYOUTS,
+  layoutProblems,
+  namedComponents,
+  needsSelectedCapture,
+  type Layout,
+} from '../drift/layouts';
 import { CONVERTED_SCREENS, SCREEN_TABLE } from '../drift/screen-table';
 
 const BULK_BAR = {
@@ -138,4 +149,55 @@ test('on the phone the recent chats stand in the conversation, never in an aside
     '375 px: chats stands only in conversation, between header and composer',
   );
   expect(layoutProblems(undocked)).toContain('375 px: composer is docked');
+});
+
+/** The parts the registry marks: each `data-slot` its components in components/ui and components/shared set. */
+function registrySlots(): Set<string> {
+  const root = resolve(import.meta.dir, '../../..');
+  const files = [...new Glob('components/{ui,shared}/**/*.tsx').scanSync(root)];
+  return new Set(
+    files.flatMap((file) =>
+      [...readFileSync(resolve(root, file), 'utf8').matchAll(/data-slot="([a-z][a-z0-9-]*)"/g)].map(
+        ([, slot]) => slot ?? '',
+      ),
+    ),
+  );
+}
+
+test('every part a layout names for a region is a registry part', () => {
+  const slots = registrySlots();
+  expect(slots.has('section-error')).toBe(true);
+  const strays = Object.entries(LAYOUTS).flatMap(([id, layout]) =>
+    layout ? namedComponents(layout).flatMap((slot) => (slots.has(slot) ? [] : [`${id}: ${slot}`])) : [],
+  );
+  expect(strays).toEqual([]);
+});
+
+test('parts are named only for a region a nested part shows, each once, at any depth', () => {
+  const deep: Layout = {
+    ...DIALOG,
+    1280: {
+      ...DIALOG[1280],
+      nested: {
+        body: {
+          pattern: 'form',
+          rows: ['fields', 'actions'],
+          docked: ['actions'],
+          nested: { fields: { ...BULK_BAR, components: { count: ['marker', 'marker'] } } },
+        },
+      },
+    },
+  };
+  expect(layoutProblems(deep)).toContain('1280 px: marker is named twice for count');
+});
+
+test('parts are named only for a region the layout shows, each once', () => {
+  const misplaced: Layout = {
+    ...LIST,
+    1280: { ...LIST[1280], components: { figures: ['marker'], results: ['list-row', 'list-row'] } },
+  };
+  expect(layoutProblems(misplaced)).toEqual([
+    '1280 px: parts are named for figures, which the layout does not show',
+    '1280 px: list-row is named twice for results',
+  ]);
 });

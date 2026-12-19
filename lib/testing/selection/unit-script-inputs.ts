@@ -455,4 +455,8 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     path: 'lib/testing/runner/gateway-client-preload.mjs',
     tests: ['lib/testing/runner/gateway-client-preload.test.ts'],
   },
+  {
+    path: 'lib/testing/runner/visual-browser-grayscale.conf',
+    tests: ['lib/testing/runner/visual-browser.test.ts'],
+  },
 ];

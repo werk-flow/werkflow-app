@@ -12,7 +12,7 @@ import { filledPrimaryActions } from '../primary-actions';
 //   entry, a message or a button, and a small disc around a glyph is a registry part;
 // - primary: one filled action in the view.
 
-export type DriftRule = 'size' | 'type' | 'colour' | 'glyph' | 'primary' | 'layout';
+export type DriftRule = 'size' | 'type' | 'colour' | 'glyph' | 'primary' | 'layout' | 'font';
 
 /** A breach: its rule, what it found (without the screen's words, so equal breaches read the same), and where. */
 export type DriftFinding = { rule: DriftRule; found: string; where: string };

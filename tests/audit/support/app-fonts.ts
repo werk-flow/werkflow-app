@@ -1,11 +1,10 @@
 import { expect, type CDPSession, type Page } from '@playwright/test';
+import { APP_FONTS } from '../../../lib/testing/drift/fonts';
 
 /** Each font variable of app/layout.tsx and the family its file names itself. */
-const FILE_FAMILIES = {
-  textFont: 'WerkFlow Text',
-  headingFont: 'WerkFlow Heading',
-  figureFont: 'WerkFlow Heading',
-} as const;
+const FILE_FAMILIES = Object.fromEntries(
+  Object.entries(APP_FONTS).map(([family, { file }]) => [family, file]),
+);
 
 /** The first visible element whose own text is set in `family`. Runs in the page. */
 function firstTextIn(family: string): Element | null {

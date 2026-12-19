@@ -725,7 +725,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     const cssPath = join(directory, 'app.css');
     await writeFile(cssPath, stylesheet.build(new Scanner({ sources: stylesheet.sources }).scan()));
     if (needsWebkit) {
-      webkit = await startVisualBrowser(repository);
+      // Contracts measure, so their text keeps the image's own smoothing, as the visual references do.
+      webkit = await startVisualBrowser(repository, 'subpixel');
       for (const [signal, code] of [
         ['SIGINT', 130],
         ['SIGTERM', 143],
