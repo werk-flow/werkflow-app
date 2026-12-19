@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "bun install --frozen-lockfile",
-  "buildCommand": "next build",
+  "buildCommand": "bun scripts/vercel-build.ts",
   "regions": ["fra1"],
   "crons": [
     { "path": "/api/problem-report-retention", "schedule": "0 1 * * *" },
