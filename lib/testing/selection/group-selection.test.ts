@@ -160,6 +160,9 @@ test('the critical journeys, the core table and the visual references are the wh
     ['components/ui/dialog.tsx', all],
     ['components/shared/area-nav.tsx', all],
     ['app/globals.css', all],
+    ['fonts/text.woff2', all],
+    ['postcss.config.mjs', all],
+    ['patches/@supabase%2Fssr@0.7.0.patch', [...CRITICAL, account, VISUAL]],
     ['proxy.ts', [...CRITICAL, account, VISUAL]],
     ['lib/auth/actions.ts', [...CRITICAL, account, VISUAL]],
     ['app/(auth)/login/page.tsx', [...CRITICAL, account, VISUAL]],
@@ -431,6 +434,12 @@ test('every product, migration or dependency change runs both lab groups; a docs
   // No scope of either lab group owns these files.
   for (const file of ['lib/inventory/stock.ts', 'components/ui/button.tsx', 'app/globals.css'])
     expect([file, plan([file])]).toEqual([file, both('Lab counts: product code changed', file)]);
+  // Build inputs outside the app folders render too: the fonts app/layout.tsx loads and the CSS toolchain.
+  for (const file of ['fonts/text.woff2', 'fonts/heading.woff2', 'postcss.config.mjs'])
+    expect([file, plan([file])]).toEqual([file, both('Lab counts: product code changed', file)]);
+  // A patch rewrites a dependency, here the auth library, as a lockfile change does.
+  const patch = 'patches/@supabase%2Fssr@0.7.0.patch';
+  expect(plan([patch])).toEqual(both('Lab counts: Dependencies or backend environment changed', patch));
   const migration = 'supabase/migrations/20261108090000_stock_reservations.sql';
   expect(plan([migration])).toEqual(both('Lab counts: product code changed', migration));
   expect(plan(['bun.lock'])).toEqual(
