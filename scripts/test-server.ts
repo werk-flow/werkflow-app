@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { subscribeForDatabaseReadiness } from './realtime-probe';
 import { runSessionCommand, withTestSession } from '../lib/testing/local-stack/test-session';
-import { workspacePorts } from '../lib/testing/runner/app-port';
+import { workspaceAppOrigin, workspacePorts } from '../lib/testing/runner/app-port';
+import { gatewayClientToken } from '../lib/testing/gateway-clients';
 import { TEST_SUPPORT_USER_IDS } from '../lib/testing/support-user';
 import { testAiOrganizationId } from '../lib/testing/ai-test-organization';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
@@ -135,6 +136,20 @@ function openServerLog(): {
   };
 }
 
+/**
+ * The local gateway serves every checkout on the machine: the served build marks its requests with
+ * this checkout's token, so a lab step counts its own (lib/testing/gateway-clients.ts).
+ */
+function gatewayClientEnvironment(): Record<string, string> {
+  const token = gatewayClientToken(workspaceAppOrigin(repositoryRoot), 'server');
+  const preload = resolve(repositoryRoot, 'lib/testing/runner/gateway-client-preload.mjs');
+  return {
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${preload}`].filter(Boolean).join(' '),
+    WERKFLOW_GATEWAY_CLIENT_TOKEN: token,
+    AWS_SDK_UA_APP_ID: token,
+  };
+}
+
 await withTestSession(async (signal) => {
   // Bun loaded the old .env.local at startup. Children must read the newly
   // switched file instead of inheriting its previous backend keys.
@@ -162,12 +177,14 @@ await withTestSession(async (signal) => {
   const run = async (
     command: readonly string[],
     output: { onStdout: (chunk: Buffer) => void; onStderr: (chunk: Buffer) => void } | undefined = undefined,
+    serverEnvironment: Record<string, string> = {},
   ): Promise<void> => {
     const code = await runSessionCommand(command, {
       signal,
       cwd: repositoryRoot,
       env: {
         ...childEnvironment,
+        ...serverEnvironment,
         WERKFLOW_TEST_LOCK_TOKEN: process.env.WERKFLOW_TEST_LOCK_TOKEN,
         WERKFLOW_TEST_LOCK_PATH: process.env.WERKFLOW_TEST_LOCK_PATH,
       },
@@ -192,10 +209,11 @@ await withTestSession(async (signal) => {
     `[werkflow-test] Serving the recorded ${target} build. Keep this process alive throughout verification. Server output is also written to ${serverLog.path}.`,
   );
   try {
-    await run([process.execPath, 'run', 'start'], {
-      onStdout: serverLog.tee(process.stdout),
-      onStderr: serverLog.tee(process.stderr),
-    });
+    await run(
+      [process.execPath, 'run', 'start'],
+      { onStdout: serverLog.tee(process.stdout), onStderr: serverLog.tee(process.stderr) },
+      target === 'local' ? gatewayClientEnvironment() : {},
+    );
   } finally {
     await serverLog.close();
     await releaseRealtimeWarmUp?.();

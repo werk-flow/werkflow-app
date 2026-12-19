@@ -451,4 +451,8 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     path: '.github/scripts/credential-expiry.tsv',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],
   },
+  {
+    path: 'lib/testing/runner/gateway-client-preload.mjs',
+    tests: ['lib/testing/runner/gateway-client-preload.test.ts'],
+  },
 ];
