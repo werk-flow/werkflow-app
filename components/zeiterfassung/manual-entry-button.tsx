@@ -16,7 +16,7 @@ export function ManualEntryButton({ currentUserId }: { currentUserId: string }) 
     <ManualEntryDialog
       onSuccess={onSuccess}
       trigger={
-        <Button size="default" className="gap-2">
+        <Button variant="outline" size="default" className="gap-2">
           <Plus className="size-4" />
           <span>{title}</span>
         </Button>
