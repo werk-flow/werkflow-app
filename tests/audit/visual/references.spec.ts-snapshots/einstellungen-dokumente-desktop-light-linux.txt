@@ -77,7 +77,5 @@ E-Mail
 Website
 Register und Steuern
 Registergericht
-Zum Beispiel „Amtsgericht Musterstadt“.
 Registernummer
-Zum Beispiel „HRB 12345“.
 Nicht eingestempelt

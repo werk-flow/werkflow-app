@@ -49,25 +49,19 @@ export function SettingsShell({ children }: SettingsShellProps) {
 
   return (
     <PageShell className="bg-background">
-      {/* Phones and upright tablets: the section list is route navigation,
-          so it is an AreaNav strip that scrolls within itself, not a select
-          (ten sections exceed the raw-Select cap and a select hides the
-          current place). From lg the sidebar below takes over and the slot
-          keeps the header's bottom padding; below lg the app sidebar and a
-          second one would leave the content less than a phone's width. */}
+      {/* The sidebar takes over at lg. PageHeader owns the space below the title
+          even when the phone navigation is hidden. */}
       <PageHeader
         title="Einstellungen"
         nav={
-          <div className="lg:pb-2">
-            <div className="lg:hidden">
-              <AreaNav
-                ariaLabel="Einstellungsbereiche"
-                items={[...accountSections, ...organizationSections].map((section) => ({
-                  href: getSettingsHref(section.slug),
-                  label: section.label,
-                }))}
-              />
-            </div>
+          <div className="lg:hidden">
+            <AreaNav
+              ariaLabel="Einstellungsbereiche"
+              items={[...accountSections, ...organizationSections].map((section) => ({
+                href: getSettingsHref(section.slug),
+                label: section.label,
+              }))}
+            />
           </div>
         }
       />
