@@ -34,7 +34,7 @@ function unmarkScrollBodies(attribute: string): void {
 }
 
 /**
- * Shoots the page grown to its whole height, then gives it back its viewport. Only scroll bodies that grow
+ * Runs `shoot` on the page grown to its whole height, then gives the page back its viewport. Only scroll bodies that grow
  * with the viewport drive the growth: a probe finds them, and a body leaves them once it stops taking the
  * room it is given, at a fixed or capped height. Such a body keeps its scroll, as the mockup draws it, and
  * room no body took is given back, so the capture has no blank band.
@@ -42,8 +42,8 @@ function unmarkScrollBodies(attribute: string): void {
 export async function atWholeHeight(
   page: Page,
   viewport: { width: number; height: number },
-  shoot: () => Promise<Buffer>,
-): Promise<Buffer> {
+  shoot: () => Promise<void>,
+): Promise<void> {
   const resize = async (height: number): Promise<void> => {
     await page.setViewportSize({ width: viewport.width, height });
     await settled(page);
@@ -70,7 +70,7 @@ export async function atWholeHeight(
       // A body that still hides content after less room than it was given reached its cap.
       growing = growing.filter((id) => (grown[id]?.hidden ?? 0) > 0 && gained(id) >= hidden);
     }
-    return await shoot();
+    await shoot();
   } finally {
     await page.evaluate(unmarkScrollBodies, SCROLL_BODY);
     await resize(viewport.height);

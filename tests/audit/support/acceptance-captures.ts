@@ -220,10 +220,12 @@ export async function writeCapture(
           : {}),
       },
     );
-  const shoot = (): Promise<Buffer> =>
-    page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
+  let image = Buffer.alloc(0);
+  const shoot = async (): Promise<void> => {
+    image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
+  };
   const tall = options.tall === true && capture.view === 'page' && viewport !== null;
-  const image = tall ? await atWholeHeight(page, viewport, shoot) : await shoot();
+  await (tall ? atWholeHeight(page, viewport, shoot) : shoot());
   const scale = await page.evaluate(() => devicePixelRatio);
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),

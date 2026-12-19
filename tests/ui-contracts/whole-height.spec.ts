@@ -53,7 +53,6 @@ for (const { name, html, shot } of CASES)
         const body = document.getElementById('body');
         return { viewport: innerHeight, hidden: body ? body.scrollHeight - body.clientHeight : -1 };
       });
-      return Buffer.from('');
     });
     expect(seen, `${name}: the viewport the shot saw, and what its body still hid`).toEqual(shot);
     expect(page.viewportSize(), 'the page gets its viewport back').toEqual(VIEWPORT);
