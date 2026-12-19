@@ -46,7 +46,9 @@ export function groupChats<T extends { updatedAt: string }>(
   const grouped = new Map<ChatGroup, { chat: T; label: string }[]>();
   for (const chat of chats) {
     const { group, label } = chatDay(chat.updatedAt, now);
-    grouped.set(group, [...(grouped.get(group) ?? []), { chat, label }]);
+    const members = grouped.get(group);
+    if (members) members.push({ chat, label });
+    else grouped.set(group, [{ chat, label }]);
   }
   return CHAT_GROUPS.flatMap((group) => {
     const members = grouped.get(group);

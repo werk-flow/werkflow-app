@@ -80,6 +80,7 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
     title: 'Wartung Müller',
     updated_at: '2026-11-26T08:00:00.000Z',
     ai_thread_items: [
+      { kind: 'assistant_message', body: { text: '** **' } },
       { kind: 'assistant_message', body: { text: '\n\n' } },
       { kind: 'assistant_message', body: { text: '' } },
       { kind: 'tool_call', body: { label: 'Aufträge finden' } },
