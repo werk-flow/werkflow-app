@@ -62,8 +62,11 @@ test('three families stay in two files, and every family ships its licence', () 
   // A cold start loads two fonts (lib/testing/lab-count-references.json).
   expect(fonts.toSorted()).toEqual(['heading.woff2', 'text.woff2']);
   expect([...new Set(layout.match(/[\w-]+\.woff2/g))].toSorted()).toEqual(fonts.toSorted());
+  // At most 54,840 B: the files' 52,464 B plus what the owner approved, +8 B for the heading font's hint
+  // program and +2,368 B for the exact 700 (werk-flow/werkflow-planning#848, comments 7862876323 and
+  // 7868615410). It moves only with an owner-approved font change.
   expect(fonts.reduce((sum, file) => sum + statSync(resolve(root, 'fonts', file)).size, 0)).toBeLessThan(
-    54_464,
+    54_841,
   );
   for (const family of ['BarlowCondensed', 'IBMPlexSans', 'Inter'])
     expect(readFileSync(resolve(root, `fonts/OFL-${family}.txt`), 'utf8')).toContain('SIL OPEN FONT LICENSE');

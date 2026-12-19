@@ -758,11 +758,11 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
     stroke-width: 1.75;
   }
 
-  /* Bold text is the text font's own 600: every app font file stops there, and the browser would fake the
-     700 that preflight's `bolder` asks for (lib/testing/drift/fonts.ts). */
+  /* Bold text is the text font's own 700, as the signed-off design sets it. Explicit, because preflight's
+     `bolder` asks for 900 inside 600 text (lib/testing/drift/fonts.ts). */
   b,
   strong {
-    font-weight: 600;
+    font-weight: 700;
   }
 
   /* A plain link answers a press itself, also inside a row that answers with its fill. */
