@@ -1,10 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 async function openFixture(page: Page): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -15,7 +14,7 @@ async function openFixture(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.uiContractFixture = 'lazy-dialog';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('button', { name: 'Neu', includeHidden: true })).toBeEnabled();
 }
 

@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
@@ -17,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   // The app's stylesheet, so a placeholder's skeletons take their rendered size.
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');

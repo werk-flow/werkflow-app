@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID } from './clock-state-fixture';
 import { CLOCKED_OUT_STATE } from './clock-unsent-support';
+import { loadContractBundle } from './open-fixture';
 
 // The clock of the page a phone shows without signal (components/clock-offline.tsx): it keeps an
 // action only under the wipe signal it started with, and a refused action says so, also when no
@@ -14,8 +15,6 @@ test('a capture refused after another tab’s sign-out says so, also once no clo
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -49,7 +48,7 @@ test('a capture refused after another tab’s sign-out says so, also once no clo
     },
     { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base: CLOCKED_OUT_STATE },
   );
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   const clock = page.getByRole('main');
   await expect(clock.getByRole('group', { name: 'Nächste Aktion' })).toBeVisible();
 
@@ -83,8 +82,6 @@ for (const { marks, says } of [
     page,
   }) => {
     assertWorkspaceTestLock();
-    const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-    if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
     await page.route('http://localhost/ui-contracts**', (route) =>
       route.fulfill({
         contentType: 'text/html',
@@ -96,7 +93,7 @@ for (const { marks, says } of [
       window.uiContractFixture = 'unsent-time-landing';
       for (const key of keys) localStorage.setItem(key, '1');
     }, marks);
-    await page.addScriptTag({ path: bundle });
+    await loadContractBundle(page);
     await expect(page.getByRole('main').getByText('Anmelden')).toBeVisible();
 
     const notice = page.getByRole('alert').filter({ hasText: 'Auf diesem Gerät liegen' });
@@ -112,8 +109,6 @@ test('the page a sign-out lands on names a draft another tab stored after the pa
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -124,7 +119,7 @@ test('the page a sign-out lands on names a draft another tab stored after the pa
   await page.evaluate(() => {
     window.uiContractFixture = 'unsent-time-landing';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('main').getByText('Anmelden')).toBeVisible();
   const notice = page.getByRole('alert').filter({ hasText: 'Auf diesem Gerät liegen' });
   await expect(notice).toHaveCount(0);

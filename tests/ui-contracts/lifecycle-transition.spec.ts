@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
+import { loadContractBundle } from './open-fixture';
 
 // The status change closes its dialog with the click and shows the new state
 // at once. A refusal restores the previous state and names the rule in the
 // banner, because no dialog is left to carry it.
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const fixtureUrl = 'http://localhost/ui-contracts';
   await page.route(fixtureUrl, (route) =>
     route.fulfill({
@@ -20,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'lifecycle';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
 });
 

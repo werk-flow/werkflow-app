@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 // An approval card leaves with the click. Until the server answers, nothing
 // claims success: the confirmation appears only after the accepted write, and
 // a refusal brings the card back with the reason.
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const fixtureUrl = 'http://localhost/ui-contracts';
   await page.route(fixtureUrl, (route) =>
     route.fulfill({
@@ -19,7 +18,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'approvals';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
 });
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 // „Erneut versuchen“ on the offline page (werk-flow/werkflow-planning#22, the
 // 2026-11-14 iPhone re-test): a tap shows the spinner in its first frame,
@@ -17,8 +18,6 @@ const PROBE_URL = 'http://localhost/manifest.webmanifest';
  */
 async function mountRecovery(page: Page, { online }: { online: boolean }): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route(`${CONTRACT_URL}**`, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -34,7 +33,7 @@ async function mountRecovery(page: Page, { online }: { online: boolean }): Promi
   await page.evaluate(() => {
     window.uiContractFixture = 'offline-retry';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 }
 
 /** The phone's network report changes, as the browser announces it with `online`. */
