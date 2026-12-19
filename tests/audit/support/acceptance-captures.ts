@@ -220,7 +220,7 @@ export async function writeCapture(
           : {}),
       },
     );
-  let image = Buffer.alloc(0);
+  let image: Buffer = Buffer.alloc(0);
   const shoot = async (): Promise<void> => {
     image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
   };
