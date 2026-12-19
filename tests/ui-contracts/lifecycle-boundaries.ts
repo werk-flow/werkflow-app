@@ -84,6 +84,7 @@ declare global {
       | 'edit-job'
       | 'sidebar'
       | 'sidebar-fit'
+      | 'app-shell-skeleton'
       | 'lazy-dialog'
       | 'clock'
       | 'break-rule-week'

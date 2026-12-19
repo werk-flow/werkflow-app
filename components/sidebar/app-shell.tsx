@@ -228,6 +228,7 @@ function DesktopSidebar() {
     <aside
       aria-label="Seitenleiste"
       data-app-shell=""
+      data-shell-region="rail"
       className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
     >
       <DynamicSidebarContent desktop />
