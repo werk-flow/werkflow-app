@@ -2,6 +2,7 @@ import { waitForLocalStackHealth } from '../lib/testing/local-stack/local-stack-
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { subscribeForDatabaseReadiness } from './realtime-probe';
 import { runSessionCommand, withTestSession } from '../lib/testing/local-stack/test-session';
@@ -144,7 +145,10 @@ function gatewayClientEnvironment(): Record<string, string> {
   const token = gatewayClientToken(workspaceAppOrigin(repositoryRoot), 'server');
   const preload = resolve(repositoryRoot, 'lib/testing/runner/gateway-client-preload.mjs');
   return {
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${preload}`].filter(Boolean).join(' '),
+    // A file URL: NODE_OPTIONS splits on spaces, which a checkout path may hold.
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${pathToFileURL(preload).href}`]
+      .filter(Boolean)
+      .join(' '),
     WERKFLOW_GATEWAY_CLIENT_TOKEN: token,
     AWS_SDK_UA_APP_ID: token,
   };
