@@ -1,4 +1,5 @@
 // Rule test: every required lab step has a reviewed reference at the digest of its measured code.
+// check:changed scans lib/testing/gateway-clients.ts
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
