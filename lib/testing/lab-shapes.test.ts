@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CLOCK_READ_SHAPE, clockReadBytes, jsonRows, payloadShape, routePattern } from './lab-shapes';
+import {
+  CLOCK_READ_SHAPE,
+  clockReadBytes,
+  duplicateReads,
+  jsonRows,
+  payloadShape,
+  routePattern,
+} from './lab-shapes';
 
 const APP = 'http://localhost:3000';
 
@@ -98,5 +105,33 @@ describe('lab request shapes', () => {
         headers: {},
       }),
     );
+  });
+
+  test('a read that brings the same answer to the same request again is a duplicate', () => {
+    const window = { shape: 'api:/api/calendar-window', readDigest: 'a', joinCatchUp: false };
+    const board = { shape: 'api:/api/calendar-board', readDigest: 'b', joinCatchUp: false };
+    // The visit move's settlement read and the echo's read of lab.office.visit-move.
+    expect(duplicateReads([window, board, window, board])).toEqual([
+      'api:/api/calendar-board came 2 times with the same answer',
+      'api:/api/calendar-window came 2 times with the same answer',
+    ]);
+    // A read whose answer or request changed brought something new.
+    expect(duplicateReads([window, { ...window, readDigest: 'c' }, board])).toEqual([]);
+    // One digest in two shapes is two reads.
+    expect(duplicateReads([window, { ...board, readDigest: 'a' }])).toEqual([]);
+  });
+
+  test('only a join catch-up may repeat the answer of the read before it', () => {
+    const counts = { shape: 'api:/api/attention-counts', readDigest: 'a', joinCatchUp: false };
+    const joinCatchUp = { ...counts, joinCatchUp: true };
+    // lab.field.cold-start: the mount read, then the catch-up when the database listener is ready.
+    expect(duplicateReads([counts, joinCatchUp])).toEqual([]);
+    // A repeat after the catch-up is a duplicate still; the catch-up's tag covers only itself.
+    expect(duplicateReads([counts, joinCatchUp, counts])).toEqual([
+      'api:/api/attention-counts came 2 times with the same answer',
+    ]);
+    expect(duplicateReads([joinCatchUp, counts])).toEqual([
+      'api:/api/attention-counts came 2 times with the same answer',
+    ]);
   });
 });

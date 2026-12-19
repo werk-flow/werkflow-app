@@ -620,6 +620,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 if (
                   args.importer.endsWith('work-artifact-customer-decision.tsx') ||
                   args.importer.endsWith('realtime-provider.tsx') ||
+                  args.importer.endsWith('attention-count-provider.tsx') ||
                   args.importer.endsWith('use-calendar-range-data.ts') ||
                   args.importer.endsWith('use-document-link-employees.ts') ||
                   args.importer.endsWith('use-job-entity-options.ts') ||

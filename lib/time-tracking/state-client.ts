@@ -1,5 +1,6 @@
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
+import { readCauseHeaders } from '@/lib/realtime/read-cause';
 import { timeActivitySelectionSchema } from './activity-selection-schema';
 import type { LiveClockState } from './types';
 import type {
@@ -94,7 +95,12 @@ async function readState<Result extends ActionResult>(
   try {
     const response = await fetch(
       `/api/time-tracking-state?${new URLSearchParams({ organizationId, kind })}`,
-      { cache: 'no-store', credentials: 'same-origin', signal: signal ?? null },
+      {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: readCauseHeaders(signal),
+        signal: signal ?? null,
+      },
     );
     const parsed = schema.safeParse(await response.json());
     if (!parsed.success || (!response.ok && parsed.data.success))
