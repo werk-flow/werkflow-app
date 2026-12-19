@@ -488,7 +488,7 @@ function closeScan(): DriftFinding[] {
 }
 
 /**
- * Every breach of Grundlagen in the page's main region, measured against the probes that
+ * Every breach of Grundlagen in the selected page or dialog, measured against the probes that
  * tests/audit/support/drift/registry.ts placed in the page; they leave with the call.
  */
 export async function grundlagenFindings(
@@ -514,7 +514,9 @@ export async function grundlagenFindings(
   } finally {
     measured = await page.evaluate(closeScan);
   }
-  const crowded = (await page.evaluate(filledPrimaryActions)).filter(({ actions }) => actions.length > 1);
+  const crowded = (await page.evaluate(filledPrimaryActions, root)).filter(
+    ({ actions }) => actions.length > 1,
+  );
   const primary = crowded.map(
     ({ region, actions }): DriftFinding => ({
       rule: 'primary',

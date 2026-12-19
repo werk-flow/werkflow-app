@@ -2,8 +2,8 @@
 // open dialog). Used by the acceptance captures (tests/audit/support/primary-actions.ts) and the drift
 // guard (lib/testing/drift/grundlagen.ts).
 
-/** Runs in the page: the filled primary actions in the main view and in each open dialog, by their names. */
-export function filledPrimaryActions(): { region: string; actions: string[] }[] {
+/** Page audits count main and each dialog separately. A layer audit checks only the marked dialog. */
+export function filledPrimaryActions(scope?: string): { region: string; actions: string[] }[] {
   // Captures disable animations too: inspect the settled background paint.
   for (const animation of document.getAnimations())
     if (animation instanceof CSSTransition && animation.transitionProperty === 'background-color')
@@ -24,7 +24,10 @@ export function filledPrimaryActions(): { region: string; actions: string[] }[] 
   const layers = '[role="dialog"], [role="alertdialog"]';
   const main = document.querySelector('main') ?? document.body;
   const roots = [main, ...Array.from(document.querySelectorAll(layers))];
-  return roots.map((root, index) => {
+  const selected = scope ? document.querySelector(scope) : null;
+  if (scope && !selected) throw new Error(`Missing primary action scope: ${scope}`);
+  return roots.flatMap((root, index) => {
+    if (selected && selected !== main && root !== selected) return [];
     const actions = Array.from(root.querySelectorAll<HTMLElement>('button, a[href], [role="button"]'))
       .filter((element) => {
         const box = element.getBoundingClientRect();

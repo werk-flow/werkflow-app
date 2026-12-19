@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { grundlagenFindings, type DriftFinding, type DriftRule } from '../../lib/testing/drift/grundlagen';
+import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { SCOPE_ROOT, inScope, outermostPatterns } from '../../lib/testing/drift/patterns';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { DriftFault } from './drift-fixture';
@@ -35,6 +36,23 @@ for (const width of [375, 1280])
       await expect(page.getByRole('dialog')).not.toHaveCSS('box-shadow', 'none');
       expect(await measure(page)).toEqual([]);
     });
+
+// The job behind an open KI panel can still have several filled actions. Only the panel is under review.
+for (const count of [1, 2])
+  test(`only the open dialog counts over a page with two filled actions (dialog count ${count})`, async ({
+    page,
+  }) => {
+    await show(page, 1280, 'second-primary');
+    const confirm = page.getByRole('dialog').getByRole('button', { name: 'Bestätigen' });
+    if (count === 2) await confirm.evaluate((button) => button.after(button.cloneNode(true)));
+    const findings = await inScope(page, 'layer', () =>
+      grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT),
+    );
+    expect(findings.map(({ found }) => found)).toEqual(count === 1 ? [] : ['2 filled actions in a dialog']);
+    // The full acceptance audit still counts both regions independently.
+    const all = await page.evaluate(filledPrimaryActions);
+    expect(all.map(({ actions }) => actions.length)).toEqual([2, count]);
+  });
 
 const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
   'resized-button': 'size',
