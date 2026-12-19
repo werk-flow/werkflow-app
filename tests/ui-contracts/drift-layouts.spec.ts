@@ -56,10 +56,12 @@ const LAYOUTS = {
     scope: 'layer',
     375: {
       rows: ['header', 'body'],
+      components: { body: ['dialog-body'] },
       nested: { body: { pattern: 'form', rows: ['fields', 'actions'], docked: ['actions'] } },
     },
     1280: {
       rows: ['header', 'body'],
+      components: { body: ['dialog-body'] },
       nested: { body: { pattern: 'form', rows: ['fields', 'actions'], docked: ['actions'] } },
     },
   },
@@ -253,6 +255,12 @@ const FAULTS: readonly {
     page: 'chat',
     width: 375,
     problem: 'chat-page: marker does not render in conversation',
+  },
+  {
+    fault: 'holder-without-part',
+    page: 'dialog',
+    width: 1280,
+    problem: 'dialog: dialog-body does not render in body',
   },
   {
     fault: 'undocked-dialog-actions',

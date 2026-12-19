@@ -304,11 +304,18 @@ function checkComponents({ path, arrangement }: PartCheck): void {
     const holder = shown.get(region)?.[0];
     if (!holder) continue;
     // A part in a region nested inside this one, such as the chats inside the conversation, is that region's.
+    // The holder can be the part itself, as DialogBody carries the body region.
     const drawn = (element: Element): boolean =>
-      helpers.regionAround(part, element) === region && helpers.box(element) !== null;
-    for (const slot of slots)
-      if (![...holder.querySelectorAll(`[data-slot="${slot}"]`)].some(drawn))
+      (element === holder || helpers.regionAround(part, element) === region) && helpers.box(element) !== null;
+    for (const slot of slots) {
+      const selector = `[data-slot="${slot}"]`;
+      const candidates = [
+        ...(holder.matches(selector) ? [holder] : []),
+        ...holder.querySelectorAll(selector),
+      ];
+      if (!candidates.some(drawn))
         helpers.problems.push(`${part.getAttribute('data-pattern')}: ${slot} does not render in ${region}`);
+    }
   }
 }
 

@@ -33,6 +33,7 @@ const LAYOUT_FAULTS = [
   'text-for-part',
   'hidden-part',
   'part-in-other-region',
+  'holder-without-part',
 ] as const;
 export type LayoutFault = (typeof LAYOUT_FAULTS)[number];
 
@@ -255,7 +256,12 @@ function DialogLayer({ fault }: { fault: LayoutFault | undefined }): ReactNode {
         style={{ inset: '4rem 1rem' }}
       >
         <div data-pattern-region="header">Termin</div>
-        <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
+        {/* The holder is the part itself, as DialogBody carries the body region. */}
+        <div
+          data-pattern-region="body"
+          data-slot={fault === 'holder-without-part' ? undefined : 'dialog-body'}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <form data-pattern="form" className="flex min-h-0 flex-1 flex-col">
             <div data-pattern-region="fields" className="min-h-0 flex-1 overflow-auto">
               <Rows count={20} />

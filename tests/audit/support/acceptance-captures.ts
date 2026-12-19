@@ -23,6 +23,7 @@ import type { CaptureSpec } from './acceptance-rounds';
 import { stateCapturePlan, type CaptureState } from './acceptance-state-plan';
 import { withState, type OpenedView } from './acceptance-states';
 import { showAppFonts } from './app-fonts';
+import { atWholeHeight } from './whole-height';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
@@ -252,68 +253,6 @@ export async function writeCapture(
     { role: capture.role, id: capture.id, width: renderedWidth, scheme },
     capture.view === 'dialog' ? scope : undefined,
   );
-}
-
-/** The mark a whole-height capture keeps on each scroll body in main while it measures them. */
-const SCROLL_BODY = 'data-capture-scroll-body';
-/** How far the probe grows the viewport to find the scroll bodies that grow with it. */
-const PROBE_PX = 8;
-
-/** Runs in the page: each scroll body in main that hides content or was marked before, by its mark. */
-function scrollBodies(attribute: string): Record<string, { hidden: number; height: number }> {
-  const main = document.querySelector('main');
-  const bodies: Record<string, { hidden: number; height: number }> = {};
-  for (const element of main ? [main, ...main.querySelectorAll('*')] : []) {
-    const overflow = getComputedStyle(element).overflowY;
-    const hidden = element.scrollHeight - element.clientHeight;
-    if ((overflow !== 'auto' && overflow !== 'scroll') || (hidden <= 0 && !element.hasAttribute(attribute)))
-      continue;
-    if (!element.hasAttribute(attribute))
-      element.setAttribute(attribute, String(document.querySelectorAll(`[${attribute}]`).length));
-    bodies[element.getAttribute(attribute) ?? ''] = { hidden, height: element.clientHeight };
-  }
-  return bodies;
-}
-
-function unmarkScrollBodies(attribute: string): void {
-  for (const element of document.querySelectorAll(`[${attribute}]`)) element.removeAttribute(attribute);
-}
-
-/**
- * Shoots the page grown to its whole height, so nothing scrolls that grows with the room it gets, then gives
- * it back its viewport. A probe first finds those bodies; one with a fixed or capped height keeps its scroll,
- * as the mockup draws it, and adds no blank room. A body such as a virtual list can show more once taller,
- * so the page grows until nothing growing is hidden or for at most four steps.
- */
-async function atWholeHeight(
-  page: Page,
-  viewport: { width: number; height: number },
-  shoot: () => Promise<Buffer>,
-): Promise<Buffer> {
-  const resize = async (height: number): Promise<void> => {
-    await page.setViewportSize({ width: viewport.width, height });
-    await settled(page);
-  };
-  try {
-    const before = await page.evaluate(scrollBodies, SCROLL_BODY);
-    if (!Object.keys(before).length) return await shoot();
-    await resize(viewport.height + PROBE_PX);
-    const probed = await page.evaluate(scrollBodies, SCROLL_BODY);
-    const growing = Object.keys(before).filter((id) => (probed[id]?.height ?? 0) > (before[id]?.height ?? 0));
-    let height = viewport.height;
-    await resize(height);
-    for (let step = 0; step < 4; step += 1) {
-      const bodies = await page.evaluate(scrollBodies, SCROLL_BODY);
-      const hidden = Math.max(0, ...growing.map((id) => bodies[id]?.hidden ?? 0));
-      if (hidden <= 0) break;
-      height += hidden;
-      await resize(height);
-    }
-    return await shoot();
-  } finally {
-    await page.evaluate(unmarkScrollBodies, SCROLL_BODY);
-    await resize(viewport.height);
-  }
 }
 
 /**
