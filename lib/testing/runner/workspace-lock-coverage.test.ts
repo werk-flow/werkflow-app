@@ -99,9 +99,12 @@ test('a planted raw command or an unlocked runner is named with the way out', ()
   ]);
 });
 
-test('the hosted build stays plain next build, outside the local build receipt and lock', () => {
+test('the hosted build stays outside the local build receipt and lock', () => {
   const vercel = jsonRecordOrEmpty(JSON.parse(readRepositoryFile('vercel.json')));
-  expect(vercel.buildCommand).toBe('next build');
+  expect(vercel.buildCommand).toBe('bun scripts/vercel-build.ts');
+  expect(readRepositoryFile('scripts/vercel-build.ts')).not.toMatch(
+    /withWorkspaceTestLock|acquireHeavySlot|build-receipt/,
+  );
 });
 
 test('every bun test process loads the shared hang guard', () => {

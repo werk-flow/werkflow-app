@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
 import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
 import { z } from '../../../../lib/zod';
@@ -39,6 +40,10 @@ export type CompanyScreen = {
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
 } & ({ role: KiRole; dialog?: DialogOpener } | { role: 'support'; dialog?: never });
+
+async function checkKiStart(page: Page): Promise<void> {
+  expect(await inactiveKiSuggestions(page), 'only actions use the suggestion fill').toEqual([]);
+}
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
   await prepareMonth(page, world);
@@ -333,6 +338,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       layer: kiPanel,
     },
     shows: [KI_REPLAY.panelTask],
+    check: checkKiStart,
   },
   {
     id: 'buero-ki',
@@ -348,6 +354,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       route: '/ki',
       shows: ['Hallo, ich bin WerkFlow KI.'],
       check: async (page, { width }) => {
+        await checkKiStart(page);
         if (width === 375) await expectKiHistory(page, role);
       },
     }),
