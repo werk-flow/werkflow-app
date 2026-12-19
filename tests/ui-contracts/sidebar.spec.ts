@@ -175,6 +175,11 @@ for (const role of Constants.public.Enums.org_role) {
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
     const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
     expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
+    if (role === 'employee') {
+      const current = bar.getByRole('link', { name: 'Dashboard', exact: true });
+      await expect(current).toHaveAttribute('aria-current', 'page');
+      await expect(current).toHaveCSS('font-weight', '600');
+    }
     const more = bar.getByRole('button', { name: 'Mehr', exact: true });
     // Four equal targets around the middle, which the clock's button takes.
     for (const target of [...(await bar.getByRole('link').all()), more]) {

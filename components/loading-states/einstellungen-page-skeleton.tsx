@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
@@ -232,10 +233,8 @@ export function EinstellungenPageSkeleton(): ReactElement {
       <PageHeader
         title="Einstellungen"
         nav={
-          <div className="flex h-9 items-center gap-1 lg:hidden">
-            <Skeleton className="mx-3 h-4 w-14" />
-            <Skeleton className="mx-3 h-4 w-32" />
-            <Skeleton className="mx-3 h-4 w-28" />
+          <div className="lg:hidden">
+            <TabStripSkeleton count={3} />
           </div>
         }
       />

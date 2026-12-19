@@ -122,16 +122,10 @@ export function CalendarViewTabs({
         onValueChange={(value) => changeCalendarView(value, onViewChange)}
         className="shrink-0"
       >
-        <TabsList className="h-11 p-0 sm:h-9 sm:p-0.5">
-          <TabsTrigger className="h-11 sm:h-8" value="day">
-            {labels.day}
-          </TabsTrigger>
-          <TabsTrigger className="h-11 sm:h-8" value="week">
-            {labels.week}
-          </TabsTrigger>
-          <TabsTrigger className="h-11 sm:h-8" value="month">
-            {labels.month}
-          </TabsTrigger>
+        <TabsList viewSwitch>
+          <TabsTrigger value="day">{labels.day}</TabsTrigger>
+          <TabsTrigger value="week">{labels.week}</TabsTrigger>
+          <TabsTrigger value="month">{labels.month}</TabsTrigger>
         </TabsList>
       </Tabs>
 

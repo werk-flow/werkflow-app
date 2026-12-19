@@ -61,8 +61,6 @@ const COUNT_TONES = {
   soft: `${QUIET} ${NAVIGATION_COUNT}`,
   /** The current sidebar link already has the quiet fill. */
   current: `bg-background text-sidebar-primary ${NAVIGATION_COUNT}`,
-  /** The same on a tab, whose strip has the fill of the quiet tone. */
-  tab: 'bg-background text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground',
   /** Questions that wait for an answer. */
   waiting: 'bg-warning-soft text-warning-soft-foreground',
   parked: 'bg-parked text-parked-soft',
@@ -86,7 +84,7 @@ type CountBadgeProps = Omit<React.ComponentProps<'span'>, 'children'> & {
 };
 
 /**
- * How many of something there are, on a button, a tab or a link. `className` places it. Memoized,
+ * How many of something there are, on a button or a link. `className` places it. Memoized,
  * because the sidebar renders on every page change while its counts stay the same.
  */
 const CountBadge = React.memo(function CountBadge({
