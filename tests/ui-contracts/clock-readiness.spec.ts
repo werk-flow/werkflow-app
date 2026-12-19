@@ -3,6 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
 import { CLOCK_ORGANIZATION_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
@@ -16,9 +17,8 @@ declare global {
 
 async function mountClock(page: Page, options: { withStyles?: boolean } = {}): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-  if (!bundle || !css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -31,7 +31,7 @@ async function mountClock(page: Page, options: { withStyles?: boolean } = {}): P
     window.uiContractFixture = 'clock';
     window.clockContract = { transitions: [], directResult: null, resolveTransition: null };
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 }
 
 const RESUME_JOB = {

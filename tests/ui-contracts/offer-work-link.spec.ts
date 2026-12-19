@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 // An open offer page links to the work the offer became; a renumbered job or
 // project reads the page again, and a change to other work does not
@@ -7,8 +8,6 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 
 async function openLink(page: Page, kind: 'job' | 'project'): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through the UI contract runner');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -23,7 +22,7 @@ async function openLink(page: Page, kind: 'job' | 'project'): Promise<void> {
     window.uiContractFixture = 'offer-work-link';
     window.uiContractOfferWorkKind = workKind;
   }, kind);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   // The subscription's first join reads the page once, as after any gap.
   await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
   await page.clock.runFor(151);

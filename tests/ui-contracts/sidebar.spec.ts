@@ -3,14 +3,12 @@ import { Constants } from '@werkflow/database-types';
 import { ROLE_LABELS } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { openContractFixture } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -21,7 +19,7 @@ test('sidebar warms only an intended destination and never reenables automatic p
   await page.evaluate(() => {
     window.uiContractFixture = 'sidebar';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   const customers = page.getByRole('link', { name: 'Kunden', exact: true });
   const jobs = page.getByRole('link', { name: 'Aufträge', exact: true });
   await expect(customers).toHaveAttribute('data-automatic-prefetch', 'false');

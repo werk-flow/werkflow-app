@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 // Each storage PUT carries `/<document id>/<file name>`; the spec answers it.
 type StorageAnswer = (fileName: string, attempt: number, route: Route) => Promise<void>;
@@ -21,8 +22,6 @@ async function openUploadDialog(
   },
 ): Promise<Map<string, number>> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const puts = new Map<string, number>();
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
@@ -57,7 +56,7 @@ async function openUploadDialog(
     },
     { loseFinalizeAnswer, failFinalize, fixtureName: fixture },
   );
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   return puts;
 }
 

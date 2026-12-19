@@ -55,9 +55,10 @@ test('the form marks a unit outside the list, focuses it and saves only after a 
   expect(await saves(page)).toEqual(['piece']);
 });
 
-test('captures of the marked catalog row and form, phone and desktop, light and dark', async ({ page }) => {
-  for (const width of [1280, 375]) {
-    for (const colorScheme of ['light', 'dark'] as const) {
+// One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
+for (const width of [1280, 375]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`captures of the marked catalog row and form at ${width} px, ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await switchScheme(page, colorScheme);
       await openUnitFixture(page);
@@ -69,6 +70,6 @@ test('captures of the marked catalog row and form, phone and desktop, light and 
       const dialog = await submitLegacyArticle(page);
       await expect(dialog.getByText(UNIT_ERROR)).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`form-${width}-${colorScheme}.png`) });
-    }
+    });
   }
-});
+}

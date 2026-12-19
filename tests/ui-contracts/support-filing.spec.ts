@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 // Support files a report for a member who phoned (docs/features/problem-reports.md,
 // "Filed for a caller"): after a completed filing the page that Next.js keeps
@@ -16,8 +17,6 @@ const PAGE_VISIBILITY_EVENT = 'ui-contract:support-filing-visibility';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const fixtureUrl = 'http://localhost/ui-contracts';
   await page.route(fixtureUrl, (route) =>
     route.fulfill({
@@ -29,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'support-filing';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
 });
 

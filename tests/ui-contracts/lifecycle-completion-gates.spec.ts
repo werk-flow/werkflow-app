@@ -4,6 +4,7 @@ import type { LiveClockState } from '@/lib/time-tracking/types';
 import { workTransitionActionLabel, type WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { workLifecycleErrorMessage } from '@/components/auftraege/lifecycle/work-lifecycle-messages';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
@@ -58,8 +59,6 @@ async function mountFieldCard(
   clockStates: { initial: LiveClockState; afterTransition?: LiveClockState },
 ): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   let transitioned = false;
   await page.route('**/api/time-tracking-state?**', (route) =>
     route.fulfill({
@@ -108,7 +107,7 @@ async function mountFieldCard(
     },
     { seededGates: gates, jobId: JOB_ID },
   );
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
 }
 

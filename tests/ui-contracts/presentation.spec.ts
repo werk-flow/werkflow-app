@@ -4,12 +4,12 @@ import { expectDialogFits } from '../audit/support/layout-measure';
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 import { switchScheme } from '../../lib/testing/scheme';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-  if (!bundle || !css) throw new Error('Run the styled contracts through test:ui.');
+  if (!css) throw new Error('Run the styled contracts through test:ui.');
   await page.route('http://localhost/ui-contracts', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       throw new Error('Unknown styled presentation fixture');
     window.uiContractFixture = selection;
   }, fixture);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 });
 
 for (const scheme of ['light', 'dark'] as const) {
