@@ -104,6 +104,26 @@ test('a new chat counts toward „Alle N“ and leads the four newest', async ({
   ]);
 });
 
+test('a reply to an older chat the list has not loaded leaves „Alle N“ as it was', async ({ page }) => {
+  const older = chat(9, '2026-12-01T09:00:00.000Z');
+  await page.addInitScript((id) => {
+    window.uiContractKiThreadTotal = 9;
+    window.uiContractKiOpenThreadId = id;
+    window.uiContractKiWindows = { [id]: { messages: [], hasOlder: false } };
+  }, older.id);
+  await openStart(page, 375, EIGHT);
+  await composer(page).fill('Und wie geht es weiter?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'item-1', sequence: 1 },
+    assistantItem: { id: 'item-2', sequence: 2 },
+  });
+  await page.getByRole('button', { name: 'Alle Chats' }).click();
+  await expect(recent(page).getByRole('button', { name: 'Alle 9' })).toBeVisible();
+  await expect(recentLinks(page)).toHaveText([/^Und wie geht es weiter\?/, /^Chat 1/, /^Chat 2/, /^Chat 3/]);
+});
+
 test("the desktop start's composer names what the chat prepares; a chat and the phone ask for a question", async ({
   page,
 }) => {

@@ -55,6 +55,10 @@ declare global {
     uiContractKiRole?: OrgRole;
     /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */
     uiContractKiListedThreads?: AiThreadSummary[];
+    /** Set by the spec: the person's chats in all, when the list loaded only the newest of them. */
+    uiContractKiThreadTotal?: number;
+    /** Set by the spec: the thread the page opens on, as its address names it. */
+    uiContractKiOpenThreadId?: string;
     /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
     uiContractKiShowChat: (shown: boolean) => void;
   }
@@ -201,8 +205,12 @@ export function KiChatContractFixture(): React.JSX.Element {
               organizationId="00000000-0000-4000-8000-0000000000a1"
               userId="00000000-0000-4000-8000-0000000000b1"
               role={window.uiContractKiRole ?? 'buero'}
-              initialThreadId={null}
-              initialThreads={{ threads: listedThreads(), hasMore: false, total: listedThreads().length }}
+              initialThreadId={window.uiContractKiOpenThreadId ?? null}
+              initialThreads={{
+                threads: listedThreads(),
+                hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
+                total: window.uiContractKiThreadTotal ?? listedThreads().length,
+              }}
               initialWindow={null}
               renderedAt="2026-11-26T10:00:00.000Z"
             />
