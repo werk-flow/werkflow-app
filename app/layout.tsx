@@ -12,7 +12,7 @@ import './globals.css';
 const textFont = localFont({
   src: '../fonts/text.woff2',
   variable: '--font-text',
-  weight: '400 600',
+  weight: '400 700',
   display: 'optional',
   adjustFontFallback: false,
   fallback: ['Text Fallback', 'system-ui', 'sans-serif'],

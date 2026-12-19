@@ -5,7 +5,7 @@ const FONTS = resolve(__dirname, '../../fonts');
 
 /** The roles next/font wires in app/layout.tsx: the variable, the font's file, its stand-in. */
 const ROLES = [
-  { variable: '--font-text', file: 'text.woff2', weight: '400 600', fallback: 'Text Fallback' },
+  { variable: '--font-text', file: 'text.woff2', weight: '400 700', fallback: 'Text Fallback' },
   { variable: '--font-title', file: 'heading.woff2', weight: '600', fallback: 'Heading Fallback' },
   { variable: '--font-number', file: 'heading.woff2', weight: '600', fallback: 'Figure Fallback' },
 ] as const;

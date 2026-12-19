@@ -1,14 +1,17 @@
 """Builds the app's two font files from the families' own sources (werkflow-planning#988).
 
-Why two files for three families: a cold start may load two fonts and 54,564 bytes
+Why two files for three families: a cold start may load two fonts and 56,932 bytes
 (lib/testing/lab-count-references.json). Barlow Condensed is needed for figures only, so its
 digits ride in the heading file as alternates behind the OpenType feature `ss20`, which the
 `figure` role switches on (components/ui/figure.ts). The characters stay digits for copying,
 searching and screen readers.
 
-- text.woff2: Inter, weights 400 to 600, in the shapes the signed-off design renders show: Inter's
+- text.woff2: Inter, weights 400 to 700, in the shapes the signed-off design renders show: Inter's
   defaults, with the double-storey a and the standard digits, its tabular figures, and its hint
-  program, without which browsers round its widths differently from those renders.
+  program, without which browsers round its widths differently from those renders. The cut keeps
+  the source's own top at 900: cut at 700, the weight deltas are re-encoded and round off by a
+  font unit at 600, which makes semibold text up to 2 px wider than the renders at 12 px. The app
+  asks for 700 at most (app/layout.tsx).
 - heading.woff2: IBM Plex Sans 600 with Barlow Condensed Bold's figures behind `ss20`, and a
   one-instruction hint program in place of Plex's 6 KB of hints (see `mark_hinted`).
 
@@ -147,7 +150,7 @@ def write(font, path):
 def text_font(folder):
     inter = source(folder, "inter/Inter%5Bopsz,wght%5D.ttf")
     inter = cut(inter, LATIN, ["kern", "tnum"], hinting=True)
-    inter = instancer.instantiateVariableFont(inter, {"opsz": 14, "wght": (400, 600)})
+    inter = instancer.instantiateVariableFont(inter, {"opsz": 14, "wght": (400, 900)})
     rename(inter, "WerkFlow Text")
     return inter
 
