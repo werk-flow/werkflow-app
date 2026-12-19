@@ -20,12 +20,12 @@ function standIn(text: string, calendarWeek: boolean): string {
 
 test('the week label of the calendar header reads alike for every week', () => {
   const labels = [
-    '6. - 12. April 2027 · KW 14',
-    '30. März - 5. April 2026 · KW 14',
-    '28. Dezember - 3. Januar 2027 · KW 53',
-    '6. - 19. April 2027 · KW 14–15',
+    '6.–12. April 2027 · KW 14',
+    '30. März – 5. April 2026 · KW 14',
+    '28. Dezember – 3. Januar 2027 · KW 53',
+    '6.–19. April 2027 · KW 14–15',
   ];
-  expect(labels.map((label) => standIn(label, true))).toEqual(labels.map(() => '1. - 1. Januar 2026 · KW 1'));
+  expect(labels.map((label) => standIn(label, true))).toEqual(labels.map(() => '1.–1. Januar 2026 · KW 1'));
 });
 
 test('the compact week range of the phone header reads alike for every Monday of a year', () => {
@@ -34,14 +34,15 @@ test('the compact week range of the phone header reads alike for every Monday of
     const monday = new Date(2026, 9, 26 + week * 7);
     ranges.add(standIn(formatDateDisplay(monday, 'week', 1, true), true));
   }
-  expect([...ranges]).toEqual(['01.01. – 01.01.']);
+  expect([...ranges]).toEqual(['01.01.–01.01.']);
 });
 
 test('probe: without the week patterns the clock text splits a range, so the stand-in moves with the run day', () => {
-  expect(standIn('6. - 12. April 2027', false)).toBe('6. - 1. Januar 2026');
-  expect(standIn('30. März - 5. April 2026', false)).toBe('1. Januar - 1. Januar 2026');
+  expect(standIn('6.–12. April 2027', false)).toBe('6.–1. Januar 2026');
+  expect(standIn('30. März – 5. April 2026', false)).toBe('1. Januar – 1. Januar 2026');
   // The stand-ins are fixed points: the clock patterns that run after them leave them unchanged.
-  expect(standIn('1. - 1. Januar 2026 · KW 1', false)).toBe('1. - 1. Januar 2026 · KW 1');
+  expect(standIn('1.–1. Januar 2026 · KW 1', false)).toBe('1.–1. Januar 2026 · KW 1');
+  expect(standIn('01.01.–01.01.', false)).toBe('01.01.–01.01.');
 });
 
 // The Wochenzahlen (`/kennzahlen`) show the last 12 weeks before the run day,

@@ -131,6 +131,24 @@ export function formatGermanDateRange(startDate: string, endDate: string): strin
   return `${formatGermanDate(startDate)} – ${formatGermanDate(endDate)}`;
 }
 
+/** One end of a range of days: its day of the month, and its month as the range writes it. */
+type RangeDay = { day: number | string; month: string };
+
+/**
+ * A range of days as the signed-off design writes it. Days of one month share it, joined by an en dash
+ * without spaces: „12.–18. Januar“, „12.–16.01.“. Across months each day keeps its own month: „29. Dezember
+ * – 4. Januar“ with month names, „29.12.–02.01.“ with numbers. Full dates use formatGermanDateRange.
+ */
+export function formatDayRange(start: RangeDay, end: RangeDay, months: 'names' | 'numbers'): string {
+  if (months === 'names')
+    return start.month === end.month
+      ? `${start.day}.–${end.day}. ${end.month}`
+      : `${start.day}. ${start.month} – ${end.day}. ${end.month}`;
+  return start.month === end.month
+    ? `${start.day}.–${end.day}.${end.month}.`
+    : `${start.day}.${start.month}.–${end.day}.${end.month}.`;
+}
+
 /** 13.09.2026, 08:15 in Europe/Berlin, independent of the browser's time zone. */
 export function formatBerlinDateTime(value: string | Date): string {
   return formatBerlin(value, 'dateTime');

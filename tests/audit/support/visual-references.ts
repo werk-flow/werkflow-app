@@ -41,6 +41,9 @@ const CLOCK_TEXT: readonly (readonly [string, string])[] = [
   [`\\b(${WEEKDAYS})\\b`, 'Montag'],
   ['\\b\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\b', '01.01.2026'],
   ['\\b\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\b', '01.01.26'],
+  // A range of days inside one month („12.–16.01.“) reads like one across two („29.12.–02.01.“),
+  // whose two dates the next pattern replaces.
+  ['(?<![\\d.])\\d{1,2}\\.–\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', '01.01.–01.01.'],
   ['\\b\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', '01.01.'],
   ['\\b\\d{2}\\.\\d{4}\\b', '01.2026'],
   ['\\b\\d{4}-\\d{2}-\\d{2}\\b', '2026-01-01'],
@@ -57,8 +60,7 @@ const CLOCK_TEXT: readonly (readonly [string, string])[] = [
  * reads like one inside a month, and a horizon of several weeks like one week.
  */
 const CALENDAR_WEEK_TEXT: readonly (readonly [string, string])[] = [
-  [`\\b\\d{1,2}\\.(\\s(${MONTHS}))?\\s-\\s\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`, '1. - 1. Januar 2026'],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\s–\\s\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', '01.01. – 01.01.'],
+  [`\\b\\d{1,2}\\.(\\s(${MONTHS})\\s)?–\\s?\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`, '1.–1. Januar 2026'],
   ['\\bKW\\s?\\d{1,2}(–\\d{1,2})?\\b', 'KW 1'],
 ];
 
