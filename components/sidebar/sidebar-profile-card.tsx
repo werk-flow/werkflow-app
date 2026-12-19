@@ -17,6 +17,7 @@ import { SidebarLink } from '@/components/sidebar/sidebar-link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { useSignOut } from '@/hooks/use-sign-out';
+import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
 function ProfileCardSkeleton() {
@@ -82,7 +83,26 @@ function ProfileMenu({
   );
 }
 
-export function SidebarProfileCard({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+function profileCaption(fullName: string, role: OrgRole | undefined, isActive: boolean) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-action leading-4 font-semibold text-accent-foreground">{fullName}</p>
+      {role && (
+        <p className={cn('truncate text-xs', !isActive && 'text-muted-foreground')}>
+          {role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role]}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function SidebarProfileCard({
+  role,
+  onNavigate,
+}: {
+  role: OrgRole | undefined;
+  onNavigate?: (() => void) | undefined;
+}) {
   const { profile, isLoading: profileLoading } = useUserProfile();
   const pathname = usePathname();
   const router = useRouter();
@@ -107,7 +127,7 @@ export function SidebarProfileCard({ onNavigate }: { onNavigate?: (() => void) |
             focusAppearance="surface"
             type="button"
             className={cn(
-              'flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-hover',
+              'flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left hover:bg-hover',
               isActive && 'bg-accent text-accent-foreground',
             )}
             aria-label="Kontomenü öffnen"
@@ -121,10 +141,7 @@ export function SidebarProfileCard({ onNavigate }: { onNavigate?: (() => void) |
               </AvatarFallback>
             </Avatar>
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-action leading-4 font-semibold">{fullName}</p>
-              <p className={cn('truncate text-xs', !isActive && 'text-muted-foreground')}>{profile.email}</p>
-            </div>
+            {profileCaption(fullName, role, isActive)}
           </PlainButton>
         </DropdownMenuTrigger>
 

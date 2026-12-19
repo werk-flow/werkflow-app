@@ -26,6 +26,7 @@ import { AttentionCountProvider, useAttentionCounts } from '@/components/realtim
 import { ProblemReportButton } from '@/components/problem-reports/problem-report-button';
 import { ProblemReportLauncher } from '@/components/problem-reports/problem-report-launcher';
 import { GlobalSearchButton } from '@/components/search/global-search-button';
+import type { OrgRole } from '@/lib/roles';
 import type { AttentionCounts } from '@/lib/attention/types';
 import { MobileDrawer } from './mobile-drawer';
 import { openWorkAt } from './open-work';
@@ -114,10 +115,9 @@ type SidebarRow = {
 };
 type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
-function useSidebarGroups(): SidebarGroup[] {
-  const { activeOrg } = useOrganization();
+function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
   const serverEntry = useShownServerNavEntry();
-  const rows = navItemsFor(activeOrg?.role).map(
+  const rows = navItemsFor(role).map(
     (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
   if (serverEntry) {
@@ -141,7 +141,8 @@ function useSidebarGroups(): SidebarGroup[] {
 function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { desktop: boolean }) {
   const pathname = usePathname();
   const counts = useAttentionCounts();
-  const groups = useSidebarGroups();
+  const { activeOrg } = useOrganization();
+  const groups = useSidebarGroups(activeOrg?.role);
   const handleNavClick = () => onNavigate?.();
 
   return (
@@ -209,7 +210,7 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
       {/* The line marks where the phone's scrolling links end: what follows is always in sight. */}
       <div className="border-t pt-1">
         {!desktop && <ProblemReportButton placement="menu" onPress={onReport} />}
-        <SidebarProfileCard onNavigate={onNavigate} />
+        <SidebarProfileCard role={activeOrg?.role} onNavigate={onNavigate} />
       </div>
     </>
   );

@@ -92,6 +92,14 @@ for (const role of Constants.public.Enums.org_role) {
     );
     // The organization switcher has settled: its trigger took the place of its skeleton.
     await expect(sidebar.getByRole('combobox', { name: 'Organisation wählen' })).toBeVisible();
+    const card = sidebar.getByRole('button', { name: 'Kontomenü öffnen' });
+    const label = role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role];
+    await expect(card).toHaveCSS('height', '44px');
+    await expect(card.getByText('Mara Muster')).toBeVisible();
+    const line = card.getByText(label, { exact: true });
+    await expect(line).toBeVisible();
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(card).not.toContainText('@');
     const overflow = await sidebar.evaluate(sidebarOverflow);
     expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
   });
@@ -235,3 +243,24 @@ test('a static rail placeholder 16 px taller than its control breaks the frame',
   const taller = '[data-shell-region="rail"] > :nth-child(2) { height: calc(var(--spacing) * 11 + 16px) }';
   expect(await staticShellBreaches(page, 'admin', 1280, taller)).toContain('shell:rail:1');
 });
+
+for (const width of [375, 1280]) {
+  test(`the current navigation count at ${width} px has pill corners and the rail marker on navy`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'admin';
+      window.sidebarTasksOpen = true;
+    });
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const nav = page.getByRole('navigation', { name: width === 375 ? 'Schnellzugriff' : 'Hauptnavigation' });
+    const tasks = nav.getByRole('link', { name: /^Aufgaben/ });
+    await expect(tasks).toHaveAttribute('aria-current', 'page');
+    const count = tasks.getByText('7', { exact: true });
+    await expect(count).toHaveCSS('border-radius', '6px');
+    await expect(count).toHaveCSS('height', '18px');
+    await expect(count).toHaveCSS('background-color', 'rgb(16, 41, 71)');
+    await expect(count).toHaveCSS('color', 'rgb(106, 223, 255)');
+  });
+}

@@ -11,6 +11,7 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
+    sidebarTasksOpen?: boolean;
   }
 }
 
@@ -37,7 +38,15 @@ export function SidebarFitContractFixture(): ReactElement {
         initialActiveOrgCookieNeedsSync={false}
       >
         <OpenDialogProvider>
-          <AppShell initialOrganizationId={ORGANIZATION} serverNavEntry={aiNavEntry([ORGANIZATION])}>
+          <AppShell
+            initialOrganizationId={ORGANIZATION}
+            initialAttentionCounts={{
+              actionableCount: window.sidebarTasksOpen ? 7 : 0,
+              approvalsCount: 0,
+              unreadNotificationCount: 0,
+            }}
+            serverNavEntry={aiNavEntry([ORGANIZATION])}
+          >
             <h1>Komponentenverträge</h1>
           </AppShell>
         </OpenDialogProvider>

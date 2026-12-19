@@ -6,7 +6,7 @@ import { nextFrames } from '../audit/support/layout-measure';
 import { appFonts } from './app-fonts';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
+import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
 async function openFoundation(page: Page, width: number, fonts = appFonts()): Promise<string[]> {
@@ -519,3 +519,64 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   const row = await last.evaluate((node) => node.closest('label')?.getBoundingClientRect().bottom);
   expect(row).toBeLessThanOrEqual(await bar.evaluate((node) => node.getBoundingClientRect().top));
 });
+
+for (const variant of ['outline', 'ghost']) {
+  test(`hover underlines the ${variant} label without changing the fill`, async ({ page }) => {
+    await openContractFixture(page, 'interaction-registry', { stylesheet: true, heading: 'Aufgaben' });
+    const button = page.getByRole('button', { name: variant, exact: true });
+    const fill = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await button.hover();
+    await settleTransitions(page);
+    await expect(button).toHaveCSS('text-decoration-line', 'underline');
+    await expect(button).toHaveCSS('text-underline-offset', '3px');
+    await expect(button).toHaveCSS('background-color', fill);
+  });
+}
+
+test('a primary press drops the label immediately and still clicks 1 px inside the top edge', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'selection', { stylesheet: true, heading: 'Aufträge auswählen' });
+  const button = page.getByRole('button', { name: 'Auftrag anlegen' });
+  const box = await button.boundingBox();
+  if (!box) throw new Error('The primary button must be visible.');
+  const labelTop = () =>
+    button.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().top;
+    });
+  const top = await labelTop();
+  await page.mouse.move(box.x + box.width / 2, box.y + 1);
+  await settleTransitions(page);
+  await expect(button).toHaveCSS('text-decoration-line', 'none');
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 174, 92)');
+  await page.mouse.down();
+  expect(await labelTop()).toBe(top + 2);
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 153, 60)');
+  await page.mouse.up();
+  await expect(page.getByRole('dialog', { name: 'Auftrag anlegen' })).toBeVisible();
+});
+
+for (const reduced of [false, true]) {
+  test(`the bulk bar ${reduced ? 'only fades with reduced motion' : 'rises while fading in'}`, async ({
+    page,
+  }) => {
+    if (reduced) await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+    await openContractFixture(page, 'selection', {
+      stylesheet: true,
+      heading: 'Aufträge auswählen',
+      extraCss: '[role="toolbar"] { animation-play-state: paused; }',
+    });
+    const bar = page.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+    const motion = await bar.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        duration: style.animationDuration,
+        opacity: style.opacity,
+        rise: new DOMMatrixReadOnly(style.transform).m42,
+      };
+    });
+    expect(motion).toEqual({ duration: reduced ? '0.12s' : '0.18s', opacity: '0', rise: reduced ? 0 : 12 });
+  });
+}
