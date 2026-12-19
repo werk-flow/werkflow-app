@@ -43,6 +43,7 @@ declare global {
       | 'join-requests'
       | 'member-role'
       | 'own-personnel'
+      | 'aufgaben'
       | 'task-sections'
       | 'office-start'
       | 'owner-start'
