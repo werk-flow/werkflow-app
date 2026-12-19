@@ -259,7 +259,7 @@ export function MessageBlock() {
           ))}
       </Columns>
       <Group title="Installationshinweis" note="Einmalig auf dem iPhone, bis man ihn schließt.">
-        <Stage height={264}>
+        <Stage height={264} shellWidth>
           <IosInstallHint />
         </Stage>
       </Group>
