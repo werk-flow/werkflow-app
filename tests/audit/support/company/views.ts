@@ -19,11 +19,15 @@ type Opener = {
   world: TestWorld;
 };
 
-/** Opens a company screen as its role and hands each view to `look` once it is ready: desktop, then phone, light, then dark. */
+/**
+ * Opens a company screen as its role and hands each view to `look` once it is ready: at each width, widest
+ * first, light, then dark.
+ */
 export async function inEachCompanyView(
   { rolePage, browser, baseURL, world }: Opener,
   screen: CompanyScreen,
   look: (view: CompanyView) => Promise<void>,
+  widths: readonly number[] = [1280, 375],
 ): Promise<void> {
   const { organizationId, users } = await kiOrganizationFor(world);
   const { role } = screen;
@@ -32,7 +36,7 @@ export async function inEachCompanyView(
       ? (await createSupportPage({ browser, baseUrl: baseURL })).page
       : await rolePage(role, { user: users[role], organizationId });
   const scope = await openCompanyScreen(page, world, screen);
-  for (const width of [1280, 375]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? DESKTOP.height });
     for (const scheme of ['light', 'dark'] as const) {
       await switchScheme(page, scheme);

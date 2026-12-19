@@ -1,3 +1,7 @@
+import type { Layout } from './layouts';
+
+// The KI screens' picked layouts (#848, "No drift", rule 5); lib/testing/drift/layouts.ts holds them with the rest.
+
 const desktop = {
   rows: [['chats', 'conversation']],
   inside: { conversation: ['header', 'composer'] },
@@ -30,8 +34,15 @@ export const KI_LAYOUTS = {
   'admin-ki-start': start,
   'buero-ki-start': start,
   'employee-ki-start': start,
-  'admin-ki-auftrag': { pattern: 'chat-panel', scope: 'layer', 375: panel, 1280: panel },
   'admin-ki-gedaechtnis': memory,
   'buero-ki-gedaechtnis': memory,
   'employee-ki-gedaechtnis': memory,
-} as const;
+} as const satisfies Record<string, Layout>;
+
+/** The KI panel over the job sheet: a layer, no screen of its own. */
+export const KI_PANEL_LAYOUT = {
+  pattern: 'chat-panel',
+  scope: 'layer',
+  375: panel,
+  1280: panel,
+} as const satisfies Layout;
