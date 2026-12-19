@@ -9,11 +9,14 @@ import ts from 'typescript';
 // each list with its version at the publication base instead: a new entry or
 // a raised ceiling is refused, a removed entry or a lowered ceiling passes.
 // lib/testing/publication/shrink-only-lists.test.ts runs it in every unit run
-// against the merge base with the trunk, so CI's unit job judges each pull
-// request against the branch it merges into. Only the owner lets a list grow:
+// against `ratchetBase`, the merge base with the branch a pull request merges
+// into, so a list that only its base branch holds ratchets too. Only the owner lets a list grow:
 // CI passes the owner's label on the pull request as `growthApproved`, and
 // the diff shows what grew (testing.md, "Grow a shrink-only list").
-// Lab references ratchet through scripts/lab-counts.ts instead.
+// Lab references ratchet through scripts/lab-counts.ts instead. A list with
+// `direction: 'grow'` ratchets the other way: entries may join, never leave,
+// as the converted screen files of the drift guard (docs/technical/drift-guard.md).
+// The owner's label waives a move against either direction: growth here, a loss there.
 
 /** A list's entries: a key, with its ceiling where the entry carries one. */
 export type ListEntries = ReadonlyMap<string, number | null>;
@@ -37,6 +40,8 @@ export type ShrinkOnlyList = {
   readonly extract: Extractor;
   /** The owner's label that lets this list grow; `approved: list growth` when unnamed. */
   readonly approval?: GrowthApprovalLabel;
+  /** `grow`: entries may join and never leave; the owner's label waives a loss. Shrink-only when unnamed. */
+  readonly direction?: 'grow';
 };
 
 /** The label a list's growth needs. */
@@ -86,6 +91,19 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
     id: 'unconverted screens',
     file: 'lib/testing/drift/unconverted-screens.json',
+    extract: { kind: 'json', path: [] },
+  },
+  // Rule 1 of the drift guard (eslint-rules/ui-rules.mjs, ui/pattern-parts-only): the files a converted
+  // screen is held to only grow, and the breaches they still carry only shrink.
+  {
+    id: 'converted screen files',
+    file: 'lib/testing/drift/converted-files.json',
+    extract: { kind: 'json', path: [] },
+    direction: 'grow',
+  },
+  {
+    id: 'pattern parts exceptions',
+    file: 'eslint-rules/pattern-parts-ratchet.json',
     extract: { kind: 'json', path: [] },
   },
   {
@@ -483,6 +501,41 @@ export function growthProblems(
 }
 
 /**
+ * The commit a change is measured from: the merge base with the branch a pull request merges into,
+ * which GitHub names in GITHUB_BASE_REF, else with main. A pull request into a long-lived branch,
+ * such as e17/new-design, is measured against that branch: main may lack a list it holds, and a list
+ * absent at the base starts its own baseline. A named branch this clone lacks fails with the cause;
+ * it never falls back to main, which would let that branch's lists grow unseen.
+ */
+export function ratchetBase(
+  repositoryRoot: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const ref = `origin/${env.GITHUB_BASE_REF?.trim() || 'main'}`;
+  const found = spawnSync('git', ['merge-base', 'HEAD', ref], { cwd: repositoryRoot, encoding: 'utf8' });
+  if (found.status === 0) return found.stdout.trim();
+  throw new Error(
+    `The merge base with ${ref} cannot be read (${found.error?.message ?? found.stderr.trim()}); run git fetch origin.`,
+  );
+}
+
+/**
+ * Entries a grow-only list lost since the base. A list absent at the base is new and starts its own
+ * baseline. The owner's approval waives a loss, as a renamed file needs.
+ */
+function lossProblems(
+  list: ShrinkOnlyList,
+  base: ListEntries | null,
+  current: ListEntries,
+  growthApproved: boolean,
+): string[] {
+  if (base === null || growthApproved) return [];
+  return [...base.keys()]
+    .filter((key) => !current.has(key))
+    .map((key) => `${list.id} (${list.file}) lost "${key}"`);
+}
+
+/**
  * A file's text in a commit, or null when the commit does not hold the path.
  * Any other git failure throws, so a broken read never passes as a new list.
  */
@@ -500,8 +553,9 @@ export function committedFileText(repositoryRoot: string, commit: string, file: 
 }
 
 /**
- * Every growth of a shrink-only list between two versions of the tree. The
- * owner's approval waives growth as `growthProblems` allows, never a list that is gone.
+ * Every growth of a shrink-only list, and every loss of a grow-only one, between two versions of
+ * the tree. The owner's approval waives growth as `growthProblems` allows and a loss, never a list
+ * that is gone.
  * With `againstParent`, the merge queue's approval (scripts/ci/prepare.ts) compares
  * one commit with its parent: a list the parent lacks counts each of its entries as
  * added, so a list restored or moved into place is growth, not a new baseline; and a
@@ -526,6 +580,7 @@ export function shrinkOnlyProblems(
     if (current === null && base === null && againstParent) return [];
     if (current === null)
       return [`${list.id}: ${list.file} no longer holds the list; update SHRINK_ONLY_LISTS`];
+    if (list.direction === 'grow') return lossProblems(list, base, current, growthApproved);
     return growthProblems(list, base ?? (againstParent ? new Map() : null), current, { growthApproved });
   });
 }

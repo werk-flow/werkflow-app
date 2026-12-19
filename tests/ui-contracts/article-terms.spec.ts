@@ -169,12 +169,13 @@ const SHOTS = [
   ['Artikel mit Lesefehler', [['Preise', 'preise-fehler']]],
 ] as const;
 
+// One test an article, screen and theme: each opens the fixture, and with it loads the whole contract bundle.
 for (const width of [1280, 375]) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`captures of the tabs at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await switchScheme(page, colorScheme);
-      for (const [label, tabs] of SHOTS) {
+    for (const [label, tabs] of SHOTS) {
+      test(`captures of the tabs of „${label}“ at ${width} px, ${colorScheme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await switchScheme(page, colorScheme);
         const dialog = await openArticle(page, label);
         for (const [tab, name] of tabs) {
           const trigger = dialog.getByRole('tab', { name: tab, exact: true });
@@ -182,7 +183,7 @@ for (const width of [1280, 375]) {
           await expect(trigger).toHaveAttribute('data-state', 'active');
           await page.screenshot({ path: test.info().outputPath(`${name}-${width}-${colorScheme}.png`) });
         }
-      }
-    });
+      });
+    }
   }
 }

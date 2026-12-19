@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { OfflineTodayContact } from './offline-today-service-boundaries';
+import { loadContractBundle } from './open-fixture';
 
 // Without signal the phone shows its stored day, until a sign-out or an
 // organization switch in another tab wipes it (decision record 0010, "Device
@@ -15,8 +16,6 @@ const JOB_TITLE = 'Heizung tauschen bei Familie Muster';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -27,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'offline-today';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 });
 
 async function answerRead(

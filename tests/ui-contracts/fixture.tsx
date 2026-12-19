@@ -43,6 +43,7 @@ import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-
 import {
   CalendarBoardContractFixture,
   CalendarDayContractFixture,
+  CalendarDayLoadingFixture,
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
@@ -955,6 +956,8 @@ createRoot(root).render(
     <SiteAccessProposalContractFixture />
   ) : window.uiContractFixture === 'calendar-board' ? (
     <CalendarBoardContractFixture />
+  ) : window.uiContractFixture === 'calendar-day-loading' ? (
+    <CalendarDayLoadingFixture />
   ) : window.uiContractFixture === 'calendar-day' ? (
     <CalendarDayContractFixture />
   ) : window.uiContractFixture === 'calendar-month' ? (

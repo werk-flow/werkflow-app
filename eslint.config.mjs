@@ -742,6 +742,23 @@ const schemeSelectors = [
   { selector: 'CallExpression[callee.property.name="emulateMedia"]', message: schemeMessage },
   { selector: 'CallExpression[callee.property.value="emulateMedia"]', message: schemeMessage },
 ];
+// A script tag loaded from a file path sends every byte of the file through the browser protocol as one
+// string: the contract bundle took seconds a test that way. loadContractBundle (tests/ui-contracts/open-fixture.ts)
+// serves it as a script instead; every addScriptTag with a path is refused (lib/conventions/contract-bundle-lint.test.mjs).
+const scriptPathMessage =
+  'Load the contract bundle with loadContractBundle (tests/ui-contracts/open-fixture.ts): a script path sends the whole file through the protocol on every load.';
+const scriptPathSelectors = [
+  {
+    selector:
+      'CallExpression[callee.property.name="addScriptTag"] > ObjectExpression > Property[key.name="path"]',
+    message: scriptPathMessage,
+  },
+  {
+    selector:
+      'CallExpression[callee.property.name="addScriptTag"] > ObjectExpression > Property[key.value="path"]',
+    message: scriptPathMessage,
+  },
+];
 const testSelectors = [
   ...alwaysOnSelectors,
   ...prodRefSelectors,
@@ -749,6 +766,7 @@ const testSelectors = [
   ...persistedCastSelectors,
   ...persistedImportSelectors,
   ...schemeSelectors,
+  ...scriptPathSelectors,
 ];
 
 // Spec-lint set (docs/technical/testing.md). Spec files compose named steps
@@ -1594,6 +1612,7 @@ const eslintConfig = defineConfig([
       'ui/no-dark-color-classes': 'error',
       'ui/no-hand-built-box': 'error',
       'ui/no-raw-heading-classes': 'error',
+      'ui/pattern-parts-only': 'error',
       'ui/no-nested-card': 'error',
     },
   },

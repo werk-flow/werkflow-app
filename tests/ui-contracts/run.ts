@@ -8,6 +8,7 @@ import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { z } from 'zod';
 import { REACT_COMPILER_OPTIONS } from '@/lib/react-compiler';
+import { CONTRACT_BUNDLE_MINIFY } from '@/lib/testing/contract-bundle-minify';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
@@ -49,6 +50,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
       outdir: directory,
       target: 'browser',
       format: 'iife',
+      minify: CONTRACT_BUNDLE_MINIFY,
       define: {
         'process.env.NODE_ENV': JSON.stringify('production'),
         'process.env.NEXT_PUBLIC_SUPABASE_URL': JSON.stringify(CONTRACT_SUPABASE_URL),

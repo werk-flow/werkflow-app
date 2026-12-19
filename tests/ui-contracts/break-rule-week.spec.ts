@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { formatDuration } from '@/lib/time-tracking/helpers';
+import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
@@ -10,8 +11,6 @@ declare global {
 
 async function mountBreakRuleWeek(page: Page): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   // Wednesday, 9 September 2026: the rule changed on Tuesday morning.
   await page.clock.install({ time: new Date('2026-09-09T10:00:00Z') });
   await page.route('http://localhost/ui-contracts**', (route) =>
@@ -24,7 +23,7 @@ async function mountBreakRuleWeek(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.uiContractFixture = 'break-rule-week';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 }
 
 function dayBar(page: Page, region: string, day: string) {

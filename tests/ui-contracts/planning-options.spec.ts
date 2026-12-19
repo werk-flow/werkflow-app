@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.clock.install({ time: new Date('2026-09-30T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-30T10:00:01Z'));
   await page.route('http://localhost/ui-contracts', (route) =>
@@ -17,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'planning-options';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 });
 
 test('failed continuation retries the same page and selected records survive another search', async ({

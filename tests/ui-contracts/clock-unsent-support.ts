@@ -5,6 +5,7 @@ import type { LiveClockState } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
 import { clockStatus } from '../golden/support/steps/time-tracking';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { loadContractBundle } from './open-fixture';
 
 // What the clock's unsent-event contracts share (clock-unsent*.spec.ts): the clock as the page
 // mounts it, the server route that records every envelope and its answer, and the device's rows.
@@ -83,8 +84,6 @@ export async function mountClock(
   readiness: RegExp = /^Bereit/,
 ): Promise<Server> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const server: Server = {
     state: initial,
     sent: [],
@@ -142,7 +141,7 @@ export async function mountClock(
   });
   // What the device holds before the app starts.
   await page.evaluate(prepare);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByLabel('Zeitstatus')).toHaveText(readiness);
   return server;
 }

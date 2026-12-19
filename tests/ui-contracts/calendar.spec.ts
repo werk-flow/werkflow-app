@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 async function readCount(page: Page, count: number): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(count);
@@ -12,8 +13,6 @@ async function resolveRead(page: Page, index: number, label: string, success = t
 }
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -27,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'calendar';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await readCount(page, 1);
 });
 
