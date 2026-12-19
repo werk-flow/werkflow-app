@@ -116,6 +116,25 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
     await page.getByRole('row', { name: /^Normal/ }).hover();
     await expect.poll(() => paint('Normal')).toBe(shown);
   });
+  await test.step('row and month icons show the muted fill on hover', async () => {
+    const muted = await page.evaluate(() => {
+      const sample = document.body.appendChild(document.createElement('div'));
+      sample.style.backgroundColor = 'var(--muted)';
+      const fill = getComputedStyle(sample).backgroundColor;
+      sample.remove();
+      return fill;
+    });
+    for (const button of [
+      page.getByRole('region', { name: 'Buttons' }).getByLabel('Aktionen öffnen'),
+      page.getByRole('button', { name: 'Zum vorherigen Monat' }),
+      page.getByRole('button', { name: 'Zum nächsten Monat' }),
+    ]) {
+      await expect(button).toHaveCSS('width', '32px');
+      await expect(button).toHaveCSS('height', '32px');
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', muted);
+    }
+  });
   expect(failures).toEqual([]);
 });
 
@@ -411,14 +430,18 @@ for (const width of [375, 1280]) {
         const sample = document.body.appendChild(document.createElement('div'));
         sample.style.backgroundColor = 'var(--sidebar)';
         sample.style.borderColor = 'var(--border)';
-        const { backgroundColor, borderTopColor } = getComputedStyle(sample);
+        sample.style.color = 'var(--sidebar-accent)';
+        const { backgroundColor, borderTopColor, color } = getComputedStyle(sample);
         sample.remove();
-        return { backgroundColor, borderTopColor };
+        return { backgroundColor, borderTopColor, hover: color };
       });
       await expect(bar).toHaveCSS('background-color', tokens.backgroundColor);
       await expect(bar).toHaveCSS('outline-color', tokens.borderTopColor);
       await expect(bar).toHaveCSS('outline-width', '1px');
       await expect(bar).toHaveCSS('outline-style', 'solid');
+      await first.hover();
+      await expect(first).toHaveCSS('background-color', tokens.hover);
+      await expect(first).toHaveCSS('text-decoration-line', 'underline');
     }
     await placeGrundlagenProbes(page);
     expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
