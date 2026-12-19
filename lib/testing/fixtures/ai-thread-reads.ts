@@ -69,7 +69,7 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
 }
 
 // A thread waits for its author only on their own approval that is pending and not expired; the row
-// previews its newest message with words, without Markdown.
+// previews its newest message that has more than white space and Markdown marks, without Markdown.
 {
   const previewed = '40000000-0000-4000-8000-000000000003';
   // The stand-in database keeps the seeded embed in table order, newest first as the read orders it.
@@ -81,6 +81,7 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
     updated_at: '2026-11-26T08:00:00.000Z',
     ai_thread_items: [
       { kind: 'assistant_message', body: { text: '** **' } },
+      { kind: 'assistant_message', body: { text: '> `# ~~ ~~`' } },
       { kind: 'assistant_message', body: { text: '\n\n' } },
       { kind: 'assistant_message', body: { text: '' } },
       { kind: 'tool_call', body: { label: 'Aufträge finden' } },
@@ -99,6 +100,19 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
       created_at: '2026-11-26T09:00:00.000Z',
       ...fields,
     });
+  // A message without letters keeps its line when the preview keeps it: an emoji answer is not skipped.
+  const emoji = '40000000-0000-4000-8000-000000000004';
+  tableRows(world, 'ai_threads').push({
+    id: emoji,
+    organization_id: organizationId,
+    user_id: world.callerId,
+    title: 'Danke',
+    updated_at: '2026-11-25T08:00:00.000Z',
+    ai_thread_items: [
+      { kind: 'user_message', body: { text: '👍' } },
+      { kind: 'user_message', body: { text: 'Hallo' } },
+    ],
+  });
   approval('44000000-0000-4000-8000-000000000001', previewed, { user_id: OTHER_USER_ID });
   approval('44000000-0000-4000-8000-000000000002', previewed, { expires_at: '2026-01-01T00:00:00.000Z' });
   approval('44000000-0000-4000-8000-000000000003', previewed, { status: 'approved' });
@@ -122,6 +136,11 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
     page.threads.find((thread) => thread.id === previewed)?.preview,
     'Die Wartung ist für Freitag geplant.',
     'the row previews the newest message with words, without Markdown',
+  );
+  assert.equal(
+    page.threads.find((thread) => thread.id === emoji)?.preview,
+    '👍',
+    'the row previews the newest message the preview keeps, an emoji too',
   );
   tableRows(world, 'ai_approvals').length = 0;
 }

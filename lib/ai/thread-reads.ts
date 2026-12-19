@@ -51,8 +51,11 @@ function turnFailureSentence(code: string | undefined): string | null {
   return AI_TURN_FAILURE_MESSAGES[isTurnFailure(code) ? code : 'interrupted'];
 }
 
-/** A letter or digit, read alike by Postgres `~` and the in-memory admin's JavaScript. */
-const HAS_WORDS = '[0-9A-Za-zÀ-ÖØ-öø-ÿ]';
+/**
+ * A character the chat list's line keeps (`threadPreview`): neither white space nor a Markdown mark it strips.
+ * Read alike by Postgres `~` and the in-memory admin's JavaScript.
+ */
+const KEPT_BY_THE_LINE = '[^\\s*_~`#>]';
 
 /** A page of the caller's threads in the organization, with whether more follow. */
 export async function getAiThreadPage(
@@ -64,15 +67,15 @@ export async function getAiThreadPage(
   if (!auth.success) return auth;
   const { orgId, userId } = auth.context;
   const supabase = await createSupabaseServerClient();
-  // Each thread with its last message that has words: a letter or digit, so neither white space nor Markdown
-  // syntax alone (`** **`, `---`) hides an older message. A failed answer without words shows the one before.
+  // Each thread with its last message that keeps a character on the line: white space or Markdown marks alone
+  // (`** **`) never empty it, and an emoji answer still shows. A failed answer without text shows the one before.
   let query = supabase
     .from('ai_threads')
     .select('id, title, updated_at, ai_thread_items(body)')
     .eq('organization_id', orgId)
     .eq('user_id', userId)
     .in('ai_thread_items.kind', ['user_message', 'assistant_message'])
-    .filter('ai_thread_items.body->>text', 'match', HAS_WORDS)
+    .filter('ai_thread_items.body->>text', 'match', KEPT_BY_THE_LINE)
     .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
     .limit(1, { referencedTable: 'ai_thread_items' });
   const before = parsed.data.before;
