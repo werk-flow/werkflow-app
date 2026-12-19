@@ -1,4 +1,5 @@
 // Rule test: a carried-over lab reference re-keys exactly one recorded reference to the current digest.
+// check:changed scans lib/testing/gateway-clients.ts
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -19,7 +20,11 @@ import { getLabStep } from './lab-steps';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 
-for (const counter of ['lib/testing/lab-shapes.ts', 'lib/testing/route-render-count.ts']) {
+for (const counter of [
+  'lib/testing/lab-shapes.ts',
+  'lib/testing/route-render-count.ts',
+  'lib/testing/gateway-clients.ts',
+]) {
   test(`a change to ${counter}, which decides lab counts, orphans the lab references`, () => {
     const step = getLabStep('lab.field.clock-out');
     const copy = mkdtempSync(join(tmpdir(), 'lab-digest-'));
@@ -31,6 +36,7 @@ for (const counter of ['lib/testing/lab-shapes.ts', 'lib/testing/route-render-co
         'tests/audit/support/lab-recorder.ts',
         'lib/testing/lab-shapes.ts',
         'lib/testing/route-render-count.ts',
+        'lib/testing/gateway-clients.ts',
       ]) {
         mkdirSync(dirname(join(copy, file)), { recursive: true });
         copyFileSync(resolve(repositoryRoot, file), join(copy, file));

@@ -52,6 +52,8 @@ const config: KnipConfig = {
         'lib/**/*.test.{ts,tsx,mjs}',
         // Spawned by path from unit tests and the runner, never imported.
         'lib/testing/runner/file-lock-worker.ts!',
+        // Loaded with node --import by the local test server (scripts/test-server.ts).
+        'lib/testing/runner/gateway-client-preload.mjs!',
         'lib/testing/fixtures/*.{ts,tsx}',
         'scripts/*.ts!',
         'scripts/migration/*.ts!',

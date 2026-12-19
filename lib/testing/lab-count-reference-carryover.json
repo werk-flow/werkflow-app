@@ -2,106 +2,106 @@
   "reason": "A carry-over entry re-keys one lab reference to a new measurement digest when the measured code changed without changing what it counts; each entry names its own reason.",
   "entries": [
     {
-      "stepId": "lab.admin.settings-open",
-      "fromDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
-      "toDigest": "8936ba3bdda0d06cca0dd052a45166d99ffa91f5b02c4dc265cc84bf9a772eba",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.admin.tasks-open",
-      "fromDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
-      "toDigest": "f038f9a1a37d97debe9a337346a524ea4a6d57f7f274b3a83e3e1726d3aef568",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.field.checklist-tick",
-      "fromDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
-      "toDigest": "8802290761c8c251eb74f3aba8aa8bc69dace2f77af42401c04369ed53c0e1d1",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.field.clock-in",
-      "fromDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
-      "toDigest": "966d1e6eafb0e1d4a7cd07566e972e14b21dffd5f90472fa4c780496640cf7b0",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.field.clock-out",
-      "fromDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
-      "toDigest": "af42ef7e13285d1b280c5a0fe4ea30cb2670aec1ef3dfd0c40849803ea008646",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
       "stepId": "lab.field.cold-start",
       "fromDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
-      "toDigest": "5da8fde20e786fa9b6932909d72dedaa8d70ec19bd425134c07f4ef80637549a",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.field.evidence-add",
-      "fromDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
-      "toDigest": "52234921190ed8770470874630dff1beed2f02238a49aceb58143c8921eaff5a",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.field.idle-clocked-in",
-      "fromDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
-      "toDigest": "c318661f9908988bf373b578e4a3e91aa902c4403ba49f46cc3586268903016c",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+      "toDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
     },
     {
       "stepId": "lab.field.job-open",
       "fromDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
-      "toDigest": "1ba2af3b7e8417339e3c79bf52160db79fa5e19d39472405b500a10f27aef750",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+      "toDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.field.checklist-tick",
+      "fromDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
+      "toDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.field.evidence-add",
+      "fromDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
+      "toDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.field.clock-in",
+      "fromDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
+      "toDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.field.idle-clocked-in",
+      "fromDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
+      "toDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.field.clock-out",
+      "fromDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
+      "toDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
     },
     {
       "stepId": "lab.office.cold-start",
       "fromDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
-      "toDigest": "847b9bf9267ce1668e5bbc99d369d63d674129fd06dee31960adb1491040f1f6",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.office.customer-find",
-      "fromDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
-      "toDigest": "061f71e52886095fbcc4ef5c6f90b613edf11bc5c65c4389b608804dc4aa6f28",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.office.entry-open",
-      "fromDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
-      "toDigest": "99c89eb2ec91f61bb7f60a8c5fdc0bb6f314c1ac2ecc737415061c7662b1a0fa",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.office.job-back",
-      "fromDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
-      "toDigest": "5bb872ffadc17bef9f8afd669435bfce40641ee9b53f3415fc6b5fc855b2729e",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
-    },
-    {
-      "stepId": "lab.office.job-create",
-      "fromDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
-      "toDigest": "584368080561bce6034c6a72581b041fdf040608fd5fe06f466f4007e7a6d7fd",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+      "toDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
     },
     {
       "stepId": "lab.office.job-open",
       "fromDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
-      "toDigest": "dfe3ca4f2c80ba0bf71a4b0dbb236a1eb876c48faad4251040f56e35ced9dbeb",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+      "toDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
     },
     {
-      "stepId": "lab.office.time-approve",
-      "fromDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
-      "toDigest": "846a738753888ea3f2551584c934a941a26ebffa7c59020be7982e37d0df45ce",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+      "stepId": "lab.office.job-back",
+      "fromDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
+      "toDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.office.customer-find",
+      "fromDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
+      "toDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.office.job-create",
+      "fromDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
+      "toDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.office.entry-open",
+      "fromDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
+      "toDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
     },
     {
       "stepId": "lab.office.visit-move",
       "fromDigest": "c8cec1d7058904e7f756a013f07d5a9a5e9807d1917f9ddcb0d041d728267ac0",
-      "toDigest": "4bcd101688264a01b6f72feda84dff8584aaf88aafd9445660d36007c2660f15",
-      "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+      "toDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.office.time-approve",
+      "fromDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
+      "toDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.admin.tasks-open",
+      "fromDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
+      "toDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+    },
+    {
+      "stepId": "lab.admin.settings-open",
+      "fromDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
+      "toDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
+      "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
     }
   ]
 }
