@@ -97,6 +97,7 @@ async function deleteLostStart(
   log: (line: string) => void,
 ): Promise<void> {
   const found = await client.list({ start }).catch((error: unknown) => {
+    // -- The failed create still throws; a failed search is logged, and Boat's time limit ends such a machine.
     log(`Looking for a machine the failed start may have left failed: ${String(error)}.`);
     return [];
   });
