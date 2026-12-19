@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-evidence';
@@ -20,8 +21,59 @@ export const SELECTION_SOURCES = [
   'eslint-rules/*.mjs',
 ];
 
-/** The branch `check:changed` compares with: the merge base of HEAD and this ref. */
-export const CHANGED_CHECK_BASE = 'origin/main';
+/** The branch a change merges into when neither `--base` nor an open pull request names one. */
+const DEFAULT_BASE_BRANCH = 'main';
+const USAGE = 'Usage: bun run check:changed [--base <branch>]';
+
+/**
+ * The branch `check:changed` compares with: `--base <branch>`, else the base of the branch's open
+ * pull request, else main. A PR into another branch, such as an epic's, is checked against that
+ * branch, as CI checks it.
+ */
+export function changedCheckBaseBranch(
+  argv: readonly string[],
+  pullRequestBase: () => string | null,
+): { branch: string; source: 'argument' | 'pull request' | 'default' } {
+  if (argv.length > 0) {
+    const [flag = '', value] = argv;
+    const named =
+      argv.length === 2 && flag === '--base'
+        ? value
+        : argv.length === 1
+          ? /^--base=(.+)$/.exec(flag)?.[1]
+          : undefined;
+    if (!named) throw new Error(USAGE);
+    return { branch: named.replace(/^origin\//, ''), source: 'argument' };
+  }
+  const fromPullRequest = pullRequestBase();
+  if (fromPullRequest) return { branch: fromPullRequest, source: 'pull request' };
+  return { branch: DEFAULT_BASE_BRANCH, source: 'default' };
+}
+
+/**
+ * The commit `check:changed` diffs from: the tip of `origin/<branch>`, fetched now. CI checks a pull
+ * request merged with its base branch's tip, so a HEAD that lacks that tip is refused: its diff
+ * would hold the base's newer commits, and the check would miss the rules they added. A failed
+ * fetch is refused too, since the last fetched tip may be one HEAD already holds.
+ */
+export function changedCheckBaseCommit(repositoryRoot: string, branch: string): string {
+  const ref = `origin/${branch}`;
+  const git = (...args: string[]) => spawnSync('git', args, { cwd: repositoryRoot, encoding: 'utf8' });
+  // An explicit destination: a clone that tracks fewer branches would leave the ref behind.
+  const fetched = git('fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/${ref}`);
+  if (fetched.status !== 0)
+    throw new Error(
+      `git fetch origin ${branch} failed (${fetched.error?.message ?? fetched.stderr.trim()}); the check needs the base's current tip.`,
+    );
+  const tip = git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+  if (tip.status !== 0) throw new Error(`git has no ${ref}; run git fetch origin ${branch}.`);
+  const commit = tip.stdout.trim();
+  if (git('merge-base', '--is-ancestor', commit, 'HEAD').status !== 0)
+    throw new Error(
+      `HEAD lacks the tip of ${ref} (${commit.slice(0, 12)}), which CI merges in before it checks. Merge ${ref}, then run check:changed again.`,
+    );
+  return commit;
+}
 
 const FORMATTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs|json|jsonc|css)$/;
 const LINTED = /\.(?:ts|tsx|mts|cts|mjs|js|jsx|cjs)$/;

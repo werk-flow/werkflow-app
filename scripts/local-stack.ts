@@ -17,7 +17,6 @@ import {
   type SyncDecision,
   syncDecision,
 } from '../lib/testing/local-stack/stack-sync';
-import { CHANGED_CHECK_BASE } from '../lib/testing/runner/changed-check';
 import { StackHeldError, withStackLock } from '../lib/testing/runner/stack-lock';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 
@@ -38,6 +37,8 @@ import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock
 const repositoryRoot = resolve(import.meta.dir, '..');
 const DATABASE = 'supabase_db_werkflow-app';
 const EDGE_RUNTIME = 'supabase_edge_runtime_werkflow-app';
+/** The shared stack follows main, whatever branch this checkout merges into. */
+const MAIN = 'origin/main';
 const say = (line: string) => console.info(`[stack] ${line}`);
 
 const [action, ...flags] = process.argv.slice(2);
@@ -106,16 +107,15 @@ function supabase(folder: string, args: readonly string[]): boolean {
  */
 async function withMain<T>(work: (folder: string, commit: string) => Promise<T>): Promise<T> {
   if (git(['fetch', '--quiet', 'origin', 'main']).status !== 0)
-    say(`git fetch failed; using ${CHANGED_CHECK_BASE} as last fetched.`);
-  const commit = git(['rev-parse', '--short=12', CHANGED_CHECK_BASE]).stdout.toString().trim();
-  const archive = git(['archive', '--format=tar', CHANGED_CHECK_BASE, 'supabase']);
-  if (!commit || archive.status !== 0)
-    throw new Error(`git cannot read ${CHANGED_CHECK_BASE}; fetch it first.`);
+    say(`git fetch failed; using ${MAIN} as last fetched.`);
+  const commit = git(['rev-parse', '--short=12', MAIN]).stdout.toString().trim();
+  const archive = git(['archive', '--format=tar', MAIN, 'supabase']);
+  if (!commit || archive.status !== 0) throw new Error(`git cannot read ${MAIN}; fetch it first.`);
   mkdirSync(join(homedir(), '.cache'), { recursive: true });
   const folder = mkdtempSync(join(homedir(), '.cache', 'werkflow-stack-'));
   try {
     const unpacked = spawnSync('tar', ['-x', '-C', folder], { input: archive.stdout });
-    if (unpacked.status !== 0) throw new Error(`Unpacking ${CHANGED_CHECK_BASE}'s supabase folder failed.`);
+    if (unpacked.status !== 0) throw new Error(`Unpacking ${MAIN}'s supabase folder failed.`);
     return await work(folder, commit);
   } finally {
     rmSync(folder, { recursive: true, force: true });
