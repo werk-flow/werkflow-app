@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
 import { CONTRACT_SESSION_COOKIE, CONTRACT_SUPABASE_URL } from './supabase-contract-env';
+import { loadContractBundle } from './open-fixture';
 
 const STORED_ACCOUNT = '00000000-0000-4000-8000-000000000001';
 const LINKED_ACCOUNT = '00000000-0000-4000-8000-000000000002';
@@ -63,8 +64,6 @@ async function openWithTokenLink(
   { storedSession }: { storedSession: boolean },
 ): Promise<string[]> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const linkedCredentialUses: string[] = [];
   await page.route(`${CONTRACT_SUPABASE_URL}/**`, (route) => {
     const request = route.request();
@@ -102,7 +101,7 @@ async function openWithTokenLink(
   await page.evaluate((name) => {
     window.uiContractFixture = name;
   }, fixture);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
   return linkedCredentialUses;
 }

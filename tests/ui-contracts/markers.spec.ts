@@ -168,6 +168,13 @@ for (const [engine, connect] of Object.entries(ENGINES)) {
       await connected?.close();
     });
 
+    // Each engine reads the served bundle in its own way (loadContractBundle); a wrong charset turns
+    // every umlaut into two stray characters.
+    test('the page keeps the German text of the bundle', async () => {
+      await expect(page.getByRole('main').getByText('Ändert sich ein Baustein')).toBeVisible();
+      expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/[ÃÂ]/);
+    });
+
     test('a marker has one size and no line grows with it', async () => {
       const sizes = await markers(page)
         .locator(DISC)

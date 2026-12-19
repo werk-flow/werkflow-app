@@ -4,6 +4,7 @@ import type { LiveClockState } from '@/lib/time-tracking/types';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { FIRST_REFRESH_WAIT_MS } from '@/components/dashboard/worker-start-timing';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { loadContractBundle } from './open-fixture';
 
 // A field worker's start page shows today and nothing else: the Einsätze of
 // the phone's stored day, the clock with today's working time, and the own
@@ -114,8 +115,6 @@ const STOPPED_CLOCK: LiveClockState = {
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -138,7 +137,7 @@ async function openStart(
   await page.evaluate((answer) => {
     window.workerStartDevice = answer;
   }, device);
-  await page.addScriptTag({ path: process.env.WERKFLOW_UI_CONTRACT_BUNDLE ?? '' });
+  await loadContractBundle(page);
 }
 
 const einsaetze = (page: Page) => MAIN(page).getByRole('list', { name: 'Deine Einsätze heute' });

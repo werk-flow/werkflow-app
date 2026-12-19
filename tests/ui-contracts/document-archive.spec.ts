@@ -1,10 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.clock.install({ time: new Date('2026-11-07T10:00:00Z') });
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
@@ -17,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'document-archive';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 });
 
 function documentDate(page: Page) {

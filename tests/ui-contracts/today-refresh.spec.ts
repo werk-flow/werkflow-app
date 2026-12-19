@@ -3,7 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { TODAY_DATABASE, TODAY_HOLDER_KEY, TODAY_WIPE_KEY } from '@/lib/field-sync/device/today-wipe';
-import { openContractFixture } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 import { TODAY_CONTRACT_ORGANIZATIONS, TODAY_CONTRACT_USER } from './today-refresh-world';
 
 /** The Berlin business day of `now` and its end, as the server's snapshot names them (lib/field-sync/today.ts). */
@@ -72,8 +72,6 @@ test('a refresh code that fails to load warns the worker and offers a reload, wi
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const uncaught: string[] = [];
   page.on('pageerror', (error) => uncaught.push(error.message));
   await page.route('http://localhost/ui-contracts**', (route) =>
@@ -86,7 +84,7 @@ test('a refresh code that fails to load warns the worker and offers a reload, wi
   await page.evaluate(() => {
     window.uiContractFixture = 'today-refresh';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 
   await expect(page.getByRole('alert')).toContainText(
     'Deine Einsätze von heute sind auf diesem Gerät nicht für offline gespeichert.',
