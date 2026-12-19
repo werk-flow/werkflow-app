@@ -11,35 +11,6 @@ import type { MaterializedOccurrence, PlanningAssignmentDraft } from './types';
 type SourceAssignmentRow = { employee_record_id: string; team_source_id: string | null };
 
 /**
- * An occurrence's current assignments, as drafts the edit keeps by default, and the ids of their
- * rows, which the edit's save replaces (lib/planning/occurrence-save-echo.ts).
- */
-export async function readOccurrenceAssignments(
-  admin: AdminClient,
-  orgId: string,
-  occurrenceId: string,
-): Promise<ActionResult<{ assignments: PlanningAssignmentDraft[]; rowIds: string[] }>> {
-  const { data, error } = await admin
-    .from('planning_occurrence_assignments')
-    .select('id, employee_record_id, team_source_id')
-    .eq('organization_id', orgId)
-    .eq('occurrence_id', occurrenceId);
-  if (error) {
-    logError('Failed to load occurrence assignments', error);
-    return { success: false as const, error: 'load_failed' };
-  }
-  const rows = data ?? [];
-  return {
-    success: true as const,
-    assignments: rows.map((row) => ({
-      employeeRecordId: row.employee_record_id,
-      teamSourceId: row.team_source_id,
-    })),
-    rowIds: rows.map((row) => row.id),
-  };
-}
-
-/**
  * The direct assignments an edit selects, by employee record or by member user id, checked against
  * the organization. `assignments` is null when the edit keeps the current assignments.
  */
