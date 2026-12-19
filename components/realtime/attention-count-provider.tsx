@@ -13,6 +13,7 @@ import { countAttentionItems } from '@/lib/attention/resolution';
 import type { AttentionCounts, AttentionOverview } from '@/lib/attention/types';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
+import { readCauseHeaders } from '@/lib/realtime/read-cause';
 
 const ZERO_COUNTS: AttentionCounts = {
   actionableCount: 0,
@@ -53,6 +54,7 @@ async function readAttentionCounts(signal: AbortSignal): Promise<LiveViewResult<
   const response = await fetch('/api/attention-counts', {
     cache: 'no-store',
     credentials: 'same-origin',
+    headers: readCauseHeaders(signal),
     signal,
   });
   if (!response.ok) return { ok: false };

@@ -118,6 +118,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'presentation',
       'receiver-navigation',
       'route-refresh',
+      'live-read-cause',
       'sidebar',
       'streamed-content',
       'table-columns',

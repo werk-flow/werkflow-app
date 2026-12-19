@@ -60,6 +60,14 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The read-cause contract records the counts GET and its headers at Playwright's network boundary.
+      if (
+        window.uiContractFixture === 'live-read-cause' &&
+        input === '/api/attention-counts' &&
+        (init?.method ?? 'GET') === 'GET'
+      ) {
+        return browserFetch(input, init);
+      }
       if (
         (window.uiContractFixture === 'clock' || window.uiContractFixture === 'lifecycle-field') &&
         typeof input === 'string' &&
