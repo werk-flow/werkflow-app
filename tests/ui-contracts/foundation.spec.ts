@@ -54,6 +54,7 @@ for (const width of [375, 1280]) {
       const view = selectedTab('Ansicht');
       await expect(area).toHaveAttribute('href', '/ui-contracts');
       await expect(area).toHaveAttribute('aria-current', 'page');
+      await expect(tab.getByText('2', { exact: true })).toHaveCSS('font-weight', '500');
       const measure = (active: Locator) =>
         active.evaluate((item) => {
           const label = getComputedStyle(item);
