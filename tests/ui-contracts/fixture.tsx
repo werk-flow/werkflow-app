@@ -38,7 +38,7 @@ import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { WaitLineContractFixture } from './wait-line-boundaries';
 import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
-import { SidebarFitContractFixture } from './sidebar-fit-boundaries';
+import { AppShellSkeletonContractFixture, SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
 import {
   CalendarBoardContractFixture,
@@ -911,6 +911,8 @@ createRoot(root).render(
     <SidebarContractFixture />
   ) : window.uiContractFixture === 'sidebar-fit' ? (
     <SidebarFitContractFixture />
+  ) : window.uiContractFixture === 'app-shell-skeleton' ? (
+    <AppShellSkeletonContractFixture />
   ) : window.uiContractFixture === 'lazy-dialog' ? (
     <LazyDialogContractFixture />
   ) : window.uiContractFixture === 'organization' ? (

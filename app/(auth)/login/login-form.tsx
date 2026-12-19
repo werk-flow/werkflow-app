@@ -20,6 +20,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { openVerificationStep } from '@/lib/auth/verification-step';
+import { loadDocument } from '@/lib/navigation/document-load';
 
 const loginSchema = z.object({
   email: z.string().email('Bitte gib eine gültige E-Mail-Adresse ein.'),
@@ -83,8 +84,9 @@ async function submitLogin({
       if (inviteCode && (await redeemOtpInvite(supabase, inviteCode))) return untilPageLeaves();
     }
 
-    router.replace('/');
-    router.refresh();
+    // A full load: `font-display: optional` decides once per document, so the app starts with the fonts
+    // this page has cached by now, never with the fallback this page may have drawn.
+    loadDocument('/');
     return untilPageLeaves();
   } catch {
     // A rejected request (network) must not leave the button spinning.
