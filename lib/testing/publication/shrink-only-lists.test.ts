@@ -13,44 +13,22 @@
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import {
   committedFileText,
   growthProblems,
   listEntries,
+  ratchetBase,
   SHRINK_ONLY_LISTS,
   shrinkOnlyProblems,
   type ShrinkOnlyList,
 } from './shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
-/** The trunk every pull request merges into: the merge base with it is what the change adds to. */
-const PUBLICATION_REFS = ['origin/main'];
 /** CI sets it from the owner's `approved: list growth` label on the pull request; nobody else sets it. */
 const GROWTH_APPROVED = process.env.SHRINK_ONLY_GROWTH_APPROVED === 'true';
-
-function git(...args: string[]): string {
-  return execFileSync('git', args, {
-    cwd: repositoryRoot,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-}
-
-/** The merge base with the first publication ref this clone knows; a clone with neither fails with the cause. */
-function publicationBase(): string {
-  for (const ref of PUBLICATION_REFS) {
-    try {
-      return git('merge-base', 'HEAD', ref).trim();
-    } catch {
-      // -- Try the next publication ref; exhausting all refs throws instead of approving growth.
-      // merge-base exits non-zero for a ref this clone lacks: try the next one.
-    }
-  }
-  throw new Error(`This clone knows none of ${PUBLICATION_REFS.join(', ')}; run git fetch origin.`);
-}
 
 function workingTreeText(file: string): string | null {
   const path = resolve(repositoryRoot, file);
@@ -62,8 +40,8 @@ test('every registered shrink-only list is found in the working tree', () => {
   expect(missing.map((list) => `${list.id}: ${list.file}`)).toEqual([]);
 });
 
-test('no shrink-only list grew since the merge base with the published preview', () => {
-  const base = publicationBase();
+test("no shrink-only list grew since the merge base with the PR's base branch", () => {
+  const base = ratchetBase(repositoryRoot, process.env);
   expect(
     shrinkOnlyProblems(
       (file) => committedFileText(repositoryRoot, base, file),
@@ -73,6 +51,56 @@ test('no shrink-only list grew since the merge base with the published preview',
     ),
     `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, or ask the owner (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
+});
+
+test("a PR into e17/new-design that grows a list only that branch holds fails; the owner's approval lets it pass", () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ratchet-base-'));
+  const git = (...args: string[]): string =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    ).trim();
+  const list = SHRINK_ONLY_LISTS.find(
+    (candidate) => candidate.file === 'lib/testing/drift/unconverted-screens.json',
+  );
+  if (!list) throw new Error('The unconverted screens are no shrink-only list.');
+  const save = (screens: string[]): string => {
+    mkdirSync(join(directory, 'lib/testing/drift'), { recursive: true });
+    writeFileSync(join(directory, list.file), JSON.stringify(screens));
+    git('add', '--all');
+    git('commit', '--quiet', '--no-verify', '--message', screens.join(' ') || 'empty');
+    return git('rev-parse', 'HEAD');
+  };
+  try {
+    git('init', '--quiet', '--initial-branch=main');
+    writeFileSync(join(directory, 'README.md'), 'main\n');
+    git('add', '--all');
+    git('commit', '--quiet', '--no-verify', '--message', 'Main without the list');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    // e17/new-design holds the list main lacks; the PR adds a screen to it.
+    git('update-ref', 'refs/remotes/origin/e17/new-design', save(['admin-kunden']));
+    save(['admin-kunden', 'admin-ki']);
+    const problems = (env: Record<string, string>, growthApproved = false): string[] => {
+      const base = ratchetBase(directory, env);
+      return shrinkOnlyProblems(
+        (file) => committedFileText(directory, base, file),
+        (file) => committedFileText(directory, 'HEAD', file),
+        [list],
+        { growthApproved },
+      );
+    };
+    const growth = [`unconverted screens (${list.file}) gained "admin-ki"`];
+    expect(problems({ GITHUB_BASE_REF: 'e17/new-design' })).toEqual(growth);
+    expect(problems({ GITHUB_BASE_REF: 'e17/new-design' }, true)).toEqual([]);
+    // Measured from main, the list is new there and its growth unseen: the gap the PR's base closes.
+    expect(problems({})).toEqual([]);
+    expect(() => ratchetBase(directory, { GITHUB_BASE_REF: 'e18/unknown' })).toThrow(
+      'The merge base with origin/e18/unknown cannot be read',
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 const plantedRecord: ShrinkOnlyList = {
