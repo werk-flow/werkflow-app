@@ -16,5 +16,7 @@ test('the own personnel actions keep their section and their one read while the 
   await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
   await expect(page.getByTestId('aufgaben-content')).toHaveAttribute('data-loaded', 'true');
   await expect(section).toHaveAttribute('data-contract-first-mount');
+  // The loaded marker still spans the personnel section.
+  await expect(page.getByTestId('aufgaben-content').getByTestId('personnel-own-actions')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractAufgaben.ownActionReads)).toBe(1);
 });
