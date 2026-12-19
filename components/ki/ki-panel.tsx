@@ -116,7 +116,7 @@ export function KiPanel({
   'use memo';
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+      <SheetContent size="panel">
         <KiPanelChat
           {...chat}
           header={

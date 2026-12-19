@@ -42,7 +42,7 @@ const sheetVariants = cva(
           'inset-x-0 bottom-0 border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
         left: 'inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm',
         right:
-          'inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm',
+          'inset-y-0 right-0 h-full data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
       },
     },
     defaultVariants: {
@@ -51,12 +51,14 @@ const sheetVariants = cva(
   },
 );
 
-interface SheetContentProps
-  extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>,
-    VariantProps<typeof sheetVariants> {}
+type SheetContentProps = React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content> &
+  (
+    | (VariantProps<typeof sheetVariants> & { size?: never })
+    | { side?: 'right'; size: 'panel'; className?: never }
+  );
 
 const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.Content>, SheetContentProps>(
-  ({ side = 'right', className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  ({ side = 'right', size, className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
     const returnFocus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
     return (
       <SheetPortal>
@@ -64,7 +66,14 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.C
         <SheetPrimitive.Content
           ref={ref}
           data-slot="sheet-content"
-          className={cn(sheetVariants({ side }), className)}
+          className={cn(
+            sheetVariants({ side }),
+            side === 'right' &&
+              (size === 'panel'
+                ? 'flex w-full flex-col gap-0 p-0 sm:max-w-lg sm:border-l'
+                : 'w-3/4 border-l sm:max-w-sm'),
+            className,
+          )}
           {...props}
           {...returnFocus}
         >
