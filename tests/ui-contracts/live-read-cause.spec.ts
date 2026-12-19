@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 // A live-view read that only a Realtime join catch-up asked for sends `x-werkflow-read:
 // join-catch-up` (lib/realtime/read-cause.ts), so the lab's duplicate-read guard can tell it
@@ -10,8 +11,6 @@ type Reads = { tags: string[]; held: Route[] };
 
 async function openCounts(page: Page): Promise<Reads> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const reads: Reads = { tags: [], held: [] };
   await page.route('**/api/attention-counts', async (route) => {
     reads.tags.push(route.request().headers()['x-werkflow-read'] ?? 'ohne');
@@ -41,7 +40,7 @@ async function openCounts(page: Page): Promise<Reads> {
   await page.evaluate(() => {
     window.uiContractFixture = 'live-read-cause';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   return reads;
 }
 
