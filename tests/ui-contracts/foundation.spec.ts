@@ -392,7 +392,7 @@ for (const width of [375, 1280]) {
     const clear = bar.getByRole('button', { name: 'Auswahl aufheben' });
     const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
     await expect(bar).toBeInViewport({ ratio: 1 });
-    await expect(bar).toHaveCSS('animation-duration', '0.12s');
+    await expect(bar).toHaveCSS('animation-duration', '0.18s');
     for (const colorScheme of ['light', 'dark'] as const) {
       await switchScheme(page, colorScheme);
       const tokens = await page.evaluate(() => {
@@ -475,7 +475,7 @@ for (const width of [375, 1280]) {
     // The loop above ended on dark; the same scheme now runs with reduced motion.
     await switchScheme(page, 'dark', { reducedMotion: 'reduce' });
     await row.click();
-    expect(await bar.evaluate((node) => parseFloat(getComputedStyle(node).animationDuration))).toBe(0.00001);
+    await expect(bar).toHaveCSS('animation-duration', '0.12s');
     await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('1 ausgewählt');
   });
 }

@@ -192,7 +192,12 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                       <span className="flex-1">{item.label}</span>
                       {open && open.count > 0 && (
                         <>
-                          <CountBadge tone="soft" aria-hidden="true" data-testid="sidebar-badge">
+                          <CountBadge
+                            tone="soft"
+                            aria-hidden="true"
+                            data-testid="sidebar-badge"
+                            className={isActive ? 'bg-sidebar text-sidebar-primary' : undefined}
+                          >
                             {open.count}
                           </CountBadge>
                           <span className="sr-only">{`${open.count} ${open.words}`}</span>

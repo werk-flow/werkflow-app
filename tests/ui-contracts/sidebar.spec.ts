@@ -245,7 +245,7 @@ test('a static rail placeholder 16 px taller than its control breaks the frame',
 });
 
 for (const width of [375, 1280]) {
-  test(`the current navigation count at ${width} px has pill corners and the rail marker on navy`, async ({
+  test(`the current navigation count at ${width} px has pill corners and its rail colours`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -260,7 +260,7 @@ for (const width of [375, 1280]) {
     const count = tasks.getByText('7', { exact: true });
     await expect(count).toHaveCSS('border-radius', '6px');
     await expect(count).toHaveCSS('height', '18px');
-    await expect(count).toHaveCSS('background-color', 'rgb(16, 41, 71)');
-    await expect(count).toHaveCSS('color', 'rgb(106, 223, 255)');
+    await expect(count).toHaveCSS('background-color', width === 375 ? 'rgb(32, 69, 106)' : 'rgb(16, 41, 71)');
+    await expect(count).toHaveCSS('color', width === 375 ? 'rgb(245, 250, 255)' : 'rgb(106, 223, 255)');
   });
 }

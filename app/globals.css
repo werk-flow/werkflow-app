@@ -33,25 +33,20 @@
 @utility rail {
   --background: var(--sidebar);
   --foreground: var(--sidebar-foreground);
-  --muted: var(--sidebar-accent);
+  --muted: var(--accent);
   --muted-foreground: var(--sidebar-muted-foreground);
   --accent: var(--sidebar-accent);
   --accent-foreground: var(--sidebar-accent-foreground);
-  --neutral-soft: var(--sidebar-accent);
-  --neutral-soft-foreground: var(--sidebar-accent-foreground);
-  --hover: color-mix(in oklab, var(--sidebar-accent) 50%, var(--sidebar));
+  --neutral-soft: var(--accent);
+  --neutral-soft-foreground: var(--accent-foreground);
+  --hover: color-mix(in oklab, var(--accent) 50%, var(--sidebar));
   --hover-ghost: var(--hover);
-  --hover-foreground: var(--sidebar-accent-foreground);
+  --hover-foreground: var(--accent-foreground);
   --border: var(--sidebar-border);
-  --color-border: var(--sidebar-border);
+  --color-border: var(--border);
   --ring: var(--sidebar-primary);
-  background-color: var(--sidebar);
-  color: var(--sidebar-foreground);
-  /* A count on the active entry stands out from the entry's own fill. */
-  & [aria-current='page'] {
-    --neutral-soft: var(--sidebar);
-    --neutral-soft-foreground: var(--sidebar-primary);
-  }
+  background-color: var(--background);
+  color: var(--foreground);
 }
 
 @utility press-primary {
@@ -59,41 +54,37 @@
   --press-bg: var(--primary-active);
 }
 
-@utility button-motion {
-  transition:
-    transform 100ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 100ms;
-
+@utility btn {
+  text-underline-offset: 3px;
+  /* The clock dock keeps its stationary press and standard transition. */
+  &:not([data-clock-fab] *) {
+    transition:
+      transform 100ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 100ms;
+  }
   @media (prefers-reduced-motion: no-preference) {
     &:not(:disabled, [aria-disabled='true'], [data-clock-fab] *):is(:active, [data-pressed]) {
       transform: translateY(2px);
-      /* The transform anchors this transparent hit surface. Keep it over the original
-         button, including the outline's 1 px border, so the top edge still clicks. */
+      /* The transform anchors the hit surface. Cover the original top edge,
+         including an outline button's border, even while the button moves. */
       &::after {
         content: '';
         position: absolute;
-        inset: -1px;
+        inset: -3px -1px 1px;
         border-radius: inherit;
-        transform: translateY(-2px);
       }
     }
   }
 }
 
-/* The clock's fixed dock keeps its stationary press and its existing pointer feedback. */
 @layer utilities {
-  [data-clock-fab] .button-motion {
-    transition-property: color, background-color, border-color, box-shadow;
-    transition-duration: var(--default-transition-duration);
-    transition-timing-function: var(--default-transition-timing-function);
-  }
   @media (hover: none) {
     [data-clock-fab] .press-primary {
       --press-bg: var(--primary-hover);
     }
   }
   @media (hover: hover) {
-    [data-clock-fab] .button-motion.border:hover {
+    :where([data-clock-fab]) .btn.border:hover {
       background-color: var(--hover);
       color: var(--hover-foreground);
       text-decoration: none;
@@ -893,8 +884,7 @@ body.is-dragging * {
     scroll-behavior: auto !important;
   }
   .animate-bulk-bar {
-    animation-name: wait;
-    animation-timing-function: linear;
+    animation: wait linear;
     animation-duration: 120ms !important;
   }
 }
