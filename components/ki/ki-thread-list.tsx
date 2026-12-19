@@ -6,7 +6,6 @@ import { ChatHistoryGroup, ChatHistoryLink, ChatHistoryList } from '@/components
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
-import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 
@@ -52,7 +51,6 @@ function KiThreadRow({
   thread,
   label,
   current,
-  currentWaiting,
   pressedRef,
   onOpen,
   onIntent,
@@ -60,7 +58,6 @@ function KiThreadRow({
   thread: AiThreadSummary;
   label: string;
   current: boolean;
-  currentWaiting: boolean | null;
   pressedRef: React.RefObject<string | null>;
   onOpen: (threadId: string) => void;
   onIntent: (threadId: string) => void;
@@ -74,7 +71,7 @@ function KiThreadRow({
         threadId={thread.id}
         when={{ label, dateTime: thread.updatedAt }}
         preview={thread.preview}
-        waiting={current ? (currentWaiting ?? thread.waiting) : thread.waiting}
+        waiting={thread.waiting}
         current={current}
         {...rowIntentPrefetch(() => onIntent(thread.id))}
         onPointerDown={(event) => {
@@ -100,14 +97,12 @@ function KiThreadRow({
  * opens one on pointer-down, a tap or a key on click (brief non-negotiable 2):
  * a touch that starts a scroll must not open a thread. Each thread in view,
  * and first the one the pointer moves over or the keyboard focuses, reads its
- * window ahead (use-thread-prefetch.ts). The open thread's „Wartet auf dich“
- * follows its own rows once they are read, so a decided card clears it at once.
+ * window ahead (use-thread-prefetch.ts).
  */
 export function KiThreadList({
   threads,
   currentThreadId,
-  currentWaiting,
-  renderedAt,
+  now,
   hasMore,
   loadingMore,
   onOpen,
@@ -118,10 +113,8 @@ export function KiThreadList({
 }: {
   threads: readonly AiThreadSummary[];
   currentThreadId: string | null;
-  /** Whether a change waits in the open thread, by its rows; null until they are read. */
-  currentWaiting: boolean | null;
-  /** The server's instant of the page, so the hydrating render groups as the server did. */
-  renderedAt: string;
+  /** The instant the list groups by: the server's while the page hydrates, then the minute. */
+  now: number;
   hasMore: boolean;
   loadingMore: boolean;
   onOpen: (threadId: string) => void;
@@ -134,7 +127,6 @@ export function KiThreadList({
   const listRef = useRef<HTMLUListElement>(null);
   // The thread a pointer-down opened: its click that follows opens nothing more.
   const pressedRef = useRef<string | null>(null);
-  const now = useMountedWallClockTick(60_000) ?? Date.parse(renderedAt);
   useThreadsInView(listRef, threads, onVisible, onHidden);
   if (threads.length === 0)
     return (
@@ -156,7 +148,6 @@ export function KiThreadList({
                 thread={thread}
                 label={label}
                 current={thread.id === currentThreadId}
-                currentWaiting={currentWaiting}
                 pressedRef={pressedRef}
                 onOpen={onOpen}
                 onIntent={onIntent}

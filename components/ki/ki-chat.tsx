@@ -8,12 +8,12 @@ import { ChatStart } from '@/components/shared/chat-message';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 import { KI_FIRST_CONTACT } from '@/lib/ui/ki-first-contact';
-import { failedQuestion, waitingApprovals } from '@/lib/ui/ki-rows';
+import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiReuseQuestion, useKiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
@@ -73,29 +73,42 @@ function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): rea
   return eachFileOnce([...saved.filter((message) => !keys.has(message.key)), ...turn]);
 }
 
+/**
+ * The chat list. A thread whose rows the page read shows its line and „Wartet auf dich“ from them, as they
+ * stand now: an answer that just ended, a card decided or found waiting. A running turn keeps the line it
+ * was sent with until it settles.
+ */
 function KiThreads({
   list,
   threadId,
-  waiting,
+  views,
+  runningThreadId,
   renderedAt,
   onOpen,
   prefetch,
 }: {
   list: ReturnType<typeof useThreadList>;
   threadId: string | null;
-  waiting: boolean | null;
+  views: Readonly<Record<string, ThreadView>>;
+  runningThreadId: string | null;
   renderedAt: string;
   onOpen: (threadId: string | null) => void;
   prefetch: ReturnType<typeof useThreadPrefetch>;
 }): React.JSX.Element {
   'use memo';
+  const now = useMountedWallClockTick(60_000) ?? Date.parse(renderedAt);
+  const threads = list.list.threads.map((thread) => {
+    const view = views[thread.id];
+    if (thread.id === runningThreadId || !view?.confirmed || view.failed || !view.window) return thread;
+    const rows = threadListState(view.window.messages, now);
+    return { ...thread, preview: rows.preview ?? thread.preview, waiting: rows.waiting };
+  });
   return (
     <>
       <KiThreadList
-        threads={list.list.threads}
+        threads={threads}
         currentThreadId={threadId}
-        currentWaiting={waiting}
-        renderedAt={renderedAt}
+        now={now}
         hasMore={list.list.hasMore}
         loadingMore={list.loadingMore}
         onOpen={onOpen}
@@ -295,9 +308,7 @@ export function useKiConversation(
         onAnswer={(text) => turn.send(text, turn.draft, [], true)}
       />
     );
-  // A change waits in the open thread while its card shows; unknown until its rows are read or while it runs.
-  const waiting = threadId && view?.confirmed && !live ? blocked : null;
-  return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer, waiting };
+  return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer };
 }
 
 export function KiChat(props: {
@@ -312,13 +323,9 @@ export function KiChat(props: {
 }): React.JSX.Element {
   'use memo';
   const chat = useKiChat(props);
-  const { list, threadId, openThread, known, readWindow } = chat;
+  const { list, threadId, openThread, known, readWindow, views, turn } = chat;
   const prefetch = useThreadPrefetch(known, readWindow);
-  const { waiting, ...conversation } = useKiConversation(
-    props.organizationId,
-    chat,
-    <KiIntro role={props.role} />,
-  );
+  const conversation = useKiConversation(props.organizationId, chat, <KiIntro role={props.role} />);
   const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
   return (
     <ChatPage
@@ -333,7 +340,8 @@ export function KiChat(props: {
           <KiThreads
             list={list}
             threadId={threadId}
-            waiting={waiting}
+            views={views}
+            runningThreadId={turn.live?.threadId ?? null}
             renderedAt={props.renderedAt}
             onOpen={openThread}
             prefetch={prefetch}

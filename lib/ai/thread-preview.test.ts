@@ -19,6 +19,12 @@ describe('the chat list line of a message', () => {
     expect(threadPreview('```json\n{"a": 1}\n```\n![Lieferschein](blob:x)')).toBe('{"a": 1} Lieferschein');
   });
 
+  test('underscore emphasis loses its marks, as star emphasis does', () => {
+    expect(threadPreview('_Wartung_ am Freitag, *nicht* am _Montag_.')).toBe(
+      'Wartung am Freitag, nicht am Montag.',
+    );
+  });
+
   test('a multiplication or an underscore inside a word is no emphasis', () => {
     expect(threadPreview('2 * 3 Rohre, Artikel rohr_15')).toBe('2 * 3 Rohre, Artikel rohr_15');
   });

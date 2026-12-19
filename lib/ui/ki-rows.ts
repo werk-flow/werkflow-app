@@ -5,6 +5,7 @@ import type {
   AiThreadRow,
   AiToolRow,
 } from '@/lib/ai/thread-types';
+import { threadPreview } from '@/lib/ai/thread-preview';
 import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 
 // What the WerkFlow KI timeline derives from its entries (werk-flow/werkflow-planning#533):
@@ -140,6 +141,22 @@ export function waitingApprovals(
   if (!latest) return null;
   const turn = commandOf(latest.key);
   return { turn, rows: waiting.filter((row) => commandOf(row.key) === turn) };
+}
+
+/**
+ * A read thread's line and „Wartet auf dich“ in the chat list, from its own rows, which are newer than the
+ * list's read: the newest message with words, null when the rows hold none, and whether a change waits.
+ */
+export function threadListState(
+  entries: readonly AiThreadEntry[],
+  now: number,
+): { preview: string | null; waiting: boolean } {
+  const lines = entries.flatMap((entry) => {
+    const line = entry.role === 'user' || entry.role === 'assistant' ? threadPreview(entry.text) : null;
+    return line === null ? [] : [{ sequence: entry.sequence, line }];
+  });
+  const newest = lines.toSorted((left, right) => left.sequence - right.sequence).at(-1);
+  return { preview: newest?.line ?? null, waiting: waitingApprovals(entries, now) !== null };
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

@@ -12,6 +12,7 @@ import {
   failedQuestion,
   questionAnswer,
   rowRunning,
+  threadListState,
   timelineOrder,
   toolDetailLines,
   waitingApprovals,
@@ -208,6 +209,22 @@ test("only the latest settled turn's waiting changes share the card, and an expi
   // A turn still written may add changes: its card waits until the answer ends.
   const writing = message('c2:assistant', 11, { status: 'streaming' });
   expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
+});
+
+test("a read thread's list row shows its newest message with words, and waits only while its rows hold a waiting change", () => {
+  const asked = message('c1:user', 1, { text: 'Wie entlüfte ich den Heizkörper?' });
+  const answered = message('c1:assistant', 2, { text: 'Öffne das **Entlüftungsventil**.' });
+  const empty = message('c2:assistant', 5, { status: 'failed', text: '' });
+  // Rows come in any order; the newest by sequence wins.
+  expect(threadListState([answered, empty, asked], NOW)).toEqual({
+    preview: 'Öffne das Entlüftungsventil.',
+    waiting: false,
+  });
+  expect(threadListState([asked, answered, change('c1:tool:1', 3, card('pending'))], NOW).waiting).toBe(true);
+  expect(threadListState([asked, answered, change('c1:tool:1', 3, card('executed'))], NOW).waiting).toBe(
+    false,
+  );
+  expect(threadListState([tool('c1:tool:2', 4)], NOW)).toEqual({ preview: null, waiting: false });
 });
 
 test('a late settlement from another tab cannot change which failed question is the latest', () => {

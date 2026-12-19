@@ -147,6 +147,59 @@ test('a decision on its way stays with its own chat: another chat shows no card,
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
 });
 
+/** The two chats of the fixture, the first listed as waiting or not, as the list's read found it. */
+async function listChats(page: Page, firstWaiting: boolean): Promise<void> {
+  await page.addInitScript(
+    ([a, b, waits]) => {
+      window.uiContractKiListedThreads = [
+        {
+          id: a,
+          title: 'Material für die Heizung',
+          updatedAt: '2026-11-26T09:00:00.000Z',
+          preview: null,
+          waiting: waits,
+        },
+        { id: b, title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z', preview: null, waiting: false },
+      ];
+    },
+    [THREAD_A, THREAD_B, firstWaiting] as const,
+  );
+}
+
+const chatRow = (page: Page, title: string) =>
+  page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name: title });
+
+test('a decided card clears its chat’s „Wartet auf dich“ in the list, also once another chat is open', async ({
+  page,
+}) => {
+  await listChats(page, true);
+  await openWaitingCard(page);
+  const row = chatRow(page, 'Material für die Heizung');
+  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
+  await page.evaluate((decided) => {
+    window.uiContractKiDecided = { approve: [decided] };
+  }, card('executed'));
+  await waiting(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await answerHeldWrite(page, null);
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+  await chatRow(page, 'Entlüften').click();
+  await expect(chatRow(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
+test('a card the list did not know shows its chat’s „Wartet auf dich“ once read, also once another chat is open', async ({
+  page,
+}) => {
+  await listChats(page, false);
+  await openWaitingCard(page);
+  const row = chatRow(page, 'Material für die Heizung');
+  await expect(waiting(page)).toBeVisible();
+  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
+  await chatRow(page, 'Entlüften').click();
+  await expect(chatRow(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
+});
+
 for (const first of ['Material für die Heizung', 'Entlüften'] as const) {
   test(`two chats decide at once, and the one in „${first}“ settling first leaves the other busy`, async ({
     page,
