@@ -1,0 +1,97 @@
+// The questions WerkFlow KI's start offers (werk-flow/werkflow-planning#862), through the real
+// membership resolution and page readers: each figure comes from the caller's organization only,
+// an employee's from assigned work only, the Anfrage card only for the office, which alone can
+// read an Anfrage, and a failed read leaves its card out. The undated question reaches its tool.
+import assert from 'node:assert/strict';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { IDS, callTool, installAiToolWorld } from './ai-tool-world';
+
+const world = await installAiToolWorld();
+const { resolveActionContext } = await import('@/lib/org/action-context');
+const { readKiStarters } = await import('@/lib/ai/starters');
+
+const request = (n: number, organizationId: string, number: string, clientId: string, status: string) => ({
+  id: `39000000-0000-4000-8000-00000000000${n}`,
+  organization_id: organizationId,
+  request_number: number,
+  client_id: clientId,
+  status,
+  received_at: '2026-12-16T07:14:00.000Z',
+});
+// In table order, which the in-memory reads keep: the other organization's and a closed Anfrage come
+// first, so only the organization and status filters keep them off the card.
+world.tables.client_requests = [
+  request(1, ORGANIZATION_B, 'ANF-2026-0099', IDS.foreignClient, 'offen'),
+  request(2, ORGANIZATION_A, 'ANF-2026-0002', IDS.client, 'geschlossen'),
+  request(3, ORGANIZATION_A, 'ANF-2026-0001', IDS.client, 'in_klaerung'),
+];
+
+async function startersAs(role: 'admin' | 'buero' | 'employee', organizationId = ORGANIZATION_A) {
+  signInAs(world, role, organizationId);
+  world.rpcCalls = [];
+  const auth = await resolveActionContext();
+  if (!auth.success) throw new Error(`${role} must resolve`);
+  return readKiStarters(auth.context);
+}
+
+// The office: the undated job of its own (the assigned one has a date, the other organization's
+// stays out), its newest open Anfrage and the customer of the work due first.
+const anfrage = {
+  kind: 'anfrage',
+  number: 'ANF-2026-0001',
+  customer: 'Müller Haustechnik',
+  receivedAt: '2026-12-16T07:14:00.000Z',
+};
+assert.deepEqual(await startersAs('admin'), [
+  { kind: 'ohne_termin', count: 1 },
+  anfrage,
+  { kind: 'kunde', customer: 'Müller Haustechnik', count: 2 },
+]);
+assert.deepEqual(await startersAs('buero'), [
+  { kind: 'ohne_termin', count: 1 },
+  anfrage,
+  { kind: 'kunde', customer: 'Müller Haustechnik', count: 2 },
+]);
+for (const call of world.rpcCalls)
+  assert.equal(
+    call.args.p_organization_id,
+    ORGANIZATION_A,
+    `${call.name} must read the caller's organization`,
+  );
+
+// An employee finds assigned work only, as no manager, and never gets the Anfrage card.
+assert.deepEqual(await startersAs('employee'), [{ kind: 'kunde', customer: 'Müller Haustechnik', count: 1 }]);
+for (const call of world.rpcCalls) {
+  assert.equal(call.args.p_is_manager, false, `${call.name} must read as no manager`);
+  assert.equal(call.args.p_user_id, CALLER_ID, `${call.name} must read the caller's work`);
+}
+
+// The same person in the other organization sees that organization's work and Anfrage alone.
+assert.deepEqual(await startersAs('admin', ORGANIZATION_B), [
+  { kind: 'ohne_termin', count: 1 },
+  { ...anfrage, number: 'ANF-2026-0099', customer: 'Müller Bau' },
+  { kind: 'kunde', customer: 'Müller Bau', count: 1 },
+]);
+
+// „Welche Aufträge haben noch keinen Termin?“ reaches auftraege_finden as „ohne_termin“: the same reader,
+// asked for open work without a date. The dated job stays out, and the other organization's too.
+signInAs(world, 'admin');
+const undated = JSON.stringify(
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung', bereich: 'ohne_termin' }),
+);
+assert.match(
+  JSON.stringify(world.rpcCalls.findLast((call) => call.name === 'list_job_entries_page')?.args),
+  /"active":\{[^}]*"undated":true/,
+);
+assert.deepEqual(
+  ['Heizung Keller tauschen', 'Heizung Müller warten', 'Fremdfirma'].map((title) => undated.includes(title)),
+  [true, false, false],
+  'open work without a date, and only of the own organization',
+);
+
+// A failed read leaves its card out; the others stay.
+world.failingTables.add('client_requests');
+assert.deepEqual(await startersAs('admin'), [
+  { kind: 'ohne_termin', count: 1 },
+  { kind: 'kunde', customer: 'Müller Haustechnik', count: 2 },
+]);
