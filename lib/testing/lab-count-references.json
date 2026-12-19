@@ -4152,12 +4152,12 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 6, "tolerance": 0 },
+        "requests": { "reference": 5, "tolerance": 0 },
         "routeRenders": { "reference": 0, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 2, "tolerance": 0 },
-        "backendRequests": { "reference": 72, "tolerance": 1 }
+        "backgroundReads": { "reference": 1, "tolerance": 0 },
+        "backendRequests": { "reference": 62, "tolerance": 1 }
       },
       "payloads": {
         "action:/zeiterfassung": {
@@ -4319,6 +4319,30 @@
           "fromDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
           "toDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 2 clock reads measured 1,002 decoded bytes in each of five local runs on one build of 8493be43f (reference 765, floor 253, ceiling 1,277): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 6, "tolerance": 0 },
+          "to": { "reference": 5, "tolerance": 0 },
+          "runKeys": ["2026-12-19T032845594Z-4a8a99"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "backgroundReads",
+          "from": { "reference": 2, "tolerance": 0 },
+          "to": { "reference": 1, "tolerance": 0 },
+          "runKeys": ["2026-12-19T032845594Z-4a8a99"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 72, "tolerance": 1 },
+          "to": { "reference": 62, "tolerance": 1 },
+          "runKeys": ["2026-12-19T032845594Z-4a8a99"],
+          "reason": null
         }
       ]
     },

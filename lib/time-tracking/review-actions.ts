@@ -37,7 +37,7 @@ import {
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { getCurrentOrgId, verifyCurrentMembership } from './action-access';
-import { readEntriesForReview } from './review-entry-reads';
+import { readEntriesForReview, readReviewStamp } from './review-entry-reads';
 import { canAdminister } from '@/lib/org/can-administer';
 
 // The approval Server Actions: the pending queues, the review of pending
@@ -130,7 +130,10 @@ export async function reviewEntries(
       }),
     );
     if (reviewError) return timeEntryBatchFailure('Error reviewing entries:', reviewError, 'update_failed');
-    return { success: true, reviewed };
+    // Read after the commit: a stamp another writer wrote since names a commit that the
+    // list's read after this answer already sees, so covering its events stays safe.
+    const [stampedEntryId = ''] = ids;
+    return { success: true, reviewed, stamp: await readReviewStamp(admin, organizationId, stampedEntryId) };
   } catch (error) {
     logError('Unexpected error in reviewEntries:', error);
     return { success: false, error: 'unexpected_error' };
