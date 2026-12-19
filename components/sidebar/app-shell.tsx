@@ -213,7 +213,7 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
       </nav>
 
       {/* The line marks where the phone's scrolling links end: what follows is always in sight. */}
-      <div className="border-t pt-1">
+      <div className="border-t pt-2">
         {!desktop && <ProblemReportButton placement="menu" onPress={onReport} />}
         <SidebarProfileCard role={activeOrg?.role} onNavigate={onNavigate} />
       </div>
@@ -235,7 +235,7 @@ function DesktopSidebar() {
       aria-label="Seitenleiste"
       data-app-shell=""
       data-shell-region="rail"
-      className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
+      className="rail hidden h-full w-62 shrink-0 flex-col gap-0.5 border-r px-2.5 py-2 md:flex"
     >
       <DynamicSidebarContent desktop />
     </aside>

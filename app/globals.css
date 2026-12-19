@@ -49,6 +49,17 @@
   color: var(--foreground);
 }
 
+/* The name on the rail keeps the desktop label size in the phone drawer. */
+@utility profile-name {
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+@utility tab-count {
+  min-width: 18px;
+  padding-inline: 5px;
+}
+
 @utility press-primary {
   --press-fg: var(--primary-foreground);
   --press-bg: var(--primary-active);
@@ -196,13 +207,15 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   position: relative;
 }
 
-/* The bar changes shape only with its available width. Keep the same line height for the count. */
+/* Resolve the outer hairline on the page before the bar takes the rail colours. */
+@utility bar-frame {
+  outline: 1px solid var(--page-border);
+  padding: 6px 6px 6px 14px;
+}
+
+/* The bar changes shape only with its available width. */
 @layer utilities {
   @variant @max-md {
-    .bulk-count {
-      width: min-content;
-      font-size: var(--text-action);
-    }
     .bulk-choice {
       flex-direction: column;
       gap: 0;
@@ -443,6 +456,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   /* Only what floats over the page casts a shadow. float: a bar, a button or a message over the page;
      pop: a menu, a panel or a dialog. */
   --shadow-*: initial;
+  --page-border: var(--border);
   --shadow-float: 0 10px 28px rgb(9 20 34 / 0.22), 0 2px 6px rgb(9 20 34 / 0.1);
   --shadow-pop: 0 16px 40px rgb(9 20 34 / 0.18), 0 2px 6px rgb(9 20 34 / 0.08);
 

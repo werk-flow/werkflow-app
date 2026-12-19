@@ -14,20 +14,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SidebarLink } from '@/components/sidebar/sidebar-link';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ProfileCardSkeleton } from '@/components/sidebar/sidebar-skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { useSignOut } from '@/hooks/use-sign-out';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { cn } from '@/lib/utils';
-
-function ProfileCardSkeleton() {
-  return (
-    <div className="flex h-11 items-center gap-2 px-2">
-      <Skeleton className="size-7 rounded-full" />
-      <Skeleton className="h-8 flex-1" />
-    </div>
-  );
-}
 
 /** The account menu: the settings, the person's own problem reports and the sign-out. */
 function ProfileMenu({
@@ -85,12 +76,12 @@ function ProfileMenu({
 
 function profileCaption(fullName: string, role: OrgRole | undefined, isActive: boolean) {
   return (
-    <div className="min-w-0 flex-1">
-      <p className="truncate text-action leading-4 font-semibold text-accent-foreground">{fullName}</p>
+    <div className="min-w-0 flex-1 text-action leading-normal md:text-sm">
+      <p className="truncate profile-name font-semibold text-accent-foreground">{fullName}</p>
       {role && (
-        <p className={cn('truncate text-xs', !isActive && 'text-muted-foreground')}>
+        <span className={cn('text-xs leading-normal', !isActive && 'text-muted-foreground')}>
           {role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role]}
-        </p>
+        </span>
       )}
     </div>
   );
@@ -127,7 +118,7 @@ export function SidebarProfileCard({
             focusAppearance="surface"
             type="button"
             className={cn(
-              'flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left hover:bg-hover',
+              'flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-hover',
               isActive && 'bg-accent text-accent-foreground',
             )}
             aria-label="Kontomenü öffnen"

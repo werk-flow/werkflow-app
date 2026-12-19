@@ -387,7 +387,19 @@ for (const width of [375, 1280]) {
       .locator('[data-pattern="list-page"] [data-pattern-region="results"]');
     const bar = results.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
     await expect(bar).toHaveAttribute('data-pattern', 'bulk-bar');
-    await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('3 ausgewählt');
+    const count = bar.locator('[data-pattern-region="count"]');
+    await expect(count).toHaveText('3 ausgewählt');
+    await expect(count).toHaveCSS('font-size', width === 375 ? '14px' : '13px');
+    await expect(count).toHaveCSS('font-weight', '600');
+    const gap = await count.evaluate((el) => {
+      const divider = el.nextElementSibling;
+      if (!divider) throw new Error('The count needs its divider.');
+      return divider.getBoundingClientRect().left - el.getBoundingClientRect().right;
+    });
+    expect(gap).toBe(10);
+    await expect(count).toHaveCSS('height', width === 375 ? '21px' : '19.5px');
+    await expect(bar).toHaveCSS('padding', '6px 6px 6px 14px');
+    await expect(bar).toHaveCSS('height', width === 375 ? '56px' : '48px');
     const first = bar.getByRole('button', { name: 'Einplanen' });
     const clear = bar.getByRole('button', { name: 'Auswahl aufheben' });
     const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
@@ -404,8 +416,9 @@ for (const width of [375, 1280]) {
         return { backgroundColor, borderTopColor };
       });
       await expect(bar).toHaveCSS('background-color', tokens.backgroundColor);
-      await expect(bar).toHaveCSS('border-top-color', tokens.borderTopColor);
-      await expect(bar).toHaveCSS('border-top-width', '1px');
+      await expect(bar).toHaveCSS('outline-color', tokens.borderTopColor);
+      await expect(bar).toHaveCSS('outline-width', '1px');
+      await expect(bar).toHaveCSS('outline-style', 'solid');
     }
     await placeGrundlagenProbes(page);
     expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
@@ -499,15 +512,15 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   const count = bar.getByText('100 ausgewählt');
   const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
   await expect(first).toHaveCSS('flex-direction', 'column');
-  await expect(count).toHaveCSS('height', '40px');
+  await expect(count).toHaveCSS('height', '21px');
   await page.setViewportSize({ width: 480, height: 667 });
   await expect(first).toHaveCSS('flex-direction', 'row');
-  await expect(count).toHaveCSS('height', '20px');
+  await expect(count).toHaveCSS('height', '21px');
   await expect(more).toBeInViewport({ ratio: 1 });
   await expect(bar).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(first).toHaveCSS('flex-direction', 'column');
-  await expect(count).toHaveCSS('height', '40px');
+  await expect(count).toHaveCSS('height', '21px');
   await expect(first).toBeInViewport({ ratio: 1 });
   await expect(more).toBeInViewport({ ratio: 1 });
   const last = page.getByRole('checkbox', { name: 'Auftrag 100', exact: true });

@@ -15,7 +15,8 @@ declare global {
   }
 }
 
-const ORGANIZATION = 'organization-one';
+// Match the organization the harness gives the attention count provider.
+const ORGANIZATION = 'org-a';
 
 /**
  * The real app shell of one member, with the most a sidebar shows: the WerkFlow KI entry of a
