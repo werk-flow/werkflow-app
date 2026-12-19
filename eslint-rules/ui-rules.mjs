@@ -6,6 +6,8 @@ import { relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import statusStyleBaseline from './ui-status-style-ratchet.json' with { type: 'json' };
 import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
+import patternPartsBaseline from './pattern-parts-ratchet.json' with { type: 'json' };
+import convertedScreens from '../lib/testing/drift/converted-files.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
 import { emptyListSaysWhyRule } from './empty-state-rules.mjs';
@@ -2295,6 +2297,152 @@ const hoverApartFromSelectedRule = {
   },
 };
 
+// Rule 1 of the drift guard (docs/technical/drift-guard.md): a converted screen file composes the
+// pattern parts only. It imports no page frame, Tabs or Card, renders no heading of its own, and
+// sets no layout, spacing or size by class or style. A class it cannot read, such as an imported
+// recipe, counts too, so none passes unread. Each finding is keyed like the composition rules;
+// pattern-parts-ratchet.json holds the reviewed ones and only shrinks.
+const CONVERTED_FILES = new Set(Object.values(convertedScreens).flat());
+const FRAME_IMPORT =
+  /^@\/components\/(?:shared\/(?:page-header|page-shell|page-title|subpage-header)|ui\/(?:tabs|card))$/;
+const PLACEMENT_UTILITY = new RegExp(
+  `^-?(?:${[
+    // Layout: display, flex and grid with their alignment, position, overflow and stacking.
+    'flex',
+    'inline-flex',
+    'grid',
+    'inline-grid',
+    'block',
+    'inline-block',
+    'inline',
+    'contents',
+    'flow-root',
+    'table',
+    'hidden',
+    'isolate',
+    'static',
+    'fixed',
+    'absolute',
+    'relative',
+    'sticky',
+    'grow',
+    'shrink',
+    '(?:flex|grid|items|justify|content|self|place|order|col|row|auto-cols|auto-rows|basis|grow|shrink|columns|float|clear|inset|top|right|bottom|left|start|end|z|overflow)-.+',
+    // Spacing.
+    '(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-.+',
+    // Size.
+    '(?:w|h|size|min-w|max-w|min-h|max-h)-.+',
+  ].join('|')})$`,
+);
+const CLASS_JOINERS = new Set(['cn', 'clsx']);
+
+/** The class tokens an expression can produce, or null when some of them cannot be read here. */
+function readableClasses(expression, sourceCode, seen = new Set()) {
+  const node = withoutTypeWrappers(expression);
+  if (!node) return [];
+  if (node.type === 'Literal')
+    return typeof node.value === 'string'
+      ? [node.value]
+      : node.value == null || node.value === false
+        ? []
+        : null;
+  const all = (parts) => {
+    const read = parts.map((part) => readableClasses(part, sourceCode, seen));
+    return read.some((part) => part === null) ? null : read.flat();
+  };
+  if (node.type === 'TemplateLiteral') {
+    // An expression glued to text, as in `p-${size}`, builds a token no part of it names.
+    const text = (index) => node.quasis[index].value.cooked ?? node.quasis[index].value.raw;
+    if (node.expressions.some((_, index) => /\S$/.test(text(index)) || /^\S/.test(text(index + 1))))
+      return null;
+    const inner = all(node.expressions);
+    return inner && [...node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw), ...inner];
+  }
+  if (node.type === 'ConditionalExpression') return all([node.consequent, node.alternate]);
+  if (node.type === 'LogicalExpression')
+    return node.operator === '&&' ? all([node.right]) : all([node.left, node.right]);
+  if (node.type === 'BinaryExpression' && node.operator === '+') return all([node.left, node.right]);
+  if (node.type === 'ArrayExpression') return all(node.elements);
+  if (node.type === 'CallExpression')
+    return node.callee.type === 'Identifier' && CLASS_JOINERS.has(node.callee.name)
+      ? all(node.arguments)
+      : null;
+  if (node.type === 'ObjectExpression')
+    return node.properties.every((property) => property.type === 'Property' && !property.computed)
+      ? node.properties.map((property) =>
+          property.key.type === 'Identifier' ? property.key.name : String(property.key.value),
+        )
+      : null;
+  if (node.type === 'Identifier') {
+    const binding = variableOf(node, sourceCode);
+    const definition = binding?.defs.find(
+      (candidate) => candidate.type === 'Variable' && candidate.parent.kind === 'const',
+    );
+    if (!binding || seen.has(binding) || !definition?.node.init) return null;
+    return readableClasses(definition.node.init, sourceCode, new Set([...seen, binding]));
+  }
+  return null;
+}
+
+const patternPartsOnlyRule = {
+  meta: {
+    type: 'problem',
+    schema: [{ type: 'object', properties: { baseline: { type: 'boolean' } }, additionalProperties: false }],
+    messages: {
+      part: 'A converted screen composes the pattern parts only (docs/technical/drift-guard.md, rule 1): it {{what}}. [{{key}}]',
+    },
+  },
+  create(context) {
+    const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/');
+    if (!CONVERTED_FILES.has(file)) return {};
+    const occurrences = new Map();
+    const report = (node, what) => {
+      const hash = createHash('sha256').update(what).digest('hex').slice(0, 16);
+      const occurrence = (occurrences.get(hash) ?? 0) + 1;
+      occurrences.set(hash, occurrence);
+      const key = `${file}:${hash}:${occurrence}`;
+      if (context.options[0]?.baseline === false || !patternPartsBaseline.includes(key))
+        context.report({ node, messageId: 'part', data: { what, key } });
+    };
+    return {
+      ImportDeclaration(node) {
+        if (FRAME_IMPORT.test(String(node.source.value))) report(node, `imports ${node.source.value}`);
+      },
+      JSXOpeningElement(node) {
+        const name = node.name.type === 'JSXIdentifier' ? node.name.name : null;
+        if (name && /^h[1-6]$/.test(name)) report(node, `renders <${name}>`);
+        for (const attribute of node.attributes) {
+          if (attribute.type === 'JSXSpreadAttribute') {
+            report(
+              attribute,
+              `spreads ${context.sourceCode.getText(attribute.argument)}, whose classes it cannot read`,
+            );
+            continue;
+          }
+          const prop = attribute.name.type === 'JSXIdentifier' ? attribute.name.name : '';
+          const value =
+            attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : attribute.value;
+          if (prop === 'style') report(attribute, 'sets a style');
+          else if (prop === 'role' && value?.type === 'Literal' && value.value === 'heading')
+            report(attribute, 'renders a heading');
+          else if (/(?:^c|C)lassName$/.test(prop)) {
+            const classes = value ? readableClasses(value, context.sourceCode) : [];
+            if (classes === null) {
+              report(attribute, `sets ${prop} it cannot read: ${context.sourceCode.getText(value)}`);
+              continue;
+            }
+            const placed = classes
+              .join(' ')
+              .split(/\s+/)
+              .filter((token) => token && PLACEMENT_UTILITY.test(utilityOf(token)));
+            if (placed.length) report(attribute, `places by class: ${[...new Set(placed)].join(' ')}`);
+          }
+        }
+      },
+    };
+  },
+};
+
 export const uiRules = {
   rules: {
     'hover-apart-from-selected': hoverApartFromSelectedRule,
@@ -2303,6 +2451,7 @@ export const uiRules = {
     'no-pointer-focus-ring': noPointerFocusRingRule,
     'no-hand-built-box': noHandBuiltBoxRule,
     'no-raw-heading-classes': noRawHeadingClassesRule,
+    'pattern-parts-only': patternPartsOnlyRule,
     'no-nested-card': noNestedCardRule,
     'no-raw-code-fallback': noRawCodeFallbackRule,
     'label-in-spaced-container': labelInSpacedContainerRule,
