@@ -83,13 +83,13 @@ describe('sign-in full load', () => {
   });
 
   test('probes: a router push or replace is reported, a full load or a refresh is not', () => {
-    const module = (body: string) => `export async function probe(router: Router) { ${body} }`;
+    const probe = (body: string) => `export async function probe(router: Router) { ${body} }`;
     for (const body of [
       "router.replace('/');",
       "router.push('/dashboard');",
       'const nav = useRouter(); nav.push(target);',
     ]) {
-      expect(routerNavigations('app/(auth)/probe.tsx', module(body)), body).toHaveLength(1);
+      expect(routerNavigations('app/(auth)/probe.tsx', probe(body)), body).toHaveLength(1);
     }
     for (const body of [
       "loadDocument('/');",
@@ -97,7 +97,7 @@ describe('sign-in full load', () => {
       "window.location.replace('/');",
       "const steps = ['/verify']; steps.push('/');",
     ]) {
-      expect(routerNavigations('app/(auth)/probe.tsx', module(body)), body).toEqual([]);
+      expect(routerNavigations('app/(auth)/probe.tsx', probe(body)), body).toEqual([]);
     }
   });
 });

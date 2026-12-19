@@ -160,9 +160,7 @@ export function OTPForm({ email, inviteCode, className, ...props }: OTPFormProps
       return;
     }
 
-    await runSubmit(() =>
-      verifyOtpCode({ supabase, email, inviteCode, sanitizedCode, setFormError }),
-    );
+    await runSubmit(() => verifyOtpCode({ supabase, email, inviteCode, sanitizedCode, setFormError }));
   }
   return (
     <Card className={className} {...props}>
