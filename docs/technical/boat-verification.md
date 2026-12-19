@@ -39,7 +39,7 @@ Boat is unavailable when one of these happens before the results are back:
 - The run cannot be packed for Boat: an untracked dotfile or a file that looks like a credential, a file git reads as unchanged although it differs, or an `.env.local` that points elsewhere than the local stack.
 - The machine fails its setup or runs out of memory.
 - The [budget](boat-budget.md) is spent, or its spend cannot be read.
-- A path differs from `HEAD`: Boat runs only [the final verify](boat-budget.md#spend-less).
+- A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#spend-less).
 
 The run then plans locally and runs only what costs the workstation little: the SQL groups, `unit:all`, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 

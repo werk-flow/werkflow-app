@@ -42,7 +42,7 @@ Money, time and date rules get property tests of their spec's invariants.
 1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run committed, or in [the merge queue](boat-budget.md#spend-less).
 2. Before pushing, run `bun run check:changed` on changes since the merge base, uncommitted too. After merging `main`, run `bun run test:unit`.
 3. `bun run test:plan` shows why each group runs.
-4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
+4. After each commit, before pushing: `bun run test:verify` ([on Boat](boat-verification.md)).
 
 Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
