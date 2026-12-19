@@ -168,7 +168,7 @@ The [freshness contract](realtime-and-caching.md) owns the product targets. [Per
 - Scenarios live in `lib/testing/measured-scenarios.ts`, reviewed references in `lib/testing/performance-baselines.json`. A new scenario takes its boundary's budget, a cross-session one the live target.
 - Every required scenario has a reference at its measurement and workload digests. Editing measured support files moves every digest.
 - To calibrate: pass the measured groups (a scenario without a reference passes only as `comparison: 'calibrating'`; restore `'required'` after the copy). Run `bun scripts/calibrate-performance.ts --runs <up to three run keys> --reason "<review basis>"`. Review the draft under `.agent-logs/performance-calibration/` before you copy it.
-- A support-file edit that cannot change what a scenario measures re-keys the references in `lib/testing/performance-reference-carryover.json` with its reason. Any other edit recalibrates.
+- When an edit moves the digests, [move each reference to the new digest](performance.md#move-a-reference-to-a-new-digest): re-key, carry over or recalibrate.
 
 [Keep accepted screens as visual references](standards-audit.md#keep-accepted-screens-as-visual-references) owns `audit:visual`.
 
