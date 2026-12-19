@@ -59,7 +59,8 @@ export function changedCheckBaseBranch(
 export function changedCheckBaseCommit(repositoryRoot: string, branch: string): string {
   const ref = `origin/${branch}`;
   const git = (...args: string[]) => spawnSync('git', args, { cwd: repositoryRoot, encoding: 'utf8' });
-  const fetched = git('fetch', '--quiet', 'origin', branch);
+  // An explicit destination: a clone that tracks fewer branches would leave the ref behind.
+  const fetched = git('fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/${ref}`);
   if (fetched.status !== 0)
     throw new Error(
       `git fetch origin ${branch} failed (${fetched.error?.message ?? fetched.stderr.trim()}); the check needs the base's current tip.`,

@@ -373,6 +373,13 @@ test('check:changed diffs from the fetched tip of its base branch and refuses a 
   );
   git('merge', '--quiet', '--no-edit', 'origin/e17/new-design');
   expect(changedCheckBaseCommit(root, 'e17/new-design')).toBe(moved);
+  // A clone that tracks only main still reads the base's current tip.
+  git('config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main');
+  const narrowed = commitIn(origin, 'narrowed.txt');
+  expect(() => changedCheckBaseCommit(root, 'e17/new-design')).toThrow(
+    `HEAD lacks the tip of origin/e17/new-design (${narrowed.slice(0, 12)})`,
+  );
+  git('merge', '--quiet', '--no-edit', 'origin/e17/new-design');
   // Unreachable, the last fetched tip may be one HEAD already holds: the check refuses instead.
   commitIn(origin, 'unseen.txt');
   git('remote', 'set-url', 'origin', join(root, 'missing'));
