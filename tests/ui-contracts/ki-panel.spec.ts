@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { AiToolRow } from '@/lib/ai/thread-types';
 import { KI_PANEL_LAYOUT } from '@/lib/testing/drift/ki-layouts';
+import { inactiveKiSuggestions } from '@/lib/testing/drift/ki-suggestions';
 import { switchScheme } from '@/lib/testing/scheme';
 import { PANEL_THREAD } from './ki-panel-thread';
 import { openContractFixture } from './open-fixture';
@@ -57,6 +58,12 @@ for (const width of [375, 1280] as const) {
     });
     await page.getByRole('button', { name: 'Panel öffnen' }).click();
     const sheet = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
+    await expect(sheet).toHaveCSS('width', width === 375 ? '375px' : '512px');
+    await expect(sheet).toHaveCSS('border-left-width', width === 375 ? '0px' : '1px');
+    const close = sheet.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS('outline-style', 'none');
+    await expect(close).toHaveCSS('opacity', '1');
     const layout = KI_PANEL_LAYOUT;
     const panel = sheet.locator(`[data-pattern="${layout.pattern}"]`);
     await expect
@@ -73,6 +80,7 @@ for (const width of [375, 1280] as const) {
       name: 'Fasse diesen Auftrag zusammen.',
     });
     await expect(task).toBeInViewport();
+    expect(await inactiveKiSuggestions(page)).toEqual([]);
     const greeting = panel.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
     await expect(greeting).toHaveCSS('font-size', '24px');
     await expect(greeting).toHaveCSS('line-height', '26.4px');

@@ -146,13 +146,16 @@ export function ChatStart(
         )}
       </div>
       {props.kind === 'ready' && props.children}
-      <ul className="grid gap-2 @lg:gap-2.5">
+      <ul
+        className={cn(
+          'grid gap-2 pl-5 text-sm wrap-anywhere @lg:gap-2.5',
+          props.kind === 'ready' && 'list-disc',
+        )}
+      >
         {notes.map((note) => (
-          <ListRow key={note} variant="panel" skeleton={props.kind === 'loading'} asChild>
-            <li className="text-sm wrap-anywhere">
-              {props.kind === 'loading' ? <Skeleton className={cn('h-15 @lg:h-10', note)} /> : note}
-            </li>
-          </ListRow>
+          <li key={note}>
+            {props.kind === 'loading' ? <Skeleton className={cn('h-15 @lg:h-10', note)} /> : note}
+          </li>
         ))}
       </ul>
     </div>

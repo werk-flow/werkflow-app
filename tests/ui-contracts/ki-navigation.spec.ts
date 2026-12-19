@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import { expectKiHistory, KI_PHONE_SHELL_HEIGHT } from '@/lib/testing/drift/ki-history';
+import { inactiveKiSuggestions } from '@/lib/testing/drift/ki-suggestions';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { recordRenders } from './render-recorder';
@@ -386,5 +387,17 @@ for (const role of ['admin', 'buero', 'employee'] as const) {
       await document.fonts.ready;
     });
     await expectKiHistory(page, role);
+    expect(await inactiveKiSuggestions(page)).toEqual([]);
   });
 }
+
+test('the start check catches a note painted as a suggestion', async ({ page }) => {
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const note = pageBody(page).getByText('Ruf keine Nummer an', { exact: false });
+  await expect(note).toBeVisible();
+  const text = await note.evaluate((item) => {
+    item.style.backgroundColor = 'var(--panel)';
+    return item.textContent;
+  });
+  expect(await inactiveKiSuggestions(page)).toEqual([text]);
+});
