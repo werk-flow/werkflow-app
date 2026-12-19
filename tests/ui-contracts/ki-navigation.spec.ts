@@ -110,7 +110,7 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
     title: `Chat ${index + 1}`,
     updatedAt: '2026-11-26T09:00:00.000Z',
     preview: null,
-    waitingKeys: [],
+    waiting: [],
   }));
   const idOf = (title: string) => listed.find((thread) => thread.title === title)?.id;
   await page.setViewportSize({ width: 1280, height: 600 });

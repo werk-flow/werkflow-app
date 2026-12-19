@@ -4,6 +4,7 @@ import type {
   AiThreadEntry,
   AiThreadRow,
   AiToolRow,
+  AiWaitingChange,
 } from '@/lib/ai/thread-types';
 import { threadPreview } from '@/lib/ai/thread-preview';
 import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
@@ -144,26 +145,28 @@ export function waitingApprovals(
 }
 
 /**
- * A read thread's line and waiting changes in the chat list, from its own rows, which are newer than the
- * list's read: the newest message with words, null when the rows hold none, and the keys of the changes
- * that wait. The rows judge only the changes they hold; one the list found beyond them still waits.
+ * A thread's line and waiting changes in the chat list, from the rows the page last read of it, which are
+ * newer than the list's read: the newest message with words, null when the rows hold none, and the changes
+ * that wait at `now`. The rows judge only the changes they hold; one the list found beyond them waits until
+ * it expires.
  */
 export function threadListState(
   entries: readonly AiThreadEntry[],
-  listedKeys: readonly string[],
+  listed: readonly AiWaitingChange[],
   now: number,
-): { preview: string | null; waitingKeys: string[] } {
-  const lines = entries.flatMap((entry) => {
-    const line = entry.role === 'user' || entry.role === 'assistant' ? threadPreview(entry.text) : null;
-    return line === null ? [] : [{ sequence: entry.sequence, line }];
-  });
-  const newest = lines.toSorted((left, right) => left.sequence - right.sequence).at(-1);
+): { preview: string | null; waiting: AiWaitingChange[] } {
+  let preview: string | null = null;
+  // Newest first, and only until one has words: a window may hold many long messages.
+  for (const entry of entries.toSorted((left, right) => right.sequence - left.sequence)) {
+    preview = entry.role === 'user' || entry.role === 'assistant' ? threadPreview(entry.text) : null;
+    if (preview !== null) break;
+  }
   const held = new Set(entries.map((entry) => entry.key));
-  const shown = waitingApprovals(entries, now)?.rows.map((row) => row.key) ?? [];
-  return {
-    preview: newest?.line ?? null,
-    waitingKeys: [...shown, ...listedKeys.filter((key) => !held.has(key))],
-  };
+  const shown = (waitingApprovals(entries, now)?.rows ?? []).flatMap((row) =>
+    row.approval ? [{ key: row.key, expiresAt: row.approval.expiresAt }] : [],
+  );
+  const beyond = listed.filter((change) => !held.has(change.key) && Date.parse(change.expiresAt) > now);
+  return { preview, waiting: [...shown, ...beyond] };
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

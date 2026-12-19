@@ -75,8 +75,8 @@ function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): rea
 
 /**
  * The chat list. A thread whose rows the page read shows its line and „Wartet auf dich“ from them, as they
- * stand now: an answer that just ended, a card decided or found waiting. A running turn keeps the line it
- * was sent with until it settles.
+ * stand now: an answer that just ended, a card decided or found waiting. A change the list found waiting
+ * stops waiting when it expires. A running turn keeps the line it was sent with until it settles.
  */
 function KiThreads({
   list,
@@ -98,10 +98,10 @@ function KiThreads({
   'use memo';
   const now = useMountedWallClockTick(60_000) ?? Date.parse(renderedAt);
   const threads = list.list.threads.map((thread) => {
-    const view = views[thread.id];
-    if (thread.id === runningThreadId || !view?.confirmed || view.failed || !view.window) return thread;
-    const rows = threadListState(view.window.messages, thread.waitingKeys, now);
-    return { ...thread, preview: rows.preview ?? thread.preview, waitingKeys: rows.waitingKeys };
+    // The rows last read stay while a reopened thread reads again, and when that read fails.
+    const rows = thread.id === runningThreadId ? [] : (views[thread.id]?.window?.messages ?? []);
+    const state = threadListState(rows, thread.waiting, now);
+    return { ...thread, preview: state.preview ?? thread.preview, waiting: state.waiting };
   });
   return (
     <>

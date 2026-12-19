@@ -35,6 +35,14 @@ describe('the chat list line of a message', () => {
     expect(threadPreview('  \n**  **\n')).toBeNull();
   });
 
+  test('only the beginning of a long message is read, and its line ends in an ellipsis', () => {
+    // Unmatched emphasis marks over the whole message: the line comes from its beginning only.
+    const line = threadPreview(`Rohre ${'*a '.repeat(2600)}`);
+    expect(line?.startsWith('Rohre *a *a')).toBe(true);
+    expect(line?.endsWith('…')).toBe(true);
+    expect(Array.from(line ?? '').length).toBeLessThanOrEqual(160);
+  });
+
   test('a long answer is cut on a character, ending in an ellipsis', () => {
     const line = threadPreview(`${'Übergabe '.repeat(40)}`);
     expect(line).not.toBeNull();

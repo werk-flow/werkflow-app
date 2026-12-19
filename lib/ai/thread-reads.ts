@@ -95,7 +95,7 @@ export async function getAiThreadPage(
     logError('getAiThreadPage: waiting card read failed', waiting.error);
     return { success: false, error: 'load_failed' };
   }
-  const waitingKeys = Map.groupBy(waiting.data, (approval) => approval.thread_id);
+  const waitingChanges = Map.groupBy(waiting.data, (approval) => approval.thread_id);
   return {
     success: true,
     threads: data.slice(0, THREAD_PAGE_SIZE).map((thread) => {
@@ -105,7 +105,10 @@ export async function getAiThreadPage(
         title: thread.title,
         updatedAt: thread.updated_at,
         preview: body.success ? threadPreview(body.data.text) : null,
-        waitingKeys: (waitingKeys.get(thread.id) ?? []).map((approval) => approval.item_key),
+        waiting: (waitingChanges.get(thread.id) ?? []).map((approval) => ({
+          key: approval.item_key,
+          expiresAt: approval.expires_at,
+        })),
       };
     }),
     hasMore: data.length > THREAD_PAGE_SIZE,
@@ -119,7 +122,7 @@ export async function getAiThreadPage(
 function pendingApprovalsOf(caller: { orgId: string; userId: string }) {
   return createSupabaseAdminClient()
     .from('ai_approvals')
-    .select('thread_id, item_key')
+    .select('thread_id, item_key, expires_at')
     .eq('organization_id', caller.orgId)
     .eq('user_id', caller.userId)
     .eq('status', 'pending')

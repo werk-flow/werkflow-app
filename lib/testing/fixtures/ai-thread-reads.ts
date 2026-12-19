@@ -107,9 +107,12 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
   assert.deepEqual(
     page.threads
       .filter((thread) => thread.id === THREAD_ID || thread.id === previewed)
-      .map((thread) => [thread.id, thread.waitingKeys]),
+      .map((thread) => [thread.id, thread.waiting]),
     [
-      [THREAD_ID, ['44000000-0000-4000-8000-000000000004:tool:1']],
+      [
+        THREAD_ID,
+        [{ key: '44000000-0000-4000-8000-000000000004:tool:1', expiresAt: '2099-01-01T00:00:00.000Z' }],
+      ],
       [previewed, []],
     ],
     "a thread waits only on its author's own pending approval that has not expired",

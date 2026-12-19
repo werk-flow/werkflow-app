@@ -83,9 +83,20 @@ test('the message shows at once, unconfirmed until saved, and only the block bei
   await expect(page.getByRole('status')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeVisible();
   // The ended answer becomes the list's line.
-  await expect(threadLink(page, 'Welches Material brauche ich?')).toHaveAccessibleDescription(
-    /Du brauchst zwei Kugelhähne\. Dazu eine Pumpe\./,
-  );
+  const asked = threadLink(page, 'Welches Material brauche ich?');
+  await expect(asked).toHaveAccessibleDescription(/Du brauchst zwei Kugelhähne\. Dazu eine Pumpe\./);
+  // Opened again after another chat, it reads anew; a read that fails keeps the answer as the line.
+  await threadLink(page, 'Entlüften').click();
+  await expect(threadLink(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  await page.evaluate(() => {
+    window.uiContractKiReadsFail = 'background_read_failed';
+  });
+  await asked.click();
+  await expect(asked).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' }),
+  ).toBeVisible();
+  await expect(asked).toHaveAccessibleDescription(/Du brauchst zwei Kugelhähne\. Dazu eine Pumpe\./);
 });
 
 test('a message refused before its thread exists goes back into the composer with the reason', async ({

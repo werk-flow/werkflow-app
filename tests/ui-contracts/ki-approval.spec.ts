@@ -157,9 +157,9 @@ async function listChats(page: Page, firstWaiting: readonly string[]): Promise<v
           title: 'Material für die Heizung',
           updatedAt: '2026-11-26T09:00:00.000Z',
           preview: null,
-          waitingKeys: [...waits],
+          waiting: waits.map((key) => ({ key, expiresAt: '2099-01-01T00:00:00.000Z' })),
         },
-        { id: b, title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z', preview: null, waitingKeys: [] },
+        { id: b, title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z', preview: null, waiting: [] },
       ];
     },
     [THREAD_A, THREAD_B, firstWaiting] as const,
@@ -184,6 +184,16 @@ test('a decided card clears its chat’s „Wartet auf dich“ in the list, also
   await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
   await chatRow(page, 'Entlüften').click();
   await expect(chatRow(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
+  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
+  // Opened again, the chat reads anew; a read that fails keeps what its rows last showed.
+  await page.evaluate(() => {
+    window.uiContractKiReadsFail = 'background_read_failed';
+  });
+  await row.click();
+  await expect(row).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' }),
+  ).toBeVisible();
   await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
 });
 

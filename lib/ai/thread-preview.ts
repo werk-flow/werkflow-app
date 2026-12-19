@@ -4,6 +4,8 @@
 
 /** Characters of the last message the list carries; the row cuts it to its width. */
 const THREAD_PREVIEW_CHARACTERS = 160;
+/** Characters of a message the line is made from: enough for its words, and a bound on the syntax search. */
+const SOURCE_CHARACTERS = THREAD_PREVIEW_CHARACTERS * 8;
 
 /** Markdown syntax that wraps words, without the words it wraps. */
 const WRAPPERS = /(\*\*|__|~~|`+)/gu;
@@ -12,9 +14,12 @@ const WRAPPERS = /(\*\*|__|~~|`+)/gu;
  * A message's text as one line of plain words: links and images keep their
  * label, headings, list and quote marks and emphasis lose their syntax, and
  * every run of white space becomes one space. Null when no word is left.
+ * Only the message's beginning is read; a line cut there ends in an ellipsis.
  */
 export function threadPreview(text: string): string | null {
-  const plain = text
+  const source = Array.from(text);
+  const cut = source.length > SOURCE_CHARACTERS;
+  const plain = (cut ? source.slice(0, SOURCE_CHARACTERS).join('') : text)
     .replace(/^```.*$/gmu, ' ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
     .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gmu, '')
@@ -25,10 +30,9 @@ export function threadPreview(text: string): string | null {
     .trim();
   if (plain === '') return null;
   const characters = Array.from(plain);
-  return characters.length <= THREAD_PREVIEW_CHARACTERS
-    ? plain
-    : `${characters
-        .slice(0, THREAD_PREVIEW_CHARACTERS - 1)
-        .join('')
-        .trimEnd()}…`;
+  if (!cut && characters.length <= THREAD_PREVIEW_CHARACTERS) return plain;
+  return `${characters
+    .slice(0, THREAD_PREVIEW_CHARACTERS - 1)
+    .join('')
+    .trimEnd()}…`;
 }
