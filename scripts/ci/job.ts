@@ -98,6 +98,8 @@ import { repository, run, step, verify } from './run';
 //   CI_PR_HEAD_SHA  pr: the head commit this run tests, when the checkout is a merge commit on top
 //                   of it. Defaults to the checkout's commit.
 //   SHRINK_ONLY_GROWTH_APPROVED  `true` with the owner's `approved: list growth` label.
+//   GITHUB_BASE_REF pr: the branch the pull request merges into, as GitHub sets it. The shrink-only
+//                   lists measure from the merge base with it, else with main. Optional.
 //   CI_PART         The CI mirror's job parts (scripts/ci/mirror-executor.ts, lib/testing/ci/dag.ts).
 //                   `tree`: the job runs on the mirror, whose checkout is one parentless commit of
 //                   the source's tree with its workflows moved aside; that commit's message names
