@@ -115,8 +115,7 @@ function PhoneBoardDay({
       aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
     >
       <h2 className="flex items-baseline gap-2 text-sm">
-        {/* The design draws the day in the text font's 700, which the heading font does not hold. */}
-        <span className={cn('font-sans tracking-normal font-bold', column.isToday && 'text-primary-text')}>
+        <span className={cn('font-medium', column.isToday && 'text-primary-text')}>
           {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
         </span>
         {label && <span className="text-xs text-muted-foreground">{label}</span>}
