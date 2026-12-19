@@ -25,18 +25,25 @@ export function AppShellSkeleton() {
           </div>
         </main>
       </div>
-      {/* The phone's tab bar (phone-tab-bar.tsx): four tabs around the clock's free middle. */}
-      <div data-shell-region="tabs" className="rail grid h-18 shrink-0 grid-cols-5 md:hidden">
-        {[0, 1, 2, 3, 4].map((cell) =>
-          cell === 2 ? (
-            <span key={cell} />
-          ) : (
-            <div key={cell} className="flex h-full flex-col items-center gap-1 pt-2.5">
-              <Skeleton className="size-5.5 rounded-md" />
-              <Skeleton className="h-3 w-12" />
-            </div>
-          ),
-        )}
+      {/* The phone's tab bar (phone-tab-bar.tsx): four tabs around the clock's free middle, drawn by `static-tabs` (app/globals.css). */}
+      <div data-shell-region="tabs" className="static-tabs rail grid h-18 shrink-0 grid-cols-5 md:hidden">
+        <div>
+          <p />
+          <p />
+        </div>
+        <div>
+          <p />
+          <p />
+        </div>
+        <div />
+        <div>
+          <p />
+          <p />
+        </div>
+        <div>
+          <p />
+          <p />
+        </div>
       </div>
     </div>
   );
