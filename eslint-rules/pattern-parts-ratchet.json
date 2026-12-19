@@ -1,0 +1,18 @@
+[
+  "components/ki/ki-chat.tsx -> components/ui/card.tsx",
+  "components/ki/ki-chat.tsx:66d2a634fd6f72f8:1",
+  "components/ki/ki-memory.tsx:01ad19358653f352:1",
+  "components/ki/ki-memory.tsx:01ad19358653f352:2",
+  "components/ki/ki-memory.tsx:29fe71cb4d492560:1",
+  "components/ki/ki-memory.tsx:4bbbb81768241207:1",
+  "components/ki/ki-memory.tsx:4bbbb81768241207:2",
+  "components/ki/ki-memory.tsx:4bbbb81768241207:3",
+  "components/ki/ki-memory.tsx:4e94dd111e3b885c:1",
+  "components/ki/ki-memory.tsx:916f660c868066fe:1",
+  "components/ki/ki-memory.tsx:c43a12902a98daba:1",
+  "components/ki/ki-memory.tsx:cdf9182d60622e11:1",
+  "components/ki/ki-panel.tsx:0eb241999830c9c2:1",
+  "components/ki/ki-panel.tsx:66d2a634fd6f72f8:1",
+  "components/ki/ki-panel.tsx:6eded551f98aa856:1",
+  "components/ki/ki-panel.tsx:8409a2ee93deb4d5:1"
+]

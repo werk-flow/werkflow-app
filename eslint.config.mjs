@@ -1612,6 +1612,7 @@ const eslintConfig = defineConfig([
       'ui/no-dark-color-classes': 'error',
       'ui/no-hand-built-box': 'error',
       'ui/no-raw-heading-classes': 'error',
+      'ui/pattern-parts-only': 'error',
       'ui/no-nested-card': 'error',
     },
   },
