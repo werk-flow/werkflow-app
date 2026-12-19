@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { optimize } from '@tailwindcss/node';
 import tailwind from '@tailwindcss/postcss';
-import { transform } from 'lightningcss';
 import postcss from 'postcss';
 
 /**
@@ -15,7 +15,7 @@ import postcss from 'postcss';
  */
 
 /** The app's one stylesheet source; its compile is the sheet the layout imports. */
-export const STYLESHEET_SOURCE = 'app/globals.css';
+const STYLESHEET_SOURCE = 'app/globals.css';
 /** Where `next build` writes its CSS chunks. */
 const EMITTED_SHEETS = '.next/static/chunks';
 
@@ -26,12 +26,12 @@ const NEXT_FONT_CLASS = /^\.[\w-]+_(?:className|variable)\{/;
 const INFINITE_LENGTH = /\b(?:3\.40282e38|2147480000)px/g;
 
 /**
- * The rules of a stylesheet, each minified by one minifier without browser
- * targets (so a built sheet keeps its prefixes as they are), without
+ * The rules of a stylesheet, each minified by Tailwind's own optimizer, so the
+ * source's compile and a built sheet pass through the same transform, without
  * next/font's rules.
  */
 export function sheetRules(css: string): Set<string> {
-  const minified = transform({ filename: 'sheet.css', code: Buffer.from(css), minify: true }).code.toString();
+  const minified = optimize(css, { minify: true }).code;
   return new Set(
     minified
       .replace(/\/\*![^]*?\*\//g, '')
