@@ -25,8 +25,17 @@ const panel = { rows: ['header', 'conversation', 'composer'], docked: ['composer
 const memoryPage = { rows: ['header', 'fields', 'actions'] } as const;
 const memory = { pattern: 'form', 375: memoryPage, 1280: memoryPage } as const;
 
+/** The KI panel over the job, shared by the company capture and the component contract. */
+export const KI_PANEL_LAYOUT = {
+  pattern: 'chat-panel',
+  scope: 'layer',
+  375: panel,
+  1280: panel,
+} as const satisfies Layout;
+
 export const KI_LAYOUTS = {
   'admin-ki': chat,
+  'admin-ki-auftrag': KI_PANEL_LAYOUT,
   'admin-ki-freigabe': chat,
   'admin-ki-fehler': chat,
   'buero-ki': chat,
@@ -38,11 +47,3 @@ export const KI_LAYOUTS = {
   'buero-ki-gedaechtnis': memory,
   'employee-ki-gedaechtnis': memory,
 } as const satisfies Record<string, Layout>;
-
-/** The KI panel over the job sheet: a layer, no screen of its own. */
-export const KI_PANEL_LAYOUT = {
-  pattern: 'chat-panel',
-  scope: 'layer',
-  375: panel,
-  1280: panel,
-} as const satisfies Layout;

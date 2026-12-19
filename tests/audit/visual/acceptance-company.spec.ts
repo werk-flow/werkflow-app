@@ -21,7 +21,12 @@ test.afterEach(async ({}, testInfo) => {
 test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
   for (const screen of COMPANY_SCREENS)
     test(`@ACCEPT ${SET} ${screen.id}`, async ({ rolePage, browser, baseURL, world }, testInfo) => {
-      const capture = { id: screen.id, role: screen.role, view: 'page', primaryView: null } as const;
+      const capture = {
+        id: screen.id,
+        role: screen.role,
+        view: screen.dialog ? 'dialog' : 'page',
+        primaryView: null,
+      } as const;
       await inEachCompanyView(
         { rolePage, browser, baseURL, world },
         screen,
@@ -33,7 +38,17 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
               .getByText(screen.reveal, { exact: true })
               .filter({ visible: true })
               .scrollIntoViewIfNeeded();
-          await writeCapture(page, testInfo, SET, capture, screen.route, width, scheme, null, false);
+          await writeCapture(
+            page,
+            testInfo,
+            SET,
+            capture,
+            screen.route,
+            width,
+            scheme,
+            screen.dialog ? scope : null,
+            false,
+          );
         },
       );
     });
