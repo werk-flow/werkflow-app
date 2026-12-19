@@ -52,6 +52,18 @@ for (const width of [375, 1280]) {
           height: document.documentElement.scrollHeight,
         }));
         expect(size.width).toBe(width);
+        if (width === 375) {
+          // The app shell gives the hint the whole phone width. The hint adds its own gutters.
+          const hint = page.getByRole('complementary', {
+            name: 'WerkFlow installieren',
+            includeHidden: true,
+          });
+          const gutters = await hint.evaluate((el) => {
+            const { left, right } = el.getBoundingClientRect();
+            return [left, innerWidth - right];
+          });
+          expect(gutters).toEqual([16, 16]);
+        }
         // A stage cuts off what is taller than itself.
         const cutOff = await page
           .getByTestId('stage')
