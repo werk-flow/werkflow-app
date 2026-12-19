@@ -70,7 +70,7 @@ A proof is a passing result whose fingerprint matches the current inputs; a late
 
 ## How selection works
 
-Change mode compares the tree with the baseline: the latest passing automatic plan, or `HEAD`.
+Change mode compares the tree with the latest passing automatic plan, or the merge base with `origin/main`.
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
