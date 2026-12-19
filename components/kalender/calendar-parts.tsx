@@ -40,7 +40,7 @@ export const CALENDAR_TODAY_CLASS = 'h-11 text-muted-foreground sm:h-8';
 /** The shown period: its full words from the tablet up, its short form on the phone. */
 export const CALENDAR_PERIOD_CLASS = {
   full: 'hidden min-w-0 text-sm font-medium tabular-nums sm:mx-2 sm:inline',
-  compact: 'min-w-0 text-center text-sm font-medium tabular-nums sm:hidden',
+  compact: 'min-w-0 text-center text-sm font-medium whitespace-nowrap tabular-nums sm:hidden',
 } as const;
 /** A button in the header's action row. */
 export const CALENDAR_ACTION_CLASS = 'h-11 gap-2 sm:h-9';
