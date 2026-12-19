@@ -62,7 +62,7 @@ When the day's CI budget runs short, ci-alert on netcup takes PRs of [rank](#the
 
 ### The CodeRabbit queue
 
-The review broker is `ops/coderabbit-queue.py` in `werk-flow/werkflow-planning`, named after its first vendor. It runs every 10 minutes on [the netcup VM, with the PC as backup](machine-setup.md#background-jobs), so no thread has to stay alive to hand out reviews. Both vendors count per PR author, and every PR has the same author, so all leads share each vendor's budget:
+The review broker is `ops/coderabbit-queue.py` in `werk-flow/werkflow-planning`, named after its first vendor. It runs every 10 minutes on [the netcup VM](machine-setup.md#background-jobs), so no thread has to stay alive to hand out reviews. Both vendors count per PR author, and every PR has the same author, so all leads share each vendor's budget:
 
 - **CodeRabbit** (Essentials): about two reviews an hour, measured with no refusal at more than 120 reviews a week (werk-flow/werkflow-planning#29; [rate limits](https://docs.coderabbit.ai/management/rate-limits)).
 - **Greptile**: the trial ends 2026-12-11. After that, the free Starter plan gives 50 credits a month, at most 2 a day, so the broker uses it sparingly. A review takes 1 to 2 hours to arrive (werk-flow/werkflow-planning#29). Keep watching and work on something else.
