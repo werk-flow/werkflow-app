@@ -15,19 +15,7 @@ export type BuildReceipt = z.infer<typeof receiptSchema>;
 export type BuildInputs = Pick<BuildReceipt, 'sourceDigest' | 'environmentDigest'>;
 
 // These are the build's source roots, not generated output or agent archives.
-// fonts/ holds the files app/layout.tsx loads by path; patches/ rewrites dependencies at install.
-const sourceDirectories = [
-  'app',
-  'components',
-  'hooks',
-  'lib',
-  'packages',
-  'public',
-  'styles',
-  'types',
-  'fonts',
-  'patches',
-];
+const sourceDirectories = ['app', 'components', 'hooks', 'lib', 'packages', 'public', 'styles', 'types'];
 const sourceFiles = [
   'next.config.ts',
   'next.config.js',
