@@ -44,7 +44,9 @@ function openPullRequestBase(): string | null {
     { cwd: repositoryRoot, encoding: 'utf8', timeout: 30_000 },
   );
   if (found.status === 0) return found.stdout.split('\n')[0]?.trim() || null;
-  console.warn(`[check:changed] gh could not read the pull request of ${branch}: ${found.stderr.trim()}`);
+  console.warn(
+    `[check:changed] gh could not read the pull request of ${branch}: ${found.error?.message ?? found.stderr.trim()}`,
+  );
   return null;
 }
 
@@ -56,8 +58,6 @@ function checkedBase(): { branch: string; source: string; commit: string } {
       console.warn(
         `[check:changed] No --base and no open pull request: checking against origin/${branch}. Pass --base <branch> when the work merges into another branch.`,
       );
-    if (spawnSync('git', ['fetch', '--quiet', 'origin', branch], { cwd: repositoryRoot }).status !== 0)
-      console.warn(`[check:changed] git fetch failed; using origin/${branch} as last fetched.`);
     return { branch, source, commit: changedCheckBaseCommit(repositoryRoot, branch) };
   } catch (error) {
     console.error(`[check:changed] ${error instanceof Error ? error.message : String(error)}`);

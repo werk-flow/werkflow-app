@@ -341,34 +341,44 @@ test('check:changed compares with --base, else the open pull request base, else 
     expect(() => changedCheckBaseBranch(argv, noPullRequest)).toThrow('Usage: bun run check:changed');
 });
 
-test('check:changed diffs from the tip of its base branch and refuses a HEAD that lacks that tip', () => {
+test('check:changed diffs from the fetched tip of its base branch and refuses a HEAD that lacks it', () => {
+  const origin = temporaryDirectory('changed-check-origin-');
   const root = temporaryDirectory('changed-check-base-');
-  const git = (...args: string[]): string =>
-    execFileSync(
-      'git',
-      ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false', ...args],
-      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim();
-  const commit = (file: string): string => {
-    writeFileSync(join(root, file), file);
+  const gitIn =
+    (cwd: string) =>
+    (...args: string[]): string =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ).trim();
+  const commitIn = (cwd: string, file: string): string => {
+    const git = gitIn(cwd);
+    writeFileSync(join(cwd, file), file);
     git('add', file);
     git('commit', '--quiet', '--no-verify', '--message', file);
     return git('rev-parse', 'HEAD');
   };
-  git('init', '--quiet', '--initial-branch=work');
-  const epic = commit('epic.txt');
-  git('update-ref', 'refs/remotes/origin/e17/new-design', epic);
-  commit('work.txt');
+  gitIn(origin)('init', '--quiet', '--initial-branch=e17/new-design');
+  const epic = commitIn(origin, 'epic.txt');
+  const git = gitIn(root);
+  git('clone', '--quiet', origin, '.');
+  git('switch', '--quiet', '--create', 'work');
+  commitIn(root, 'work.txt');
   expect(changedCheckBaseCommit(root, 'e17/new-design')).toBe(epic);
-  // The epic moved on, so CI checks the work merged with a tip the work lacks.
-  git('switch', '--quiet', '--detach', epic);
-  const moved = commit('moved.txt');
-  git('update-ref', 'refs/remotes/origin/e17/new-design', moved);
-  git('switch', '--quiet', 'work');
+  // The epic moved on, so CI checks the work merged with a tip the work lacks; the check fetches it.
+  const moved = commitIn(origin, 'moved.txt');
   expect(() => changedCheckBaseCommit(root, 'e17/new-design')).toThrow(
     `HEAD lacks the tip of origin/e17/new-design (${moved.slice(0, 12)})`,
   );
-  git('merge', '--quiet', '--no-edit', 'refs/remotes/origin/e17/new-design');
+  git('merge', '--quiet', '--no-edit', 'origin/e17/new-design');
   expect(changedCheckBaseCommit(root, 'e17/new-design')).toBe(moved);
-  expect(() => changedCheckBaseCommit(root, 'e18/unknown')).toThrow('git has no origin/e18/unknown');
+  // Unreachable, the last fetched tip may be one HEAD already holds: the check refuses instead.
+  commitIn(origin, 'unseen.txt');
+  git('remote', 'set-url', 'origin', join(root, 'missing'));
+  expect(() => changedCheckBaseCommit(root, 'e17/new-design')).toThrow(
+    'git fetch origin e17/new-design failed',
+  );
+  git('remote', 'set-url', 'origin', origin);
+  expect(() => changedCheckBaseCommit(root, 'e18/unknown')).toThrow('git fetch origin e18/unknown failed');
 });

@@ -51,13 +51,19 @@ export function changedCheckBaseBranch(
 }
 
 /**
- * The commit `check:changed` diffs from: the tip of `origin/<branch>`. CI checks a pull request
- * merged with its base branch's tip, so a HEAD that lacks that tip is refused: its diff would hold
- * the base's newer commits, and the check would miss the rules they added.
+ * The commit `check:changed` diffs from: the tip of `origin/<branch>`, fetched now. CI checks a pull
+ * request merged with its base branch's tip, so a HEAD that lacks that tip is refused: its diff
+ * would hold the base's newer commits, and the check would miss the rules they added. A failed
+ * fetch is refused too, since the last fetched tip may be one HEAD already holds.
  */
 export function changedCheckBaseCommit(repositoryRoot: string, branch: string): string {
   const ref = `origin/${branch}`;
   const git = (...args: string[]) => spawnSync('git', args, { cwd: repositoryRoot, encoding: 'utf8' });
+  const fetched = git('fetch', '--quiet', 'origin', branch);
+  if (fetched.status !== 0)
+    throw new Error(
+      `git fetch origin ${branch} failed (${fetched.error?.message ?? fetched.stderr.trim()}); the check needs the base's current tip.`,
+    );
   const tip = git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
   if (tip.status !== 0) throw new Error(`git has no ${ref}; run git fetch origin ${branch}.`);
   const commit = tip.stdout.trim();
