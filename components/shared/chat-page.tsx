@@ -1,6 +1,13 @@
-import { ArrowLeft, Brain, ChevronRight, SquarePen } from 'lucide-react';
+import { ArrowLeft, Brain, ChevronRight, History, SquarePen } from 'lucide-react';
 import Link from 'next/link';
-import { type ComponentProps, type ReactElement, type ReactNode, type Ref, useId } from 'react';
+import {
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useId,
+} from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, type RegionState } from '@/components/shared/section';
@@ -19,18 +26,29 @@ type ConversationProps = {
   composer: ReactElement;
 };
 
+/** The phone's „Letzte Chats“, which the history button brings into view. */
+const RECENT_CHATS_ID = 'letzte-chats';
+
 /** The timeline measures its nearest PageBody. Keep the composer mounted outside that scroll region. */
 export function ChatConversation({
   start,
   conversation,
   composer,
   recent,
+  recentAction,
+  recentRef,
   panelHeader,
   width,
 }: ConversationProps &
   (
-    | { recent?: ReactElement; panelHeader?: never; width?: never }
-    | { panelHeader: ReactElement; recent?: never; width: 'narrow' }
+    | {
+        recent?: ReactElement;
+        recentAction?: ReactNode;
+        recentRef?: Ref<HTMLElement>;
+        panelHeader?: never;
+        width?: never;
+      }
+    | { panelHeader: ReactElement; recent?: never; recentAction?: never; recentRef?: never; width: 'narrow' }
   )) {
   const body = (
     <PageBody className="flex flex-col sm:py-4 md:px-8 2xl:px-10">
@@ -38,12 +56,22 @@ export function ChatConversation({
         <RegionContent state={conversation} />
       </div>
       {start && recent && (
-        <div data-pattern-region="chats" className="mt-3 space-y-1 md:hidden">
-          <SectionTitle as="h2" className="text-foreground">
-            Letzte Chats
-          </SectionTitle>
+        <section
+          ref={recentRef}
+          id={RECENT_CHATS_ID}
+          tabIndex={-1}
+          aria-labelledby={`${RECENT_CHATS_ID}-titel`}
+          data-pattern-region="chats"
+          className="mt-3 space-y-1 md:hidden"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <SectionTitle as="h2" id={`${RECENT_CHATS_ID}-titel`} className="text-foreground">
+              Letzte Chats
+            </SectionTitle>
+            {recentAction}
+          </div>
           {recent}
-        </div>
+        </section>
       )}
     </PageBody>
   );
@@ -83,7 +111,25 @@ type ChatPageProps = { title: string } & (
   | (ConversationProps &
       (
         | { kind: 'loading' }
-        | { kind: 'ready'; chats: RegionState; onNew: () => void; memory: { href: string; label: string } }
+        | {
+            kind: 'ready';
+            chats: RegionState;
+            /** The phone's start lists these under „Letzte Chats“; the desktop column lists `chats`. */
+            recentChats?: RegionState;
+            /**
+             * The person's chats in all and what shows every one on the phone's start: its history button,
+             * and „Alle N“ while `recentChats` holds fewer than `count`.
+             */
+            history?: {
+              count: number;
+              complete: boolean;
+              /** Shows every chat and moves focus to the phone's „Letzte Chats“ (`recentRef`). */
+              onShowAll: () => void;
+              recentRef: RefObject<HTMLElement | null>;
+            };
+            onNew: () => void;
+            memory: { href: string; label: string };
+          }
       ))
 );
 
@@ -247,8 +293,9 @@ function ChatHistorySkeleton() {
 }
 
 function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
+  const history = props.kind === 'ready' && props.start && props.history;
   return (
-    <div className="flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0">
+    <div className="relative flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0">
       {props.kind === 'ready' && !props.start && (
         <Button
           type="button"
@@ -281,6 +328,19 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           )
         }
       />
+      {/* Beside the phone's search and report, as the record header's phone actions: the start's title is short. */}
+      {history && history.count > 0 && (
+        <Button
+          type="button"
+          className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] z-10 md:hidden"
+          size="icon-touch"
+          variant="ghost"
+          label="Alle Chats"
+          onClick={history.onShowAll}
+        >
+          <History />
+        </Button>
+      )}
     </div>
   );
 }
@@ -297,7 +357,9 @@ export function ChatPage(props: ChatPageProps) {
       </PageShell>
     );
   const ready = props.kind === 'ready';
-  const recent = ready ? <RegionContent state={props.chats} /> : <ChatHistorySkeleton />;
+  const chats = ready ? <RegionContent state={props.chats} /> : <ChatHistorySkeleton />;
+  const recent = ready && props.recentChats ? <RegionContent state={props.recentChats} /> : chats;
+  const history = ready && props.history;
   return (
     <PageShell pattern="chat-page" className="flex-row bg-background">
       <aside
@@ -321,7 +383,7 @@ export function ChatPage(props: ChatPageProps) {
         ) : (
           <Skeleton className="mb-1.5 h-9" />
         )}
-        <div className="min-h-0 overflow-y-auto">{recent}</div>
+        <div className="min-h-0 overflow-y-auto">{chats}</div>
       </aside>
       <div data-pattern-region="conversation" className="flex min-w-0 flex-1 flex-col">
         <ChatHeader {...props} />
@@ -329,6 +391,15 @@ export function ChatPage(props: ChatPageProps) {
           start={props.start}
           conversation={props.conversation}
           composer={props.composer}
+          recentRef={history ? history.recentRef : null}
+          recentAction={
+            history &&
+            !history.complete && (
+              <Button type="button" variant="link" onClick={history.onShowAll}>
+                Alle {history.count}
+              </Button>
+            )
+          }
           recent={
             <>
               {recent}
