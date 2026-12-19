@@ -57,7 +57,8 @@ export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: r
   },
   {
     name: 'Dependencies or backend environment',
-    pattern: /^(package\.json|bun\.lock|<environment>)$/,
+    // A patch under patches/ rewrites a dependency at install (package.json, patchedDependencies).
+    pattern: /^(package\.json|bun\.lock|patches\/.+|<environment>)$/,
     groups: ['audit:security:account'],
   },
 ];
@@ -114,7 +115,13 @@ function isProductFile(file: string): boolean {
   if (isTestInput(file) || file.startsWith('lib/docs/') || file.startsWith('supabase/tests/')) return false;
   return (
     /^(app|components|hooks|lib|packages|public|styles|types|supabase)\//.test(file) ||
-    /^(proxy|middleware|instrumentation|instrumentation-client|next\.config)\.[cm]?[jt]s$/.test(file)
+    /^(proxy|middleware|instrumentation|instrumentation-client|next\.config|postcss\.config)\.[cm]?[jt]s$/.test(
+      file,
+    ) ||
+    // The fonts app/layout.tsx loads by path; fonts/build.py writes them.
+    /^fonts\/[^/]+\.woff2$/.test(file) ||
+    // A patch rewrites a dependency at install, so a pass on the old patch says nothing about the new one.
+    file.startsWith('patches/')
   );
 }
 
