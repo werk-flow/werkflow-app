@@ -6,7 +6,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
+        "measurementDigest": "5da8fde20e786fa9b6932909d72dedaa8d70ec19bd425134c07f4ef80637549a",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -50,7 +50,7 @@
         },
         "font": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -728,6 +728,30 @@
           "fromDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
           "toDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 4 clock reads measured 2,004 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,530, floor 1,018, ceiling 2,042): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
+          "toDigest": "5da8fde20e786fa9b6932909d72dedaa8d70ec19bd425134c07f4ef80637549a",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T082222489Z-6dac69"],
+          "reason": "The text font now draws Inter's default shapes with its hint program, as the signed-off design renders do; the owner approved the byte rise: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
         }
       ]
     },
@@ -736,7 +760,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
+        "measurementDigest": "1ba2af3b7e8417339e3c79bf52160db79fa5e19d39472405b500a10f27aef750",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -995,6 +1019,12 @@
           "fromDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
           "toDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
+          "toDigest": "1ba2af3b7e8417339e3c79bf52160db79fa5e19d39472405b500a10f27aef750",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -1003,7 +1033,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
+        "measurementDigest": "8802290761c8c251eb74f3aba8aa8bc69dace2f77af42401c04369ed53c0e1d1",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1261,6 +1291,12 @@
           "fromDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
           "toDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
+          "toDigest": "8802290761c8c251eb74f3aba8aa8bc69dace2f77af42401c04369ed53c0e1d1",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -1269,7 +1305,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
+        "measurementDigest": "52234921190ed8770470874630dff1beed2f02238a49aceb58143c8921eaff5a",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1477,6 +1513,12 @@
           "fromDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
           "toDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
+          "toDigest": "52234921190ed8770470874630dff1beed2f02238a49aceb58143c8921eaff5a",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -1485,7 +1527,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
+        "measurementDigest": "966d1e6eafb0e1d4a7cd07566e972e14b21dffd5f90472fa4c780496640cf7b0",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1809,6 +1851,12 @@
           "fromDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
           "toDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 3 clock reads measured 2,194 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,944, floor 1,432, ceiling 2,456): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
+          "toDigest": "966d1e6eafb0e1d4a7cd07566e972e14b21dffd5f90472fa4c780496640cf7b0",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -1817,7 +1865,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
+        "measurementDigest": "c318661f9908988bf373b578e4a3e91aa902c4403ba49f46cc3586268903016c",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1929,6 +1977,12 @@
           "fromDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
           "toDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
+          "toDigest": "c318661f9908988bf373b578e4a3e91aa902c4403ba49f46cc3586268903016c",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -1937,7 +1991,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
+        "measurementDigest": "af42ef7e13285d1b280c5a0fe4ea30cb2670aec1ef3dfd0c40849803ea008646",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -2284,6 +2338,12 @@
           "fromDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
           "toDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 3 clock reads measured 2,002 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,636, floor 1,124, ceiling 2,148): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
+          "toDigest": "af42ef7e13285d1b280c5a0fe4ea30cb2670aec1ef3dfd0c40849803ea008646",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -2292,7 +2352,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
+        "measurementDigest": "847b9bf9267ce1668e5bbc99d369d63d674129fd06dee31960adb1491040f1f6",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -2337,7 +2397,7 @@
         },
         "font": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -2936,6 +2996,30 @@
           "fromDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
           "toDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 4 clock reads measured 2,004 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,530, floor 1,018, ceiling 2,042): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
+          "toDigest": "847b9bf9267ce1668e5bbc99d369d63d674129fd06dee31960adb1491040f1f6",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T082222489Z-adedc0"],
+          "reason": "The text font now draws Inter's default shapes with its hint program, as the signed-off design renders do; the owner approved the byte rise: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
         }
       ]
     },
@@ -2944,7 +3028,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
+        "measurementDigest": "dfe3ca4f2c80ba0bf71a4b0dbb236a1eb876c48faad4251040f56e35ced9dbeb",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3296,6 +3380,12 @@
           "fromDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
           "toDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
+          "toDigest": "dfe3ca4f2c80ba0bf71a4b0dbb236a1eb876c48faad4251040f56e35ced9dbeb",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -3304,7 +3394,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
+        "measurementDigest": "5bb872ffadc17bef9f8afd669435bfce40641ee9b53f3415fc6b5fc855b2729e",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3448,6 +3538,12 @@
           "fromDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
           "toDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
+          "toDigest": "5bb872ffadc17bef9f8afd669435bfce40641ee9b53f3415fc6b5fc855b2729e",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -3456,7 +3552,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
+        "measurementDigest": "061f71e52886095fbcc4ef5c6f90b613edf11bc5c65c4389b608804dc4aa6f28",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3590,6 +3686,12 @@
           "fromDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
           "toDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
+          "toDigest": "061f71e52886095fbcc4ef5c6f90b613edf11bc5c65c4389b608804dc4aa6f28",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -3598,7 +3700,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
+        "measurementDigest": "584368080561bce6034c6a72581b041fdf040608fd5fe06f466f4007e7a6d7fd",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3818,6 +3920,12 @@
           "fromDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
           "toDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 1 clock read measured 56 decoded bytes in each of five local runs on one build of 8493be43f (reference 56, floor 0, ceiling 568): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
+          "toDigest": "584368080561bce6034c6a72581b041fdf040608fd5fe06f466f4007e7a6d7fd",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -3826,7 +3934,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
+        "measurementDigest": "99c89eb2ec91f61bb7f60a8c5fdc0bb6f314c1ac2ecc737415061c7662b1a0fa",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3938,6 +4046,12 @@
           "fromDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
           "toDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
+          "toDigest": "99c89eb2ec91f61bb7f60a8c5fdc0bb6f314c1ac2ecc737415061c7662b1a0fa",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -3946,7 +4060,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "c8cec1d7058904e7f756a013f07d5a9a5e9807d1917f9ddcb0d041d728267ac0",
+        "measurementDigest": "4bcd101688264a01b6f72feda84dff8584aaf88aafd9445660d36007c2660f15",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -4134,6 +4248,12 @@
           "to": { "reference": 1, "tolerance": 0 },
           "runKeys": ["2026-12-19T010606148Z-8d1c15"],
           "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "c8cec1d7058904e7f756a013f07d5a9a5e9807d1917f9ddcb0d041d728267ac0",
+          "toDigest": "4bcd101688264a01b6f72feda84dff8584aaf88aafd9445660d36007c2660f15",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -4142,7 +4262,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
+        "measurementDigest": "846a738753888ea3f2551584c934a941a26ebffa7c59020be7982e37d0df45ce",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -4343,6 +4463,12 @@
           "to": { "reference": 62, "tolerance": 1 },
           "runKeys": ["2026-12-19T032845594Z-4a8a99"],
           "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
+          "toDigest": "846a738753888ea3f2551584c934a941a26ebffa7c59020be7982e37d0df45ce",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -4351,7 +4477,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
+        "measurementDigest": "f038f9a1a37d97debe9a337346a524ea4a6d57f7f274b3a83e3e1726d3aef568",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -4833,6 +4959,12 @@
           "to": { "reference": 41, "tolerance": 1 },
           "runKeys": ["2026-12-19T013917708Z-f7ccc1"],
           "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
+          "toDigest": "f038f9a1a37d97debe9a337346a524ea4a6d57f7f274b3a83e3e1726d3aef568",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     },
@@ -4841,7 +4973,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
+        "measurementDigest": "8936ba3bdda0d06cca0dd052a45166d99ffa91f5b02c4dc265cc84bf9a772eba",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -5133,6 +5265,12 @@
           "fromDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
           "toDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
           "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
+          "toDigest": "8936ba3bdda0d06cca0dd052a45166d99ffa91f5b02c4dc265cc84bf9a772eba",
+          "reason": "The duplicate-read guard keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header; the support files changed for that alone and count nothing new. No count moved: every count stays at its reference, inside its floor and ceiling."
         }
       ]
     }

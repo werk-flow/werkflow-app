@@ -1,6 +1,6 @@
 """Builds the app's two font files from the families' own sources (werkflow-planning#988).
 
-Why two files for three families: a cold start may load two fonts and 54,464 bytes
+Why two files for three families: a cold start may load two fonts and 54,556 bytes
 (lib/testing/lab-count-references.json). Barlow Condensed is needed for figures only, so its
 digits ride in the heading file as alternates behind the OpenType feature `ss20`, which the
 `figure` role switches on (components/ui/figure.ts). The characters stay digits for copying,
