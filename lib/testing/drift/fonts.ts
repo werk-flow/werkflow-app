@@ -8,7 +8,7 @@ import type { DriftFinding } from './grundlagen';
 
 /** Each family app/layout.tsx wires (next/font names it after its constant): its file's own name and weights. */
 export const APP_FONTS = {
-  textFont: { file: 'WerkFlow Text', weights: [400, 600] },
+  textFont: { file: 'WerkFlow Text', weights: [400, 700] },
   headingFont: { file: 'WerkFlow Heading', weights: [600, 600] },
   figureFont: { file: 'WerkFlow Heading', weights: [600, 600] },
 } as const satisfies Record<string, { file: string; weights: readonly [number, number] }>;

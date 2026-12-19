@@ -2,7 +2,6 @@
 
 import { PlainButton } from '@/components/ui/plain-button';
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
@@ -13,6 +12,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { redeemSignInInvite } from '@/lib/invites/otp-redemption';
+import { loadDocument } from '@/lib/navigation/document-load';
 import { useOtpResend } from '@/components/use-otp-form-resend';
 
 type OTPFormProps = React.ComponentProps<typeof Card> & {
@@ -33,14 +33,12 @@ function maskOtpEmail(email: string): string {
 /** Verifies the code, stores the session, then redeems a pending invite or opens the app. */
 async function verifyOtpCode({
   supabase,
-  router,
   email,
   inviteCode,
   sanitizedCode,
   setFormError,
 }: {
   supabase: ReturnType<typeof createSupabaseBrowserClient>;
-  router: ReturnType<typeof useRouter>;
   email: string;
   inviteCode: string | undefined;
   sanitizedCode: string;
@@ -80,8 +78,8 @@ async function verifyOtpCode({
       return untilPageLeaves();
     }
 
-    router.replace('/');
-    router.refresh();
+    // A full load, as after the login form: the app starts with the fonts this page has cached.
+    loadDocument('/');
     return untilPageLeaves();
   } catch {
     setFormError('Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es erneut.');
@@ -140,7 +138,6 @@ function OtpResendPrompt({ resendCooldown, isResending, handleResend }: ReturnTy
 }
 
 export function OTPForm({ email, inviteCode, className, ...props }: OTPFormProps) {
-  const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [code, setCode] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -163,9 +160,7 @@ export function OTPForm({ email, inviteCode, className, ...props }: OTPFormProps
       return;
     }
 
-    await runSubmit(() =>
-      verifyOtpCode({ supabase, router, email, inviteCode, sanitizedCode, setFormError }),
-    );
+    await runSubmit(() => verifyOtpCode({ supabase, email, inviteCode, sanitizedCode, setFormError }));
   }
   return (
     <Card className={className} {...props}>

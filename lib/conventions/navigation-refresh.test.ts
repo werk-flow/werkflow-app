@@ -19,14 +19,6 @@ import { listProductSources, parseProductSource, repositoryRoot } from './produc
 /** Reviewed navigations followed by a refresh. Shrink-only. */
 const REVIEWED_NAVIGATION_REFRESHES: readonly { file: string; reason: string }[] = [
   {
-    file: 'app/(auth)/login/login-form.tsx',
-    reason: 'a sign-in: the refresh drops route-cache entries rendered for the signed-out session',
-  },
-  {
-    file: 'components/otp-form.tsx',
-    reason: 'a sign-in: the refresh drops route-cache entries rendered for the signed-out session',
-  },
-  {
     file: 'hooks/use-sign-out.ts',
     reason: 'a sign-out: the refresh drops route-cache entries rendered for the signed-in session',
   },

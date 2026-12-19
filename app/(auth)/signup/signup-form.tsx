@@ -19,6 +19,7 @@ import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { invalidateProfileCache } from '@/lib/auth/actions';
 import { openVerificationStep } from '@/lib/auth/verification-step';
+import { loadDocument } from '@/lib/navigation/document-load';
 import {
   getPasswordRequirements,
   getPasswordStrengthLevel,
@@ -231,6 +232,9 @@ async function submitSignup({
       // The action identifies the caller from the server session, so it can
       // only invalidate the profile once the callback has set the cookies.
       await invalidateProfileCache();
+      // Signed in without a code step: the app starts with a full load, as after the login form.
+      loadDocument('/');
+      return untilPageLeaves();
     }
 
     if (await openVerificationStep(router, values.email, inviteCode)) {
