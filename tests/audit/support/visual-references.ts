@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type PageScreenshotOptions } from '@playwright/test';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { WEEKDAY_SHORT } from '../../../lib/calendar/board-layout';
+import { MAX_WINDOW_PIXELS, WINDOW, densestWindow } from '../../../lib/testing/visual-local-change';
 import { formatBerlin } from '../../../lib/utils';
 import { weekLabel } from '../../../lib/weekly-numbers/format';
 import { hydrated, settled } from '../../golden/support/steps/interaction';
@@ -253,18 +254,28 @@ async function expectAppTypography(page: Page): Promise<void> {
   });
 }
 
+/** The reference image `name` of the running test. */
+function referenceImage(name: string): string {
+  return test.info().snapshotPath(`${name}.png`, { kind: 'screenshot' });
+}
+
 /**
  * Prepares the reference image `name` for an update run. It removes the image when its text
- * reference is missing or differs from `text`, so the screenshot writes it anew: an update rewrites
- * an image only past its pixel tolerance, and a changed word alone can stay under it. It returns
- * the step that puts the image back as it was, so a failed capture leaves no reference of its own.
+ * reference is missing or differs from `text`, or when `capture` breaks the window cap against it
+ * (lib/testing/visual-local-change.ts), so the screenshot writes it anew: an update rewrites an image
+ * only past its whole-image tolerance, and a changed word or element alone can stay under it. It
+ * returns the step that puts the image back as it was, so a failed capture leaves no reference of
+ * its own.
  */
-function prepareImageUpdate(name: string, text: string): () => void {
-  const info = test.info();
-  const textReference = info.snapshotPath(`${name}.txt`, { kind: 'snapshot' });
-  const image = info.snapshotPath(`${name}.png`, { kind: 'screenshot' });
+function prepareImageUpdate(name: string, text: string, capture: Buffer): () => void {
+  const textReference = test.info().snapshotPath(`${name}.txt`, { kind: 'snapshot' });
+  const image = referenceImage(name);
   const original = existsSync(image) ? readFileSync(image) : undefined;
-  if (!existsSync(textReference) || readFileSync(textReference, 'utf8') !== text)
+  if (
+    !existsSync(textReference) ||
+    readFileSync(textReference, 'utf8') !== text ||
+    (original !== undefined && densestWindow(capture, original).pixels > MAX_WINDOW_PIXELS)
+  )
     rmSync(image, { force: true });
   return () => {
     if (original === undefined) rmSync(image, { force: true });
@@ -274,9 +285,11 @@ function prepareImageUpdate(name: string, text: string): () => void {
 
 /**
  * Compares the viewport with its reference image and its visible text with the
- * text reference beside it. The pixel tolerance only absorbs anti-aliasing; a
- * moved, recoloured or missing element exceeds it, and a changed word fails
- * the exact text comparison. An update writes the image anew whenever its text changed.
+ * text reference beside it. The whole-image tolerance only absorbs anti-aliasing,
+ * and no small window may hold more than a few differing pixels
+ * (lib/testing/visual-local-change.ts): a moved, recoloured, restyled or missing
+ * element exceeds them, and a changed word fails the exact text comparison. An
+ * update writes the image anew whenever its text changed or it breaks the window cap.
  */
 export async function expectReference(
   page: Page,
@@ -286,19 +299,25 @@ export async function expectReference(
 ): Promise<void> {
   await expectAppTypography(page);
   await normalizeText(page, replacements, options.calendarWeek ?? false);
+  const capture: PageScreenshotOptions = {
+    animations: 'disabled',
+    caret: 'hide',
+    scale: 'css',
+    mask: [...(options.mask ?? [])],
+  };
   // Only an update run writes references; every other run compares as before.
   const update = test.info().config.updateSnapshots !== 'none';
   const before = update ? await viewportText(page) : undefined;
-  const restoreImage = before === undefined ? () => {} : prepareImageUpdate(name, before);
+  const restoreImage =
+    before === undefined ? () => {} : prepareImageUpdate(name, before, await page.screenshot(capture));
   let text: string;
   try {
-    await expect(page).toHaveScreenshot(`${name}.png`, {
-      animations: 'disabled',
-      caret: 'hide',
-      scale: 'css',
-      mask: [...(options.mask ?? [])],
-      maxDiffPixelRatio: 0.002,
-    });
+    await expect(page).toHaveScreenshot(`${name}.png`, { ...capture, maxDiffPixelRatio: 0.002 });
+    const window = densestWindow(await page.screenshot(capture), readFileSync(referenceImage(name)));
+    expect(
+      window.pixels,
+      `${name}: the ${WINDOW} px window at x ${window.x}, y ${window.y} differs from the reference in at most ${MAX_WINDOW_PIXELS} pixels`,
+    ).toBeLessThanOrEqual(MAX_WINDOW_PIXELS);
     text = await viewportText(page);
     // The image was kept or dropped for the text read before it: text that changed during the
     // capture could pair an old image with a new text reference, so the update fails instead.
