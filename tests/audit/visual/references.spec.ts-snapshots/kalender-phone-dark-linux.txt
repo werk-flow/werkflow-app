@@ -1,5 +1,5 @@
 Kalender
-01.01. – 01.01.
+12.01. – 18.01.
 Heute
 Einsätze
 Parkplatz
@@ -13,7 +13,7 @@ Mitarbeiter (
 4
 )
 Mo
-01.01.
+12.01.
 Abluft der Backstube prüfen
 08:00 · 3,5 h
 A-2026-0102
@@ -27,7 +27,7 @@ Familie Hoffmann · Lindenstraße 4, 71032 Böblingen
 nicht gesendet
 Kevin Schmid
 Di
-01.01.
+13.01.
 Heizungsverteilung Haus B erneuern
 A-2026-0201
 Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
@@ -39,7 +39,7 @@ Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
 nicht gesendet
 Kevin Schmid
 Mi
-01.01.
+14.01.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
