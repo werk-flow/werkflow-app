@@ -8,7 +8,7 @@ import type { MouseEvent } from 'react';
 
 const ASK_EVENT = 'werkflow:open-ki-chat';
 
-export type FoundChat = { id: string; title: string };
+type FoundChat = { id: string; title: string };
 
 /** A plain press opens in place; one that asks for a new tab or window keeps the browser's default. */
 export function opensInPlace(event: MouseEvent): boolean {

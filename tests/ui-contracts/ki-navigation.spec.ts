@@ -72,14 +72,14 @@ test('a found chat beyond the read history opens with its title, and a new-tab p
     messages: [savedMessage('speicher', 1, 'user', 'Wann spülen wir den Speicher im Lindenhof?')],
     hasOlder: false,
   });
-  const search = async () => {
+  const search = async (query = 'Speicher') => {
     await page
       .getByRole('complementary', { name: 'Chats' })
       .getByRole('button', { name: 'Chats durchsuchen' })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Chats durchsuchen', exact: true });
-    await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill('Speicher');
-    return dialog.getByRole('link', { name: /Speicher spülen/ });
+    await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill(query);
+    return dialog.getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true }).getByRole('link');
   };
   await (await search()).click({ modifiers: ['ControlOrMeta'] });
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -87,6 +87,11 @@ test('a found chat beyond the read history opens with its title, and a new-tab p
   await (await search()).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_UNLISTED);
+  // A second found chat keeps the first one's title for Back.
+  await (await search('Kupfer')).getByText('Entlüften').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Entlüften' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
 });
 
 async function setWindow(page: Page, threadId: string, value: AiThreadWindow): Promise<void> {

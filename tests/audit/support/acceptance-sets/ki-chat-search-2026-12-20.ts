@@ -6,8 +6,8 @@ import { acceptanceSet } from '../acceptance-sets';
 /**
  * werk-flow/werkflow-planning#862 of 2026-12-20: the person's own chats with WerkFlow KI found by a
  * word of their messages. On the desktop „Chats durchsuchen“ beside the column's heading searches
- * only the chats; on the phone the header's „Suchen“ shows them as a group. A search without a hit
- * says why and what next.
+ * only the chats; on the phone the header's „Suchen“ shows them as a group, and a tapped hit opens
+ * its chat. A search without a hit says why and what next.
  */
 const search = (query: string, shows: (dialog: Locator) => Locator) => async (scope: Locator) => {
   const page = scope.page();
@@ -16,7 +16,15 @@ const search = (query: string, shows: (dialog: Locator) => Locator) => async (sc
   const dialog = page.getByRole('dialog', { name: phone ? 'Suchen' : 'Chats durchsuchen', exact: true });
   await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill(query);
   await expect(shows(dialog)).toBeVisible();
+  return shows(dialog);
 };
+
+const FOUND = 'Frau Berger hat angerufen';
+const foundChat = (dialog: Locator) =>
+  dialog
+    .getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true })
+    .getByRole('link', { name: new RegExp(FOUND) })
+    .first();
 
 const base = {
   role: 'buero',
@@ -26,8 +34,12 @@ const base = {
     const ki = await kiOrganizationFor(world);
     return { user: ki.users.buero, organizationId: ki.organizationId };
   },
-  // The seeded chat whose message holds the word: „Frau Berger hat angerufen, ihre Heizung im Keller …“.
-  destination: (world: TestWorld) => kiThreadWithApproval(world, 'pending'),
+  // Seeds the chat whose message holds the word, „Frau Berger hat angerufen, ihre Heizung im Keller …“, and
+  // opens the start: on the phone an open chat's header carries no „Suchen“.
+  destination: async (world: TestWorld) => {
+    await kiThreadWithApproval(world, 'pending');
+    return { route: '/ki' };
+  },
   widths: [1280, 375],
   schemes: ['light', 'dark'],
 } as const;
@@ -38,17 +50,30 @@ acceptanceSet({
     {
       ...base,
       id: 'buero-chat-gefunden',
-      act: search('Keller', (dialog) =>
-        dialog
-          .getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true })
-          .getByRole('link', { name: /Frau Berger hat angerufen/ })
-          .first(),
-      ),
+      act: async (scope: Locator) => {
+        await search('Keller', foundChat)(scope);
+      },
+    },
+    {
+      ...base,
+      id: 'buero-chat-geoeffnet',
+      // The phone's search covers the screen, so the opened chat is a capture of its own.
+      widths: [375],
+      act: async (scope: Locator) => {
+        await (await search('Keller', foundChat)(scope)).click();
+        const page = scope.page();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(page.getByRole('heading', { level: 1, name: FOUND, exact: true })).toBeVisible();
+      },
     },
     {
       ...base,
       id: 'buero-chat-kein-treffer',
-      act: search('Fliesenspiegel', (dialog) => dialog.getByText('Keine Treffer gefunden', { exact: true })),
+      act: async (scope: Locator) => {
+        await search('Fliesenspiegel', (dialog) =>
+          dialog.getByText('Keine Treffer gefunden', { exact: true }),
+        )(scope);
+      },
     },
   ],
   standalone: [],

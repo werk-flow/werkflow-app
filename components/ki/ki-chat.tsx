@@ -14,7 +14,7 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
-import { answerChatOpenings, type FoundChat } from '@/lib/ai/chat-opening';
+import { answerChatOpenings } from '@/lib/ai/chat-opening';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadSummary, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
@@ -370,8 +370,9 @@ export function useKiConversation(
 }
 
 /**
- * The heading's title: the listed chat's, else the title of the chat the page's search found and opened in
- * place, which may lie beyond the history the list has read.
+ * The heading's title: the listed chat's, else the title of a chat the page's search found and opened in
+ * place, which may lie beyond the history the list has read. Each found chat keeps its title, so Back to an
+ * earlier one shows it too.
  */
 function useChatTitle(
   threads: readonly AiThreadSummary[],
@@ -379,18 +380,18 @@ function useChatTitle(
   openThread: (id: string | null) => void,
 ): string {
   'use memo';
-  const [found, setFound] = useState<FoundChat | null>(null);
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(
     () =>
       answerChatOpenings((chat) => {
-        setFound(chat);
+        setFound((titles) => new Map(titles).set(chat.id, chat.title));
         openThread(chat.id);
       }),
     [openThread],
   );
   return (
     threads.find((thread) => thread.id === threadId)?.title ??
-    (found?.id === threadId ? found.title : null) ??
+    (threadId === null ? undefined : found.get(threadId)) ??
     AI_PRODUCT_NAME
   );
 }
