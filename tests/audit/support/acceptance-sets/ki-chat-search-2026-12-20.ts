@@ -1,5 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 import { kiOrganizationFor, kiThreadWithApproval } from '../../../golden/support/db/ki';
+import { dismissDialog } from '../../../golden/support/steps/interaction';
 import type { TestWorld } from '../../../golden/support/world';
 import { acceptanceSet } from '../acceptance-sets';
 
@@ -11,6 +12,9 @@ import { acceptanceSet } from '../acceptance-sets';
  */
 const search = (query: string, shows: (dialog: Locator) => Locator) => async (scope: Locator) => {
   const page = scope.page();
+  // Each width reuses the page, where the wider width's search still stands open.
+  const open = page.getByRole('dialog');
+  if ((await open.count()) > 0) await dismissDialog(open);
   const phone = (page.viewportSize()?.width ?? 0) < 768;
   await page.getByRole('button', { name: phone ? 'Suchen' : 'Chats durchsuchen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: phone ? 'Suchen' : 'Chats durchsuchen', exact: true });
