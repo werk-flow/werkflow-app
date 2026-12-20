@@ -5,6 +5,7 @@ import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
 import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
 import { KI_REPLAY, kiPanel } from '../../../golden/support/steps/ki';
+import { KI_FIELD_CHECK_NOTES } from '../../../../lib/ui/ki-notes';
 import type { KiRole } from '../../../golden/support/db/ki';
 import type { TestWorld } from '../../../golden/support/world';
 import type { StandaloneRoute } from '../../../../lib/testing/selection/standalone-route-inventory';
@@ -371,7 +372,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/ki',
     at: chat('freigabe'),
-    shows: ['wartet auf deine Bestätigung'],
+    // The waiting card stands inline with its note to check the caller's number.
+    shows: [KI_FIELD_CHECK_NOTES.phone],
   },
   {
     id: 'admin-ki-fehler',

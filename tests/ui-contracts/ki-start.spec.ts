@@ -198,6 +198,13 @@ test('the phone start shows three questions and keeps „Letzte Chats“ above t
   await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
   await expect(cards.filter({ visible: true })).toHaveCount(3);
   // „Letzte Chats“ starts above the composer, so the phone shows that the chats are there.
+  // A new chat's phone start leaves the disclaimer out: under the composer it would meet the clock button.
+  await expect(
+    page
+      .getByRole('main')
+      .getByText(/^WerkFlow KI kann sich irren\./)
+      .filter({ visible: true }),
+  ).toHaveCount(0);
   const heading = await recent(page).getByRole('heading', { name: 'Letzte Chats' }).boundingBox();
   const input = await composer(page).boundingBox();
   expect(heading && input && heading.y + heading.height <= input.y).toBe(true);

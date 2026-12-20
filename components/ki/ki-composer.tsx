@@ -35,37 +35,35 @@ function sendsOnEnter(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean 
   );
 }
 
+/** The composer's refusals, each once. */
+function ComposerNotes({ errors }: { errors: readonly (string | null)[] }): React.JSX.Element {
+  return (
+    <>{[...new Set(errors)].map((message) => message && <ErrorText key={message}>{message}</ErrorText>)}</>
+  );
+}
+
 /**
- * The composer's refusals, each once, and the role's line that WerkFlow KI can be wrong and what it
- * changes, with „Hinweise“, which opens the role's notes (lib/ui/ki-notes.ts).
+ * The role's line that WerkFlow KI can be wrong and what it changes, with „Hinweise“, which opens the
+ * role's notes (lib/ui/ki-notes.ts).
  */
-function ComposerNotes({
-  role,
-  errors,
-}: {
-  role: OrgRole;
-  errors: readonly (string | null)[];
-}): React.JSX.Element {
+export function KiDisclaimer({ role }: { role: OrgRole }): React.JSX.Element {
   return (
     <>
-      {[...new Set(errors)].map((message) => message && <ErrorText key={message}>{message}</ErrorText>)}
-      <div className="text-xs text-muted-foreground">
-        {KI_DISCLAIMER[role]}{' '}
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs">
-              Hinweise
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-80 text-left text-sm" aria-label={`Hinweise zu ${AI_PRODUCT_NAME}`}>
-            <ul className="list-disc space-y-2 pl-4">
-              {KI_NOTES[role].map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
-          </PopoverContent>
-        </Popover>
-      </div>
+      {KI_DISCLAIMER[role]}{' '}
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs">
+            Hinweise
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-80 text-left text-sm" aria-label={`Hinweise zu ${AI_PRODUCT_NAME}`}>
+          <ul className="list-disc space-y-2 pl-4">
+            {KI_NOTES[role].map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
     </>
   );
 }
@@ -104,7 +102,6 @@ type ComposerProps = {
   error: string | null;
   /** The field's hint: on the desktop's start it names what the chat prepares, elsewhere it asks for a question. */
   placeholder: string;
-  role: OrgRole;
   /** Sends the text and files of the draft under `draft`; the composer has already cleared it. */
   onSend: (text: string, draft: string, uploads: readonly AiUploadedFile[]) => void;
   onStop: () => void;
@@ -126,7 +123,6 @@ const KiComposer = memo(function KiComposer({
   stopping,
   error,
   placeholder,
-  role,
   onSend,
   onStop,
 }: ComposerProps & { files: ReturnType<typeof useKiUploads> }): React.JSX.Element {
@@ -180,7 +176,7 @@ const KiComposer = memo(function KiComposer({
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
       }}
-      notes={<ComposerNotes role={role} errors={[files.error, error]} />}
+      notes={<ComposerNotes errors={[files.error, error]} />}
     />
   );
 });

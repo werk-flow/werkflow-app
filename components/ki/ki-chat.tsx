@@ -20,7 +20,7 @@ import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
-import { KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
+import { KiDisclaimer, KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
 import { KiTimeline, type TimelineEntry, type QuestionRecovery, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
@@ -301,7 +301,6 @@ export function useKiConversation(
     stopping: turn.live !== null && turn.live.stoppedAt !== null,
     error,
     placeholder: wideStart && threadId === null ? START_PLACEHOLDER : 'Frag etwas …',
-    role,
     onSend: turn.send,
     onStop: turn.stop,
   });
@@ -339,7 +338,12 @@ export function useKiConversation(
         onAnswer={(text) => turn.send(text, turn.draft, [], true)}
       />
     );
-  return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer };
+  return {
+    start: threadId === null,
+    disclaimer: <KiDisclaimer role={role} />,
+    conversation: { kind: 'ready' as const, content },
+    composer,
+  };
 }
 
 /** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */

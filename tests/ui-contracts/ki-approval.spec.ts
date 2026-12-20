@@ -36,8 +36,8 @@ const card = (state: AiApprovalCard['state'], expiresAt = '2099-01-01T00:00:00.0
   },
 });
 
-async function openWaitingCard(page: Page, waiting = card('pending')): Promise<void> {
-  await openContractFixture(page, 'ki-chat');
+async function openWaitingCard(page: Page, waiting = card('pending'), stylesheet = false): Promise<void> {
+  await openContractFixture(page, 'ki-chat', { stylesheet });
   await page.evaluate(
     ([id, row]) => {
       window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
@@ -66,6 +66,26 @@ test('the waiting card stands in the thread beside the composer, its values plai
   await expect(waiting(page).getByText('[Link](/kunden) **fett**')).toBeVisible();
   await expect(waiting(page).getByRole('link')).toHaveCount(0);
   await expect(waiting(page).getByText('noch nicht angelegt')).toBeVisible();
+});
+
+/** The role's line that WerkFlow KI can be wrong, wherever the width puts it. */
+const DISCLAIMER = /^WerkFlow KI kann sich irren\./;
+const disclaimer = (page: Page) => page.getByRole('main').getByText(DISCLAIMER).filter({ visible: true });
+const composerRegion = (page: Page) => page.getByRole('main').locator('[data-pattern-region="composer"]');
+
+test('the desktop shows the disclaimer under the composer; the phone after the last reply, clear of the clock', async ({
+  page,
+}) => {
+  await openWaitingCard(page, card('pending'), true);
+  await expect(composerRegion(page).getByText(DISCLAIMER)).toBeVisible();
+  await expect(disclaimer(page)).toHaveCount(1);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(composerRegion(page).getByText(DISCLAIMER)).toBeHidden();
+  await expect(disclaimer(page)).toHaveCount(1);
+  const thread = await page.getByRole('list', { name: 'Verlauf' }).boundingBox();
+  const line = await disclaimer(page).boundingBox();
+  expect(thread && line && line.y >= thread.y + thread.height).toBe(true);
+  await expect(disclaimer(page).getByRole('button', { name: 'Hinweise' })).toBeVisible();
 });
 
 test('a phone number the tool marked shows its warning on the card', async ({ page }) => {
