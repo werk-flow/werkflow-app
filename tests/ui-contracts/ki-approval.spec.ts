@@ -108,7 +108,7 @@ test('a change of the card that expired keeps its state beside the change that s
     expired.approval = { ...expired.approval, id: '00000000-0000-4000-8000-0000000000e3' };
   await page.evaluate(
     ([id, rows]) => {
-      window.uiContractKiWindows[id] = { messages: rows, hasOlder: false };
+      window.uiContractKiWindows[id] = { messages: [...rows], hasOlder: false };
     },
     [THREAD_A, [card('pending'), expired]] as const,
   );
