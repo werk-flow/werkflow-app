@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Json } from '@werkflow/database-types';
+import type { AiFieldCheck } from '../../../../lib/ai/thread-types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { CompanySeed } from './records';
 import { projectName } from './work';
@@ -13,7 +14,8 @@ type Step =
   | {
       kind: 'request';
       values: Readonly<Record<string, string>>;
-      shown: readonly (readonly [string, string])[];
+      /** Each value as the card shows it; a third element names the check the field asks for. */
+      shown: readonly (readonly [label: string, value: string, check?: AiFieldCheck])[];
     };
 
 type Turn = { ask: string; steps?: readonly Step[]; answer: string; failure?: 'provider_unavailable' };
@@ -78,7 +80,7 @@ const THREADS: readonly Thread[] = [
               ['Kurzbeschreibung', REQUEST.kurzbeschreibung],
               ['Beschreibung', REQUEST.beschreibung],
               ['Anrufer', REQUEST.anrufer],
-              ['Telefon', REQUEST.telefon],
+              ['Telefon', REQUEST.telefon, 'phone'],
               ['Kategorie', 'Störung / Reparatur'],
               ['Dringlichkeit', 'Normal'],
             ],
@@ -276,7 +278,9 @@ async function take(
           outcome: 'ok',
           approval: {
             title: `Neue Anfrage: ${step.values.kurzbeschreibung}`,
-            fields: step.shown.map(([label, value]) => ({ label, value })),
+            fields: step.shown.map(([label, value, check]) =>
+              check ? { label, value, check } : { label, value },
+            ),
           },
         },
         p_ledger_key: key,

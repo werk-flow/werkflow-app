@@ -27545,6 +27545,30 @@ export type Database = {
           verdict: string;
         }[];
       };
+      start_ai_turn_declining_cards: {
+        Args: {
+          p_command_id: string;
+          p_file_ids: string[];
+          p_max_bytes: number;
+          p_max_files: number;
+          p_organization_id: string;
+          p_reserve_micro_usd: number;
+          p_text: string;
+          p_thread_id: string;
+          p_title: string;
+          p_user_id: string;
+        };
+        Returns: {
+          answer_item_id: string;
+          answer_item_sequence: number;
+          declined: Json;
+          files: Json;
+          run_id: string;
+          user_item_id: string;
+          user_item_sequence: number;
+          verdict: string;
+        }[];
+      };
       start_ai_turn_with_files: {
         Args: {
           p_command_id: string;

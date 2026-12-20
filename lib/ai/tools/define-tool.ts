@@ -5,7 +5,7 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type { AiSubject } from '@/lib/ai/subject';
-import type { AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
+import type { AiFieldCheck, AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { OrgRole } from '@/lib/roles';
@@ -56,7 +56,7 @@ export type AiToolResult =
  */
 export type AiApprovalProposal = {
   title: string;
-  fields: { label: string; value: string; change?: 'added' | 'removed' }[];
+  fields: { label: string; value: string; change?: 'added' | 'removed'; check?: AiFieldCheck }[];
   kind?: 'memory' | 'goods_receipt';
   receipt?: AiReceiptCard;
 };

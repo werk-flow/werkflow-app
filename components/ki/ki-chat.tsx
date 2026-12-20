@@ -1,7 +1,7 @@
 'use client';
 
 import { Building2, CalendarX, CircleParking, Inbox, type LucideIcon } from 'lucide-react';
-import { useRef, useState, type ReactElement } from 'react';
+import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { ChatPage } from '@/components/shared/chat-page';
@@ -12,17 +12,19 @@ import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
-import { KI_FIRST_CONTACT } from '@/lib/ui/ki-first-contact';
+import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
+import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
-import { KiReuseQuestion, useKiComposer } from './ki-composer';
+import { KiDisclaimer, KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
-import { KiTimeline, type TimelineEntry, type QuestionRecovery } from './ki-timeline';
+import { KiTimeline, type TimelineEntry, type QuestionRecovery, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
 import {
   answerMessage,
@@ -34,15 +36,13 @@ import {
 } from './use-ki-chat';
 
 /**
- * First contact greets the person by the Berlin hour (lib/ui/greeting.ts) and says that this is AI, with the
- * role's notes (B20, lib/ui/ki-first-contact.ts).
+ * A new chat greets the person by the Berlin hour (lib/ui/greeting.ts) and names what to ask; the notes
+ * of B20 sit behind „Hinweise“ under the composer and on the cards they concern (lib/ui/ki-notes.ts).
  */
 export function KiIntro({
-  role,
   now,
   children,
 }: {
-  role: OrgRole;
   /** The instant the greeting goes by: the page's while it hydrates, then the minute. */
   now: number;
   children?: ReactElement | false;
@@ -50,11 +50,7 @@ export function KiIntro({
   'use memo';
   const { profile } = useUserProfile();
   return (
-    <ChatStart
-      kind="ready"
-      title={greeting(new Date(now), profile?.firstName ?? null)}
-      notes={KI_FIRST_CONTACT[role]}
-    >
+    <ChatStart kind="ready" title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
       {children}
     </ChatStart>
   );
@@ -150,6 +146,7 @@ function KiThread({
   live,
   entries,
   recovery,
+  waiting,
   onRetry,
   onLoadOlder,
   onAnswer,
@@ -160,6 +157,7 @@ function KiThread({
   live: LiveTurn | null;
   entries: readonly TimelineEntry[];
   recovery: QuestionRecovery;
+  waiting: WaitingCard;
   onRetry: (threadId: string) => void;
   onLoadOlder: (threadId: string, beforeSequence?: number) => Promise<unknown>;
   onAnswer: (text: string) => void;
@@ -191,6 +189,7 @@ function KiThread({
         <KiTimeline
           messages={entries}
           recovery={recovery}
+          waiting={waiting}
           thread={{ organizationId, threadId, running: live !== null, onAnswer }}
           unconfirmed={view?.confirmed === false}
           onNearTop={canLoadOlder ? loadOlder : null}
@@ -208,33 +207,40 @@ function without<Entry>(all: Readonly<Record<string, Entry>>, threadId: string):
 }
 
 /**
- * The card that waits for the person stands in for the composer while no
- * answer is written; the composer stays mounted with its draft (brief
- * non-negotiable 8) and comes back once the card is decided or expired. A
- * decision on its way keeps its card in its own thread, even one that expires
- * meanwhile, busy through a switch to another chat and back, and its failure
- * stays visible: on the card while it waits, else above the composer.
+ * The card that waits for the person stands below its turn's answer, ready to decide, while no answer is
+ * written; the composer stays, and a new message declines the card (start_ai_turn_declining_cards). A
+ * decision on its way keeps its card in its own thread, even one that expires meanwhile, busy through a
+ * switch to another chat and back, and its failure stays visible: on its card while that waits, else above
+ * the composer.
  */
 function useKiInput({
   organizationId,
   threadId,
+  draft,
   entries,
   onDecided,
   children,
 }: {
   organizationId: string;
   threadId: string | null;
+  /** The composer's draft, whose text makes sending the view's primary action. */
+  draft: string;
   entries: readonly TimelineEntry[];
   onDecided: (threadId: string, rows: AiThreadRow[]) => void;
   children: ReactElement;
 }) {
   'use memo';
-  // Per thread: the card a decision is on its way for, with the button that started it, and the
-  // last decision's refusal. Decisions in two chats run side by side; each settles only its own.
-  const [held, setHeld] = useState<
-    Readonly<Record<string, { turn: string; rows: AiToolRow[]; choice: 'approve' | 'deny' }>>
-  >({});
+  // Per thread: the card an approval is on its way for, and the last decision's refusal. Decisions in two
+  // chats run side by side; each settles only its own.
+  const [held, setHeld] = useState<Readonly<Record<string, { turn: string; rows: AiToolRow[] }>>>({});
   const [notice, setNotice] = useState<Readonly<Record<string, { turn: string; message: string }>>>({});
+  // The receipt corrections of waiting cards, by approval: the card unmounts when it scrolls out of view.
+  const [receiptEdits, setReceiptEdits] = useState<ReceiptEdits>({});
+  const drafting = useSyncExternalStore(
+    subscribeDrafts,
+    () => readDraft(draft).trim() !== '',
+    () => false,
+  );
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
       ? [Date.parse(entry.approval.expiresAt)]
@@ -244,36 +250,49 @@ function useKiInput({
   const kept = threadId ? held[threadId] : undefined;
   const card = threadId ? (kept ?? waitingApprovals(entries, now)) : null;
   const refused = threadId ? notice[threadId] : undefined;
+  const waiting: WaitingCard =
+    threadId && card
+      ? {
+          turn: card.turn,
+          keys: new Set(card.rows.map((row) => row.key)),
+          card: (
+            <KiApprovalCard
+              key={card.turn}
+              rows={card.rows}
+              decide={{
+                organizationId,
+                threadId,
+                failure: refused?.turn === card.turn ? refused.message : null,
+                pending: kept !== undefined,
+                drafting,
+                receiptEdits,
+                onReceiptEdit: (approvalId, orderLineId, input) =>
+                  setReceiptEdits((all) => ({
+                    ...all,
+                    [approvalId]: { ...all[approvalId], [orderLineId]: input },
+                  })),
+                onStart: () => {
+                  setNotice((all) => without(all, threadId));
+                  setHeld((all) => ({ ...all, [threadId]: { turn: card.turn, rows: card.rows } }));
+                },
+                onDecided: (rows) => onDecided(threadId, rows),
+                onSettled: (message) => {
+                  setHeld((all) => without(all, threadId));
+                  if (message) setNotice((all) => ({ ...all, [threadId]: { turn: card.turn, message } }));
+                },
+                onEdit: focusKiComposer,
+              }}
+            />
+          ),
+        }
+      : null;
   const composer = (
     <>
-      {threadId && card && (
-        <KiApprovalCard
-          key={card.turn}
-          rows={card.rows}
-          decide={{
-            organizationId,
-            threadId,
-            failure: refused?.turn === card.turn ? refused.message : null,
-            pending: kept?.choice ?? null,
-            onStart: (choice) => {
-              setNotice((all) => without(all, threadId));
-              setHeld((all) => ({ ...all, [threadId]: { turn: card.turn, rows: card.rows, choice } }));
-            },
-            onDecided: (rows) => onDecided(threadId, rows),
-            onSettled: (message) => {
-              setHeld((all) => without(all, threadId));
-              if (message) setNotice((all) => ({ ...all, [threadId]: { turn: card.turn, message } }));
-            },
-          }}
-        />
-      )}
-      <div hidden={card !== null}>
-        {!card && <ErrorText>{refused?.message}</ErrorText>}
-        {children}
-      </div>
+      {refused?.turn !== card?.turn && <ErrorText>{refused?.message}</ErrorText>}
+      {children}
     </>
   );
-  return { composer, blocked: card !== null };
+  return { composer, waiting };
 }
 
 /** The composer's hint while no chat is open on a desktop's chat page (the mockup's start). */
@@ -285,6 +304,7 @@ const START_PLACEHOLDER = 'Frag etwas oder beschreib, was ich vorbereiten soll �
  */
 export function useKiConversation(
   organizationId: string,
+  role: OrgRole,
   chat: ReturnType<typeof useKiChat>,
   intro: ReactElement,
   wideStart = false,
@@ -304,9 +324,10 @@ export function useKiConversation(
     onSend: turn.send,
     onStop: turn.stop,
   });
-  const { composer, blocked } = useKiInput({
+  const { composer, waiting } = useKiInput({
     organizationId,
     threadId: live ? null : threadId,
+    draft: turn.draft,
     entries,
     onDecided: (id, rows) => {
       for (const row of rows) place(id, row);
@@ -314,7 +335,7 @@ export function useKiConversation(
     children: input,
   });
   const question =
-    !blocked && !turn.live && view?.confirmed && !view.failed && !hasFiles
+    !waiting && !turn.live && view?.confirmed && !view.failed && !hasFiles
       ? failedQuestion(entries, view.window?.hasOlder ?? false)
       : null;
   const content =
@@ -327,6 +348,7 @@ export function useKiConversation(
         view={view}
         live={live}
         entries={entries}
+        waiting={waiting}
         recovery={
           question
             ? { key: question.key, action: <KiReuseQuestion draft={turn.draft} text={question.text} /> }
@@ -337,7 +359,12 @@ export function useKiConversation(
         onAnswer={(text) => turn.send(text, turn.draft, [], true)}
       />
     );
-  return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer };
+  return {
+    start: threadId === null,
+    disclaimer: <KiDisclaimer role={role} />,
+    conversation: { kind: 'ready' as const, content },
+    composer,
+  };
 }
 
 /** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */
@@ -372,14 +399,12 @@ export function KiChat(props: {
   const recentRef = useRef<HTMLElement>(null);
   const conversation = useKiConversation(
     props.organizationId,
+    props.role,
     chat,
-    <KiIntro role={props.role} now={now}>
+    <KiIntro now={now}>
       {(props.starters.starters.length > 0 || props.starters.failed) && (
         <ChatStarters
           kind="ready"
-          // The phone's start keeps its notes above „Letzte Chats“ until they move onto the cards that
-          // need them (werk-flow/werkflow-planning#862, c2); the cards would push the chats out of view.
-          desktopOnly
           failed={props.starters.failed}
           items={props.starters.starters.map((starter) => {
             const card = kiStarterCard(starter, new Date(now));

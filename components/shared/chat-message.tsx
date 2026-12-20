@@ -9,8 +9,8 @@ import { Marker } from '@/components/ui/marker';
 import { ListRow } from '@/components/ui/list-row';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { cn } from '@/lib/utils';
 
 type MessageProps =
   | { kind: 'user'; text: string; unconfirmed?: boolean | undefined }
@@ -136,13 +136,9 @@ export type ChatStarterItem = {
  * A failed read keeps the cards that loaded and offers to read the page again.
  */
 export function ChatStarters(
-  props: (
+  props:
     | { kind: 'ready'; items: readonly ChatStarterItem[]; failed?: boolean }
-    | { kind: 'loading'; questionLines: readonly number[] }
-  ) & {
-    /** Leaves the phone out, where the cards would push what follows below the composer. */
-    desktopOnly?: boolean;
-  },
+    | { kind: 'loading'; questionLines: readonly number[] },
 ) {
   const id = useId();
   const cards =
@@ -180,10 +176,7 @@ export function ChatStarters(
           </ListRow>
         ));
   return (
-    <section
-      aria-labelledby={props.kind === 'ready' ? id : undefined}
-      className={cn('mt-3 flex flex-col gap-2.5', props.desktopOnly && 'max-md:hidden')}
-    >
+    <section aria-labelledby={props.kind === 'ready' ? id : undefined} className="mt-3 flex flex-col gap-2.5">
       {props.kind === 'ready' ? (
         <p id={id} className="text-xs font-medium text-muted-foreground">
           Aus deinem Betrieb
@@ -209,13 +202,12 @@ export function ChatStarters(
   );
 }
 
-/** First contact, with the role's guidance visible before the person sends anything. */
+/** A new chat: the greeting and what to ask, then what the page offers to ask. */
 export function ChatStart(
   props:
     | { kind: 'loading'; children?: ReactNode }
-    | { kind: 'ready'; title: string; notes: readonly string[]; children?: ReactNode },
+    | { kind: 'ready'; title: string; lead: string; children?: ReactNode },
 ) {
-  const [intro, ...notes] = props.kind === 'loading' ? ['w-full', 'w-3/4', 'w-4/5', 'w-2/3'] : props.notes;
   return (
     <div
       className="@container flex flex-col gap-3 md:gap-5"
@@ -225,30 +217,18 @@ export function ChatStart(
         {props.kind === 'loading' ? (
           <>
             <Skeleton className="h-lh w-2/3 text-greeting" />
-            <Skeleton className="h-15 w-full @lg:h-10" />
+            <Skeleton className="h-10 w-full @lg:h-5" />
           </>
         ) : (
           <>
             <SectionTitle as="h2" className="text-greeting text-foreground">
               {props.title}
             </SectionTitle>
-            <p className="text-sm text-muted-foreground">{intro}</p>
+            <p className="text-sm text-muted-foreground">{props.lead}</p>
           </>
         )}
       </div>
       {props.children}
-      <ul
-        className={cn(
-          'grid gap-2 pl-5 text-sm wrap-anywhere @lg:gap-2.5',
-          props.kind === 'ready' && 'list-disc',
-        )}
-      >
-        {notes.map((note) => (
-          <li key={note}>
-            {props.kind === 'loading' ? <Skeleton className={cn('h-15 @lg:h-10', note)} /> : note}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

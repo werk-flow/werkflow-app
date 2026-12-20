@@ -1,4 +1,4 @@
-import { Building2, CalendarX, Camera, CircleParking, Inbox, Paperclip } from 'lucide-react';
+import { Building2, CalendarX, Camera, CircleParking, Inbox, PackageCheck, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
 import {
@@ -8,6 +8,7 @@ import {
   ChatStarters,
   type ChatStarterItem,
 } from '@/components/shared/chat-message';
+import { ChatProposal, ChatProposalChange } from '@/components/shared/chat-proposal';
 import {
   ChatConversation,
   ChatHistoryGroup,
@@ -23,6 +24,83 @@ const title = 'Heizkörper im Besprechungsraum';
 const task = 'Fasse diesen Auftrag zusammen.';
 const question = 'Wann möchtest du den Kunden anrufen?';
 
+/** A proposal's values, as a tool resolved them. */
+function Values({ fields }: { fields: readonly (readonly [string, string])[] }) {
+  return (
+    <dl className="grid gap-2 text-sm sm:gap-1">
+      {fields.map(([label, value]) => (
+        <div key={label} className="gap-x-3 sm:grid sm:grid-cols-4">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words sm:col-span-3">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * The two proposals the KI chat makes most: an Anfrage from a call, and a goods receipt from a Lieferschein.
+ * The Anfrage's action is outlined, as while the composer holds a message, so the view keeps one filled action.
+ */
+function Proposals() {
+  const [booked, setBooked] = useState(false);
+  return (
+    <>
+      <li>
+        <ChatProposal
+          label="Vorschlag: Anfrage anlegen"
+          status="noch nicht angelegt"
+          notes={['Die Telefonnummer ist ungeprüft, bis du sie mit der Quelle verglichen hast.']}
+          action={{
+            label: 'Anfrage anlegen',
+            icon: <Inbox aria-hidden="true" />,
+            pending: false,
+            secondary: true,
+            onClick: () => undefined,
+          }}
+          onEdit={() => document.getElementById('beispiel-nachricht')?.focus()}
+        >
+          <ChatProposalChange icon={<Inbox aria-hidden="true" />} title="Neue Anfrage: Heizung fällt aus">
+            <Values
+              fields={[
+                ['Kunde', 'Musterkunde GmbH'],
+                ['Telefon', '0711 123456'],
+                ['Dringlichkeit', 'Hoch'],
+              ]}
+            />
+          </ChatProposalChange>
+        </ChatProposal>
+      </li>
+      <li>
+        <ChatProposal
+          label="Vorschlag: Wareneingang buchen"
+          status="noch nicht gebucht"
+          notes={['Prüf jede Menge und Einheit am Lieferschein und korrigiere sie hier.']}
+          action={{
+            label: 'Wareneingang buchen',
+            icon: <PackageCheck aria-hidden="true" />,
+            pending: booked,
+            onClick: () => setBooked(true),
+          }}
+          onEdit={() => document.getElementById('beispiel-nachricht')?.focus()}
+        >
+          <ChatProposalChange
+            icon={<PackageCheck aria-hidden="true" />}
+            title="Wareneingang von Musterhandel"
+          >
+            <Values
+              fields={[
+                ['Bestellung', 'BES-2026-014'],
+                ['In das Lager', 'Hauptlager'],
+                ['Lieferschein', 'LS 88120'],
+              ]}
+            />
+          </ChatProposalChange>
+        </ChatProposal>
+      </li>
+    </>
+  );
+}
 const ask = () => undefined;
 /** WerkFlow KI's questions from the office's own work, as its start shows them. */
 const STARTERS: readonly ChatStarterItem[] = [
@@ -127,6 +205,7 @@ export function FoundationChat() {
         writing={false}
         failure={null}
       />
+      <Proposals />
       <li>
         <ChatPrompt
           kind="question"
@@ -204,7 +283,7 @@ export function FoundationChat() {
           <ChatStart
             kind="ready"
             title="Guten Morgen, Tobias."
-            notes={['Prüf die Angaben am Auftrag.', 'Lies jede Karte vor dem Bestätigen.']}
+            lead="Frag nach Aufträgen, Kunden, Terminen oder Material. Ich suche nur in dem, was du sehen darfst."
           >
             <ChatPrompt kind="task" label={task} onAsk={() => send(task)} />
           </ChatStart>

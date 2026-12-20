@@ -393,9 +393,9 @@ for (const role of ['admin', 'buero', 'employee'] as const) {
   });
 }
 
-test('the start check catches a note painted as a suggestion', async ({ page }) => {
+test('the start check catches the lead sentence painted as a suggestion', async ({ page }) => {
   await openContractFixture(page, 'ki-chat', { stylesheet: true });
-  const note = pageBody(page).getByText('Ruf keine Nummer an', { exact: false });
+  const note = pageBody(page).getByText('Ich suche nur in dem, was du sehen darfst', { exact: false });
   await expect(note).toBeVisible();
   const text = await note.evaluate((item) => {
     item.style.backgroundColor = 'var(--panel)';

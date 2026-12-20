@@ -13,7 +13,7 @@ import {
   questionAnswer,
   rowRunning,
   threadListState,
-  timelineOrder,
+  timelineEntries,
   toolDetailLines,
   waitingApprovals,
 } from '@/lib/ui/ki-rows';
@@ -60,7 +60,7 @@ test("a turn's tool rows stand above its answer, and its question below it", () 
     question('c1:tool:2', 4),
     message('c2:user', 5),
   ];
-  expect(timelineOrder(entries).map((entry) => entry.key)).toEqual([
+  expect(timelineEntries(entries).map((entry) => entry.key)).toEqual([
     'c1:user',
     'c1:tool:1',
     'c1:assistant',
@@ -209,6 +209,27 @@ test("only the latest settled turn's waiting changes share the card, and an expi
   // A turn still written may add changes: its card waits until the answer ends.
   const writing = message('c2:assistant', 11, { status: 'streaming' });
   expect(waitingApprovals([older, first, second, writing], NOW)).toEqual({ turn: 'c1', rows: [older] });
+});
+
+test("a turn's proposed changes stand on one card below its answer, its other tool rows above it", () => {
+  const read = tool('c1:tool:1', 2);
+  const first = change('c1:tool:2', 3, card('pending'));
+  const second = change('c1:tool:3', 4, card('pending'));
+  const entries: AiThreadEntry[] = [
+    message('c1:user', 1),
+    read,
+    first,
+    second,
+    message('c1:assistant', 5),
+    message('c2:user', 6),
+  ];
+  expect(timelineEntries(entries)).toEqual([
+    message('c1:user', 1),
+    read,
+    message('c1:assistant', 5),
+    { role: 'card', key: 'c1:card', sequence: 3, turn: 'c1', rows: [first, second] },
+    message('c2:user', 6),
+  ]);
 });
 
 test("a read thread's list row shows its newest message with words, and waits only while its rows hold a waiting change", () => {

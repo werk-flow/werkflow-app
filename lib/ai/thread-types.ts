@@ -107,6 +107,13 @@ export type AiReceiptLine = {
 export type AiReceiptCard = { lines: AiReceiptLine[]; notes: string[] };
 
 /**
+ * A value on a card the person must compare with its source before using it (decision 48 of
+ * werk-flow/werkflow-planning#20): a document or an answer may carry an attacker's phone number or address.
+ */
+export const AI_FIELD_CHECKS = ['phone', 'email'] as const;
+export type AiFieldCheck = (typeof AI_FIELD_CHECKS)[number];
+
+/**
  * A confirm tool's change as its card shows it (B7): the validated values,
  * never model prose, and what the change made once it ran.
  */
@@ -115,8 +122,13 @@ export type AiApprovalCard = {
   state: AiApprovalState;
   expiresAt: string;
   title: string;
-  /** A note's change marks its removed and added lines. */
-  fields: { label: string; value: string; change?: 'added' | 'removed' | undefined }[];
+  /** A note's change marks its removed and added lines; a contact a document may have planted, its check. */
+  fields: {
+    label: string;
+    value: string;
+    change?: 'added' | 'removed' | undefined;
+    check?: AiFieldCheck | undefined;
+  }[];
   /** A change of the person's note, which the card words as remembering rather than creating; or a goods receipt. */
   kind?: 'memory' | 'goods_receipt' | undefined;
   receipt?: AiReceiptCard | undefined;

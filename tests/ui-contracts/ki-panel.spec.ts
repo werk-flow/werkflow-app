@@ -8,7 +8,8 @@ import { openContractFixture } from './open-fixture';
 
 // The WerkFlow KI panel of a job page (werk-flow/werkflow-planning#540) is the
 // chat of `/ki`: a change WerkFlow KI proposed in its thread waits on the
-// same card, in place of the panel's composer (werk-flow/werkflow-planning#536).
+// same card below its answer, beside the panel's composer
+// (werk-flow/werkflow-planning#536, werk-flow/werkflow-planning#862).
 
 const proposedAnfrage: AiToolRow = {
   key: 'k:tool:1',
@@ -30,7 +31,7 @@ const proposedAnfrage: AiToolRow = {
   },
 };
 
-test('a change proposed in the panel waits on its card in place of the composer', async ({ page }) => {
+test('a change proposed in the panel waits on its card beside the composer', async ({ page }) => {
   await openContractFixture(page, 'ki-panel');
   await page.evaluate(
     ([id, row]) => {
@@ -40,11 +41,11 @@ test('a change proposed in the panel waits on its card in place of the composer'
   );
   await page.getByRole('button', { name: 'Panel öffnen', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
-  const card = panel.getByRole('region', { name: 'Änderung von WerkFlow KI' });
+  const card = panel.getByRole('region', { name: 'Vorschlag: Anfrage anlegen' });
   await expect(card).toBeVisible();
   await expect(card.getByText('Heizung im Keller fällt aus')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Bestätigen', exact: true })).toBeEnabled();
-  await expect(panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeHidden();
+  await expect(card.getByRole('button', { name: 'Anfrage anlegen', exact: true })).toBeEnabled();
+  await expect(panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
 });
 
 for (const width of [375, 1280] as const) {

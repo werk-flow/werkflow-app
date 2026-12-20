@@ -109,8 +109,7 @@ export function KiToolRow({
   onToggle,
 }: {
   row: AiToolRow;
-  /** `waiting`: a confirm call whose card waits for the person. */
-  running: boolean | 'stopped' | 'waiting';
+  running: boolean | 'stopped';
   organizationId: string;
   threadId: string;
   /** Kept by the timeline, so a row scrolled out of view and back stays open. */
@@ -125,28 +124,22 @@ export function KiToolRow({
       ? 'läuft …'
       : running === 'stopped'
         ? 'Abgebrochen'
-        : running === 'waiting'
-          ? 'wartet auf deine Bestätigung'
-          : row.outcome && row.outcome !== 'ok'
-            ? OUTCOME_TEXT[row.outcome]
-            : null;
+        : row.outcome && row.outcome !== 'ok'
+          ? OUTCOME_TEXT[row.outcome]
+          : null;
   const header = (
     <>
       {/* Keep the label outside the marker so even a long tool name can wrap. */}
       {readComplete ? (
         <Marker name="fulfilled">{null}</Marker>
       ) : (
-        running !== 'waiting' && <Icon className="text-muted-foreground" aria-hidden="true" />
+        <Icon className="text-muted-foreground" aria-hidden="true" />
       )}
       <span className="min-w-0 flex-1 basis-40">
         <AiInlineText text={row.label} />
       </span>
       {state &&
-        (running === 'waiting' ? (
-          <Marker name="review" secondary>
-            {state}
-          </Marker>
-        ) : row.outcome === 'refused' || row.outcome === 'failed' ? (
+        (row.outcome === 'refused' || row.outcome === 'failed' ? (
           <Marker family="problem" secondary>
             {state}
           </Marker>

@@ -19,9 +19,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 const column = 'mx-auto w-full min-w-0 max-w-180 2xl:max-w-190';
+const disclaimerLine = 'text-center text-xs text-muted-foreground';
 
 type ConversationProps = {
   start: boolean;
+  /**
+   * The line that the assistant can be wrong. The desktop shows it under the composer. The phone shows it
+   * after the last reply, because under the composer it would collide with the clock button; a phone's new
+   * chat leaves it out.
+   */
+  disclaimer?: ReactNode;
   conversation: RegionState;
   composer: ReactElement;
 };
@@ -32,6 +39,7 @@ const RECENT_CHATS_ID = 'letzte-chats';
 /** The timeline measures its nearest PageBody. Keep the composer mounted outside that scroll region. */
 export function ChatConversation({
   start,
+  disclaimer,
   conversation,
   composer,
   recent,
@@ -54,6 +62,7 @@ export function ChatConversation({
     <PageBody className="flex flex-col sm:py-4 md:px-8 2xl:px-10">
       <div className={cn(column, 'shrink-0 space-y-4', start && 'md:mt-auto md:pb-2')}>
         <RegionContent state={conversation} />
+        {!start && disclaimer && <div className={cn(disclaimerLine, 'md:hidden')}>{disclaimer}</div>}
       </div>
       {start && recent && (
         <section
@@ -80,7 +89,10 @@ export function ChatConversation({
       data-pattern-region="composer"
       className="max-h-2/3 shrink-0 overflow-y-auto bg-background px-3 pt-2 pb-3 max-md:border-t sm:px-6 sm:[scrollbar-gutter:stable] md:px-8 md:pt-2 md:pb-3.5 2xl:px-10"
     >
-      <div className={column}>{composer}</div>
+      <div className={column}>
+        {composer}
+        {disclaimer && <div className={cn(disclaimerLine, 'mt-2 max-md:hidden')}>{disclaimer}</div>}
+      </div>
     </div>
   );
   if (panelHeader)
@@ -389,6 +401,7 @@ export function ChatPage(props: ChatPageProps) {
         <ChatHeader {...props} />
         <ChatConversation
           start={props.start}
+          disclaimer={props.disclaimer}
           conversation={props.conversation}
           composer={props.composer}
           recentRef={history ? history.recentRef : null}

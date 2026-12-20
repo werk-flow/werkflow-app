@@ -29,9 +29,7 @@ export function KiPageSkeleton({ start = true }: { start?: boolean } = {}) {
         kind: 'loading',
         skeleton: start ? (
           <ChatStart kind="loading">
-            {activeOrg && (
-              <ChatStarters kind="loading" questionLines={usualKiStarterLines(activeOrg.role)} desktopOnly />
-            )}
+            {activeOrg && <ChatStarters kind="loading" questionLines={usualKiStarterLines(activeOrg.role)} />}
           </ChatStart>
         ) : (
           <KiTimelineSkeleton />

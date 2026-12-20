@@ -117,6 +117,8 @@ export async function POST(
         live.sink.row(row);
       },
     };
+    // The card the message declined reads „Abgelehnt“ in this tab and the others.
+    for (const row of start.declined) sink.row(row);
     // The invocation stays alive until the run has saved its answer, settled its cost and told the other tabs.
     after(
       start.run(sink).then(async (end) => {
