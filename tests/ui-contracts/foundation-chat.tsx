@@ -164,7 +164,7 @@ export function FoundationChat() {
         content: start ? (
           <ChatStart
             kind="ready"
-            title="Hallo, ich bin WerkFlow KI."
+            title="Guten Morgen, Tobias."
             notes={['Prüf die Angaben am Auftrag.', 'Lies jede Karte vor dem Bestätigen.']}
           >
             <ChatPrompt kind="task" label={task} onAsk={() => send(task)} />

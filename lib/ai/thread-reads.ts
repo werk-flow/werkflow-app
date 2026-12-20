@@ -57,10 +57,15 @@ function turnFailureSentence(code: string | undefined): string | null {
  */
 const KEPT_BY_THE_LINE = '[^\\s*_~`#>]';
 
-/** A page of the caller's threads in the organization, with whether more follow. */
+/**
+ * A page of the caller's threads in the organization, with whether more follow. The first page also counts
+ * every thread of theirs (`total`, „Alle N“ on the phone's start); a later page counts none.
+ */
 export async function getAiThreadPage(
   input: z.infer<typeof aiThreadPageInput>,
-): Promise<{ success: true; threads: AiThreadSummary[]; hasMore: boolean } | ActionFailure> {
+): Promise<
+  { success: true; threads: AiThreadSummary[]; hasMore: boolean; total: number | null } | ActionFailure
+> {
   const parsed = aiThreadPageInput.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveActionContextFor(parsed.data.organizationId);
@@ -69,21 +74,21 @@ export async function getAiThreadPage(
   const supabase = await createSupabaseServerClient();
   // Each thread with its last message that keeps a character on the line: white space or Markdown marks alone
   // (`** **`) never empty it, and an emoji answer still shows. A failed answer without text shows the one before.
+  const before = parsed.data.before;
   let query = supabase
     .from('ai_threads')
-    .select('id, title, updated_at, ai_thread_items(body)')
+    .select('id, title, updated_at, ai_thread_items(body)', before ? {} : { count: 'exact' })
     .eq('organization_id', orgId)
     .eq('user_id', userId)
     .in('ai_thread_items.kind', ['user_message', 'assistant_message'])
     .filter('ai_thread_items.body->>text', 'match', KEPT_BY_THE_LINE)
     .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
     .limit(1, { referencedTable: 'ai_thread_items' });
-  const before = parsed.data.before;
   if (before)
     query = query.or(
       `updated_at.lt.${before.updatedAt},and(updated_at.eq.${before.updatedAt},id.gt.${before.id})`,
     );
-  const [{ data, error }, waiting] = await Promise.all([
+  const [{ data, error, count }, waiting] = await Promise.all([
     query
       .order('updated_at', { ascending: false })
       .order('id')
@@ -118,6 +123,7 @@ export async function getAiThreadPage(
       };
     }),
     hasMore: data.length > THREAD_PAGE_SIZE,
+    total: before ? null : count,
   };
 }
 

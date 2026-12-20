@@ -1,17 +1,20 @@
 'use client';
 
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { ChatPage } from '@/components/shared/chat-page';
 import { ChatStart } from '@/components/shared/chat-message';
 import { ErrorText } from '@/components/ui/error-text';
+import { useUserProfile } from '@/components/user/user-profile-context';
 import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
+import { greeting } from '@/lib/ui/greeting';
 import { KI_FIRST_CONTACT } from '@/lib/ui/ki-first-contact';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
@@ -28,17 +31,28 @@ import {
   type useThreadList,
 } from './use-ki-chat';
 
-/** First contact says that this is AI, with the role's notes (B20, lib/ui/ki-first-contact.ts). */
+/**
+ * First contact greets the person by the Berlin hour (lib/ui/greeting.ts) and says that this is AI, with the
+ * role's notes (B20, lib/ui/ki-first-contact.ts).
+ */
 export function KiIntro({
   role,
+  now,
   children,
 }: {
   role: OrgRole;
+  /** The instant the greeting goes by: the page's while it hydrates, then the minute. */
+  now: number;
   children?: ReactElement | false;
 }): React.JSX.Element {
   'use memo';
+  const { profile } = useUserProfile();
   return (
-    <ChatStart kind="ready" title={`Hallo, ich bin ${AI_PRODUCT_NAME}.`} notes={KI_FIRST_CONTACT[role]}>
+    <ChatStart
+      kind="ready"
+      title={greeting(new Date(now), profile?.firstName ?? null)}
+      notes={KI_FIRST_CONTACT[role]}
+    >
       {children}
     </ChatStart>
   );
@@ -83,7 +97,8 @@ function KiThreads({
   threadId,
   views,
   runningThreadId,
-  renderedAt,
+  now,
+  limit,
   onOpen,
   prefetch,
 }: {
@@ -91,13 +106,16 @@ function KiThreads({
   threadId: string | null;
   views: Readonly<Record<string, ThreadView>>;
   runningThreadId: string | null;
-  renderedAt: string;
+  /** The instant the list groups by: the page's while it hydrates, then the minute. */
+  now: number;
+  /** The newest this many only, without „Ältere Chats laden“: the phone's start. */
+  limit: number | null;
   onOpen: (threadId: string | null) => void;
   prefetch: ReturnType<typeof useThreadPrefetch>;
 }): React.JSX.Element {
   'use memo';
-  const now = useMountedWallClockTick(60_000) ?? Date.parse(renderedAt);
-  const threads = list.list.threads.map((thread) => {
+  const listed = limit === null ? list.list.threads : list.list.threads.slice(0, limit);
+  const threads = listed.map((thread) => {
     // The rows last read stay while a reopened thread reads again, and when that read fails.
     const state = threadListState(views[thread.id]?.window?.messages ?? [], thread.waiting, now);
     // A running turn keeps the line it was sent with; its rows still judge the changes.
@@ -110,7 +128,7 @@ function KiThreads({
         threads={threads}
         currentThreadId={threadId}
         now={now}
-        hasMore={list.list.hasMore}
+        hasMore={limit === null && list.list.hasMore}
         loadingMore={list.loadingMore}
         onOpen={onOpen}
         onLoadMore={list.loadMore}
@@ -256,11 +274,18 @@ function useKiInput({
   return { composer, blocked: card !== null };
 }
 
-/** One mounted composer and one timeline, also when a sheet reopens a saved thread. */
+/** The composer's hint while no chat is open on a desktop's chat page (the mockup's start). */
+const START_PLACEHOLDER = 'Frag etwas oder beschreib, was ich vorbereiten soll …';
+
+/**
+ * One mounted composer and one timeline, also when a sheet reopens a saved thread. `wideStart`: the chat
+ * page on a desktop, whose start names what the chat prepares.
+ */
 export function useKiConversation(
   organizationId: string,
   chat: ReturnType<typeof useKiChat>,
   intro: ReactElement,
+  wideStart = false,
 ) {
   'use memo';
   const { threadId, views, turn, error, place, show, readWindow } = chat;
@@ -273,6 +298,7 @@ export function useKiConversation(
     running: live !== null,
     stopping: turn.live !== null && turn.live.stoppedAt !== null,
     error,
+    placeholder: wideStart && threadId === null ? START_PLACEHOLDER : 'Frag etwas …',
     onSend: turn.send,
     onStop: turn.stop,
   });
@@ -312,6 +338,9 @@ export function useKiConversation(
   return { start: threadId === null, conversation: { kind: 'ready' as const, content }, composer };
 }
 
+/** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */
+const RECENT_CHATS = 4;
+
 export function KiChat(props: {
   organizationId: string;
   userId: string;
@@ -319,15 +348,36 @@ export function KiChat(props: {
   initialThreadId: string | null;
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
-  /** The server's instant of the page (KiThreadList). */
+  /** The server's instant of the page: the greeting and the chat list go by it while the page hydrates. */
   renderedAt: string;
 }): React.JSX.Element {
   'use memo';
   const chat = useKiChat(props);
   const { list, threadId, openThread, known, readWindow, views, turn } = chat;
   const prefetch = useThreadPrefetch(known, readWindow);
-  const conversation = useKiConversation(props.organizationId, chat, <KiIntro role={props.role} />);
+  const now = useMountedWallClockTick(60_000) ?? Date.parse(props.renderedAt);
+  const wide = useMediaQuery('(min-width: 48rem)');
+  const [allShown, setAllShown] = useState(false);
+  const recentRef = useRef<HTMLElement>(null);
+  const conversation = useKiConversation(
+    props.organizationId,
+    chat,
+    <KiIntro role={props.role} now={now} />,
+    wide,
+  );
   const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
+  const threads = (limit: number | null) => (
+    <KiThreads
+      list={list}
+      threadId={threadId}
+      views={views}
+      runningThreadId={turn.live?.threadId ?? null}
+      now={now}
+      limit={limit}
+      onOpen={openThread}
+      prefetch={prefetch}
+    />
+  );
   return (
     <ChatPage
       kind="ready"
@@ -335,19 +385,16 @@ export function KiChat(props: {
       {...conversation}
       memory={{ href: '/ki/gedaechtnis', label: AI_MEMORY_PAGE_TITLE }}
       onNew={() => openThread(null)}
-      chats={{
-        kind: 'ready',
-        content: (
-          <KiThreads
-            list={list}
-            threadId={threadId}
-            views={views}
-            runningThreadId={turn.live?.threadId ?? null}
-            renderedAt={props.renderedAt}
-            onOpen={openThread}
-            prefetch={prefetch}
-          />
-        ),
+      chats={{ kind: 'ready', content: threads(null) }}
+      recentChats={{ kind: 'ready', content: threads(allShown ? null : RECENT_CHATS) }}
+      history={{
+        count: list.list.total,
+        complete: allShown || list.list.total <= RECENT_CHATS,
+        onShowAll: () => {
+          setAllShown(true);
+          recentRef.current?.focus();
+        },
+        recentRef,
       }}
     />
   );

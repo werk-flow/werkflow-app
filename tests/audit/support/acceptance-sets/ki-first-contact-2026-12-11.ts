@@ -13,9 +13,15 @@ const asMember = (role: KiRole) => async (world: TestWorld) => {
   const ki = await kiOrganizationFor(world);
   return { user: ki.users[role], organizationId: ki.organizationId };
 };
-// The greeting stands on the base too, so the same capture takes the image before the change.
+// The greeting stands on the base too, so the same capture takes the image before the change; since
+// werk-flow/werkflow-planning#862 it greets by the Berlin hour.
 const showsGreeting = async (scope: Locator) => {
-  await expect(scope.page().getByText('Hallo, ich bin WerkFlow KI.').filter({ visible: true })).toBeVisible();
+  await expect(
+    scope
+      .page()
+      .getByText(/^(Hallo, ich bin WerkFlow KI\.|Guten (Morgen|Tag|Abend)\b)/)
+      .filter({ visible: true }),
+  ).toBeVisible();
 };
 const newChat = (role: KiRole) =>
   ({
