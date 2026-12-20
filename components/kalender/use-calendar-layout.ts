@@ -1,23 +1,12 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import type { CalendarView } from './calendar-container';
-
-const PHONE_QUERY = '(max-width: 639px)';
-
-function subscribeToPhoneQuery(onChange: () => void): () => void {
-  const query = window.matchMedia(PHONE_QUERY);
-  query.addEventListener('change', onChange);
-  return () => query.removeEventListener('change', onChange);
-}
 
 /** True below the `sm` breakpoint, where the calendar draws lists instead of grids. */
 export function usePhoneQuery(): boolean {
-  return useSyncExternalStore(
-    subscribeToPhoneQuery,
-    () => window.matchMedia(PHONE_QUERY).matches,
-    () => false,
-  );
+  return useMediaQuery('(max-width: 639px)');
 }
 
 /** The rendered height of the element, following resizes. */

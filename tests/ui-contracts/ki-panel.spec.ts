@@ -81,7 +81,7 @@ for (const width of [375, 1280] as const) {
     });
     await expect(task).toBeInViewport();
     expect(await inactiveKiSuggestions(page)).toEqual([]);
-    const greeting = panel.getByRole('heading', { name: 'Hallo, ich bin WerkFlow KI.' });
+    const greeting = panel.getByRole('heading', { name: /^Guten (Morgen|Tag|Abend), Tobias\.$/ });
     await expect(greeting).toHaveCSS('font-size', '24px');
     await expect(greeting).toHaveCSS('line-height', '26.4px');
     const composer = panel.locator('[data-pattern-region="composer"]');

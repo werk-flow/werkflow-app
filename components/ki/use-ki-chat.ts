@@ -52,7 +52,8 @@ import { useStop } from './use-ki-stop';
 // The list reads the windows of the threads it shows ahead (use-thread-prefetch.ts).
 
 export type ThreadView = { window: AiThreadWindow | null; confirmed: boolean; failed: boolean };
-export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean };
+/** The threads read so far, whether more follow, and how many the person has in all. */
+export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean; total: number };
 
 export type LiveTurn = {
   threadId: string;
@@ -160,6 +161,7 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
     setAppended(before);
     setList((current) => ({
       hasMore: page.hasMore,
+      total: current.total,
       threads: [
         ...current.threads,
         ...page.threads.filter((thread) => !current.threads.some((known) => known.id === thread.id)),
@@ -170,8 +172,11 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
   const loadMore = useCallback(() => {
     if (last) setBefore({ updatedAt: last.updatedAt, id: last.id });
   }, [last]);
-  /** Puts a thread that just took a message at the top, with that message as its line. */
-  const touch = useCallback((id: string, text: string) => {
+  /**
+   * Puts a thread that just took a message at the top, with that message as its line. Only a `created`
+   * thread counts as one more: an existing one the list has not loaded yet is in `total` already.
+   */
+  const touch = useCallback((id: string, text: string, created: boolean) => {
     setList((current) => {
       const known = current.threads.find((thread) => thread.id === id);
       const others = current.threads.filter((thread) => thread.id !== id);
@@ -182,12 +187,19 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
         preview: threadPreview(text) ?? known?.preview ?? null,
         waiting: known?.waiting ?? [],
       };
-      return { ...current, threads: [touched, ...others] };
+      return {
+        ...current,
+        total: current.total + (created && !known ? 1 : 0),
+        threads: [touched, ...others],
+      };
     });
   }, []);
   /** Drops a thread the person can no longer open, title included. */
   const evict = useCallback((id: string) => {
-    setList((current) => ({ ...current, threads: current.threads.filter((thread) => thread.id !== id) }));
+    setList((current) => {
+      const threads = current.threads.filter((thread) => thread.id !== id);
+      return { ...current, total: current.total - (current.threads.length - threads.length), threads };
+    });
   }, []);
   return { list, failure: older.failure, loadingMore: older.loading, loadMore, touch, evict };
 }
@@ -427,7 +439,7 @@ type TurnHost = {
   threadId: string | null;
   shownRef: React.RefObject<string | null>;
   showOnly: (threadId: string | null) => void;
-  touch: (threadId: string, text: string) => void;
+  touch: (threadId: string, text: string, created: boolean) => void;
   settle: (threadId: string, turn: readonly TimelineMessage[], confirmed: boolean) => void;
   place: (threadId: string, row: AiThreadRow) => void;
   readWindow: (threadId: string) => Promise<WindowRead>;
@@ -471,7 +483,7 @@ function markStarted(
   }
   showAddress(host, turn.threadId);
   host.settle(turn.threadId, [], true);
-  host.touch(turn.threadId, turn.user.text);
+  host.touch(turn.threadId, turn.user.text, turn.provisional);
   const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false);
   const sequences = new Map((event.files ?? []).map((file) => [file.fileId, file.sequence]));
   const files = turn.uploads.map((upload) =>
@@ -488,7 +500,7 @@ function markStarted(
  */
 function settleSaved(current: LiveTurn, outcome: TurnOutcome, host: TurnHost): void {
   showAddress(host, current.threadId);
-  host.touch(current.threadId, current.user.text);
+  host.touch(current.threadId, current.user.text, current.provisional);
   if (current.end?.status === 'complete')
     return host.settle(current.threadId, [...current.files, current.user, answerMessage(current)], true);
   // Without its end event the answer stays open: the server goes on writing it, the thread's live
@@ -584,7 +596,7 @@ function settleRefused(turn: LiveTurn, outcome: TurnOutcome, host: TurnHost): vo
   if (!turn.tap) restoreMessage(turn.draft, turn.user.text, turn.uploads);
   if (turn.provisional && host.shownRef.current === turn.threadId) host.showOnly(null);
   void host.readWindow(turn.threadId).then((read) => {
-    if (read === 'found') host.touch(turn.threadId, turn.user.text);
+    if (read === 'found') host.touch(turn.threadId, turn.user.text, turn.provisional);
   });
 }
 
