@@ -186,7 +186,7 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome | Promise<
     }
     case 'start_ai_turn':
     // A message with files attaches them too (lib/testing/fixtures/ai-file-boundaries.ts models that).
-    case 'start_ai_turn_with_files':
+    case 'start_ai_turn_declining_cards':
       return startTurn(world, args);
     case 'measure_ai_thread_span':
       return measureSpan(world, args);

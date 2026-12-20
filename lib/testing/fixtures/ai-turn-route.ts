@@ -383,7 +383,7 @@ assert.equal(attempts()[0]?.p_outcome, 'provider_refused');
   const commandId = crypto.randomUUID();
   const answerOf = world.rpc;
   world.rpc = (call) =>
-    call.name === 'start_ai_turn_with_files'
+    call.name === 'start_ai_turn_declining_cards'
       ? { data: null, error: { message: 'connection failure' } }
       : answerOf(call);
   assert.equal((await postTurn('Hallo', { commandId })).status, 503);

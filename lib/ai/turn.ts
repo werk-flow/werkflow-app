@@ -40,6 +40,7 @@ import {
   toolRunFor,
   withinResultCapForSdkErrors,
 } from '@/lib/ai/tools/tool-calls';
+import { readCards } from '@/lib/ai/approvals';
 import { boundedWrite } from '@/lib/ai/bounded-write';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { logError } from '@/lib/logging';
@@ -131,6 +132,8 @@ export type AiTurnStart =
       assistantItem: ItemRef;
       /** The message's file items, by file id. */
       files: Array<{ fileId: string; sequence: number }>;
+      /** The rows of the cards the message declined, as they read now; none when their read failed. */
+      declined: AiThreadRow[];
       run: (sink: AiTurnSink) => Promise<AiTurnEnd>;
     };
 
@@ -145,6 +148,7 @@ const FILE_REFUSALS: Readonly<Record<string, AiTurnRefusal>> = {
 };
 const startedFilesSchema = z.object({
   files: z.array(z.object({ fileId: z.string(), sequence: z.number() })).default([]),
+  declined: z.array(z.string()).default([]),
 });
 
 const messageBodySchema = z.object({ text: z.string() });
@@ -204,9 +208,10 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
     p_text: command.text,
     p_reserve_micro_usd: maxTurnCostMicroUsd(command.entryPoint),
   };
-  // The message's files, none included, save in the same call, before it, bound to the command.
+  // The message's files, none included, save in the same call, before it, bound to the command. A turn that
+  // starts declines the card waiting in its thread in that call: writing past a card means no.
   const { data, error } = await admin
-    .rpc('start_ai_turn_with_files', {
+    .rpc('start_ai_turn_declining_cards', {
       ...args,
       p_file_ids: [...(command.fileIds ?? [])],
       p_max_files: AI_UPLOAD_LIMITS.maxFilesPerMessage,
@@ -234,11 +239,15 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
   if (started.verdict !== 'started') return refused(started.verdict);
   const userItem = { id: started.user_item_id, sequence: started.user_item_sequence };
   const assistantItem = { id: started.answer_item_id, sequence: started.answer_item_sequence };
+  const { files = [], declined: keys = [] } = startedFilesSchema.safeParse(data).data ?? {};
+  // A missed read costs only freshness: the thread's next read shows the declined card.
+  const declined = keys.length > 0 ? ((await readCards(admin, organizationId, command.threadId, keys)) ?? []) : [];
   return {
     status: 'started',
     userItem,
     assistantItem,
-    files: startedFilesSchema.safeParse(data).data?.files ?? [],
+    files,
+    declined,
     run: (sink) =>
       runTurn({
         admin,

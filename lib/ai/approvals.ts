@@ -66,16 +66,16 @@ const DECISION_REFUSALS: Readonly<Record<string, AiApprovalRefusal>> = {
 };
 
 /** The card's rows as they read now, which every tab of the thread then shows. */
-async function readCards(
+export async function readCards(
   admin: Admin,
-  ctx: ActionContext,
+  organizationId: string,
   threadId: string,
-  keys: string[],
+  keys: readonly string[],
 ): Promise<AiThreadRow[] | null> {
   const { data, error } = await admin
     .from('ai_thread_items')
     .select('idempotency_key, sequence, kind, status, body')
-    .eq('organization_id', ctx.orgId)
+    .eq('organization_id', organizationId)
     .eq('thread_id', threadId)
     .in('idempotency_key', keys)
     .limit(AI_APPROVALS_PER_CARD);
@@ -239,7 +239,7 @@ export async function decideAiApprovals(
   const refusal = typeof decided === 'string' ? decided : decided.verdict === 'ok' ? null : decided.verdict;
   const rows = await readCards(
     admin,
-    ctx,
+    ctx.orgId,
     input.threadId,
     card.approvals.map((approval) => approval.item_key),
   );

@@ -95,6 +95,48 @@ const cardState = () => {
   assert.equal(cardState(), 'denied');
 }
 
+// The card asks to check a phone number against its source (decision 48 of werk-flow/werkflow-planning#20):
+// the tool marks the field, never the model, so the card shows its note.
+{
+  await propose();
+  const item = tableRows(world, 'ai_thread_items').find((row) => row.kind === 'tool_call');
+  assert.equal(
+    JSON.stringify(item?.body).includes('{"label":"Telefon","value":"0711 12345","check":"phone"}'),
+    true,
+    'the Anfrage card marks its phone number for a check',
+  );
+}
+
+// A new message declines the waiting card (werk-flow/werkflow-planning#862): only a turn that starts
+// in the author's thread denies it, nothing is created, and this tab and the others hear the card.
+// A message sent for another organization, or one the switch refuses, leaves the card waiting.
+{
+  const approvalId = await propose();
+  assert.equal((await postTurn('Lieber morgen', { organizationId: ORGANIZATION_B })).status, 403);
+  assert.equal(cardState(), 'pending', 'a message for another organization leaves the card waiting');
+  const [setting] = tableRows(world, 'ai_organization_settings');
+  if (!setting) throw new Error('the switch exists');
+  setting.enabled = false;
+  assert.equal((await postTurn('Lieber morgen')).status, 403);
+  assert.equal(cardState(), 'pending', 'a refused message leaves the card waiting');
+  setting.enabled = true;
+  world.liveSends.length = 0;
+  const response = await postTurn('Lieber morgen');
+  assert.equal(response.status, 200);
+  const stream = await response.clone().text();
+  await readTurn(world, response);
+  assert.equal(cardState(), 'denied', 'a started message declines the waiting card');
+  assert.equal(stream.includes('"state":"denied"'), true, 'the turn names the declined card to its own tab');
+  assert.equal(
+    JSON.stringify(world.liveSends).includes('"state":"denied"'),
+    true,
+    "the author's other tabs hear the declined card",
+  );
+  await decide(approvalId, 'approve');
+  assert.equal(cardState(), 'denied', 'an approve after the decline changes nothing');
+  assert.deepEqual(tableRows(world, 'client_requests'), [], 'a declined card creates nothing');
+}
+
 // Approved, the change runs once with the approved values, and its history names WerkFlow KI,
 // the thread and the tool call. A second approve, a replayed approval (B21), runs nothing.
 {

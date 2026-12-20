@@ -254,6 +254,30 @@ function decideCard(world: AiTurnWorld, args: Row): Outcome {
   return ok({ ...card, written });
 }
 
+/**
+ * `start_ai_turn_declining_cards`: the turn starts as start_ai_turn_with_files does; once it started, the
+ * person's waiting changes in its thread are denied in the same call, except a card that ran a change.
+ */
+async function startDeclining(world: AiTurnWorld, args: Row, answer: Answer): Promise<Outcome> {
+  const started = await answer({ name: 'start_ai_turn_declining_cards', args });
+  const [turn] = Array.isArray(started.data) ? started.data.map(record) : [];
+  if (turn?.verdict !== 'started') return started;
+  const declined: string[] = [];
+  for (const approval of rows(world, 'ai_approvals')) {
+    if (
+      approval.organization_id !== args.p_organization_id ||
+      approval.thread_id !== args.p_thread_id ||
+      approval.user_id !== args.p_user_id ||
+      approval.status !== 'pending' ||
+      cardHas(world, approval, 'executed')
+    )
+      continue;
+    closeApproval(world, { ...args, p_approval_id: approval.id, p_status: 'denied' });
+    declined.push(String(approval.item_key));
+  }
+  return ok([{ ...turn, declined }]);
+}
+
 /** Answers the approval functions, and passes every other call on. */
 export function installApprovalFunctions(world: AiTurnWorld): void {
   const answer: Answer = world.rpc;
@@ -261,6 +285,7 @@ export function installApprovalFunctions(world: AiTurnWorld): void {
     if (call.name === 'record_ai_approval') return recordApproval(world, call.args, answer);
     if (call.name === 'read_ai_card') return readCard(world, call.args);
     if (call.name === 'decide_ai_card') return decideCard(world, call.args);
+    if (call.name === 'start_ai_turn_declining_cards') return startDeclining(world, call.args, answer);
     return answer(call);
   };
   for (const table of ['client_requests', 'client_request_events']) world.tables[table] = [];
