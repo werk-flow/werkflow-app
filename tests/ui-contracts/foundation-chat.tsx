@@ -5,6 +5,7 @@ import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-mes
 import {
   ChatConversation,
   ChatHistoryGroup,
+  ChatHistoryItem,
   ChatHistoryLink,
   ChatHistoryList,
   ChatPage,
@@ -113,7 +114,7 @@ export function FoundationChat() {
         content: (
           <ChatHistoryList>
             <ChatHistoryGroup label="Heute">
-              <li>
+              <ChatHistoryItem>
                 <ChatHistoryLink
                   title={title}
                   href="#heizung"
@@ -127,8 +128,8 @@ export function FoundationChat() {
                     setStart(false);
                   }}
                 />
-              </li>
-              <li>
+              </ChatHistoryItem>
+              <ChatHistoryItem>
                 <ChatHistoryLink
                   title="Aufträge ohne Termin"
                   href="#termine"
@@ -139,10 +140,10 @@ export function FoundationChat() {
                   current={false}
                   onClick={(event) => event.preventDefault()}
                 />
-              </li>
+              </ChatHistoryItem>
             </ChatHistoryGroup>
             <ChatHistoryGroup label="Diese Woche">
-              <li>
+              <ChatHistoryItem>
                 <ChatHistoryLink
                   title="Material für Bad Eichengrund"
                   href="#material"
@@ -153,7 +154,7 @@ export function FoundationChat() {
                   current={false}
                   onClick={(event) => event.preventDefault()}
                 />
-              </li>
+              </ChatHistoryItem>
             </ChatHistoryGroup>
           </ChatHistoryList>
         ),

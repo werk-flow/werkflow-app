@@ -33,7 +33,7 @@
 @utility rail {
   --background: var(--sidebar);
   --foreground: var(--sidebar-foreground);
-  --muted: var(--sidebar-accent);
+  --muted: var(--neutral-soft);
   --muted-foreground: var(--sidebar-muted-foreground);
   --accent: var(--sidebar-accent);
   --accent-foreground: var(--sidebar-accent-foreground);
@@ -41,25 +41,65 @@
   --neutral-soft-foreground: var(--sidebar-accent-foreground);
   --hover: color-mix(in oklab, var(--sidebar-accent) 50%, var(--sidebar));
   --hover-ghost: var(--hover);
-  --hover-foreground: var(--sidebar-accent-foreground);
+  --hover-foreground: var(--neutral-soft-foreground);
   --border: var(--sidebar-border);
-  --color-border: var(--sidebar-border);
+  --color-border: var(--border);
   --ring: var(--sidebar-primary);
-  background-color: var(--sidebar);
-  color: var(--sidebar-foreground);
-  /* A count on the active entry stands out from the entry's own fill. */
-  & [aria-current='page'] {
-    --neutral-soft: var(--sidebar);
-    --neutral-soft-foreground: var(--sidebar-primary);
-  }
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* The name on the rail keeps the desktop label size in the phone drawer. */
+@utility profile-name {
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+@utility tab-count {
+  min-width: 18px;
+  padding-inline: 5px;
 }
 
 @utility press-primary {
   --press-fg: var(--primary-foreground);
   --press-bg: var(--primary-active);
-  /* That tone answers the hover tone. A finger never hovers, and against the resting orange it is invisible. */
+}
+
+@utility btn {
+  text-underline-offset: 3px;
+  /* The clock dock keeps its stationary press and standard transition. */
+  &:not([data-clock-fab] *) {
+    transition:
+      transform 100ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 100ms;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:disabled, [aria-disabled='true'], [data-clock-fab] *):is(:active, [data-pressed]) {
+      transform: translateY(2px);
+      /* The transform anchors the hit surface. Cover the original top edge,
+         including an outline button's border, even while the button moves. */
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -3px -1px 1px;
+        border-radius: inherit;
+      }
+    }
+  }
+}
+
+@layer utilities {
   @media (hover: none) {
-    --press-bg: var(--primary-hover);
+    [data-clock-fab] .press-primary {
+      --press-bg: var(--primary-hover);
+    }
+  }
+  @media (hover: hover) {
+    :where([data-clock-fab]) .btn.border:hover {
+      background-color: var(--hover);
+      color: var(--hover-foreground);
+      text-decoration: none;
+    }
   }
 }
 
@@ -167,13 +207,15 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   position: relative;
 }
 
-/* The bar changes shape only with its available width. Keep the same line height for the count. */
+/* Resolve the outer hairline on the page before the bar takes the rail colours. */
+@utility bar-frame {
+  outline: 1px solid var(--page-border);
+  padding: 6px 6px 6px 14px;
+}
+
+/* The bar changes shape only with its available width. */
 @layer utilities {
   @variant @max-md {
-    .bulk-count {
-      width: min-content;
-      font-size: var(--text-action);
-    }
     .bulk-choice {
       flex-direction: column;
       gap: 0;
@@ -414,6 +456,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   /* Only what floats over the page casts a shadow. float: a bar, a button or a message over the page;
      pop: a menu, a panel or a dialog. */
   --shadow-*: initial;
+  --page-border: var(--border);
   --shadow-float: 0 10px 28px rgb(9 20 34 / 0.22), 0 2px 6px rgb(9 20 34 / 0.1);
   --shadow-pop: 0 16px 40px rgb(9 20 34 / 0.18), 0 2px 6px rgb(9 20 34 / 0.08);
 
@@ -526,8 +569,13 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
      transparent for its first second, so a fast action never flashes one.
      A delay, not a duration, so reduced motion keeps it. */
   --animate-spin: spin 1s linear infinite, wait 0s 1s backwards;
-  /* The same transparent first frame fades the selection in immediately, with no delay. */
-  --animate-bulk-bar: wait 120ms ease-out;
+  --animate-bulk-bar: bulk-bar 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  @keyframes bulk-bar {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
   @keyframes wait {
     0% {
       opacity: 0;
@@ -839,9 +887,7 @@ body.is-dragging * {
     );
 }
 
-/* Accessibility canon (werkflow-design skill): respect prefers-reduced-motion
-   globally — one block satisfies the rule for every animation and transition
-   in the app instead of per-component judgment. */
+/* Reduce motion globally. The selection bar keeps only its short fade. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -850,6 +896,10 @@ body.is-dragging * {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .animate-bulk-bar {
+    animation: wait linear;
+    animation-duration: 120ms !important;
   }
 }
 

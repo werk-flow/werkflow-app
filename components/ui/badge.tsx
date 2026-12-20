@@ -50,23 +50,26 @@ function Badge({
   );
 }
 
+const NAVIGATION_COUNT = 'h-4.5 rounded-sm text-2xs leading-normal tabular-nums';
+
 const COUNT_TONES = {
   /** What the person set or chose here: active filters, picked rows. */
   filled: QUIET,
   /** The same on an outline button. */
   inverted: QUIET,
   /** Work that is open behind a link. */
-  soft: QUIET,
-  /** The same on a tab, whose strip has the fill of the quiet tone. */
-  tab: 'bg-background text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground',
+  soft: `${QUIET} ${NAVIGATION_COUNT}`,
+  /** The current sidebar link already has the quiet fill. */
+  current: `bg-background text-sidebar-primary ${NAVIGATION_COUNT}`,
   /** Questions that wait for an answer. */
   waiting: 'bg-warning-soft text-warning-soft-foreground',
   parked: 'bg-parked text-parked-soft',
 } as const;
 
 const COUNT_SIZES = {
-  /** A circle that grows with its digits. */
+  /** A counter that grows with its digits. */
   md: 'inline-flex h-5 min-w-5 items-center justify-center px-1.5 font-semibold',
+  phone: 'inline-flex items-center justify-center tab-count font-bold',
   /** As high as its line, inside a button. */
   inline: 'px-1.5 py-0.5 font-semibold',
   xs: 'px-1.5',
@@ -81,7 +84,7 @@ type CountBadgeProps = Omit<React.ComponentProps<'span'>, 'children'> & {
 };
 
 /**
- * How many of something there are, on a button, a tab or a link. `className` places it. Memoized,
+ * How many of something there are, on a button or a link. `className` places it. Memoized,
  * because the sidebar renders on every page change while its counts stay the same.
  */
 const CountBadge = React.memo(function CountBadge({

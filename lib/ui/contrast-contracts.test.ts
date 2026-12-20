@@ -345,14 +345,17 @@ test('only the main button wears the orange; a tick wears `control`', () => {
   expect(found).toEqual([]);
 });
 
+const utility = (name: string): string => stylesheet.split(`@utility ${name} {`)[1]?.split('\n}')[0] ?? '';
+
 test('the main and the destructive button consume the measured states', () => {
   const classes = (variant: 'default' | 'destructive'): string[] => buttonVariants({ variant }).split(' ');
   for (const token of ['bg-primary', 'text-primary-foreground', 'hover:bg-primary-hover', 'press-primary'])
     expect(classes('default')).toContain(token);
   for (const token of ['bg-destructive', 'text-destructive-foreground', 'hover:bg-destructive-hover'])
     expect(classes('destructive')).toContain(token);
-  expect(stylesheet).toContain('--press-bg: var(--primary-active);');
-  expect(stylesheet).toMatch(/@media \(hover: none\) \{\s*--press-bg: var\(--primary-hover\);/);
+  expect(utility('press-primary')).toContain('--press-bg: var(--primary-active);');
+  // The press moves immediately. Touch and mouse now share the same orange.
+  expect(utility('press-primary')).not.toContain('--press-bg: var(--primary-hover);');
   expect(stylesheet).toContain('--press-bg: var(--destructive-active);');
   expect(stylesheet).toContain(
     '--press-default-bg: color-mix(in oklab, var(--foreground) 6%, var(--muted));',
@@ -360,7 +363,6 @@ test('the main and the destructive button consume the measured states', () => {
 });
 
 test('focus paints the opaque ring: a field its frame, a control and a surface an outline', () => {
-  const utility = (name: string): string => stylesheet.split(`@utility ${name} {`)[1]?.split('\n}')[0] ?? '';
   expect(utility('focus-field')).toContain('border-color: var(--ring);');
   expect(utility('focus-field')).toContain('box-shadow: inset 0 0 0 1px var(--ring);');
   for (const [name, offset] of [

@@ -21,10 +21,10 @@ export const BUTTON_VARIANTS = {
   variant: {
     default: 'bg-primary text-primary-foreground hover:bg-primary-hover press-primary',
     destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive-hover press-destructive',
-    outline: 'border bg-background hover:bg-hover hover:text-hover-foreground',
+    outline: 'border bg-background hover:underline',
     /** A toggle that is on, or the chosen one of several buttons. */
     selected: 'bg-accent text-accent-foreground',
-    ghost: 'hover:bg-hover-ghost hover:text-hover-foreground',
+    ghost: 'hover:underline',
     link: 'text-primary-text underline-offset-4 hover:underline press-link',
   },
   size: {
@@ -51,12 +51,19 @@ export const BUTTON_VARIANTS = {
 const buttonVariants = cva(
   [
     BUTTON_TEXT_CLASS,
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md transition-[color,background-color,border-color,box-shadow] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-control aria-invalid:border-destructive",
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md btn transition disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-control aria-invalid:border-destructive",
     PRESS_FEEDBACK_CLASS,
     FIELD_WORKER_TARGET_CLASS,
   ],
   {
     variants: BUTTON_VARIANTS,
+    compoundVariants: [
+      {
+        variant: ['outline', 'ghost'],
+        size: ['icon', 'icon-sm', 'icon-lg', 'icon-touch'],
+        className: 'hover:bg-muted',
+      },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',

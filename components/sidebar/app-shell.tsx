@@ -26,6 +26,7 @@ import { AttentionCountProvider, useAttentionCounts } from '@/components/realtim
 import { ProblemReportButton } from '@/components/problem-reports/problem-report-button';
 import { ProblemReportLauncher } from '@/components/problem-reports/problem-report-launcher';
 import { GlobalSearchButton } from '@/components/search/global-search-button';
+import type { OrgRole } from '@/lib/roles';
 import type { AttentionCounts } from '@/lib/attention/types';
 import { MobileDrawer } from './mobile-drawer';
 import { openWorkAt } from './open-work';
@@ -114,10 +115,9 @@ type SidebarRow = {
 };
 type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
-function useSidebarGroups(): SidebarGroup[] {
-  const { activeOrg } = useOrganization();
+function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
   const serverEntry = useShownServerNavEntry();
-  const rows = navItemsFor(activeOrg?.role).map(
+  const rows = navItemsFor(role).map(
     (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
   if (serverEntry) {
@@ -141,7 +141,8 @@ function useSidebarGroups(): SidebarGroup[] {
 function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { desktop: boolean }) {
   const pathname = usePathname();
   const counts = useAttentionCounts();
-  const groups = useSidebarGroups();
+  const { activeOrg } = useOrganization();
+  const groups = useSidebarGroups(activeOrg?.role);
   const handleNavClick = () => onNavigate?.();
 
   return (
@@ -191,7 +192,11 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                       <span className="flex-1">{item.label}</span>
                       {open && open.count > 0 && (
                         <>
-                          <CountBadge tone="soft" aria-hidden="true" data-testid="sidebar-badge">
+                          <CountBadge
+                            tone={isActive ? 'current' : 'soft'}
+                            aria-hidden="true"
+                            data-testid="sidebar-badge"
+                          >
                             {open.count}
                           </CountBadge>
                           <span className="sr-only">{`${open.count} ${open.words}`}</span>
@@ -207,9 +212,9 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
       </nav>
 
       {/* The line marks where the phone's scrolling links end: what follows is always in sight. */}
-      <div className="border-t pt-1">
+      <div className="border-t pt-2">
         {!desktop && <ProblemReportButton placement="menu" onPress={onReport} />}
-        <SidebarProfileCard onNavigate={onNavigate} />
+        <SidebarProfileCard role={activeOrg?.role} onNavigate={onNavigate} />
       </div>
     </>
   );
@@ -229,7 +234,7 @@ function DesktopSidebar() {
       aria-label="Seitenleiste"
       data-app-shell=""
       data-shell-region="rail"
-      className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
+      className="rail hidden h-full w-62 shrink-0 flex-col gap-0.5 border-r px-2.5 py-2 md:flex"
     >
       <DynamicSidebarContent desktop />
     </aside>
