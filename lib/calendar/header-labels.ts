@@ -1,4 +1,4 @@
-import { formatLocalCalendarDay } from '@/lib/utils';
+import { formatDayRange, formatLocalCalendarDay } from '@/lib/utils';
 import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
 
 /**
@@ -7,7 +7,11 @@ import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
  * ICU versions from changing SSR text.
  */
 function formatCompactCalendarRange(start: Date, end: Date): string {
-  return `${start.getDate()}.${start.getMonth() + 1}. – ${end.getDate()}.${end.getMonth() + 1}.`;
+  return formatDayRange(
+    { day: start.getDate(), month: String(start.getMonth() + 1) },
+    { day: end.getDate(), month: String(end.getMonth() + 1) },
+    'numbers',
+  );
 }
 
 const MONTH_NAMES = [
@@ -67,15 +71,12 @@ export function formatDateDisplay(
     const lastWeek = getISOWeekNumber(endOfWeek);
     const kw = firstWeek === lastWeek ? `KW ${firstWeek}` : `KW ${firstWeek}–${lastWeek}`;
 
-    if (startOfWeek.getMonth() === endOfWeek.getMonth()) {
-      return `${startOfWeek.getDate()}. - ${endOfWeek.getDate()}. ${
-        MONTH_NAMES[startOfWeek.getMonth()]
-      } ${startOfWeek.getFullYear()} · ${kw}`;
-    }
-
-    return `${startOfWeek.getDate()}. ${MONTH_NAMES[startOfWeek.getMonth()]} - ${endOfWeek.getDate()}. ${
-      MONTH_NAMES[endOfWeek.getMonth()]
-    } ${endOfWeek.getFullYear()} · ${kw}`;
+    const range = formatDayRange(
+      { day: startOfWeek.getDate(), month: MONTH_NAMES[startOfWeek.getMonth()] ?? '' },
+      { day: endOfWeek.getDate(), month: MONTH_NAMES[endOfWeek.getMonth()] ?? '' },
+      'names',
+    );
+    return `${range} ${endOfWeek.getFullYear()} · ${kw}`;
   }
 
   if (compact) return formatLocalCalendarDay(date, 'shortMonthYear');
