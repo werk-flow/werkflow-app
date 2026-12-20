@@ -1,4 +1,9 @@
-import { AI_FIELD_CHECKS, AI_RECEIPT_TEXT_MAX, AI_RECEIPT_UNITS, type AiThreadRow } from '@/lib/ai/thread-types';
+import {
+  AI_FIELD_CHECKS,
+  AI_RECEIPT_TEXT_MAX,
+  AI_RECEIPT_UNITS,
+  type AiThreadRow,
+} from '@/lib/ai/thread-types';
 import { z } from '@/lib/zod';
 
 // The rows of a WerkFlow KI thread besides its messages (werk-flow/werkflow-planning#533):

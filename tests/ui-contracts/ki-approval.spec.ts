@@ -59,7 +59,9 @@ test('the waiting card stands in the thread beside the composer, its values plai
   page,
 }) => {
   await openWaitingCard(page);
-  await expect(page.getByRole('list', { name: 'Verlauf' }).getByRole('region', { name: 'Vorschlag: Anfrage anlegen' })).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Verlauf' }).getByRole('region', { name: 'Vorschlag: Anfrage anlegen' }),
+  ).toBeVisible();
   await expect(composer(page)).toBeVisible();
   await expect(waiting(page).getByText('[Link](/kunden) **fett**')).toBeVisible();
   await expect(waiting(page).getByRole('link')).toHaveCount(0);
@@ -91,17 +93,14 @@ test('a new message takes the buttons off the card in its first frame, and the c
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Anfrage anlegen', exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
-  await page.evaluate(
-    (row) => {
-      window.uiContractKiTurn.emit?.({
-        type: 'started',
-        userItem: { id: 'item-3', sequence: 3 },
-        assistantItem: { id: 'item-4', sequence: 4 },
-      });
-      window.uiContractKiTurn.emit?.({ type: 'row', row });
-    },
-    card('denied'),
-  );
+  await page.evaluate((row) => {
+    window.uiContractKiTurn.emit?.({
+      type: 'started',
+      userItem: { id: 'item-3', sequence: 3 },
+      assistantItem: { id: 'item-4', sequence: 4 },
+    });
+    window.uiContractKiTurn.emit?.({ type: 'row', row });
+  }, card('denied'));
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Abgelehnt')).toBeVisible();
 });
 
@@ -114,10 +113,7 @@ test('a decision shows in its first frame, locks „Ändern“, and lands as the
   }, card('executed'));
   await confirm(page).click();
   await expectHeldWrite(page, 'decide-ki-changes');
-  await expect(confirm(page)).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
+  await expect(confirm(page)).toHaveAttribute('aria-busy', 'true');
   await expect(edit(page)).toBeDisabled();
   await answerHeldWrite(page, null);
   await expect(composer(page)).toBeVisible();
@@ -185,10 +181,7 @@ test('a decision on its way stays with its own chat: another chat shows no card,
   await expect(composer(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Anfrage anlegen', exact: true })).toHaveCount(0);
   await chats.getByRole('link', { name: 'Material für die Heizung' }).click();
-  await expect(confirm(page)).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
+  await expect(confirm(page)).toHaveAttribute('aria-busy', 'true');
   await expect(edit(page)).toBeDisabled();
   await answerHeldWrite(page, null);
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();

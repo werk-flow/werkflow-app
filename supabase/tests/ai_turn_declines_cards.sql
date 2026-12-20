@@ -82,11 +82,11 @@ select public.set_ai_organization_enabled('ae700000-0000-4000-8000-000000000011'
 do $$
 begin
   -- The first turn finds nothing to decline, then proposes one change.
-  if (select declined from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-1')) <> '{}' then
+  if (select declined from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-1')) is distinct from '{}' then
     raise exception 'A turn declined a change before any waited';
   end if;
   perform pg_temp.propose('turn-1', array['turn-1:tool:1']);
-  if pg_temp.state('turn-1:tool:1') <> 'pending/pending' then
+  if pg_temp.state('turn-1:tool:1') is distinct from 'pending/pending' then
     raise exception 'The proposed change does not wait';
   end if;
 
@@ -96,21 +96,21 @@ begin
   exception when others then
     null;
   end;
-  if pg_temp.state('turn-1:tool:1') <> 'pending/pending' then
+  if pg_temp.state('turn-1:tool:1') is distinct from 'pending/pending' then
     raise exception 'A call for another organization declined the card';
   end if;
 
   -- A replay of the command that proposed the card answers and declines nothing.
-  if (select verdict from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-1')) <> 'answered'
-    or pg_temp.state('turn-1:tool:1') <> 'pending/pending' then
+  if (select verdict from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-1')) is distinct from 'answered'
+    or pg_temp.state('turn-1:tool:1') is distinct from 'pending/pending' then
     raise exception 'A replayed command declined the card';
   end if;
 
   -- A turn the switch refuses declines nothing.
   perform public.set_ai_organization_enabled('ae700000-0000-4000-8000-000000000010',
     'ae700000-0000-4000-8000-000000000001', false);
-  if (select verdict from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-off')) <> 'disabled'
-    or pg_temp.state('turn-1:tool:1') <> 'pending/pending' then
+  if (select verdict from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-off')) is distinct from 'disabled'
+    or pg_temp.state('turn-1:tool:1') is distinct from 'pending/pending' then
     raise exception 'A refused turn declined the card';
   end if;
   perform public.set_ai_organization_enabled('ae700000-0000-4000-8000-000000000010',
@@ -124,10 +124,10 @@ declare
   v_sent record;
 begin
   select * into v_sent from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-2');
-  if v_sent.verdict <> 'started' or v_sent.declined <> array['turn-1:tool:1'] then
+  if v_sent.verdict is distinct from 'started' or v_sent.declined is distinct from array['turn-1:tool:1'] then
     raise exception 'A started turn did not decline the waiting card: % %', v_sent.verdict, v_sent.declined;
   end if;
-  if pg_temp.state('turn-1:tool:1') <> 'denied/denied' then
+  if pg_temp.state('turn-1:tool:1') is distinct from 'denied/denied' then
     raise exception 'The declined card does not read as denied: %', pg_temp.state('turn-1:tool:1');
   end if;
   if exists (select 1 from public.client_requests
@@ -148,8 +148,8 @@ declare
   v_sent record;
 begin
   select * into v_sent from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-3');
-  if v_sent.verdict <> 'started' or v_sent.declined <> '{}'
-    or pg_temp.state('turn-2:tool:2') <> 'pending/pending' then
+  if v_sent.verdict is distinct from 'started' or v_sent.declined is distinct from '{}'
+    or pg_temp.state('turn-2:tool:2') is distinct from 'pending/pending' then
     raise exception 'A new message denied the rest of a card that ran a change';
   end if;
 end;

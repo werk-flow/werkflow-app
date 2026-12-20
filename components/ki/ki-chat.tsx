@@ -361,13 +361,7 @@ export function KiChat(props: {
   const wide = useMediaQuery('(min-width: 48rem)');
   const [allShown, setAllShown] = useState(false);
   const recentRef = useRef<HTMLElement>(null);
-  const conversation = useKiConversation(
-    props.organizationId,
-    props.role,
-    chat,
-    <KiIntro now={now} />,
-    wide,
-  );
+  const conversation = useKiConversation(props.organizationId, props.role, chat, <KiIntro now={now} />, wide);
   const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
   const threads = (limit: number | null) => (
     <KiThreads

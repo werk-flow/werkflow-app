@@ -73,7 +73,9 @@ export const anfrageAnlegen = defineTool({
     ];
     const card: AiApprovalProposal = {
       title: `Neue Anfrage: ${values.kurzbeschreibung}`,
-      fields: shown.flatMap(([label, value, check]) => (value ? [{ label, value, ...(check ? { check } : {}) }] : [])),
+      fields: shown.flatMap(([label, value, check]) =>
+        value ? [{ label, value, ...(check ? { check } : {}) }] : [],
+      ),
     };
     return { status: 'confirm', card };
   },

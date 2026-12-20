@@ -253,7 +253,7 @@ export function kiApprovalCard(page: Page): Locator {
 /** Confirms the waiting card and waits until it no longer waits. */
 export async function approveKiCard(page: Page): Promise<void> {
   await kiApprovalCard(page).getByRole('button', { name: 'Anfrage anlegen', exact: true }).click();
-  await expect(kiApprovalCard(page)).toHaveCount(0);
+  await expectGone(kiApprovalCard(page));
 }
 
 /** The link of the decided card's row to the record it created („Angelegt“), named by its number. */

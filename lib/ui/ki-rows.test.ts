@@ -14,7 +14,6 @@ import {
   rowRunning,
   threadListState,
   timelineEntries,
-  timelineOrder,
   toolDetailLines,
   waitingApprovals,
 } from '@/lib/ui/ki-rows';
@@ -61,7 +60,7 @@ test("a turn's tool rows stand above its answer, and its question below it", () 
     question('c1:tool:2', 4),
     message('c2:user', 5),
   ];
-  expect(timelineOrder(entries).map((entry) => entry.key)).toEqual([
+  expect(timelineEntries(entries).map((entry) => entry.key)).toEqual([
     'c1:user',
     'c1:tool:1',
     'c1:assistant',

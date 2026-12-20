@@ -1,4 +1,5 @@
 import { lieferscheinPdf } from '../../lib/testing/fixtures/lieferschein-files';
+import { KI_FIELD_CHECK_NOTES } from '../../lib/ui/ki-notes';
 import { expect, test } from './support/fixtures';
 import { kiJobFor, kiOfferFor, kiOfferSnapshot, kiOrganizationFor } from './support/db/ki';
 import { changeOfferPrice, offerEditor, saveOfferContent } from './support/steps/angebote';
@@ -328,8 +329,7 @@ test.describe('E5 WerkFlow KI @E5', () => {
         const notes = await openKiNotes(page);
         await expect(kiNote(notes, 'officeContacts')).toBeVisible();
         await expect(kiNote(notes, 'noActionOnRequest')).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(notes).toBeHidden();
+        await dismissDialog(notes);
         await expect(await askKi(page, KI_REPLAY.question)).toHaveText(KI_REPLAY.answer);
       });
 
@@ -347,7 +347,7 @@ test.describe('E5 WerkFlow KI @E5', () => {
         await sendKi(page, proposeAnfrage);
         await expect(kiApprovalCard(page)).toContainText(ANFRAGE.telefon);
         await expect(kiApprovalCard(page), 'the card warns beside the phone number').toContainText(
-          'Die Telefonnummer ist ungeprüft',
+          KI_FIELD_CHECK_NOTES.phone,
         );
         await expect(kiComposer(page), 'the composer stays beside the card').toBeVisible();
         await openAufgaben(page);

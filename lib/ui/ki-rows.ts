@@ -48,7 +48,7 @@ export function failedQuestion(
  * it proposed stand below it, as what the answer asks the person to confirm;
  * everything else, a question included, stands at its sequence.
  */
-export function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Entry[]): Entry[] {
+function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Entry[]): Entry[] {
   const answers = new Map(
     entries.flatMap((entry) =>
       entry.role === 'assistant' ? [[commandOf(entry.key), entry.sequence] as const] : [],
@@ -56,7 +56,8 @@ export function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Ent
   );
   const place = (entry: Entry): [number, number, number] => {
     const answer = answers.get(commandOf(entry.key));
-    if (answer === undefined || (entry.role !== 'tool' && entry.role !== 'todo')) return [entry.sequence, 1, 0];
+    if (answer === undefined || (entry.role !== 'tool' && entry.role !== 'todo'))
+      return [entry.sequence, 1, 0];
     return [answer, entry.role === 'tool' && entry.approval ? 2 : 0, entry.sequence];
   };
   return entries.toSorted((left, right) => {
@@ -81,7 +82,13 @@ export function timelineEntries<Entry extends AiThreadEntry>(
       card.rows.push(entry);
       return [];
     }
-    const created: AiCardEntry = { role: 'card', key: `${turn}:card`, sequence: entry.sequence, turn, rows: [entry] };
+    const created: AiCardEntry = {
+      role: 'card',
+      key: `${turn}:card`,
+      sequence: entry.sequence,
+      turn,
+      rows: [entry],
+    };
     cards.set(turn, created);
     return [created];
   });

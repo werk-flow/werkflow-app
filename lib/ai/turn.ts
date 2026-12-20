@@ -41,6 +41,7 @@ import {
   withinResultCapForSdkErrors,
 } from '@/lib/ai/tools/tool-calls';
 import { readCards } from '@/lib/ai/approvals';
+import { startedExtrasSchema, turnStartSchema } from '@/lib/ai/turn-start';
 import { boundedWrite } from '@/lib/ai/bounded-write';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { logError } from '@/lib/logging';
@@ -146,33 +147,7 @@ const FILE_REFUSALS: Readonly<Record<string, AiTurnRefusal>> = {
   ai_file_not_found: 'file_not_found',
   ai_files_over_turn_cap: 'files_over_cap',
 };
-const startedFilesSchema = z.object({
-  files: z.array(z.object({ fileId: z.string(), sequence: z.number() })).default([]),
-  declined: z.array(z.string()).default([]),
-});
-
 const messageBodySchema = z.object({ text: z.string() });
-// What `start_ai_turn` answers: ids only when the turn started.
-const turnStartSchema = z.discriminatedUnion('verdict', [
-  z.object({
-    verdict: z.literal('started'),
-    run_id: z.string(),
-    user_item_id: z.string(),
-    user_item_sequence: z.number(),
-    answer_item_id: z.string(),
-    answer_item_sequence: z.number(),
-  }),
-  z.object({
-    verdict: z.enum([
-      'answered',
-      'run_active',
-      'replayed',
-      'command_conflict',
-      'disabled',
-      'budget_exhausted',
-    ]),
-  }),
-]);
 
 /**
  * Starts one turn: the per-person limits allow it, then one database call
@@ -239,9 +214,10 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
   if (started.verdict !== 'started') return refused(started.verdict);
   const userItem = { id: started.user_item_id, sequence: started.user_item_sequence };
   const assistantItem = { id: started.answer_item_id, sequence: started.answer_item_sequence };
-  const { files = [], declined: keys = [] } = startedFilesSchema.safeParse(data).data ?? {};
+  const { files = [], declined: keys = [] } = startedExtrasSchema.safeParse(data).data ?? {};
   // A missed read costs only freshness: the thread's next read shows the declined card.
-  const declined = keys.length > 0 ? ((await readCards(admin, organizationId, command.threadId, keys)) ?? []) : [];
+  const declined =
+    keys.length > 0 ? ((await readCards(admin, organizationId, command.threadId, keys)) ?? []) : [];
   return {
     status: 'started',
     userItem,

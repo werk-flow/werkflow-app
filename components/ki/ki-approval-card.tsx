@@ -134,20 +134,20 @@ function changeOf(row: AiToolRow, approval: AiApprovalCard): { icon: React.JSX.E
 function KiValues({ approval }: { approval: AiApprovalCard }): React.JSX.Element {
   return (
     <dl className="grid gap-2 text-sm sm:gap-1">
-        {approval.fields.map((field) => (
-          <div key={field.label} className="gap-x-3 sm:grid sm:grid-cols-4">
-            <dt className="text-muted-foreground">{field.label}</dt>
-            <dd
-              className={cn(
-                'min-w-0 break-words whitespace-pre-wrap sm:col-span-3',
-                field.change && cn('rounded-sm px-1', CHANGE[field.change].tone),
-              )}
-            >
-              {field.change && <span aria-hidden="true">{CHANGE[field.change].sign} </span>}
-              {field.value}
-            </dd>
-          </div>
-        ))}
+      {approval.fields.map((field) => (
+        <div key={field.label} className="gap-x-3 sm:grid sm:grid-cols-4">
+          <dt className="text-muted-foreground">{field.label}</dt>
+          <dd
+            className={cn(
+              'min-w-0 break-words whitespace-pre-wrap sm:col-span-3',
+              field.change && cn('rounded-sm px-1', CHANGE[field.change].tone),
+            )}
+          >
+            {field.change && <span aria-hidden="true">{CHANGE[field.change].sign} </span>}
+            {field.value}
+          </dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -162,7 +162,9 @@ function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }):
     <div className="space-y-2">
       <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
       <KiValues approval={approval} />
-      {approval.receipt && <KiGoodsReceiptLines lines={approval.receipt.lines} notes={approval.receipt.notes} />}
+      {approval.receipt && (
+        <KiGoodsReceiptLines lines={approval.receipt.lines} notes={approval.receipt.notes} />
+      )}
       {shown && (
         <p
           className={cn('flex flex-wrap items-center gap-x-2 text-sm', statusMarkColor('aiApproval', state))}

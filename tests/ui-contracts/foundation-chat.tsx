@@ -42,7 +42,12 @@ function Proposals() {
           label="Vorschlag: Anfrage anlegen"
           status="noch nicht angelegt"
           notes={['Die Telefonnummer ist ungeprüft, bis du sie mit der Quelle verglichen hast.']}
-          action={{ label: 'Anfrage anlegen', icon: <Inbox aria-hidden="true" />, pending: false, onClick: () => undefined }}
+          action={{
+            label: 'Anfrage anlegen',
+            icon: <Inbox aria-hidden="true" />,
+            pending: false,
+            onClick: () => undefined,
+          }}
           onEdit={() => document.getElementById('beispiel-nachricht')?.focus()}
         >
           <ChatProposalChange icon={<Inbox aria-hidden="true" />} title="Neue Anfrage: Heizung fällt aus">
@@ -69,7 +74,10 @@ function Proposals() {
           }}
           onEdit={() => document.getElementById('beispiel-nachricht')?.focus()}
         >
-          <ChatProposalChange icon={<PackageCheck aria-hidden="true" />} title="Wareneingang von Musterhandel">
+          <ChatProposalChange
+            icon={<PackageCheck aria-hidden="true" />}
+            title="Wareneingang von Musterhandel"
+          >
             <Values
               fields={[
                 ['Bestellung', 'BES-2026-014'],
