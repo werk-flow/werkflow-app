@@ -18,7 +18,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useClientRead } from '@/hooks/use-client-read';
-import { openChatInPlace } from '@/lib/ai/chat-opening';
+import { openChatInPlace, opensInPlace } from '@/lib/ai/chat-opening';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
   GLOBAL_SEARCH_MIN_LENGTH,
@@ -78,7 +78,12 @@ function ResultGroup({ group, onNavigate }: { group: LoadedGroup; onNavigate: ()
               <Link
                 href={hit.href}
                 onClick={(event) => {
-                  if (group.kind === 'chats' && openChatInPlace(hit.id)) event.preventDefault();
+                  if (
+                    group.kind === 'chats' &&
+                    opensInPlace(event) &&
+                    openChatInPlace({ id: hit.id, title: hit.title })
+                  )
+                    event.preventDefault();
                   onNavigate();
                 }}
               >

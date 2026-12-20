@@ -14,9 +14,9 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
-import { answerChatOpenings } from '@/lib/ai/chat-opening';
+import { answerChatOpenings, type FoundChat } from '@/lib/ai/chat-opening';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
-import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
+import type { AiThreadRow, AiThreadSummary, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
@@ -369,6 +369,32 @@ export function useKiConversation(
   };
 }
 
+/**
+ * The heading's title: the listed chat's, else the title of the chat the page's search found and opened in
+ * place, which may lie beyond the history the list has read.
+ */
+function useChatTitle(
+  threads: readonly AiThreadSummary[],
+  threadId: string | null,
+  openThread: (id: string | null) => void,
+): string {
+  'use memo';
+  const [found, setFound] = useState<FoundChat | null>(null);
+  useEffect(
+    () =>
+      answerChatOpenings((chat) => {
+        setFound(chat);
+        openThread(chat.id);
+      }),
+    [openThread],
+  );
+  return (
+    threads.find((thread) => thread.id === threadId)?.title ??
+    (found?.id === threadId ? found.title : null) ??
+    AI_PRODUCT_NAME
+  );
+}
+
 /** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */
 const RECENT_CHATS = 4;
 
@@ -394,8 +420,6 @@ export function KiChat(props: {
   'use memo';
   const chat = useKiChat(props);
   const { list, threadId, openThread, known, readWindow, views, turn } = chat;
-  // The page opens a chat its search found in place.
-  useEffect(() => answerChatOpenings(openThread), [openThread]);
   const prefetch = useThreadPrefetch(known, readWindow);
   const now = useMountedWallClockTick(60_000) ?? Date.parse(props.renderedAt);
   const wide = useMediaQuery('(min-width: 48rem)');
@@ -426,7 +450,7 @@ export function KiChat(props: {
     </KiIntro>,
     wide,
   );
-  const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
+  const title = useChatTitle(list.list.threads, threadId, openThread);
   const threads = (limit: number | null) => (
     <KiThreads
       list={list}

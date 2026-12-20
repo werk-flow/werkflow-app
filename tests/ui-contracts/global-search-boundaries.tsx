@@ -86,6 +86,29 @@ export function readGlobalSearchContract(input: unknown): GlobalSearchResult {
         },
       ],
     };
+  // „Speicher“ finds a chat beyond the history the KI fixture's page has read.
+  if (query === 'Speicher')
+    return {
+      success: true,
+      query,
+      groups: [
+        {
+          kind: 'chats',
+          source: 'chats',
+          status: 'loaded',
+          hits: [
+            {
+              id: '00000000-0000-4000-8000-0000000000c9',
+              title: 'Speicher spülen',
+              detail: 'Wann spülen wir den Speicher im Lindenhof?',
+              href: '/ki?chat=00000000-0000-4000-8000-0000000000c9',
+            },
+          ],
+          total: 1,
+          moreHref: null,
+        },
+      ],
+    };
   if (query === 'Zwei') {
     const kunden = loaded('kunden', 'kunden', 'Hausverwaltung Lindenhof GmbH', 'K-1001 · 0711 12345');
     const dokumente = loaded(

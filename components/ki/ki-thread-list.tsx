@@ -10,14 +10,10 @@ import {
 } from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { opensInPlace } from '@/lib/ai/chat-opening';
 import { type AiThreadSummary, kiThreadHref, UNTITLED_THREAD } from '@/lib/ai/thread-types';
 import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-
-/** A plain press opens in place; one that asks for a new tab or window keeps the browser's default. */
-function opensInPlace(event: React.MouseEvent): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
 
 /** Tells which listed threads are in view as they come and go, and drops them all when the list leaves. */
 function useThreadsInView(

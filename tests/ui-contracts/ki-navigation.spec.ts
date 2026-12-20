@@ -14,6 +14,8 @@ import { recordRenders } from './render-recorder';
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
+/** A chat beyond the history the fixture's page has read, which only the search finds. */
+const THREAD_UNLISTED = '00000000-0000-4000-8000-0000000000c9';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const threadLink = (page: Page, name: string) =>
@@ -58,6 +60,33 @@ test('„Chats durchsuchen“ searches only the chats, and a found chat opens in
   expect(await page.evaluate(() => window.uiContractSearchReads)).toEqual([
     { query: 'Kupfer', sources: ['chats'] },
   ]);
+});
+
+// A press that asks for a new tab or window stays with the browser, which `next/link` leaves alone;
+// the fixture's link only keeps the page from navigating.
+test('a found chat beyond the read history opens with its title, and a new-tab press leaves it to the browser', async ({
+  page,
+}) => {
+  await openChat(page);
+  await setWindow(page, THREAD_UNLISTED, {
+    messages: [savedMessage('speicher', 1, 'user', 'Wann spülen wir den Speicher im Lindenhof?')],
+    hasOlder: false,
+  });
+  const search = async () => {
+    await page
+      .getByRole('complementary', { name: 'Chats' })
+      .getByRole('button', { name: 'Chats durchsuchen' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Chats durchsuchen', exact: true });
+    await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill('Speicher');
+    return dialog.getByRole('link', { name: /Speicher spülen/ });
+  };
+  await (await search()).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('chat')).toBeNull();
+  await (await search()).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_UNLISTED);
 });
 
 async function setWindow(page: Page, threadId: string, value: AiThreadWindow): Promise<void> {
