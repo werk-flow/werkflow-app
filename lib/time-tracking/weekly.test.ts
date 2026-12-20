@@ -48,7 +48,7 @@ describe('the Berlin calendar week', () => {
   test('labels the week by its Berlin dates and ISO week', () => {
     const { monday } = getWeekBounds(MONDAY_JUST_AFTER_BERLIN_MIDNIGHT);
     expect(computeWeekLabel(monday)).toEqual({
-      dateRange: 'Diese Woche (28.09. - 02.10.)',
+      dateRange: 'Diese Woche (28.09.–02.10.)',
       kw: 'KW 40',
     });
   });

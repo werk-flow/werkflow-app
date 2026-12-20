@@ -74,16 +74,18 @@ const CLOCK_TEXT: readonly (readonly [string, string])[] = [
   ['\\bKW\\s?\\d{1,2}\\b', WEEK.title],
   [`\\bvor\\s(\\d+|einer|einem|wenigen)\\s(${UNITS})\\b`, 'vor 1 Minute'],
   [`\\bin\\s(\\d+|einer|einem)\\s(${UNITS})\\b`, 'in 1 Tag'],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.–\\d{1,2}\\.\\d{1,2}\\.', WEEK.range],
+  // A range of days, inside one month („12.–16.01.“) or across two („29.12.–02.01.“), once the patterns above made its end Monday.
+  ['\\b\\d{1,2}\\.(\\d{1,2}\\.)?–\\d{1,2}\\.\\d{1,2}\\.', WEEK.range],
 ];
 
 // Normalize whole ranges last. Otherwise the individual date patterns turn Sunday back into Monday.
 const CALENDAR_WEEK_TEXT: readonly (readonly [string, string])[] = [
+  // The desktop week, inside one month („12.–18. Januar 2026“) or across two („28. Dezember – 3. Januar 2027“).
+  // The phone's compact week („12.–18.1.“) is a numeric range, which the clock text already made the Wochenzahlen' range.
   [
-    `\\b\\d{1,2}\\.(\\s(${MONTHS}))?\\s-\\s\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`,
-    `${DATE_SEGMENTS.day}. - ${formatBerlin(SUNDAY, 'longDate')}`,
+    `\\b\\d{1,2}\\.(\\s(${MONTHS})\\s)?–\\s?\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`,
+    `${DATE_SEGMENTS.day}.–${formatBerlin(SUNDAY, 'longDate')}`,
   ],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\s–\\s\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', WEEK.range.replace('–', ' – ')],
   ['\\bKW\\s?\\d{1,2}(–\\d{1,2})?\\b', WEEK.title],
 ];
 
