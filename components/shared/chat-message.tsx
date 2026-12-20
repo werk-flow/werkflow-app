@@ -1,6 +1,7 @@
-import { MessageCircleQuestion, Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type LucideIcon, MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { type ReactNode, useId } from 'react';
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -9,6 +10,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { cn } from '@/lib/utils';
 
 type MessageProps =
   | { kind: 'user'; text: string; unconfirmed?: boolean | undefined }
@@ -117,9 +119,94 @@ export function ChatPrompt(props: PromptProps) {
   );
 }
 
+/** A question from the person's own work that `ChatStarters` offers: a tap asks it. */
+export type ChatStarterItem = {
+  key: string;
+  icon: LucideIcon;
+  question: string;
+  /** The figure the question is about, such as „6 Aufträge“. */
+  meta: string;
+  onAsk: () => void;
+};
+
+/**
+ * Questions from the person's own work under the introduction („Aus deinem Betrieb“), in panel-filled
+ * cards: two columns from the tablet on, one on the phone, which shows the first three. While the
+ * page loads, a placeholder holds each card's place: `questionLines` gives the lines of each question.
+ * A failed read keeps the cards that loaded and offers to read the page again.
+ */
+export function ChatStarters(
+  props:
+    | { kind: 'ready'; items: readonly ChatStarterItem[]; failed?: boolean }
+    | { kind: 'loading'; questionLines: readonly number[] },
+) {
+  const id = useId();
+  const cards =
+    props.kind === 'ready'
+      ? props.items.map(({ key, icon: Icon, question, meta, onAsk }) => (
+          <ListRow
+            key={key}
+            variant="panel"
+            interactive
+            asChild
+            className="w-full items-start gap-3 text-left"
+          >
+            <PlainButton data-slot="chat-starter" focusAppearance="surface" onClick={onAsk}>
+              <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-text" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{question}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>
+              </span>
+            </PlainButton>
+          </ListRow>
+        ))
+      : props.questionLines.map((lines, index) => (
+          <ListRow
+            key={index}
+            skeleton
+            rowId="chat-starter"
+            variant="panel"
+            className="w-full items-start gap-3"
+          >
+            <Skeleton className="mt-0.5 size-4 shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Skeleton className={cn('w-4/5 text-sm', lines > 1 ? 'h-10' : 'h-lh')} />
+              <Skeleton className="h-lh w-1/3 text-xs" />
+            </span>
+          </ListRow>
+        ));
+  return (
+    <section aria-labelledby={props.kind === 'ready' ? id : undefined} className="mt-3 flex flex-col gap-2.5">
+      {props.kind === 'ready' ? (
+        <p id={id} className="text-xs font-medium text-muted-foreground">
+          Aus deinem Betrieb
+        </p>
+      ) : (
+        <Skeleton className="h-lh w-28 text-xs" />
+      )}
+      {cards.length > 0 && (
+        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-2.5">
+          {cards.map((card, index) => (
+            <li key={card.key} className={cn('flex', index >= 3 && 'max-md:hidden')}>
+              {card}
+            </li>
+          ))}
+        </ul>
+      )}
+      {props.kind === 'ready' && props.failed && (
+        <RegionLoadError title="Nicht alle Fragen aus deinem Betrieb konnten geladen werden">
+          Du kannst trotzdem unten fragen.
+        </RegionLoadError>
+      )}
+    </section>
+  );
+}
+
 /** A new chat: the greeting and what to ask, then what the page offers to ask. */
 export function ChatStart(
-  props: { kind: 'loading' } | { kind: 'ready'; title: string; lead: string; children?: ReactNode },
+  props:
+    | { kind: 'loading'; children?: ReactNode }
+    | { kind: 'ready'; title: string; lead: string; children?: ReactNode },
 ) {
   return (
     <div
@@ -141,7 +228,7 @@ export function ChatStart(
           </>
         )}
       </div>
-      {props.kind === 'ready' && props.children}
+      {props.children}
     </div>
   );
 }

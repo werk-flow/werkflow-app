@@ -7,6 +7,7 @@
 // The file spawns itself: the replaced organization stays in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, test } from 'bun:test';
+import type { OrgRole } from '@/lib/roles';
 
 const FIXTURE_FLAG = 'KI_LOADING_SCREENS_FIXTURE';
 const NOTICE = 'ist für deinen Betrieb noch nicht freigeschaltet.';
@@ -15,9 +16,10 @@ async function runFixture(): Promise<void> {
   // The organization context names its server actions; nothing here calls them.
   mock.module('server-only', () => ({}));
   const organization = await import('@/components/organization/organization-context');
+  let role: OrgRole = 'buero';
   mock.module('@/components/organization/organization-context', () => ({
     ...organization,
-    useOrganization: () => ({ activeOrg: { orgId: 'org-1', role: 'buero' } }),
+    useOrganization: () => ({ activeOrg: { orgId: 'org-1', role } }),
   }));
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { aiNavEntry } = await import('@/components/sidebar/ai-nav-entry');
@@ -42,6 +44,17 @@ async function runFixture(): Promise<void> {
   assert.ok(start.includes('Letzte Chats') && !chat.includes('Letzte Chats'));
   assert.ok(chat.includes('<ol') && !start.includes('<ol'));
   assert.ok(loadingScreen(() => <KiPageSkeleton start={false} />, []).includes(NOTICE));
+  // The start keeps room for the cards the role usually gets, so they land without a jump.
+  const starterPlaceholders = (screen: string) => screen.split('data-row-id="chat-starter"').length - 1;
+  assert.equal(starterPlaceholders(start), 4, 'the office start keeps room for four cards');
+  assert.equal(starterPlaceholders(chat), 0, 'an open chat has no cards');
+  role = 'employee';
+  assert.equal(
+    starterPlaceholders(loadingScreen(KiPageSkeleton, ['org-1'])),
+    1,
+    "the employee's start keeps room for their one card",
+  );
+  role = 'buero';
 
   const memory = loadingScreen(KiMemoryPageSkeleton, ['org-1']);
   const notice = loadingScreen(KiMemoryPageSkeleton, []);

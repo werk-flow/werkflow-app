@@ -1,10 +1,11 @@
 'use client';
 
+import { Building2, CalendarX, CircleParking, Inbox, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { ChatPage } from '@/components/shared/chat-page';
-import { ChatStart } from '@/components/shared/chat-message';
+import { ChatStart, ChatStarters } from '@/components/shared/chat-message';
 import { ErrorText } from '@/components/ui/error-text';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { SectionError } from '@/components/ui/section-error';
@@ -16,6 +17,7 @@ import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-typ
 import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
+import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
@@ -343,6 +345,13 @@ export function useKiConversation(
 /** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */
 const RECENT_CHATS = 4;
 
+const STARTER_ICONS: Record<KiStarter['kind'], LucideIcon> = {
+  ohne_termin: CalendarX,
+  anfrage: Inbox,
+  geparkt: CircleParking,
+  kunde: Building2,
+};
+
 export function KiChat(props: {
   organizationId: string;
   userId: string;
@@ -352,6 +361,8 @@ export function KiChat(props: {
   initialWindow: AiThreadWindow | null;
   /** The server's instant of the page: the greeting and the chat list go by it while the page hydrates. */
   renderedAt: string;
+  /** The start's questions from the person's own work (lib/ai/starters.ts). */
+  starters: KiStarterRead;
 }): React.JSX.Element {
   'use memo';
   const chat = useKiChat(props);
@@ -361,7 +372,31 @@ export function KiChat(props: {
   const wide = useMediaQuery('(min-width: 48rem)');
   const [allShown, setAllShown] = useState(false);
   const recentRef = useRef<HTMLElement>(null);
-  const conversation = useKiConversation(props.organizationId, props.role, chat, <KiIntro now={now} />, wide);
+  const conversation = useKiConversation(
+    props.organizationId,
+    props.role,
+    chat,
+    <KiIntro now={now}>
+      {(props.starters.starters.length > 0 || props.starters.failed) && (
+        <ChatStarters
+          kind="ready"
+          failed={props.starters.failed}
+          items={props.starters.starters.map((starter) => {
+            const card = kiStarterCard(starter, new Date(now));
+            return {
+              key: starter.kind,
+              icon: STARTER_ICONS[starter.kind],
+              question: card.question,
+              meta: card.meta,
+              // Asked as a tapped answer: whatever the person typed stays in the draft.
+              onAsk: () => turn.send(card.message, turn.draft, [], true),
+            };
+          })}
+        />
+      )}
+    </KiIntro>,
+    wide,
+  );
   const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
   const threads = (limit: number | null) => (
     <KiThreads

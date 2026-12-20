@@ -2,7 +2,7 @@ import 'server-only';
 
 import { type ToolValue, recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
-import type { JobListQuery, JobListSection } from '@/lib/jobs/list-page';
+import { type JobListSection, jobListQuery } from '@/lib/jobs/list-page';
 import { readJobListPage } from '@/lib/jobs/list-server';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { UNIFIED_STATUS_LABELS, getEntryUnifiedStatus } from '@/lib/jobs/unified-list';
@@ -12,8 +12,10 @@ import { z } from '@/lib/zod';
 /** The entries one call returns: enough to answer, few enough to keep the context small. */
 const RESULT_LIMIT = 10;
 
-const SECTIONS: Readonly<Record<'offen' | 'geparkt' | 'abgeschlossen', JobListSection>> = {
+/** `ohne_termin` is open work without a date: a job's planned date, a project's start. */
+const SECTIONS: Readonly<Record<'offen' | 'ohne_termin' | 'geparkt' | 'abgeschlossen', JobListSection>> = {
   offen: 'active',
+  ohne_termin: 'active',
   geparkt: 'parked',
   abgeschlossen: 'archived',
 };
@@ -26,10 +28,10 @@ export const auftraegeFinden = defineTool({
   name: 'auftraege_finden',
   label: 'Aufträge finden',
   description:
-    'Findet Aufträge und Projekte der Auftragsliste nach Nummer, Titel oder Kunde; ein Auftrag in einem Projekt erscheint als sein Projekt. Gibt höchstens 10 Treffer mit Nummer, Titel, Status, Kunde, Terminen und Link zurück. Handwerker sehen nur ihre zugewiesene Arbeit.',
+    'Findet Aufträge und Projekte nach Nummer, Titel oder Kunde; ein Auftrag in einem Projekt erscheint als sein Projekt. Gibt höchstens 10 Treffer mit Nummer, Titel, Status, Kunde, Terminen und Link zurück. Handwerker sehen nur ihre zugewiesene Arbeit.',
   input: z.strictObject({
     suche: z.string().trim().max(100).default('').describe('Nummer, Titel oder Kundenname; leer für alle'),
-    bereich: z.enum(['offen', 'geparkt', 'abgeschlossen']).default('offen'),
+    bereich: z.enum(['offen', 'ohne_termin', 'geparkt', 'abgeschlossen']).default('offen'),
     kundeId: uuidSchema.optional().describe('Nur Aufträge dieses Kunden, aus kunden_finden'),
   }),
   roles: ['admin', 'buero', 'employee'],
@@ -40,20 +42,14 @@ export const auftraegeFinden = defineTool({
   writesMemory: false,
   async execute(input, ctx) {
     const asked = SECTIONS[input.bereich];
-    const query = (section: JobListSection): JobListQuery => ({
-      page: 1,
-      pageSize: RESULT_LIMIT,
-      search: input.suche,
-      sort: 'datum',
-      direction: 'desc',
-      entryType: 'alle',
-      status: 'alle',
-      clientIds: input.kundeId ? [input.kundeId] : [],
-      employeeIds: [],
-      dateFrom: '',
-      dateTo: '',
-      enabled: section === asked,
-    });
+    const query = (section: JobListSection) =>
+      jobListQuery({
+        pageSize: RESULT_LIMIT,
+        search: input.suche,
+        clientIds: input.kundeId ? [input.kundeId] : [],
+        undated: input.bereich === 'ohne_termin',
+        enabled: section === asked,
+      });
     const page = await readJobListPage(ctx, {
       active: query('active'),
       parked: query('parked'),

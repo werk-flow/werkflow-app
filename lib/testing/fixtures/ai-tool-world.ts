@@ -347,13 +347,21 @@ const sectionQuerySchema = z.object({
   search: z.string(),
   clientIds: z.array(z.string()),
   pageSize: z.number(),
+  undated: z.boolean().optional(),
+  withClient: z.boolean().optional(),
 });
-const jobQueriesSchema = z.object({ active: sectionQuerySchema, parked: sectionQuerySchema });
+const jobQueriesSchema = z.object({
+  active: sectionQuerySchema.optional(),
+  parked: sectionQuerySchema.optional(),
+});
 
 /**
  * `list_job_entries_page`: the open jobs of the organization the call names,
- * an employee's only when assigned. Every seeded job is open, so the parked
- * and finished sections hold none.
+ * an employee's only when assigned, only those without a date when the query
+ * asks for none (`undated`), and only those with a customer when it asks for
+ * one (`withClient`). Every seeded job is open, so the parked
+ * and finished sections hold none. Like the database, it counts a section a
+ * query names even when its page is off, and lists it only when on.
  */
 function jobEntriesPage(world: AiTurnWorld, args: Row) {
   const queries = jobQueriesSchema.parse(args.p_queries);
@@ -365,14 +373,16 @@ function jobEntriesPage(world: AiTurnWorld, args: Row) {
           (link) => link.job_id === row.id && link.user_id === args.p_user_id,
         )),
   );
-  const section = (query: z.infer<typeof sectionQuerySchema>, rows: Row[]) => {
+  const section = (query: z.infer<typeof sectionQuerySchema> | undefined, rows: Row[]) => {
     const found = rows.filter(
       (row) =>
-        query.enabled &&
+        query !== undefined &&
         (matches(row.title, query.search) || matches(row.job_number, query.search)) &&
-        (query.clientIds.length === 0 || query.clientIds.includes(String(row.client_id))),
+        (query.clientIds.length === 0 || query.clientIds.includes(String(row.client_id))) &&
+        (!query.undated || row.planned_date === null) &&
+        (!query.withClient || row.client_id !== null),
     );
-    const entries = found.slice(0, query.pageSize).map((row) => ({
+    const entries = (query?.enabled ? found.slice(0, query.pageSize) : []).map((row) => ({
       id: row.id,
       type: 'standalone-job',
       jobCount: 0,
