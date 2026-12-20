@@ -1,5 +1,6 @@
 import type { TimeEntry, WeeklyTimeDataPoint, WeeklyTimeLabel } from './types';
 import type { DailyTarget } from '@/lib/personnel/targets';
+import { formatDayRange } from '@/lib/utils';
 import {
   calculateBreakMinutes,
   calculateTotalMinutes,
@@ -55,7 +56,7 @@ export function getTodayIndex(baseDate = new Date()): number {
 export function computeWeekLabel(monday: Date): WeeklyTimeLabel {
   const mondayKey = formatBerlinLocalDate(monday);
   const fridayKey = addLocalDays(mondayKey, 4);
-  const dayMonth = (dateKey: string): string => `${dateKey.slice(8, 10)}.${dateKey.slice(5, 7)}.`;
+  const rangeDay = (dateKey: string) => ({ day: dateKey.slice(8, 10), month: dateKey.slice(5, 7) });
 
   const isoWeekDate = new Date(`${mondayKey}T00:00:00Z`);
   isoWeekDate.setUTCDate(isoWeekDate.getUTCDate() + 4 - (isoWeekDate.getUTCDay() || 7));
@@ -63,7 +64,7 @@ export function computeWeekLabel(monday: Date): WeeklyTimeLabel {
   const weekNum = Math.ceil(((isoWeekDate.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 
   return {
-    dateRange: `Diese Woche (${dayMonth(mondayKey)} - ${dayMonth(fridayKey)})`,
+    dateRange: `Diese Woche (${formatDayRange(rangeDay(mondayKey), rangeDay(fridayKey), 'numbers')})`,
     kw: `KW ${weekNum}`,
   };
 }
