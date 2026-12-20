@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 3932, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 21559, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -788,6 +788,24 @@
           },
           "runKeys": ["2026-12-19T143522864Z-58a1b0"],
           "reason": "text.woff2 holds Inter from 400 to the source's own top at 900, so weights 400, 600 and 700 match the signed-off renders exactly (+2,368 B); the owner chose the exact file: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7868615410"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 3932, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 21559, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1089,8 +1107,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14468, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 40806, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1333,6 +1351,24 @@
           "fromDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
           "toDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14468, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 40806, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1361,8 +1397,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15626, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 43292, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1555,6 +1591,24 @@
           "fromDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
           "toDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15626, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43292, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1584,8 +1638,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7462, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 17103, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 16540, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -1893,6 +1947,24 @@
           "fromDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
           "toDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17103, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 16540, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -2045,8 +2117,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7464, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 17102, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 16539, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -2380,6 +2452,24 @@
           "fromDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
           "toDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17102, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 16539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -2427,8 +2517,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 428913, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26877, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 423204, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -3110,6 +3200,24 @@
           },
           "runKeys": ["2026-12-19T172242953Z-205996"],
           "reason": "The 100 row actions now use the shared btn transition and hover:underline. Their class attributes take 422 instead of 500 characters each, saving 7,800 B before other changes including the shell placeholders. The office document falls from 433,828 to 428,913 decoded bytes. Both traces contain 50 job rows, 118 buttons, 70 links, 63 tr and 127 SVGs. Encoded bytes move from 26,702 to 27,031 and are ungated."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 428913, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26877, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 423204, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-20T030221878Z-048241"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
