@@ -18,7 +18,7 @@ type Step =
       shown: readonly (readonly [label: string, value: string, check?: AiFieldCheck])[];
     };
 
-type Turn = { ask: string; steps?: readonly Step[]; answer: string; failure?: 'provider_unavailable' };
+type Turn = { ask: string; steps?: readonly Step[]; answer: string; failure?: 'interrupted' };
 
 type Thread = {
   key: string;
@@ -52,7 +52,7 @@ const THREADS: readonly Thread[] = [
       {
         ask: 'Wie ist unsere Auslastung im nächsten Monat, und wo haben wir noch Luft für einen Heizungstausch?',
         answer: '',
-        failure: 'provider_unavailable',
+        failure: 'interrupted',
       },
     ],
   },

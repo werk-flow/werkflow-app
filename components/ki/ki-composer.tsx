@@ -68,63 +68,31 @@ export function KiDisclaimer({ role }: { role: OrgRole }): React.JSX.Element {
   );
 }
 
-/** Reuse only the question. Sending still needs a separate action. */
-export function KiReuseQuestion({ draft, text }: { draft: string; text: string }) {
-  const empty = useSyncExternalStore(
-    subscribeDrafts,
-    () => !readDraft(draft),
-    () => false,
-  );
-  if (!empty) return null;
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={() => {
-        const input = document.getElementById(COMPOSER_ID);
-        if (!input || readDraft(draft)) return;
-        writeDraft(draft, text);
-        input.focus();
-      }}
-    >
-      Frage übernehmen
-    </Button>
-  );
-}
-
 type ComposerProps = {
   /** The sessionStorage key of the open thread's draft. */
   draft: string;
-  /** An answer is being written: the composer offers to stop it instead of sending. */
+  /** An answer is being written: the composer keeps the draft, and the answer offers its Stopp. */
   running: boolean;
-  /** The person stopped the answer: the server ends it. */
-  stopping: boolean;
   error: string | null;
   /** The field's hint: on the desktop's start it names what the chat prepares, elsewhere it asks for a question. */
   placeholder: string;
   /** Sends the text and files of the draft under `draft`; the composer has already cleared it. */
   onSend: (text: string, draft: string, uploads: readonly AiUploadedFile[]) => void;
-  onStop: () => void;
 };
 
-/** The composer owns the draft's uploads. A question may only return to a draft without files. */
+/** The composer owns the draft's uploads. */
 export function useKiComposer({ organizationId, ...props }: ComposerProps & { organizationId: string }) {
   const files = useKiUploads(organizationId, props.draft);
-  return {
-    input: <KiComposer {...props} files={files} />,
-    hasFiles: files.uploads.length > 0 || files.uploading.length > 0,
-  };
+  return <KiComposer {...props} files={files} />;
 }
 
 const KiComposer = memo(function KiComposer({
   files,
   draft,
   running,
-  stopping,
   error,
   placeholder,
   onSend,
-  onStop,
 }: ComposerProps & { files: ReturnType<typeof useKiUploads> }): React.JSX.Element {
   const text = useSyncExternalStore(
     subscribeDrafts,
@@ -135,7 +103,7 @@ const KiComposer = memo(function KiComposer({
 
   function submit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    // While an answer runs, the composer only keeps the draft; stopping is its own button.
+    // While an answer runs, the composer only keeps the draft; the answer offers its Stopp.
     if (running) return;
     if (!text.trim()) {
       setMissing(true);
@@ -151,7 +119,8 @@ const KiComposer = memo(function KiComposer({
 
   return (
     <ChatComposer
-      {...(running ? { kind: 'stop' as const, stopping, onStop } : { kind: 'send' as const })}
+      kind="send"
+      answerPending={running}
       onSubmit={submit}
       attachments={
         <KiAttachmentList

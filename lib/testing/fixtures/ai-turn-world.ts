@@ -551,7 +551,7 @@ export async function postTurn(
   return POST(request, { params: Promise.resolve({ threadId: options.threadId ?? THREAD_ID }) });
 }
 
-/** Posts „Antwort anhalten“ for one command as the signed-in caller's browser would. */
+/** Posts „Stopp“ for one command as the signed-in caller's browser would. */
 export async function postStop(
   commandId: string,
   options: { organizationId?: string; threadId?: string } = {},

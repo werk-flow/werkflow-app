@@ -9,7 +9,7 @@ import type { LiveTurn } from './use-ki-chat';
 const STOP_FAILED = 'Die Antwort konnte nicht angehalten werden. Versuch es noch einmal.';
 
 /**
- * „Antwort anhalten“: the answer holds still at once, and the server ends the
+ * „Stopp“: the answer holds still at once, and the server ends the
  * turn and sends its end on the turn's own stream. A stop pressed before the
  * message is saved goes once the turn has its answer (`requestStop`); one the
  * server did not take lets the answer run on and says so at its draft.

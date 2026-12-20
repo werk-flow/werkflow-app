@@ -15,7 +15,7 @@ function refuse(error: string, status: number): Response {
 }
 
 /**
- * „Antwort anhalten“: stops the answer to one command in the caller's own
+ * „Stopp“: stops the answer to one command in the caller's own
  * thread and tells every tab. The running turn ends at its next save.
  */
 export async function POST(

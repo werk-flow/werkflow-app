@@ -44,7 +44,7 @@ const outputCap = costMicroUsd(
   AI_MODEL_PRICE,
 );
 
-// „Antwort anhalten“ mid-answer: the next partial save refuses, which aborts the provider request.
+// „Stopp“ mid-answer: the next partial save refuses, which aborts the provider request.
 // The answer keeps the text of its last save, the run settles at what the attempt may have cost, and
 // the live channel's end cuts every tab back to the saved text.
 {

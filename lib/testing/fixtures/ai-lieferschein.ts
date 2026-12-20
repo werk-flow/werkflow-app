@@ -396,7 +396,7 @@ async function readWith(
   assert.match(lastOutput(), /höchstens 2 Dateien/);
 }
 
-// „Antwort anhalten“ while the extractor writes: the next partial save of the waiting turn refuses,
+// „Stopp“ while the extractor writes: the next partial save of the waiting turn refuses,
 // which aborts the extractor's provider request; its call is ledgered at its caps before the run
 // settles, and the turn ends as stopped.
 {

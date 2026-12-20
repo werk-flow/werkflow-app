@@ -152,9 +152,8 @@ export function FoundationChat() {
   }
   const composer = (
     <ChatComposer
-      {...(writing
-        ? ({ kind: 'stop', stopping: false, onStop: () => setWriting(false) } as const)
-        : ({ kind: 'send' } as const))}
+      kind="send"
+      answerPending={writing}
       id="beispiel-nachricht"
       label="Nachricht"
       placeholder="Frag etwas …"
@@ -202,8 +201,7 @@ export function FoundationChat() {
         kind="assistant"
         speaker="WerkFlow KI"
         text="Der Heizkörper bleibt kalt. **Ein Rückruf steht noch aus.**"
-        writing={false}
-        failure={null}
+        state={{ kind: 'done' }}
       />
       <Proposals />
       <li>
@@ -217,7 +215,18 @@ export function FoundationChat() {
         />
       </li>
       {answer && <ChatMessage kind="user" text={answer} />}
-      {writing && <ChatMessage kind="assistant" text="" writing speaker="WerkFlow KI" failure={null} />}
+      {writing && (
+        <ChatMessage
+          kind="assistant"
+          text=""
+          speaker="WerkFlow KI"
+          state={{
+            kind: 'writing',
+            step: 'Prüft den Termin',
+            stop: { stopping: false, onStop: () => setWriting(false) },
+          }}
+        />
+      )}
     </ol>
   );
   return (

@@ -94,7 +94,8 @@ test('a chosen file shows at once, a refused one says why, and the message takes
   await expect(card).not.toHaveAttribute('data-unconfirmed');
   await expect(card.getByRole('button', { name: 'Lieferschein 4711.pdf öffnen' })).toBeVisible();
 
-  // A refused message takes its files back into the draft.
+  // A refused message takes its files back into the draft. The turn answered, so its stream ended.
+  await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   await choose(page, [pdf('Rechnung.pdf')]);
   await finishUpload(page, '00000000-0000-4000-8000-0000000000f2', 1);
@@ -699,11 +700,11 @@ test('a new chat takes its files along once saved, and a refusal after sign-out 
   await expect(composer(page)).toHaveValue('');
 });
 
-test('only the final failed question can fill an empty draft, with no send or upload in progress', async ({
+test('only the final failed question is sent again, alone, and the draft keeps its text and files', async ({
   page,
 }) => {
   const text = 'Wann ist der nächste Termin?';
-  const failure = 'Die Antwort wurde unterbrochen. Versuch es noch einmal.';
+  const failure = 'Die Verbindung zu WerkFlow KI ist abgebrochen.';
   const saved: AiThreadWindow = {
     hasOlder: false,
     messages: [
@@ -737,40 +738,25 @@ test('only the final failed question can fill an empty draft, with no send or up
   const threads = page.getByRole('complementary', { name: 'Chats' });
   const open = threads.getByRole('link', { name: 'Material für die Heizung' });
   await open.click();
-  const reuse = timeline(page).getByRole('button', { name: 'Frage übernehmen', exact: true });
-  await expect(reuse).toHaveCount(1);
-  await expect(
-    timeline(page)
-      .getByRole('listitem')
-      .filter({ hasText: failure })
-      .getByRole('button', { name: 'Frage übernehmen' }),
-  ).toBeVisible();
-  await composer(page).fill('Mein Entwurf');
-  await expect(reuse).toHaveCount(0);
-  await composer(page).fill('');
-  await reuse.click();
-  await expect(composer(page)).toBeFocused();
-  await expect(composer(page)).toHaveValue(text);
-  await expect(reuse).toHaveCount(0);
-  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([]);
+  const resend = timeline(page).getByRole('button', { name: 'Erneut senden', exact: true });
+  await expect(resend).toHaveCount(1);
+  const last = timeline(page).getByRole('status').filter({ hasText: failure });
+  await expect(last.getByRole('button', { name: 'Erneut senden' })).toBeVisible();
+  await expect(last).toContainText('Die Antwort konnte nicht fertig werden');
+  await expect(last).toContainText('Deine Frage ist gespeichert, und es wurde nichts angelegt.');
 
-  await composer(page).fill('');
-  await expect(reuse).toBeVisible();
+  await composer(page).fill('Mein Entwurf');
   await choose(page, [pdf('Aufmaß.pdf')]);
-  await expect(attached(page).getByRole('status')).toBeVisible();
-  await expect(reuse).toHaveCount(0);
   await finishUpload(page, FILE_ID, 1);
   await expect(attached(page).getByRole('status')).toHaveCount(0);
-  await expect(reuse).toHaveCount(0);
-  await attached(page).getByRole('button', { name: 'Aufmaß.pdf entfernen' }).click();
-  await expect(reuse).toBeVisible();
-
-  await threads.getByRole('link', { name: 'Entlüften' }).click();
-  await composer(page).fill('Andere Frage');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Antwort anhalten' })).toBeVisible();
-  await open.click();
-  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed', '');
-  await expect(timeline(page).getByText(text, { exact: true })).toBeVisible();
-  await expect(reuse).toHaveCount(0);
+  await resend.click();
+  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([
+    expect.objectContaining({ threadId: THREAD_A, text, fileIds: [] }),
+  ]);
+  // The answer runs at once; the draft the person was writing keeps its text and its file.
+  await expect(page.getByRole('status').filter({ hasText: 'Schreibt …' })).toBeVisible();
+  await expect(timeline(page).getByRole('button', { name: 'Stopp', exact: true })).toBeVisible();
+  await expect(resend).toHaveCount(0);
+  await expect(composer(page)).toHaveValue('Mein Entwurf');
+  await expect(attached(page).getByText('Aufmaß.pdf')).toBeVisible();
 });

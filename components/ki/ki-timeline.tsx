@@ -2,10 +2,18 @@
 
 import { useState } from 'react';
 
-import { ChatMessage } from '@/components/shared/chat-message';
+import { type ChatAnswerState, ChatMessage } from '@/components/shared/chat-message';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiChatMessage, AiThreadRow } from '@/lib/ai/thread-types';
-import { type AiCardEntry, questionAnswer, rowRunning, timelineEntries } from '@/lib/ui/ki-rows';
+import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
+import {
+  type AiCardEntry,
+  failureExplanation,
+  questionAnswer,
+  rowRunning,
+  runningStep,
+  timelineEntries,
+} from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
@@ -17,7 +25,14 @@ export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
 
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
-export type QuestionRecovery = { key: string; action: React.ReactElement } | null;
+/**
+ * What the person can do with this page's turn: stop its running answer, or send the question of the
+ * failed answer `resend.key` again.
+ */
+export type AnswerActions = {
+  stop: { stopping: boolean; onStop: () => void } | null;
+  resend: { key: string; onResend: () => void } | null;
+};
 /** The card that waits for the person, by the turn that proposed it, ready to decide. */
 /** The turn whose changes wait for the person, the keys of those changes, and their card. */
 export type WaitingCard = { turn: string; keys: ReadonlySet<string>; card: React.ReactElement } | null;
@@ -33,11 +48,19 @@ const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
 function KiMessage({
   organizationId,
   message,
-  recovery,
+  step,
+  explanation,
+  stop,
+  onResend,
 }: {
   organizationId: string;
   message: TimelineMessage;
-  recovery: React.ReactElement | null;
+  /** What a running answer does now. */
+  step: string | null;
+  /** What a failed answer means for its question. */
+  explanation: string | null;
+  stop: AnswerActions['stop'];
+  onResend: (() => void) | null;
 }) {
   'use memo';
   if (message.role === 'file')
@@ -52,16 +75,15 @@ function KiMessage({
     );
   if (message.role === 'user')
     return <ChatMessage kind="user" text={message.text} unconfirmed={message.unconfirmed} />;
-  return (
-    <ChatMessage
-      kind="assistant"
-      speaker={AI_PRODUCT_NAME}
-      text={message.text}
-      writing={message.status === 'streaming'}
-      failure={message.failure}
-      recovery={recovery}
-    />
-  );
+  const state: ChatAnswerState =
+    message.status === 'streaming'
+      ? { kind: 'writing', step, stop }
+      : message.failure === null
+        ? { kind: 'done' }
+        : message.failure === AI_TURN_FAILURE_MESSAGES.stopped
+          ? { kind: 'stopped', note: message.failure }
+          : { kind: 'failed', explanation: explanation ?? message.failure, onResend };
+  return <ChatMessage kind="assistant" speaker={AI_PRODUCT_NAME} text={message.text} state={state} />;
 }
 
 /**
@@ -132,14 +154,14 @@ function KiRow({
  */
 export function KiTimeline({
   messages,
-  recovery,
+  actions,
   waiting,
   thread,
   unconfirmed,
   onNearTop,
 }: {
   messages: readonly TimelineEntry[];
-  recovery: QuestionRecovery;
+  actions: AnswerActions;
   waiting: WaitingCard;
   /** The thread the timeline shows; `running` while a turn of this page runs in it. */
   thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
@@ -171,29 +193,43 @@ export function KiTimeline({
       style={{ paddingTop: before, paddingBottom: after }}
       {...unconfirmedMarker(unconfirmed)}
     >
-      {entries
-        .slice(start, end)
-        .map((entry) =>
-          entry.role === 'card' ? (
-            <KiCard key={entry.key} entry={entry} waiting={waiting} />
-          ) : isMessage(entry) ? (
-            <KiMessage
-              key={entry.key}
-              organizationId={thread.organizationId}
-              message={entry}
-              recovery={recovery?.key === entry.key ? recovery.action : null}
-            />
-          ) : (
-            <KiRow
-              key={entry.key}
-              row={entry}
-              entries={messages}
-              thread={thread}
-              opened={opened}
-              onToggle={toggle}
-            />
-          ),
-        )}
+      {entries.slice(start, end).map((entry) =>
+        entry.role === 'card' ? (
+          <KiCard key={entry.key} entry={entry} waiting={waiting} />
+        ) : isMessage(entry) ? (
+          <KiMessage
+            key={entry.key}
+            organizationId={thread.organizationId}
+            message={entry}
+            // Only the answer they concern gets them, so a finished answer keeps its render while another streams.
+            step={
+              entry.role === 'assistant' && entry.status === 'streaming'
+                ? runningStep(messages, entry.key)
+                : null
+            }
+            explanation={
+              entry.role === 'assistant' && entry.failure !== null && entry.status !== 'streaming'
+                ? failureExplanation(messages, { key: entry.key, failure: entry.failure })
+                : null
+            }
+            stop={
+              entry.role === 'assistant' && entry.status === 'streaming' && thread.running
+                ? actions.stop
+                : null
+            }
+            onResend={actions.resend?.key === entry.key ? actions.resend.onResend : null}
+          />
+        ) : (
+          <KiRow
+            key={entry.key}
+            row={entry}
+            entries={messages}
+            thread={thread}
+            opened={opened}
+            onToggle={toggle}
+          />
+        ),
+      )}
     </ol>
   );
 }

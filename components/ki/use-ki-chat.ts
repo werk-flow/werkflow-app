@@ -71,7 +71,7 @@ export type LiveTurn = {
   /** The answer's sequence in its thread, from the moment the message is saved. */
   answerSequence: number;
   started: boolean;
-  /** The answer's length when the person pressed „Antwort anhalten“: the screen holds it there until the end. */
+  /** The answer's length when the person pressed „Stopp“: the screen holds it there until the end. */
   stoppedAt: number | null;
   end: { status: 'complete' | 'failed' | 'cancelled'; message: string | null } | null;
   /** A tapped answer to a question: a refusal keeps it out of the typed draft. */

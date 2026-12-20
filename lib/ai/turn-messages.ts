@@ -12,7 +12,7 @@ export const AI_TURN_FAILURE_MESSAGES: Readonly<Record<AiTurnFailure, string>> =
   provider_refused: `${AI_PRODUCT_NAME} ist gerade nicht verfügbar. Wir kümmern uns darum.`,
   provider_unavailable: `${AI_PRODUCT_NAME} ist gerade nicht erreichbar. Du kannst deine Frage in ein paar Minuten erneut senden.`,
   model_refused: `Dabei kann ${AI_PRODUCT_NAME} nicht helfen.`,
-  interrupted: 'Die Antwort wurde unterbrochen. Versuch es noch einmal.',
+  interrupted: `Die Verbindung zu ${AI_PRODUCT_NAME} ist abgebrochen.`,
   stopped: 'Du hast die Antwort angehalten.',
   revoked: 'Du hast keinen Zugriff mehr auf diesen Chat.',
 };

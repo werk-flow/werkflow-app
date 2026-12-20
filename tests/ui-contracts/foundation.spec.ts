@@ -297,17 +297,16 @@ for (const width of [375, 1280, 1920]) {
     await expect(input).toHaveValue('Später');
     await input.press('Enter');
     await expect(input).toHaveValue('');
-    await expect(chat.getByRole('status')).toHaveText('schreibt …');
+    await expect(chat.getByRole('status')).toHaveText('Prüft den Termin …');
     await body.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     await expect.poll(bottom).toBe(480);
     await input.fill('Neue Frage');
-    const stop = composer.getByRole('button', { name: 'Antwort anhalten' });
-    await expect(stop).toHaveCSS('height', target);
-    expect(await stop.evaluate(radius)).toBe(sendRadius);
-    await stop.click();
+    // While the answer runs, its Stopp sits under it and the field only keeps the next message.
+    await expect(composer.getByRole('button', { name: 'Senden' })).toBeDisabled();
+    await chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }).click();
     await expect(input).toHaveValue('Neue Frage');
     await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
   });
