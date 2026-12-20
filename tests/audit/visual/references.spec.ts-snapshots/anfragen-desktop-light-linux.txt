@@ -50,7 +50,7 @@ Praxis Dr. Wolf
 Sonstiges
 Normal
 In Klärung
-01.01.2026, 08:00
+12.01.2026, 08:00
 —
 ANF-2026-0302
 Angebot für ein barrierefreies Bad
@@ -58,7 +58,7 @@ Helga Schneider (neu)
 Sonstiges
 Normal
 Offen
-01.01.2026, 08:00
+12.01.2026, 08:00
 —
 ANF-2026-0301
 Heizung im Dachgeschoss bleibt kalt
@@ -66,6 +66,6 @@ Familie Hoffmann
 Sonstiges
 Hoch
 Offen
-01.01.2026, 08:00
+12.01.2026, 08:00
 —
 Nicht eingestempelt

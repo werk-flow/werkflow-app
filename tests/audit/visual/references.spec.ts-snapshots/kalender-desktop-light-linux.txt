@@ -30,7 +30,7 @@ MK
 Martin Krämer
 Admin
 Kalender
-1. - 1. Januar 2026 · KW 1
+12. - 18. Januar 2026 · KW 3
 Diese Woche
 Einsätze
 Parkplatz
@@ -48,19 +48,19 @@ Filter
 Komfortabel
 Mitarbeiter
 Mo
-1
+12
 Di
-2
+13
 Mi
-3
+14
 Do
-4
+15
 Fr
-5
+16
 Sa
-6
+17
 So
-7
+18
 Ohne Zuweisung
 Ohne Team
 4
