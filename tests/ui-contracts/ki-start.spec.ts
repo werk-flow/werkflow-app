@@ -164,9 +164,7 @@ async function openWithStarters(page: Page, width: number, given: KiStarter[] = 
   await openStart(page, width);
 }
 
-test("the desktop start offers questions from the office's own work; the phone keeps its chats in view", async ({
-  page,
-}) => {
+test("the desktop start offers questions from the office's own work in two columns", async ({ page }) => {
   await openWithStarters(page, 1280);
   await expect(starters(page).getByRole('button')).toHaveText([
     'Welche Aufträge haben noch keinen Termin?6 Aufträge',
@@ -181,11 +179,28 @@ test("the desktop start offers questions from the office's own work; the phone k
     ),
   );
   expect(second?.y).toBe(first?.y);
-  // Until the notes move onto the cards that need them (werk-flow/werkflow-planning#862, c2), the cards
-  // would push „Letzte Chats“ below the phone's composer.
-  await page.setViewportSize({ width: 375, height: 812 });
-  await expect(starters(page)).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Letzte Chats' })).toBeVisible();
+});
+
+test('the phone start shows three questions and keeps „Letzte Chats“ above the composer', async ({
+  page,
+}) => {
+  await page.addInitScript((listed) => {
+    window.uiContractKiStarters = listed;
+  }, STARTERS);
+  await openStart(page, 375, EIGHT);
+  const cards = starters(page).getByRole('button');
+  for (const name of [
+    /^Welche Aufträge haben noch keinen/,
+    /^Fasse die Anfrage/,
+    /^Welche Aufträge sind geparkt/,
+  ])
+    await expect(starters(page).getByRole('button', { name })).toBeInViewport();
+  await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
+  await expect(cards.filter({ visible: true })).toHaveCount(3);
+  // „Letzte Chats“ starts above the composer, so the phone shows that the chats are there.
+  const heading = await recent(page).getByRole('heading', { name: 'Letzte Chats' }).boundingBox();
+  const input = await composer(page).boundingBox();
+  expect(heading && input && heading.y + heading.height <= input.y).toBe(true);
 });
 
 test('a tapped question sends the Anfrage by its number, never its customer, and leaves the draft', async ({
