@@ -5,7 +5,10 @@ import { memo, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import type { OrgRole } from '@/lib/roles';
+import { KI_DISCLAIMER, KI_NOTES } from '@/lib/ui/ki-notes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { readDraft, subscribeDrafts, writeDraft } from '@/lib/ai/chat-drafts';
 import type { AiUploadedFile } from '@/lib/ai/files/types';
@@ -15,6 +18,12 @@ import { KiAttachButtons, KiAttachmentList, useKiUploads } from './ki-attachment
 // non-negotiable 8); its drafts live in lib/ai/chat-drafts.ts.
 
 const COMPOSER_ID = 'ki-composer';
+
+/** Hands the person back to the composer, its draft as it was: „Ändern“ on a card. */
+export function focusKiComposer(): void {
+  const input = document.getElementById(COMPOSER_ID);
+  if (input) input.focus();
+}
 
 /** Enter sends on a keyboard with a mouse; on a phone it starts a new line. */
 function sendsOnEnter(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean {
@@ -26,14 +35,37 @@ function sendsOnEnter(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean 
   );
 }
 
-/** The composer's refusals, each once, and that WerkFlow KI can be wrong. */
-function ComposerNotes({ errors }: { errors: readonly (string | null)[] }): React.JSX.Element {
+/**
+ * The composer's refusals, each once, and the role's line that WerkFlow KI can be wrong and what it
+ * changes, with „Hinweise“, which opens the role's notes (lib/ui/ki-notes.ts).
+ */
+function ComposerNotes({
+  role,
+  errors,
+}: {
+  role: OrgRole;
+  errors: readonly (string | null)[];
+}): React.JSX.Element {
   return (
     <>
       {[...new Set(errors)].map((message) => message && <ErrorText key={message}>{message}</ErrorText>)}
-      <p className="text-xs text-muted-foreground">
-        {AI_PRODUCT_NAME} ist eine KI und kann sich irren. Prüf wichtige Angaben, bevor du sie verwendest.
-      </p>
+      <div className="text-xs text-muted-foreground">
+        {KI_DISCLAIMER[role]}{' '}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs">
+              Hinweise
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-80 text-left text-sm" aria-label={`Hinweise zu ${AI_PRODUCT_NAME}`}>
+            <ul className="list-disc space-y-2 pl-4">
+              {KI_NOTES[role].map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      </div>
     </>
   );
 }
@@ -72,6 +104,7 @@ type ComposerProps = {
   error: string | null;
   /** The field's hint: on the desktop's start it names what the chat prepares, elsewhere it asks for a question. */
   placeholder: string;
+  role: OrgRole;
   /** Sends the text and files of the draft under `draft`; the composer has already cleared it. */
   onSend: (text: string, draft: string, uploads: readonly AiUploadedFile[]) => void;
   onStop: () => void;
@@ -93,6 +126,7 @@ const KiComposer = memo(function KiComposer({
   stopping,
   error,
   placeholder,
+  role,
   onSend,
   onStop,
 }: ComposerProps & { files: ReturnType<typeof useKiUploads> }): React.JSX.Element {
@@ -146,7 +180,7 @@ const KiComposer = memo(function KiComposer({
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
       }}
-      notes={<ComposerNotes errors={[files.error, error]} />}
+      notes={<ComposerNotes role={role} errors={[files.error, error]} />}
     />
   );
 });

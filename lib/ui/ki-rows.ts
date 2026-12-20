@@ -44,8 +44,9 @@ export function failedQuestion(
 
 /**
  * The timeline's order. A turn's tool calls and to-do list stand above its
- * answer, where the work happened before the answer was written; everything
- * else, a question included, stands at its sequence.
+ * answer, where the work happened before the answer was written; the changes
+ * it proposed stand below it, as what the answer asks the person to confirm;
+ * everything else, a question included, stands at its sequence.
  */
 export function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Entry[]): Entry[] {
   const answers = new Map(
@@ -55,13 +56,34 @@ export function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Ent
   );
   const place = (entry: Entry): [number, number, number] => {
     const answer = answers.get(commandOf(entry.key));
-    return (entry.role === 'tool' || entry.role === 'todo') && answer !== undefined
-      ? [answer, 0, entry.sequence]
-      : [entry.sequence, 1, 0];
+    if (answer === undefined || (entry.role !== 'tool' && entry.role !== 'todo')) return [entry.sequence, 1, 0];
+    return [answer, entry.role === 'tool' && entry.approval ? 2 : 0, entry.sequence];
   };
   return entries.toSorted((left, right) => {
     const [a, b] = [place(left), place(right)];
     return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  });
+}
+
+/** The changes one turn proposed, on one card: the timeline shows them as one entry. */
+export type AiCardEntry = { role: 'card'; key: string; sequence: number; turn: string; rows: AiToolRow[] };
+
+/** The timeline's entries in its order, each turn's proposed changes gathered on one card where the first stands. */
+export function timelineEntries<Entry extends AiThreadEntry>(
+  entries: readonly Entry[],
+): (Entry | AiCardEntry)[] {
+  const cards = new Map<string, AiCardEntry>();
+  return timelineOrder(entries).flatMap((entry): (Entry | AiCardEntry)[] => {
+    if (entry.role !== 'tool' || !entry.approval) return [entry];
+    const turn = commandOf(entry.key);
+    const card = cards.get(turn);
+    if (card) {
+      card.rows.push(entry);
+      return [];
+    }
+    const created: AiCardEntry = { role: 'card', key: `${turn}:card`, sequence: entry.sequence, turn, rows: [entry] };
+    cards.set(turn, created);
+    return [created];
   });
 }
 

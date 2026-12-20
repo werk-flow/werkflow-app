@@ -1,13 +1,12 @@
 'use client';
 
 import { statusMarkColor } from '@/components/auftraege/status-classes';
-import { CircleCheck, CircleSlash, Clock, TriangleAlert } from 'lucide-react';
+import { Brain, CircleCheck, CircleSlash, Clock, Inbox, PackageCheck, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { KiGoodsReceiptLines } from '@/components/ki/ki-goods-receipt-lines';
+import { ChatProposal, ChatProposalChange } from '@/components/shared/chat-proposal';
 import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Marker } from '@/components/ui/marker';
 import { ErrorText } from '@/components/ui/error-text';
 import { TextLink } from '@/components/ui/text-link';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -17,6 +16,7 @@ import { type DecideKiChangesResult, decideKiChanges } from '@/lib/ai/approval-a
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiApprovalCard, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
 import { type ReceiptLineInput, proposedInputs, receiptCorrection } from '@/lib/ui/ki-goods-receipt';
+import { KI_FIELD_CHECK_NOTES } from '@/lib/ui/ki-notes';
 import { approvalShownState } from '@/lib/ui/ki-rows';
 import { cn } from '@/lib/utils';
 
@@ -57,14 +57,15 @@ const KIND_TEXT = {
   },
 } as const;
 const CORRECTION_INVALID = 'Gib jede Menge als positive Zahl mit höchstens drei Nachkommastellen ein.';
-// What the waiting card says it will do: create records, change the person's note, or both.
-const INTRO = {
-  record: `${AI_PRODUCT_NAME} möchte das anlegen. Prüf vor dem Bestätigen alle Angaben.`,
-  memory: `${AI_PRODUCT_NAME} möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.`,
-  both: `${AI_PRODUCT_NAME} möchte das anlegen und sich etwas merken. Prüf vor dem Bestätigen alle Angaben.`,
-  receipt: `${AI_PRODUCT_NAME} schlägt diesen Wareneingang vor. Prüf jede Menge und Einheit am Lieferschein und korrigiere sie hier. Erst wenn du bestätigst, wird gebucht.`,
+// What the waiting card still is not: its records created, the person's note changed, or a receipt booked.
+const STATUS = {
+  record: 'noch nicht angelegt',
+  memory: 'noch nicht gemerkt',
+  both: 'noch nicht angelegt',
+  receipt: 'noch nicht gebucht',
 } as const;
-function introOf(approvals: readonly AiApprovalCard[]): keyof typeof INTRO {
+const RECEIPT_CHECK = 'Prüf jede Menge und Einheit am Lieferschein und korrigiere sie hier.';
+function introOf(approvals: readonly AiApprovalCard[]): keyof typeof STATUS {
   if (approvals.some((approval) => approval.kind === 'goods_receipt')) return 'receipt';
   const memory = approvals.filter((approval) => approval.kind === 'memory').length;
   return memory === 0 ? 'record' : memory === approvals.length ? 'memory' : 'both';
@@ -121,25 +122,18 @@ function useReceiptCorrections(
   };
 }
 
-/** One change: its title, its values, and once decided what became of it. */
-function KiChange({
-  approval,
-  now,
-  receipt,
-}: {
-  approval: AiApprovalCard;
-  now: number;
-  /** A waiting goods receipt's lines as the person set them. */
-  receipt?: ReceiptEditing | undefined;
-}): React.JSX.Element {
-  const state = approvalShownState(approval, now);
-  const shown = state === 'pending' ? null : STATE[state];
-  const kind = approval.kind;
-  const text = state === 'pending' ? null : kind ? KIND_TEXT[kind][state] : STATE[state].text;
+/** A change's glyph, and what confirming it does: a record tool's label names its creation. */
+function changeOf(row: AiToolRow, approval: AiApprovalCard): { icon: React.JSX.Element; verb: string } {
+  if (approval.kind === 'memory') return { icon: <Brain aria-hidden="true" />, verb: 'Merken' };
+  if (approval.kind === 'goods_receipt')
+    return { icon: <PackageCheck aria-hidden="true" />, verb: 'Wareneingang buchen' };
+  return { icon: <Inbox aria-hidden="true" />, verb: row.label };
+}
+
+/** A change's values as its tool validated them; a note's change shows its removed and added line. */
+function KiValues({ approval }: { approval: AiApprovalCard }): React.JSX.Element {
   return (
-    <div className="space-y-2">
-      <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
-      <dl className="grid gap-2 text-sm sm:gap-1">
+    <dl className="grid gap-2 text-sm sm:gap-1">
         {approval.fields.map((field) => (
           <div key={field.label} className="gap-x-3 sm:grid sm:grid-cols-4">
             <dt className="text-muted-foreground">{field.label}</dt>
@@ -154,14 +148,21 @@ function KiChange({
             </dd>
           </div>
         ))}
-      </dl>
-      {approval.receipt && (
-        <KiGoodsReceiptLines
-          lines={approval.receipt.lines}
-          notes={approval.receipt.notes}
-          {...(state === 'pending' && receipt ? receipt : {})}
-        />
-      )}
+    </dl>
+  );
+}
+
+/** A decided change: its title, its values, and what became of it. */
+function KiChange({ approval, now }: { approval: AiApprovalCard; now: number }): React.JSX.Element {
+  const state = approvalShownState(approval, now);
+  const shown = state === 'pending' ? null : STATE[state];
+  const kind = approval.kind;
+  const text = state === 'pending' ? null : kind ? KIND_TEXT[kind][state] : STATE[state].text;
+  return (
+    <div className="space-y-2">
+      <p className="font-medium break-words whitespace-pre-wrap">{approval.title}</p>
+      <KiValues approval={approval} />
+      {approval.receipt && <KiGoodsReceiptLines lines={approval.receipt.lines} notes={approval.receipt.notes} />}
       {shown && (
         <p
           className={cn('flex flex-wrap items-center gap-x-2 text-sm', statusMarkColor('aiApproval', state))}
@@ -179,83 +180,57 @@ function KiChange({
   );
 }
 
-/** One decision at a time: the other button waits while one runs. */
-function KiDecisionButtons({
-  pending,
-  count,
-  onChoose,
-}: {
-  pending: 'approve' | 'deny' | null;
-  count: number;
-  onChoose: (choice: 'approve' | 'deny') => void;
-}): React.JSX.Element {
-  return (
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button
-        variant="outline"
-        pending={pending === 'deny'}
-        disabled={pending === 'approve'}
-        onClick={() => onChoose('deny')}
-      >
-        Ablehnen
-      </Button>
-      <Button
-        pending={pending === 'approve'}
-        disabled={pending === 'deny'}
-        onClick={() => onChoose('approve')}
-      >
-        {count > 1 ? `Alle ${count} bestätigen` : 'Bestätigen'}
-      </Button>
-    </div>
-  );
+type Decide = {
+  organizationId: string;
+  threadId: string;
+  failure: string | null;
+  /** The approval on its way, which its holder keeps through a remount. */
+  pending: boolean;
+  onStart: () => void;
+  onDecided: (rows: AiThreadRow[]) => void;
+  onSettled: (failure: string | null) => void;
+  onEdit: () => void;
+};
+
+/** What to read before confirming: the receipt's own doubts, and each value a document may have planted. */
+function proposalNotes(approvals: readonly AiApprovalCard[]): string[] {
+  const notes = [
+    ...(introOf(approvals) === 'receipt' ? [RECEIPT_CHECK] : []),
+    ...approvals.flatMap((approval) => approval.receipt?.notes ?? []),
+    ...approvals.flatMap((approval) =>
+      approval.fields.flatMap((field) => (field.check ? [KI_FIELD_CHECK_NOTES[field.check]] : [])),
+    ),
+  ];
+  return [...new Set(notes)];
 }
 
-/**
- * The changes WerkFlow KI proposed in one turn, on one card. While they wait,
- * the card stands in for the composer with one decision for all of them; in
- * the thread it shows what became of each.
- */
-export function KiApprovalCard({
+/** The waiting card: one decision for all its changes, worded as what it does, and „Ändern“. */
+function KiProposal({
   rows,
+  approvals,
   decide,
 }: {
   rows: readonly AiToolRow[];
-  /**
-   * The thread and organization the card belongs to, where its new rows go, and the decision's
-   * failure, which its holder keeps; absent for a decided card.
-   */
-  decide?: {
-    organizationId: string;
-    threadId: string;
-    failure: string | null;
-    /** The decision on its way, which its holder keeps through a remount. */
-    pending: 'approve' | 'deny' | null;
-    onStart: (choice: 'approve' | 'deny') => void;
-    onDecided: (rows: AiThreadRow[]) => void;
-    onSettled: (failure: string | null) => void;
-  };
+  approvals: readonly AiApprovalCard[];
+  decide: Decide;
 }): React.JSX.Element {
-  const approvals = rows.flatMap((row) => (row.approval ? [row.approval] : []));
-  const until = Math.max(...approvals.map((approval) => Date.parse(approval.expiresAt)));
-  const now = useWallClockTick(60_000, decide !== undefined, until);
   const action = useServerAction(decideKiChanges);
-  const receipts = useReceiptCorrections(approvals, (decide?.pending ?? null) !== null);
+  const receipts = useReceiptCorrections(approvals, decide.pending);
   const [invalid, setInvalid] = useState(false);
 
-  async function choose(decision: 'approve' | 'deny'): Promise<void> {
-    if (!decide) return;
+  async function approve(): Promise<void> {
     const corrections = receipts.corrections();
-    const refused = decision === 'approve' && Object.values(corrections).includes('invalid');
+    const refused = Object.values(corrections).includes('invalid');
     setInvalid(refused);
     if (refused) return;
-    decide.onStart(decision);
+    decide.onStart();
     const result = await action
       .run({
         organizationId: decide.organizationId,
         threadId: decide.threadId,
         approvalIds: approvals.map((approval) => approval.id),
-        decision,
-        ...(decision === 'approve' && Object.keys(corrections).length > 0 ? { corrections } : {}),
+        decision: 'approve',
+        ...(Object.keys(corrections).length > 0 ? { corrections } : {}),
       })
       .catch((): DecideKiChangesResult => ({ success: false, error: 'load_failed', rows: [] }));
     // A refusal carries the card too: a change that ran before a later one failed shows as run.
@@ -265,33 +240,67 @@ export function KiApprovalCard({
     );
   }
 
+  const [first] = rows;
+  const lead = first?.approval ? changeOf(first, first.approval) : null;
+  const verb = approvals.length > 1 ? `Alle ${approvals.length} bestätigen` : (lead?.verb ?? 'Bestätigen');
   return (
-    <Card
-      role="region"
-      aria-label={`Änderung von ${AI_PRODUCT_NAME}`}
-      className={cn('gap-3 p-4', decide && 'border-dashed border-info-mid bg-background')}
+    <ChatProposal
+      label={`Vorschlag: ${verb}`}
+      status={STATUS[introOf(approvals)]}
+      notes={proposalNotes(approvals)}
+      action={{ label: verb, icon: lead?.icon, pending: decide.pending, onClick: () => void approve() }}
+      onEdit={decide.onEdit}
+      failure={<ErrorText>{invalid ? CORRECTION_INVALID : decide.failure}</ErrorText>}
     >
-      {decide && <Marker name="proposal">Vorschlag</Marker>}
-      {decide && <p className="text-sm text-muted-foreground">{INTRO[introOf(approvals)]}</p>}
-      {/* The composer scrolls the whole proposal, so the decision follows the last field. */}
+      {rows.flatMap((row) => {
+        const approval = row.approval;
+        if (!approval) return [];
+        return [
+          <ChatProposalChange key={approval.id} icon={changeOf(row, approval).icon} title={approval.title}>
+            <KiValues approval={approval} />
+            {approval.receipt && (
+              <KiGoodsReceiptLines
+                lines={approval.receipt.lines}
+                notes={[]}
+                {...(receipts.editing(approval) ?? {})}
+              />
+            )}
+          </ChatProposalChange>,
+        ];
+      })}
+    </ChatProposal>
+  );
+}
+
+/**
+ * The changes WerkFlow KI proposed in one turn, on one card below its answer. While they wait, the card
+ * offers one decision for all of them and „Ändern“, which hands back to the composer: a new message
+ * declines the card (start_ai_turn_declining_cards). Without `decide` it shows what became of each
+ * change, or the changes while a turn runs.
+ */
+export function KiApprovalCard({
+  rows,
+  decide,
+}: {
+  rows: readonly AiToolRow[];
+  /**
+   * The thread and organization the card belongs to, where its new rows go, and the decision's
+   * failure, which its holder keeps; absent unless the card waits for the person.
+   */
+  decide?: Decide;
+}): React.JSX.Element {
+  const approvals = rows.flatMap((row) => (row.approval ? [row.approval] : []));
+  const until = Math.max(...approvals.map((approval) => Date.parse(approval.expiresAt)));
+  const waits = approvals.some((approval) => approval.state === 'pending');
+  const now = useWallClockTick(60_000, waits, until);
+  if (decide) return <KiProposal rows={rows} approvals={approvals} decide={decide} />;
+  return (
+    <Card role="region" aria-label={`Änderung von ${AI_PRODUCT_NAME}`} className="gap-3 p-4">
       <div className="space-y-3">
         {approvals.map((approval) => (
-          <KiChange
-            key={approval.id}
-            approval={approval}
-            now={now}
-            receipt={decide && receipts.editing(approval)}
-          />
+          <KiChange key={approval.id} approval={approval} now={now} />
         ))}
       </div>
-      {decide && (
-        <KiDecisionButtons
-          pending={decide.pending}
-          count={approvals.length}
-          onChoose={(choice) => void choose(choice)}
-        />
-      )}
-      <ErrorText>{invalid ? CORRECTION_INVALID : decide?.failure}</ErrorText>
     </Card>
   );
 }

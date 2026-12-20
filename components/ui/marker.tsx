@@ -34,6 +34,8 @@ type MarkerProps = {
   children: React.ReactNode;
   /** In a 12 px second line. */
   secondary?: boolean;
+  /** A sentence that wraps under its own words, its sign on the first line: a note in a list. */
+  wrap?: boolean;
 } & (
   | { name: MarkerName; family?: never }
   /** A marker outside the list: its words say what it is, and it names the family whose meaning it shares. */
@@ -49,13 +51,14 @@ const DISC = 'inline-grid size-5.5 -my-px shrink-0 place-items-center rounded-fu
  * own state. The name decides the sign and the colour, so a caller cannot pass either. The words take the
  * text colour of their place.
  */
-export function Marker({ name, family, secondary, children }: MarkerProps): React.ReactNode {
+export function Marker({ name, family, secondary, wrap, children }: MarkerProps): React.ReactNode {
   const sign: Sign = name ? MARKERS[name] : { family };
   return (
     <span
       data-slot="marker"
       className={cn(
-        'inline-flex items-center gap-1.5 align-middle font-medium whitespace-nowrap',
+        'inline-flex gap-1.5 align-middle font-medium',
+        wrap ? 'items-start' : 'items-center whitespace-nowrap',
         secondary ? 'text-xs' : 'text-action',
         sign.family === null && ['glyph before:size-3.5', sign.glyph],
       )}

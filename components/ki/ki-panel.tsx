@@ -37,16 +37,14 @@ type KiPanelChatProps = {
 const NO_THREADS = { threads: [], hasMore: false, total: 0 };
 
 /**
- * First contact says that this is AI (B20), and offers the page's task while the
- * draft is empty: a message the person typed, or one a refusal put back, goes from the composer.
+ * A new chat greets the person, and offers the page's task while the draft is empty: a message the
+ * person typed, or one a refusal put back, goes from the composer.
  */
 function KiPanelStart({
-  role,
   subject,
   draft,
   onAsk,
 }: {
-  role: OrgRole;
   subject: AiSubject;
   draft: string;
   onAsk: () => void;
@@ -59,7 +57,7 @@ function KiPanelStart({
   );
   const now = useWallClockTick(60_000);
   return (
-    <KiIntro role={role} now={now}>
+    <KiIntro now={now}>
       {!typed.trim() && <ChatPrompt kind="task" label={AI_SUBJECT_TASKS[subject.kind].task} onAsk={onAsk} />}
     </KiIntro>
   );
@@ -99,9 +97,9 @@ function KiPanelChat({
   }, [threadId, shown, onKeep]);
   const conversation = useKiConversation(
     organizationId,
+    role,
     chat,
     <KiPanelStart
-      role={role}
       subject={subject}
       draft={turn.draft}
       onAsk={() => turn.send(AI_SUBJECT_TASKS[subject.kind].task, turn.draft, [])}

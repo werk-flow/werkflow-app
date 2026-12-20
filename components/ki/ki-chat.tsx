@@ -15,12 +15,12 @@ import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
-import { KI_FIRST_CONTACT } from '@/lib/ui/ki-first-contact';
+import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
-import { KiReuseQuestion, useKiComposer } from './ki-composer';
+import { KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
-import { KiTimeline, type TimelineEntry, type QuestionRecovery } from './ki-timeline';
+import { KiTimeline, type TimelineEntry, type QuestionRecovery, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
 import {
   answerMessage,
@@ -32,15 +32,13 @@ import {
 } from './use-ki-chat';
 
 /**
- * First contact greets the person by the Berlin hour (lib/ui/greeting.ts) and says that this is AI, with the
- * role's notes (B20, lib/ui/ki-first-contact.ts).
+ * A new chat greets the person by the Berlin hour (lib/ui/greeting.ts) and names what to ask; the notes
+ * of B20 sit behind „Hinweise“ under the composer and on the cards they concern (lib/ui/ki-notes.ts).
  */
 export function KiIntro({
-  role,
   now,
   children,
 }: {
-  role: OrgRole;
   /** The instant the greeting goes by: the page's while it hydrates, then the minute. */
   now: number;
   children?: ReactElement | false;
@@ -48,11 +46,7 @@ export function KiIntro({
   'use memo';
   const { profile } = useUserProfile();
   return (
-    <ChatStart
-      kind="ready"
-      title={greeting(new Date(now), profile?.firstName ?? null)}
-      notes={KI_FIRST_CONTACT[role]}
-    >
+    <ChatStart kind="ready" title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
       {children}
     </ChatStart>
   );
@@ -148,6 +142,7 @@ function KiThread({
   live,
   entries,
   recovery,
+  waiting,
   onRetry,
   onLoadOlder,
   onAnswer,
@@ -158,6 +153,7 @@ function KiThread({
   live: LiveTurn | null;
   entries: readonly TimelineEntry[];
   recovery: QuestionRecovery;
+  waiting: WaitingCard;
   onRetry: (threadId: string) => void;
   onLoadOlder: (threadId: string, beforeSequence?: number) => Promise<unknown>;
   onAnswer: (text: string) => void;
@@ -189,6 +185,7 @@ function KiThread({
         <KiTimeline
           messages={entries}
           recovery={recovery}
+          waiting={waiting}
           thread={{ organizationId, threadId, running: live !== null, onAnswer }}
           unconfirmed={view?.confirmed === false}
           onNearTop={canLoadOlder ? loadOlder : null}
@@ -206,12 +203,11 @@ function without<Entry>(all: Readonly<Record<string, Entry>>, threadId: string):
 }
 
 /**
- * The card that waits for the person stands in for the composer while no
- * answer is written; the composer stays mounted with its draft (brief
- * non-negotiable 8) and comes back once the card is decided or expired. A
- * decision on its way keeps its card in its own thread, even one that expires
- * meanwhile, busy through a switch to another chat and back, and its failure
- * stays visible: on the card while it waits, else above the composer.
+ * The card that waits for the person stands below its turn's answer, ready to decide, while no answer is
+ * written; the composer stays, and a new message declines the card (start_ai_turn_declining_cards). A
+ * decision on its way keeps its card in its own thread, even one that expires meanwhile, busy through a
+ * switch to another chat and back, and its failure stays visible: on the card while it waits, else above
+ * the composer.
  */
 function useKiInput({
   organizationId,
@@ -227,11 +223,9 @@ function useKiInput({
   children: ReactElement;
 }) {
   'use memo';
-  // Per thread: the card a decision is on its way for, with the button that started it, and the
-  // last decision's refusal. Decisions in two chats run side by side; each settles only its own.
-  const [held, setHeld] = useState<
-    Readonly<Record<string, { turn: string; rows: AiToolRow[]; choice: 'approve' | 'deny' }>>
-  >({});
+  // Per thread: the card an approval is on its way for, and the last decision's refusal. Decisions in two
+  // chats run side by side; each settles only its own.
+  const [held, setHeld] = useState<Readonly<Record<string, { turn: string; rows: AiToolRow[] }>>>({});
   const [notice, setNotice] = useState<Readonly<Record<string, { turn: string; message: string }>>>({});
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
@@ -242,36 +236,41 @@ function useKiInput({
   const kept = threadId ? held[threadId] : undefined;
   const card = threadId ? (kept ?? waitingApprovals(entries, now)) : null;
   const refused = threadId ? notice[threadId] : undefined;
+  const waiting: WaitingCard =
+    threadId && card
+      ? {
+          turn: card.turn,
+          card: (
+            <KiApprovalCard
+              key={card.turn}
+              rows={card.rows}
+              decide={{
+                organizationId,
+                threadId,
+                failure: refused?.turn === card.turn ? refused.message : null,
+                pending: kept !== undefined,
+                onStart: () => {
+                  setNotice((all) => without(all, threadId));
+                  setHeld((all) => ({ ...all, [threadId]: { turn: card.turn, rows: card.rows } }));
+                },
+                onDecided: (rows) => onDecided(threadId, rows),
+                onSettled: (message) => {
+                  setHeld((all) => without(all, threadId));
+                  if (message) setNotice((all) => ({ ...all, [threadId]: { turn: card.turn, message } }));
+                },
+                onEdit: focusKiComposer,
+              }}
+            />
+          ),
+        }
+      : null;
   const composer = (
     <>
-      {threadId && card && (
-        <KiApprovalCard
-          key={card.turn}
-          rows={card.rows}
-          decide={{
-            organizationId,
-            threadId,
-            failure: refused?.turn === card.turn ? refused.message : null,
-            pending: kept?.choice ?? null,
-            onStart: (choice) => {
-              setNotice((all) => without(all, threadId));
-              setHeld((all) => ({ ...all, [threadId]: { turn: card.turn, rows: card.rows, choice } }));
-            },
-            onDecided: (rows) => onDecided(threadId, rows),
-            onSettled: (message) => {
-              setHeld((all) => without(all, threadId));
-              if (message) setNotice((all) => ({ ...all, [threadId]: { turn: card.turn, message } }));
-            },
-          }}
-        />
-      )}
-      <div hidden={card !== null}>
-        {!card && <ErrorText>{refused?.message}</ErrorText>}
-        {children}
-      </div>
+      {!card && <ErrorText>{refused?.message}</ErrorText>}
+      {children}
     </>
   );
-  return { composer, blocked: card !== null };
+  return { composer, waiting };
 }
 
 /** The composer's hint while no chat is open on a desktop's chat page (the mockup's start). */
@@ -283,6 +282,7 @@ const START_PLACEHOLDER = 'Frag etwas oder beschreib, was ich vorbereiten soll �
  */
 export function useKiConversation(
   organizationId: string,
+  role: OrgRole,
   chat: ReturnType<typeof useKiChat>,
   intro: ReactElement,
   wideStart = false,
@@ -299,10 +299,11 @@ export function useKiConversation(
     stopping: turn.live !== null && turn.live.stoppedAt !== null,
     error,
     placeholder: wideStart && threadId === null ? START_PLACEHOLDER : 'Frag etwas …',
+    role,
     onSend: turn.send,
     onStop: turn.stop,
   });
-  const { composer, blocked } = useKiInput({
+  const { composer, waiting } = useKiInput({
     organizationId,
     threadId: live ? null : threadId,
     entries,
@@ -312,7 +313,7 @@ export function useKiConversation(
     children: input,
   });
   const question =
-    !blocked && !turn.live && view?.confirmed && !view.failed && !hasFiles
+    !waiting && !turn.live && view?.confirmed && !view.failed && !hasFiles
       ? failedQuestion(entries, view.window?.hasOlder ?? false)
       : null;
   const content =
@@ -325,6 +326,7 @@ export function useKiConversation(
         view={view}
         live={live}
         entries={entries}
+        waiting={waiting}
         recovery={
           question
             ? { key: question.key, action: <KiReuseQuestion draft={turn.draft} text={question.text} /> }
@@ -361,8 +363,9 @@ export function KiChat(props: {
   const recentRef = useRef<HTMLElement>(null);
   const conversation = useKiConversation(
     props.organizationId,
+    props.role,
     chat,
-    <KiIntro role={props.role} now={now} />,
+    <KiIntro now={now} />,
     wide,
   );
   const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;

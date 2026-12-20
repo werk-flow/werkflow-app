@@ -4,9 +4,8 @@ import { useState } from 'react';
 
 import { ChatMessage } from '@/components/shared/chat-message';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
-import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
-import type { AiChatMessage, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
-import { approvalShownState, questionAnswer, rowRunning, timelineOrder } from '@/lib/ui/ki-rows';
+import type { AiChatMessage, AiThreadRow } from '@/lib/ai/thread-types';
+import { type AiCardEntry, questionAnswer, rowRunning, timelineEntries } from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
@@ -19,6 +18,8 @@ export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
 export type QuestionRecovery = { key: string; action: React.ReactElement } | null;
+/** The card that waits for the person, by the turn that proposed it, ready to decide. */
+export type WaitingCard = { turn: string; card: React.ReactElement } | null;
 
 const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
   entry.role === 'user' || entry.role === 'assistant' || entry.role === 'file';
@@ -63,38 +64,12 @@ function KiMessage({
 }
 
 /**
- * A confirm call: while it waits, its card stands in for the composer and
- * the row says so; once decided or expired, the row shows the card with what
- * became of the change.
+ * The changes a turn proposed, on one card below its answer: the waiting card ready to decide, else what
+ * became of each change, or the changes while a turn runs.
  */
-function KiApprovalRow({
-  row,
-  approval,
-  thread,
-}: {
-  row: AiToolRow;
-  approval: NonNullable<AiToolRow['approval']>;
-  thread: { organizationId: string; threadId: string };
-}): React.JSX.Element {
+function KiCard({ entry, waiting }: { entry: AiCardEntry; waiting: WaitingCard }): React.JSX.Element {
   'use memo';
-  const waiting = approval.state === 'pending';
-  const now = useWallClockTick(60_000, waiting, Date.parse(approval.expiresAt));
-  if (approvalShownState(approval, now) !== 'pending')
-    return (
-      <li>
-        <KiApprovalCard rows={[row]} />
-      </li>
-    );
-  return (
-    <KiToolRow
-      row={row}
-      running="waiting"
-      organizationId={thread.organizationId}
-      threadId={thread.threadId}
-      open={false}
-      onToggle={() => undefined}
-    />
-  );
+  return <li>{waiting?.turn === entry.turn ? waiting.card : <KiApprovalCard rows={entry.rows} />}</li>;
 }
 
 /** A row of the agent's work, with what it derives from the rest of the thread. */
@@ -124,7 +99,6 @@ function KiRow({
       />
     );
   }
-  if (row.approval) return <KiApprovalRow row={row} approval={row.approval} thread={thread} />;
   return (
     <KiToolRow
       row={row}
@@ -145,12 +119,14 @@ function KiRow({
 export function KiTimeline({
   messages,
   recovery,
+  waiting,
   thread,
   unconfirmed,
   onNearTop,
 }: {
   messages: readonly TimelineEntry[];
   recovery: QuestionRecovery;
+  waiting: WaitingCard;
   /** The thread the timeline shows; `running` while a turn of this page runs in it. */
   thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
   /** The last known content, shown while a fresh read runs. */
@@ -159,7 +135,7 @@ export function KiTimeline({
   onNearTop: (() => void) | null;
 }): React.JSX.Element {
   'use memo';
-  const entries = timelineOrder(messages);
+  const entries = timelineEntries(messages);
   // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string): void =>
@@ -184,7 +160,9 @@ export function KiTimeline({
       {entries
         .slice(start, end)
         .map((entry) =>
-          isMessage(entry) ? (
+          entry.role === 'card' ? (
+            <KiCard key={entry.key} entry={entry} waiting={waiting} />
+          ) : isMessage(entry) ? (
             <KiMessage
               key={entry.key}
               organizationId={thread.organizationId}
