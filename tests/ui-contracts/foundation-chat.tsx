@@ -1,7 +1,13 @@
-import { Camera, Paperclip } from 'lucide-react';
+import { Building2, CalendarX, Camera, CircleParking, Inbox, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
-import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
+import {
+  ChatMessage,
+  ChatPrompt,
+  ChatStart,
+  ChatStarters,
+  type ChatStarterItem,
+} from '@/components/shared/chat-message';
 import {
   ChatConversation,
   ChatHistoryGroup,
@@ -16,6 +22,39 @@ import { Group, Stage } from './foundation-parts';
 const title = 'Heizkörper im Besprechungsraum';
 const task = 'Fasse diesen Auftrag zusammen.';
 const question = 'Wann möchtest du den Kunden anrufen?';
+
+const ask = () => undefined;
+/** WerkFlow KI's questions from the office's own work, as its start shows them. */
+const STARTERS: readonly ChatStarterItem[] = [
+  {
+    key: 'ohne-termin',
+    icon: CalendarX,
+    question: 'Welche Aufträge haben noch keinen Termin?',
+    meta: '6 Aufträge',
+    onAsk: ask,
+  },
+  {
+    key: 'anfrage',
+    icon: Inbox,
+    question: 'Fasse die Anfrage von Erika Musterfrau zusammen',
+    meta: 'heute, 08:14',
+    onAsk: ask,
+  },
+  {
+    key: 'geparkt',
+    icon: CircleParking,
+    question: 'Welche Aufträge sind geparkt?',
+    meta: '3 Aufträge',
+    onAsk: ask,
+  },
+  {
+    key: 'kunde',
+    icon: Building2,
+    question: 'Was ist bei Familie Berger offen?',
+    meta: '2 Aufträge',
+    onAsk: ask,
+  },
+];
 
 export function FoundationChat() {
   const [start, setStart] = useState(false);
@@ -184,6 +223,8 @@ export function ChatBlock() {
       <Stage height={580}>
         <FoundationChat />
       </Stage>
+      <ChatStarters kind="ready" items={STARTERS} />
+      <ChatStarters kind="loading" questionLines={[2, 2, 1, 1]} />
       <Stage height={430}>
         <div className="flex h-full flex-col bg-background">
           <ChatConversation

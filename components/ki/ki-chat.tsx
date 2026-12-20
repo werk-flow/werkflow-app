@@ -377,6 +377,9 @@ export function KiChat(props: {
       {props.starters.length > 0 && (
         <ChatStarters
           kind="ready"
+          // The phone's start keeps its notes above „Letzte Chats“ until they move onto the cards that
+          // need them (werk-flow/werkflow-planning#862, c2); the cards would push the chats out of view.
+          desktopOnly
           items={props.starters.map((starter) => {
             const card = kiStarterCard(starter, new Date(now));
             return {

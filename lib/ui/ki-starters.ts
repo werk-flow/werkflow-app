@@ -22,9 +22,9 @@ export type KiStarterCard = {
 };
 
 /**
- * The cards the start usually shows the role, as the lines of each question on a 375 px phone, which
- * its loading view keeps room for. The office gets all four, the first two of two lines; an employee
- * usually only the customer of their own work, since assigned work has a date and is rarely parked.
+ * The cards the start usually shows the role, as the lines of each question, which its loading view
+ * keeps room for. The office gets all four, the first two of two lines; an employee usually only the
+ * customer of their own work, since assigned work has a date and is rarely parked.
  */
 export function usualKiStarterLines(role: OrgRole): readonly number[] {
   return canDoOfficeWork(role) ? [2, 2, 1, 1] : [1];

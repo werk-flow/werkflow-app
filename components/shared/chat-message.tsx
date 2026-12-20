@@ -134,9 +134,13 @@ export type ChatStarterItem = {
  * page loads, a placeholder holds each card's place: `questionLines` gives the lines of each question.
  */
 export function ChatStarters(
-  props:
+  props: (
     | { kind: 'ready'; items: readonly ChatStarterItem[] }
-    | { kind: 'loading'; questionLines: readonly number[] },
+    | { kind: 'loading'; questionLines: readonly number[] }
+  ) & {
+    /** Leaves the phone out, where the cards would push what follows below the composer. */
+    desktopOnly?: boolean;
+  },
 ) {
   const id = useId();
   const cards =
@@ -174,7 +178,10 @@ export function ChatStarters(
           </ListRow>
         ));
   return (
-    <section aria-labelledby={props.kind === 'ready' ? id : undefined} className="mt-3 flex flex-col gap-2.5">
+    <section
+      aria-labelledby={props.kind === 'ready' ? id : undefined}
+      className={cn('mt-3 flex flex-col gap-2.5', props.desktopOnly && 'max-md:hidden')}
+    >
       {props.kind === 'ready' ? (
         <p id={id} className="text-xs font-medium text-muted-foreground">
           Aus deinem Betrieb

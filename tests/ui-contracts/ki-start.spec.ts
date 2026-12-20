@@ -164,7 +164,9 @@ async function openWithStarters(page: Page, width: number, given: KiStarter[] = 
   await openStart(page, width);
 }
 
-test("the start offers questions from the office's own work, the phone the first three", async ({ page }) => {
+test("the desktop start offers questions from the office's own work; the phone keeps its chats in view", async ({
+  page,
+}) => {
   await openWithStarters(page, 1280);
   await expect(starters(page).getByRole('button')).toHaveText([
     'Welche Aufträge haben noch keinen Termin?6 Aufträge',
@@ -179,9 +181,11 @@ test("the start offers questions from the office's own work, the phone the first
     ),
   );
   expect(second?.y).toBe(first?.y);
+  // Until the notes move onto the cards that need them (#862, c2), the cards would push „Letzte Chats“
+  // below the phone's composer.
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(starters(page).getByRole('button').filter({ visible: true })).toHaveCount(3);
-  await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
+  await expect(starters(page)).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Letzte Chats' })).toBeVisible();
 });
 
 test('a tapped question is sent as asked, with the number the Anfrage is found by, and leaves the draft', async ({
