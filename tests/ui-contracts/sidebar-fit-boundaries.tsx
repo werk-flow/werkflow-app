@@ -11,10 +11,12 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
+    sidebarTasksOpen?: boolean;
   }
 }
 
-const ORGANIZATION = 'organization-one';
+// Match the organization the harness gives the attention count provider.
+const ORGANIZATION = 'org-a';
 
 /**
  * The real app shell of one member, with the most a sidebar shows: the WerkFlow KI entry of a
@@ -37,7 +39,15 @@ export function SidebarFitContractFixture(): ReactElement {
         initialActiveOrgCookieNeedsSync={false}
       >
         <OpenDialogProvider>
-          <AppShell initialOrganizationId={ORGANIZATION} serverNavEntry={aiNavEntry([ORGANIZATION])}>
+          <AppShell
+            initialOrganizationId={ORGANIZATION}
+            initialAttentionCounts={{
+              actionableCount: window.sidebarTasksOpen ? 7 : 0,
+              approvalsCount: 0,
+              unreadNotificationCount: 0,
+            }}
+            serverNavEntry={aiNavEntry([ORGANIZATION])}
+          >
             <h1>Komponentenverträge</h1>
           </AppShell>
         </OpenDialogProvider>

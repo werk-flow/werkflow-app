@@ -91,7 +91,27 @@ for (const role of Constants.public.Enums.org_role) {
       navItemsFor(role).length + 1,
     );
     // The organization switcher has settled: its trigger took the place of its skeleton.
-    await expect(sidebar.getByRole('combobox', { name: 'Organisation wählen' })).toBeVisible();
+    const switcher = sidebar.getByRole('combobox', { name: 'Organisation wählen' });
+    await expect(switcher).toBeVisible();
+    await expect(switcher.getByText('MH', { exact: true })).toHaveCSS('font-weight', '700');
+    const card = sidebar.getByRole('button', { name: 'Kontomenü öffnen' });
+    const label = role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role];
+    await expect(card).toHaveCSS('padding', '6px 8px');
+    const name = card.getByText('Mara Muster');
+    await expect(name).toHaveCSS('font-size', '13px');
+    await expect(name).toHaveCSS('font-weight', '600');
+    await expect(name).toHaveCSS('line-height', '15.6px');
+    await expect(name).toBeVisible();
+    const line = card.getByText(label, { exact: true });
+    await expect(line).toBeVisible();
+    await expect(line).toHaveCSS('line-height', '18px');
+    expect(await card.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(49);
+    expect(
+      await line.evaluate(
+        (el) => el.getBoundingClientRect().right <= (el.parentElement?.getBoundingClientRect().right ?? 0),
+      ),
+    ).toBe(true);
+    await expect(card).not.toContainText('@');
     const overflow = await sidebar.evaluate(sidebarOverflow);
     expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
   });
@@ -240,3 +260,40 @@ test('a static rail placeholder 16 px taller than its control breaks the frame',
   const taller = '[data-shell-region="rail"] > :nth-child(2) { height: calc(var(--spacing) * 11 + 16px) }';
   expect(await staticShellBreaches(page, 'admin', 1280, taller)).toContain('shell:rail:1');
 });
+
+for (const width of [375, 1280]) {
+  test(`the current navigation count at ${width} px has pill corners and its rail colours`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'admin';
+      window.sidebarTasksOpen = true;
+    });
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const nav = page.getByRole('navigation', { name: width === 375 ? 'Schnellzugriff' : 'Hauptnavigation' });
+    const tasks = nav.getByRole('link', { name: /^Aufgaben/ });
+    await expect(tasks).toHaveAttribute('aria-current', 'page');
+    const count = tasks.getByText('7', { exact: true });
+    await expect(count).toHaveCSS('border-radius', '6px');
+    await expect(count).toHaveCSS('height', '18px');
+    await expect(count).toHaveCSS('line-height', '16.5px');
+    if (width === 375) {
+      const offset = await tasks.evaluate((el) => {
+        const icon = el.querySelector('svg')?.getBoundingClientRect();
+        const badge = el.querySelector('span[aria-hidden="true"]')?.getBoundingClientRect();
+        const label = el.querySelector('svg + span')?.getBoundingClientRect();
+        if (!icon || !badge || !label) throw new Error('The task tab needs its icon, label and count.');
+        return {
+          top: icon.top - el.getBoundingClientRect().top,
+          badge: badge.top - icon.top,
+          height: label.bottom - icon.top,
+          gap: label.top - icon.bottom,
+        };
+      });
+      expect(offset).toEqual({ top: 8, badge: -4, height: 42.5, gap: 4 });
+    }
+    await expect(count).toHaveCSS('background-color', width === 375 ? 'rgb(32, 69, 106)' : 'rgb(16, 41, 71)');
+    await expect(count).toHaveCSS('color', width === 375 ? 'rgb(245, 250, 255)' : 'rgb(106, 223, 255)');
+  });
+}
