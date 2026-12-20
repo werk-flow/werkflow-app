@@ -54,11 +54,14 @@ acceptanceSet({
       ...base,
       id: 'buero-karte-wartet',
       destination: (world: TestWorld) => kiThreadWithApproval(world, 'pending'),
-      // The waiting card stands in for the composer, below the page body.
+      // Since werk-flow/werkflow-planning#862 the waiting card stands below its answer beside the composer,
+      // its button worded as what it does; before, it stood in for the composer. The capture takes both.
       act: async (scope: Locator) => {
         const page = scope.page();
-        await expect(page.getByRole('region', { name: 'Änderung von WerkFlow KI' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Bestätigen', exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('region', { name: /^(Vorschlag: Anfrage anlegen|Änderung von WerkFlow KI)$/ }),
+        ).toBeVisible();
+        await expect(page.getByRole('button', { name: /^(Anfrage anlegen|Bestätigen)$/ })).toBeVisible();
       },
     },
     {

@@ -22,7 +22,8 @@ import {
   kiDraftLabel,
   kiDraftMissingPrices,
   kiFirstContact,
-  kiFirstContactNote,
+  kiNote,
+  openKiNotes,
   kiHistoryMark,
   kiLastMessage,
   kiMessages,
@@ -45,9 +46,9 @@ import {
 
 // The beta journey (werk-flow/werkflow-planning#542) runs in this group, not its own: every E5 test seeds the
 // checkout's one KI organization, and two groups seeding it at once would delete each other's run.
-// `[replay:werkzeug]` makes the model call the tool the message names. lib/ui/ki-first-contact.test.ts
-// owns each role's first-contact notes, lib/testing/fixtures/ai-approvals.ts the card's approve, deny,
-// expiry and replay cases.
+// `[replay:werkzeug]` makes the model call the tool the message names. lib/ui/ki-notes.test.ts owns each
+// role's notes, lib/testing/fixtures/ai-approvals.ts the card's approve, deny, decline-by-message, expiry
+// and replay cases.
 const LIEFERSCHEIN = {
   file: { name: 'Lieferschein LS-2026-1187.pdf', mimeType: 'application/pdf' },
   number: 'LS-2026-1187',
@@ -321,11 +322,14 @@ test.describe('E5 WerkFlow KI @E5', () => {
       account: { user: ki.users.buero, organizationId: ki.organizationId },
     });
     try {
-      await test.step('Der neue Chat sagt dem Büro, wie weit es der KI trauen darf, und beantwortet eine Frage', async () => {
+      await test.step('Unter dem Chat sagen die Hinweise dem Büro, wie weit es der KI trauen darf, und sie beantwortet eine Frage', async () => {
         await page.goto('/ki');
         await expect(kiFirstContact(page)).toBeVisible();
-        await expect(kiFirstContactNote(page, 'officeContacts')).toBeVisible();
-        await expect(kiFirstContactNote(page, 'noActionOnRequest')).toBeVisible();
+        const notes = await openKiNotes(page);
+        await expect(kiNote(notes, 'officeContacts')).toBeVisible();
+        await expect(kiNote(notes, 'noActionOnRequest')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(notes).toBeHidden();
         await expect(await askKi(page, KI_REPLAY.question)).toHaveText(KI_REPLAY.answer);
       });
 
@@ -342,7 +346,10 @@ test.describe('E5 WerkFlow KI @E5', () => {
       await test.step('Die vorgeschlagene Anfrage wartet auf ihrer Karte und in Aufgaben', async () => {
         await sendKi(page, proposeAnfrage);
         await expect(kiApprovalCard(page)).toContainText(ANFRAGE.telefon);
-        await expect(kiComposer(page), 'the card stands in for the composer').toBeHidden();
+        await expect(kiApprovalCard(page), 'the card warns beside the phone number').toContainText(
+          'Die Telefonnummer ist ungeprüft',
+        );
+        await expect(kiComposer(page), 'the composer stays beside the card').toBeVisible();
         await openAufgaben(page);
         await expect(kiApprovalTaskLink(page, TASK_TITLE)).toBeVisible();
       });

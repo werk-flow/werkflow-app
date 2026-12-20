@@ -198,7 +198,7 @@ async function seedKiApproval(
       fields: [
         { label: 'Kurzbeschreibung', value: SEEDED_ANFRAGE.kurzbeschreibung },
         { label: 'Anrufer', value: SEEDED_ANFRAGE.anrufer },
-        { label: 'Telefon', value: SEEDED_ANFRAGE.telefon },
+        { label: 'Telefon', value: SEEDED_ANFRAGE.telefon, check: 'phone' },
         { label: 'Kategorie', value: 'Sonstiges' },
         { label: 'Dringlichkeit', value: 'Hoch' },
       ],
