@@ -7,6 +7,7 @@ import { ChatPage } from '@/components/shared/chat-page';
 import { TextLink } from '@/components/ui/text-link';
 import { AI_MEMORY_PAGE_TITLE, AI_NOT_RELEASED_NOTICE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
+import { readKiStarters } from '@/lib/ai/starters';
 import { getAiThreadPage, getAiThreadWindow } from '@/lib/ai/thread-reads';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -56,9 +57,10 @@ async function KiData({ chat }: { chat: Awaited<SearchParams>['chat'] }) {
         <TextLink href="/ki/gedaechtnis">{AI_MEMORY_PAGE_TITLE}</TextLink>
       </Notice>
     );
-  const [threads, window] = await Promise.all([
+  const [threads, window, starters] = await Promise.all([
     getAiThreadPage({ organizationId: orgId }),
     threadId ? getAiThreadWindow({ organizationId: orgId, threadId: threadId.data }) : null,
+    readKiStarters(auth.context),
   ]);
   // A thread this person does not have here, such as the last one after an organization switch,
   // opens the new chat; the page then drops the address.
@@ -77,6 +79,7 @@ async function KiData({ chat }: { chat: Awaited<SearchParams>['chat'] }) {
       }}
       initialWindow={window?.success ? window.window : null}
       renderedAt={new Date().toISOString()}
+      starters={starters}
     />
   );
 }

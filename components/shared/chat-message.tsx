@@ -1,5 +1,5 @@
-import { MessageCircleQuestion, Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type LucideIcon, MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { type ReactNode, useId } from 'react';
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -115,6 +115,46 @@ export function ChatPrompt(props: PromptProps) {
         </p>
       )}
     </div>
+  );
+}
+
+/** A question from the person's own work that `ChatStarters` offers: a tap asks it. */
+export type ChatStarterItem = {
+  key: string;
+  icon: LucideIcon;
+  question: string;
+  /** The figure the question is about, such as „6 Aufträge“. */
+  meta: string;
+  onAsk: () => void;
+};
+
+/**
+ * Questions from the person's own work under the introduction („Aus deinem Betrieb“), in panel-filled
+ * cards: two columns from the tablet on, one on the phone, which shows the first three.
+ */
+export function ChatStarters({ items }: { items: readonly ChatStarterItem[] }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="mt-3 flex flex-col gap-2.5">
+      <p id={id} className="text-xs font-medium text-muted-foreground">
+        Aus deinem Betrieb
+      </p>
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-2.5">
+        {items.map(({ key, icon: Icon, question, meta, onAsk }, index) => (
+          <li key={key} className={cn('flex', index >= 3 && 'max-md:hidden')}>
+            <ListRow variant="panel" interactive asChild className="w-full items-start gap-3 text-left">
+              <PlainButton data-slot="chat-starter" focusAppearance="surface" onClick={onAsk}>
+                <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-text" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{question}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>
+                </span>
+              </PlainButton>
+            </ListRow>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
