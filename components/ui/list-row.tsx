@@ -51,6 +51,8 @@ export function listRowClassName(
   return cn(
     LIST_ROW_VARIANTS[variant],
     interactive && LIST_ROW_INTERACTIVE_CLASS,
+    // A panel already sits on a tint, so its hover takes the next one: a chat's suggestions.
+    interactive && variant === 'panel' && 'hover:bg-hover-ghost',
     FIELD_WORKER_ROW_LINK_CLASS,
     className,
   );

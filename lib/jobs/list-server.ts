@@ -6,12 +6,14 @@ import {
   jobListPagesSchema,
   type JobListPages,
   type JobListQueries,
+  type JobListQuery,
   type JobListSection,
 } from './list-page';
 import { toJob, toProject, type Job, type ProjectRow, type ProjectWithDetails } from './types';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches, readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import { z } from '@/lib/zod';
 
 type JobListEntry = JobListPages[JobListSection]['entries'][number];
 
@@ -131,4 +133,28 @@ export async function readJobListPage(
     clientMap: Object.fromEntries(clientResult.data.map((client) => [client.id, client.name])),
     pagination: { queries, pages },
   };
+}
+
+const sectionTotalsSchema = z.record(z.string(), z.object({ total: z.number().int().nonnegative() }));
+
+/**
+ * How many entries of `section` match `query` for the caller, counted as
+ * `readJobListPage` lists them, without reading a row. WerkFlow KI's start
+ * shows these counts.
+ */
+export async function countJobListEntries(
+  context: ActionContext,
+  section: JobListSection,
+  query: JobListQuery,
+): Promise<number | 'load_failed'> {
+  const { orgId, userId, isManagerOrAbove } = context;
+  const result = await createSupabaseAdminClient().rpc('list_job_entries_page', {
+    p_organization_id: orgId,
+    p_user_id: userId,
+    p_is_manager: isManagerOrAbove,
+    p_queries: { [section]: { ...query, enabled: false } },
+  });
+  if (result.error) return 'load_failed';
+  const totals = sectionTotalsSchema.safeParse(result.data);
+  return (totals.success ? totals.data[section]?.total : undefined) ?? 'load_failed';
 }

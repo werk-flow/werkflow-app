@@ -3,12 +3,15 @@
 import { KiNotReleasedSkeleton, useKiReleased } from '@/components/loading-states/ki-release';
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { ChatComposer } from '@/components/shared/chat-composer';
-import { ChatStart } from '@/components/shared/chat-message';
+import { useOrganization } from '@/components/organization/organization-context';
+import { ChatStart, ChatStarters } from '@/components/shared/chat-message';
 import { ChatPage } from '@/components/shared/chat-page';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { usualKiStarterLines } from '@/lib/ui/ki-starters';
 
 export function KiPageSkeleton({ start = true }: { start?: boolean } = {}) {
   const released = useKiReleased();
+  const { activeOrg } = useOrganization();
   if (!released)
     return (
       <ChatPage
@@ -24,7 +27,15 @@ export function KiPageSkeleton({ start = true }: { start?: boolean } = {}) {
       start={start}
       conversation={{
         kind: 'loading',
-        skeleton: start ? <ChatStart kind="loading" /> : <KiTimelineSkeleton />,
+        skeleton: start ? (
+          <ChatStart kind="loading">
+            {activeOrg && (
+              <ChatStarters kind="loading" questionLines={usualKiStarterLines(activeOrg.role)} desktopOnly />
+            )}
+          </ChatStart>
+        ) : (
+          <KiTimelineSkeleton />
+        ),
       }}
       composer={<ChatComposer kind="loading" />}
     />
