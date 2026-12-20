@@ -18,6 +18,7 @@ The comment starts here.
 
 - `<model>` is the model name the harness reports, or the harness name. `<login>` comes from `gh api user --jq .login`. Never guess either.
 - Leave the note off PR descriptions, commit messages and text the owner asked you to post verbatim.
+- A `Waiting: <threadId>` comment starts with that line and puts the note after it: the notifier reads only a comment that starts with it.
 - Add no second attribution, signature or heading.
 
 Write in English:

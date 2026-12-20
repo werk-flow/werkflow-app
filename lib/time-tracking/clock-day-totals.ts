@@ -7,7 +7,8 @@ import {
   sessionActivityMinutes,
 } from './helpers';
 import { uncountedStandbySessionMinutes } from './standby-rule';
-import type { LiveClockState, TimeEntry } from './types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { TimeEntry } from './types';
 
 /**
  * The minutes recorded today, the running activity excluded: the client

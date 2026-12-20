@@ -37,7 +37,8 @@ import { type TransferContext, type TransferPolicy, transfer } from './boat-tran
 import { runScript, shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
 import { gitEnvironment } from './git-environment';
-import { acquireMachine, keepMachine, withMachine } from './machine-reuse';
+import { acquireMachine, keepMachine, runLife, withMachine } from './machine-reuse';
+import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
 
 // `bun run test:verify` runs on a short-lived Boat machine when this workstation has a Boat key
 // (docs/technical/boat-verification.md). The machine plans and runs the same command on the same
@@ -183,15 +184,13 @@ export function heldBackHere(id: string, untimed: boolean): boolean {
 }
 
 /**
- * Why a run on this tree goes to no Boat machine: Boat runs only the final verify before
- * `gh pr ready`, on a committed tree, so Boat's usage stays as small as it can (owner decisions
- * 2026-12-04 and 2026-12-09).
- * Iterations run the cheap groups here, and the merge queue's run runs the heavy ones. Undefined when
- * no path differs from HEAD (`changedSinceHead`).
+ * Why a run on this tree goes to no Boat machine: Boat runs each commit's heavy groups, never an
+ * uncommitted edit's, whose cheap groups run here (owner decision 2026-12-19, replacing the final
+ * verify only of 2026-12-09). Undefined when no path differs from HEAD (`changedSinceHead`).
  */
 export function uncommittedReason(changed: readonly string[]): string | undefined {
   if (!changed.length) return undefined;
-  return `Boat runs only the final verify before \`gh pr ready\`, on a committed tree, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, or leave the heavy groups to the merge queue's run.`;
+  return `Boat runs each commit's heavy groups, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, then run test:verify again to send them to Boat.`;
 }
 
 /** The first untracked file that may hold a credential or a local setting, which Boat never gets. */
@@ -201,9 +200,9 @@ export function withheldFile(untracked: readonly string[]): string | undefined {
 
 /**
  * From `test:plan` itself: why the plan runs locally (a wall-clock group, cheaper here, unreadable),
- * the refusal it ends with, decided once: a second plan could lose the refusal and run all here.
+ * its refusal, decided once (a second plan could lose it and run all here), or its life on Boat.
  */
-function planReason(repository: string, args: readonly string[]): string | { refused: string } | undefined {
+function planReason(repository: string, args: readonly string[]): Planned {
   const plan = spawnSync(process.execPath, ['scripts/verify.ts', 'plan', ...args], {
     cwd: repository,
     encoding: 'utf8',
@@ -215,8 +214,12 @@ function planReason(repository: string, args: readonly string[]): string | { ref
   if (refused) return { refused };
   const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
   if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
-  return cheapLocalReason(plan.stdout, () => readMigrationDrift(repository));
+  const local = cheapLocalReason(plan.stdout, () => readMigrationDrift(repository));
+  if (local) return local;
+  // The recorded times this code was committed with, as the CI plan reads them.
+  return runLife(plan.stdout, groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..'))));
 }
+type Planned = string | { refused: string } | { life: number };
 
 function git(repository: string, args: readonly string[]): string {
   return execFileSync('git', args, {
@@ -467,12 +470,12 @@ export async function prepareAndRun(
 ): Promise<BoatOutcome> {
   const planned = planReason(repository, args);
   await honorInterrupt(signal);
-  if (typeof planned === 'object') {
+  if (typeof planned === 'object' && 'refused' in planned) {
     console.info(`[verify] refused: ${planned.refused}`);
     say('Nothing ran: test:verify refuses this plan, here as on Boat. This is not a pass.');
     return 1;
   }
-  if (planned) {
+  if (typeof planned === 'string') {
     say(`Running locally: ${planned}`);
     return undefined;
   }
@@ -485,7 +488,7 @@ export async function prepareAndRun(
       return unavailable(error, signal);
     }
     if (uncommitted) return { unavailable: uncommitted };
-    return runOnBoat({ args, repository, folder, key, signal });
+    return runOnBoat({ args, repository, folder, key, signal, life: planned.life });
   });
 }
 
@@ -699,6 +702,7 @@ async function startMachine(
   client: BoatClient,
   repository: string,
   signal: AbortSignal,
+  life: number | undefined,
 ): Promise<Machine | BoatUnavailable> {
   const started = Date.now();
   try {
@@ -708,6 +712,7 @@ async function startMachine(
       name: `verify-${repository.split('/').at(-1) ?? 'checkout'}`,
       log: say,
       signal,
+      life,
     });
     say(
       `Running on Boat machine ${machine.id} (large), ${reused ? "kept from this checkout's last run" : `ready in ${((Date.now() - started) / 1000).toFixed(1)} s`}.`,
@@ -730,6 +735,7 @@ export async function runOnBoat(input: {
   key: string;
   signal: AbortSignal;
   remoteExit?: (code: number) => void;
+  life?: number;
 }): Promise<BoatOutcome> {
   const { args, repository, folder, signal } = input;
   const before = captureInputSnapshot(repository);
@@ -744,7 +750,7 @@ export async function runOnBoat(input: {
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
   const client = retryingStart(boatClient(input.key, boatBudget), { signal, log: say });
-  const machine = await startMachine(client, repository, signal);
+  const machine = await startMachine(client, repository, signal, input.life);
   if ('unavailable' in machine) return machine;
   // The wipe's own check deletes a machine it cannot restore.
   let ended: Parameters<typeof keepRefusal>[0];

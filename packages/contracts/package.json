@@ -20,7 +20,13 @@
     "./customer-decision-types": "./src/customer-decision-types.ts",
     "./uploads": "./src/uploads.ts",
     "./work-pack": "./src/work-pack.ts",
-    "./visit-outcome": "./src/visit-outcome.ts"
+    "./visit-outcome": "./src/visit-outcome.ts",
+    "./work-artifact-draft": "./src/work-artifact-draft.ts",
+    "./work-artifact-field-rules": "./src/work-artifact-field-rules.ts",
+    "./work-artifact-types": "./src/work-artifact-types.ts",
+    "./activity-selection-schema": "./src/activity-selection-schema.ts",
+    "./time-activity": "./src/time-activity.ts",
+    "./time-transition": "./src/time-transition.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

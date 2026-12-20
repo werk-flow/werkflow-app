@@ -10,7 +10,8 @@ import {
   type OpenTime,
 } from '@/lib/testing/time-correction-arbitraries';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
-import type { TimeActivitySelection, TimeSegmentKind } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
 import { splitCorrectionFactsAtMidnight } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';

@@ -1,4 +1,6 @@
-import type { TimeActivitySelection, TimeEntry, TimeStandbyContext, WorkSession } from './types';
+import type { TimeStandbyContext } from '@werkflow/contracts/time-activity';
+import { standbyIsWorkingTime } from '@werkflow/domain/standby-working-time';
+import type { TimeEntry, WorkSession } from './types';
 
 /**
  * One switch of the organization's standby rule (werk-flow/werkflow-planning#683):
@@ -96,20 +98,6 @@ export function zeitkontoFollowsStandbyRule(
   );
 }
 
-/**
- * The one rule the day, the week, the dashboard and the Zeitkonto share:
- * whether a standby is working time. Standby on site (Bereitschaftsdienst) always
- * is. Standby away from the site or without a place (Rufbereitschaft) is only
- * where the organization's rule counts it; its call-outs are an activity of
- * their own and always count.
- */
-export function standbyIsWorkingTime(
-  context: TimeStandbyContext | undefined,
-  ruleCountsStandby: boolean,
-): boolean {
-  return context === 'on_site' || ruleCountsStandby;
-}
-
 /** The place of the standby an entry starts; undefined for any other activity and a legacy entry. */
 function standbyContextOf(
   entry: Pick<TimeEntry, 'standbyContext' | 'activitySelection'>,
@@ -126,14 +114,6 @@ export function startsUncountedStandby(
   return (
     entry?.activityKind === 'standby' && !standbyIsWorkingTime(standbyContextOf(entry), ruleCountsStandby)
   );
-}
-
-/** Whether a running activity is standby that is no working time under the day's rule. */
-export function isUncountedStandby(
-  activity: TimeActivitySelection | null | undefined,
-  ruleCountsStandby: boolean,
-): boolean {
-  return activity?.kind === 'standby' && !standbyIsWorkingTime(activity.standbyContext, ruleCountsStandby);
 }
 
 /** The minutes of the closed standby sessions that are no working time under the day's rule. */

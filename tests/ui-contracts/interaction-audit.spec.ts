@@ -464,6 +464,14 @@ test('a banner that leaves the page before its probe is no press breach', async 
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 
+test('a banner that turns inert while it dismisses itself is no press breach', async ({ page }) => {
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black}</style><button onpointerdown="banner.inert=true;banner.setAttribute('aria-hidden','true')">Speichern</button><div id="banner" role="status"><p>Der Bestand wurde umgelagert.</p><button aria-label="Hinweis schließen">×</button></div>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
+
 test('a tab whose selection waits for a server read is restored once the read lands', async ({ page }) => {
   await page.setContent(
     `<style>button {width:100px;height:44px;background:white} button:active {background:black}</style><div role="tablist"><button role="tab" aria-selected="true" onmousedown="select(this)">Alle</button><button role="tab" aria-selected="false" onmousedown="select(this)">Bewegungen</button></div><section id="panel" aria-label="Liste">Liste</section><script>function select(tab){panel.setAttribute('aria-busy','true');setTimeout(()=>{for(const other of document.querySelectorAll('[role=tab]'))other.setAttribute('aria-selected',String(other===tab));panel.removeAttribute('aria-busy')},100)}</script>`,

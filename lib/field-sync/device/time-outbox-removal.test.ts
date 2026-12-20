@@ -13,7 +13,8 @@ import {
   server,
   installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
-import { clockDeviceView, correctionScope, removeTimeEvents } from './time-outbox';
+import { clockDeviceView, correctionScope } from '@werkflow/domain/time-outbox';
+import { removeTimeEvents } from './time-outbox';
 import { sendTimeOutbox } from './time-outbox-send';
 import { readTimeOutbox } from './time-outbox-store';
 

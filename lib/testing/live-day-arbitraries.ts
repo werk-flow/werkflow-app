@@ -13,13 +13,9 @@ import {
   type BreakPolicy,
 } from '@/lib/time-tracking/settings';
 import type { StandbyRuleVersion } from '@/lib/time-tracking/standby-rule';
-import type {
-  LiveClockState,
-  TimeActivitySelection,
-  TimeEntry,
-  TimeStandbyContext,
-  WeeklyTimeDataPoint,
-} from '@/lib/time-tracking/types';
+import type { TimeActivitySelection, TimeStandbyContext } from '@werkflow/contracts/time-activity';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { TimeEntry, WeeklyTimeDataPoint } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData } from '@/lib/time-tracking/weekly';
 import { automaticBreakRuleArbitrary } from './break-rule-arbitraries';
 

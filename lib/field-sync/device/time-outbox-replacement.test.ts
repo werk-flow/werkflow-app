@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { CLOCKED_OUT, SESSION_ID, WORKER, WORKING } from '@/lib/testing/fixtures/time-outbox';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import type { ClockDeviceView } from './time-outbox';
+import type { ClockDeviceView } from '@werkflow/domain/time-outbox';
 import { replacedSegmentEnd, replacementWindow, sessionReplacement } from './time-outbox-replacement';
 
 // A late chain of a session the server holds or held is settled by one correction that replaces the

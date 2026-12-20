@@ -1,7 +1,8 @@
 import type { ActionResult } from '@/lib/action-result';
 import type { Database, Json } from '@werkflow/database-types';
 import type { ReadinessResult, UnplannedReason } from '@/lib/dispatch/types';
-import { WORK_ARTIFACT_KINDS, WORK_ARTIFACT_STATUSES } from '@/lib/work-artifacts/types';
+import { WORK_ARTIFACT_STATUSES } from '@/lib/work-artifacts/types';
+import { WORK_ARTIFACT_KINDS } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 

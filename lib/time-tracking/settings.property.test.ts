@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
+import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   appendBreakPolicyHistory,
   type BreakPolicyHistoryEntry,
   type BreakRule,
-  type BreakPolicyValues,
   computeDayBreakdown,
   getAutomaticBreakRanges,
   resolveBreakPolicyAtTimestamp,

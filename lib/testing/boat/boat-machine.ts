@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
 import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES } from './boat-api';
+import { BoatBudgetRefusal } from './boat-budget';
 
 // One short-lived Boat machine: created, used and deleted with its deletion confirmed, or wiped and
 // kept for the next run in its checkout (machine-reuse.ts).
 
 const POLL_MS = 2_000;
+/**
+ * A script's last line, `[boat] done, exit <code>`, says it ended. Boat has kept reporting such a
+ * command as running for 50 minutes after it ended, on a billed machine, so this many reads after
+ * the line the run stops the command and goes on with that exit code.
+ */
+const DONE_LINE = /^\[boat\] done, exit (\d+)\n/m;
+const DONE_READS = 30;
 /** A deletion is asynchronous; Boat usually completes it in seconds, rarely in minutes. */
 const DELETION_WAIT_MS = 120_000;
 
@@ -40,20 +48,27 @@ export type Machine = {
 
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
-  const id = await client.create(
-    {
-      type: 'large',
-      noEnv: true,
-      snapshots: options.purpose === 'snapshot',
-      monitoring: options.purpose === 'snapshot',
-      failFast: true,
-      ttlSeconds: options.ttlSeconds,
-      name: options.name,
-      labels: { ...options.labels, purpose: 'werkflow-verify' },
-      ...(options.from ? { from: options.from } : {}),
-    },
-    randomUUID(),
-  );
+  // The start's idempotency key is also its label, so a start whose answer was lost can be found.
+  const start = randomUUID().replaceAll('-', '');
+  const id = await client
+    .create(
+      {
+        type: 'large',
+        noEnv: true,
+        snapshots: options.purpose === 'snapshot',
+        monitoring: options.purpose === 'snapshot',
+        failFast: true,
+        ttlSeconds: options.ttlSeconds,
+        name: options.name,
+        labels: { ...options.labels, purpose: 'werkflow-verify', start },
+        ...(options.from ? { from: options.from } : {}),
+      },
+      start,
+    )
+    .catch(async (error: unknown) => {
+      if (!(error instanceof BoatBudgetRefusal)) await deleteLostStart(client, start, options.log);
+      throw error;
+    });
   const machine = { id, client, log: options.log };
   try {
     const deadline = Date.now() + 300_000;
@@ -72,6 +87,28 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
 }
 
 /**
+ * Deletes the machine a failed create may still have started: Boat can accept a start whose answer
+ * never arrives, and that machine would bill unseen until its time limit (werk-flow/werkflow-planning#833).
+ * Only a machine that carries this start's label is deleted.
+ */
+async function deleteLostStart(
+  client: BoatClient,
+  start: string,
+  log: (line: string) => void,
+): Promise<void> {
+  const found = await client.list({ start }).catch((error: unknown) => {
+    // -- The failed create still throws; a failed search is logged, and Boat's time limit ends such a machine.
+    log(`Looking for a machine the failed start may have left failed: ${String(error)}.`);
+    return [];
+  });
+  for (const { id, labels } of found) {
+    if (labels?.start !== start) continue;
+    log(`Boat started machine ${id}, though its answer was lost; it is deleted.`);
+    await deleteMachine({ id, client, log });
+  }
+}
+
+/**
  * Runs a bash script on the machine and streams its output to `write` until it exits. Boat
  * reports a command it lost, a memory kill or a stop through the status; each is an error here.
  */
@@ -85,6 +122,9 @@ export async function runScript(
   const processId = await client.start(id, `bash -lc ${shellQuote(script)}`);
   const offsets = { stdout: 0, stderr: 0 };
   let failures = 0;
+  // The output's end, where the done line appears, and the reads since it did.
+  let tail = '';
+  let done: { exitCode: number; reads: number } | undefined;
   for (;;) {
     if (signal?.aborted) {
       await client.stop(id, processId).catch((error: unknown) => {
@@ -105,6 +145,19 @@ export async function runScript(
     }
     if (status.stdout) write.stdout(status.stdout);
     if (status.stderr) write.stderr(status.stderr);
+    tail = (tail + status.stdout).slice(-4_096);
+    const announced = done ? undefined : DONE_LINE.exec(tail);
+    if (announced) done = { exitCode: Number(announced[1]), reads: 0 };
+    if (done && status.running && ++done.reads > DONE_READS) {
+      machine.log(
+        `The script on ${id} printed its last line ${DONE_READS} reads ago, but Boat still reports it running; it is stopped, and the run goes on with exit ${done.exitCode}.`,
+      );
+      await client.stop(id, processId).catch((error: unknown) => {
+        // -- The script already ended its work; a failed stop leaves a process the machine's deletion or wipe ends.
+        machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
+      });
+      return { exitCode: done.exitCode, oomKilled: false };
+    }
     offsets.stdout = status.stdoutNextOffset ?? offsets.stdout + Buffer.byteLength(status.stdout);
     offsets.stderr = status.stderrNextOffset ?? offsets.stderr + Buffer.byteLength(status.stderr);
     if (status.more) continue;

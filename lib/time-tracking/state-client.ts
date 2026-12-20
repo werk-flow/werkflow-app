@@ -1,8 +1,8 @@
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { readCauseHeaders } from '@/lib/realtime/read-cause';
-import { timeActivitySelectionSchema } from './activity-selection-schema';
-import type { LiveClockState } from './types';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import type {
   getCurrentClockState as readClock,
   getActiveJobIdsForOrg as readActiveJobs,

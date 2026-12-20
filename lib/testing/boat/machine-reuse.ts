@@ -36,6 +36,31 @@ const RUN_DELETION_CONFIRM_MS = 15_000;
 const IDLE_SECONDS = 5 * 60;
 /** The life a kept machine needs left to take a run, so Boat's auto-stop never cuts one short. */
 const RUN_LIFE_SECONDS = 60 * 60;
+/**
+ * How much longer a group runs on a Boat machine, one group after another, than its recorded time on
+ * a CI runner (group-durations.json). A 55-group run on 2026-12-18 took at least 1.62 times as long
+ * and was cut off by the machine's end. The lead's own estimate from that run, not an owner's value.
+ */
+const BOAT_PACE = 1.7;
+/** Before the first group: unpack, install, stack and build; after the last: the results and the wipe. */
+const RUN_OVERHEAD_SECONDS = 20 * 60;
+
+/**
+ * The life the `RUN` groups of a `test:plan` output need from one machine, with `seconds` each group's
+ * recorded time, or why even a new machine cannot hold them.
+ */
+export function runLife(
+  plan: string,
+  seconds: (id: string) => number,
+): { life: number } | { refused: string } {
+  const groups = [...plan.matchAll(/^RUN +(\S+) \|/gm)].map(([, id]) => id ?? '');
+  const life = Math.ceil(RUN_OVERHEAD_SECONDS + BOAT_PACE * groups.reduce((sum, id) => sum + seconds(id), 0));
+  if (life <= MACHINE_TTL_SECONDS) return { life };
+  const hours = (life / 3_600).toFixed(1);
+  return {
+    refused: `the plan is too long for Boat: its ${groups.length} groups need about ${hours} h on one Boat machine, which lives ${MACHINE_TTL_SECONDS / 3_600} h. Split them with --group into runs of fewer groups.`,
+  };
+}
 /** One file per kept machine, named by its checkout; only the workstation's own processes read it. */
 const IDLE_RECORDS = join(homedir(), '.cache', 'werkflow-boat', 'idle-machines');
 
@@ -211,8 +236,11 @@ export async function acquireMachine(
     /** The idle records' folder; a test's stand-in. */
     records?: string;
     wipeScript?: WipeScript;
+    /** The life this run needs (`runLife`); a kept machine with less is not taken. */
+    life?: number | undefined;
   },
 ): Promise<{ machine: Machine; reused: boolean }> {
+  const needed = Math.max(RUN_LIFE_SECONDS, input.life ?? 0);
   const checkout = checkoutLabel(input.repository);
   const folder = input.records ?? IDLE_RECORDS;
   // A reaper can die with its workstation process; the next run here deletes what it left.
@@ -224,7 +252,7 @@ export async function acquireMachine(
   try {
     for (const id of taken) {
       const life = await lifeLeft(client, id);
-      if (life >= RUN_LIFE_SECONDS && life > (kept?.life ?? 0)) kept = { id, life };
+      if (life >= needed && life > (kept?.life ?? 0)) kept = { id, life };
     }
     if (kept && !(await claimKeptMachine(client, kept.id, input.signal))) {
       input.log(`Boat machine ${kept.id} was taken by another workstation at the machine limit.`);

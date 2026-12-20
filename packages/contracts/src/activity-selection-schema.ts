@@ -1,6 +1,6 @@
-import { z } from '@/lib/zod';
-import { uuidSchema } from '@/lib/validation/uuid';
-import type { TimeActivitySelection } from './types';
+import type { TimeActivitySelection } from './time-activity';
+import { uuidSchema } from './uuid';
+import { z } from './zod';
 
 const travelRouteSchema = z.enum([
   'company_to_site',

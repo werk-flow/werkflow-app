@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CLOCKED_OUT, SESSION_ID } from '@/lib/testing/fixtures/time-outbox';
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { LiveClockState } from './clock-state';
+import { CLOCKED_OUT, SESSION_ID } from './fixtures/clock-state';
 import { NOTHING_SHOWN, advanceShownClock, type ClockFacts, type ShownMemory } from './shown-clock-rule';
 import type { ClockDeviceView } from './time-outbox';
 

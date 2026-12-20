@@ -6,7 +6,7 @@ import { ZeiterfassungDashboardStatusCard } from '@/components/zeiterfassung/zei
 import { getBusinessWeekDates } from '@/lib/personnel/schedule';
 import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@/lib/personnel/targets';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import {
   buildWeeklyTimeData,
   computeWeekLabel,

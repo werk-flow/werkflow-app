@@ -23,6 +23,8 @@ export const SELECTION_SOURCES = [
 
 /** The branch a change merges into when neither `--base` nor an open pull request names one. */
 const DEFAULT_BASE_BRANCH = 'main';
+/** The ref of that default branch, which Boat's selection diffs a checkout's commits from. */
+export const CHANGED_CHECK_BASE = `origin/${DEFAULT_BASE_BRANCH}`;
 const USAGE = 'Usage: bun run check:changed [--base <branch>]';
 
 /**

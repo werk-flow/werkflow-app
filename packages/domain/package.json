@@ -6,10 +6,22 @@
   "sideEffects": false,
   "exports": {
     "./berlin": "./src/berlin.ts",
+    "./clock-echo": "./src/clock-echo.ts",
+    "./clock-state": "./src/clock-state.ts",
     "./draft-limits": "./src/draft-limits.ts",
     "./dst-resolution": "./src/dst-resolution.ts",
+    "./live-minutes": "./src/live-minutes.ts",
+    "./shown-clock-rule": "./src/shown-clock-rule.ts",
+    "./standby-working-time": "./src/standby-working-time.ts",
+    "./time-outbox": "./src/time-outbox.ts",
+    "./time-outbox-answer": "./src/time-outbox-answer.ts",
+    "./time-outbox-record": "./src/time-outbox-record.ts",
     "./time-outbox-status": "./src/time-outbox-status.ts",
-    "./fixtures/berlin-arbitraries": "./src/fixtures/berlin-arbitraries.ts"
+    "./fixtures/berlin-arbitraries": "./src/fixtures/berlin-arbitraries.ts",
+    "./fixtures/clock-state": "./src/fixtures/clock-state.ts"
+  },
+  "dependencies": {
+    "@werkflow/contracts": "workspace:*"
   },
   "devDependencies": {
     "fast-check": "4.10.2"

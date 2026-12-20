@@ -167,6 +167,31 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
   ]);
 });
 
+// A 55-group verify outlived its kept machine on 2026-12-18 and brought no results back.
+test('a plan too long for one Boat machine is refused before a machine starts', async () => {
+  const run = (index: number) => `RUN   audit:visual-${index} | Explicit selection | 788 proof inputs | x`;
+  const { repository } = refusingRepository(Array.from({ length: 70 }, (_, index) => run(index)).join('\n'));
+  const lines: unknown[] = [];
+  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
+    lines.push(line);
+  });
+  try {
+    expect(
+      await prepareAndRun(
+        ['--group', 'audit:visual'],
+        repository,
+        'boat_secret',
+        new AbortController().signal,
+      ),
+    ).toBe(1);
+  } finally {
+    info.mockRestore();
+  }
+  expect(String(lines[0])).toMatch(
+    /^\[verify\] refused: the plan is too long for Boat: its \d+ groups need about \d+\.\d h/,
+  );
+});
+
 test('a full disk on this workstation refuses only here, so the plan still goes to Boat', async () => {
   const { repository } = refusingRepository(
     '[verify] refused on this machine: Only 2.0 GB is available for browser evidence; keep at least 20 GB free.',
@@ -190,7 +215,7 @@ test('a full disk on this workstation refuses only here, so the plan still goes 
   expect(lines).toEqual([]);
 });
 
-test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the final verify', async () => {
+test('a tree that differs from HEAD goes to no Boat machine: Boat runs each commit, never an uncommitted edit', async () => {
   const { repository, reads } = refusingRepository('');
   writeFileSync(join(repository, 'edited.ts'), 'export {};\n');
   const lines: unknown[] = [];
@@ -210,7 +235,7 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs only the 
   }
   expect(outcome).toEqual({
     unavailable:
-      "Boat runs only the final verify before `gh pr ready`, on a committed tree, and 1 paths differ from HEAD, such as edited.ts. Commit, or leave the heavy groups to the merge queue's run.",
+      "Boat runs each commit's heavy groups, and 1 paths differ from HEAD, such as edited.ts. Commit, then run test:verify again to send them to Boat.",
   });
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);

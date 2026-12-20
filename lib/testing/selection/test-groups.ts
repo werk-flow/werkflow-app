@@ -61,19 +61,15 @@ function declaredTiming(files: readonly string[]): GroupTimingRequirements {
   const requireReadiness = files.some((file) => readinessSources[file] !== undefined);
   const requiredScenarios = scenariosForFiles(files).map((scenario) => scenario.id);
   const requiredLabSteps = labStepsForFiles(files).map((step) => step.id);
+  // Both keep the checkout's KI organization for the whole run. A neighbour's first KI test replaces it.
+  const ki = files.some((file) => /audit\/visual\/(acceptance-company|references)\.spec\.ts$/.test(file));
   return {
     requireFreshness,
     requireReadiness,
     requiredScenarios,
     requiredLabSteps,
     exclusive:
-      requireFreshness ||
-      requireReadiness ||
-      requiredScenarios.length > 0 ||
-      requiredLabSteps.length > 0 ||
-      // Both keep the checkout's KI organization for the whole run. A neighbour's first KI test replaces it.
-      files.includes('tests/audit/visual/acceptance-company.spec.ts') ||
-      files.includes('tests/audit/visual/references.spec.ts'),
+      requireFreshness || requireReadiness || ki || requiredScenarios.length + requiredLabSteps.length > 0,
   };
 }
 
@@ -99,6 +95,9 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'lib/work-lifecycle/',
     'lib/work-templates/',
     'lib/work-artifacts/',
+    'packages/contracts/src/work-artifact-draft.ts',
+    'packages/contracts/src/work-artifact-field-rules.ts',
+    'packages/contracts/src/work-artifact-types.ts',
     'lib/work-handover/',
     'lib/parking/',
     'components/auftraege/',

@@ -39,10 +39,10 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run committed, or in [the merge queue](boat-budget.md#spend-less).
-2. Before pushing, merge your base and run `bun run check:changed` (`--base <branch>` off `main`). After merging `main`, run `bun run test:unit`.
+1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run on Boat after each [commit](boat-budget.md#spend-less).
+2. Before pushing, merge your base and run `bun run check:changed`, uncommitted changes included (`--base <branch>` off `main`). After merging `main`, run `bun run test:unit`.
 3. `bun run test:plan` shows why each group runs.
-4. Once, committed, before `gh pr ready`: `bun run test:verify` ([on Boat](boat-verification.md)).
+4. After each commit, before pushing: `bun run test:verify` ([on Boat](boat-verification.md)).
 
 Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
@@ -70,7 +70,7 @@ A proof is a passing result whose fingerprint matches the current inputs; a late
 
 ## How selection works
 
-Change mode compares the tree with the baseline: the latest passing automatic plan, or `HEAD`.
+Change mode compares the tree with the latest passing automatic plan, or the merge base with `origin/main`.
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
@@ -191,7 +191,7 @@ Classes:
 
 Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A second failure on those inputs needs a change.
 
-A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, confirm the lock owner is gone. Then run `bun run test:runs recover-interrupted <run-key> "<observed interruption>"`.
+A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, stop its leftover processes, then run `bun run test:runs release-lock` and `recover-interrupted <run-key> "<observed interruption>"`.
 
 ## Recurring traps
 

@@ -1,0 +1,77 @@
+import { expect, test } from 'bun:test';
+import { boatClient } from './boat-api';
+import { type BoatBudget } from './boat-budget';
+import { createMachine, runScript } from './boat-machine';
+
+const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
+
+// Two runs on 2026-12-18 packed their results and printed their last line, yet Boat reported the
+// command running until someone interrupted the run 9 and 50 minutes later.
+test('a script that printed its whole done line ends the wait, though Boat keeps reporting it running', async () => {
+  // Boat may hand the line over in two reads; only the whole line counts.
+  const chunks = ['[boat] 15 result files come back.\n[boat] done, exit 9', '0\n'];
+  let reads = 0;
+  const stopped: string[] = [];
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+    if (url.endsWith('/commands')) return Response.json({ processId: 7 });
+    if (init?.method === 'DELETE') {
+      stopped.push(new URL(url).pathname);
+      return Response.json({});
+    }
+    reads++;
+    if (reads > 100) throw new Error('the run still waits on Boat');
+    return Response.json({
+      status: 'running',
+      running: true,
+      exitCode: null,
+      stdout: chunks[reads - 1] ?? '',
+      stderr: '',
+      stdoutNextOffset: Buffer.byteLength(chunks.slice(0, reads).join('')),
+    });
+  });
+  const lines: string[] = [];
+  const result = await runScript(
+    { id: 'bx_test', client, log: (line) => lines.push(line), pollMs: 1 },
+    'bash ~/remote-verify.sh',
+    { stdout: () => undefined, stderr: () => undefined },
+  );
+  expect(result).toEqual({ exitCode: 90, oomKilled: false });
+  expect(stopped).toEqual(['/api/v1/sandboxes/bx_test/commands/7']);
+  expect(lines.join('\n')).toContain('Boat still reports it running');
+});
+
+// werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
+test('a start whose answer was lost deletes the machine Boat started for it, and only that one', async () => {
+  const deleted: string[] = [];
+  let start = '';
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
+      start = String(new Headers(init.headers).get('idempotency-key'));
+      throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
+    }
+    if (init?.method === 'DELETE') {
+      deleted.push(pathname.split('/').at(-1) ?? '');
+      return Response.json({ operation: { id: 'op_1', status: 'pending' } });
+    }
+    if (searchParams.has('label'))
+      return Response.json({
+        sandboxes: [
+          { id: 'bx_lost', state: 'provisioning', labels: { start } },
+          { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
+        ],
+      });
+    return Response.json({ code: 'not_found' }, { status: 404 });
+  });
+  const lines: string[] = [];
+  const failure = await createMachine(client, {
+    from: undefined,
+    name: 'verify-test',
+    ttlSeconds: 600,
+    purpose: 'run',
+    log: (line) => lines.push(line),
+  }).catch((error: unknown) => error);
+  expect(String(failure)).toContain('socket closed');
+  expect(deleted).toEqual(['bx_lost']);
+  expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
+});

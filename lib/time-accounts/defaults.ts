@@ -1,9 +1,5 @@
-import type {
-  TimeSegmentKind,
-  TimeStandbyContext,
-  TimeTravelRole,
-  TimeTravelRoute,
-} from '@/lib/time-tracking/types';
+import type { TimeStandbyContext, TimeTravelRole, TimeTravelRoute } from '@werkflow/contracts/time-activity';
+import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import type { TimeCreditPercentage } from './types';
 
 const ACTIVITY_KINDS: readonly TimeSegmentKind[] = [

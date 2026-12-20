@@ -30,7 +30,20 @@ jobs:
     outputs:
       owed: ${{ steps.scope.outputs.owed }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      # GitHub's checkout hung twice in a week until the job's limit cancelled it. It takes seconds,
+      # so a stalled one gets 2 minutes and one fresh try.
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            lib/mobile
+            scripts/ci
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
         with:
           persist-credentials: false
           sparse-checkout: |

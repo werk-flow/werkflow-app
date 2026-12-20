@@ -1195,11 +1195,11 @@ const eslintConfig = defineConfig([
       '@eslint-community/eslint-comments/require-description': ['error', { ignore: [] }],
     },
   },
-  // Exported functions under lib/ declare their parameter and return types
+  // Exported functions under lib/ and packages/ declare their parameter and return types
   // (AGENTS.md, virtue 4; owner decision). React components
   // under components/ and app/ keep inferred types; the harness is excluded.
   {
-    files: ['lib/**/*.{ts,tsx}'],
+    files: ['lib/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
     ignores: ['lib/testing/**', '**/*.test.*'],
     rules: {
       '@typescript-eslint/explicit-module-boundary-types': 'error',

@@ -13,7 +13,7 @@ import { showAppFonts } from './app-fonts';
 // Capture rules for the visual reference group (docs/technical/standards-audit.md,
 // "Rendered design acceptance"). A reference is a viewport screenshot of a
 // settled page: every live read landed, no skeleton, drawn in the app's fonts, the clock launcher ready, and every
-// text the app derives from the wall clock replaced by a constant stand-in.
+// text the app derives from the wall clock, a record number's year included, replaced by a constant stand-in.
 // Replacing text keeps the layout of the stand-in constant, where a mask would
 // still let a longer weekday or month name move its neighbours. The calendar
 // shows a week owned relative to the run day, so its range, week number and
@@ -58,6 +58,8 @@ export const BOARD_DATES: Readonly<Record<string, string>> = Object.fromEntries(
 /** Clock-derived text and its constant stand-in, applied in this order. */
 const CLOCK_TEXT: readonly (readonly [string, string])[] = [
   [`Guten (Morgen|Tag|Abend)`, 'Guten Tag'],
+  // A record number the database issues carries the year it was created (`SRV-2027-001`).
+  ['\\b([A-Z]{1,4})-\\d{4}-(\\d{3,})\\b', '$1-2026-$2'],
   [`\\b\\d{1,2}\\.\\s?(${MONTHS})\\s\\d{4}`, LONG_DATE],
   [`\\b\\d{1,2}\\.\\s?(${SHORT_MONTHS})\\.?\\s\\d{4}`, SHORT_MONTH_DATE],
   [`\\b\\d{1,2}\\.\\s?(${MONTHS})\\b`, LONG_DATE.slice(0, -5)],

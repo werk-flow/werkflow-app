@@ -1,10 +1,22 @@
 import type { ActionFailure } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
-import type { BreakDayPosition, BreakPolicy, BreakPolicyValues } from '@/lib/time-tracking/settings';
+import type { BreakDayPosition, BreakPolicy } from '@/lib/time-tracking/settings';
 import type { TimeValidationCode, TimeValidationFailure } from '@/lib/time-tracking/validation-messages';
+import type { TimeActivitySelection, TimeStandbyContext } from '@werkflow/contracts/time-activity';
 import type { Database } from '@werkflow/database-types';
+import type { BreakPolicyValues, LiveClockState } from '@werkflow/domain/clock-state';
 import { constrainedValue } from '@/lib/validation/constrained-value';
+
+// For the components only: each line goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export type {
+  TimeActivitySelection,
+  TimeInternalActivity,
+  TimeStandbyContext,
+  TimeTravelRole,
+  TimeTravelRoute,
+} from '@werkflow/contracts/time-activity';
+export type { ClockTimelineSegment, LiveClockState } from '@werkflow/domain/clock-state';
 
 // Database types
 export type TimeEntryRow = Database['public']['Tables']['time_entries']['Row'];
@@ -14,8 +26,6 @@ export type TimeEntryRow = Database['public']['Tables']['time_entries']['Row'];
 export const TIME_ENTRY_TYPES = ['clock_in', 'clock_out', 'break_start', 'break_end'] as const;
 export type TimeEntryType = (typeof TIME_ENTRY_TYPES)[number];
 export type TimeEntryStatus = Database['public']['Enums']['time_entry_status'];
-export type ClockStatus = 'clocked_out' | 'working' | 'on_break';
-
 export type TimeSegmentKind = 'work' | 'travel' | 'break' | 'standby' | 'callout' | 'internal_activity';
 
 /** The word for a Zeiteintrag's state, the same in the Zeiterfassung and the Kalender. */
@@ -36,84 +46,6 @@ export const TIME_ACTIVITY_LABELS = {
 } as const satisfies Record<TimeSegmentKind, string>;
 
 export type TimeAllocationKind = 'job' | 'internal_activity' | 'unallocated' | 'none';
-
-export type TimeInternalActivity = 'internal_work' | 'meeting' | 'training' | 'other';
-
-export type TimeTravelRoute =
-  | 'company_to_site'
-  | 'home_to_site'
-  | 'site_to_site'
-  | 'site_to_company'
-  | 'other'
-  | 'unspecified';
-
-export type TimeTravelRole = 'driver' | 'passenger' | 'unspecified';
-export type TimeStandbyContext = 'on_site' | 'remote' | 'unspecified';
-
-export type TimeActivitySelection =
-  | {
-      kind: 'work' | 'callout';
-      allocationKind: 'job';
-      jobId: string;
-      internalType?: never;
-      travelRoute?: never;
-      travelRole?: never;
-      standbyContext?: never;
-    }
-  | {
-      kind: 'work' | 'callout';
-      allocationKind: 'unallocated';
-      jobId: null;
-      internalType?: never;
-      travelRoute?: never;
-      travelRole?: never;
-      standbyContext?: never;
-    }
-  | {
-      kind: 'travel';
-      allocationKind: 'job';
-      jobId: string;
-      travelRoute: TimeTravelRoute;
-      travelRole: TimeTravelRole;
-      internalType?: never;
-      standbyContext?: never;
-    }
-  | {
-      kind: 'travel';
-      allocationKind: 'unallocated';
-      jobId: null;
-      travelRoute: TimeTravelRoute;
-      travelRole: TimeTravelRole;
-      internalType?: never;
-      standbyContext?: never;
-    }
-  | {
-      kind: 'break';
-      allocationKind: 'none';
-      jobId?: never;
-      internalType?: never;
-      travelRoute?: never;
-      travelRole?: never;
-      standbyContext?: never;
-    }
-  | {
-      kind: 'standby';
-      allocationKind: 'none';
-      standbyContext: TimeStandbyContext;
-      jobId?: never;
-      internalType?: never;
-      travelRoute?: never;
-      travelRole?: never;
-    }
-  | {
-      kind: 'internal_activity';
-      allocationKind: 'internal_activity';
-      internalType: TimeInternalActivity;
-      jobId?: never;
-      travelRoute?: never;
-      travelRole?: never;
-      standbyContext?: never;
-    };
 
 export type TimeTransitionAction =
   | 'start'
@@ -291,15 +223,6 @@ export type GetTimeEntriesParams = {
 /**
  * Result types for server actions
  */
-export type ClockJobInfo = {
-  id: string;
-  title: string;
-  jobNumber: string | null;
-  status: string;
-  projectName: string | null;
-  clientName: string | null;
-};
-
 export type WeeklyTimeDataPoint = {
   date: string;
   label: string;
@@ -325,63 +248,6 @@ export type WeeklyTimeDataPoint = {
 export type WeeklyTimeLabel = {
   dateRange: string;
   kw: string;
-};
-
-export type ClockTimelineSegment = {
-  type: 'work' | 'break';
-  minutes: number;
-};
-
-export type LiveClockState = {
-  organizationId: string;
-  /** The organization's current rule: the clock's controls and a running day count by it. */
-  breakPolicy: BreakPolicyValues;
-  /**
-   * The rule today's closed day counts by while nothing runs: the version in
-   * force at its last entry (`dayBreakPolicy`). Null while the clock runs,
-   * and after any clock action, whose day counts by the current rule.
-   */
-  dayBreakPolicy: BreakPolicyValues | null;
-  status: ClockStatus;
-  isClockedIn: boolean;
-  isOnBreak: boolean;
-  clockInTime: string | null;
-  statusStartedAt: string | null;
-  breakStartTime: string | null;
-  todayMinutes: number;
-  /** Today's work and break, split by the rule the day counts by. */
-  workMinutes: number;
-  breakMinutes: number;
-  /** Today's closed tracked break before any rule: what a manual rule deducts. */
-  trackedBreakMinutes: number;
-  timelineSegments: ClockTimelineSegment[];
-  activeJobId: string | null;
-  activeJobInfo: ClockJobInfo | null;
-  captureModel: 'canonical' | 'legacy' | 'none';
-  sessionId: string | null;
-  sessionVersion: number | null;
-  currentSegmentId: string | null;
-  currentActivity: TimeActivitySelection | null;
-  /**
-   * The last non-break activity of the open session, so a break can resume
-   * the job it interrupted without asking again. Equals `currentActivity`
-   * while not on a break; null when the session has no such segment yet or
-   * nothing is running.
-   */
-  resumeActivity: TimeActivitySelection | null;
-  /** Job context of `resumeActivity`; equals `activeJobInfo` while not on a break. */
-  resumeJobInfo: ClockJobInfo | null;
-  recoveryReason: string | null;
-  legacyOpen: boolean;
-  standbyMinutes: number;
-  /** Today's closed standby that is no working time (`standby-rule.ts`); part of `standbyMinutes`. */
-  uncountedStandbyMinutes: number;
-  /** Whether today's standby rule counts standby without a call-out, for the running activity. */
-  standbyCountsAsWorkingTime: boolean;
-  travelMinutes: number;
-  calloutMinutes: number;
-  internalMinutes: number;
-  fetchedAt: string;
 };
 
 export type ZeiterfassungOverview = {

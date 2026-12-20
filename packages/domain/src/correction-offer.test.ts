@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CLOCKED_OUT, SESSION_ID, WORKING } from '@/lib/testing/fixtures/time-outbox';
+import { CLOCKED_OUT, SESSION_ID, WORKING } from './fixtures/clock-state';
 import { correctionOffered, type ClockDeviceView } from './time-outbox';
 
 // Whether a stopped chain offers „Korrektur beantragen“ (decision record 0010, "a late chain of a

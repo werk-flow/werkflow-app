@@ -108,7 +108,7 @@ test('starts with native fetch after failed teardown', () => expect(typeof fetch
 test('a name filter leaves a neighboring fixture uninstalled', async () => {
   const { code, output } = await runGlobalProbes(
     './lib/field-sync/device/draft-store.test.ts',
-    './lib/field-sync/device/correction-offer.test.ts',
+    './packages/domain/src/correction-offer.test.ts',
     '-t',
     'a correction for a stopped chain',
   );

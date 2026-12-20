@@ -575,3 +575,19 @@ Decided for werk-flow/werkflow-planning#718 (review point A4, agreed with E16 on
 ## Amendment 2026-12-16: the Zeitkonto's months are the caller's own
 
 Replaces the months of "Zeitkonto" in [reading the caller's own time](#amendment-2026-12-04-reading-the-callers-own-time). The read answers the caller's own newest 24 calculated months, and its flag says that the caller has older ones. Months of the organization before the person joined, or after they left, count for neither. The `Zeitkonto` page reads the same.
+
+## Amendment 2026-12-17: the clock's device rules move into packages
+
+Decided for werk-flow/werkflow-planning#778, so the native store ([decision 0013](0013-native-mobile-app.md#offline-sync-the-0010-contract-on-sqlite)) runs the same rules as the web phone view. It replaces where the [contract's amendment](#amendment-2026-12-03-the-contract-moves-into-a-workspace-package) and the [shown clock's amendment](#amendment-2026-11-14-what-the-clock-shows-while-the-connection-changes) say these rules live. No rule, limit, order, payload or message changes.
+
+- **Shared rules.** `@werkflow/domain` owns what the clock shows (`shown-clock-rule`), the order of one person's chain, what stops it and the seven days an unsent event waits (`time-outbox`), the records those rules read and write with their version (`time-outbox-record`), and what a server answer means for the chain (`time-outbox-answer`). `@werkflow/contracts` owns the payload of `time.transition` and the activity selection.
+- **Per client.** Each client stores and reads back the records its own way and runs a rule inside one transaction of its store. In the web app those are `time-outbox-store.ts` and `time-outbox.ts` under `lib/field-sync/device/`, with the kept actions, the wipe signal, Web Locks and the send beside them.
+- **Still in the web app.** The payload schema of `work_artifact.draft` stays in `lib/work-artifacts/` until the Arbeitsnachweis types and field rules it builds on are in a package.
+
+## Amendment 2026-12-17: the report draft's payload moves into the contracts package
+
+Decided for werk-flow/werkflow-planning#1025, so the native app writes an Arbeitsnachweis by the same rules as the web. It replaces where the [report drafts' amendment](#amendment-2026-11-12-report-drafts) and the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages) say the payload lives. No limit, required field, code or message changes.
+
+- **Shared.** `@werkflow/contracts` owns the payload of `work_artifact.draft` with its content schema (`work-artifact-draft`), the field rules the editor runs before a save (`work-artifact-field-rules`), and the kinds, content types and photo limit (`work-artifact-types`). The web's online save builds on the same fields.
+- **Still in the web app.** `lib/work-artifacts/` keeps the online save's own rules (submit, correction), every other Arbeitsnachweis action and the German labels.
+- **Enum values.** The package writes them out and never depends on `@werkflow/database-types`: the phone app imports the package, so every migration would build the app. `lib/work-artifacts/contract-enums.test.ts` fails `typecheck` when a written value and the database differ, in either direction.

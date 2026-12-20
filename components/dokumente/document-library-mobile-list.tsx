@@ -73,6 +73,7 @@ function DocumentLibraryFolderCard({
         <ListRow interactive onClick={() => rowActions.onOpenFolder(folder)}>
           <ListRowActions className="shrink-0">
             <Checkbox
+              data-document-selection-circle="true"
               checked={isSelected}
               onCheckedChange={() => onToggleSelection(folder.id)}
               aria-label={`Ordner ${folder.name} auswählen`}
@@ -134,6 +135,7 @@ function DocumentLibraryDocumentCard({
         <ListRow interactive onClick={() => rowActions.onOpenDocument(document)}>
           <ListRowActions className="shrink-0">
             <Checkbox
+              data-document-selection-circle="true"
               checked={isSelected}
               onCheckedChange={() => onToggleSelection(document.id)}
               aria-label={`Datei ${document.displayName} auswählen`}

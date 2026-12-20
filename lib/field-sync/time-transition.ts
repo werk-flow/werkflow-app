@@ -1,9 +1,6 @@
 import 'server-only';
 
-import { z } from '@/lib/zod';
-import { uuidSchema } from '@/lib/validation/uuid';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
 import {
   recordTimeTransition,
   type OfflineCapture,
@@ -12,20 +9,13 @@ import {
 } from '@/lib/time-tracking/transition-core';
 import type { TimeTransitionError } from '@/lib/time-tracking/types';
 import { FORBIDDEN, INVALID, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { timeTransitionPayloadSchema } from '@werkflow/contracts/time-transition';
 
 // The `time.transition` operation of field sync v1: a clock start, switch or
 // end captured on the phone, recorded at its captured time through the same
 // transition core as an online clock call. The database function owns the
 // offline window, the order rule and the closed periods; this module maps its
 // answer to an outcome class.
-
-const payloadSchema = z.strictObject({
-  action: z.enum(['start', 'switch', 'end']),
-  expectedSessionId: uuidSchema.nullable(),
-  expectedVersion: z.number().int().positive().nullable(),
-  selection: timeActivitySelectionSchema.nullable(),
-  acknowledgeLong: z.boolean(),
-});
 
 /** The clock state after an accepted, replayed or recovery-bound transition. */
 type TimeTransitionState = {
@@ -96,7 +86,7 @@ export async function replayTimeTransition(
   caller: { userId: string; organizationId: string },
   operation: { operationId: string; payload: unknown; capture: OfflineCapture },
 ): Promise<TimeTransitionVerdict> {
-  const parsed = payloadSchema.safeParse(operation.payload);
+  const parsed = timeTransitionPayloadSchema.safeParse(operation.payload);
   if (!parsed.success) return INVALID;
   const payload = parsed.data;
   if (payload.expectedSessionId !== null) {

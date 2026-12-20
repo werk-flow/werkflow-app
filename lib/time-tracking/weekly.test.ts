@@ -11,13 +11,14 @@ import {
 } from '@/lib/testing/live-day-arbitraries';
 import { applyApprovedTimeCorrections, correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
-import { applyTransitionEcho } from './clock-echo';
-import { liveMinutes } from './helpers';
+import { applyTransitionEcho } from '@werkflow/domain/clock-echo';
+import { liveMinutes } from '@werkflow/domain/live-minutes';
 import { computeZeiterfassungLiveTotals } from './live-totals';
 import { memberLiveDay, memberStatusOf } from './member-day';
 import { createActivitySelection, type TimeSegmentFact } from './segments';
 import { buildBreakPolicyHistoryEntry, type BreakPolicy, type TimeBreakdown } from './settings';
-import type { LiveClockState, TimeEntry } from './types';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { TimeEntry } from './types';
 import {
   buildWeeklyTimeData,
   computeWeekLabel,

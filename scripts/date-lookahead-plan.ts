@@ -5,9 +5,9 @@ import {
   agentHosts,
   askedDay,
   failedLookaheadDates,
-  holdsLongLegs,
   lookaheadDays,
   lookaheadLegs,
+  runnerHolds,
 } from '../lib/testing/date-lookahead';
 import { z } from '../lib/zod';
 
@@ -73,9 +73,11 @@ const days = input.ASKED_DATE
     );
 const legs = lookaheadLegs(days, { sql: input.SQL, components, shards, certificateExpiry: expiry });
 for (const leg of legs) console.info(`  ${leg.name} at ${leg.instant}`);
-for (const day of days.filter((day) => day.browser && !holdsLongLegs(day, expiry)))
-  console.info(
-    `  ${day.date} ${day.label}: no browser groups; the runner would be shut down past the expiry`,
+for (const day of days.filter((day) => !runnerHolds(day, expiry)))
+  console.info(`  ${day.date} ${day.label}: held; GitHub shuts a runner down past the expiry`);
+if (legs.length === 0)
+  throw new Error(
+    `No date of this run ends a day before ${expiry.toISOString()}, so the runner can hold none.`,
   );
 appendFileSync(
   input.GITHUB_OUTPUT,

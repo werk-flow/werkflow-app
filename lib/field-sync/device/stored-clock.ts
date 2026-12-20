@@ -1,9 +1,9 @@
 'use client';
 
-import { timeActivitySelectionSchema } from '@/lib/time-tracking/activity-selection-schema';
-import type { LiveClockState } from '@/lib/time-tracking/types';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { z } from '@/lib/zod';
-import { STORED_RECORD_VERSION } from './stored-clock-facts';
+import { STORED_RECORD_VERSION } from '@werkflow/domain/time-outbox-record';
 
 // The stored formats of the time outbox (decision record 0010, the time
 // outbox's invariant 8): what a phone writes of a clock action and of the

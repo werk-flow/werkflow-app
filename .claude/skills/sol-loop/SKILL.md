@@ -96,7 +96,7 @@ Skip only when `cmp` prints nothing, and write that result in the ledger. A skip
 ## 5. Stop
 
 - **Agreed:** APPROVE on the current behavior diff, no blocker or should open.
-- **Disputed:** a finding is still disputed after the last round. Ask the owner through the question tool: the finding, Sol's side, your side with its evidence, and your recommendation first. A child hands the question to its lead, which asks. Keep working on what does not depend on it, and write the answer into the PR's Review section.
+- **Disputed:** a finding is still disputed after the last round. [Ask the owner](../run-epic/SKILL.md#ask-the-owner): the finding, Sol's side, your side with its evidence, and your recommendation first. A child hands the question to its lead, which asks. Keep working on what does not depend on it, and write the answer into the PR's Review section.
 - **Budget ended:** name the commits Sol has not read and the open findings in the PR's Review section. A child hands back with them.
 
 Put this line in the PR description:
