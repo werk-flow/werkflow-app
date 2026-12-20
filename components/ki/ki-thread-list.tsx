@@ -2,7 +2,12 @@
 
 import { useEffect, useRef } from 'react';
 
-import { ChatHistoryGroup, ChatHistoryLink, ChatHistoryList } from '@/components/shared/chat-page';
+import {
+  ChatHistoryGroup,
+  ChatHistoryItem,
+  ChatHistoryLink,
+  ChatHistoryList,
+} from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
@@ -64,7 +69,7 @@ function KiThreadRow({
 }): React.JSX.Element {
   'use memo';
   return (
-    <li>
+    <ChatHistoryItem>
       <ChatHistoryLink
         href={kiThreadHref(thread.id)}
         title={thread.title ?? 'Neuer Chat'}
@@ -88,7 +93,7 @@ function KiThreadRow({
           pressedRef.current = null;
         }}
       />
-    </li>
+    </ChatHistoryItem>
   );
 }
 

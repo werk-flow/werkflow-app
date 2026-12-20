@@ -70,6 +70,8 @@ type ComposerProps = {
   /** The person stopped the answer: the server ends it. */
   stopping: boolean;
   error: string | null;
+  /** The field's hint: on the desktop's start it names what the chat prepares, elsewhere it asks for a question. */
+  placeholder: string;
   /** Sends the text and files of the draft under `draft`; the composer has already cleared it. */
   onSend: (text: string, draft: string, uploads: readonly AiUploadedFile[]) => void;
   onStop: () => void;
@@ -90,6 +92,7 @@ const KiComposer = memo(function KiComposer({
   running,
   stopping,
   error,
+  placeholder,
   onSend,
   onStop,
 }: ComposerProps & { files: ReturnType<typeof useKiUploads> }): React.JSX.Element {
@@ -133,7 +136,7 @@ const KiComposer = memo(function KiComposer({
       label={`Nachricht an ${AI_PRODUCT_NAME}`}
       error={missing && !text.trim() ? 'Schreib zuerst eine Nachricht.' : undefined}
       value={text}
-      placeholder="Frag etwas …"
+      placeholder={placeholder}
       onChange={(value) => {
         setMissing(false);
         writeDraft(draft, value);

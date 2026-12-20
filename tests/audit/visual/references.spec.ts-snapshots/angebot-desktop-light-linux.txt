@@ -28,7 +28,7 @@ Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
-martin.kraemer@haustechnik-kraemer.de
+Admin
 Angebote
 Angebote
 Leistungen
@@ -52,7 +52,7 @@ Rechnungsempfänger
 Familie Hoffmann
 Lindenstraße 4, 71032 Böblingen
 Gültig bis
-01.01.2026
+12.01.2026
 Verantwortlich
 Sabine Vogel
 Skonto für Anzahlung

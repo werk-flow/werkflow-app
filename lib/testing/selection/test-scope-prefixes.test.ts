@@ -49,6 +49,8 @@ test('every hook is either registered under one feature scope or listed as share
     'use-hydrated.ts',
     'use-list-navigation.ts',
     'use-live-view.ts',
+    // The viewport query of the calendar's phone layout and the KI start's composer.
+    'use-media-query.ts',
     'use-optimistic-channel.ts',
     'use-optimistic-list.ts',
     // One retry key per payload for the Servicebericht delivery and the customer conditions dialogs: two features, no single owner.

@@ -28,7 +28,7 @@ Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
-martin.kraemer@haustechnik-kraemer.de
+Admin
 Mitarbeiter
 Personalakte anlegen
 Mitarbeiter einladen
@@ -55,7 +55,7 @@ martin.kraemer@haustechnik-kraemer.de
 Admin
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Sabine Vogel
 Aktiv
 Mit Login
@@ -63,7 +63,7 @@ sabine.vogel@haustechnik-kraemer.de
 Büro
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Aktionen öffnen
 Jonas Becker
 Aktiv
@@ -72,7 +72,7 @@ jonas.becker@haustechnik-kraemer.de
 Handwerker/in
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Aktionen öffnen
 Kevin Schmid
 Aktiv
@@ -81,6 +81,6 @@ kevin.schmid@haustechnik-kraemer.de
 Handwerker/in
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Aktionen öffnen
 Nicht eingestempelt

@@ -1,6 +1,13 @@
-import { ArrowLeft, Brain, ChevronRight, SquarePen } from 'lucide-react';
+import { ArrowLeft, Brain, ChevronRight, History, SquarePen } from 'lucide-react';
 import Link from 'next/link';
-import { type ComponentProps, type ReactElement, type ReactNode, type Ref, useId } from 'react';
+import {
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useId,
+} from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, type RegionState } from '@/components/shared/section';
@@ -19,18 +26,29 @@ type ConversationProps = {
   composer: ReactElement;
 };
 
+/** The phone's „Letzte Chats“, which the history button brings into view. */
+const RECENT_CHATS_ID = 'letzte-chats';
+
 /** The timeline measures its nearest PageBody. Keep the composer mounted outside that scroll region. */
 export function ChatConversation({
   start,
   conversation,
   composer,
   recent,
+  recentAction,
+  recentRef,
   panelHeader,
   width,
 }: ConversationProps &
   (
-    | { recent?: ReactElement; panelHeader?: never; width?: never }
-    | { panelHeader: ReactElement; recent?: never; width: 'narrow' }
+    | {
+        recent?: ReactElement;
+        recentAction?: ReactNode;
+        recentRef?: Ref<HTMLElement>;
+        panelHeader?: never;
+        width?: never;
+      }
+    | { panelHeader: ReactElement; recent?: never; recentAction?: never; recentRef?: never; width: 'narrow' }
   )) {
   const body = (
     <PageBody className="flex flex-col sm:py-4 md:px-8 2xl:px-10">
@@ -38,12 +56,22 @@ export function ChatConversation({
         <RegionContent state={conversation} />
       </div>
       {start && recent && (
-        <div data-pattern-region="chats" className="mt-3 space-y-1 md:hidden">
-          <SectionTitle as="h2" className="text-foreground">
-            Letzte Chats
-          </SectionTitle>
+        <section
+          ref={recentRef}
+          id={RECENT_CHATS_ID}
+          tabIndex={-1}
+          aria-labelledby={`${RECENT_CHATS_ID}-titel`}
+          data-pattern-region="chats"
+          className="mt-3 space-y-1 md:hidden"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <SectionTitle as="h2" id={`${RECENT_CHATS_ID}-titel`} className="text-foreground">
+              Letzte Chats
+            </SectionTitle>
+            {recentAction}
+          </div>
           {recent}
-        </div>
+        </section>
       )}
     </PageBody>
   );
@@ -83,20 +111,40 @@ type ChatPageProps = { title: string } & (
   | (ConversationProps &
       (
         | { kind: 'loading' }
-        | { kind: 'ready'; chats: RegionState; onNew: () => void; memory: { href: string; label: string } }
+        | {
+            kind: 'ready';
+            chats: RegionState;
+            /** The phone's start lists these under „Letzte Chats“; the desktop column lists `chats`. */
+            recentChats?: RegionState;
+            /**
+             * The person's chats in all and what shows every one on the phone's start: its history button,
+             * and „Alle N“ while `recentChats` holds fewer than `count`.
+             */
+            history?: {
+              count: number;
+              complete: boolean;
+              /** Shows every chat and moves focus to the phone's „Letzte Chats“ (`recentRef`). */
+              onShowAll: () => void;
+              recentRef: RefObject<HTMLElement | null>;
+            };
+            onNew: () => void;
+            memory: { href: string; label: string };
+          }
       ))
 );
 
 /**
- * A chat in the list: on the desktop a tinted row on the column, on the phone a row with its chevron that
- * its list divides from the next (`historyDividers`). The column, the group labels and „Neuer Chat“ share
- * the rows' inset.
+ * A chat in the list: on the desktop a tinted row on the column, on the phone a row with its chevron, divided
+ * from the next (`historyDivider`). The column, the group labels and „Neuer Chat“ share the rows' inset.
+ * The phone never shows the open chat's row: it lists chats only on the start page.
  */
-const historyRow =
-  'flex min-h-13 items-start gap-3 px-0 py-3 md:min-h-0 md:flex-col md:gap-0.75 md:rounded-md md:px-3 md:py-2.5';
+const historyRow = 'flex min-h-13 items-start gap-3 px-0 py-3 md:min-h-0 md:rounded-md md:px-3 md:py-2.5';
 
-/** The phone divides each chat from the next, across groups, and none after the last. */
-const historyDividers = 'max-md:divide-y';
+/** On the phone, a line under each chat and each group of chats, none under the last. */
+const historyDivider = 'max-md:border-b last:border-b-0';
+
+/** A column on the desktop; on the phone a block, so its gap draws nothing. */
+const historyColumn = 'flex-col md:flex';
 
 type HistoryLinkProps = Pick<
   ComponentProps<typeof Link>,
@@ -134,7 +182,7 @@ export function ChatHistoryLink({
       interactive
       asChild
       data-slot="chat-history-row"
-      className={cn(historyRow, current && 'md:bg-accent')}
+      className={cn(historyRow, current && 'bg-accent')}
     >
       <Link
         {...events}
@@ -149,10 +197,7 @@ export function ChatHistoryLink({
           <span className="flex min-w-0 items-baseline gap-2">
             <span
               id={`${id}-title`}
-              className={cn(
-                'min-w-0 flex-1 truncate text-sm font-semibold',
-                current ? 'md:font-semibold' : 'md:font-medium',
-              )}
+              className={cn('min-w-0 flex-1 truncate text-sm font-semibold', !current && 'md:font-medium')}
             >
               {title}
             </span>
@@ -161,7 +206,7 @@ export function ChatHistoryLink({
               dateTime={when.dateTime}
               className={cn(
                 'shrink-0 text-xs tabular-nums',
-                current ? 'text-muted-foreground md:text-foreground' : 'text-muted-foreground',
+                current ? 'text-foreground' : 'text-muted-foreground',
               )}
             >
               {when.label}
@@ -172,7 +217,7 @@ export function ChatHistoryLink({
               id={`${id}-preview`}
               className={cn(
                 'truncate text-xs leading-snug',
-                current ? 'text-muted-foreground md:text-foreground' : 'text-muted-foreground',
+                current ? 'text-foreground' : 'text-muted-foreground',
               )}
             >
               {preview}
@@ -195,7 +240,7 @@ export function ChatHistoryLink({
 /** The chats, in `ChatHistoryGroup`s: one list on the phone, labelled groups on the desktop. */
 export function ChatHistoryList({ ref, children }: { ref?: Ref<HTMLUListElement>; children: ReactNode }) {
   return (
-    <ul ref={ref} className={cn(historyDividers, 'flex flex-col md:gap-3.5')}>
+    <ul ref={ref} className={cn(historyColumn, 'gap-3.5')}>
       {children}
     </ul>
   );
@@ -204,17 +249,22 @@ export function ChatHistoryList({ ref, children }: { ref?: Ref<HTMLUListElement>
 /** Chats of one stretch of time under its label: „Heute“, „Diese Woche“, „Älter“. The phone lists them without one. */
 export function ChatHistoryGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <li data-slot="chat-history-group" className="md:flex md:flex-col md:gap-0.5">
+    <li data-slot="chat-history-group" className={cn(historyColumn, historyDivider, 'gap-0.5')}>
       <p className="px-3 pb-1 text-xs font-medium text-muted-foreground max-md:hidden">{label}</p>
-      <ul className={cn(historyDividers, 'md:flex md:flex-col md:gap-0.5')}>{children}</ul>
+      <ul className={cn(historyColumn, 'gap-0.5')}>{children}</ul>
     </li>
   );
+}
+
+/** One chat of a `ChatHistoryGroup`, holding its `ChatHistoryLink`. */
+export function ChatHistoryItem({ children }: { children: ReactNode }) {
+  return <li className={historyDivider}>{children}</li>;
 }
 
 /** The skeleton of the chats: a title and its line per row, six on the desktop and four on the phone. */
 function ChatHistorySkeleton() {
   return (
-    <div aria-hidden="true" className={cn(historyDividers, 'md:flex md:flex-col md:gap-0.5')}>
+    <div aria-hidden="true" className={cn(historyColumn, 'gap-0.5')}>
       {(
         [
           ['w-2/3', 'w-2/5'],
@@ -230,7 +280,7 @@ function ChatHistorySkeleton() {
           variant="plain"
           interactive
           skeleton
-          className={cn(historyRow, index > 3 && 'max-md:hidden')}
+          className={cn(historyRow, historyDivider, index > 3 && 'max-md:hidden')}
         >
           <span className="flex w-full flex-1 flex-col gap-1.5">
             <Skeleton className={cn('h-4', title)} />
@@ -243,8 +293,9 @@ function ChatHistorySkeleton() {
 }
 
 function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
+  const history = props.kind === 'ready' && props.start && props.history;
   return (
-    <div className="flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0">
+    <div className="relative flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0">
       {props.kind === 'ready' && !props.start && (
         <Button
           type="button"
@@ -277,6 +328,19 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           )
         }
       />
+      {/* Beside the phone's search and report, as the record header's phone actions: the start's title is short. */}
+      {history && history.count > 0 && (
+        <Button
+          type="button"
+          className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] z-10 md:hidden"
+          size="icon-touch"
+          variant="ghost"
+          label="Alle Chats"
+          onClick={history.onShowAll}
+        >
+          <History />
+        </Button>
+      )}
     </div>
   );
 }
@@ -293,7 +357,9 @@ export function ChatPage(props: ChatPageProps) {
       </PageShell>
     );
   const ready = props.kind === 'ready';
-  const recent = ready ? <RegionContent state={props.chats} /> : <ChatHistorySkeleton />;
+  const chats = ready ? <RegionContent state={props.chats} /> : <ChatHistorySkeleton />;
+  const recent = ready && props.recentChats ? <RegionContent state={props.recentChats} /> : chats;
+  const history = ready && props.history;
   return (
     <PageShell pattern="chat-page" className="flex-row bg-background">
       <aside
@@ -317,7 +383,7 @@ export function ChatPage(props: ChatPageProps) {
         ) : (
           <Skeleton className="mb-1.5 h-9" />
         )}
-        <div className="min-h-0 overflow-y-auto">{recent}</div>
+        <div className="min-h-0 overflow-y-auto">{chats}</div>
       </aside>
       <div data-pattern-region="conversation" className="flex min-w-0 flex-1 flex-col">
         <ChatHeader {...props} />
@@ -325,6 +391,15 @@ export function ChatPage(props: ChatPageProps) {
           start={props.start}
           conversation={props.conversation}
           composer={props.composer}
+          recentRef={history ? history.recentRef : null}
+          recentAction={
+            history &&
+            !history.complete && (
+              <Button type="button" variant="link" onClick={history.onShowAll}>
+                Alle {history.count}
+              </Button>
+            )
+          }
           recent={
             <>
               {recent}

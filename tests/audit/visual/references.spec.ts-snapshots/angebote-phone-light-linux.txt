@@ -2,6 +2,7 @@ Angebote
 Angebote
 Leistungen
 Leistungspakete
+Textbausteine
 Angebote
 Jedes Angebot mit Kunde, Rechnungsempfänger und Gültigkeit.
 Angebot anlegen
@@ -13,7 +14,7 @@ Entwurf
 Familie Hoffmann
 ANG-2026-001
 gültig bis
-01.01.2026
+12.01.2026
 1–1
 von
 1

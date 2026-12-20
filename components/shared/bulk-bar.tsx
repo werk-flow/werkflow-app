@@ -153,12 +153,12 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
           aria-label={label}
           aria-busy={loading || undefined}
           onKeyDown={moveFocus}
-          className="rail pointer-events-auto flex max-w-full items-center gap-1 rounded-lg border border-inherit px-1.5 py-1.5 text-sm shadow-float animate-bulk-bar max-md:w-full"
+          className="rail pointer-events-auto flex max-w-full items-center gap-0.5 rounded-lg bar-frame shadow-float text-action leading-normal animate-bulk-bar max-md:w-full"
         >
           <div
             data-pattern-region="count"
             aria-live="polite"
-            className="ml-2 shrink-0 font-semibold text-accent-foreground text-center bulk-count"
+            className="shrink-0 font-semibold whitespace-nowrap text-accent-foreground"
           >
             {loading ? (
               <Skeleton>
@@ -171,14 +171,17 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
               <ErrorText className="sr-only">Auswahl konnte nicht geladen werden.</ErrorText>
             )}
           </div>
-          <div className="ml-1.5 mr-1.5 h-4.5 w-px shrink-0 bg-border" />
-          <div data-pattern-region="actions" className="flex min-w-0 grow items-center justify-end gap-1">
+          <div className="ml-2 h-4.5 w-px shrink-0 bg-border sm:mx-2" />
+          <div
+            data-pattern-region="actions"
+            className="flex min-w-0 grow items-center justify-end gap-0 sm:gap-1"
+          >
             {actions.map((action, index) => (
               <Choice key={action.label} action={action} loading={loading} hidden={index >= limit} />
             ))}
             {limit < actions.length && <MoreActions actions={actions.slice(limit)} loading={loading} />}
           </div>
-          <div className="ml-1.5 mr-1.5 h-4.5 w-px shrink-0 bg-border" />
+          <div className="h-4.5 w-px shrink-0 bg-border sm:mx-2" />
           <Button
             data-pattern-region="clear"
             type="button"

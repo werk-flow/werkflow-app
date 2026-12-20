@@ -28,7 +28,7 @@ Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
-martin.kraemer@haustechnik-kraemer.de
+Admin
 Mitarbeiter
 Kevin Schmid
 Kevin Schmid
@@ -44,7 +44,7 @@ kevin.schmid@haustechnik-kraemer.de
 Rolle
 Handwerker/in
 Beigetreten
-01.01.2026
+12.01.2026
 Personalien
 Personalnummer
 —
@@ -63,7 +63,7 @@ Notfallkontakt
 Notfallkontakt Telefon
 —
 Eintrittsdatum
-01.01.2026
+12.01.2026
 Austrittsdatum
 —
 Notizen
@@ -78,7 +78,7 @@ Wochenplan hinzufügen
 pro Woche
 Aktuell
 Gültig ab
-01.01.2026
+12.01.2026
 ·
 Mo 8 Std. · Di 8 Std. · Mi 8 Std. · Do 8 Std. · Fr 8 Std. · Sa 8 Std. · So 8 Std.
 Krankmeldungen

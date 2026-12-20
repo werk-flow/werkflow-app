@@ -17,6 +17,7 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { MonthPicker } from '@/components/ui/month-picker';
+import { PageTabLabel } from '@/components/ui/page-tab-label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
@@ -162,11 +163,15 @@ export function ControlBlock() {
         </Group>
         <Group title="Tabs" note="Wechselt die Ansicht auf derselben Seite.">
           <Tabs value={page} onValueChange={setPage} panels={false}>
-            <TabsList>
-              <TabsTrigger value="day">Tag</TabsTrigger>
-              <TabsTrigger value="week">Woche</TabsTrigger>
+            <TabsList viewSwitch aria-label="Ansicht">
+              <TabsTrigger value="day">
+                <PageTabLabel label="Tag" />
+              </TabsTrigger>
+              <TabsTrigger value="week">
+                <PageTabLabel label="Woche" />
+              </TabsTrigger>
               <TabsTrigger value="month" disabled>
-                Monat
+                <PageTabLabel label="Monat" />
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -213,7 +218,7 @@ export function ControlBlock() {
             </Avatar>
           </Row>
         </Group>
-        <Group title="CountBadge" note="Wie viele es sind, auf einem Knopf, einem Tab oder einem Link.">
+        <Group title="CountBadge" note="Wie viele es sind, auf einem Knopf oder einem Link.">
           <Row>
             <Example label="filled, inline">
               <CountBadge tone="filled" size="inline">

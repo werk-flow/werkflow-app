@@ -1,6 +1,10 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { addLocalDays } from '@werkflow/domain/berlin';
+import { WEEKDAY_SHORT } from '../../../lib/calendar/board-layout';
+import { formatBerlin } from '../../../lib/utils';
+import { weekLabel } from '../../../lib/weekly-numbers/format';
 import { hydrated, settled } from '../../golden/support/steps/interaction';
 import { clockInLauncher } from '../../golden/support/steps/time-tracking';
 import { showAppFonts } from './app-fonts';
@@ -30,47 +34,65 @@ const SHORT_MONTHS = 'Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Sept|Okt|Nov|Dez';
 const WEEKDAYS = 'Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag';
 const UNITS = 'Sekunden?|Minuten?|Stunden?|Tagen?|Tag|Wochen?|Monaten?|Monat|Jahren?|Jahr';
 
+// One ordinary Monday and its week, including the board headings and the separate date-picker segments.
+const MONDAY = '2026-01-12';
+const SUNDAY = addLocalDays(MONDAY, 6);
+const WEEK = weekLabel({ weekStart: MONDAY, lastDay: SUNDAY });
+const DATE = formatBerlin(MONDAY, 'date');
+const LONG_DATE = formatBerlin(MONDAY, 'longDate');
+const SHORT_MONTH = formatBerlin(MONDAY, 'shortMonthYear');
+const SHORT_MONTH_DATE = `${DATE.slice(0, 2)}. ${SHORT_MONTH}`;
+export const DATE_SEGMENTS: Readonly<Record<string, string>> = {
+  day: MONDAY.slice(8),
+  month: MONDAY.slice(5, 7),
+  year: MONDAY.slice(0, 4),
+};
+export const BOARD_DATES: Readonly<Record<string, string>> = Object.fromEntries(
+  WEEKDAY_SHORT.map((weekday, index) => {
+    const date = formatBerlin(addLocalDays(MONDAY, index), 'date');
+    return [weekday, date.slice(0, 6)] as const;
+  }),
+);
+
 /** Clock-derived text and its constant stand-in, applied in this order. */
 const CLOCK_TEXT: readonly (readonly [string, string])[] = [
   [`Guten (Morgen|Tag|Abend)`, 'Guten Tag'],
-  [`\\b\\d{1,2}\\.\\s?(${MONTHS})\\s\\d{4}`, '1. Januar 2026'],
-  [`\\b\\d{1,2}\\.\\s?(${SHORT_MONTHS})\\.?\\s\\d{4}`, '1. Jan. 2026'],
-  [`\\b\\d{1,2}\\.\\s?(${MONTHS})\\b`, '1. Januar'],
-  [`\\b\\d{1,2}\\.\\s?(${SHORT_MONTHS})\\.`, '1. Jan.'],
-  [`\\b(${MONTHS})\\s\\d{4}\\b`, 'Januar 2026'],
+  [`\\b\\d{1,2}\\.\\s?(${MONTHS})\\s\\d{4}`, LONG_DATE],
+  [`\\b\\d{1,2}\\.\\s?(${SHORT_MONTHS})\\.?\\s\\d{4}`, SHORT_MONTH_DATE],
+  [`\\b\\d{1,2}\\.\\s?(${MONTHS})\\b`, LONG_DATE.slice(0, -5)],
+  [`\\b\\d{1,2}\\.\\s?(${SHORT_MONTHS})\\.`, SHORT_MONTH_DATE.slice(0, -5)],
+  [`\\b(${MONTHS})\\s\\d{4}\\b`, formatBerlin(MONDAY, 'monthYear')],
+  [`\\b(${SHORT_MONTHS})\\.?\\s\\d{4}\\b`, SHORT_MONTH],
   [`\\b(${WEEKDAYS})\\b`, 'Montag'],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\b', '01.01.2026'],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\b', '01.01.26'],
-  // A range of days inside one month („12.–16.01.“) reads like one across two („29.12.–02.01.“),
-  // whose two dates the next pattern replaces.
-  ['(?<![\\d.])\\d{1,2}\\.–\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', '01.01.–01.01.'],
-  ['\\b\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', '01.01.'],
-  ['\\b\\d{2}\\.\\d{4}\\b', '01.2026'],
-  ['\\b\\d{4}-\\d{2}-\\d{2}\\b', '2026-01-01'],
+  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\b', DATE],
+  ['\\b\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\b', formatBerlin(MONDAY, 'shortYearDate')],
+  ['\\b\\d{1,2}\\.\\d{1,2}\\.(?!\\d)', DATE.slice(0, 6)],
+  ['\\b\\d{2}\\.\\d{4}\\b', DATE.slice(3)],
+  ['\\b\\d{4}-\\d{2}-\\d{2}\\b', MONDAY],
   ['\\b\\d{1,2}:\\d{2}:\\d{2}\\b', '08:00:00'],
   ['\\b\\d{1,2}:\\d{2}\\b', '08:00'],
-  ['\\bKW\\s?\\d{1,2}\\b', 'KW 1'],
+  ['\\bKW\\s?\\d{1,2}\\b', WEEK.title],
   [`\\bvor\\s(\\d+|einer|einem|wenigen)\\s(${UNITS})\\b`, 'vor 1 Minute'],
   [`\\bin\\s(\\d+|einer|einem)\\s(${UNITS})\\b`, 'in 1 Tag'],
+  // A range of days, inside one month („12.–16.01.“) or across two („29.12.–02.01.“), once the patterns above made its end Monday.
+  ['\\b\\d{1,2}\\.(\\d{1,2}\\.)?–\\d{1,2}\\.\\d{1,2}\\.', WEEK.range],
 ];
 
-/**
- * The labels of a calendar week that the run day moves, applied before the
- * clock text: a whole range at once, so a week across two months or years
- * reads like one inside a month, and a horizon of several weeks like one week.
- */
+// Normalize whole ranges last. Otherwise the individual date patterns turn Sunday back into Monday.
 const CALENDAR_WEEK_TEXT: readonly (readonly [string, string])[] = [
-  [`\\b\\d{1,2}\\.(\\s(${MONTHS})\\s)?–\\s?\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`, '1.–1. Januar 2026'],
-  ['\\bKW\\s?\\d{1,2}(–\\d{1,2})?\\b', 'KW 1'],
+  // The desktop week, inside one month („12.–18. Januar 2026“) or across two („28. Dezember – 3. Januar 2027“).
+  // The phone's compact week („12.–18.1.“) is a numeric range, which the clock text already made the Wochenzahlen' range.
+  [
+    `\\b\\d{1,2}\\.(\\s(${MONTHS})\\s)?–\\s?\\d{1,2}\\.\\s(${MONTHS})\\s\\d{4}`,
+    `${DATE_SEGMENTS.day}.–${formatBerlin(SUNDAY, 'longDate')}`,
+  ],
+  ['\\bKW\\s?\\d{1,2}(–\\d{1,2})?\\b', WEEK.title],
 ];
 
-/** The clock-text patterns a reference applies, in order: a calendar week's labels first. */
+/** The clock-text patterns a reference applies, in order: a calendar week's labels last. */
 export function standInPatterns(calendarWeek: boolean): readonly (readonly [string, string])[] {
-  return calendarWeek ? [...CALENDAR_WEEK_TEXT, ...CLOCK_TEXT] : CLOCK_TEXT;
+  return calendarWeek ? [...CLOCK_TEXT, ...CALENDAR_WEEK_TEXT] : CLOCK_TEXT;
 }
-
-/** The Plantafel's day header; its bare day of the month becomes the column's position. */
-const BOARD_DAY_COLUMN = '[data-board-column]';
 
 /**
  * Replaces run-specific strings (e-mail addresses, the join code) and
@@ -84,18 +106,23 @@ async function normalizeText(
   calendarWeek: boolean,
 ): Promise<void> {
   await page.evaluate(
-    ({ exact, patterns, dayColumn }) => {
+    ({ exact, patterns, segmentStandIns, boardDates }) => {
       const compiled = patterns.map(
         ([source, replacement]) => [new RegExp(source, 'g'), replacement] as const,
       );
-      // A date field shows its day, month and year in separate segments, which no date pattern sees whole.
-      const segmentStandIns: Record<string, string> = { day: '01', month: '01', year: '2026' };
       const rewrite = (value: string, node: Node): string => {
         const segment = node.parentElement?.getAttribute('data-segment');
-        if (segment && segmentStandIns[segment] && value.trim()) return segmentStandIns[segment];
-        const column = dayColumn ? node.parentElement?.closest(dayColumn) : null;
-        if (dayColumn && column && /^\d{1,2}$/.test(value.trim()))
-          return String([...document.querySelectorAll<Element>(dayColumn)].indexOf(column) + 1);
+        const part = segment && segmentStandIns[segment];
+        if (part && value.trim()) return part;
+        // The desktop header pairs „Mo“ with a bare number, the phone with „12.01.“.
+        if (boardDates && /^\d{1,2}(?:\.\d{1,2}\.)?$/.test(value.trim())) {
+          const heading = node.parentElement?.closest(
+            '[data-board-column], [data-plantafel][data-layout="list"] h2',
+          );
+          const weekday = heading?.textContent?.slice(0, 2);
+          const date = weekday && boardDates[weekday];
+          if (date) return value.includes('.') ? date : date.slice(0, 2);
+        }
         let next = value;
         for (const [from, to] of exact) next = next.split(from).join(to);
         for (const [pattern, to] of compiled) next = next.replace(pattern, to);
@@ -137,7 +164,8 @@ async function normalizeText(
     {
       exact: replacements,
       patterns: standInPatterns(calendarWeek),
-      dayColumn: calendarWeek ? BOARD_DAY_COLUMN : null,
+      segmentStandIns: DATE_SEGMENTS,
+      boardDates: calendarWeek ? BOARD_DATES : null,
     },
   );
 }

@@ -130,10 +130,7 @@ function FilterSkeleton({ isAdminOrManager }: { isAdminOrManager: boolean }): Re
         )
       }
     >
-      <TabStripSkeleton
-        labels={Object.values(calendarViewLabels(isAdminOrManager))}
-        className="h-11 p-0 sm:h-9 sm:p-0.5"
-      />
+      <TabStripSkeleton labels={Object.values(calendarViewLabels(isAdminOrManager))} viewSwitch />
       <div className={CALENDAR_SWITCHES_CLASS}>
         {Object.values(CALENDAR_SWITCH_LABELS).map((label) => (
           <div key={label} className={CALENDAR_SWITCH_CLASS}>

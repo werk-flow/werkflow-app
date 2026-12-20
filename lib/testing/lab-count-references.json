@@ -2427,8 +2427,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 26702, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 433828, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 428913, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -3092,6 +3092,24 @@
           },
           "runKeys": ["2026-12-19T143522864Z-058b99"],
           "reason": "text.woff2 holds Inter from 400 to the source's own top at 900, so weights 400, 600 and 700 match the signed-off renders exactly (+2,368 B); the owner chose the exact file: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7868615410"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26702, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 433828, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 428913, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-19T172242953Z-205996"],
+          "reason": "The 100 row actions now use the shared btn transition and hover:underline. Their class attributes take 422 instead of 500 characters each, saving 7,800 B before other changes including the shell placeholders. The office document falls from 433,828 to 428,913 decoded bytes. Both traces contain 50 job rows, 118 buttons, 70 links, 63 tr and 127 SVGs. Encoded bytes move from 26,702 to 27,031 and are ungated."
         }
       ]
     },
