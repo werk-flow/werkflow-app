@@ -321,7 +321,9 @@ export function useKiConversation(
   const input = useKiComposer({
     organizationId,
     draft: turn.draft,
-    running: live !== null,
+    // One answer runs at a time, also one this tab did not send, such as before a reload.
+    running:
+      live !== null || entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming'),
     error,
     placeholder: wideStart && threadId === null ? START_PLACEHOLDER : 'Frag etwas …',
     onSend: turn.send,

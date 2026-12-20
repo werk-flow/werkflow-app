@@ -446,8 +446,11 @@ test('a turn of another tab streams into the thread on screen, and only the show
   await liveEmit(page, { v, type: 'text', command: 'x', at: 5, delta: 'Stück.', saved: 5 });
   await expect(timeline(page).getByText('Vier Stück.', { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Schreibt …');
+  // One answer runs at a time: the send waits for an answer this tab did not send, as after a reload.
+  await expect(page.getByRole('button', { name: 'Senden' })).toBeDisabled();
   await liveEmit(page, { v, type: 'end', command: 'x', status: 'complete', failure: null, length: 11 });
   await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Senden' })).toBeEnabled();
 
   await threadLink(page, 'Entlüften').click();
   await expect.poll(() => liveThread(page), 'a switch leaves the thread it no longer shows').toBe(THREAD_B);

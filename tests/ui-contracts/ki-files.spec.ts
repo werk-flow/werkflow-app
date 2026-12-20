@@ -94,7 +94,8 @@ test('a chosen file shows at once, a refused one says why, and the message takes
   await expect(card).not.toHaveAttribute('data-unconfirmed');
   await expect(card.getByRole('button', { name: 'Lieferschein 4711.pdf öffnen' })).toBeVisible();
 
-  // A refused message takes its files back into the draft.
+  // A refused message takes its files back into the draft. The turn answered, so its stream ended.
+  await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   await choose(page, [pdf('Rechnung.pdf')]);
   await finishUpload(page, '00000000-0000-4000-8000-0000000000f2', 1);
