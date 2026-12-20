@@ -10,9 +10,9 @@ import { acceptanceSet } from '../acceptance-sets';
 
 /**
  * werk-flow/werkflow-planning#538 of 2026-12-04: WerkFlow KI's card for a
- * change of the person's note, waiting with its diff in place of the
- * composer, and „Was WerkFlow KI sich merkt“ empty (employee), with notes
- * (Büro) and after a version was taken back (Admin).
+ * change of the person's note, waiting inline under its answer (#1184), and
+ * „Was WerkFlow KI sich merkt“ empty (employee), with notes (Büro) and after
+ * a version was taken back (Admin).
  */
 const asMember = (role: KiRole) => async (world: TestWorld) => {
   const ki = await kiOrganizationFor(world);
@@ -41,7 +41,7 @@ acceptanceSet({
       ...page('buero', 'buero-karte-merken', 'Neu'),
       route: '/ki',
       destination: kiThreadWithMemoryCard,
-      act: shows('WerkFlow KI möchte sich das merken. Erst wenn du bestätigst, ändert sich die Notiz.'),
+      act: shows('noch nicht gemerkt'),
     },
     page('employee', 'employee-notiz-leer', 'Noch keine Notiz'),
     page('buero', 'buero-notiz-fassungen', 'Frühere Fassungen'),
