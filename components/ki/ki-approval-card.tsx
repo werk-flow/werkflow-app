@@ -15,7 +15,12 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { type DecideKiChangesResult, decideKiChanges } from '@/lib/ai/approval-actions';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiApprovalCard, AiThreadRow, AiToolRow } from '@/lib/ai/thread-types';
-import { type ReceiptLineInput, proposedInputs, receiptCorrection } from '@/lib/ui/ki-goods-receipt';
+import {
+  type ReceiptEdits,
+  type ReceiptLineInput,
+  proposedInputs,
+  receiptCorrection,
+} from '@/lib/ui/ki-goods-receipt';
 import { KI_FIELD_CHECK_NOTES } from '@/lib/ui/ki-notes';
 import { approvalShownState } from '@/lib/ui/ki-rows';
 import { cn } from '@/lib/utils';
@@ -82,39 +87,32 @@ type ReceiptEditing = {
 };
 
 /**
- * What the person corrected on each waiting goods receipt, by approval and order line, and the
- * corrections a decision sends: none for an unchanged receipt, 'invalid' for an unreadable quantity.
+ * The inputs of each waiting goods receipt: the proposal's, with what the person changed (`edits`), and
+ * the corrections a decision sends: none for an unchanged receipt, 'invalid' for an unreadable quantity.
  */
 function useReceiptCorrections(
   approvals: readonly AiApprovalCard[],
   disabled: boolean,
+  edits: ReceiptEdits,
+  onEdit: (approvalId: string, orderLineId: string, input: ReceiptLineInput) => void,
 ): {
   editing: (approval: AiApprovalCard) => ReceiptEditing | undefined;
   corrections: () => Record<string, Record<string, unknown>[] | 'invalid'>;
 } {
-  const [inputs, setInputs] = useState(() =>
-    Object.fromEntries(
-      approvals.flatMap((approval) =>
-        approval.receipt ? [[approval.id, proposedInputs(approval.receipt.lines)]] : [],
-      ),
-    ),
-  );
+  const inputsOf = (approval: AiApprovalCard): Readonly<Record<string, ReceiptLineInput>> =>
+    approval.receipt ? { ...proposedInputs(approval.receipt.lines), ...edits[approval.id] } : {};
   return {
     editing: (approval: AiApprovalCard): ReceiptEditing | undefined =>
       approval.receipt && {
-        inputs: inputs[approval.id] ?? {},
+        inputs: inputsOf(approval),
         disabled,
-        onChange: (orderLineId, input) =>
-          setInputs((current) => ({
-            ...current,
-            [approval.id]: { ...current[approval.id], [orderLineId]: input },
-          })),
+        onChange: (orderLineId, input) => onEdit(approval.id, orderLineId, input),
       },
     corrections: () =>
       Object.fromEntries(
         approvals.flatMap((approval) => {
           const correction = approval.receipt
-            ? receiptCorrection(approval.receipt.lines, inputs[approval.id] ?? {})
+            ? receiptCorrection(approval.receipt.lines, inputsOf(approval))
             : null;
           return correction === null ? [] : [[approval.id, correction]];
         }),
@@ -188,6 +186,9 @@ type Decide = {
   failure: string | null;
   /** The approval on its way, which its holder keeps through a remount. */
   pending: boolean;
+  /** The person's receipt corrections, which its holder keeps through a remount. */
+  receiptEdits: ReceiptEdits;
+  onReceiptEdit: (approvalId: string, orderLineId: string, input: ReceiptLineInput) => void;
   onStart: () => void;
   onDecided: (rows: AiThreadRow[]) => void;
   onSettled: (failure: string | null) => void;
@@ -217,7 +218,12 @@ function KiProposal({
   decide: Decide;
 }): React.JSX.Element {
   const action = useServerAction(decideKiChanges);
-  const receipts = useReceiptCorrections(approvals, decide.pending);
+  const receipts = useReceiptCorrections(
+    approvals,
+    decide.pending,
+    decide.receiptEdits,
+    decide.onReceiptEdit,
+  );
   const [invalid, setInvalid] = useState(false);
 
   async function approve(): Promise<void> {

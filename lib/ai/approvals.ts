@@ -2,11 +2,7 @@ import 'server-only';
 
 import { sendKiLiveRows } from '@/lib/ai/live/broadcast';
 import { rowFromItem } from '@/lib/ai/thread-rows';
-import {
-  AI_APPROVALS_PER_CARD,
-  type AiThreadRow,
-  type aiApprovalDecisionSchema,
-} from '@/lib/ai/thread-types';
+import type { AiThreadRow, aiApprovalDecisionSchema } from '@/lib/ai/thread-types';
 import type { AiApprovalStage } from '@/lib/ai/tools/define-tool';
 import { AI_TOOLS } from '@/lib/ai/tools/registry';
 import { logError } from '@/lib/logging';
@@ -65,7 +61,10 @@ const DECISION_REFUSALS: Readonly<Record<string, AiApprovalRefusal>> = {
   not_authorized: 'not_authorized',
 };
 
-/** The card's rows as they read now, which every tab of the thread then shows. */
+/**
+ * The rows of the named changes as they read now, which every tab of the thread then shows: a card's,
+ * or every change a new message declined, which can span earlier cards.
+ */
 export async function readCards(
   admin: Admin,
   organizationId: string,
@@ -78,7 +77,7 @@ export async function readCards(
     .eq('organization_id', organizationId)
     .eq('thread_id', threadId)
     .in('idempotency_key', keys)
-    .limit(AI_APPROVALS_PER_CARD);
+    .limit(keys.length);
   if (error) {
     logError('aiApprovals: card read failed', error);
     return null;

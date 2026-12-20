@@ -137,6 +137,35 @@ const cardState = () => {
   assert.deepEqual(tableRows(world, 'client_requests'), [], 'a declined card creates nothing');
 }
 
+// A message declines every waiting change of the thread, also those of earlier cards, and names each
+// one to the tabs: a thread from before the decline can hold more than one card's changes.
+{
+  await propose();
+  const [approval] = tableRows(world, 'ai_approvals');
+  const item = tableRows(world, 'ai_thread_items').find((row) => row.kind === 'tool_call');
+  if (!approval || !item) throw new Error('the card exists');
+  const keys = [String(approval.item_key)];
+  for (let n = 1; n <= AI_APPROVALS_PER_CARD; n += 1) {
+    const key = `earlier:tool:${n}`;
+    keys.push(key);
+    world.tables.ai_thread_items?.push({ ...item, id: crypto.randomUUID(), idempotency_key: key });
+    world.tables.ai_approvals?.push({ ...approval, id: crypto.randomUUID(), item_key: key });
+  }
+  const response = await postTurn('Lieber morgen');
+  assert.equal(response.status, 200);
+  const stream = await response.clone().text();
+  await readTurn(world, response);
+  assert.deepEqual(
+    tableRows(world, 'ai_approvals').map((row) => row.status),
+    keys.map(() => 'denied'),
+  );
+  assert.deepEqual(
+    keys.filter((key) => !stream.includes(`"${key}"`)),
+    [],
+    'the turn names every declined change to its own tab',
+  );
+}
+
 // Approved, the change runs once with the approved values, and its history names WerkFlow KI,
 // the thread and the tool call. A second approve, a replayed approval (B21), runs nothing.
 {

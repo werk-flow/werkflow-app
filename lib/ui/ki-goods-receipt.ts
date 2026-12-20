@@ -12,6 +12,12 @@ export const receiptQuantity = (value: number): string =>
 /** One line as the person set it: the typed quantity and the chosen unit. */
 export type ReceiptLineInput = { quantity: string; unit: AiReceiptUnit };
 
+/**
+ * What the person changed on each waiting goods receipt, by approval and order line. Its holder keeps it
+ * outside the card, which unmounts while the timeline scrolls it out of view.
+ */
+export type ReceiptEdits = Readonly<Record<string, Readonly<Record<string, ReceiptLineInput>>>>;
+
 /** The lines as proposed, before the person changed anything. */
 export function proposedInputs(lines: readonly AiReceiptLine[]): Record<string, ReceiptLineInput> {
   return Object.fromEntries(

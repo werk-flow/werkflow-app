@@ -124,6 +124,87 @@ test('a new message takes the buttons off the card in its first frame, and the c
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Abgelehnt')).toBeVisible();
 });
 
+/** A goods receipt waiting after 60 long messages, so scrolling to the top takes it out of the render. */
+const RECEIPT: AiToolRow = {
+  key: 'k:tool:1',
+  sequence: 61,
+  role: 'tool',
+  status: 'complete',
+  revision: 2,
+  label: 'Wareneingang vorschlagen',
+  control: 'confirm',
+  outcome: 'ok',
+  hasDetail: false,
+  approval: {
+    id: '00000000-0000-4000-8000-0000000000e2',
+    state: 'pending',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+    title: 'Wareneingang von Musterhandel',
+    fields: [{ label: 'Bestellung', value: 'BES-2026-014' }],
+    kind: 'goods_receipt',
+    receipt: {
+      lines: [
+        {
+          orderLineId: 'line-1',
+          label: 'Heizkörperventil',
+          quantity: 10,
+          unit: 'basis',
+          orderUnit: null,
+          baseUnit: 'Stück',
+          open: 10,
+          marks: [],
+        },
+      ],
+      notes: [],
+    },
+    result: null,
+  },
+};
+
+test('a corrected receipt quantity stays when the card scrolls out of view and back, and goes with the decision', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  await page.evaluate(
+    ([id, receipt]) => {
+      const paragraph = 'Prüf den Anlagendruck am Wärmeerzeuger und entlüfte die Heizkörper im Obergeschoss.';
+      const history = Array.from({ length: 60 }, (_, index) => ({
+        key: `h${index}:${index % 2 === 0 ? 'user' : 'assistant'}`,
+        sequence: index + 1,
+        role: index % 2 === 0 ? ('user' as const) : ('assistant' as const),
+        status: 'complete' as const,
+        text: index % 2 === 0 ? `Frage ${index}` : [paragraph, paragraph, paragraph].join('\n\n'),
+        failure: null,
+      }));
+      window.uiContractKiWindows[id] = { messages: [...history, receipt], hasOlder: false };
+    },
+    [THREAD_A, RECEIPT] as const,
+  );
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  const receipt = page.getByRole('region', { name: 'Vorschlag: Wareneingang buchen' });
+  const quantity = receipt.getByRole('textbox', { name: 'Menge von Heizkörperventil' });
+  await quantity.fill('3');
+  const body = page.getByRole('main').locator('[data-page-body]');
+  await body.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(receipt).toHaveCount(0);
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(quantity).toHaveValue('3');
+  await receipt.getByRole('button', { name: 'Wareneingang buchen', exact: true }).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toMatchObject({
+    corrections: {
+      [RECEIPT.approval?.id ?? '']: [{ bestellpositionId: 'line-1', einheit: 'basis', menge: 3 }],
+    },
+  });
+});
+
 test('a decision shows in its first frame, locks „Ändern“, and lands as the decided card', async ({
   page,
 }) => {

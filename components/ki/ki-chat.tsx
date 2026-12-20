@@ -18,6 +18,7 @@ import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
+import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiDisclaimer, KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
@@ -229,6 +230,8 @@ function useKiInput({
   // chats run side by side; each settles only its own.
   const [held, setHeld] = useState<Readonly<Record<string, { turn: string; rows: AiToolRow[] }>>>({});
   const [notice, setNotice] = useState<Readonly<Record<string, { turn: string; message: string }>>>({});
+  // The receipt corrections of waiting cards, by approval: the card unmounts when it scrolls out of view.
+  const [receiptEdits, setReceiptEdits] = useState<ReceiptEdits>({});
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
       ? [Date.parse(entry.approval.expiresAt)]
@@ -251,6 +254,12 @@ function useKiInput({
                 threadId,
                 failure: refused?.turn === card.turn ? refused.message : null,
                 pending: kept !== undefined,
+                receiptEdits,
+                onReceiptEdit: (approvalId, orderLineId, input) =>
+                  setReceiptEdits((all) => ({
+                    ...all,
+                    [approvalId]: { ...all[approvalId], [orderLineId]: input },
+                  })),
                 onStart: () => {
                   setNotice((all) => without(all, threadId));
                   setHeld((all) => ({ ...all, [threadId]: { turn: card.turn, rows: card.rows } }));
