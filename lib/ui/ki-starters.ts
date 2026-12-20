@@ -1,4 +1,6 @@
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import type { OrgRole } from '@/lib/roles';
 import { formatBerlin } from '@/lib/utils';
 
 // The cards of WerkFlow KI's start (werk-flow/werkflow-planning#862): what
@@ -19,10 +21,19 @@ export type KiStarterCard = {
   meta: string;
 };
 
+/**
+ * The cards the start usually shows the role, as the lines of each question on a 375 px phone, which
+ * its loading view keeps room for. The office gets all four, the first two of two lines; an employee
+ * usually only the customer of their own work, since assigned work has a date and is rarely parked.
+ */
+export function usualKiStarterLines(role: OrgRole): readonly number[] {
+  return canDoOfficeWork(role) ? [2, 2, 1, 1] : [1];
+}
+
 const auftraege = (count: number): string => (count === 1 ? '1 Auftrag' : `${count} Aufträge`);
 
 /** „heute, 08:14“, „gestern, 17:02“, else the date: „12.12., 09:30“, with its year when earlier. */
-function receivedLabel(receivedAt: string, now: Date): string {
+function requestReceivedLabel(receivedAt: string, now: Date): string {
   const today = formatBerlinLocalDate(now);
   const day = formatBerlinLocalDate(receivedAt);
   const time = formatBerlin(receivedAt, 'time');
@@ -55,7 +66,7 @@ export function kiStarterCard(starter: KiStarter, now: Date): KiStarterCard {
           : `Fasse die Anfrage ${starter.number} zusammen`,
         // anfrage_lesen finds an Anfrage by its number only.
         message: `Fasse die Anfrage ${starter.number}${from} zusammen`,
-        meta: receivedLabel(starter.receivedAt, now),
+        meta: requestReceivedLabel(starter.receivedAt, now),
       };
     }
   }

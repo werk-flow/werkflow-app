@@ -58,7 +58,7 @@ begin
   -- „ohne Termin“ (`undated`, WerkFlow KI's auftraege_finden): only entries without a date, in the caller's
   -- organization and scope. Every job and the project here have none until job 1 gets one.
   insert into public.jobs(id,organization_id,title,created_by) values(md5('list-foreign-undated')::uuid,'74000000-0000-4000-8000-000000000011','Fremd ohne Termin',owner_id);
-  update public.jobs set planned_date=date '2027-01-15' where id=md5('list-job-1')::uuid;
+  update public.jobs set planned_date=date '2037-01-15' where id=md5('list-job-1')::uuid;
   result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"pageSize":100}'));
   if (result#>>'{active,total}')::int is distinct from 1051 then raise exception 'undated kept the dated job or counted another organization: %',result#>>'{active,total}'; end if;
   if exists(select 1 from jsonb_array_elements(result#>'{active,entries}') entry where entry->>'id'=md5('list-job-1')::uuid::text) then raise exception 'undated listed the dated job'; end if;

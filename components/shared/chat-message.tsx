@@ -130,27 +130,62 @@ export type ChatStarterItem = {
 
 /**
  * Questions from the person's own work under the introduction („Aus deinem Betrieb“), in panel-filled
- * cards: two columns from the tablet on, one on the phone, which shows the first three.
+ * cards: two columns from the tablet on, one on the phone, which shows the first three. While the
+ * page loads, a placeholder holds each card's place: `questionLines` gives the lines of each question.
  */
-export function ChatStarters({ items }: { items: readonly ChatStarterItem[] }) {
+export function ChatStarters(
+  props:
+    | { kind: 'ready'; items: readonly ChatStarterItem[] }
+    | { kind: 'loading'; questionLines: readonly number[] },
+) {
   const id = useId();
+  const cards =
+    props.kind === 'ready'
+      ? props.items.map(({ key, icon: Icon, question, meta, onAsk }) => (
+          <ListRow
+            key={key}
+            variant="panel"
+            interactive
+            asChild
+            className="w-full items-start gap-3 text-left"
+          >
+            <PlainButton data-slot="chat-starter" focusAppearance="surface" onClick={onAsk}>
+              <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-text" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{question}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>
+              </span>
+            </PlainButton>
+          </ListRow>
+        ))
+      : props.questionLines.map((lines, index) => (
+          <ListRow
+            key={index}
+            skeleton
+            rowId="chat-starter"
+            variant="panel"
+            className="w-full items-start gap-3"
+          >
+            <Skeleton className="mt-0.5 size-4 shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Skeleton className={cn('w-4/5 text-sm', lines > 1 ? 'h-10' : 'h-lh')} />
+              <Skeleton className="h-lh w-1/3 text-xs" />
+            </span>
+          </ListRow>
+        ));
   return (
-    <section aria-labelledby={id} className="mt-3 flex flex-col gap-2.5">
-      <p id={id} className="text-xs font-medium text-muted-foreground">
-        Aus deinem Betrieb
-      </p>
+    <section aria-labelledby={props.kind === 'ready' ? id : undefined} className="mt-3 flex flex-col gap-2.5">
+      {props.kind === 'ready' ? (
+        <p id={id} className="text-xs font-medium text-muted-foreground">
+          Aus deinem Betrieb
+        </p>
+      ) : (
+        <Skeleton className="h-lh w-28 text-xs" />
+      )}
       <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-2.5">
-        {items.map(({ key, icon: Icon, question, meta, onAsk }, index) => (
-          <li key={key} className={cn('flex', index >= 3 && 'max-md:hidden')}>
-            <ListRow variant="panel" interactive asChild className="w-full items-start gap-3 text-left">
-              <PlainButton data-slot="chat-starter" focusAppearance="surface" onClick={onAsk}>
-                <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-text" />
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold">{question}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>
-                </span>
-              </PlainButton>
-            </ListRow>
+        {cards.map((card, index) => (
+          <li key={card.key} className={cn('flex', index >= 3 && 'max-md:hidden')}>
+            {card}
           </li>
         ))}
       </ul>
@@ -161,7 +196,7 @@ export function ChatStarters({ items }: { items: readonly ChatStarterItem[] }) {
 /** First contact, with the role's guidance visible before the person sends anything. */
 export function ChatStart(
   props:
-    | { kind: 'loading' }
+    | { kind: 'loading'; children?: ReactNode }
     | { kind: 'ready'; title: string; notes: readonly string[]; children?: ReactNode },
 ) {
   const [intro, ...notes] = props.kind === 'loading' ? ['w-full', 'w-3/4', 'w-4/5', 'w-2/3'] : props.notes;
@@ -185,7 +220,7 @@ export function ChatStart(
           </>
         )}
       </div>
-      {props.kind === 'ready' && props.children}
+      {props.children}
       <ul
         className={cn(
           'grid gap-2 pl-5 text-sm wrap-anywhere @lg:gap-2.5',

@@ -376,6 +376,7 @@ export function KiChat(props: {
     <KiIntro role={props.role} now={now}>
       {props.starters.length > 0 && (
         <ChatStarters
+          kind="ready"
           items={props.starters.map((starter) => {
             const card = kiStarterCard(starter, new Date(now));
             return {
