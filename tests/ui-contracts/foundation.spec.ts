@@ -6,7 +6,7 @@ import { nextFrames } from '../audit/support/layout-measure';
 import { appFonts } from './app-fonts';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
+import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
 async function openFoundation(page: Page, width: number, fonts = appFonts()): Promise<string[]> {
@@ -43,6 +43,56 @@ for (const width of [375, 1280]) {
       failures = await openFoundation(page, width);
     });
     test.afterAll(() => page.close());
+
+    test('route links and in-page tabs share the underline and keep their semantics', async () => {
+      const area = page
+        .getByRole('navigation', { name: 'Beispielbereich' })
+        .getByRole('link', { name: 'Übersicht' });
+      const selectedTab = (name: string) =>
+        page.getByRole('tablist', { name, exact: true }).getByRole('tab', { selected: true });
+      const tab = selectedTab('Aufgabenstatus');
+      const view = selectedTab('Ansicht');
+      await expect(area).toHaveAttribute('href', '/ui-contracts');
+      await expect(area).toHaveAttribute('aria-current', 'page');
+      await expect(tab.getByText('2', { exact: true })).toHaveCSS('font-weight', '500');
+      const measure = (active: Locator) =>
+        active.evaluate((item) => {
+          const label = getComputedStyle(item);
+          const line = getComputedStyle(item, '::after');
+          const strip = getComputedStyle(item.parentElement ?? item);
+          return {
+            size: label.fontSize,
+            weight: label.fontWeight,
+            padding: label.padding,
+            height: label.height,
+            gap: strip.columnGap,
+            divider: strip.borderBottomWidth,
+            underline: line.height,
+            offset: line.bottom,
+            coversLabel: line.left === '0px' && line.right === '0px' && line.backgroundColor === label.color,
+          };
+        });
+      const expected = {
+        size: width === 375 ? '14px' : '13px',
+        weight: '700',
+        padding: '0px 1px',
+        height: '38px',
+        gap: '20px',
+        divider: '1px',
+        underline: '3px',
+        offset: '0px',
+        coversLabel: true,
+      };
+      expect(await Promise.all([measure(area), measure(tab), measure(view)])).toEqual([
+        expected,
+        expected,
+        { ...expected, divider: '0px', gap: '16px', height: width === 375 ? '44px' : '36px' },
+      ]);
+      const loading = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
+      await expect(loading).toHaveCSS('height', '39px');
+    });
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
@@ -115,6 +165,25 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
     expect(shown).not.toBe(normal);
     await page.getByRole('row', { name: /^Normal/ }).hover();
     await expect.poll(() => paint('Normal')).toBe(shown);
+  });
+  await test.step('row and month icons show the muted fill on hover', async () => {
+    const muted = await page.evaluate(() => {
+      const sample = document.body.appendChild(document.createElement('div'));
+      sample.style.backgroundColor = 'var(--muted)';
+      const fill = getComputedStyle(sample).backgroundColor;
+      sample.remove();
+      return fill;
+    });
+    for (const button of [
+      page.getByRole('region', { name: 'Buttons' }).getByLabel('Aktionen öffnen'),
+      page.getByRole('button', { name: 'Zum vorherigen Monat' }),
+      page.getByRole('button', { name: 'Zum nächsten Monat' }),
+    ]) {
+      await expect(button).toHaveCSS('width', '32px');
+      await expect(button).toHaveCSS('height', '32px');
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', muted);
+    }
   });
   expect(failures).toEqual([]);
 });
@@ -387,25 +456,42 @@ for (const width of [375, 1280]) {
       .locator('[data-pattern="list-page"] [data-pattern-region="results"]');
     const bar = results.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
     await expect(bar).toHaveAttribute('data-pattern', 'bulk-bar');
-    await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('3 ausgewählt');
+    const count = bar.locator('[data-pattern-region="count"]');
+    await expect(count).toHaveText('3 ausgewählt');
+    await expect(count).toHaveCSS('font-size', width === 375 ? '14px' : '13px');
+    await expect(count).toHaveCSS('font-weight', '600');
+    const gap = await count.evaluate((el) => {
+      const divider = el.nextElementSibling;
+      if (!divider) throw new Error('The count needs its divider.');
+      return divider.getBoundingClientRect().left - el.getBoundingClientRect().right;
+    });
+    expect(gap).toBe(10);
+    await expect(count).toHaveCSS('height', width === 375 ? '21px' : '19.5px');
+    await expect(bar).toHaveCSS('padding', '6px 6px 6px 14px');
+    await expect(bar).toHaveCSS('height', width === 375 ? '56px' : '48px');
     const first = bar.getByRole('button', { name: 'Einplanen' });
     const clear = bar.getByRole('button', { name: 'Auswahl aufheben' });
     const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
     await expect(bar).toBeInViewport({ ratio: 1 });
-    await expect(bar).toHaveCSS('animation-duration', '0.12s');
+    await expect(bar).toHaveCSS('animation-duration', '0.18s');
     for (const colorScheme of ['light', 'dark'] as const) {
       await switchScheme(page, colorScheme);
       const tokens = await page.evaluate(() => {
         const sample = document.body.appendChild(document.createElement('div'));
         sample.style.backgroundColor = 'var(--sidebar)';
         sample.style.borderColor = 'var(--border)';
-        const { backgroundColor, borderTopColor } = getComputedStyle(sample);
+        sample.style.color = 'var(--sidebar-accent)';
+        const { backgroundColor, borderTopColor, color } = getComputedStyle(sample);
         sample.remove();
-        return { backgroundColor, borderTopColor };
+        return { backgroundColor, borderTopColor, hover: color };
       });
       await expect(bar).toHaveCSS('background-color', tokens.backgroundColor);
-      await expect(bar).toHaveCSS('border-top-color', tokens.borderTopColor);
-      await expect(bar).toHaveCSS('border-top-width', '1px');
+      await expect(bar).toHaveCSS('outline-color', tokens.borderTopColor);
+      await expect(bar).toHaveCSS('outline-width', '1px');
+      await expect(bar).toHaveCSS('outline-style', 'solid');
+      await first.hover();
+      await expect(first).toHaveCSS('background-color', tokens.hover);
+      await expect(first).toHaveCSS('text-decoration-line', 'underline');
     }
     await placeGrundlagenProbes(page);
     expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
@@ -475,7 +561,7 @@ for (const width of [375, 1280]) {
     // The loop above ended on dark; the same scheme now runs with reduced motion.
     await switchScheme(page, 'dark', { reducedMotion: 'reduce' });
     await row.click();
-    expect(await bar.evaluate((node) => parseFloat(getComputedStyle(node).animationDuration))).toBe(0.00001);
+    await expect(bar).toHaveCSS('animation-duration', '0.12s');
     await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('1 ausgewählt');
   });
 }
@@ -499,15 +585,15 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   const count = bar.getByText('100 ausgewählt');
   const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
   await expect(first).toHaveCSS('flex-direction', 'column');
-  await expect(count).toHaveCSS('height', '40px');
+  await expect(count).toHaveCSS('height', '21px');
   await page.setViewportSize({ width: 480, height: 667 });
   await expect(first).toHaveCSS('flex-direction', 'row');
-  await expect(count).toHaveCSS('height', '20px');
+  await expect(count).toHaveCSS('height', '21px');
   await expect(more).toBeInViewport({ ratio: 1 });
   await expect(bar).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(first).toHaveCSS('flex-direction', 'column');
-  await expect(count).toHaveCSS('height', '40px');
+  await expect(count).toHaveCSS('height', '21px');
   await expect(first).toBeInViewport({ ratio: 1 });
   await expect(more).toBeInViewport({ ratio: 1 });
   const last = page.getByRole('checkbox', { name: 'Auftrag 100', exact: true });
@@ -519,3 +605,64 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   const row = await last.evaluate((node) => node.closest('label')?.getBoundingClientRect().bottom);
   expect(row).toBeLessThanOrEqual(await bar.evaluate((node) => node.getBoundingClientRect().top));
 });
+
+for (const variant of ['outline', 'ghost']) {
+  test(`hover underlines the ${variant} label without changing the fill`, async ({ page }) => {
+    await openContractFixture(page, 'interaction-registry', { stylesheet: true, heading: 'Aufgaben' });
+    const button = page.getByRole('button', { name: variant, exact: true });
+    const fill = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await button.hover();
+    await settleTransitions(page);
+    await expect(button).toHaveCSS('text-decoration-line', 'underline');
+    await expect(button).toHaveCSS('text-underline-offset', '3px');
+    await expect(button).toHaveCSS('background-color', fill);
+  });
+}
+
+test('a primary press drops the label immediately and still clicks 1 px inside the top edge', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'selection', { stylesheet: true, heading: 'Aufträge auswählen' });
+  const button = page.getByRole('button', { name: 'Auftrag anlegen' });
+  const box = await button.boundingBox();
+  if (!box) throw new Error('The primary button must be visible.');
+  const labelTop = () =>
+    button.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().top;
+    });
+  const top = await labelTop();
+  await page.mouse.move(box.x + box.width / 2, box.y + 1);
+  await settleTransitions(page);
+  await expect(button).toHaveCSS('text-decoration-line', 'none');
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 174, 92)');
+  await page.mouse.down();
+  expect(await labelTop()).toBe(top + 2);
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 153, 60)');
+  await page.mouse.up();
+  await expect(page.getByRole('dialog', { name: 'Auftrag anlegen' })).toBeVisible();
+});
+
+for (const reduced of [false, true]) {
+  test(`the bulk bar ${reduced ? 'only fades with reduced motion' : 'rises while fading in'}`, async ({
+    page,
+  }) => {
+    if (reduced) await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+    await openContractFixture(page, 'selection', {
+      stylesheet: true,
+      heading: 'Aufträge auswählen',
+      extraCss: '[role="toolbar"] { animation-play-state: paused; }',
+    });
+    const bar = page.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+    const motion = await bar.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        duration: style.animationDuration,
+        opacity: style.opacity,
+        rise: new DOMMatrixReadOnly(style.transform).m42,
+      };
+    });
+    expect(motion).toEqual({ duration: reduced ? '0.12s' : '0.18s', opacity: '0', rise: reduced ? 0 : 12 });
+  });
+}

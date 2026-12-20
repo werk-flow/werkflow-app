@@ -117,18 +117,18 @@ function durationHoursBetween(
 
 function EntryDialogTabsList({ isAdminOrManager }: { isAdminOrManager: boolean }): React.JSX.Element {
   return (
-    <TabsList className="h-11 w-full p-0 sm:h-9 sm:p-0.5">
+    <TabsList>
       {isAdminOrManager && (
-        <TabsTrigger value="planning" className="h-11 flex-1 gap-1.5 sm:h-8">
+        <TabsTrigger value="planning">
           <CalendarPlus className="h-3.5 w-3.5" />
           Termin planen
         </TabsTrigger>
       )}
-      <TabsTrigger value="job" className="h-11 flex-1 gap-1.5 sm:h-8">
+      <TabsTrigger value="job">
         <Briefcase className="h-3.5 w-3.5" />
         Auftrag erstellen
       </TabsTrigger>
-      <TabsTrigger value="entry" className="h-11 flex-1 gap-1.5 sm:h-8">
+      <TabsTrigger value="entry">
         <Clock className="h-3.5 w-3.5" />
         Manuelle Eintragung
       </TabsTrigger>

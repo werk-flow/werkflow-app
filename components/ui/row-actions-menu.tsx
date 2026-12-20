@@ -128,7 +128,7 @@ function RowActionsMenuTrigger({
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? menuId : undefined}
-      className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'h-8 w-8 p-0')}
+      className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
       disabled={disabled}
       onClick={onToggle}
       onKeyDown={(event) => {

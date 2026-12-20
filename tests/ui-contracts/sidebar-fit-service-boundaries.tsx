@@ -1,11 +1,11 @@
 import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 
 // What the app shell imports from Next.js and the organization switch, outside a Next.js app:
-// the dashboard as the current route, and each lazy part loaded behind its loading state, as
+// the current route, and each lazy part loaded behind its loading state, as
 // `next/dynamic` does in the browser. The spec measures once the organization switcher settled.
 
 export function usePathname(): string {
-  return '/dashboard';
+  return window.sidebarTasksOpen ? '/aufgaben' : '/dashboard';
 }
 
 export function useRouter(): { push: () => void; prefetch: () => void; refresh: () => void } {

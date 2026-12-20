@@ -147,7 +147,7 @@ export function PageHeader(props: PageHeaderProps) {
       className={cn(
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
         detail ? 'md:pt-4' : 'md:border-0 md:pt-7 2xl:pt-8',
-        summary && 'border-0',
+        (summary || nav) && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >

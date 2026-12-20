@@ -27,7 +27,7 @@ function Mark({ name }: { name: string }): ReactElement {
   return (
     <span
       aria-hidden="true"
-      className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-neutral-soft text-2xs font-semibold text-neutral-soft-foreground"
+      className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-neutral-soft text-2xs font-bold text-neutral-soft-foreground"
     >
       {initialsOf(name)}
     </span>

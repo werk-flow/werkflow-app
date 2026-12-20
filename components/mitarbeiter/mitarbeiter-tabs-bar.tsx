@@ -1,6 +1,7 @@
 'use client';
 
 import { RefreshButton } from '@/components/ui/refresh-button';
+import { TabCount } from '@/components/ui/page-tab-label';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MembersTabsRow } from './members-overview-parts';
 
@@ -15,20 +16,14 @@ export function MitarbeiterTabsBar({ memberCount, pendingCount, onRefreshStatus 
   return (
     <MembersTabsRow
       tabs={
-        <TabsList className="min-w-0 shrink gap-1">
-          <TabsTrigger value="members" className="group">
+        <TabsList>
+          <TabsTrigger value="members">
             Mitglieder
-            <span className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-background text-xs font-semibold text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground">
-              {memberCount}
-            </span>
+            <TabCount>{memberCount}</TabCount>
           </TabsTrigger>
-          <TabsTrigger value="invitations" className="group">
+          <TabsTrigger value="invitations">
             Einladungen
-            {pendingCount > 0 && (
-              <span className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-background text-xs font-semibold text-foreground group-data-[state=active]:bg-neutral-soft group-data-[state=active]:text-neutral-soft-foreground">
-                {pendingCount}
-              </span>
-            )}
+            {pendingCount > 0 && <TabCount>{pendingCount}</TabCount>}
           </TabsTrigger>
           <TabsTrigger value="teams">Teams</TabsTrigger>
           <TabsTrigger value="qualifications">Qualifikationen</TabsTrigger>

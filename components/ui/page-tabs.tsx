@@ -2,7 +2,8 @@
 
 import type { ReactElement } from 'react';
 import { RegionContent, type RegionState } from '@/components/shared/section';
-import { TabStripSkeleton, PageTabLabel, type PageTabLabelProps } from '@/components/ui/tab-strip-skeleton';
+import { PageTabLabel, type PageTabLabelProps } from '@/components/ui/page-tab-label';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type PageTab<Value extends string> = PageTabLabelProps & { value: Value };
@@ -27,7 +28,7 @@ export function PageTabs<Value extends string>(props: PageTabsProps<Value>): Rea
   if (props.loading) {
     return (
       <div data-pattern="page-tabs" aria-busy="true">
-        <TabStripSkeleton appearance="underline" items={items} />
+        <TabStripSkeleton items={items} />
       </div>
     );
   }
@@ -43,9 +44,9 @@ export function PageTabs<Value extends string>(props: PageTabsProps<Value>): Rea
         if (tab) props.onChange(tab.value);
       }}
     >
-      <TabsList data-pattern-region="strip" aria-label={label} appearance="underline">
+      <TabsList data-pattern-region="strip" aria-label={label}>
         {items.map((item) => (
-          <TabsTrigger key={item.value} value={item.value} appearance="underline">
+          <TabsTrigger key={item.value} value={item.value}>
             <PageTabLabel {...item} />
           </TabsTrigger>
         ))}

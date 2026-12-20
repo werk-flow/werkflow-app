@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { TabCount } from '@/components/ui/page-tab-label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { MaintenanceWorkspace } from '@/lib/maintenance/types';
@@ -39,17 +40,16 @@ export function MaintenanceTabsShell({
     >
       <TabsList aria-label="Wartungsbereiche">
         <TabsTrigger value="due">
-          Fälligkeiten <span className="text-xs text-muted-foreground">{totals?.due.total ?? '…'}</span>
+          Fälligkeiten <TabCount>{totals?.due.total}</TabCount>
         </TabsTrigger>
         <TabsTrigger value="plans">
-          Pläne <span className="text-xs text-muted-foreground">{totals?.plans.total ?? '…'}</span>
+          Pläne <TabCount>{totals?.plans.total}</TabCount>
         </TabsTrigger>
         <TabsTrigger value="coverages">
-          Verträge <span className="text-xs text-muted-foreground">{totals?.coverages.total ?? '…'}</span>
+          Verträge <TabCount>{totals?.coverages.total}</TabCount>
         </TabsTrigger>
         <TabsTrigger value="billing">
-          Abrechnung{' '}
-          <span className="text-xs text-muted-foreground">{billing.live.data?.openCount ?? '…'}</span>
+          Abrechnung <TabCount>{billing.live.data?.openCount}</TabCount>
         </TabsTrigger>
       </TabsList>
       <TabsContent value="billing" className="space-y-3">

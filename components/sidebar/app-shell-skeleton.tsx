@@ -13,7 +13,7 @@ export function AppShellSkeleton() {
       <aside
         aria-label="Seitenleiste"
         data-shell-region="rail"
-        className="rail hidden h-full w-62 shrink-0 flex-col gap-1 border-r px-2.5 py-2 md:flex"
+        className="rail hidden h-full w-62 shrink-0 flex-col gap-0.5 border-r px-2.5 py-2 md:flex"
       >
         <SidebarSkeleton search />
       </aside>
@@ -31,7 +31,7 @@ export function AppShellSkeleton() {
           cell === 2 ? (
             <span key={cell} />
           ) : (
-            <div key={cell} className="flex h-full flex-col items-center gap-1 pt-2.5">
+            <div key={cell} className="flex h-full flex-col items-center gap-1 pt-2">
               <Skeleton className="size-5.5 rounded-md" />
               <Skeleton className="h-3 w-12" />
             </div>
