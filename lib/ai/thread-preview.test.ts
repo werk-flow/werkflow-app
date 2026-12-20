@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { threadPreview } from './thread-preview';
+import { matchedPreview, threadPreview } from './thread-preview';
 
 describe('the chat list line of a message', () => {
   test('a plain sentence stays as it is', () => {
@@ -57,4 +57,17 @@ describe('the chat list line of a message', () => {
     expect(line?.endsWith('…')).toBe(true);
     expect(line?.startsWith('Übergabe Übergabe')).toBe(true);
   });
+});
+
+test('a search hit shows the words before a match deep in a long answer, led by an ellipsis', () => {
+  const answer = `${'Erst kommt eine lange Einleitung über die Heizung. '.repeat(40)}Der Brenner von Viessmann braucht einen neuen Filter.`;
+  const line = matchedPreview(answer, 'viessmann');
+  expect(line).toStartWith('… ');
+  expect(line).toContain('Der Brenner von Viessmann braucht');
+});
+
+test('a search hit near the start shows the line as the list does', () => {
+  expect(matchedPreview('**Viessmann** hat geliefert', 'viessmann')).toBe(
+    threadPreview('**Viessmann** hat geliefert'),
+  );
 });

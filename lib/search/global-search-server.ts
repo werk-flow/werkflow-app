@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { readAiOrganizationSwitch } from '@/lib/ai/settings';
+import { searchAiThreads } from '@/lib/ai/thread-reads';
+import { kiThreadHref } from '@/lib/ai/thread-types';
 import { readCustomerPage, readCustomerSearchMatches } from '@/lib/clients/list-page-server';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { getDocumentLibrary } from '@/lib/documents/library-actions';
@@ -225,6 +228,22 @@ async function searchContracts(query: string): Promise<SearchGroup[]> {
   return [loaded('wartungsvertraege', 'wartungsvertraege', query, hits, null)];
 }
 
+/** The caller's own chats with WerkFlow KI, where the organization has it switched on; none elsewhere. */
+async function searchChats(context: ActionContext, query: string): Promise<SearchGroup[]> {
+  const access = await readAiOrganizationSwitch(context.orgId);
+  if (access === 'load_failed') throw new Error('ai_switch_failed');
+  if (!access.released || !access.enabled) return [];
+  const result = await searchAiThreads(context, query, GLOBAL_SEARCH_LIMIT);
+  if (!result) throw new Error('chats_failed');
+  const hits = result.hits.map((thread) => ({
+    id: thread.id,
+    title: thread.title,
+    detail: thread.line,
+    href: kiThreadHref(thread.id),
+  }));
+  return [loaded('chats', 'chats', query, hits, result.total)];
+}
+
 function readSource(source: SearchSource, context: ActionContext, query: string): Promise<SearchGroup[]> {
   switch (source) {
     case 'kunden':
@@ -239,6 +258,8 @@ function readSource(source: SearchSource, context: ActionContext, query: string)
       return searchDocuments(query);
     case 'wartungsvertraege':
       return searchContracts(query);
+    case 'chats':
+      return searchChats(context, query);
   }
 }
 

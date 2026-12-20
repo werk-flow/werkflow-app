@@ -188,3 +188,20 @@ test('a filter on an embed the select names never drops its parent; an embedded 
     ['seeded', ['newest-words']],
   ]);
 });
+
+test('an ilike filter on an embedded ->> text keeps a !inner parent only while an item holds the pattern, any case', async () => {
+  const admin = createInMemoryAdmin({
+    ai_threads: [
+      {
+        id: 'match',
+        ai_thread_items: [{ body: { text: 'Der Brenner von VIESSMANN' } }, { body: { text: 'Danke' } }],
+      },
+      { id: 'other', ai_thread_items: [{ body: { text: 'Heizkörper entlüften' } }] },
+    ],
+  });
+  const { data } = await admin
+    .from('ai_threads')
+    .select('id, ai_thread_items!inner(body)')
+    .filter('ai_thread_items.body->>text', 'ilike', '%viessmann%');
+  expect(data).toEqual([{ id: 'match', ai_thread_items: [{ body: { text: 'Der Brenner von VIESSMANN' } }] }]);
+});

@@ -34,6 +34,9 @@ export type AiThreadSummary = {
   waiting: AiWaitingChange[];
 };
 
+/** What a thread is called before its first message names it. */
+export const UNTITLED_THREAD = 'Neuer Chat';
+
 /** The chat page's address of a thread, or of a new chat. */
 export function kiThreadHref(threadId: string | null): string {
   return threadId ? `/ki?chat=${threadId}` : '/ki';

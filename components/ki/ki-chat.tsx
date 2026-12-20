@@ -1,9 +1,10 @@
 'use client';
 
 import { Building2, CalendarX, CircleParking, Inbox, type LucideIcon } from 'lucide-react';
-import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
+import { ChatSearchButton } from '@/components/search/global-search-button';
 import { ChatPage } from '@/components/shared/chat-page';
 import { ChatStart, ChatStarters } from '@/components/shared/chat-message';
 import { ErrorText } from '@/components/ui/error-text';
@@ -13,8 +14,9 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
+import { answerChatOpenings } from '@/lib/ai/chat-opening';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
-import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
+import type { AiThreadRow, AiThreadSummary, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
@@ -367,6 +369,33 @@ export function useKiConversation(
   };
 }
 
+/**
+ * The heading's title: the listed chat's, else the title of a chat the page's search found and opened in
+ * place, which may lie beyond the history the list has read. Each found chat keeps its title, so Back to an
+ * earlier one shows it too.
+ */
+function useChatTitle(
+  threads: readonly AiThreadSummary[],
+  threadId: string | null,
+  openThread: (id: string | null) => void,
+): string {
+  'use memo';
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(
+    () =>
+      answerChatOpenings((chat) => {
+        setFound((titles) => new Map(titles).set(chat.id, chat.title));
+        openThread(chat.id);
+      }),
+    [openThread],
+  );
+  return (
+    threads.find((thread) => thread.id === threadId)?.title ??
+    (threadId === null ? undefined : found.get(threadId)) ??
+    AI_PRODUCT_NAME
+  );
+}
+
 /** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */
 const RECENT_CHATS = 4;
 
@@ -422,7 +451,7 @@ export function KiChat(props: {
     </KiIntro>,
     wide,
   );
-  const title = list.list.threads.find((thread) => thread.id === threadId)?.title ?? AI_PRODUCT_NAME;
+  const title = useChatTitle(list.list.threads, threadId, openThread);
   const threads = (limit: number | null) => (
     <KiThreads
       list={list}
@@ -441,6 +470,7 @@ export function KiChat(props: {
       title={title}
       {...conversation}
       memory={{ href: '/ki/gedaechtnis', label: AI_MEMORY_PAGE_TITLE }}
+      search={<ChatSearchButton />}
       onNew={() => openThread(null)}
       chats={{ kind: 'ready', content: threads(null) }}
       recentChats={{ kind: 'ready', content: threads(allShown ? null : RECENT_CHATS) }}

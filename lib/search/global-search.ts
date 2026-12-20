@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
 /**
  * The header search (docs/features/customers-and-crm.md, "Search"). Each
@@ -11,6 +12,7 @@ export const SEARCH_SOURCES = [
   'anlagen',
   'dokumente',
   'wartungsvertraege',
+  'chats',
 ] as const;
 export type SearchSource = (typeof SEARCH_SOURCES)[number];
 
@@ -22,7 +24,8 @@ export type SearchGroupKind =
   | 'anfragen'
   | 'anlagen'
   | 'dokumente'
-  | 'wartungsvertraege';
+  | 'wartungsvertraege'
+  | 'chats';
 
 export const SEARCH_GROUP_LABELS: Record<SearchGroupKind, string> = {
   kunden: 'Kunden',
@@ -33,6 +36,7 @@ export const SEARCH_GROUP_LABELS: Record<SearchGroupKind, string> = {
   anlagen: 'Anlagen',
   dokumente: 'Dokumente',
   wartungsvertraege: 'Wartungsverträge',
+  chats: `Chats mit ${AI_PRODUCT_NAME}`,
 };
 
 /** The hits shown per group; „Alle anzeigen“ opens the domain's list with the query. */
@@ -68,10 +72,11 @@ export type GlobalSearchResult = ActionResult<{ query: string; groups: SearchGro
  * The sources a role searches. Admin and Büro search every domain; an
  * employee only the jobs and projects the job list shows them and the
  * Anlagen of their assigned jobs. Never Mitarbeiter, time, absences,
- * sickness, qualifications, prices or costs.
+ * sickness, qualifications, prices or costs. Every role searches its own
+ * chats with WerkFlow KI, where the organization has it switched on.
  */
 export function searchSourcesFor(isManagerOrAbove: boolean): readonly SearchSource[] {
-  return isManagerOrAbove ? SEARCH_SOURCES : ['auftraege', 'anlagen'];
+  return isManagerOrAbove ? SEARCH_SOURCES : ['auftraege', 'anlagen', 'chats'];
 }
 
 export const SEARCH_SOURCE_GROUPS: Record<SearchSource, readonly SearchGroupKind[]> = {
@@ -81,10 +86,11 @@ export const SEARCH_SOURCE_GROUPS: Record<SearchSource, readonly SearchGroupKind
   anlagen: ['anlagen'],
   dokumente: ['dokumente'],
   wartungsvertraege: ['wartungsvertraege'],
+  chats: ['chats'],
 };
 
-/** The list a group's „Alle anzeigen“ opens, filtered by the query. */
-export function searchListHref(source: SearchSource, query: string): string {
+/** The list a group's „Alle anzeigen“ opens, filtered by the query; null for the chats, which have none. */
+export function searchListHref(source: SearchSource, query: string): string | null {
   const q = encodeURIComponent(query);
   switch (source) {
     case 'kunden':
@@ -99,6 +105,8 @@ export function searchListHref(source: SearchSource, query: string): string {
       return `/service/wartung?q=${q}`;
     case 'dokumente':
       return `/dokumente?view=all&q=${q}`;
+    case 'chats':
+      return null;
   }
 }
 

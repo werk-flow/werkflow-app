@@ -141,6 +141,8 @@ type ChatPageProps = { title: string } & (
             };
             onNew: () => void;
             memory: { href: string; label: string };
+            /** Beside the desktop column's heading: what searches the chats. */
+            search?: ReactNode;
           }
       ))
 );
@@ -379,9 +381,12 @@ export function ChatPage(props: ChatPageProps) {
         aria-label="Chats"
         className="hidden w-68 shrink-0 flex-col gap-1 border-r px-2.5 pt-3.5 pb-2.5 md:flex 2xl:w-76 2xl:px-3 2xl:pt-4.5"
       >
-        <SectionTitle as="h2" className="min-h-9 px-3 text-foreground">
-          Chats
-        </SectionTitle>
+        <div className="flex items-center justify-between">
+          <SectionTitle as="h2" className="min-h-9 px-3 text-foreground">
+            Chats
+          </SectionTitle>
+          {ready && props.search}
+        </div>
         {ready ? (
           <Button
             type="button"
