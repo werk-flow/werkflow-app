@@ -40,7 +40,6 @@ import {
   toolRunFor,
   withinResultCapForSdkErrors,
 } from '@/lib/ai/tools/tool-calls';
-import { readCards } from '@/lib/ai/approvals';
 import { startedExtrasSchema, turnStartSchema } from '@/lib/ai/turn-start';
 import { boundedWrite } from '@/lib/ai/bounded-write';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
@@ -133,7 +132,7 @@ export type AiTurnStart =
       assistantItem: ItemRef;
       /** The message's file items, by file id. */
       files: Array<{ fileId: string; sequence: number }>;
-      /** The rows of the cards the message declined, as they read now; none when their read failed. */
+      /** The rows of the cards the message declined, as they read after the decline. */
       declined: AiThreadRow[];
       run: (sink: AiTurnSink) => Promise<AiTurnEnd>;
     };
@@ -214,10 +213,8 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
   if (started.verdict !== 'started') return refused(started.verdict);
   const userItem = { id: started.user_item_id, sequence: started.user_item_sequence };
   const assistantItem = { id: started.answer_item_id, sequence: started.answer_item_sequence };
-  const { files = [], declined: keys = [] } = startedExtrasSchema.safeParse(data).data ?? {};
-  // A missed read costs only freshness: the thread's next read shows the declined card.
-  const declined =
-    keys.length > 0 ? ((await readCards(admin, organizationId, command.threadId, keys)) ?? []) : [];
+  const { files = [], declined: items = [] } = startedExtrasSchema.safeParse(data).data ?? {};
+  const declined = items.flatMap((item) => rowFromItem(item) ?? []);
   return {
     status: 'started',
     userItem,

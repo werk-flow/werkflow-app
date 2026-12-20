@@ -1,9 +1,9 @@
 import type { AiFieldCheck } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 
-// What WerkFlow KI says about itself, per role (B20 of werk-flow/werkflow-planning#20, moved by #862):
-// the start names what to ask, the line under the composer that it can be wrong and what it changes, and
-// „Hinweise“ there opens the role's notes: that it is an AI and can be wrong, to check its values against
+// What WerkFlow KI says about itself, per role (B20 of werk-flow/werkflow-planning#20, moved by
+// werk-flow/werkflow-planning#862): the start names what to ask, the line under the composer that it can
+// be wrong and what it changes, and „Hinweise“ there opens the role's notes: that it is an AI and can be wrong, to check its values against
 // the source, and never to confirm a card unread. They also carry the warnings no structure enforces
 // (decision 48): a document or an answer can show an attacker's phone number, IBAN or request for a
 // password; a card shows its own warning beside such a value. All of it shows in the UI only and never
@@ -28,7 +28,7 @@ const NO_ACTION_ON_REQUEST =
 const OFFICE: readonly string[] = [
   'Ich bin eine KI und kann mich irren: Prüf Mengen, Namen und Preise am Lieferschein oder im Datensatz, bevor du sie übernimmst.',
   'Ein Angebot entwerfe ich als KI-Entwurf, alles andere ändere ich erst, wenn du es auf einer Karte bestätigst, also bestätige keine Karte, die du nicht ganz gelesen hast.',
-  'Eine Telefonnummer, eine IBAN oder ein Empfänger auf einer Karte ist ungeprüft, bis du sie mit der Quelle verglichen hast.',
+  'Eine Telefonnummer in meiner Antwort oder auf einer Karte ist ungeprüft, bis du sie mit der Quelle verglichen hast, ebenso eine IBAN oder ein Empfänger auf einer Karte.',
   NO_ACTION_ON_REQUEST,
 ];
 

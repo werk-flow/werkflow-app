@@ -256,13 +256,14 @@ function decideCard(world: AiTurnWorld, args: Row): Outcome {
 
 /**
  * `start_ai_turn_declining_cards`: the turn starts as start_ai_turn_with_files does; once it started, the
- * person's waiting changes in its thread are denied in the same call, except a card that ran a change.
+ * person's waiting changes in its thread are denied in the same call, except a card that ran a change,
+ * and it answers their thread rows as they read after the decline.
  */
 async function startDeclining(world: AiTurnWorld, args: Row, answer: Answer): Promise<Outcome> {
   const started = await answer({ name: 'start_ai_turn_declining_cards', args });
   const [turn] = Array.isArray(started.data) ? started.data.map(record) : [];
   if (turn?.verdict !== 'started') return started;
-  const declined: string[] = [];
+  const keys = new Set<unknown>();
   for (const approval of rows(world, 'ai_approvals')) {
     if (
       approval.organization_id !== args.p_organization_id ||
@@ -273,8 +274,17 @@ async function startDeclining(world: AiTurnWorld, args: Row, answer: Answer): Pr
     )
       continue;
     closeApproval(world, { ...args, p_approval_id: approval.id, p_status: 'denied' });
-    declined.push(String(approval.item_key));
+    keys.add(approval.item_key);
   }
+  const declined = rows(world, 'ai_thread_items')
+    .filter((item) => item.thread_id === args.p_thread_id && keys.has(item.idempotency_key))
+    .map(({ idempotency_key, sequence, kind, status, body }) => ({
+      idempotency_key,
+      sequence,
+      kind,
+      status,
+      body,
+    }));
   return ok([{ ...turn, declined }]);
 }
 

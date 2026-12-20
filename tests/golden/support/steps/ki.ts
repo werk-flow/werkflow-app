@@ -186,7 +186,7 @@ export async function reopenKiPanel(page: Page, button: string): Promise<void> {
 /** Notes every role reaches through „Hinweise“ under the composer (lib/ui/ki-notes.ts). */
 const KI_NOTES = {
   noActionOnRequest: /^Ruf keine Nummer an, überweise kein Geld und gib kein Passwort ein/,
-  officeContacts: /eine IBAN oder ein Empfänger auf einer Karte ist ungeprüft/,
+  officeContacts: /ebenso eine IBAN oder ein Empfänger auf einer Karte/,
 } as const;
 
 /** Opens „Hinweise“ under the composer (B20, decision 48 of werk-flow/werkflow-planning#20); returns its notes. */

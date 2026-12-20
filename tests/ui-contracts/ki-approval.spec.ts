@@ -3,12 +3,12 @@ import type { AiApprovalCard, AiToolRow } from '@/lib/ai/thread-types';
 import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
-// A WerkFlow KI change card (werk-flow/werkflow-planning#536, #862) waits below
-// its turn's answer while the composer stays. Its button says what confirming
-// does; „Ändern“ hands back to the composer, and a new message declines the
-// card. A decision shows in its first frame: the button is busy and „Ändern“
-// waits, so no second decision can follow. A refused or broken-off decision
-// keeps the card with its reason. The fixture is the chat's own
+// A WerkFlow KI change card (werk-flow/werkflow-planning#536,
+// werk-flow/werkflow-planning#862) waits below its turn's answer while the
+// composer stays. Its button says what confirming does; „Ändern“ hands back to
+// the composer, and a new message declines the card. A decision shows in its
+// first frame: the button is busy and „Ändern“ waits, so no second decision
+// can follow. A refused or broken-off decision keeps the card with its reason. The fixture is the chat's own
 // (tests/ui-contracts/ki-chat-boundaries.tsx).
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
@@ -282,6 +282,40 @@ test('a decision on its way keeps its card when the card expires, and its failur
     page.getByRole('list', { name: 'Verlauf' }).getByText('Abgelaufen, nichts angelegt'),
   ).toBeVisible();
   await expect(composer(page)).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Deine Entscheidung konnte nicht gespeichert werden.' }),
+  ).toBeVisible();
+});
+
+test('a decision that fails after a newer card arrived keeps its failure in view above the composer', async ({
+  page,
+}) => {
+  await openWaitingCard(page);
+  await confirm(page).click();
+  await expectHeldWrite(page, 'decide-ki-changes');
+  await composer(page).fill('Und noch eine Anfrage');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
+  const earlier = card('pending');
+  const newer: AiToolRow = {
+    ...earlier,
+    key: 'm:tool:1',
+    sequence: 5,
+    approval: earlier.approval && { ...earlier.approval, id: '00000000-0000-4000-8000-0000000000e3' },
+  };
+  await page.evaluate((row) => {
+    window.uiContractKiTurn.emit?.({
+      type: 'started',
+      userItem: { id: 'item-3', sequence: 3 },
+      assistantItem: { id: 'item-4', sequence: 4 },
+    });
+    window.uiContractKiTurn.emit?.({ type: 'row', row });
+    window.uiContractKiTurn.emit?.({ type: 'end', status: 'complete' });
+    window.uiContractKiTurn.resolve?.({ kind: 'answered' });
+  }, newer);
+  await answerHeldWrite(page, 'throw');
+  await expect(confirm(page)).toBeEnabled();
+  await expect(waiting(page).getByText('Deine Entscheidung konnte nicht gespeichert werden.')).toHaveCount(0);
   await expect(
     page.getByRole('alert').filter({ hasText: 'Deine Entscheidung konnte nicht gespeichert werden.' }),
   ).toBeVisible();

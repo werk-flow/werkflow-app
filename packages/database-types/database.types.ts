@@ -27561,7 +27561,7 @@ export type Database = {
         Returns: {
           answer_item_id: string;
           answer_item_sequence: number;
-          declined: string[];
+          declined: Json;
           files: Json;
           run_id: string;
           user_item_id: string;

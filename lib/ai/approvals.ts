@@ -2,7 +2,11 @@ import 'server-only';
 
 import { sendKiLiveRows } from '@/lib/ai/live/broadcast';
 import { rowFromItem } from '@/lib/ai/thread-rows';
-import type { AiThreadRow, aiApprovalDecisionSchema } from '@/lib/ai/thread-types';
+import {
+  AI_APPROVALS_PER_CARD,
+  type AiThreadRow,
+  type aiApprovalDecisionSchema,
+} from '@/lib/ai/thread-types';
 import type { AiApprovalStage } from '@/lib/ai/tools/define-tool';
 import { AI_TOOLS } from '@/lib/ai/tools/registry';
 import { logError } from '@/lib/logging';
@@ -61,23 +65,20 @@ const DECISION_REFUSALS: Readonly<Record<string, AiApprovalRefusal>> = {
   not_authorized: 'not_authorized',
 };
 
-/**
- * The rows of the named changes as they read now, which every tab of the thread then shows: a card's,
- * or every change a new message declined, which can span earlier cards.
- */
-export async function readCards(
+/** The card's rows as they read now, which every tab of the thread then shows. */
+async function readCards(
   admin: Admin,
-  organizationId: string,
+  ctx: ActionContext,
   threadId: string,
-  keys: readonly string[],
+  keys: string[],
 ): Promise<AiThreadRow[] | null> {
   const { data, error } = await admin
     .from('ai_thread_items')
     .select('idempotency_key, sequence, kind, status, body')
-    .eq('organization_id', organizationId)
+    .eq('organization_id', ctx.orgId)
     .eq('thread_id', threadId)
     .in('idempotency_key', keys)
-    .limit(keys.length);
+    .limit(AI_APPROVALS_PER_CARD);
   if (error) {
     logError('aiApprovals: card read failed', error);
     return null;
@@ -238,7 +239,7 @@ export async function decideAiApprovals(
   const refusal = typeof decided === 'string' ? decided : decided.verdict === 'ok' ? null : decided.verdict;
   const rows = await readCards(
     admin,
-    ctx.orgId,
+    ctx,
     input.threadId,
     card.approvals.map((approval) => approval.item_key),
   );

@@ -108,8 +108,9 @@ const cardState = () => {
 }
 
 // A new message declines the waiting card (werk-flow/werkflow-planning#862): only a turn that starts
-// in the author's thread denies it, nothing is created, and this tab and the others hear the card.
-// A message sent for another organization, or one the switch refuses, leaves the card waiting.
+// in the author's thread denies it, nothing is created, and this tab and the others hear the card, even
+// while the thread's rows cannot be read. A message sent for another organization, or one the switch
+// refuses, leaves the card waiting.
 {
   const approvalId = await propose();
   assert.equal((await postTurn('Lieber morgen', { organizationId: ORGANIZATION_B })).status, 403);
@@ -121,7 +122,9 @@ const cardState = () => {
   assert.equal(cardState(), 'pending', 'a refused message leaves the card waiting');
   setting.enabled = true;
   world.liveSends.length = 0;
+  world.failingTables.add('ai_thread_items');
   const response = await postTurn('Lieber morgen');
+  world.failingTables.clear();
   assert.equal(response.status, 200);
   const stream = await response.clone().text();
   await readTurn(world, response);

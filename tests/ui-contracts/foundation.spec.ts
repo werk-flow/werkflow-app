@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import { nextFrames } from '../audit/support/layout-measure';
+import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { appFonts } from './app-fonts';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
@@ -234,6 +235,14 @@ test('each stand-in is as wide and as high as its font', async ({ page }) => {
     expect(width, report).toBeLessThan(1.5);
     expect(height, report).toBe(0);
   }
+});
+
+test('the chat specimen keeps one filled action beside its two proposals', async ({ page }, testInfo) => {
+  await openContractFixture(page, 'chat-page', {
+    stylesheet: true,
+    heading: 'Heizkörper im Besprechungsraum',
+  });
+  await expectPrimaryActions(page, 'foundation:chat-page', testInfo);
 });
 
 for (const width of [375, 1280, 1920]) {

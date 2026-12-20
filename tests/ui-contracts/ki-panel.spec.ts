@@ -9,7 +9,7 @@ import { openContractFixture } from './open-fixture';
 // The WerkFlow KI panel of a job page (werk-flow/werkflow-planning#540) is the
 // chat of `/ki`: a change WerkFlow KI proposed in its thread waits on the
 // same card below its answer, beside the panel's composer
-// (werk-flow/werkflow-planning#536, #862).
+// (werk-flow/werkflow-planning#536, werk-flow/werkflow-planning#862).
 
 const proposedAnfrage: AiToolRow = {
   key: 'k:tool:1',

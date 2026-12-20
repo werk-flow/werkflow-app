@@ -210,7 +210,7 @@ function without<Entry>(all: Readonly<Record<string, Entry>>, threadId: string):
  * The card that waits for the person stands below its turn's answer, ready to decide, while no answer is
  * written; the composer stays, and a new message declines the card (start_ai_turn_declining_cards). A
  * decision on its way keeps its card in its own thread, even one that expires meanwhile, busy through a
- * switch to another chat and back, and its failure stays visible: on the card while it waits, else above
+ * switch to another chat and back, and its failure stays visible: on its card while that waits, else above
  * the composer.
  */
 function useKiInput({
@@ -288,7 +288,7 @@ function useKiInput({
       : null;
   const composer = (
     <>
-      {!card && <ErrorText>{refused?.message}</ErrorText>}
+      {refused?.turn !== card?.turn && <ErrorText>{refused?.message}</ErrorText>}
       {children}
     </>
   );

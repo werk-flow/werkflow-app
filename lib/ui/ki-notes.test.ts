@@ -41,9 +41,16 @@ test('the office roles read that an offer draft saves in place as „KI-Entwurf�
     );
 });
 
+test('every role treats a phone number in an answer or on a card as unverified', () => {
+  for (const role of ROLES)
+    expect(KI_NOTES[role].join(' ')).toContain(
+      'Telefonnummer in meiner Antwort oder auf einer Karte ist ungeprüft',
+    );
+});
+
 test('the office roles also treat an IBAN or a recipient on a card as unverified', () => {
   for (const role of ['admin', 'buero'] as const)
-    expect(KI_NOTES[role].join(' ')).toContain('eine IBAN oder ein Empfänger auf einer Karte ist ungeprüft');
+    expect(KI_NOTES[role].join(' ')).toContain('ebenso eine IBAN oder ein Empfänger auf einer Karte');
 });
 
 test('the line under the composer says it can be wrong, and for the office that an offer is only a draft', () => {

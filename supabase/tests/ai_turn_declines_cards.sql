@@ -27,10 +27,13 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('ae700000-0000-4000-8000-000000000010', 'ae700000-0000-4000-8000-000000000002', 'buero'),
 ('ae700000-0000-4000-8000-000000000011', 'ae700000-0000-4000-8000-000000000002', 'buero');
 
--- Starts a turn of the author in the thread; returns its verdict and the keys it declined.
+-- Starts a turn of the author in the thread; returns its verdict and each row it declined as
+-- `key/state`, the state its thread row reads after the decline.
 create function pg_temp.send(p_org uuid, p_command text) returns table (verdict text, declined text[])
 language sql as $$
-  select started.verdict, started.declined
+  select started.verdict, array(
+    select row_item ->> 'idempotency_key' || '/' || (row_item -> 'body' -> 'approval' ->> 'state')
+    from jsonb_array_elements(started.declined) row_item)
   from public.start_ai_turn_declining_cards(p_org, 'ae700000-0000-4000-8000-000000000002',
     'ae700000-0000-4000-8000-000000000020', 'Anfrage', p_command, 'Nachricht ' || p_command, 1000000,
     '{}', 5, 10000000) started;
@@ -93,8 +96,11 @@ begin
   -- Another organization's call finds no thread and declines nothing.
   begin
     perform pg_temp.send('ae700000-0000-4000-8000-000000000011', 'foreign');
-  exception when others then
-    null;
+    raise exception 'A call for another organization started a turn in the thread';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'ai_thread_not_found' then
+      raise;
+    end if;
   end;
   if pg_temp.state('turn-1:tool:1') is distinct from 'pending/pending' then
     raise exception 'A call for another organization declined the card';
@@ -124,7 +130,7 @@ declare
   v_sent record;
 begin
   select * into v_sent from pg_temp.send('ae700000-0000-4000-8000-000000000010', 'turn-2');
-  if v_sent.verdict is distinct from 'started' or v_sent.declined is distinct from array['turn-1:tool:1'] then
+  if v_sent.verdict is distinct from 'started' or v_sent.declined is distinct from array['turn-1:tool:1/denied'] then
     raise exception 'A started turn did not decline the waiting card: % %', v_sent.verdict, v_sent.declined;
   end if;
   if pg_temp.state('turn-1:tool:1') is distinct from 'denied/denied' then

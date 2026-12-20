@@ -38,7 +38,10 @@ function Values({ fields }: { fields: readonly (readonly [string, string])[] }) 
   );
 }
 
-/** The two proposals the KI chat makes most: an Anfrage from a call, and a goods receipt from a Lieferschein. */
+/**
+ * The two proposals the KI chat makes most: an Anfrage from a call, and a goods receipt from a Lieferschein.
+ * The Anfrage's action is outlined, as while the composer holds a message, so the view keeps one filled action.
+ */
 function Proposals() {
   const [booked, setBooked] = useState(false);
   return (
@@ -52,6 +55,7 @@ function Proposals() {
             label: 'Anfrage anlegen',
             icon: <Inbox aria-hidden="true" />,
             pending: false,
+            secondary: true,
             onClick: () => undefined,
           }}
           onEdit={() => document.getElementById('beispiel-nachricht')?.focus()}

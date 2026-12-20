@@ -1,3 +1,4 @@
+import { Constants } from '@werkflow/database-types';
 import { z } from '@/lib/zod';
 
 // What `start_ai_turn_declining_cards` answers (lib/ai/turn.ts): ids only when the turn started.
@@ -22,8 +23,18 @@ export const turnStartSchema = z.discriminatedUnion('verdict', [
   }),
 ]);
 
-/** A started turn's file items, by file id, and the item keys of the cards its message declined. */
+/** A started turn's file items, by file id, and the thread rows of the cards its message declined. */
 export const startedExtrasSchema = z.object({
   files: z.array(z.object({ fileId: z.string(), sequence: z.number() })).default([]),
-  declined: z.array(z.string()).default([]),
+  declined: z
+    .array(
+      z.object({
+        idempotency_key: z.string(),
+        sequence: z.number(),
+        kind: z.string(),
+        status: z.enum(Constants.public.Enums.ai_thread_item_status),
+        body: z.unknown(),
+      }),
+    )
+    .default([]),
 });
