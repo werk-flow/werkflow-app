@@ -22,7 +22,7 @@ import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
-import { resendableQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
+import { afterSaved, resendableQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiDisclaimer, focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
@@ -82,7 +82,8 @@ function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): rea
   const saved: readonly TimelineEntry[] = view?.window?.messages ?? [];
   if (!live) return eachFileOnce(saved);
   // The answer shows from the send on, so its step and Stopp answer in the first frame.
-  const turn = [...live.files, live.user, answerMessage(live)];
+  const sent = [...live.files, live.user, answerMessage(live)];
+  const turn = live.started ? sent : afterSaved(saved, sent);
   const keys = new Set(turn.map((message) => message.key));
   // The turn's rows stay: they come saved, from its stream and its live channel.
   return eachFileOnce([...saved.filter((message) => !keys.has(message.key)), ...turn]);

@@ -24,14 +24,30 @@ const RESENDABLE = new Set<string>(
   ),
 );
 
-/** Whether a turn made something that stays: a draft, a change that ran, or a file of WerkFlow KI. */
+/**
+ * A sent turn before the server gives it its sequences: after the newest saved row, where they will place
+ * it. At sequence 0 it would stand above a long chat's history, outside the rows the timeline renders.
+ */
+export function afterSaved<Entry extends { sequence: number }>(
+  saved: readonly { sequence: number }[],
+  sent: readonly Entry[],
+): Entry[] {
+  const last = saved.reduce((newest, entry) => Math.max(newest, entry.sequence), 0);
+  return sent.map((entry, index) => ({ ...entry, sequence: last + 1 + index }));
+}
+
+/**
+ * Whether a turn made, or may have made, something that stays: a draft, a change that ran, or a file of
+ * WerkFlow KI. A draft call without its result may have saved its draft, so it counts.
+ */
 function turnMadeSomething(entries: readonly AiThreadEntry[], key: string): boolean {
   const command = commandOf(key);
   return entries.some(
     (entry) =>
       commandOf(entry.key) === command &&
       ((entry.role === 'tool' &&
-        ((entry.control === 'draft' && entry.outcome === 'ok') || entry.approval?.state === 'executed')) ||
+        ((entry.control === 'draft' && (entry.outcome === 'ok' || entry.outcome === null)) ||
+          entry.approval?.state === 'executed')) ||
         (entry.role === 'file' && entry.file.origin === 'agent')),
   );
 }

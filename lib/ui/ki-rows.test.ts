@@ -9,6 +9,7 @@ import type {
 } from '@/lib/ai/thread-types';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import {
+  afterSaved,
   approvalShownState,
   failureExplanation,
   questionAnswer,
@@ -20,6 +21,7 @@ import {
   toolDetailLines,
   waitingApprovals,
 } from '@/lib/ui/ki-rows';
+import { timelineRange } from '@/lib/ui/ki-timeline-range';
 
 type TextMessage = Extract<AiChatMessage, { role: 'user' | 'assistant' }>;
 
@@ -385,4 +387,29 @@ test('a failed question must be complete, text-only and from the latest turn', (
       false,
     ),
   ).toBeNull();
+});
+
+test("a sent turn stands after a long chat's history before the server gives it its sequences", () => {
+  const history = Array.from({ length: 20 }, (_, turn) => [
+    message(`old${turn}:user`, 2 * turn + 1),
+    message(`old${turn}:assistant`, 2 * turn + 2),
+  ]).flat();
+  const sent = [message('new:user', 0), message('new:assistant', 0, { status: 'streaming' })];
+  const keys = timelineEntries([...history, ...afterSaved(history, sent)]).map((entry) => entry.key);
+  expect(keys.slice(-2)).toEqual(['new:user', 'new:assistant']);
+  // The timeline renders its latest rows first, so the running answer and its Stopp are among them.
+  const { start, end } = timelineRange(keys, new Map(), null);
+  expect(keys.slice(start, end)).toContain('new:assistant');
+});
+
+test('a draft call without its result may have saved its draft, so its question is not sent again', () => {
+  const turn = [
+    message('a:user', 1, { text: 'Leg ein Angebot an' }),
+    tool('a:tool:2', 2, { control: 'draft', status: 'streaming', outcome: null }),
+    message('a:assistant', 3, { status: 'failed', failure: INTERRUPTED }),
+  ];
+  expect(resendableQuestion(turn, false)).toBeNull();
+  expect(failureExplanation(turn, { key: 'a:assistant', failure: INTERRUPTED })).toBe(
+    `${INTERRUPTED} Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.`,
+  );
 });
