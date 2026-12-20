@@ -28,7 +28,7 @@ Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
-martin.kraemer@haustechnik-kraemer.de
+Admin
 Wochenzahlen
 Die Zahlen der ganzen Firma aus den letzten 12 Wochen, nie für einzelne Personen.
 Noch keine Wochenzahlen

@@ -9,6 +9,15 @@ export function SidebarLogoImage() {
   );
 }
 
+export function ProfileCardSkeleton() {
+  return (
+    <div className="flex items-center gap-2.5 px-2 py-1.5">
+      <Skeleton className="size-7 rounded-full" />
+      <Skeleton className="h-9 flex-1" />
+    </div>
+  );
+}
+
 /** The sidebar until its member is known: the server's first frame and the app shell's while it hydrates. */
 export function SidebarSkeleton({ search }: { search: boolean }) {
   return (
@@ -23,9 +32,8 @@ export function SidebarSkeleton({ search }: { search: boolean }) {
           <Skeleton key={index} className="h-4 w-32" />
         ))}
       </nav>
-      <div className="flex items-center gap-2 border-t px-2 pt-2">
-        <Skeleton className="size-7 rounded-full" />
-        <Skeleton className="h-8 flex-1" />
+      <div className="border-t pt-2">
+        <ProfileCardSkeleton />
       </div>
     </>
   );
