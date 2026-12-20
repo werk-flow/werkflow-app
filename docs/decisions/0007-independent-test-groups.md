@@ -224,3 +224,9 @@ Decided for the CI hill climb, as an owner priority. werk-flow/werkflow-app#694 
 3. A failed `audit:visual` still starts no repair mode.
 
 Measured with `scripts/ci-plan.ts` on 9 merges of 2026-11-27: 7 gain the group. 5 of the 7 add a visual shard of about 10 job-minutes (about 5 min of setup and 5 min of tests). The other 2 fit it into their existing visual shards. 19 of the last 30 merges on `main`, about 12 hours, select it: 17 product changes and 2 reference updates, no tooling change. That is at most about 190 job-minutes per 30 merges, about 4 % of the 9,000-minute daily guard if 60 merges land in a day.
+
+## Amendment 2026-12-20: four workers on a Boat machine
+
+The owner approved a trial and, if it held, the switch. A Boat machine runs up to four groups at once by default (`scripts/verify.ts`); a workstation and CI keep one, and `--jobs` or `WERKFLOW_VERIFY_JOBS` still sets any count. The component contracts now share the workers too (`overlapsNeighbours`): they need no server, account or test world. SQL groups and groups that measure time still run alone, so this changes no verdict. The 2026-09-25 default followed a six-core workstation sharing one server; a Boat `large` machine has 8 vCPU and 16 GB to itself.
+
+Measured on 2026-12-20, each run on its own machine, at `main` `ed05e9479`, with the 27 groups of a screen package's run: the 9 component areas, 9 layout groups, 3 visual groups, a lab group and 5 golden groups. One worker passed all 27 in 68.6 min for $0.087. Four workers passed all 27 twice, in 30.0 and 38.5 min, for $0.041 and $0.052; the second machine ran every group, contracts included, about 1.4 times slower. A shared layout group ran about 1.25 times longer, as the four share the server. The contracts' slowest test took 6.4 s against 6.1 s alone, under its 15 s timeout, and memory peaked at 8.4 GB.

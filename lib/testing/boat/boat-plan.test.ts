@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cheapLocalReason, cheapPlanReason, prepareAndRun, uncommittedReason } from './verify-on-boat';
+import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
 const plan = (...runs: string[]) =>
@@ -240,4 +241,15 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs each comm
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);
   expect(uncommittedReason([])).toBeUndefined();
+});
+
+test("a workstation's worker count reaches the Boat machine, which reads none of its environment", () => {
+  expect(boatArguments(['--group', 'audit:visual'], { WERKFLOW_VERIFY_JOBS: '1' })).toEqual([
+    '--group',
+    'audit:visual',
+    '--jobs',
+    '1',
+  ]);
+  expect(boatArguments(['--jobs', '2'], { WERKFLOW_VERIFY_JOBS: '1' })).toEqual(['--jobs', '2']);
+  expect(boatArguments(['--fresh'], {})).toEqual(['--fresh']);
 });

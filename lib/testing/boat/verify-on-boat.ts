@@ -36,6 +36,7 @@ import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
 import { runScript, shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
+import { boatArguments } from './boat-arguments';
 import { gitEnvironment } from './git-environment';
 import { acquireMachine, keepMachine, runLife, withMachine } from './machine-reuse';
 import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
@@ -458,7 +459,7 @@ export async function verifyOnBoat(
   readKey: () => BoatKeyReading = readBoatKey,
 ): Promise<BoatOutcome> {
   return withBoatKey(localReason(args, env), readKey, (key, signal) =>
-    prepareAndRun(args, repository, key, signal),
+    prepareAndRun(boatArguments(args, env), repository, key, signal),
   );
 }
 

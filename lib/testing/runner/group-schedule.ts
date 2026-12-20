@@ -139,11 +139,12 @@ export function changedTestsFirstBlock(failedFirstTierGroupIds: readonly string[
 /**
  * Whether a group shares the schedule's workers with its neighbours. The static gates and the unit
  * suite only read the checkout, so they overlap one another: CI's fast job runs them in one
- * `--jobs` run (scripts/ci/job.ts). A browser group overlaps unless its timing needs the machine
- * alone. A SQL group and the component contracts run alone.
+ * `--jobs` run (scripts/ci/job.ts). The component contracts need no server, account or test world,
+ * and four at once on a Boat machine kept their slowest test under half its timeout. A browser
+ * group overlaps unless its timing needs the machine alone. A SQL group runs alone.
  */
 export function overlapsNeighbours(kind: string, exclusive: boolean): boolean {
-  return ['static', 'unit'].includes(kind) || (['audit', 'golden'].includes(kind) && !exclusive);
+  return ['static', 'unit', 'ui'].includes(kind) || (['audit', 'golden'].includes(kind) && !exclusive);
 }
 
 /**
