@@ -348,6 +348,7 @@ const sectionQuerySchema = z.object({
   clientIds: z.array(z.string()),
   pageSize: z.number(),
   undated: z.boolean().optional(),
+  withClient: z.boolean().optional(),
 });
 const jobQueriesSchema = z.object({
   active: sectionQuerySchema.optional(),
@@ -356,8 +357,9 @@ const jobQueriesSchema = z.object({
 
 /**
  * `list_job_entries_page`: the open jobs of the organization the call names,
- * an employee's only when assigned, and only those without a date when the
- * query asks for none (`undated`). Every seeded job is open, so the parked
+ * an employee's only when assigned, only those without a date when the query
+ * asks for none (`undated`), and only those with a customer when it asks for
+ * one (`withClient`). Every seeded job is open, so the parked
  * and finished sections hold none. Like the database, it counts a section a
  * query names even when its page is off, and lists it only when on.
  */
@@ -377,7 +379,8 @@ function jobEntriesPage(world: AiTurnWorld, args: Row) {
         query !== undefined &&
         (matches(row.title, query.search) || matches(row.job_number, query.search)) &&
         (query.clientIds.length === 0 || query.clientIds.includes(String(row.client_id))) &&
-        (!query.undated || row.planned_date === null),
+        (!query.undated || row.planned_date === null) &&
+        (!query.withClient || row.client_id !== null),
     );
     const entries = (query?.enabled ? found.slice(0, query.pageSize) : []).map((row) => ({
       id: row.id,

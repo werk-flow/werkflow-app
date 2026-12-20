@@ -17,7 +17,7 @@ import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-typ
 import type { OrgRole } from '@/lib/roles';
 import { greeting } from '@/lib/ui/greeting';
 import { KI_FIRST_CONTACT } from '@/lib/ui/ki-first-contact';
-import { type KiStarter, kiStarterCard } from '@/lib/ui/ki-starters';
+import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiReuseQuestion, useKiComposer } from './ki-composer';
@@ -360,7 +360,7 @@ export function KiChat(props: {
   /** The server's instant of the page: the greeting and the chat list go by it while the page hydrates. */
   renderedAt: string;
   /** The start's questions from the person's own work (lib/ai/starters.ts). */
-  starters: readonly KiStarter[];
+  starters: KiStarterRead;
 }): React.JSX.Element {
   'use memo';
   const chat = useKiChat(props);
@@ -374,13 +374,14 @@ export function KiChat(props: {
     props.organizationId,
     chat,
     <KiIntro role={props.role} now={now}>
-      {props.starters.length > 0 && (
+      {(props.starters.starters.length > 0 || props.starters.failed) && (
         <ChatStarters
           kind="ready"
           // The phone's start keeps its notes above „Letzte Chats“ until they move onto the cards that
           // need them (werk-flow/werkflow-planning#862, c2); the cards would push the chats out of view.
           desktopOnly
-          items={props.starters.map((starter) => {
+          failed={props.starters.failed}
+          items={props.starters.starters.map((starter) => {
             const card = kiStarterCard(starter, new Date(now));
             return {
               key: starter.kind,

@@ -1,7 +1,8 @@
 // The questions WerkFlow KI's start offers (werk-flow/werkflow-planning#862), through the real
 // membership resolution and page readers: each figure comes from the caller's organization only,
 // an employee's from assigned work only, the Anfrage card only for the office, which alone can
-// read an Anfrage, and a failed read leaves its card out. The undated question reaches its tool.
+// read an Anfrage, and a failed read leaves its card out and says so. The customer card finds the
+// first work with a customer however much comes before it. The undated question reaches its tool.
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { IDS, callTool, installAiToolWorld } from './ai-tool-world';
@@ -31,7 +32,9 @@ async function startersAs(role: 'admin' | 'buero' | 'employee', organizationId =
   world.rpcCalls = [];
   const auth = await resolveActionContext();
   if (!auth.success) throw new Error(`${role} must resolve`);
-  return readKiStarters(auth.context);
+  const read = await readKiStarters(auth.context);
+  assert.equal(read.failed, false, `${role}: every read succeeds`);
+  return read.starters;
 }
 
 // The office: the undated job of its own (the assigned one has a date, the other organization's
@@ -89,9 +92,35 @@ assert.deepEqual(
   'open work without a date, and only of the own organization',
 );
 
-// A failed read leaves its card out; the others stay.
-world.failingTables.add('client_requests');
-assert.deepEqual(await startersAs('admin'), [
-  { kind: 'ohne_termin', count: 1 },
+// The customer card asks for work with a customer, so ten earlier entries without one never hide it.
+const jobs = world.tables.jobs ?? [];
+const [template] = jobs;
+if (!template) throw new Error('the world seeds jobs');
+world.tables.jobs = [
+  ...Array.from({ length: 10 }, (_, n) => ({
+    ...template,
+    id: `38000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
+    client_id: null,
+    title: `Ohne Kunde ${n}`,
+  })),
+  ...jobs,
+];
+assert.deepEqual(
+  (await startersAs('admin')).find((card) => card.kind === 'kunde'),
   { kind: 'kunde', customer: 'Müller Haustechnik', count: 2 },
-]);
+  'work without a customer before it must not hide the customer card',
+);
+world.tables.jobs = jobs;
+
+// A failed read leaves its card out, the others stay, and the start learns that one is missing.
+world.failingTables.add('client_requests');
+signInAs(world, 'admin');
+const auth = await resolveActionContext();
+if (!auth.success) throw new Error('admin must resolve');
+assert.deepEqual(await readKiStarters(auth.context), {
+  starters: [
+    { kind: 'ohne_termin', count: 1 },
+    { kind: 'kunde', customer: 'Müller Haustechnik', count: 2 },
+  ],
+  failed: true,
+});

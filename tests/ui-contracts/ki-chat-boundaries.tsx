@@ -62,6 +62,8 @@ declare global {
     uiContractKiOpenThreadId?: string;
     /** Set by the spec: the start's questions from the person's own work. */
     uiContractKiStarters?: KiStarter[];
+    /** Set by the spec: one of the start's reads failed. */
+    uiContractKiStartersFailed?: boolean;
     /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
     uiContractKiShowChat: (shown: boolean) => void;
   }
@@ -216,7 +218,10 @@ export function KiChatContractFixture(): React.JSX.Element {
               }}
               initialWindow={null}
               renderedAt="2026-11-26T10:00:00.000Z"
-              starters={window.uiContractKiStarters ?? []}
+              starters={{
+                starters: window.uiContractKiStarters ?? [],
+                failed: window.uiContractKiStartersFailed ?? false,
+              }}
             />
           )}
         </main>

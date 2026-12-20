@@ -22,6 +22,8 @@ export type JobListQuery = {
   dateTo: string;
   /** Only entries without a date: WerkFlow KI's „ohne Termin“ (`list_job_entries_page`). */
   undated?: boolean;
+  /** Only entries with a customer of their own: the KI start's customer card. */
+  withClient?: boolean;
   enabled: boolean;
 };
 const single = (value: string | string[] | undefined): string => (typeof value === 'string' ? value : '');

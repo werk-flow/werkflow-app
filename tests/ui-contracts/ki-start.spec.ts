@@ -209,3 +209,25 @@ test('without a question from its own work the start shows no section for them',
   await expect(page.getByRole('heading', { level: 2, name: /^Guten / })).toBeVisible();
   await expect(starters(page)).toHaveCount(0);
 });
+
+test('a failed read keeps the questions that loaded and says one is missing, with a retry', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractKiStartersFailed = true;
+  });
+  await openWithStarters(page, 1280, STARTERS.slice(0, 1));
+  await expect(
+    starters(page).getByRole('button', { name: /^Welche Aufträge haben noch keinen/ }),
+  ).toBeVisible();
+  await expect(starters(page)).toContainText('Nicht alle Fragen aus deinem Betrieb konnten geladen werden');
+  await expect(starters(page).getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+});
+
+test('when every read failed the start still says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractKiStartersFailed = true;
+  });
+  await openWithStarters(page, 1280, []);
+  await expect(starters(page).getByRole('button')).toHaveText(['Erneut versuchen']);
+});

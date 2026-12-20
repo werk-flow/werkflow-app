@@ -7,7 +7,7 @@ import { countJobListEntries, readJobListPage } from '@/lib/jobs/list-server';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { KiStarter } from '@/lib/ui/ki-starters';
+import type { KiStarter, KiStarterRead } from '@/lib/ui/ki-starters';
 
 // The questions WerkFlow KI's start offers from the person's own work
 // (werk-flow/werkflow-planning#862): each with the figure it is about, read as
@@ -37,17 +37,14 @@ async function parkedCard(context: ActionContext): Card {
 async function customerCard(context: ActionContext): Card {
   const off = jobListQuery({ enabled: false });
   const page = await readJobListPage(context, {
-    active: jobListQuery({ direction: 'asc', pageSize: 10 }),
+    // Only work with a customer of its own, so a page of one finds it however much comes before.
+    active: jobListQuery({ direction: 'asc', pageSize: 1, withClient: true }),
     parked: off,
     archived: off,
   });
   if (page === 'load_failed') return page;
-  const clientOf = new Map(
-    [...page.jobs, ...page.projects].map((entry) => [entry.id, entry.clientId] as const),
-  );
-  const clientId = page.pagination.pages.active.entries
-    .map((entry) => clientOf.get(entry.id))
-    .find((id) => typeof id === 'string');
+  const [first] = page.pagination.pages.active.entries;
+  const clientId = [...page.jobs, ...page.projects].find((entry) => entry.id === first?.id)?.clientId;
   const customer = clientId ? page.clientMap[clientId] : undefined;
   if (!clientId || !customer) return null;
   const count = await countJobListEntries(context, 'active', jobListQuery({ clientIds: [clientId] }));
@@ -84,10 +81,10 @@ async function requestCard({ orgId }: ActionContext): Card {
 
 /**
  * The start's questions for the caller, in the order the start shows them. A
- * read that fails leaves its card out and is logged: the cards are a way in,
- * and the composer answers every question without them.
+ * read that fails leaves its card out, is logged, and marks the read failed,
+ * so the start says so and offers a retry.
  */
-export async function readKiStarters(context: ActionContext): Promise<KiStarter[]> {
+export async function readKiStarters(context: ActionContext): Promise<KiStarterRead> {
   const findsWork = auftraegeFinden.roles.includes(context.role);
   const readsRequests = anfrageLesen.roles.includes(context.role);
   const cards = await Promise.all([
@@ -96,6 +93,10 @@ export async function readKiStarters(context: ActionContext): Promise<KiStarter[
     findsWork ? parkedCard(context) : null,
     findsWork ? customerCard(context) : null,
   ]);
-  if (cards.includes('load_failed')) logError('ki starters: a read failed');
-  return cards.filter((card): card is KiStarter => card !== null && card !== 'load_failed');
+  const failed = cards.includes('load_failed');
+  if (failed) logError('ki starters: a read failed');
+  return {
+    starters: cards.filter((card): card is KiStarter => card !== null && card !== 'load_failed'),
+    failed,
+  };
 }

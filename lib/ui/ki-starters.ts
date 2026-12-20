@@ -13,6 +13,9 @@ export type KiStarter =
   | { kind: 'kunde'; customer: string; count: number }
   | { kind: 'anfrage'; number: string; customer: string | null; receivedAt: string };
 
+/** The start's questions as the server read them; `failed` when a read failed and its card is missing. */
+export type KiStarterRead = { starters: KiStarter[]; failed: boolean };
+
 export type KiStarterCard = {
   /** The card's question. */
   question: string;

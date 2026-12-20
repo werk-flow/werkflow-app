@@ -1,6 +1,7 @@
 import { type LucideIcon, MessageCircleQuestion, Sparkles } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -132,10 +133,11 @@ export type ChatStarterItem = {
  * Questions from the person's own work under the introduction („Aus deinem Betrieb“), in panel-filled
  * cards: two columns from the tablet on, one on the phone, which shows the first three. While the
  * page loads, a placeholder holds each card's place: `questionLines` gives the lines of each question.
+ * A failed read keeps the cards that loaded and offers to read the page again.
  */
 export function ChatStarters(
   props: (
-    | { kind: 'ready'; items: readonly ChatStarterItem[] }
+    | { kind: 'ready'; items: readonly ChatStarterItem[]; failed?: boolean }
     | { kind: 'loading'; questionLines: readonly number[] }
   ) & {
     /** Leaves the phone out, where the cards would push what follows below the composer. */
@@ -189,13 +191,20 @@ export function ChatStarters(
       ) : (
         <Skeleton className="h-lh w-28 text-xs" />
       )}
-      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-2.5">
-        {cards.map((card, index) => (
-          <li key={card.key} className={cn('flex', index >= 3 && 'max-md:hidden')}>
-            {card}
-          </li>
-        ))}
-      </ul>
+      {cards.length > 0 && (
+        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-2.5">
+          {cards.map((card, index) => (
+            <li key={card.key} className={cn('flex', index >= 3 && 'max-md:hidden')}>
+              {card}
+            </li>
+          ))}
+        </ul>
+      )}
+      {props.kind === 'ready' && props.failed && (
+        <RegionLoadError title="Nicht alle Fragen aus deinem Betrieb konnten geladen werden">
+          Du kannst trotzdem unten fragen.
+        </RegionLoadError>
+      )}
     </section>
   );
 }

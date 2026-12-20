@@ -1,9 +1,11 @@
 -- WerkFlow KI's start asks „Welche Aufträge haben noch keinen Termin?“, and
 -- auftraege_finden answers it (werk-flow/werkflow-planning#862).
 --
--- list_job_entries_page takes a query key `undated`: when true, a section
+-- list_job_entries_page takes two query keys. `undated`: when true, a section
 -- keeps only the entries without a date (a job's planned_date, a project's
--- planned_start_date). A query without the key filters as before, so the
+-- planned_start_date). `withClient`: when true, only the entries with a
+-- customer of their own, so the start's customer card finds the first-due one
+-- in a page of one. A query without the keys filters as before, so the
 -- previous build reads the same pages.
 --
 -- Signature, result, owner, security and grants stay as before; the rest of
@@ -74,6 +76,7 @@ AS $function$
           and (e.entry_date is null or coalesce(query->>'dateFrom','')='' or e.entry_date >= (query->>'dateFrom')::date)
           and (e.entry_date is null or coalesce(query->>'dateTo','')='' or e.entry_date <= (query->>'dateTo')::date)
           and (not coalesce((query->>'undated')::boolean,false) or e.entry_date is null)
+          and (not coalesce((query->>'withClient')::boolean,false) or e.client_id is not null)
       ), page as (
         select * from matching order by
           case when query->>'sort'='datum' and query->>'direction'='asc' then entry_date end asc nulls last,
