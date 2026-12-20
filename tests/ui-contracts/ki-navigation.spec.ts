@@ -38,6 +38,28 @@ async function openChat(page: Page): Promise<void> {
   );
 }
 
+test('„Chats durchsuchen“ searches only the chats, and a found chat opens in place', async ({ page }) => {
+  await openChat(page);
+  await threadLink(page, 'Material für die Heizung').click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Chats durchsuchen' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Chats durchsuchen', exact: true });
+  await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill('Kupfer');
+  const found = dialog
+    .getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true })
+    .getByRole('link', { name: /Entlüften/ });
+  await expect(found).toContainText('Für den Lindenhof brauchst du 15er Kupfer.');
+  await found.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entlüften' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_B);
+  expect(await page.evaluate(() => window.uiContractSearchReads)).toEqual([
+    { query: 'Kupfer', sources: ['chats'] },
+  ]);
+});
+
 async function setWindow(page: Page, threadId: string, value: AiThreadWindow): Promise<void> {
   await page.evaluate(
     ([id, next]) => {

@@ -210,8 +210,15 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   gt(column: string, value: string): this {
     return this.where((row) => String(row[column]) > value);
   }
-  /** PostgREST's `match`, Postgres `~`, for patterns that read the same in JavaScript; any other operator throws. */
+  /**
+   * PostgREST's `match`, Postgres `~`, for patterns that read the same in JavaScript, and `ilike` with `%` as
+   * its only wildcard; any other operator throws.
+   */
   filter(column: string, operator: string, value: string): this {
+    if (operator === 'ilike') {
+      const matches = ilikeMatcher(value);
+      return this.compare(column, (field) => typeof field === 'string' && matches(field));
+    }
     if (operator !== 'match') throw new Error(`in-memory admin: filter ${operator} is not modeled`);
     const pattern = new RegExp(value, 'u');
     return this.compare(column, (field) => typeof field === 'string' && pattern.test(field));

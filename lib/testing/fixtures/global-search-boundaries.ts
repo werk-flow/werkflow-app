@@ -19,6 +19,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import type { SearchSource } from '@/lib/search/global-search';
 import { ID_BATCH_SIZE } from '@/lib/supabase/query-batches';
 
 type Row = Record<string, unknown>;
@@ -387,7 +388,7 @@ const LIST_FUNCTIONS = [
 async function search(
   input: {
     organizationId?: string;
-    sources?: Array<'kunden' | 'auftraege' | 'anfragen' | 'anlagen' | 'dokumente'>;
+    sources?: SearchSource[];
   } = {},
 ) {
   world.rpcCalls = [];
@@ -615,5 +616,87 @@ for (const answer of ['error', 'malformed'] as const) {
   );
 }
 otherMatchBatch = 'answer';
+
+// Chats with WerkFlow KI (werk-flow/werkflow-planning#862): every role finds its own chats in the
+// organization by title or message text, latest first, with the words around the match. Never a
+// coworker's chat in the same organization, nor a chat in another organization, its own included; and
+// no chats group where WerkFlow KI is not released or is switched off. A failed read fails the group.
+{
+  const released = process.env.AI_ORGANIZATION_IDS;
+  process.env.AI_ORGANIZATION_IDS = `${ORGANIZATION_A},${ORGANIZATION_B}`;
+  const foreignUserId = '31000000-0000-4000-8000-000000000002';
+  const chat = (n: number, organizationId: string, userId: string, title: string, texts: string[]): Row => ({
+    id: `3d000000-0000-4000-8000-00000000000${n}`,
+    organization_id: organizationId,
+    user_id: userId,
+    title,
+    updated_at: `2026-12-0${n}T09:00:00.000Z`,
+    // The stand-in database joins no tables: the thread carries the items its embed reads.
+    ai_thread_items: texts.map((text, index) => ({
+      kind: index % 2 === 0 ? 'user_message' : 'assistant_message',
+      sequence: index + 1,
+      body: { text },
+    })),
+  });
+  const ownByTitle = chat(1, ORGANIZATION_A, CALLER_ID, 'Heizung Lindenhof', ['Was fehlt noch?']);
+  const ownByText = chat(2, ORGANIZATION_A, CALLER_ID, 'Material', [
+    'Welche Rohre brauchen wir?',
+    `${'Zuerst misst du die Strecke. '.repeat(6)}Für den Lindenhof brauchst du 15er Kupfer.`,
+  ]);
+  world.tables.ai_threads = [
+    ownByTitle,
+    ownByText,
+    chat(3, ORGANIZATION_A, CALLER_ID, 'Entlüften', ['Wie entlüfte ich den Heizkörper?']),
+    chat(4, ORGANIZATION_A, coworkerId, 'Bad Lindenhof', ['Lindenhof, zweiter Stock']),
+    chat(5, ORGANIZATION_B, foreignUserId, 'Lindenhof', ['Lindenhof']),
+    chat(6, ORGANIZATION_B, CALLER_ID, 'Lindenhof drüben', ['Lindenhof']),
+  ];
+  const switches = [ORGANIZATION_A, ORGANIZATION_B].map((organizationId) => ({
+    organization_id: organizationId,
+    enabled: true,
+    revision: 1,
+  }));
+  world.tables.ai_organization_settings = switches;
+  const chatsOf = async () => {
+    const result = await search({ sources: ['chats'] });
+    assert.equal(result.success, true, JSON.stringify(result));
+    return result.success ? result.groups : [];
+  };
+  for (const role of ['admin', 'buero', 'employee'] as const) {
+    signInAs(world, role);
+    const [group, ...rest] = await chatsOf();
+    assert.equal(rest.length, 0);
+    assert.ok(group?.status === 'loaded', `${role}'s chats group failed`);
+    assert.deepEqual(
+      group.hits.map((hit) => [hit.id, hit.href]),
+      [ownByText, ownByTitle].map((thread) => [thread.id, `/ki?chat=${String(thread.id)}`]),
+      `${role} finds only their own chats in this organization, latest first`,
+    );
+    assert.equal(group.total, 2);
+    assert.equal(group.moreHref, null);
+    assert.match(
+      group.hits[0]?.detail ?? '',
+      /^… .*Für den Lindenhof brauchst du/u,
+      'a text hit shows its match',
+    );
+    assert.equal(group.hits[1]?.detail, null, 'a title hit shows no message line');
+  }
+
+  // Switched off, or not released to the organization: no chats group, and no thread is read.
+  world.failingTables.add('ai_threads');
+  world.tables.ai_organization_settings = switches.map((row) => ({ ...row, enabled: false }));
+  assert.deepEqual(await chatsOf(), [], 'a switched-off organization searches no chats');
+  world.tables.ai_organization_settings = switches;
+  process.env.AI_ORGANIZATION_IDS = ORGANIZATION_B;
+  assert.deepEqual(await chatsOf(), [], 'an organization without WerkFlow KI searches no chats');
+  process.env.AI_ORGANIZATION_IDS = `${ORGANIZATION_A},${ORGANIZATION_B}`;
+  // A failed read fails the chats group, never an empty one.
+  assert.deepEqual(
+    (await chatsOf()).map((group) => [group.kind, group.status]),
+    [['chats', 'failed']],
+  );
+  world.failingTables.delete('ai_threads');
+  process.env.AI_ORGANIZATION_IDS = released;
+}
 
 console.info('global search boundaries hold');

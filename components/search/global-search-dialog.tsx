@@ -18,6 +18,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useClientRead } from '@/hooks/use-client-read';
+import { openChatInPlace } from '@/lib/ai/chat-opening';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
   GLOBAL_SEARCH_MIN_LENGTH,
@@ -30,7 +31,12 @@ import {
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_FAILED = 'Die Suche konnte nicht geladen werden.';
 
-export type GlobalSearchDialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
+export type GlobalSearchDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Searches only the person's chats with WerkFlow KI, as the chat page's „Chats durchsuchen“ does. */
+  scope?: 'chats';
+};
 
 type LoadedGroup = Extract<SearchGroup, { status: 'loaded' }>;
 
@@ -69,7 +75,13 @@ function ResultGroup({ group, onNavigate }: { group: LoadedGroup; onNavigate: ()
               variant="ghost"
               className="h-auto w-full flex-col items-stretch gap-0 rounded-none px-4 py-2.5 text-left font-normal"
             >
-              <Link href={hit.href} onClick={onNavigate}>
+              <Link
+                href={hit.href}
+                onClick={(event) => {
+                  if (group.kind === 'chats' && openChatInPlace(hit.id)) event.preventDefault();
+                  onNavigate();
+                }}
+              >
                 <span className="block truncate text-sm font-medium">{hit.title}</span>
                 {hit.detail && (
                   <span className="block truncate text-xs text-muted-foreground">{hit.detail}</span>
@@ -92,11 +104,13 @@ function ResultGroups({
   groups,
   query,
   organizationId,
+  chats,
   onNavigate,
 }: {
   groups: SearchGroup[];
   query: string;
   organizationId: string;
+  chats: boolean;
   onNavigate: () => void;
 }) {
   // The source the person retries now, and the groups earlier retries recovered.
@@ -130,7 +144,13 @@ function ResultGroups({
       group,
   );
   if (shown.every((group) => group.status === 'loaded' && group.hits.length === 0))
-    return (
+    return chats ? (
+      <EmptyState
+        title="Keine Treffer gefunden"
+        reason="Kein Titel und keine Nachricht deiner Chats enthält deine Suche."
+        nextStep="Prüfe die Schreibweise oder suche nach einem anderen Wort aus dem Chat."
+      />
+    ) : (
       <EmptyState
         title="Keine Treffer gefunden"
         reason="Zu deiner Suche passt nichts, was du sehen darfst."
@@ -179,7 +199,7 @@ function ResultsSkeleton() {
   );
 }
 
-function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
+function GlobalSearchPanel({ chats, onNavigate }: { chats: boolean; onNavigate: () => void }) {
   const { activeOrgId, activeOrg } = useOrganization();
   const [query, setQuery] = useState('');
   const [settledQuery, setSettledQuery] = useState('');
@@ -191,8 +211,13 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
   const organizationId = activeOrgId ?? '';
   // One read per settled query; a newer query cancels the read of the older one.
   const read = useClientRead({
-    read: (signal) => readInBackground('global-search', { organizationId, query: settledQuery }, signal),
-    deps: [organizationId, settledQuery],
+    read: (signal) =>
+      readInBackground(
+        'global-search',
+        { organizationId, query: settledQuery, sources: chats ? ['chats'] : undefined },
+        signal,
+      ),
+    deps: [organizationId, settledQuery, chats],
     enabled: Boolean(activeOrgId) && searchable,
     failureMessage: SEARCH_FAILED,
     keepPreviousData: true,
@@ -204,7 +229,13 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
     <>
       <SearchInput
         aria-label="Suchbegriff"
-        placeholder={fieldWorker ? 'Auftrag, Anlage oder Nummer' : 'Name, Telefon, Adresse, Nr.'}
+        placeholder={
+          chats
+            ? 'Titel oder Text eines Chats'
+            : fieldWorker
+              ? 'Auftrag, Anlage oder Nummer'
+              : 'Name, Telefon, Adresse, Nr.'
+        }
         value={query}
         onValueChange={setQuery}
         pending={searchable && read.loading}
@@ -217,9 +248,11 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
             title={`Gib mindestens ${GLOBAL_SEARCH_MIN_LENGTH} Zeichen ein.`}
             reason="Kürzere Begriffe passen auf zu vieles."
             nextStep={
-              fieldWorker
-                ? 'Du findest deine Aufträge, Projekte und ihre Anlagen.'
-                : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen, Wartungsverträge und Dokumente.'
+              chats
+                ? 'Du findest deine Chats an ihrem Titel und am Text ihrer Nachrichten.'
+                : fieldWorker
+                  ? 'Du findest deine Aufträge, Projekte und ihre Anlagen.'
+                  : 'Du findest Kunden, Einsatzorte, Ansprechpartner, Aufträge, Projekte, Anfragen, Anlagen, Wartungsverträge und Dokumente.'
             }
           />
         ) : read.failure ? (
@@ -232,6 +265,7 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
             groups={result.groups}
             query={result.query}
             organizationId={organizationId}
+            chats={chats}
             onNavigate={onNavigate}
           />
         )}
@@ -242,9 +276,10 @@ function GlobalSearchPanel({ onNavigate }: { onNavigate: () => void }) {
 
 /**
  * The header search: one field, results grouped by kind, each hit opening
- * its own page. Full screen on a phone. Closing drops the query.
+ * its own page. Full screen on a phone. Closing drops the query. Scoped to
+ * the chats, it searches only the person's chats with WerkFlow KI.
  */
-export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogProps) {
+export function GlobalSearchDialog({ open, onOpenChange, scope }: GlobalSearchDialogProps) {
   // Reset as soon as the cookie scope changes, before the server props remount the shell.
   const { activeOrgId } = useOrganization();
   return (
@@ -257,12 +292,16 @@ export function GlobalSearchDialog({ open, onOpenChange }: GlobalSearchDialogPro
         className="max-sm:h-dvh max-sm:max-h-dvh rounded-none border-0"
       >
         <DialogHeader>
-          <DialogTitle>Suchen</DialogTitle>
+          <DialogTitle>{scope === 'chats' ? 'Chats durchsuchen' : 'Suchen'}</DialogTitle>
           <DialogDescription className="sr-only">
             Die Treffer erscheinen nach Art gruppiert; ein Treffer öffnet seine Seite.
           </DialogDescription>
         </DialogHeader>
-        <GlobalSearchPanel key={activeOrgId} onNavigate={() => onOpenChange(false)} />
+        <GlobalSearchPanel
+          key={activeOrgId}
+          chats={scope === 'chats'}
+          onNavigate={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

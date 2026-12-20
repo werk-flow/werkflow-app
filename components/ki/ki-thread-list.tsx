@@ -10,7 +10,7 @@ import {
 } from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
+import { type AiThreadSummary, kiThreadHref, UNTITLED_THREAD } from '@/lib/ai/thread-types';
 import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 
@@ -72,7 +72,7 @@ function KiThreadRow({
     <ChatHistoryItem>
       <ChatHistoryLink
         href={kiThreadHref(thread.id)}
-        title={thread.title ?? 'Neuer Chat'}
+        title={thread.title ?? UNTITLED_THREAD}
         threadId={thread.id}
         when={{ label, dateTime: thread.updatedAt }}
         preview={thread.preview}

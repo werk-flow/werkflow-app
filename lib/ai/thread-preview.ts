@@ -43,3 +43,19 @@ export function threadPreview(text: string): string | null {
     .join('')
     .trimEnd()}…`;
 }
+
+/** Characters a search hit's line keeps before the match, so the match shows with the words that lead to it. */
+const MATCH_LEAD_CHARACTERS = 40;
+
+/**
+ * A message's line for a search hit: from a word shortly before the first place the query matches, led by an
+ * ellipsis when the message starts earlier, so a match deep in a long answer still shows. Null when no word
+ * is left.
+ */
+export function matchedPreview(text: string, query: string): string | null {
+  const at = text.toLocaleLowerCase('de').indexOf(query.trim().toLocaleLowerCase('de'));
+  if (at <= MATCH_LEAD_CHARACTERS) return threadPreview(text);
+  const start = text.indexOf(' ', at - MATCH_LEAD_CHARACTERS) + 1;
+  const line = threadPreview(text.slice(start > 0 && start <= at ? start : at));
+  return line && `… ${line}`;
+}

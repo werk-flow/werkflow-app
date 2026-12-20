@@ -101,3 +101,33 @@ export const GlobalSearchButton = memo(function GlobalSearchButton({
     </>
   );
 });
+
+/**
+ * „Chats durchsuchen“ beside the chat page's column heading: the same dialog, over the person's own chats
+ * with WerkFlow KI only. Before hydration it keeps its box empty, as the header search does.
+ */
+export function ChatSearchButton() {
+  const [open, setOpen] = useState(false);
+  const waiting = searchDialog.useWaiting(open);
+  const hydrated = useHydrated();
+  if (!hydrated) return <div className="size-9" />;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        label="Chats durchsuchen"
+        pending={waiting}
+        onClick={() => {
+          searchDialog.preload();
+          setOpen(true);
+        }}
+        onPointerEnter={searchDialog.preload}
+        onFocus={searchDialog.preload}
+      >
+        <Search />
+      </Button>
+      <searchDialog.Dialog open={open} onOpenChange={setOpen} scope="chats" />
+    </>
+  );
+}

@@ -5,18 +5,19 @@ import type { AiTurnFailure } from '@/lib/ai/turn';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { logError } from '@/lib/logging';
 import { resolveActionContextFor } from '@/lib/org/action-context';
-import { threadPreview } from '@/lib/ai/thread-preview';
+import { matchedPreview, threadPreview } from '@/lib/ai/thread-preview';
 import { rowFromItem } from '@/lib/ai/thread-rows';
 import {
   type AiThreadEntry,
   type AiThreadSummary,
   type AiThreadWindow,
+  UNTITLED_THREAD,
   aiThreadPageInput,
   aiThreadWindowInput,
   aiToolDetailInput,
 } from '@/lib/ai/thread-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { z } from '@/lib/zod';
 
@@ -125,6 +126,92 @@ export async function getAiThreadPage(
     hasMore: data.length > THREAD_PAGE_SIZE,
     total: before ? null : count,
   };
+}
+
+/** A chat of the caller that holds a query, and the line of its latest message that holds it, if one does. */
+export type AiThreadSearchHit = { id: string; title: string; line: string | null };
+
+const MESSAGE_KINDS = ['user_message', 'assistant_message'] as const;
+
+/**
+ * The caller's chats in the organization whose title or message text holds the query (`ilike`), latest
+ * activity first: the first `limit` of them, and how many hold it. Null when a read failed. Like the list,
+ * it runs as the signed-in user, so RLS lets only the author's threads through, and it filters by the
+ * caller and the organization as well.
+ */
+export async function searchAiThreads(
+  caller: { orgId: string; userId: string },
+  query: string,
+  limit: number,
+): Promise<{ hits: AiThreadSearchHit[]; total: number } | null> {
+  const supabase = await createSupabaseServerClient();
+  const pattern = `%${query}%`;
+  const [byTitle, byText] = await Promise.all([
+    readCompleteRows(
+      (from, to) =>
+        supabase
+          .from('ai_threads')
+          .select('id, updated_at')
+          .eq('organization_id', caller.orgId)
+          .eq('user_id', caller.userId)
+          .ilike('title', pattern)
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    readCompleteRows(
+      (from, to) =>
+        supabase
+          .from('ai_threads')
+          .select('id, updated_at, ai_thread_items!inner(sequence)')
+          .eq('organization_id', caller.orgId)
+          .eq('user_id', caller.userId)
+          .in('ai_thread_items.kind', MESSAGE_KINDS)
+          .filter('ai_thread_items.body->>text', 'ilike', pattern)
+          .limit(1, { referencedTable: 'ai_thread_items' })
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+  ]);
+  const failed = byTitle.error ?? byText.error;
+  if (failed) {
+    logError('searchAiThreads: match read failed', failed);
+    return null;
+  }
+  const matched = new Map([...byTitle.data, ...byText.data].map((thread) => [thread.id, thread.updated_at]));
+  const first = [...matched]
+    .toSorted(
+      ([leftId, left], [rightId, right]) => right.localeCompare(left) || leftId.localeCompare(rightId),
+    )
+    .slice(0, limit)
+    .map(([id]) => id);
+  if (first.length === 0) return { hits: [], total: 0 };
+  const { data, error } = await readInBatches(first, (batch) =>
+    supabase
+      .from('ai_threads')
+      .select('id, title, ai_thread_items(body)')
+      .eq('organization_id', caller.orgId)
+      .eq('user_id', caller.userId)
+      .in('id', batch)
+      .in('ai_thread_items.kind', MESSAGE_KINDS)
+      .filter('ai_thread_items.body->>text', 'ilike', pattern)
+      .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
+      .limit(1, { referencedTable: 'ai_thread_items' }),
+  );
+  if (error) {
+    logError('searchAiThreads: hit read failed', error);
+    return null;
+  }
+  const threads = new Map(data.map((thread) => [thread.id, thread]));
+  const hits = first.flatMap((id) => {
+    const thread = threads.get(id);
+    if (!thread) return [];
+    const body = bodySchema.safeParse(thread.ai_thread_items[0]?.body);
+    const line = body.success ? matchedPreview(body.data.text, query) : null;
+    return [{ id, title: thread.title ?? UNTITLED_THREAD, line }];
+  });
+  return { hits, total: matched.size };
 }
 
 /**
