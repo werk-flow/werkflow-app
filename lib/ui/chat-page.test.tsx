@@ -110,12 +110,12 @@ test('only the active chat marks the current page and a long title stays readabl
   ).toHaveLength(3);
 });
 
-test('the introduction reserves space for the guidance without offering an action while loading', () => {
+test('the introduction reserves the greeting and its lead without offering an action while loading', () => {
   const html = renderToStaticMarkup(<ChatStart kind="loading" />);
   expect(html).toContain('aria-hidden="true"');
   expect(html).not.toContain('<button');
-  expect(html.match(/data-slot="skeleton"/g)).toHaveLength(5);
-  expect(html.match(/<li\b/g)).toHaveLength(3);
+  expect(html.match(/data-slot="skeleton"/g)).toHaveLength(2);
+  expect(html).not.toContain('<li');
   expect(html).not.toContain('data-slot="list-row"');
 });
 
