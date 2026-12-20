@@ -7,7 +7,7 @@ import { countJobListEntries, readJobListPage } from '@/lib/jobs/list-server';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { KiStarter, KiStarterRead } from '@/lib/ui/ki-starters';
+import { GENERATED_NUMBER, type KiStarter, type KiStarterRead } from '@/lib/ui/ki-starters';
 
 // The questions WerkFlow KI's start offers from the person's own work
 // (werk-flow/werkflow-planning#862): each with the figure it is about, read as
@@ -44,12 +44,16 @@ async function customerCard(context: ActionContext): Card {
   });
   if (page === 'load_failed') return page;
   const [first] = page.pagination.pages.active.entries;
-  const clientId = [...page.jobs, ...page.projects].find((entry) => entry.id === first?.id)?.clientId;
+  const job = page.jobs.find((entry) => entry.id === first?.id);
+  const project = page.projects.find((entry) => entry.id === first?.id);
+  const clientId = job?.clientId ?? project?.clientId;
+  const number = job?.jobNumber ?? project?.projectNumber;
   const customer = clientId ? page.clientMap[clientId] : undefined;
-  if (!clientId || !customer) return null;
+  // The message names the customer by this number; a number WerkFlow did not generate stays out.
+  if (!clientId || !customer || !number || !GENERATED_NUMBER.test(number)) return null;
   const count = await countJobListEntries(context, 'active', jobListQuery({ clientIds: [clientId] }));
   if (count === 'load_failed') return count;
-  return { kind: 'kunde', customer, count };
+  return { kind: 'kunde', customer, count, number };
 }
 
 /** The open Anfrage received last, by its number and its customer. */
@@ -66,7 +70,8 @@ async function requestCard({ orgId }: ActionContext): Card {
     .limit(1)
     .maybeSingle();
   if (request.error) return 'load_failed';
-  if (!request.data?.request_number) return null;
+  // The message asks for the Anfrage by this number; a number WerkFlow did not generate stays out.
+  if (!request.data?.request_number || !GENERATED_NUMBER.test(request.data.request_number)) return null;
   const { request_number: number, client_id: clientId, received_at: receivedAt } = request.data;
   if (!clientId) return { kind: 'anfrage', number, customer: null, receivedAt };
   const client = await admin

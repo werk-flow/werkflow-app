@@ -153,7 +153,7 @@ const STARTERS: KiStarter[] = [
     receivedAt: '2026-12-16T07:14:00.000Z',
   },
   { kind: 'geparkt', count: 1 },
-  { kind: 'kunde', customer: 'Familie Berger', count: 2 },
+  { kind: 'kunde', customer: 'Familie Berger', count: 2, number: 'AUF-2026-012' },
 ];
 const starters = (page: Page) => page.getByRole('region', { name: 'Aus deinem Betrieb' });
 
@@ -188,7 +188,7 @@ test("the desktop start offers questions from the office's own work; the phone k
   await expect(page.getByRole('heading', { name: 'Letzte Chats' })).toBeVisible();
 });
 
-test('a tapped question is sent as asked, with the number the Anfrage is found by, and leaves the draft', async ({
+test('a tapped question sends the Anfrage by its number, never its customer, and leaves the draft', async ({
   page,
 }) => {
   await openWithStarters(page, 1280);
@@ -198,7 +198,7 @@ test('a tapped question is sent as asked, with the number the Anfrage is found b
     .click();
   await expect
     .poll(() => page.evaluate(() => window.uiContractKiTurn.calls.map((call) => call.text)))
-    .toEqual(['Fasse die Anfrage ANF-2026-0042 von Erika Musterfrau zusammen']);
+    .toEqual(['Fasse die Anfrage ANF-2026-0042 zusammen']);
   await expect(starters(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Neuer Chat' }).click();
   await expect(composer(page)).toHaveValue('Noch nicht fertig');

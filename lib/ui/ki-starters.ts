@@ -10,8 +10,15 @@ import { formatBerlin } from '@/lib/utils';
 /** A question from the person's own work, with the figure it is about. */
 export type KiStarter =
   | { kind: 'ohne_termin' | 'geparkt'; count: number }
-  | { kind: 'kunde'; customer: string; count: number }
+  | { kind: 'kunde'; customer: string; count: number; number: string }
   | { kind: 'anfrage'; number: string; customer: string | null; receivedAt: string };
+
+/**
+ * A number WerkFlow generates for a job, project or Anfrage, such as „AUF-2026-012“. A card's message
+ * carries only such a number, never record text: the message is the person's own, while a name or
+ * title is data that WerkFlow KI reads only through its tools (marked as record text).
+ */
+export const GENERATED_NUMBER = /^(?:AUF|PRJ|ANF)-\d{4}-\d{3,}$/;
 
 /** The start's questions as the server read them; `failed` when a read failed and its card is missing. */
 export type KiStarterRead = { starters: KiStarter[]; failed: boolean };
@@ -19,7 +26,7 @@ export type KiStarterRead = { starters: KiStarter[]; failed: boolean };
 export type KiStarterCard = {
   /** The card's question. */
   question: string;
-  /** What a tap sends: the question, with what the tool needs to find its record. */
+  /** What a tap sends: a fixed question, with a `GENERATED_NUMBER` where a tool must find the record. */
   message: string;
   meta: string;
 };
@@ -57,18 +64,17 @@ export function kiStarterCard(starter: KiStarter, now: Date): KiStarterCard {
       const question = 'Welche Aufträge sind geparkt?';
       return { question, message: question, meta: auftraege(starter.count) };
     }
-    case 'kunde': {
-      const question = `Was ist bei ${starter.customer} offen?`;
-      return { question, message: question, meta: auftraege(starter.count) };
-    }
-    case 'anfrage': {
-      const from = starter.customer ? ` von ${starter.customer}` : '';
+    case 'kunde':
       return {
-        question: starter.customer
-          ? `Fasse die Anfrage${from} zusammen`
-          : `Fasse die Anfrage ${starter.number} zusammen`,
-        // anfrage_lesen finds an Anfrage by its number only.
-        message: `Fasse die Anfrage ${starter.number}${from} zusammen`,
+        question: `Was ist bei ${starter.customer} offen?`,
+        message: `Was ist beim Kunden von ${starter.number} offen?`,
+        meta: auftraege(starter.count),
+      };
+    case 'anfrage': {
+      const message = `Fasse die Anfrage ${starter.number} zusammen`;
+      return {
+        question: starter.customer ? `Fasse die Anfrage von ${starter.customer} zusammen` : message,
+        message,
         meta: requestReceivedLabel(starter.receivedAt, now),
       };
     }
