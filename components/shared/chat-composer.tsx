@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import type { FormEventHandler, KeyboardEventHandler, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 type ComposerProps =
   | { kind: 'loading' }
-  | ({
+  | {
       id: string;
       label: string;
       placeholder: string;
@@ -20,7 +20,10 @@ type ComposerProps =
       tools: ReactNode;
       error?: string | undefined;
       notes: ReactNode;
-    } & ({ kind: 'send' } | { kind: 'stop'; stopping: boolean; onStop: () => void }));
+      kind: 'send';
+      /** An answer is being written: the field keeps the next message, and the answer offers its Stopp. */
+      answerPending: boolean;
+    };
 
 /** One field across widths. The tools share its row on phones and sit below the text on desktop. */
 export function ChatComposer(props: ComposerProps) {
@@ -50,34 +53,18 @@ export function ChatComposer(props: ComposerProps) {
             onChange={(event) => props.onChange(event.target.value)}
             onKeyDown={props.onKeyDown}
           />
-          {/* Changing a stop button into a submit button during a click could send a draft. */}
           <div className="ml-auto md:order-last">
-            {props.kind === 'stop' ? (
-              <Button
-                key="stop"
-                type="button"
-                size="icon-touch"
-                shape="round-on-phone"
-                label="Antwort anhalten"
-                variant="outline"
-                pending={props.stopping}
-                onClick={props.onStop}
-              >
-                <Square />
-              </Button>
-            ) : (
-              <Button
-                key="send"
-                type="submit"
-                size="icon-touch"
-                shape="round-on-phone"
-                label="Senden"
-                variant={props.value.trim() ? 'default' : 'ghost'}
-                className={cn(!props.value.trim() && 'bg-muted text-muted-foreground')}
-              >
-                <ArrowUp />
-              </Button>
-            )}
+            <Button
+              type="submit"
+              size="icon-touch"
+              shape="round-on-phone"
+              label="Senden"
+              variant={props.value.trim() && !props.answerPending ? 'default' : 'ghost'}
+              className={cn((!props.value.trim() || props.answerPending) && 'bg-muted text-muted-foreground')}
+              disabled={props.answerPending}
+            >
+              <ArrowUp />
+            </Button>
           </div>
         </div>
       </Field>

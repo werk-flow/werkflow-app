@@ -7,11 +7,14 @@ import type {
   AiThreadEntry,
   AiToolRow,
 } from '@/lib/ai/thread-types';
+import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import {
   approvalShownState,
-  failedQuestion,
+  failureExplanation,
   questionAnswer,
+  resendableQuestion,
   rowRunning,
+  runningStep,
   threadListState,
   timelineEntries,
   toolDetailLines,
@@ -260,31 +263,106 @@ test('the rows judge only the waiting changes they hold; one the list found beyo
   expect(threadListState([], listed('c0:tool:1', '2026-12-02T12:00:00Z'), NOW).waiting).toEqual([]);
 });
 
+const INTERRUPTED = AI_TURN_FAILURE_MESSAGES.interrupted;
+
+test('only a failure a second try may get past, of a turn that made nothing, offers to send its question again', () => {
+  const question = message('a:user', 1, { text: 'Wann kommt Murat?' });
+  const failed = (failure: string) => [question, message('a:assistant', 4, { status: 'failed', failure })];
+  for (const failure of ['undecidable', 'timeout', 'provider_unavailable', 'interrupted'] as const)
+    expect(resendableQuestion(failed(AI_TURN_FAILURE_MESSAGES[failure]), false)?.text).toBe(question.text);
+  for (const failure of [
+    'step_limit',
+    'disabled',
+    'input_too_large',
+    'answer_too_long',
+    'model_refused',
+  ] as const)
+    expect(resendableQuestion(failed(AI_TURN_FAILURE_MESSAGES[failure]), false)).toBeNull();
+  // A draft or a change that ran would be made twice.
+  const draft = tool('a:tool:2', 2, { control: 'draft' });
+  expect(resendableQuestion([...failed(INTERRUPTED), draft], false)).toBeNull();
+  expect(resendableQuestion([...failed(INTERRUPTED), { ...draft, outcome: 'failed' }], false)?.text).toBe(
+    question.text,
+  );
+});
+
+test('a turn made something once a draft was made, a change ran or WerkFlow KI wrote a file', () => {
+  const confirm = (state: AiApprovalCard['state']) => change('a:tool:2', 2, card(state));
+  const made = (entries: AiThreadEntry[]) =>
+    failureExplanation(entries, { key: 'a:assistant', failure: INTERRUPTED }).endsWith('siehst du oben.');
+  expect(made([tool('a:tool:2', 2)])).toBe(false);
+  expect(made([tool('a:tool:2', 2, { control: 'draft' })])).toBe(true);
+  expect(made([tool('b:tool:2', 2, { control: 'draft' })])).toBe(false);
+  expect(made([confirm('pending')])).toBe(false);
+  expect(made([confirm('executed')])).toBe(true);
+});
+
+test('a failed answer says whether its question is kept and whether something was made', () => {
+  const answer = { key: 'a:assistant', failure: INTERRUPTED };
+  expect(failureExplanation([], answer)).toBe(
+    `${INTERRUPTED} Deine Frage ist gespeichert, und es wurde nichts angelegt.`,
+  );
+  expect(failureExplanation([change('a:tool:2', 2, card('executed'))], answer)).toBe(
+    `${INTERRUPTED} Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.`,
+  );
+});
+
+test("a running answer names its turn's running tool", () => {
+  const done = tool('a:tool:1', 1, { label: 'Aufträge finden' });
+  const entries = [
+    done,
+    tool('a:tool:2', 2, { status: 'streaming', label: 'Murats Montag prüfen' }),
+    tool('b:tool:3', 3, { status: 'streaming', label: 'Anderer Chat' }),
+  ];
+  expect(runningStep(entries, 'a:assistant')).toBe('Murats Montag prüfen');
+  expect(runningStep(entries.slice(0, 1), 'a:assistant')).toBeNull();
+  const plan: AiThreadEntry = {
+    key: 'a:todo:4',
+    sequence: 4,
+    role: 'todo',
+    status: 'complete',
+    revision: 1,
+    steps: [
+      { text: 'Termine lesen', done: true },
+      { text: 'Material prüfen', done: false },
+    ],
+  };
+  expect(runningStep([done, plan], 'a:assistant')).toBe('Material prüfen');
+});
+
 test('a late settlement from another tab cannot change which failed question is the latest', () => {
   const first = message('a:user', 1, { text: 'Erste Frage' });
   const second = message('b:user', 3, { text: 'Zweite Frage' });
-  const failure = { status: 'failed', failure: 'Abgebrochen.' } as const;
+  const failure = { status: 'failed', failure: INTERRUPTED } as const;
   const earlier = [first, message('a:assistant', 2)];
   const latest = [second, message('b:assistant', 4, failure)];
-  expect(failedQuestion([...latest, ...earlier], true)).toEqual({ key: 'b:assistant', text: second.text });
+  expect(resendableQuestion([...latest, ...earlier], true)).toEqual({
+    key: 'b:assistant',
+    text: second.text,
+  });
   expect(
-    failedQuestion([second, message('b:assistant', 4), first, message('a:assistant', 2, failure)], false),
+    resendableQuestion([second, message('b:assistant', 4), first, message('a:assistant', 2, failure)], false),
   ).toBeNull();
-  expect(failedQuestion([...latest].reverse(), true)).toBeNull();
+  expect(resendableQuestion([...latest].reverse(), true)).toBeNull();
 });
 
 test('a failed question must be complete, text-only and from the latest turn', () => {
   const question = message('a:user', 2, { text: 'Wo?' });
-  const failure = message('a:assistant', 3, { status: 'failed', failure: 'Abgebrochen.' });
+  const failure = message('a:assistant', 3, { status: 'failed', failure: INTERRUPTED });
   const turn = [question, failure];
-  expect(failedQuestion(turn, false)).toEqual({ key: failure.key, text: question.text });
-  expect(failedQuestion(turn, true)).toBeNull();
-  expect(failedQuestion([failure], false)).toBeNull();
-  expect(failedQuestion([...turn, message('b:user', 4)], false)).toBeNull();
-  expect(failedQuestion([question, { ...failure, status: 'cancelled' }], false)).toBeNull();
-  expect(failedQuestion([message('x:assistant', 1, { status: 'streaming' }), ...turn], false)).toBeNull();
+  expect(resendableQuestion(turn, false)).toEqual({ key: failure.key, text: question.text });
+  expect(resendableQuestion(turn, true)).toBeNull();
+  expect(resendableQuestion([failure], false)).toBeNull();
+  expect(resendableQuestion([...turn, message('b:user', 4)], false)).toBeNull();
+  // A stopped answer was the person's choice; one that took too long may get through a second time.
+  const ended = (text: string) => message('a:assistant', 3, { status: 'cancelled', failure: text });
+  expect(resendableQuestion([question, ended(AI_TURN_FAILURE_MESSAGES.stopped)], false)).toBeNull();
+  expect(resendableQuestion([question, ended(AI_TURN_FAILURE_MESSAGES.timeout)], false)?.text).toBe(
+    question.text,
+  );
+  expect(resendableQuestion([message('x:assistant', 1, { status: 'streaming' }), ...turn], false)).toBeNull();
   expect(
-    failedQuestion(
+    resendableQuestion(
       [
         {
           key: 'a:file:1',

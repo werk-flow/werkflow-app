@@ -382,8 +382,9 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: chat('fehler'),
     shows: [
       'Wie ist unsere Auslastung im nächsten Monat',
-      'Frage übernehmen',
-      'ist gerade nicht erreichbar. Du kannst deine Frage in ein paar Minuten erneut senden.',
+      'Die Antwort konnte nicht fertig werden',
+      'Erneut senden',
+      'Die Verbindung zu WerkFlow KI ist abgebrochen. Deine Frage ist gespeichert, und es wurde nichts angelegt.',
     ],
   },
   {

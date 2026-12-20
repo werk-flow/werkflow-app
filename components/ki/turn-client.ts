@@ -31,7 +31,7 @@ export function describeTurnRefusal(code: string): string {
 }
 
 /**
- * „Antwort anhalten“: asks the server to stop the answer to one command. The
+ * „Stopp“: asks the server to stop the answer to one command. The
  * running turn ends at its next save and sends its end on the answer's own
  * stream, so the page keeps reading it. Resolves whether the server took it.
  */

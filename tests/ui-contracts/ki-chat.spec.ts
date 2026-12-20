@@ -445,7 +445,7 @@ test('a turn of another tab streams into the thread on screen, and only the show
   await liveEmit(page, { v, type: 'text', command: 'x', at: 0, delta: 'Vier ', saved: 0 });
   await liveEmit(page, { v, type: 'text', command: 'x', at: 5, delta: 'Stück.', saved: 5 });
   await expect(timeline(page).getByText('Vier Stück.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('schreibt …');
+  await expect(page.getByRole('status')).toHaveText('Schreibt …');
   await liveEmit(page, { v, type: 'end', command: 'x', status: 'complete', failure: null, length: 11 });
   await expect(page.getByRole('status')).toHaveCount(0);
 
@@ -570,7 +570,7 @@ test("a sending tab whose own stream breaks keeps the answer open and follows th
     }),
   );
   // The server goes on writing: the answer stays open, with no failure of its own.
-  await expect(page.getByRole('status')).toHaveText('schreibt …');
+  await expect(page.getByRole('status')).toHaveText('Schreibt …');
   await expect(timeline(page).getByText('Die Verbindung ist abgebrochen', { exact: false })).toHaveCount(0);
   const v = KI_LIVE_PROTOCOL;
   await liveEmit(page, { v, type: 'text', command, at: 0, delta: 'Erst das Ventil.', saved: 0 });
@@ -615,7 +615,7 @@ test('an answer the channel brought to its end stays finished when the sending t
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 
-// The real stop (werk-flow/werkflow-planning#609): „Antwort anhalten“ asks the server to end the turn.
+// The real stop (werk-flow/werkflow-planning#609): „Stopp“ asks the server to end the turn.
 // The answer holds still at once; the server's end says it stopped, and the page shows the text the
 // server kept.
 async function sendInThreadA(page: Page, text: string): Promise<string> {
@@ -627,7 +627,7 @@ async function sendInThreadA(page: Page, text: string): Promise<string> {
   return turn?.commandId ?? '';
 }
 
-const stopButton = (page: Page) => page.getByRole('button', { name: 'Antwort anhalten', exact: true });
+const stopButton = (page: Page) => page.getByRole('button', { name: 'Stopp', exact: true });
 
 test('the stop asks the server to end the answer, holds it still at once and shows what the server kept', async ({
   page,
@@ -782,7 +782,7 @@ test('a stop the server did not take lets the answer run on and says so', async 
   await expect(stopButton(page)).not.toHaveAttribute('aria-busy');
   await emit(page, { type: 'text', delta: 'das Ventil.' });
   await expect(timeline(page).getByText('Erst das Ventil.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('schreibt …');
+  await expect(page.getByRole('status')).toHaveText('Schreibt …');
 
   // The stop had landed after all, only its answer was lost: the turn's stopped end shows the saved text.
   await page.evaluate(

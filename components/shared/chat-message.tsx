@@ -1,28 +1,95 @@
-import { type LucideIcon, MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { type LucideIcon, MessageCircleQuestion, Sparkles, Square } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
-import { Marker } from '@/components/ui/marker';
 import { ListRow } from '@/components/ui/list-row';
 import { PlainButton } from '@/components/ui/plain-button';
+import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
+/**
+ * Where an answer stands. A written one names its current step and offers to stop it; a failed one says what
+ * that means for the question, and sends it again where a second try may get further.
+ */
+export type ChatAnswerState =
+  | { kind: 'done' }
+  | {
+      kind: 'writing';
+      step: string | null;
+      stop: { stopping: boolean; onStop: () => void } | null;
+    }
+  | { kind: 'stopped'; note: string }
+  | { kind: 'failed'; explanation: string; onResend: (() => void) | null };
+
 type MessageProps =
   | { kind: 'user'; text: string; unconfirmed?: boolean | undefined }
-  | {
-      kind: 'assistant';
-      speaker: string;
-      text: string;
-      writing: boolean;
-      failure: string | null;
-      recovery?: ReactNode;
-    }
+  | { kind: 'assistant'; speaker: string; text: string; state: ChatAnswerState }
   | { kind: 'loading' };
+
+/** What a written answer does now, three dots and its step, then placeholder lines until its first text. */
+function AnswerProgress({ step, text }: { step: string | null; text: string }) {
+  return (
+    <>
+      <p role="status" className="flex items-baseline gap-2 text-xs">
+        <span aria-hidden="true" className="answer-dots shrink-0">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span className="min-w-0">{step ? `${step} …` : 'Schreibt …'}</span>
+      </p>
+      {text ? (
+        <AiMarkdown text={text} />
+      ) : (
+        <div data-slot="answer-placeholder" className="space-y-2.5">
+          <Skeleton className="h-3 w-[92%]" />
+          <Skeleton className="h-3 w-[84%]" />
+          <Skeleton className="h-3 w-[58%]" />
+        </div>
+      )}
+    </>
+  );
+}
+
+function AnswerBody({ text, state }: { text: string; state: ChatAnswerState }) {
+  if (state.kind === 'writing')
+    return (
+      <>
+        <AnswerProgress step={state.step} text={text} />
+        {state.stop && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            pending={state.stop.stopping}
+            onClick={state.stop.onStop}
+          >
+            <Square aria-hidden="true" />
+            Stopp
+          </Button>
+        )}
+      </>
+    );
+  return (
+    <>
+      {text && <AiMarkdown text={text} />}
+      {state.kind === 'stopped' && <p className="text-muted-foreground">{state.note}</p>}
+      {state.kind === 'failed' && (
+        <SectionError
+          title="Die Antwort konnte nicht fertig werden"
+          held
+          {...(state.onResend ? { onRetry: state.onResend, retryLabel: 'Erneut senden' } : {})}
+        >
+          {state.explanation}
+        </SectionError>
+      )}
+    </>
+  );
+}
 
 /** A timeline entry is one list item, including while its answer streams. */
 export function ChatMessage(props: MessageProps) {
@@ -46,21 +113,13 @@ export function ChatMessage(props: MessageProps) {
   return (
     <li
       className="min-w-0 space-y-3 text-sm leading-relaxed wrap-anywhere"
-      aria-busy={props.writing || undefined}
+      aria-busy={props.state.kind === 'writing' || undefined}
     >
       <div className="flex items-center gap-2 text-action font-semibold">
         <Sparkles aria-hidden="true" className="size-4" />
         {props.speaker}
       </div>
-      {props.text && <AiMarkdown text={props.text} />}
-      {props.writing && (
-        <p className="animate-live text-sm text-muted-foreground" role="status">
-          schreibt …
-        </p>
-      )}
-      {props.failure && props.recovery && <Marker family="problem">Antwort abgebrochen</Marker>}
-      <ErrorText>{props.failure}</ErrorText>
-      {props.failure && props.recovery}
+      <AnswerBody text={props.text} state={props.state} />
     </li>
   );
 }

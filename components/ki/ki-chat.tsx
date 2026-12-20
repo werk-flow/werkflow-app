@@ -22,11 +22,11 @@ import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
-import { failedQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
+import { resendableQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
-import { KiDisclaimer, KiReuseQuestion, focusKiComposer, useKiComposer } from './ki-composer';
+import { KiDisclaimer, focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList } from './ki-thread-list';
-import { KiTimeline, type TimelineEntry, type QuestionRecovery, type WaitingCard } from './ki-timeline';
+import { type AnswerActions, KiTimeline, type TimelineEntry, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
 import {
   answerMessage,
@@ -81,7 +81,8 @@ function eachFileOnce(messages: readonly TimelineEntry[]): readonly TimelineEntr
 function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): readonly TimelineEntry[] {
   const saved: readonly TimelineEntry[] = view?.window?.messages ?? [];
   if (!live) return eachFileOnce(saved);
-  const turn = live.started ? [...live.files, live.user, answerMessage(live)] : [...live.files, live.user];
+  // The answer shows from the send on, so its step and Stopp answer in the first frame.
+  const turn = [...live.files, live.user, answerMessage(live)];
   const keys = new Set(turn.map((message) => message.key));
   // The turn's rows stay: they come saved, from its stream and its live channel.
   return eachFileOnce([...saved.filter((message) => !keys.has(message.key)), ...turn]);
@@ -147,7 +148,7 @@ function KiThread({
   view,
   live,
   entries,
-  recovery,
+  actions,
   waiting,
   onRetry,
   onLoadOlder,
@@ -158,7 +159,7 @@ function KiThread({
   view: ThreadView | undefined;
   live: LiveTurn | null;
   entries: readonly TimelineEntry[];
-  recovery: QuestionRecovery;
+  actions: AnswerActions;
   waiting: WaitingCard;
   onRetry: (threadId: string) => void;
   onLoadOlder: (threadId: string, beforeSequence?: number) => Promise<unknown>;
@@ -190,7 +191,7 @@ function KiThread({
       {view?.window || live ? (
         <KiTimeline
           messages={entries}
-          recovery={recovery}
+          actions={actions}
           waiting={waiting}
           thread={{ organizationId, threadId, running: live !== null, onAnswer }}
           unconfirmed={view?.confirmed === false}
@@ -316,15 +317,13 @@ export function useKiConversation(
   const live = turn.live?.threadId === threadId ? turn.live : null;
   const view = threadId ? views[threadId] : undefined;
   const entries = shownMessages(view, live);
-  const { input, hasFiles } = useKiComposer({
+  const input = useKiComposer({
     organizationId,
     draft: turn.draft,
     running: live !== null,
-    stopping: turn.live !== null && turn.live.stoppedAt !== null,
     error,
     placeholder: wideStart && threadId === null ? START_PLACEHOLDER : 'Frag etwas …',
     onSend: turn.send,
-    onStop: turn.stop,
   });
   const { composer, waiting } = useKiInput({
     organizationId,
@@ -336,10 +335,17 @@ export function useKiConversation(
     },
     children: input,
   });
+  // Sent again as tapped, so the draft keeps what the person is writing.
   const question =
-    !waiting && !turn.live && view?.confirmed && !view.failed && !hasFiles
-      ? failedQuestion(entries, view.window?.hasOlder ?? false)
+    !waiting && !turn.live && view?.confirmed && !view.failed
+      ? resendableQuestion(entries, view.window?.hasOlder ?? false)
       : null;
+  const actions: AnswerActions = {
+    stop: live ? { stopping: live.stoppedAt !== null, onStop: turn.stop } : null,
+    resend: question
+      ? { key: question.key, onResend: () => turn.send(question.text, turn.draft, [], true) }
+      : null,
+  };
   const content =
     threadId === null ? (
       intro
@@ -351,11 +357,7 @@ export function useKiConversation(
         live={live}
         entries={entries}
         waiting={waiting}
-        recovery={
-          question
-            ? { key: question.key, action: <KiReuseQuestion draft={turn.draft} text={question.text} /> }
-            : null
-        }
+        actions={actions}
         onRetry={show}
         onLoadOlder={readWindow}
         onAnswer={(text) => turn.send(text, turn.draft, [], true)}

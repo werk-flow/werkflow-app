@@ -25,7 +25,7 @@ type HeldTurn = {
   calls: { threadId: string; commandId: string; text: string; fileIds: readonly string[] }[];
   emit: ((event: TurnEvent) => void) | null;
   resolve: ((outcome: TurnOutcome) => void) | null;
-  /** Each „Antwort anhalten“ the page sent, and whether the server takes the next one. */
+  /** Each „Stopp“ the page sent, and whether the server takes the next one. */
   stops: { threadId: string; commandId: string }[];
   stopTaken: boolean;
 };

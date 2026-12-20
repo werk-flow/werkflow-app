@@ -35,6 +35,7 @@ const STATUS_HOSTS = [
   '[data-slot="marker"]',
   '[data-slot="button"]',
   '[data-slot="section-error"]',
+  '[data-slot="held-error"]',
   '[data-slot="failure-icon"]',
   '[data-occurrence-id]',
   '[data-banner-id]',

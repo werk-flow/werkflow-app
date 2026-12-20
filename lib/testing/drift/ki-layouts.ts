@@ -16,6 +16,12 @@ const chat = {
   375: { rows: ['conversation'], inside: { conversation: ['header', 'composer'] }, docked: ['composer'] },
   1280: desktop,
 } as const;
+// A failed answer draws the region error block, held as the answer's content, in the conversation at every width.
+const failed = {
+  pattern: 'chat-page',
+  375: { ...chat[375], components: { conversation: ['held-error'] } },
+  1280: { ...desktop, components: { ...desktop.components, conversation: ['held-error'] } },
+} as const;
 const start = {
   pattern: 'chat-page',
   375: {
@@ -42,7 +48,7 @@ export const KI_LAYOUTS = {
   'admin-ki': chat,
   'admin-ki-auftrag': KI_PANEL_LAYOUT,
   'admin-ki-freigabe': chat,
-  'admin-ki-fehler': chat,
+  'admin-ki-fehler': failed,
   'buero-ki': chat,
   'employee-ki': chat,
   'admin-ki-start': start,

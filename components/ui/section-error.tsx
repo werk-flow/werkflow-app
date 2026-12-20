@@ -21,8 +21,10 @@ function splitMessage(message: string): { what: string; rest: string } {
  * The failure of one section or page region, in the region's place: what
  * failed, what still works, and the retry (loading canon: sections load and
  * fail independently; the rest of the page stays usable). `ErrorText` is the
- * inline form error. Announces once via `role="alert"`; the retry is always
- * named „Erneut versuchen“, so every failed region offers the same step.
+ * inline form error. Announces once via `role="alert"`; the retry is named
+ * „Erneut versuchen“, so every failed region offers the same step. Only a
+ * failed message of the person, which the retry sends again, names it
+ * „Erneut senden“.
  *
  * `title` names what failed and `children` say what still works; a title of
  * several sentences, such as a stored message, splits after the first. A
@@ -37,11 +39,19 @@ export function SectionError({
   title,
   className,
   retryRef,
+  retryLabel = 'Erneut versuchen',
+  held = false,
   ...content
 }: {
   className?: string | undefined;
   /** Lets a form point to the retry, for a step that needs the read first. */
   retryRef?: React.Ref<HTMLButtonElement>;
+  retryLabel?: 'Erneut versuchen' | 'Erneut senden';
+  /**
+   * A failure the region keeps as its content, such as a chat's failed answer: the same block, but not a
+   * failed read, so it says so politely instead of as an alert and keeps its sign without a retry.
+   */
+  held?: boolean;
 } & (
   | { failure: ReadFailure; title?: string; children?: never; onRetry?: never; retryPending?: never }
   | {
@@ -61,9 +71,9 @@ export function SectionError({
     retry.isPending || (content.failure ? content.failure.retrying : (content.retryPending ?? false));
   const { what, rest } = splitMessage(title ?? content.failure?.message ?? '');
   const detail = title ? content.failure?.message : undefined;
-  return (
-    <div role="alert" data-slot="section-error" className={cn('flex items-start gap-3.5 py-4', className)}>
-      <FailureIcon blocked={!onRetry} />
+  const body = (
+    <>
+      <FailureIcon blocked={!onRetry && !held} />
       <div className="min-w-0 flex-1 wrap-anywhere">
         <p className="text-sm font-semibold">{what}</p>
         <div className="mt-0.5 max-w-md text-action text-muted-foreground">
@@ -80,10 +90,20 @@ export function SectionError({
             className="mt-2.5"
           >
             <RotateCw aria-hidden="true" />
-            Erneut versuchen
+            {retryLabel}
           </Button>
         )}
       </div>
+    </>
+  );
+  const classes = cn('flex items-start gap-3.5 py-4', className);
+  return held ? (
+    <div role="status" data-slot="held-error" className={classes}>
+      {body}
+    </div>
+  ) : (
+    <div role="alert" data-slot="section-error" className={classes}>
+      {body}
     </div>
   );
 }
