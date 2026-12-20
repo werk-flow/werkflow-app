@@ -51,9 +51,10 @@ async function customerCard(context: ActionContext): Card {
   const customer = clientId ? page.clientMap[clientId] : undefined;
   // The message names the customer by this number; a number WerkFlow did not generate stays out.
   if (!clientId || !customer || !number || !GENERATED_NUMBER.test(number)) return null;
+  // A separate read: work parked meanwhile can leave nothing open, and a question about nothing has no card.
   const count = await countJobListEntries(context, 'active', jobListQuery({ clientIds: [clientId] }));
   if (count === 'load_failed') return count;
-  return { kind: 'kunde', customer, count, number };
+  return count > 0 ? { kind: 'kunde', customer, count, number } : null;
 }
 
 /** The open Anfrage received last, by its number and its customer. */
@@ -86,17 +87,19 @@ async function requestCard({ orgId }: ActionContext): Card {
 
 /**
  * The start's questions for the caller, in the order the start shows them. A
- * read that fails leaves its card out, is logged, and marks the read failed,
- * so the start says so and offers a retry.
+ * read that fails or throws leaves its card out, is logged, and marks the read
+ * failed, so the start says so and offers a retry.
  */
 export async function readKiStarters(context: ActionContext): Promise<KiStarterRead> {
   const findsWork = auftraegeFinden.roles.includes(context.role);
   const readsRequests = anfrageLesen.roles.includes(context.role);
+  // A read that throws, such as on a payload its reader refuses, fails its own card, never the KI page.
+  const settle = (card: Card): Card => card.catch(() => 'load_failed' as const);
   const cards = await Promise.all([
-    findsWork ? undatedCard(context) : null,
-    readsRequests ? requestCard(context) : null,
-    findsWork ? parkedCard(context) : null,
-    findsWork ? customerCard(context) : null,
+    findsWork ? settle(undatedCard(context)) : null,
+    readsRequests ? settle(requestCard(context)) : null,
+    findsWork ? settle(parkedCard(context)) : null,
+    findsWork ? settle(customerCard(context)) : null,
   ]);
   const failed = cards.includes('load_failed');
   if (failed) logError('ki starters: a read failed');

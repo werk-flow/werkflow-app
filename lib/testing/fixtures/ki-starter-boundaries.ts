@@ -1,11 +1,13 @@
 // The questions WerkFlow KI's start offers (werk-flow/werkflow-planning#862), through the real
 // membership resolution and page readers: each figure comes from the caller's organization only,
 // an employee's from assigned work only, the Anfrage card only for the office, which alone can
-// read an Anfrage, and a failed read leaves its card out and says so. The customer card finds the
-// first work with a customer however much comes before it. The undated question reaches its tool.
+// read an Anfrage, and a failed or throwing read leaves its card out and says so. The customer card
+// finds the first work with a customer however much comes before it, and leaves out a customer with
+// nothing open. The undated question reaches its tool.
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { IDS, callTool, installAiToolWorld } from './ai-tool-world';
+import { z } from '@/lib/zod';
 
 const world = await installAiToolWorld();
 // Numbers as WerkFlow generates them: a card's message carries only such a number (lib/ui/ki-starters.ts).
@@ -143,3 +145,52 @@ assert.deepEqual(await readKiStarters(auth.context), {
   ],
   failed: true,
 });
+world.failingTables.delete('client_requests');
+
+/** The starters while list_job_entries_page answers the customer card's reads as `answer` says. */
+async function startersWhile(
+  answer: (query: string, data: unknown) => { data: unknown; error: { message: string } | null } | null,
+) {
+  const inner = world.rpc;
+  world.rpc = async (call) => {
+    const result = await inner(call);
+    if (call.name !== 'list_job_entries_page') return result;
+    return answer(JSON.stringify(call.args.p_queries), result.data) ?? result;
+  };
+  try {
+    signInAs(world, 'admin');
+    const context = await resolveActionContext();
+    if (!context.success) throw new Error('admin must resolve');
+    return await readKiStarters(context.context);
+  } finally {
+    world.rpc = inner;
+  }
+}
+
+// Work parked between the customer card's page read and its count leaves nothing open for that
+// customer: a question about nothing offers no card, as the count cards do.
+{
+  const read = await startersWhile((query, data) => {
+    if (!query.includes('"clientIds":[')) return null;
+    const totals = z.looseObject({ active: z.looseObject({ total: z.number() }) }).parse(data);
+    return { data: { ...totals, active: { ...totals.active, total: 0 } }, error: null };
+  });
+  assert.equal(
+    read.starters.some((card) => card.kind === 'kunde'),
+    false,
+    'a customer with no open work left gets no card',
+  );
+  assert.equal(read.failed, false);
+}
+
+// A page read whose payload the reader refuses fails only its card: the others stay, and the start
+// says one is missing, rather than the KI page failing.
+{
+  const read = await startersWhile((query) =>
+    query.includes('"withClient":true') ? { data: { unexpected: true }, error: null } : null,
+  );
+  assert.deepEqual(read, {
+    starters: [{ kind: 'ohne_termin', count: 1 }, anfrage],
+    failed: true,
+  });
+}

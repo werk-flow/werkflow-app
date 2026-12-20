@@ -181,8 +181,8 @@ test("the desktop start offers questions from the office's own work; the phone k
     ),
   );
   expect(second?.y).toBe(first?.y);
-  // Until the notes move onto the cards that need them (#862, c2), the cards would push „Letzte Chats“
-  // below the phone's composer.
+  // Until the notes move onto the cards that need them (werk-flow/werkflow-planning#862, c2), the cards
+  // would push „Letzte Chats“ below the phone's composer.
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(starters(page)).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Letzte Chats' })).toBeVisible();
