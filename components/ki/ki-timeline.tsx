@@ -19,7 +19,8 @@ export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
 export type TimelineEntry = TimelineMessage | AiThreadRow;
 export type QuestionRecovery = { key: string; action: React.ReactElement } | null;
 /** The card that waits for the person, by the turn that proposed it, ready to decide. */
-export type WaitingCard = { turn: string; card: React.ReactElement } | null;
+/** The turn whose changes wait for the person, the keys of those changes, and their card. */
+export type WaitingCard = { turn: string; keys: ReadonlySet<string>; card: React.ReactElement } | null;
 
 const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
   entry.role === 'user' || entry.role === 'assistant' || entry.role === 'file';
@@ -69,7 +70,20 @@ function KiMessage({
  */
 function KiCard({ entry, waiting }: { entry: AiCardEntry; waiting: WaitingCard }): React.JSX.Element {
   'use memo';
-  return <li>{waiting?.turn === entry.turn ? waiting.card : <KiApprovalCard rows={entry.rows} />}</li>;
+  if (waiting?.turn !== entry.turn)
+    return (
+      <li>
+        <KiApprovalCard rows={entry.rows} />
+      </li>
+    );
+  // A change of the turn that expired or was decided meanwhile keeps its own state beside the waiting ones.
+  const settled = entry.rows.filter((row) => !waiting.keys.has(row.key));
+  return (
+    <li className="space-y-3">
+      {settled.length > 0 && <KiApprovalCard rows={settled} />}
+      {waiting.card}
+    </li>
+  );
 }
 
 /** A row of the agent's work, with what it derives from the rest of the thread. */

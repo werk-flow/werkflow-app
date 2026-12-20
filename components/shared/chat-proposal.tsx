@@ -26,8 +26,11 @@ export function ChatProposal({
   status: string;
   /** What to check before confirming, each a sentence; none hides the list. */
   notes: readonly string[];
-  /** Confirming, worded as what it does: „Anfrage anlegen“. */
-  action: { label: string; icon: ReactNode; pending: boolean; onClick: () => void };
+  /**
+   * Confirming, worded as what it does: „Anfrage anlegen“. `secondary` while another primary action is
+   * on offer, such as sending a typed message, so the view keeps one filled button.
+   */
+  action: { label: string; icon: ReactNode; pending: boolean; secondary?: boolean; onClick: () => void };
   onEdit: () => void;
   failure?: ReactNode;
   /** One `ChatProposalChange` per change. */
@@ -58,7 +61,11 @@ export function ChatProposal({
         </ul>
       )}
       <div className="mt-3.5 flex gap-2 max-md:*:flex-1">
-        <Button pending={action.pending} onClick={action.onClick}>
+        <Button
+          variant={action.secondary ? 'outline' : 'default'}
+          pending={action.pending}
+          onClick={action.onClick}
+        >
           {action.icon}
           {action.label}
         </Button>

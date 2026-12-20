@@ -1,7 +1,7 @@
 'use client';
 
 import { Building2, CalendarX, CircleParking, Inbox, type LucideIcon } from 'lucide-react';
-import { useRef, useState, type ReactElement } from 'react';
+import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { ChatPage } from '@/components/shared/chat-page';
@@ -12,6 +12,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
@@ -215,12 +216,15 @@ function without<Entry>(all: Readonly<Record<string, Entry>>, threadId: string):
 function useKiInput({
   organizationId,
   threadId,
+  draft,
   entries,
   onDecided,
   children,
 }: {
   organizationId: string;
   threadId: string | null;
+  /** The composer's draft, whose text makes sending the view's primary action. */
+  draft: string;
   entries: readonly TimelineEntry[];
   onDecided: (threadId: string, rows: AiThreadRow[]) => void;
   children: ReactElement;
@@ -232,6 +236,11 @@ function useKiInput({
   const [notice, setNotice] = useState<Readonly<Record<string, { turn: string; message: string }>>>({});
   // The receipt corrections of waiting cards, by approval: the card unmounts when it scrolls out of view.
   const [receiptEdits, setReceiptEdits] = useState<ReceiptEdits>({});
+  const drafting = useSyncExternalStore(
+    subscribeDrafts,
+    () => readDraft(draft).trim() !== '',
+    () => false,
+  );
   const expiries = entries.flatMap((entry) =>
     entry.role === 'tool' && entry.approval?.state === 'pending'
       ? [Date.parse(entry.approval.expiresAt)]
@@ -245,6 +254,7 @@ function useKiInput({
     threadId && card
       ? {
           turn: card.turn,
+          keys: new Set(card.rows.map((row) => row.key)),
           card: (
             <KiApprovalCard
               key={card.turn}
@@ -254,6 +264,7 @@ function useKiInput({
                 threadId,
                 failure: refused?.turn === card.turn ? refused.message : null,
                 pending: kept !== undefined,
+                drafting,
                 receiptEdits,
                 onReceiptEdit: (approvalId, orderLineId, input) =>
                   setReceiptEdits((all) => ({
@@ -316,6 +327,7 @@ export function useKiConversation(
   const { composer, waiting } = useKiInput({
     organizationId,
     threadId: live ? null : threadId,
+    draft: turn.draft,
     entries,
     onDecided: (id, rows) => {
       for (const row of rows) place(id, row);

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { AiApprovalCard, AiToolRow } from '@/lib/ai/thread-types';
+import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A WerkFlow KI change card (werk-flow/werkflow-planning#536, #862) waits below
@@ -86,6 +87,39 @@ test('the desktop shows the disclaimer under the composer; the phone after the l
   const line = await disclaimer(page).boundingBox();
   expect(thread && line && line.y >= thread.y + thread.height).toBe(true);
   await expect(disclaimer(page).getByRole('button', { name: 'Hinweise' })).toBeVisible();
+});
+
+test('a typed message is the one filled action: the card confirms from an outline button meanwhile', async ({
+  page,
+}, testInfo) => {
+  await openWaitingCard(page, card('pending'), true);
+  await expectPrimaryActions(page, 'ki-approval:waiting', testInfo);
+  await composer(page).fill('Lieber morgen');
+  await expectPrimaryActions(page, 'ki-approval:drafting', testInfo);
+  await expect(confirm(page)).toBeEnabled();
+});
+
+test('a change of the card that expired keeps its state beside the change that still waits', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'ki-chat');
+  const expired = { ...card('pending', '2000-01-01T00:00:00.000Z'), key: 'k:tool:2', sequence: 3 };
+  if (expired.approval)
+    expired.approval = { ...expired.approval, id: '00000000-0000-4000-8000-0000000000e3' };
+  await page.evaluate(
+    ([id, rows]) => {
+      window.uiContractKiWindows[id] = { messages: rows, hasOlder: false };
+    },
+    [THREAD_A, [card('pending'), expired]] as const,
+  );
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  await expect(confirm(page)).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Verlauf' }).getByRole('region', { name: 'Änderung von WerkFlow KI' }),
+  ).toContainText('Abgelaufen');
 });
 
 test('a phone number the tool marked shows its warning on the card', async ({ page }) => {

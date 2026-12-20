@@ -186,6 +186,8 @@ type Decide = {
   failure: string | null;
   /** The approval on its way, which its holder keeps through a remount. */
   pending: boolean;
+  /** The composer holds a message, whose sending declines the card: it is the view's primary action. */
+  drafting: boolean;
   /** The person's receipt corrections, which its holder keeps through a remount. */
   receiptEdits: ReceiptEdits;
   onReceiptEdit: (approvalId: string, orderLineId: string, input: ReceiptLineInput) => void;
@@ -256,7 +258,13 @@ function KiProposal({
       label={`Vorschlag: ${verb}`}
       status={STATUS[introOf(approvals)]}
       notes={proposalNotes(approvals)}
-      action={{ label: verb, icon: lead?.icon, pending: decide.pending, onClick: () => void approve() }}
+      action={{
+        label: verb,
+        icon: lead?.icon,
+        pending: decide.pending,
+        secondary: decide.drafting,
+        onClick: () => void approve(),
+      }}
       onEdit={decide.onEdit}
       failure={<ErrorText>{invalid ? CORRECTION_INVALID : decide.failure}</ErrorText>}
     >
