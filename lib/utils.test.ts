@@ -3,6 +3,7 @@ import {
   formatBerlin,
   formatBerlinDateTime,
   formatBerlinTime,
+  formatDayRange,
   formatLocalCalendarDay,
   formatGermanDate,
   formatGermanDateRange,
@@ -112,6 +113,26 @@ describe('formatGermanDateRange', () => {
     expect(formatGermanDateRange('2026-09-13', '2026-09-13')).toBe('13.09.2026');
     expect(formatGermanDateRange('2026-09-13', '2026-09-15')).toBe('13.09.2026 – 15.09.2026');
     expect(formatGermanDateRange('2026-12-30', '2027-01-02')).toBe('30.12.2026 – 02.01.2027');
+  });
+});
+
+describe('formatDayRange', () => {
+  test('joins days of one month with an unspaced en dash and names the month once', () => {
+    expect(formatDayRange({ day: 12, month: 'Januar' }, { day: 18, month: 'Januar' }, 'names')).toBe(
+      '12.–18. Januar',
+    );
+    expect(formatDayRange({ day: '12', month: '01' }, { day: '16', month: '01' }, 'numbers')).toBe(
+      '12.–16.01.',
+    );
+  });
+
+  test('keeps each month across two months', () => {
+    expect(formatDayRange({ day: 29, month: 'Dezember' }, { day: 4, month: 'Januar' }, 'names')).toBe(
+      '29. Dezember – 4. Januar',
+    );
+    expect(formatDayRange({ day: '29', month: '12' }, { day: '02', month: '01' }, 'numbers')).toBe(
+      '29.12.–02.01.',
+    );
   });
 });
 
