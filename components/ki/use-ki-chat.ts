@@ -22,7 +22,13 @@ import {
 } from '@/lib/ai/live/follow';
 import type { AiSubject } from '@/lib/ai/subject';
 import { threadPreview } from '@/lib/ai/thread-preview';
-import type { AiThreadEntry, AiThreadRow, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import type {
+  AiThreadEntry,
+  AiThreadHeading,
+  AiThreadRow,
+  AiThreadSummary,
+  AiThreadWindow,
+} from '@/lib/ai/thread-types';
 import { kiThreadHref } from '@/lib/ai/thread-types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
@@ -73,15 +79,19 @@ const DENIED_READS = new Set([
 
 const EMPTY_WINDOW: AiThreadWindow = { messages: [], hasOlder: false };
 
-export function useThreadList(organizationId: string, initial: ThreadList) {
+export function useThreadList(organizationId: string, initial: ThreadList, opened: AiThreadHeading | null) {
   const [list, setList] = useState(initial);
   // The page the person asked for: the threads after the last one shown.
   const [before, setBefore] = useState<{ updatedAt: string; id: string } | null>(null);
   const [appended, setAppended] = useState<typeof before>(null);
-  // The titles of chats the page's search found beyond the history the list has read, by id.
-  const [found, setFound] = useState<ReadonlyMap<string, string>>(() => new Map());
+  // The headings of chats opened beyond the history the list has read, by id: the one the page's
+  // address opened, and those the page's search found.
+  const [found, setFound] = useState<ReadonlyMap<string, AiThreadHeading>>(
+    () => new Map(opened ? [[opened.id, opened]] : []),
+  );
   const remember = useCallback(
-    (id: string, title: string) => setFound((titles) => new Map(titles).set(id, title)),
+    (id: string, title: string) =>
+      setFound((all) => new Map(all).set(id, { id, title, createdAt: all.get(id)?.createdAt ?? null })),
     [],
   );
   const older = useClientRead({
@@ -111,7 +121,7 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
   /**
    * Puts a thread that just took a message at the top, with that message as its line. Only a `created`
    * thread counts as one more: an existing one the list has not loaded yet is in `total` already, and
-   * keeps the title its search found; only a new one is named after its message.
+   * keeps the title its address or search found; only a new one is named after its message.
    */
   const touch = useCallback(
     (id: string, text: string, created: boolean) => {
@@ -120,10 +130,11 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
         const others = current.threads.filter((thread) => thread.id !== id);
         const touched: AiThreadSummary = {
           id,
-          title: known?.title ?? found.get(id) ?? text,
+          title: known?.title ?? found.get(id)?.title ?? text,
           // A chat this tab began starts now, until the list's next read gives the server's time. An older chat
-          // the list has not read keeps its start unknown here: the heading takes it from its first message.
-          createdAt: known?.createdAt ?? (created ? new Date().toISOString() : null),
+          // the list has not read keeps the start its opening read, else its first message, gives.
+          createdAt:
+            known?.createdAt ?? found.get(id)?.createdAt ?? (created ? new Date().toISOString() : null),
           updatedAt: new Date().toISOString(),
           preview: threadPreview(text) ?? known?.preview ?? null,
           waiting: known?.waiting ?? [],
@@ -708,11 +719,12 @@ export function useKiChat(input: {
   initialThreadId: string | null;
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
+  initialThread: AiThreadHeading | null;
   /** A panel's page object (B8): its chat keeps the page's address and names the object in every message. */
   subject?: AiSubject;
 }) {
   const { organizationId, userId, subject } = input;
-  const list = useThreadList(organizationId, input.initialThreads);
+  const list = useThreadList(organizationId, input.initialThreads, input.initialThread);
   // A thread the person cannot open here (gone, or another organization's after Back) leaves the screen.
   const missing = useRef<(threadId: string) => void>(() => undefined);
   const { views, readWindow, reopen, settle, place, supersedeReads, receive, catchUp, known } =

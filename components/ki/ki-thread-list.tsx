@@ -199,11 +199,12 @@ export function useChatHeading(
     [openThread, remember],
   );
   const listed = threads.find((thread) => thread.id === threadId);
+  const opened = threadId === null ? undefined : found.get(threadId);
   // The window reaches the chat's first message once nothing older is left to read.
   const first =
     window?.hasOlder === false ? window.messages.find((entry) => entry.role === 'user') : undefined;
   return {
-    title: listed?.title ?? (threadId === null ? undefined : found.get(threadId)) ?? AI_PRODUCT_NAME,
-    began: listed?.createdAt ?? (first?.role === 'user' ? (first.at ?? null) : null),
+    title: listed?.title ?? opened?.title ?? AI_PRODUCT_NAME,
+    began: listed?.createdAt ?? opened?.createdAt ?? (first?.role === 'user' ? (first.at ?? null) : null),
   };
 }

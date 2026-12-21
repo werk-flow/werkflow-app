@@ -9,6 +9,7 @@ import { matchedPreview, threadPreview } from '@/lib/ai/thread-preview';
 import { rowFromItem } from '@/lib/ai/thread-rows';
 import {
   type AiThreadEntry,
+  type AiThreadHeading,
   type AiThreadSummary,
   type AiThreadWindow,
   UNTITLED_THREAD,
@@ -241,6 +242,18 @@ function pendingApprovalsOf(caller: { orgId: string; userId: string }) {
 export async function getAiThreadWindow(
   input: z.infer<typeof aiThreadWindowInput>,
 ): Promise<{ success: true; window: AiThreadWindow } | ActionFailure> {
+  const read = await getAiThreadOpening(input);
+  return read.success ? { success: true, window: read.window } : read;
+}
+
+/**
+ * The thread's window with its heading, for the page that opens it by its
+ * address: the list may not have read it. A tab's reads take the window alone,
+ * so a live catch-up stays small (lib/ai/live/transfer-budget.test.ts).
+ */
+export async function getAiThreadOpening(
+  input: z.infer<typeof aiThreadWindowInput>,
+): Promise<{ success: true; window: AiThreadWindow; thread: AiThreadHeading } | ActionFailure> {
   const parsed = aiThreadWindowInput.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveActionContextFor(parsed.data.organizationId);
@@ -248,19 +261,19 @@ export async function getAiThreadWindow(
   const { orgId } = auth.context;
   const supabase = await createSupabaseServerClient();
   const thread = await readOwnThread(supabase, auth.context, parsed.data.threadId);
-  if (thread !== 'found') return { success: false, error: thread };
+  if (typeof thread === 'string') return { success: false, error: thread };
   const { afterSequence, beforeSequence } = parsed.data;
   const items = (bound: { after?: number; before?: number }) =>
     readWindowItems(supabase, orgId, parsed.data.threadId, bound);
   if (afterSequence !== undefined) {
     const newer = await items({ after: afterSequence });
     if (newer === 'load_failed') return { success: false, error: 'load_failed' };
-    if (!newer.window.hasOlder) return { success: true, window: newer.window };
+    if (!newer.window.hasOlder) return { success: true, window: newer.window, thread };
   }
   const latest = await items(beforeSequence === undefined ? {} : { before: beforeSequence });
   if (latest === 'load_failed') return { success: false, error: 'load_failed' };
   const { window } = latest;
-  if (beforeSequence !== undefined || !window.hasOlder) return { success: true, window };
+  if (beforeSequence !== undefined || !window.hasOlder) return { success: true, window, thread };
   // A catch-up reaches back to its cursor, so a card decided meanwhile shows decided; an open reaches
   // back to the turn of the oldest card still waiting whose reach fits.
   const starts =
@@ -270,7 +283,7 @@ export async function getAiThreadWindow(
   if (starts === 'load_failed') return { success: false, error: 'load_failed' };
   const back = await readBackTo(supabase, orgId, parsed.data.threadId, starts, latest);
   if (back === 'load_failed') return { success: false, error: 'load_failed' };
-  return { success: true, window: { ...window, messages: [...back, ...window.messages] } };
+  return { success: true, window: { ...window, messages: [...back, ...window.messages] }, thread };
 }
 
 /** Entries a window reaches back at most, for a catch-up's cursor or a waiting card below it. */
@@ -383,10 +396,10 @@ async function readOwnThread(
   supabase: ThreadClient,
   caller: { orgId: string; userId: string },
   threadId: string,
-): Promise<'found' | 'not_found' | 'load_failed'> {
+): Promise<AiThreadHeading | 'not_found' | 'load_failed'> {
   const { data, error } = await supabase
     .from('ai_threads')
-    .select('id')
+    .select('id, title, created_at')
     .eq('organization_id', caller.orgId)
     .eq('user_id', caller.userId)
     .eq('id', threadId)
@@ -395,7 +408,7 @@ async function readOwnThread(
     logError('aiThreadReads: thread read failed', error);
     return 'load_failed';
   }
-  return data ? 'found' : 'not_found';
+  return data ? { id: data.id, title: data.title, createdAt: data.created_at } : 'not_found';
 }
 
 const toolDetailSchema = z.object({
@@ -421,7 +434,7 @@ export async function getAiToolDetail(
   if (!auth.success) return auth;
   const supabase = await createSupabaseServerClient();
   const thread = await readOwnThread(supabase, auth.context, parsed.data.threadId);
-  if (thread !== 'found') return { success: false, error: thread };
+  if (typeof thread === 'string') return { success: false, error: thread };
   const { data, error } = await supabase
     .from('ai_thread_items')
     .select('detail')

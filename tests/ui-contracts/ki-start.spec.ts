@@ -106,14 +106,16 @@ test('a new chat counts toward „Alle N“ and leads the four newest', async ({
   ]);
 });
 
-test('a reply to an older chat the list has not loaded leaves „Alle N“ as it was', async ({ page }) => {
+/** Opens Chat 9, older than the eight the list loaded, by its address, with more messages than its window holds. */
+async function openOlderByAddress(page: Page, width: number): Promise<void> {
   const older = chat(9, '2026-12-01T09:00:00.000Z');
-  await page.addInitScript((id) => {
+  await page.addInitScript((opened) => {
     window.uiContractKiThreadTotal = 9;
-    window.uiContractKiOpenThreadId = id;
-    window.uiContractKiWindows = { [id]: { messages: [], hasOlder: false } };
-  }, older.id);
-  await openStart(page, 375, EIGHT);
+    window.uiContractKiOpenThreadId = opened.id;
+    window.uiContractKiOpenThread = { id: opened.id, title: opened.title, createdAt: opened.createdAt };
+    window.uiContractKiWindows = { [opened.id]: { messages: [], hasOlder: true } };
+  }, older);
+  await openStart(page, width, EIGHT);
   await composer(page).fill('Und wie geht es weiter?');
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   await emit(page, {
@@ -121,9 +123,25 @@ test('a reply to an older chat the list has not loaded leaves „Alle N“ as it
     userItem: { id: 'item-1', sequence: 1 },
     assistantItem: { id: 'item-2', sequence: 2 },
   });
+}
+
+test('a reply to an older chat its address opened keeps its title and leaves „Alle N“ as it was', async ({
+  page,
+}) => {
+  await openOlderByAddress(page, 375);
   await page.getByRole('button', { name: 'Alle Chats' }).click();
   await expect(recent(page).getByRole('button', { name: 'Alle 9' })).toBeVisible();
-  await expect(recentLinks(page)).toHaveText([/^Und wie geht es weiter\?/, /^Chat 1/, /^Chat 2/, /^Chat 3/]);
+  await expect(recentLinks(page)).toHaveText([/^Chat 9/, /^Chat 1/, /^Chat 2/, /^Chat 3/]);
+});
+
+test('the desktop header of an older chat its address opened names it and its start after a reply', async ({
+  page,
+}) => {
+  await openOlderByAddress(page, 1280);
+  // Its window does not reach its first message, so only the page's read of the chat knows its start.
+  await expect(page.getByRole('main').locator('header[data-pattern-region="header"]')).toHaveText(
+    'Chat 901.12., 10:00',
+  );
 });
 
 test("the desktop start's composer names what the chat prepares, an open chat asks for an answer, and the phone's start for a question", async ({

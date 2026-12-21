@@ -1,3 +1,4 @@
+// check:changed scans lib/ai/**
 // Rule test: the WerkFlow KI transfer budget (check 1 of werk-flow/werkflow-planning#20,
 // werk-flow/werkflow-planning#532). lib/testing/fixtures/ki-transfer-budget.ts runs a fixed,
 // synthetic, heavy thread through the real route, reader, live broadcast and follow logic and

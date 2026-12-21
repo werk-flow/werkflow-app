@@ -17,13 +17,13 @@ import {
 const world = await installAiTurnWorld();
 signInAs(world, 'employee');
 const organizationId = world.memberships[0]?.orgId ?? '';
-const { getAiThreadPage, getAiThreadWindow } = await import('@/lib/ai/thread-reads');
+const { getAiThreadOpening, getAiThreadPage, getAiThreadWindow } = await import('@/lib/ai/thread-reads');
 
 // The caller's thread opens with both messages, oldest first, under the keys the live turn uses.
 const commandId = crypto.randomUUID();
 await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { commandId }));
 {
-  const window = await getAiThreadWindow({ organizationId, threadId: THREAD_ID });
+  const window = await getAiThreadOpening({ organizationId, threadId: THREAD_ID });
   assert.ok(window.success, 'the author reads their own thread');
   // The stand-in database keeps table order (in-memory-admin.ts), so the order is the browser journey's to prove.
   assert.deepEqual(
@@ -41,6 +41,12 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
     page.threads.map((thread) => [thread.id, thread.title]),
     [[THREAD_ID, 'Wie entlüfte ich einen Heizkörper?']],
     'the list shows the thread under its first message',
+  );
+  // A chat opened by its address, beyond the history the list has read, keeps its title and start.
+  assert.deepEqual(
+    window.thread,
+    { id: THREAD_ID, title: page.threads[0]?.title, createdAt: page.threads[0]?.createdAt },
+    'the window names its thread as the list does',
   );
 }
 

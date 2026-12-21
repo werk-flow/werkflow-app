@@ -167,6 +167,9 @@ export type AiThreadEntry = AiChatMessage | AiThreadRow;
 /** A thread's latest entries, oldest first; `hasOlder` when earlier ones were left out. */
 export type AiThreadWindow = { messages: AiThreadEntry[]; hasOlder: boolean };
 
+/** What a chat's header names it by, for a chat opened beyond the history the list has read. */
+export type AiThreadHeading = { id: string; title: string | null; createdAt: string | null };
+
 export const aiThreadPageInput = z.object({
   organizationId: uuidSchema,
   /** The last thread of the page before, by both sort keys, so threads of one instant are not skipped. */
