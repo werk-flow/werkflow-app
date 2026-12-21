@@ -31,7 +31,7 @@ function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
       {primary.label}
     </>
   );
-  const size = phone ? 'h-11 w-full' : '';
+  const size = phone ? 'w-full' : '';
   const control =
     primary.kind === 'loading' ? (
       <ButtonSkeleton className={size}>{words}</ButtonSkeleton>
