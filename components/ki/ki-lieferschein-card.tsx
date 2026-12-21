@@ -2,6 +2,7 @@ import { AlertTriangle, CircleCheck } from 'lucide-react';
 
 import { AiInlineText } from '@/components/shared/ai-markdown';
 import { StatusPill } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { LieferscheinCard } from '@/lib/ui/ki-lieferschein';
@@ -14,7 +15,7 @@ import type { LieferscheinCard } from '@/lib/ui/ki-lieferschein';
  */
 export function KiLieferscheinCard({ card }: { card: LieferscheinCard }): React.JSX.Element {
   return (
-    <section aria-label={card.title} className="space-y-3 rounded-lg border bg-card p-3 text-foreground">
+    <Card role="region" aria-label={card.title} className="gap-3 p-3 text-foreground">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium">
@@ -88,6 +89,6 @@ export function KiLieferscheinCard({ card }: { card: LieferscheinCard }): React.
       <p className="text-xs text-muted-foreground">
         Nichts ist gebucht. Prüf jede Position am Lieferschein, bevor du sie übernimmst.
       </p>
-    </section>
+    </Card>
   );
 }

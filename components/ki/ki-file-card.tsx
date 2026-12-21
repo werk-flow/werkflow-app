@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePendingTask } from '@/hooks/use-server-action';
 import type { AiChatFile } from '@/lib/ai/thread-types';
@@ -69,7 +70,7 @@ export function KiFileCard({
   const made = file.origin === 'agent';
   return (
     <div className={cn('flex flex-col gap-1', made ? 'items-start' : 'items-end')}>
-      <div className="flex w-full max-w-sm items-center gap-3 rounded-lg border bg-background px-3 py-2">
+      <Card className="w-full max-w-sm flex-row items-center gap-3 bg-background px-3 py-2">
         <FileTypeIcon mimeType={file.mimeType} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{file.name}</p>
@@ -97,7 +98,7 @@ export function KiFileCard({
             Öffnen
           </Button>
         )}
-      </div>
+      </Card>
       {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
