@@ -12,6 +12,7 @@ import {
   configuredMcpServers,
   productionMcpRefusal,
   stagingDeploymentJobs,
+  stagingDeploymentLogged,
   supabaseProjectRefs,
 } from './production-access';
 import { temporaryDirectory } from '../testing/temporary-directory';
@@ -300,13 +301,20 @@ const RUNS = [
 const STAGED = stagingAnswer(RUNS);
 
 /** GitHub's answer for a staging run's jobs: the Actions jobs of runs 100 and 101, as RUNS names them. */
+const MAIN_SHA = 'a'.repeat(40);
 const JOBS = {
   jobs: [
-    { id: 199, run_id: 100, name: 'Migrate DEV', head_branch: 'main' },
-    { id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'main' },
-    { id: 201, run_id: 101, name: 'Deploy staging', head_branch: 'main' },
+    { id: 199, run_id: 100, name: 'Migrate DEV', head_branch: 'main', head_sha: MAIN_SHA },
+    { id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
+    { id: 201, run_id: 101, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
   ],
 };
+/** Job 201's log: the line staging-deploy.sh prints for dpl_red, then its error. */
+const LOG = [
+  `2026-12-21T08:41:02.1000000Z HEAD is now at aaaaaaa Staging deployment dpl_production of ${MAIN_SHA}.`,
+  `2026-12-21T08:49:38.1909227Z ##[notice]Staging deployment dpl_red of ${MAIN_SHA}.`,
+  '2026-12-21T08:52:11.3633222Z ##[error]The staging build dpl_red ended ERROR.',
+].join('\r\n');
 
 test("only ids that the staging workflow's Deploy staging check runs annotated on main are candidates", () => {
   const found = stagingDeploymentJobs(STAGED);
@@ -325,15 +333,27 @@ test("only ids that the staging workflow's Deploy staging check runs annotated o
 
 // Another workflow's token can add a check run named Deploy staging to a staging run's check suite.
 test("a candidate counts only when GitHub lists its check run as that run's own Deploy staging job on main", () => {
-  expect(confirmedStagingJob(JOBS, { run: 100, job: 200 })).toBe(true);
+  expect(confirmedStagingJob(JOBS, { run: 100, job: 200 })).toBe(MAIN_SHA);
   for (const job of [
     { run: 100, job: 299 }, // a check run the run's jobs do not list: added through the API
     { run: 101, job: 200 }, // a job of another run
     { run: 100, job: 199 }, // another job of the run
   ])
-    expect(confirmedStagingJob(JOBS, job), JSON.stringify(job)).toBe(false);
-  const onFeature = { jobs: [{ id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'feature' }] };
-  expect(confirmedStagingJob(onFeature, { run: 100, job: 200 })).toBe(false);
+    expect(confirmedStagingJob(JOBS, job), JSON.stringify(job)).toBeNull();
+  const onFeature = {
+    jobs: [{ id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'feature', head_sha: MAIN_SHA }],
+  };
+  expect(confirmedStagingJob(onFeature, { run: 100, job: 200 })).toBeNull();
+});
+
+// The Checks API can add annotations to a job's check run; only the job writes its log.
+test("a candidate counts only when its job's log holds the deploy line for that id and the job's commit", () => {
+  expect(stagingDeploymentLogged(LOG, 'dpl_red', MAIN_SHA)).toBe(true);
+  expect(stagingDeploymentLogged(LOG.replace('##[notice]', ''), 'dpl_red', MAIN_SHA)).toBe(true);
+  // Named only mid-line, by a commit subject; another commit; an error line alone.
+  expect(stagingDeploymentLogged(LOG, 'dpl_production', MAIN_SHA)).toBe(false);
+  expect(stagingDeploymentLogged(LOG, 'dpl_red', 'b'.repeat(40))).toBe(false);
+  expect(stagingDeploymentLogged(LOG.split('\r\n')[2] ?? '', 'dpl_red', MAIN_SHA)).toBe(false);
   // An answer of another shape proves nothing either way: the hook refuses as unreadable.
   for (const answer of [null, { message: 'Not Found' }])
     expect(confirmedStagingJob(answer, { run: 100, job: 200 })).toBeUndefined();
@@ -475,10 +495,15 @@ test('the hook refuses PROD MCP calls with the reason and lets DEV calls through
 
 test("the hook reads staging's deployments from GitHub and refuses a production deployment's build log", () => {
   const bin = temporaryDirectory('staging-gh-');
-  // A Deploy staging check run that no job of its run backs, as another workflow's token could add one.
+  // A Deploy staging check run that no job of its run backs, and an annotation added to the real job's
+  // check run, as another workflow's token could write them.
   const injected = { event: 'push', branch: 'main', job: 'Deploy staging', annotations: ['dpl_injected'] };
-  writeFileSync(join(bin, 'answer.json'), JSON.stringify(stagingAnswer([...RUNS, injected])));
+  const appended = RUNS.map((run, index) =>
+    index === 1 ? { ...run, annotations: [...run.annotations, 'dpl_appended'] } : run,
+  );
+  writeFileSync(join(bin, 'answer.json'), JSON.stringify(stagingAnswer([...appended, injected])));
   writeFileSync(join(bin, 'jobs.json'), JSON.stringify(JOBS));
+  writeFileSync(join(bin, 'job.log'), LOG);
   // A stub of the GitHub CLI: the workflow's node id, the GraphQL answer, then a run's jobs.
   writeFileSync(
     join(bin, 'gh'),
@@ -488,6 +513,7 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
       '  "api repos/werk-flow/werkflow-app/actions/workflows/staging.yml") echo W_staging ;;',
       `  "api graphql") cat "${join(bin, 'answer.json')}" ;;`,
       `  "api repos/werk-flow/werkflow-app/actions/runs/"*) cat "${join(bin, 'jobs.json')}" ;;`,
+      `  "api repos/werk-flow/werkflow-app/actions/jobs/"*) cat "${join(bin, 'job.log')}" ;;`,
       '  *) exit 3 ;;',
       'esac',
       '',
@@ -507,7 +533,7 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
     });
     return { exitCode: result.exitCode, output: `${result.stdout.toString()}${result.stderr.toString()}` };
   };
-  for (const id of ['dpl_production', 'dpl_injected']) {
+  for (const id of ['dpl_production', 'dpl_injected', 'dpl_appended']) {
     const refused = call(id);
     expect(refused.exitCode, refused.output).toBe(2);
     expect(refused.output).toContain(`${id} is no staging build`);
@@ -522,9 +548,9 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   const unreadable = call('dpl_red');
   expect(unreadable.exitCode, unreadable.output).toBe(2);
   expect(unreadable.output).toContain("could not read staging's deployments");
-  // A GitHub that does not answer: the hook gives up within its lookup bound and refuses, long before
-  // the agent's hook timeout would let the call through.
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 });
+  // A gh that hangs and ignores SIGTERM: the hook gives up within its lookup bound and refuses, long
+  // before the agent's hook timeout would let the call through.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\ntrap "" TERM\nexec sleep 60\n', { mode: 0o755 });
   const stalled = call('dpl_red', { WERKFLOW_STAGING_LOOKUP_MS: '200' });
   expect(stalled.exitCode, stalled.output).toBe(2);
   expect(stalled.output).toContain("could not read staging's deployments");

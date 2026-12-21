@@ -8,6 +8,8 @@ import {
   STAGING_DEPLOYMENTS_QUERY,
   STAGING_WORKFLOW,
   stagingDeploymentJobs,
+  stagingDeploymentLogged,
+  stagingJobLogPath,
   stagingJobsPath,
   supabaseProjectRefs,
 } from '../../lib/security/production-access';
@@ -44,7 +46,14 @@ function isStagingBuild(id: string): boolean | undefined {
   const gh = (...args: string[]): string | undefined => {
     const left = deadline - Date.now();
     if (left <= 0) return undefined;
-    const answer = Bun.spawnSync({ cmd: ['gh', ...args], stdout: 'pipe', stderr: 'pipe', timeout: left });
+    // SIGKILL: a child that ignores SIGTERM would hold the hook past its deadline.
+    const answer = Bun.spawnSync({
+      cmd: ['gh', ...args],
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: left,
+      killSignal: 'SIGKILL',
+    });
     return answer.exitCode === 0 ? answer.stdout.toString().trim() : undefined;
   };
   return attempt(() => {
@@ -54,8 +63,12 @@ function isStagingBuild(id: string): boolean | undefined {
     if (!found) return undefined;
     for (const job of found.get(id) ?? []) {
       const jobs = gh('api', stagingJobsPath(job.run));
-      const confirmed = jobs ? confirmedStagingJob(JSON.parse(jobs), job) : undefined;
-      if (confirmed !== false) return confirmed;
+      const sha = jobs ? confirmedStagingJob(JSON.parse(jobs), job) : undefined;
+      if (sha === undefined) return undefined;
+      if (sha === null) continue;
+      const log = gh('api', stagingJobLogPath(job.job), '--allow-escape-sequences');
+      if (log === undefined) return undefined;
+      if (stagingDeploymentLogged(log, id, sha)) return true;
     }
     return false;
   });

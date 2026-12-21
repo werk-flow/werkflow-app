@@ -362,9 +362,10 @@ export type StagingJob = { run: number; job: number };
  * from another workflow. .github/scripts/staging-deploy.sh creates only preview
  * deployments of main and annotates its job with each one's id, and a push or
  * manual run on main runs main's merged workflow, never a pull request's copy.
- * Another workflow's token can add a check run of that name to the same check
- * suite, so a found id counts only once `confirmedStagingJob` proves its check
- * run is the run's own Actions job.
+ * Check runs and their annotations can be written through the Checks API, so a
+ * found id is only a candidate: it counts once `confirmedStagingJob` proves its
+ * check run is the run's own Actions job and `stagingDeploymentLogged` finds it
+ * in that job's log, which only the job itself writes.
  */
 export function stagingDeploymentJobs(answer: unknown): Map<string, StagingJob[]> | undefined {
   const parsed = stagingAnswerSchema.safeParse(answer);
@@ -386,26 +387,55 @@ export function stagingDeploymentJobs(answer: unknown): Map<string, StagingJob[]
 
 const stagingJobsSchema = z.object({
   jobs: z.array(
-    z.object({ id: z.number(), run_id: z.number(), name: z.string(), head_branch: z.string().nullable() }),
+    z.object({
+      id: z.number(),
+      run_id: z.number(),
+      name: z.string(),
+      head_branch: z.string().nullable(),
+      head_sha: z.string(),
+    }),
   ),
 });
 
 /**
- * Whether GitHub's answer for `stagingJobsPath(job.run)` lists the check run as
- * that run's own `Deploy staging` job on main. Only GitHub Actions lists a run's
- * jobs, and a job's id is its check run's id; a check run another workflow added
- * is no job of the run. Undefined when the answer has another shape.
+ * The commit of the job, when GitHub's answer for `stagingJobsPath(job.run)`
+ * lists the check run as that run's own `Deploy staging` job on main; null when
+ * it does not, undefined when the answer has another shape. Only GitHub Actions
+ * lists a run's jobs, and a job's id is its check run's id; a check run another
+ * workflow added is no job of the run.
  */
-export function confirmedStagingJob(answer: unknown, job: StagingJob): boolean | undefined {
+export function confirmedStagingJob(answer: unknown, job: StagingJob): string | null | undefined {
   const parsed = stagingJobsSchema.safeParse(answer);
   if (!parsed.success) return undefined;
-  return parsed.data.jobs.some(
-    (listed) =>
-      listed.id === job.job &&
-      listed.run_id === job.run &&
-      listed.name === 'Deploy staging' &&
-      listed.head_branch === 'main',
+  const listed = parsed.data.jobs.find(
+    (candidate) =>
+      candidate.id === job.job &&
+      candidate.run_id === job.run &&
+      candidate.name === 'Deploy staging' &&
+      candidate.head_branch === 'main',
   );
+  return listed ? listed.head_sha : null;
+}
+
+/** The REST path of a job's log, for `stagingDeploymentLogged`. */
+export function stagingJobLogPath(job: number): string {
+  return `repos/werk-flow/werkflow-app/actions/jobs/${job}/logs`;
+}
+
+/** The line .github/scripts/staging-deploy.sh prints for each deployment it creates, after the runner's timestamp. */
+const DEPLOYMENT_LINE =
+  /^\d{4}-\d\d-\d\dT[\d:.]+Z (?:##\[notice\])?Staging deployment (dpl_[A-Za-z0-9]+) of ([0-9a-f]{40})\.\r?$/;
+
+/**
+ * Whether a confirmed `Deploy staging` job's log holds the line its script
+ * prints on creating deployment `id` of the job's commit `sha`. A log line holds
+ * what the job printed, never an annotation added later.
+ */
+export function stagingDeploymentLogged(log: string, id: string, sha: string): boolean {
+  return log.split('\n').some((line) => {
+    const match = DEPLOYMENT_LINE.exec(line);
+    return match !== null && match[1] === id && match[2] === sha;
+  });
 }
 
 /** Why a build log call is not a staging build's, or undefined when it is. */
