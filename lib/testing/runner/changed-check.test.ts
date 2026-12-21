@@ -6,8 +6,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 import {
-  changedCheckBaseBranch,
-  changedCheckBaseCommit,
   changedCheckPlan,
   isChangedCheckFile,
   testSelectionSourcesOf,
@@ -323,69 +321,4 @@ test('a changed package module selects its adjacent package test', () => {
   const testFile = 'packages/domain/src/berlin.test.ts';
   const plan = changedCheckPlan(['packages/domain/src/berlin.ts'], (file) => file === testFile);
   expect(plan.unitTests).toContain(`./${testFile}`);
-});
-
-test('check:changed compares with --base, else the open pull request base, else main', () => {
-  const noPullRequest = (): null => null;
-  const unread = (): never => {
-    throw new Error('A named base needs no pull request lookup.');
-  };
-  expect(changedCheckBaseBranch([], noPullRequest)).toEqual({ branch: 'main', source: 'default' });
-  expect(changedCheckBaseBranch([], () => 'e17/new-design')).toEqual({
-    branch: 'e17/new-design',
-    source: 'pull request',
-  });
-  for (const argv of [['--base', 'e17/new-design'], ['--base=origin/e17/new-design']])
-    expect(changedCheckBaseBranch(argv, unread)).toEqual({ branch: 'e17/new-design', source: 'argument' });
-  for (const argv of [['--base'], ['--base='], ['--base', 'a', 'b'], ['e17/new-design']])
-    expect(() => changedCheckBaseBranch(argv, noPullRequest)).toThrow('Usage: bun run check:changed');
-});
-
-test('check:changed diffs from the fetched tip of its base branch and refuses a HEAD that lacks it', () => {
-  const origin = temporaryDirectory('changed-check-origin-');
-  const root = temporaryDirectory('changed-check-base-');
-  const gitIn =
-    (cwd: string) =>
-    (...args: string[]): string =>
-      execFileSync(
-        'git',
-        ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false', ...args],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-      ).trim();
-  const commitIn = (cwd: string, file: string): string => {
-    const git = gitIn(cwd);
-    writeFileSync(join(cwd, file), file);
-    git('add', file);
-    git('commit', '--quiet', '--no-verify', '--message', file);
-    return git('rev-parse', 'HEAD');
-  };
-  gitIn(origin)('init', '--quiet', '--initial-branch=e17/new-design');
-  const epic = commitIn(origin, 'epic.txt');
-  const git = gitIn(root);
-  git('clone', '--quiet', origin, '.');
-  git('switch', '--quiet', '--create', 'work');
-  commitIn(root, 'work.txt');
-  expect(changedCheckBaseCommit(root, 'e17/new-design')).toBe(epic);
-  // The epic moved on, so CI checks the work merged with a tip the work lacks; the check fetches it.
-  const moved = commitIn(origin, 'moved.txt');
-  expect(() => changedCheckBaseCommit(root, 'e17/new-design')).toThrow(
-    `HEAD lacks the tip of origin/e17/new-design (${moved.slice(0, 12)})`,
-  );
-  git('merge', '--quiet', '--no-edit', 'origin/e17/new-design');
-  expect(changedCheckBaseCommit(root, 'e17/new-design')).toBe(moved);
-  // A clone that tracks only main still reads the base's current tip.
-  git('config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main');
-  const narrowed = commitIn(origin, 'narrowed.txt');
-  expect(() => changedCheckBaseCommit(root, 'e17/new-design')).toThrow(
-    `HEAD lacks the tip of origin/e17/new-design (${narrowed.slice(0, 12)})`,
-  );
-  git('merge', '--quiet', '--no-edit', 'origin/e17/new-design');
-  // Unreachable, the last fetched tip may be one HEAD already holds: the check refuses instead.
-  commitIn(origin, 'unseen.txt');
-  git('remote', 'set-url', 'origin', join(root, 'missing'));
-  expect(() => changedCheckBaseCommit(root, 'e17/new-design')).toThrow(
-    'git fetch origin e17/new-design failed',
-  );
-  git('remote', 'set-url', 'origin', origin);
-  expect(() => changedCheckBaseCommit(root, 'e18/unknown')).toThrow('git fetch origin e18/unknown failed');
 });

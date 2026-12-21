@@ -214,8 +214,7 @@ const SPLIT_GROUP = 'unit:all';
 
 /**
  * The unit test files that read the repository's history or the run's list growth approval: the
- * shrink-only lists compare with the merge base with the PR's base branch, which a parentless commit
- * lacks. They run in Fast's host part; every other unit test file runs on the mirror.
+ * shrink-only lists compare with the merge base with origin/main, which a parentless commit lacks. They run in Fast's host part; every other unit test file runs on the mirror.
  */
 const HOST_UNIT_TESTS: readonly string[] = ['lib/testing/publication/shrink-only-lists.test.ts'];
 

@@ -160,10 +160,9 @@ function siblings(): void {
  * needs (`approval` in lib/testing/publication/shrink-only-lists.ts): `approved: list growth`, or
  * `approved: context growth` for the agent context budget. A run is approved when its growth carries
  * every label it needs. A pull request run takes its own PR's labels; a PR with a growth label is
- * measured against the merge base with the branch it merges into (`ratchetBase`), the gate's base.
- * An integration run tests main plus every PR it serves, and the gate measures their growth from
- * main, so an approval may cover only its own PR: the run is approved only when every commit above
- * that merge base that grows a
+ * measured against the merge base with origin/main, the gate's base. An integration run tests main
+ * plus every PR it serves, and the gate measures their growth from main, so an approval may cover
+ * only its own PR: the run is approved only when every commit above that merge base that grows a
  * list against its parent belongs to a PR with the labels its growth needs. A commit grows a list
  * as the gate counts growth, except that a list its parent lacks counts each entry as added, and a
  * list it removes counts as growth too: a rename is a delete plus an add, so moving a list aside or
@@ -184,7 +183,6 @@ async function approval(): Promise<void> {
     committedFileText,
     GROWTH_APPROVAL_LABELS,
     listEntries,
-    ratchetBase,
     SHRINK_ONLY_LISTS,
     shrinkOnlyProblems,
   } = await import('../../lib/testing/publication/shrink-only-lists');
@@ -240,14 +238,7 @@ async function approval(): Promise<void> {
       return GROWTH_APPROVAL_LABELS.some((label) => names.includes(label)) ? [names] : [];
     });
     // Only a PR that carries a growth label needs its growth measured, and only in the lists it touches.
-    const pullRequestBase = (): string => {
-      try {
-        return ratchetBase(checkout, process.env);
-      } catch (error) {
-        return fail(error instanceof Error ? error.message : String(error));
-      }
-    };
-    const needed = labelled.length ? pullRequestNeeds(pullRequestBase()) : new Set<string>();
+    const needed = labelled.length ? pullRequestNeeds(mergeBase()) : new Set<string>();
     result = labelled.some((names) => [...needed].every((label) => names.includes(label)));
   } else {
     const { readCommitBinding, readQueueBindings, readQueueRange } = await import(
