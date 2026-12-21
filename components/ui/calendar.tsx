@@ -19,9 +19,11 @@ function calendarClassNames(
   showWeekNumber: CalendarProps['showWeekNumber'],
 ) {
   const defaultClassNames = getDefaultClassNames();
+  // The month arrows are squares of the day grid, so they take its --cell-size at every width,
+  // as the caption that holds them does.
   const monthArrow = cn(
     buttonVariants({ variant: buttonVariant, size: 'icon' }),
-    'size-(--cell-size) select-none aria-disabled:opacity-50',
+    'size-(--cell-size) md:size-(--cell-size) select-none aria-disabled:opacity-50',
   );
 
   return {

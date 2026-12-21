@@ -99,6 +99,9 @@ function classStrings(node, context, seen = new Set()) {
       return node.elements.flatMap(follow);
     case 'ConditionalExpression':
       return [...follow(node.consequent), ...follow(node.alternate)];
+    case 'TSAsExpression':
+    case 'TSSatisfiesExpression':
+      return follow(node.expression);
     case 'LogicalExpression':
       return [...follow(node.left), ...follow(node.right)];
     case 'Identifier': {
