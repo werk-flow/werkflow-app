@@ -562,10 +562,8 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   const staging = call('dpl_red');
   expect(staging.exitCode, staging.output).toBe(0);
   // A job of an older commit, or a rerun of one, ran scripts that let Vercel's text print any line.
-  for (const index of STAGING_SCRIPT_MARKS.keys()) {
-    writeScripts(
-      scripts.map((text, at) => (at === index ? text.replace(STAGING_SCRIPT_MARKS[at].mark, '') : text)),
-    );
+  for (const [index, { mark }] of STAGING_SCRIPT_MARKS.entries()) {
+    writeScripts(scripts.map((text, at) => (at === index ? text.replace(mark, '') : text)));
     const older = call('dpl_red');
     expect(older.exitCode, older.output).toBe(2);
     expect(older.output).toContain('dpl_red is no staging build');
