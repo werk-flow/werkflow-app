@@ -40,8 +40,8 @@ Start each child of the current stage with `delegate_task` (`isolation: "worktre
 - Do the work yourself. Start no subagents.
 - Decide by `AGENTS.md`, "Decide or ask", and never ask the owner. Write each decision with its reason into the PR body under "Decided without the owner". Report an owner item to the lead and keep working on what does not depend on it.
 - Update the **Current Product Baseline** of the feature spec in the same PR as the behavior.
-- Run `bun run check:changed --base <epic branch>` and the done-when commands. Run `sol-loop` for level 1 and 2.
-- Open the PR with `file-pr`. Do not watch or merge it.
+- Run `bun run check:changed`, `bun run test:verify` after each commit, and the done-when commands ([run checks while you work](../../../docs/technical/testing.md#run-checks-while-you-work)). Run `sol-loop` for level 1 and 2.
+- Open the PR into `main` with `file-pr`: every child PR goes to `main` ([decision 0012](../../../docs/decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-20-every-pull-request-goes-to-main)). Do not watch or merge it.
 - Never end your turn while a shell run you wait on is going: your turn end is your hand-back ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
 - End with: `PR <full URL>, head <SHA>, checks and reviews <state>.`
 
@@ -74,9 +74,7 @@ For each hand-back:
 5. Classify every failed job by [Failures](../../../docs/technical/testing.md#failures) before any rerun. Only an `environment` failure gets its one retry; cite its issue.
 6. Once `gh pr view <n> --json state` reports `MERGED`, close the child issue with "Merged in <PR>." Then settle the child's threads, fix rounds included, and remove their worktrees ([remove a finished worktree](../../../docs/technical/machine-setup.md#remove-a-finished-worktree)).
 
-7. A PR into an epic branch (`e<N>/…`) has no queue run, so CI runs the component and browser groups it skipped on the branch's new head after the merge. GitHub reads `ci.yml` from the epic branch, so bring main's copy into an older epic branch first. Only the epic branch takes an `e<N>/` name: a child branch named so runs that set on every push. Find that run with `gh run list --workflow ci.yml --commit <merge SHA>`, wait with `gh run watch <id> --exit-status` as a background command and `t3_background_wait`, and treat a red one as that child's failure: classify it by step 5 and fix it before the next stage.
-
-Start the next stage only after every child of this stage merged and its runs on the epic branch passed.
+Start the next stage only after every child of this stage merged.
 
 Trap: relaying CI or review news into a running child with `t3_thread_send`. A delegated child never watches and is not built to take news mid-task. Fix it yourself, or start the next round once it has handed back.
 

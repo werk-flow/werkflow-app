@@ -487,28 +487,6 @@ test('a pull request that grows the agent context budget and a list needs both l
   expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
 });
 
-test('a pull request into e17/new-design is measured against that branch, which holds a list main lacks', () => {
-  const UNCONVERTED = 'lib/testing/drift/unconverted-screens.json';
-  const screens = (entries: string[]): void => {
-    mkdirSync(join(repository, 'lib/testing/drift'), { recursive: true });
-    writeFileSync(join(repository, UNCONVERTED), JSON.stringify(entries));
-    git('add', UNCONVERTED);
-    git('commit', '--quiet', '--no-verify', '--message', entries.join(' '));
-  };
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  screens(['admin-kunden']);
-  git('update-ref', 'refs/remotes/origin/e17/new-design', 'HEAD');
-  screens(['admin-kunden', 'admin-ki']);
-  const run = { CI_EVENT: 'pr', CI_PRS: '20', GH_TOKEN: 'token', GITHUB_BASE_REF: 'e17/new-design' };
-  // Measured from main, where the list is new, any growth label passed: the label it needs is the list's.
-  writeFileSync(join(stub, 'labels-20.json'), JSON.stringify(CONTEXT_APPROVED));
-  expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
-  writeFileSync(join(stub, 'labels-20.json'), JSON.stringify(APPROVED));
-  expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
-  // A base branch the clone lacks fails the step instead of measuring from main.
-  expect(approval({ ...run, GITHUB_BASE_REF: 'e18/unknown' })).toBeUndefined();
-});
-
 test("a queue entry that grows the agent context budget takes its PR's `approved: context growth`, not the list label", () => {
   const queue = onMain();
   budgetCommit('Main budget', 1900);

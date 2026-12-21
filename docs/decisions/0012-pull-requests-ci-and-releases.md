@@ -99,3 +99,7 @@ Measure each queued PR against its own squash parent. A runtime dependency, a co
 ## Amendment 2026-12-11: Reserve CodeRabbit reviews for level 2 PRs
 
 The coordinator ended the [level 1 trial](#amendment-2026-12-03-coderabbit-on-level-1-prs-a-one-week-trial) and reserved CodeRabbit reviews for level 2, so level 1 merges on Sol's review alone. The trial delivered zero level 1 reviews because the fair-usage limit triggered the fallback, and CodeRabbit throttled requests for about two days. The median time from label to request for level 2 rose from 37 to 108 minutes. [Trial results, werk-flow/werkflow-planning#29](https://github.com/werk-flow/werkflow-planning/issues/29#issuecomment-7613574351)
+
+## Amendment 2026-12-20: Every pull request goes to main
+
+The owner decided that every pull request goes to `main`, epics included. An epic branch is not an option. A PR into one skipped the merge queue, so its component contracts and browser groups ran on none of its children, and the branch needed its own CI trigger, diff base and list baseline. `e17/new-design`, the last epic branch, merged in #1190, and those parts of CI, `check:changed` and the shrink-only lists are gone. Each child of an epic is a task branch with its own PR into `main`.

@@ -9,8 +9,8 @@ import ts from 'typescript';
 // each list with its version at the publication base instead: a new entry or
 // a raised ceiling is refused, a removed entry or a lowered ceiling passes.
 // lib/testing/publication/shrink-only-lists.test.ts runs it in every unit run
-// against `ratchetBase`, the merge base with the branch a pull request merges
-// into, so a list that only its base branch holds ratchets too. Only the owner lets a list grow:
+// against the merge base with main, so CI's unit job judges each pull request
+// against the branch it merges into. Only the owner lets a list grow:
 // CI passes the owner's label on the pull request as `growthApproved`, and
 // the diff shows what grew (testing.md, "Grow a shrink-only list").
 // Lab references ratchet through scripts/lab-counts.ts instead. A list with
@@ -498,27 +498,6 @@ export function growthProblems(
       ? [`${list.id} (${list.file}) raised "${key}" from ${ceiling} to ${value}`]
       : [];
   });
-}
-
-/**
- * The commit a change is measured from: the merge base with the branch a pull request merges into,
- * which GitHub names in GITHUB_BASE_REF, else with main. A pull request into a long-lived branch,
- * such as e17/new-design, is measured against that branch: main may lack a list it holds, and a list
- * absent at the base starts its own baseline. A named branch this clone lacks fails with the cause;
- * it never falls back to main, which would let that branch's lists grow unseen.
- */
-export function ratchetBase(
-  repositoryRoot: string,
-  env: Readonly<Record<string, string | undefined>>,
-): string {
-  // A push run (ci.yml: main or an epic branch) measures from its own branch; it reads no approval labels.
-  const pushed = env.GITHUB_EVENT_NAME === 'push' ? env.GITHUB_REF_NAME?.trim() : undefined;
-  const ref = `origin/${env.GITHUB_BASE_REF?.trim() || pushed || 'main'}`;
-  const found = spawnSync('git', ['merge-base', 'HEAD', ref], { cwd: repositoryRoot, encoding: 'utf8' });
-  if (found.status === 0) return found.stdout.trim();
-  throw new Error(
-    `The merge base with ${ref} cannot be read (${found.error?.message ?? found.stderr.trim()}); run git fetch origin.`,
-  );
 }
 
 /**
