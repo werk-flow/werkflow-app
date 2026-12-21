@@ -173,6 +173,23 @@
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
       ]
+    },
+    {
+      "package": "plist",
+      "version": "3.1.1",
+      "advisory": "https://github.com/advisories/GHSA-rwwr-mcmf-whxp",
+      "severity": "high",
+      "paths": ["plist"],
+      "reviewedOn": "2026-12-21",
+      "expiresOn": "2027-01-20",
+      "rationale": "Uncontrolled recursion in the binary property-list parser parseBinary: a crafted binary plist resolves shared object references 2^N times until the process runs out of memory. plist 3.1.1 has no binary parser; it exports only the XML parse and build (lib/parse.js, lib/build.js), and parseBinary first ships in plist 5. The advisory range (< 5.0.1) is wider than the code it names, so the installed copy holds none of the vulnerable code. plist 3.1.1 is installed only through the phone app's build tooling (expo -> @expo/cli -> @expo/config-plugins -> xcode -> simple-plist), never reaches the deployed application, and xcode calls simple-plist only in addDataModelDocument, for Core Data models the phone app does not have. Only plist 5.0.1 and later carry the fix, an ESM-only major that simple-plist 1.3.1 (^3.0.5, its latest) does not accept; an override would select every CI group (251.55 planned job-minutes against the 204.10 limit, werk-flow/werkflow-app#1212 run 50899451338) and breaks simple-plist under Bun. Decided by the agent on 2026-12-21 under the dev-tool residual class in security.md, as for css-what 6.2.2; an agent may renew it for 30 days after a re-review while plist stays without parseBinary and every path stays in the phone app's build tooling (a path into the deployed application needs the owner). Remove it as soon as simple-plist or xcode accepts plist 5.0.1 or later.",
+      "evidence": [
+        "https://github.com/advisories/GHSA-rwwr-mcmf-whxp",
+        "bun pm why plist on 2026-12-21: plist 3.1.1 comes only through simple-plist 1.3.1 <- xcode 4.0.0 <- @expo/config-plugins 58.0.14 <- @expo/cli 58.1.23 <- expo 58.1.1 <- @werkflow/mobile; no other path reaches it.",
+        "Source read on 2026-12-21: node_modules/plist 3.1.1 exports only parse (lib/parse.js, XML through @xmldom/xmldom) and build (lib/build.js); no file mentions parseBinary or a binary plist. plist 5.0.0 adds parse-binary.js, the function the advisory names, and 5.0.1 fixes it (commit ac871e67).",
+        "npm registry on 2026-12-21: simple-plist 1.3.1 (latest) requires plist ^3.0.5 and xcode 4.0.0 (latest) requires simple-plist ^1.3.1; plist 5.0.1 and later are ESM-only (\"type\": \"module\").",
+        "Source read on 2026-12-21: xcode 4.0.0 calls simple-plist only in pbxProject.addDataModelDocument (lib/pbxProject.js:2205), which neither @expo/config-plugins nor this repository calls."
+      ]
     }
   ]
 }
