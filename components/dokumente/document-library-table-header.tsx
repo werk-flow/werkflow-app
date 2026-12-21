@@ -1,8 +1,10 @@
 'use client';
 
+import { MoreHorizontal } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -72,7 +74,11 @@ export const DOCUMENT_COLUMNS: readonly DocumentColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="ml-auto size-8 rounded-md" />,
+    skeleton: (
+      <ButtonSkeleton variant="ghost" size="icon" className="ml-auto">
+        <MoreHorizontal />
+      </ButtonSkeleton>
+    ),
   },
 ];
 

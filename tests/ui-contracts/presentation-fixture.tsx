@@ -172,7 +172,7 @@ function PresentationControls(): React.JSX.Element {
           subtitle="Alle Meldungen"
           actions={
             <>
-              <Button variant="ghost" size="icon-touch" label="Aktualisieren">
+              <Button variant="ghost" size="icon" label="Aktualisieren">
                 <RefreshCw />
               </Button>
               <Button>Meldung aufnehmen</Button>

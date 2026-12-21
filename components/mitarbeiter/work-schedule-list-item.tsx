@@ -69,7 +69,7 @@ export function WorkScheduleListItem({
                 variant="ghost"
                 size="icon"
                 label={`Aktionen für Wochenplan ab ${formatGermanDate(schedule.validFrom)}`}
-                className="size-7 shrink-0"
+                className="shrink-0"
               >
                 <MoreVertical className="size-4" />
               </Button>

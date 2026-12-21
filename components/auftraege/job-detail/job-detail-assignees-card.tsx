@@ -66,7 +66,7 @@ export function JobDetailAssigneesCard({
                     variant="ghost"
                     size="icon"
                     label={`Zuweisung für ${getSessionPersonName(a)} entfernen`}
-                    className="size-6 shrink-0"
+                    className="shrink-0"
                     onClick={() => handleUnassign(a.userId)}
                     disabled={isUnassigning(a.userId)}
                   >

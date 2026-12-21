@@ -130,7 +130,7 @@ test('the task is an interactive row and a round touch action keeps its shape wh
   expect(task).toContain('type="button"');
   expect(task).toContain('Fasse diesen Auftrag zusammen.');
   const loading = renderToStaticMarkup(
-    <ButtonSkeleton size="icon-touch" shape="round-on-phone">
+    <ButtonSkeleton size="icon" shape="round-on-phone">
       …
     </ButtonSkeleton>,
   );

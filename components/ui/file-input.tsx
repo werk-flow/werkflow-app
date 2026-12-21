@@ -32,7 +32,7 @@ export function FileInput({ buttonLabel, fileName, onSelect, accept, disabled }:
         type="button"
         variant="outline"
         // A field worker picks files on the phone: 44 px there, as every field target.
-        className="h-11 sm:h-9"
+
         id={field?.controlId}
         aria-labelledby={field ? `${field.labelId} ${textId}` : undefined}
         aria-describedby={field?.describedBy}

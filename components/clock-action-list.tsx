@@ -291,8 +291,9 @@ function ClockActionButtons({
             key={action.id}
             type="button"
             variant={isPrimary ? 'default' : action.kind === 'more' ? 'ghost' : 'outline'}
+            size="list-action"
             className={cn(
-              'h-auto min-h-12 w-full justify-start gap-3 px-4 text-left text-base whitespace-normal',
+              'w-full justify-start gap-3 text-left',
               action.kind === 'more' && 'text-muted-foreground',
             )}
             disabled={busy}

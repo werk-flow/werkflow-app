@@ -51,7 +51,7 @@ export function ContextualDocumentRowMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           label="Dateiaktionen öffnen"
           disabled={isBusy}
           className="shrink-0"

@@ -146,7 +146,6 @@ function OpenFollowUpActions({
         variant="ghost"
         size="icon"
         label={`Nachfassaktion ${followUp.title} bearbeiten`}
-        className="size-8"
         onClick={() => onEditFollowUp(followUp)}
       >
         <Pencil className="size-3.5" />
@@ -155,7 +154,6 @@ function OpenFollowUpActions({
         variant="ghost"
         size="icon"
         label={`Nachfassaktion ${followUp.title} erledigen`}
-        className="size-8"
         disabled={isBusy(followUp.id)}
         onClick={() => onTransitionFollowUp(followUp, 'completed')}
       >
@@ -165,7 +163,6 @@ function OpenFollowUpActions({
         variant="ghost"
         size="icon"
         label={`Nachfassaktion ${followUp.title} abbrechen`}
-        className="size-8"
         disabled={isBusy(followUp.id)}
         onClick={() => onTransitionFollowUp(followUp, 'cancelled')}
       >

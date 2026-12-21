@@ -18,7 +18,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Columns of a detail page and its skeleton | `DetailColumns` (`components/shared/`) |
 | Form field | `Field`; on an invalid submit, `focusFirstInvalidField` (`lib/ui/field-validation`) |
 | Action or submit | `Button`: `default` for the one primary, `outline` for an action repeated per row, `selected` for the chosen of several or a toggle that is on, `destructive` only for an irreversible step |
-| A touch icon or a choice that can wrap | `Button` with `size="icon-touch"` for a labelled icon or `size="choice"` for text. Both are at least 44 px high on phones and 36 px on desktop. Use `shape="round-on-phone"` for the action inside a round field. |
+| An icon or a choice that can wrap | `Button` with `size="icon"` for a labelled icon or `size="choice"` for text. Both are at least 44 px high on phones and 36 px on desktop. Use `shape="round-on-phone"` for the action inside a round field. |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
 | Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |

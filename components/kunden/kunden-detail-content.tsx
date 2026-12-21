@@ -361,7 +361,7 @@ function KundenDetailActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" label="Aktionen öffnen" className="size-8">
+        <Button variant="outline" size="icon" label="Aktionen öffnen">
           <MoreVertical className="size-4" />
         </Button>
       </DropdownMenuTrigger>

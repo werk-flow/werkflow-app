@@ -20,7 +20,7 @@ function calendarClassNames(
 ) {
   const defaultClassNames = getDefaultClassNames();
   const monthArrow = cn(
-    buttonVariants({ variant: buttonVariant, size: 'icon-sm' }),
+    buttonVariants({ variant: buttonVariant, size: 'icon' }),
     'size-(--cell-size) select-none aria-disabled:opacity-50',
   );
 

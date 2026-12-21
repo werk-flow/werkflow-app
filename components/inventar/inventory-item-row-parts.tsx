@@ -206,7 +206,7 @@ export function ItemActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" label="Aktionen" className="size-8 shrink-0">
+        <Button variant="ghost" size="icon" label="Aktionen" className="shrink-0">
           <MoreHorizontal className="size-4" />
         </Button>
       </DropdownMenuTrigger>

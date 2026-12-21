@@ -64,7 +64,7 @@ export function MaterialDialogRowCard({
             variant="ghost"
             size="icon"
             label="Position entfernen"
-            className="size-7 shrink-0"
+            className="shrink-0"
             onClick={onRemove}
           >
             <X className="size-3.5" />

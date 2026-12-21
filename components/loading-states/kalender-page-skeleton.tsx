@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
 import {
   BOARD_FILTER_LABEL,
@@ -15,7 +16,6 @@ import {
   CALENDAR_MEMBER_FILTER_CLASS,
   CALENDAR_PERIOD_CLASS,
   CALENDAR_REFRESH_CLASS,
-  CALENDAR_STEP_CLASS,
   CALENDAR_SWITCH_CLASS,
   CALENDAR_SWITCH_LABELS,
   CALENDAR_SWITCHES_CLASS,
@@ -60,12 +60,8 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
           <>
             {isAdminOrManager && (
               <>
-                <ButtonSkeleton variant="ghost" className="h-11 sm:h-9">
-                  {CALENDAR_ACTIONS.dispatch}
-                </ButtonSkeleton>
-                <ButtonSkeleton variant="ghost" className="h-11 sm:h-9">
-                  {CALENDAR_ACTIONS.parkplatz}
-                </ButtonSkeleton>
+                <ButtonSkeleton variant="ghost">{CALENDAR_ACTIONS.dispatch}</ButtonSkeleton>
+                <ButtonSkeleton variant="ghost">{CALENDAR_ACTIONS.parkplatz}</ButtonSkeleton>
               </>
             )}
             <ButtonSkeleton className={CALENDAR_ENTRY_CLASS}>
@@ -94,9 +90,15 @@ function NavigationSkeleton({ view }: { view: CalendarNavigationView }): ReactEl
   const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : LONG_DATE);
   return (
     <>
-      <Skeleton className={CALENDAR_STEP_CLASS} />
-      <Skeleton className={CALENDAR_STEP_CLASS} />
-      <Skeleton className={CALENDAR_REFRESH_CLASS} />
+      <ButtonSkeleton variant="ghost" size="icon">
+        <ChevronLeft />
+      </ButtonSkeleton>
+      <ButtonSkeleton variant="ghost" size="icon">
+        <ChevronRight />
+      </ButtonSkeleton>
+      <ButtonSkeleton variant="ghost" size="icon" className={CALENDAR_REFRESH_CLASS}>
+        <RefreshCw />
+      </ButtonSkeleton>
       <Skeleton className={CALENDAR_PERIOD_CLASS.full}>
         <span className="invisible">{formatDateDisplay(date, view, 1)}</span>
       </Skeleton>

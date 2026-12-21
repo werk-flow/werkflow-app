@@ -65,7 +65,7 @@ export function RefreshButton({
       variant="ghost"
       size="icon"
       label={label}
-      className={cn('size-8 shrink-0', className)}
+      className={cn('shrink-0', className)}
       onClick={() => {
         if (onRefresh) void liveRefresh.run();
         if (withRouteRefresh) routeRefresh.refresh();

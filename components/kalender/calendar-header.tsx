@@ -18,7 +18,6 @@ import {
   CALENDAR_ENTRY_CLASS,
   CALENDAR_PERIOD_CLASS,
   CALENDAR_REFRESH_CLASS,
-  CALENDAR_STEP_CLASS,
   CALENDAR_TODAY_CLASS,
   CalendarHeaderFrame,
   TodayLabel,
@@ -133,24 +132,10 @@ export function CalendarHeader(props: CalendarHeaderProps) {
     <CalendarHeaderFrame
       navigation={
         <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            label="Zurück"
-            className={CALENDAR_STEP_CLASS}
-            onClick={onPrevious}
-            disabled={!hydrated}
-          >
+          <Button variant="ghost" size="icon" label="Zurück" onClick={onPrevious} disabled={!hydrated}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            label="Weiter"
-            className={CALENDAR_STEP_CLASS}
-            onClick={onNext}
-            disabled={!hydrated}
-          >
+          <Button variant="ghost" size="icon" label="Weiter" onClick={onNext} disabled={!hydrated}>
             <ChevronRight className="h-4 w-4" />
           </Button>
           <RefreshButton onRefresh={onRefresh} withRouteRefresh={false} className={CALENDAR_REFRESH_CLASS} />

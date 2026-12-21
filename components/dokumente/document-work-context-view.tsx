@@ -3,9 +3,10 @@
 import { PlainButton } from '@/components/ui/plain-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useMemo, useState, type MouseEvent, type ReactElement } from 'react';
-import { Building2, ChevronRight, UserRound } from 'lucide-react';
+import { Building2, ChevronRight, MoreHorizontal, UserRound } from 'lucide-react';
 
 import { ListRow } from '@/components/ui/list-row';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -95,7 +96,11 @@ const WORK_CONTEXT_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[52px]',
-    skeleton: <Skeleton className="ml-auto size-8 rounded-md" />,
+    skeleton: (
+      <ButtonSkeleton variant="ghost" size="icon" className="ml-auto">
+        <MoreHorizontal />
+      </ButtonSkeleton>
+    ),
   },
 ];
 

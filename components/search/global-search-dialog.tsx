@@ -73,7 +73,7 @@ function ResultGroup({ group, onNavigate }: { group: LoadedGroup; onNavigate: ()
             <Button
               asChild
               variant="ghost"
-              className="h-auto w-full flex-col items-stretch gap-0 rounded-none px-4 py-2.5 text-left font-normal"
+              className="h-auto md:h-auto w-full flex-col items-stretch gap-0 rounded-none px-4 py-2.5 text-left font-normal"
             >
               <Link
                 href={hit.href}

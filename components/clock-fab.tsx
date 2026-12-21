@@ -291,7 +291,8 @@ function ClockHotKeys({
           key={action.id}
           type="button"
           variant="outline"
-          className="min-h-11 min-w-0 flex-1 px-4 sm:max-w-64 sm:flex-initial"
+          size="touch"
+          className="min-w-0 flex-1 px-4 sm:max-w-64 sm:flex-initial"
           title={action.label}
           disabled={busy}
           onClick={() => onActivate(action)}
@@ -319,10 +320,10 @@ function ClockFabButton({
 }) {
   return (
     <Button
-      size="icon"
+      size="icon-float"
       label={isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten'}
       className={cn(
-        'absolute top-full left-1/2 mt-2 size-14 -translate-x-1/2 rounded-full shadow-float md:static md:mt-0 md:translate-x-0 [&>[data-slot=spinner]]:size-6',
+        'absolute top-full left-1/2 mt-2 -translate-x-1/2 shadow-float md:static md:mt-0 md:translate-x-0 [&>[data-slot=spinner]]:size-6',
         isClockedIn && !isOnBreak && 'bg-success text-success-foreground hover:bg-success',
         isOnBreak && 'bg-warning text-warning-foreground hover:bg-warning',
       )}

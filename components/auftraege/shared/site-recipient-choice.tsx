@@ -42,8 +42,7 @@ export function SiteRecipientChoice({
     <Button
       type="button"
       variant="outline"
-      size="sm"
-      className="h-auto md:h-auto min-h-11 md:min-h-7.5 max-w-full py-1.5 text-left whitespace-normal"
+      size="choice"
       aria-pressed={chosen}
       onClick={() => {
         if (!chosen) onChoose(recipient);

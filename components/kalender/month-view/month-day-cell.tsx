@@ -83,11 +83,7 @@ function moreItemsPopover(
   return (
     <Popover open={openMore === cell.date} onOpenChange={(open) => onOpenMore(open ? cell.date : null)}>
       <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-6 md:h-6 justify-start px-1.5 text-xs text-muted-foreground"
-        >
+        <Button variant="ghost" size="inline" className="justify-start text-muted-foreground">
           +{hidden} mehr
         </Button>
       </PopoverTrigger>

@@ -81,7 +81,7 @@ function PhotoTile({
       )}
       <Button
         type="button"
-        size="icon-sm"
+        size="icon"
         label={`Foto ${position} entfernen`}
         variant="outline"
         className="absolute top-1 right-1"
@@ -143,7 +143,6 @@ export function WorkArtifactPhotoField({
             type="button"
             variant="outline"
             id={PHOTO_CONTROL_ID}
-            className="min-h-11"
             onClick={() => inputRef.current?.click()}
           >
             <Camera className="size-4" />

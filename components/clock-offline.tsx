@@ -186,7 +186,8 @@ export function OfflineClock() {
               key={action.id}
               type="button"
               variant={index === 0 ? 'default' : 'outline'}
-              className="h-auto min-h-12 w-full justify-start px-4 text-left text-base whitespace-normal"
+              size="list-action"
+              className="w-full justify-start text-left"
               disabled={isPending}
               pending={pendingId === action.id}
               onClick={() => activate(action)}

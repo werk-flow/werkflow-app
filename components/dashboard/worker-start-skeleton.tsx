@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  * chunks into one more script on every cold start (lab.field.cold-start).
  */
 export const START_ROW_CLASS =
-  'h-auto w-full justify-between gap-3 whitespace-normal rounded-lg bg-card px-3 py-2.5 text-left font-normal';
+  'h-auto md:h-auto w-full justify-between gap-3 whitespace-normal rounded-lg bg-card px-3 py-2.5 text-left font-normal';
 
 /** The box of one row while it loads: the row's border and padding, without its hover. */
 const ROW_BOX_CLASS = 'flex items-center rounded-lg border bg-card px-3 py-2.5';

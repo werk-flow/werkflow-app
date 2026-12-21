@@ -1,8 +1,9 @@
 import { useId, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
-import { FileText, LinkIcon, Upload } from 'lucide-react';
+import { FileText, LinkIcon, MoreHorizontal, Upload } from 'lucide-react';
 
 import { BUTTON_TEXT_CLASS } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -161,7 +162,9 @@ export function ContextualDocumentsSkeleton({
               </div>
               <Skeleton className="ml-6 mt-0.5 h-4 w-1/2" />
             </div>
-            <Skeleton className="size-8 shrink-0" />
+            <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
+              <MoreHorizontal />
+            </ButtonSkeleton>
           </ContextualDocumentRowFrame>
         ))}
       </div>

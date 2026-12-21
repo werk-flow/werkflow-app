@@ -1,5 +1,6 @@
 'use client';
 
+import { MoreHorizontal } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import {
@@ -69,7 +70,9 @@ function OfficeSkeleton(): ReactElement {
                   <Skeleton className="my-0.5 h-3 w-1/2" />
                   <Skeleton className="my-0.5 h-3 w-3/4" />
                 </div>
-                <Skeleton className="size-8" />
+                <ButtonSkeleton variant="ghost" size="icon">
+                  <MoreHorizontal />
+                </ButtonSkeleton>
               </SkeletonList>
               <SkeletonTable
                 columns={INVENTORY_ITEM_COLUMNS}

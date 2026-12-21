@@ -176,12 +176,12 @@ export function FoundationChat() {
       tools={
         <>
           {/* The two attachment symbols in the ki-start and ki-chat mockups. */}
-          <Button type="button" size="icon-touch" label="Datei anhängen" variant="ghost" disabled>
+          <Button type="button" size="icon" label="Datei anhängen" variant="ghost" disabled>
             <Paperclip />
           </Button>
           <Button
             type="button"
-            size="icon-touch"
+            size="icon"
             label="Foto aufnehmen"
             variant="ghost"
             className="md:hidden"

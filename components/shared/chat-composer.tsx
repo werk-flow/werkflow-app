@@ -56,7 +56,7 @@ export function ChatComposer(props: ComposerProps) {
           <div className="ml-auto md:order-last">
             <Button
               type="submit"
-              size="icon-touch"
+              size="icon"
               shape="round-on-phone"
               label="Senden"
               variant={props.value.trim() && !props.answerPending ? 'default' : 'ghost'}

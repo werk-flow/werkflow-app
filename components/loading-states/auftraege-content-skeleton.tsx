@@ -1,5 +1,6 @@
 'use client';
 
+import { RefreshCw, SlidersHorizontal } from 'lucide-react';
 import {
   ACTIVE_FILTER_OPTIONS,
   STATUS_PILL_CLASS,
@@ -8,6 +9,7 @@ import {
 } from '@/components/auftraege/list/active-section-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -18,7 +20,11 @@ import { cn } from '@/lib/utils';
 export function AuftraegeContentSkeleton() {
   return activeSectionFrame({
     title: <Skeleton className="h-6 w-64 max-w-full sm:h-7" />,
-    refresh: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'size-8 shrink-0')} />,
+    refresh: (
+      <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
+        <RefreshCw />
+      </ButtonSkeleton>
+    ),
     statusFilters: ACTIVE_FILTER_OPTIONS.map((option) => (
       // The hidden label and a one-digit count give each filter its width; the en space is as wide as their gap.
       <Skeleton
@@ -30,7 +36,12 @@ export function AuftraegeContentSkeleton() {
     )),
     filterBar: filterBarRow({
       search: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />,
-      toggle: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-10 shrink-0 sm:w-20')} />,
+      toggle: (
+        <ButtonSkeleton variant="outline" className="shrink-0 gap-1.5">
+          <SlidersHorizontal />
+          <span className="sr-only sm:not-sr-only">Filter</span>
+        </ButtonSkeleton>
+      ),
     }),
     entries: <AuftraegeTableSkeleton count={5} showActions />,
   });

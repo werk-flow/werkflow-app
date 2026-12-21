@@ -1,3 +1,5 @@
+import { MoreHorizontal } from 'lucide-react';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 
@@ -27,6 +29,10 @@ export const LEISTUNG_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-14',
-    skeleton: <Skeleton className="h-8 w-8" />,
+    skeleton: (
+      <ButtonSkeleton variant="ghost" size="icon">
+        <MoreHorizontal />
+      </ButtonSkeleton>
+    ),
   },
 ];

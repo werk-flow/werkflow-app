@@ -73,7 +73,7 @@ function ClosureDayList({
                   variant="ghost"
                   size="icon"
                   label={`Betriebsruhe am ${formatClosureDay(day.closureDate)} entfernen`}
-                  className="size-7 shrink-0 text-destructive hover:text-destructive"
+                  className="shrink-0 text-destructive hover:text-destructive"
                   pending={isRemoving(dayId)}
                   onClick={() => onRemove(dayId)}
                 >

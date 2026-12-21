@@ -202,7 +202,7 @@ function PendingApprovalsActionError({ message, onDismiss }: { message: string; 
       <ErrorText>{message}</ErrorText>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         label="Fehlermeldung ausblenden"
         onClick={onDismiss}
         className="size-auto p-1 text-destructive hover:text-destructive"

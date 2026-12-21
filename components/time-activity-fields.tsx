@@ -66,7 +66,8 @@ export function TimeActivityKindPicker({
             key={option.kind}
             type="button"
             variant="outline"
-            className="h-auto min-h-16 flex-col gap-1.5 last:odd:col-span-2 sm:last:odd:col-span-1 aria-pressed:border-transparent aria-pressed:bg-accent"
+            size="tile"
+            className="last:odd:col-span-2 sm:last:odd:col-span-1 aria-pressed:border-transparent aria-pressed:bg-accent"
             aria-pressed={kind === option.kind}
             onClick={() => onKindChange(option.kind)}
           >
@@ -97,7 +98,8 @@ export function TimeActivityJobField({
           id="time-activity-job"
           type="button"
           variant="outline"
-          className="min-h-11 min-w-0 flex-1 shrink justify-start"
+          size="touch"
+          className="min-w-0 flex-1 shrink justify-start"
           aria-label={`Auftrag auswählen: ${selectedJobLabel}`}
           onClick={onPickJob}
         >

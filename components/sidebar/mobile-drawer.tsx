@@ -124,7 +124,6 @@ export function MobileDrawer({
                   size="icon"
                   label="Menü schließen"
                   onClick={onClose}
-                  className="size-11"
                 >
                   <X className="h-4 w-4" />
                 </Button>

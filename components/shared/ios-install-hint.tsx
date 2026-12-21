@@ -67,7 +67,7 @@ export function IosInstallHint() {
             variant="ghost"
             size="icon"
             label="Installationshinweis schließen"
-            className="-mx-1 -my-1 size-11"
+            className="-mx-1 -my-1"
             onClick={dismiss}
           >
             <X />
