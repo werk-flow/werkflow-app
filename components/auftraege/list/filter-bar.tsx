@@ -73,8 +73,8 @@ function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; 
   return (
     <Button
       variant={activeCount > 0 ? 'selected' : 'outline'}
-      size="sm"
-      className="h-9 gap-1.5 shrink-0"
+      size="default"
+      className="gap-1.5 shrink-0"
       onClick={onClick}
     >
       <SlidersHorizontal className="size-4" />

@@ -142,7 +142,7 @@ function FilterSkeleton({ isAdminOrManager }: { isAdminOrManager: boolean }): Re
         ))}
       </div>
       {isAdminOrManager && (
-        <ButtonSkeleton variant="outline" size="sm" className={CALENDAR_MEMBER_FILTER_CLASS}>
+        <ButtonSkeleton variant="outline" size="default" className={CALENDAR_MEMBER_FILTER_CLASS}>
           <MemberFilterLabel count={10} />
         </ButtonSkeleton>
       )}

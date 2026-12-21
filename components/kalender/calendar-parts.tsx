@@ -36,7 +36,7 @@ export function CalendarHeaderFrame({
 export const CALENDAR_STEP_CLASS = 'size-11 sm:size-8';
 export const CALENDAR_REFRESH_CLASS = 'size-11 sm:ml-2 sm:size-8';
 /** „Heute“, which says more from the tablet up. */
-export const CALENDAR_TODAY_CLASS = 'h-11 text-muted-foreground sm:h-8';
+export const CALENDAR_TODAY_CLASS = 'text-muted-foreground';
 /** The shown period: its full words from the tablet up, its short form on the phone. */
 export const CALENDAR_PERIOD_CLASS = {
   full: 'hidden min-w-0 text-sm font-medium tabular-nums sm:mx-2 sm:inline',

@@ -212,7 +212,7 @@ export function EntryDetailsBreakCard({
             variant="ghost"
             size="sm"
             onClick={() => onRemoveBreak(workBreak.key)}
-            className="h-7 px-2 text-destructive hover:text-destructive"
+            className="px-2 text-destructive hover:text-destructive"
           >
             <Trash2 className="mr-1 h-3.5 w-3.5" />
             Entfernen
