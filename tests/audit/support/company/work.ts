@@ -278,11 +278,40 @@ const JOBS: readonly Job[] = [
   },
 ];
 
+/**
+ * When and from when a project was planned. The projects start on one day, so a list sorted by date
+ * orders them by when they were created, newest first. Each was created in the minute of its number,
+ * the way numbers follow one another; with one shared minute the order fell to the ids, which every
+ * fresh world draws anew, and WerkFlow KI's start named another customer from run to run.
+ */
+function projectDates(seed: CompanySeed, project: Project): { start: string; createdAt: string } {
+  return {
+    start: workday(seed, -40),
+    createdAt: berlinInstant(day(seed, -64), `10:${project.number.slice(-2)}`),
+  };
+}
+
+/** Refuses two projects a date-sorted list could only order by their random ids. */
+function assertProjectsOrdered(seed: CompanySeed): void {
+  const seen = new Map<string, string>();
+  for (const project of PROJECTS) {
+    const { start, createdAt } = projectDates(seed, project);
+    const tie = seen.get(`${start} ${createdAt}`);
+    if (tie)
+      throw new Error(
+        `The projects „${tie}“ and „${project.key}“ share their start and creation time, so their order in a list changes from world to world.`,
+      );
+    seen.set(`${start} ${createdAt}`, project.key);
+  }
+}
+
 /** The projects and jobs, all still at their start; `finishWork` moves them on once time is recorded on them. */
 export async function seedWork(seed: CompanySeed): Promise<void> {
   const { admin, organizationId, officeId, records } = seed;
   const year = seed.today.slice(0, 4);
+  assertProjectsOrdered(seed);
   for (const project of PROJECTS) {
+    const { start, createdAt } = projectDates(seed, project);
     const { data: saved } = await admin
       .from('projects')
       .insert({
@@ -292,9 +321,9 @@ export async function seedWork(seed: CompanySeed): Promise<void> {
         name: project.name,
         description: project.description,
         ...place(seed, project.customer),
-        planned_start_date: workday(seed, -40),
+        planned_start_date: start,
         planned_end_date: workday(seed, 35),
-        created_at: berlinInstant(day(seed, -64), '10:15'),
+        created_at: createdAt,
       })
       .select('id')
       .single()
