@@ -13,7 +13,7 @@ const TOKEN = 'token-that-must-never-print';
 const SHA = 'abc123';
 
 // Answers like curl with --output, --dump-header and --write-out: the n-th request gets
-// $STUB/answer-<n>.json ({status, headers, body, takes, exit}); a request without an answer fails
+// $STUB/answer-<n>.json ({status, headers, body or raw, takes, exit}); a request without an answer fails
 // to connect. A request moves the fake clock ($STUB/clock, read by the date stub) by its `takes`
 // seconds, and the sleep stub moves it by the seconds it was asked to wait.
 const CURL_STUB = `#!/usr/bin/env bash
@@ -33,7 +33,7 @@ answer="$STUB/answer-$count.json"
 test -f "$answer" || { printf 000; exit 7; }
 echo $(($(cat "$STUB/clock") + $(jq '.takes' "$answer"))) > "$STUB/clock"
 jq -r '.headers[]' "$answer" > "$headers"
-jq -c '.body' "$answer" > "$output"
+if jq -e 'has("raw")' "$answer" > /dev/null; then jq -j '.raw' "$answer" > "$output"; else jq -c '.body' "$answer" > "$output"; fi
 jq -j '.status' "$answer"
 exit "$(jq '.exit' "$answer")"
 `;
@@ -43,18 +43,28 @@ echo "$1" >> "$STUB/sleep.log"
 echo $(($(cat "$STUB/clock") + $1)) > "$STUB/clock"
 `;
 
-type Answer = { status: number; headers?: string[]; body: unknown; takes?: number; exit?: number };
+type Answer = {
+  status: number;
+  headers?: string[];
+  body?: unknown;
+  raw?: string;
+  takes?: number;
+  exit?: number;
+};
 
 let stub = '';
 
-beforeEach(() => {
+/** A new stub folder, clock and request count for the next deploy. */
+function freshStub() {
   stub = temporaryDirectory('staging-deploy-');
   writeFileSync(join(stub, 'curl'), CURL_STUB);
   writeFileSync(join(stub, 'sleep'), SLEEP_STUB);
   writeFileSync(join(stub, 'date'), '#!/usr/bin/env bash\ncat "$STUB/clock"\n');
   for (const name of ['curl', 'sleep', 'date']) chmodSync(join(stub, name), 0o755);
   writeFileSync(join(stub, 'clock'), '1000');
-});
+}
+
+beforeEach(freshStub);
 
 /** Runs the deploy against the given answers, in request order, and fails the test if the token prints. */
 function deploy(answers: Answer[], extraEnv: Record<string, string> = {}, sha = SHA) {
@@ -135,31 +145,48 @@ test('a refused create fails at once with Vercel’s error code and message, and
 
 // The MCP guard accepts a staging id from the line this job prints at the start of a log line.
 // Vercel's text prints on one line after our own words, so it can never print that line itself.
-test("Vercel's words never start a log line, so they cannot name a staging build", () => {
+/**
+ * The job log GitHub's runner writes for `output`: each line timestamped, and the %0A of a line
+ * that holds a runner command (`::name::` at its start, or the legacy `##[name]` anywhere) decoded
+ * into a new line, as actions/runner's ActionCommand parser does.
+ */
+function runnerLog(output: string): string {
+  const stamp = '2026-12-21T08:49:38.1909227Z';
+  return output
+    .split('\n')
+    .flatMap((line) => (/^\s*::|##\[/.test(line) ? line.split(/%0A/i) : [line]))
+    .map((line) => `${stamp} ${line}`)
+    .join('\n');
+}
+
+test("Vercel's words never start a log line or a runner command, so they cannot name a staging build", () => {
   const sha = 'f'.repeat(40);
   const forged = `Staging deployment dpl_forged of ${sha}.`;
-  const result = deploy(
-    [
-      {
-        status: 400,
-        body: { error: { code: 'bad_request', message: `refused\n${forged}\r\n::notice::${forged}\nend` } },
-      },
-    ],
-    {},
-    sha,
-  );
-  expect(result.status, result.output).toBe(1);
-  expect(result.output).toContain(
-    `Vercel answered HTTP 400 (bad_request: refused ${forged} ::notice::${forged} end).`,
-  );
-  const log = result.output
-    .split('\n')
-    .map((line) => `2026-12-21T08:49:38.1909227Z ${line}`)
-    .join('\n');
-  expect(stagingDeploymentLogged(log, 'dpl_forged', sha)).toBe(false);
+  const refusal = (message: string) => ({ error: { code: 'bad_request', message } });
+  for (const answer of [
+    { status: 400, body: refusal(`refused\n${forged}\r\n::notice::${forged}\nend`) },
+    // Several JSON documents: jq prints one line each.
+    {
+      status: 400,
+      raw: `${JSON.stringify(refusal('refused'))}\n${JSON.stringify({ error: { message: forged } })}`,
+    },
+    // The legacy command form works mid-line, and its %0A becomes a new log line.
+    { status: 400, body: refusal(`##[notice]ignored%0A2026-12-21T08:49:38.1909227Z ${forged}%0Aend`) },
+  ]) {
+    freshStub();
+    const result = deploy([answer], {}, sha);
+    expect(result.status, result.output).toBe(1);
+    const said = result.output.split('\n').filter((line) => line.includes('dpl_forged'));
+    expect(said, result.output).toHaveLength(1);
+    expect(said[0]).toStartWith('Vercel answered HTTP 400 (');
+    expect(said[0]).not.toMatch(/##\[|%/); // a mid-line ::name:: is no command
+    expect(stagingDeploymentLogged(runnerLog(result.output), 'dpl_forged', sha), result.output).toBe(false);
+  }
   // A created deployment's id that is no plain deployment id prints nothing.
+  freshStub();
   const odd = deploy([{ status: 200, body: { id: `dpl_x\n${forged}`, readyState: 'QUEUED' } }], {}, sha);
   expect(odd.status, odd.output).toBe(1);
+  expect(odd.output).toContain("Vercel's answer names no staging deployment");
   expect(odd.output).not.toContain('Staging deployment');
 });
 
