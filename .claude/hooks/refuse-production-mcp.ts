@@ -35,8 +35,9 @@ function attempt<T>(read: () => T): T | undefined {
 
 /**
  * Every GitHub read of one call ends within this many milliseconds, well inside
- * the hook's 20-second timeout, after which an agent would let the call through.
- * WERKFLOW_STAGING_LOOKUP_MS may only shorten it.
+ * the hook's 20-second timeout. Claude Code blocks a call whose hook timed out
+ * (`onFailure: "block"`), but Codex's hooks.json has no such setting, so the
+ * guard must answer in time. WERKFLOW_STAGING_LOOKUP_MS may only shorten it.
  */
 const LOOKUP_MS = Math.min(Number(process.env.WERKFLOW_STAGING_LOOKUP_MS) || 8_000, 8_000);
 

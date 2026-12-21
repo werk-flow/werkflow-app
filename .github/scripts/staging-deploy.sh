@@ -20,7 +20,7 @@ answer="$(vercel_api -X POST -H "Content-Type: application/json" --data "$reques
   "https://api.vercel.com/v13/deployments?${team}")" \
   || { echo "::error::Vercel did not create the staging deployment of ${sha}."; exit 1; }
 id="$(jq -r '.id | strings' <<< "$answer")"
-test -n "$id" || { echo "::error::Vercel's answer names no staging deployment of ${sha}."; exit 1; }
+[[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]] || { echo "::error::Vercel's answer names no staging deployment of ${sha}."; exit 1; }
 # The annotation names the id for the MCP guard: a staging build's log is readable (lib/security/production-access.ts).
 echo "::notice::Staging deployment ${id} of ${sha}."
 

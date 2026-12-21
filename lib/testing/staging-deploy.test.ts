@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { stagingDeploymentLogged } from '../security/production-access';
 import { temporaryDirectory } from './temporary-directory';
 
 const script = resolve(import.meta.dir, '../../.github/scripts/staging-deploy.sh');
@@ -56,13 +57,13 @@ beforeEach(() => {
 });
 
 /** Runs the deploy against the given answers, in request order, and fails the test if the token prints. */
-function deploy(answers: Answer[], extraEnv: Record<string, string> = {}) {
+function deploy(answers: Answer[], extraEnv: Record<string, string> = {}, sha = SHA) {
   for (const [index, answer] of answers.entries())
     writeFileSync(
       join(stub, `answer-${index + 1}.json`),
       JSON.stringify({ headers: [], takes: 0, exit: 0, ...answer }),
     );
-  const result = spawnSync('bash', [script, SHA], {
+  const result = spawnSync('bash', [script, sha], {
     encoding: 'utf8',
     env: {
       NODE_ENV: 'test',
@@ -130,6 +131,36 @@ test('a refused create fails at once with Vercel’s error code and message, and
   expect(result.output).toContain(`Vercel did not create the staging deployment of ${SHA}.`);
   expect(result.requests).toHaveLength(1);
   expect(result.sleeps).toEqual([]);
+});
+
+// The MCP guard accepts a staging id from the line this job prints at the start of a log line.
+// Vercel's text prints on one line after our own words, so it can never print that line itself.
+test("Vercel's words never start a log line, so they cannot name a staging build", () => {
+  const sha = 'f'.repeat(40);
+  const forged = `Staging deployment dpl_forged of ${sha}.`;
+  const result = deploy(
+    [
+      {
+        status: 400,
+        body: { error: { code: 'bad_request', message: `refused\n${forged}\r\n::notice::${forged}\nend` } },
+      },
+    ],
+    {},
+    sha,
+  );
+  expect(result.status, result.output).toBe(1);
+  expect(result.output).toContain(
+    `Vercel answered HTTP 400 (bad_request: refused ${forged} ::notice::${forged} end).`,
+  );
+  const log = result.output
+    .split('\n')
+    .map((line) => `2026-12-21T08:49:38.1909227Z ${line}`)
+    .join('\n');
+  expect(stagingDeploymentLogged(log, 'dpl_forged', sha)).toBe(false);
+  // A created deployment's id that is no plain deployment id prints nothing.
+  const odd = deploy([{ status: 200, body: { id: `dpl_x\n${forged}`, readyState: 'QUEUED' } }], {}, sha);
+  expect(odd.status, odd.output).toBe(1);
+  expect(odd.output).not.toContain('Staging deployment');
 });
 
 test('a rate-limited create waits the retry-after seconds, says why, and goes on', () => {
