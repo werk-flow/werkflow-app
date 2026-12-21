@@ -462,6 +462,8 @@ export function appendItem(
     status,
     body,
     idempotency_key: idempotencyKey,
+    // A fixed instant a second apart per item, so a test can tell the items' times apart.
+    created_at: new Date(Date.UTC(2026, 11, 21, 8, 0, all.length)).toISOString(),
   };
   all.push(item);
   return item;
@@ -518,6 +520,8 @@ const turnEventSchema = z.object({
   status: z.string().optional(),
   failure: z.string().optional(),
   message: z.string().optional(),
+  userItem: z.object({ at: z.string().optional() }).optional(),
+  assistantItem: z.object({ at: z.string().optional() }).optional(),
 });
 type TurnEvent = z.infer<typeof turnEventSchema>;
 

@@ -26,16 +26,16 @@ export function kiLiveTopic(threadId: string): string {
 
 const version = z.number().int().positive();
 const command = z.string().min(1).max(200);
+const savedAt = z.iso.datetime({ offset: true }).optional();
 
 export const kiLiveEventSchema = z.discriminatedUnion('type', [
   z.object({
     v: version,
     type: z.literal('started'),
-    /** When the server took the message (5). */
-    at: z.iso.datetime({ offset: true }).optional(),
     command,
-    user: z.object({ sequence: z.number().int().positive(), text: z.string() }),
-    answer: z.object({ sequence: z.number().int().positive() }),
+    /** Each item with when it was saved, which its message shows (5). */
+    user: z.object({ sequence: z.number().int().positive(), text: z.string(), at: savedAt }),
+    answer: z.object({ sequence: z.number().int().positive(), at: savedAt }),
   }),
   z.object({
     v: version,

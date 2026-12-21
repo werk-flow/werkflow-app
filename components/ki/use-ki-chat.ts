@@ -113,8 +113,9 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
       const touched: AiThreadSummary = {
         id,
         title: known?.title ?? text,
-        // A chat this tab began starts now; the list's next read gives the server's time.
-        createdAt: known?.createdAt ?? new Date().toISOString(),
+        // A chat this tab began starts now, until the list's next read gives the server's time. An older chat
+        // the list has not read keeps its start unknown here: the heading takes it from its first message.
+        createdAt: known?.createdAt ?? (created ? new Date().toISOString() : null),
         updatedAt: new Date().toISOString(),
         preview: threadPreview(text) ?? known?.preview ?? null,
         waiting: known?.waiting ?? [],
@@ -416,8 +417,8 @@ function markStarted(
   showAddress(host, turn.threadId);
   host.settle(turn.threadId, [], true);
   host.touch(turn.threadId, turn.user.text, turn.provisional);
-  const at = event.at ?? null;
-  const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false, at);
+  const at = event.assistantItem.at ?? null;
+  const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false, event.userItem.at);
   const sequences = new Map((event.files ?? []).map((file) => [file.fileId, file.sequence]));
   const files = turn.uploads.map((upload) =>
     fileMessage(turn.commandId, upload, sequences.get(upload.fileId) ?? 0, false),

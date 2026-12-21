@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   ChatHistoryGroup,
@@ -10,8 +10,14 @@ import {
 } from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { opensInPlace } from '@/lib/ai/chat-opening';
-import { type AiThreadSummary, kiThreadHref, UNTITLED_THREAD } from '@/lib/ai/thread-types';
+import { answerChatOpenings, opensInPlace } from '@/lib/ai/chat-opening';
+import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import {
+  type AiThreadSummary,
+  type AiThreadWindow,
+  kiThreadHref,
+  UNTITLED_THREAD,
+} from '@/lib/ai/thread-types';
 import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 
@@ -164,4 +170,36 @@ export function KiThreadList({
       )}
     </nav>
   );
+}
+
+/**
+ * The open chat's heading: its title and when it began. The title is the listed chat's, else that of a
+ * chat the page's search found and opened in place, which may lie beyond the history the list has read;
+ * each found chat keeps its title, so Back to an earlier one shows it too. The start is the listed chat's,
+ * else its first message's time once the window reaches it; none while neither knows it.
+ */
+export function useChatHeading(
+  threads: readonly AiThreadSummary[],
+  threadId: string | null,
+  window: AiThreadWindow | null | undefined,
+  openThread: (id: string | null) => void,
+): { title: string; began: string | null } {
+  'use memo';
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(
+    () =>
+      answerChatOpenings((chat) => {
+        setFound((titles) => new Map(titles).set(chat.id, chat.title));
+        openThread(chat.id);
+      }),
+    [openThread],
+  );
+  const listed = threads.find((thread) => thread.id === threadId);
+  // The window reaches the chat's first message once nothing older is left to read.
+  const first =
+    window?.hasOlder === false ? window.messages.find((entry) => entry.role === 'user') : undefined;
+  return {
+    title: listed?.title ?? (threadId === null ? undefined : found.get(threadId)) ?? AI_PRODUCT_NAME,
+    began: listed?.createdAt ?? (first?.role === 'user' ? (first.at ?? null) : null),
+  };
 }

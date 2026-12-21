@@ -518,3 +518,26 @@ async function readWindowItems(
     bytes,
   };
 }
+
+/**
+ * When a started turn's items were saved, by id: the times its messages show. Null when the read failed:
+ * the messages then show no time until the thread is read again, and the turn runs on.
+ */
+export async function readSavedTimes(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string> | null> {
+  const { data, error } = await readInBatches(ids, (batch) =>
+    admin
+      .from('ai_thread_items')
+      .select('id, created_at')
+      .eq('organization_id', organizationId)
+      .in('id', [...batch]),
+  );
+  if (error) {
+    logError('startAiTurn: saved time read failed', error);
+    return null;
+  }
+  return new Map(data.map((item) => [item.id, item.created_at]));
+}

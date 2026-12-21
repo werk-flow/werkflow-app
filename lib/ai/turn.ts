@@ -14,6 +14,7 @@ import {
 import { readOrganizationMemory } from '@/lib/ai/memory/organization-memory';
 import { readPersonMemory } from '@/lib/ai/memory/person-memory';
 import { type AiModel, isAllowedModel, resolveAiModel } from '@/lib/ai/model';
+import { readSavedTimes } from '@/lib/ai/thread-reads';
 import {
   TurnStop,
   acceptedByProvider,
@@ -122,14 +123,16 @@ export type AiTurnSink = {
 };
 
 type ItemRef = { id: string; sequence: number };
+/** A started item with when it was saved: a retried command's message keeps its first save's time. */
+type SavedItemRef = ItemRef & { at?: string };
 
 export type AiTurnStart =
   | { status: 'refused'; refusal: AiTurnRefusal }
   | { status: 'already_done' }
   | {
       status: 'started';
-      userItem: ItemRef;
-      assistantItem: ItemRef;
+      userItem: SavedItemRef;
+      assistantItem: SavedItemRef;
       /** The message's file items, by file id. */
       files: Array<{ fileId: string; sequence: number }>;
       /** The rows of the cards the message declined, as they read after the decline. */
@@ -141,6 +144,11 @@ type Admin = ReturnType<typeof createSupabaseAdminClient>;
 type Refused = Extract<AiTurnStart, { status: 'refused' }>;
 
 const refused = (refusal: AiTurnRefusal): Refused => ({ status: 'refused', refusal });
+
+function withSavedTime(item: ItemRef, saved: ReadonlyMap<string, string> | null): SavedItemRef {
+  const at = saved?.get(item.id);
+  return at ? { ...item, at } : item;
+}
 
 const FILE_REFUSALS: Readonly<Record<string, AiTurnRefusal>> = {
   ai_file_not_found: 'file_not_found',
@@ -215,10 +223,11 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
   const assistantItem = { id: started.answer_item_id, sequence: started.answer_item_sequence };
   const { files = [], declined: items = [] } = startedExtrasSchema.safeParse(data).data ?? {};
   const declined = items.flatMap((item) => rowFromItem(item) ?? []);
+  const saved = await readSavedTimes(admin, command.organizationId, [userItem.id, assistantItem.id]);
   return {
     status: 'started',
-    userItem,
-    assistantItem,
+    userItem: withSavedTime(userItem, saved),
+    assistantItem: withSavedTime(assistantItem, saved),
     files,
     declined,
     run: (sink) =>

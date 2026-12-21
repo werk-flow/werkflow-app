@@ -83,12 +83,9 @@ export async function POST(
     if (start.status === 'already_done')
       return Response.json({ status: 'already_done' }, { headers: privateHeaders });
 
-    // When the server took the message: the turn's message and answer show it until a read gives their saved time.
-    const at = new Date(receivedAt).toISOString();
     const stream = createTurnEventStream();
     stream.send({
       type: 'started',
-      at,
       userItem: start.userItem,
       assistantItem: start.assistantItem,
       // Only a message with files names them, so a turn without files sends what it sent before.
@@ -101,10 +98,9 @@ export async function POST(
     });
     live.start({
       type: 'started',
-      at,
       command: parsed.data.commandId,
-      user: { sequence: start.userItem.sequence, text: parsed.data.text },
-      answer: { sequence: start.assistantItem.sequence },
+      user: { sequence: start.userItem.sequence, text: parsed.data.text, at: start.userItem.at },
+      answer: { sequence: start.assistantItem.sequence, at: start.assistantItem.at },
     });
     const sink = {
       text: (delta: string) => {

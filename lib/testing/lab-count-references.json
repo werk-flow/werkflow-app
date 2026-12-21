@@ -4685,7 +4685,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 9, "tolerance": 0 },
+        "requests": { "reference": 8, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -5163,6 +5163,14 @@
           "fromDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
           "toDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 9, "tolerance": 0 },
+          "to": { "reference": 8, "tolerance": 0 },
+          "runKeys": ["2026-12-21T160313073Z-b7c28a"],
+          "reason": null
         }
       ]
     },

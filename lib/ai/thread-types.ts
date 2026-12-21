@@ -29,8 +29,8 @@ export type AiWaitingChange = { key: string; expiresAt: string };
 export type AiThreadSummary = {
   id: string;
   title: string | null;
-  /** When the chat began: its header shows it beside the title. */
-  createdAt: string;
+  /** When the chat began, which its header shows beside the title; null while this page does not know it. */
+  createdAt: string | null;
   updatedAt: string;
   preview: string | null;
   waiting: AiWaitingChange[];

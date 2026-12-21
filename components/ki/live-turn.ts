@@ -20,7 +20,7 @@ export type LiveTurn = {
   /** The answer's sequence in its thread, from the moment the message is saved. */
   answerSequence: number;
   started: boolean;
-  /** When the server took the message, from its start; null until then. */
+  /** When the server saved the answer, from the turn's start; null until then. */
   at: string | null;
   /** The answer's length when the person pressed „Stopp“: the screen holds it there until the end. */
   stoppedAt: number | null;
@@ -34,7 +34,7 @@ export function userMessage(
   text: string,
   sequence: number,
   unconfirmed: boolean,
-  at: string | null = null,
+  at?: string,
 ): TimelineMessage {
   return {
     key: `${commandId}:user`,
