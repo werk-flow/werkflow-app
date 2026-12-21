@@ -252,10 +252,13 @@ export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
       {sources.map((source) => {
         const Icon = sourceIcon(source.href);
         return (
-          <Button key={source.href} asChild variant="outline" size="sm" shape="round">
+          // A long record number cuts its chip short rather than push it past the screen.
+          <Button key={source.href} asChild variant="outline" size="sm" shape="round" className="max-w-full">
             <Link href={source.href} prefetch={false}>
               <Icon aria-hidden="true" />
-              <AiInlineText text={source.label} links={false} />
+              <span className="min-w-0 truncate">
+                <AiInlineText text={source.label} links={false} />
+              </span>
               <ArrowUpRight aria-hidden="true" />
             </Link>
           </Button>

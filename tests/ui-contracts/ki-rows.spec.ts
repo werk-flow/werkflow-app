@@ -221,6 +221,23 @@ test('a completed read lets a long label wrap beside its check at 375 px', async
   expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
 
+test('a source with a long record number stays on a 375 px screen and keeps its whole name', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Was steht in der Anfrage?', { stylesheet: true });
+  // A record number may be 100 characters long.
+  const source = { label: `Anfrage ${'A'.repeat(100)}`, href: '/anfragen/a-1' };
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Anfrage lesen', source }) });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  const chip = timeline(page).getByRole('link', { name: source.label });
+  await expect(chip).toBeVisible();
+  const box = await chip.boundingBox();
+  expect(box && box.x + box.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 test('a refused tool call shows why, and a row whose turn ended unfinished shows it broke off', async ({
   page,
 }) => {
