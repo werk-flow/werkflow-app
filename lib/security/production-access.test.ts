@@ -1,6 +1,6 @@
 // Rule test: an agent's MCP tool never reaches the production Supabase project, and no MCP tool
 // returns production log text.
-// check:changed scans .github/workflows/release.yml .mcp.json .codex/config.toml .claude/settings.json
+// check:changed scans .github/workflows/release.yml .mcp.json .codex/config.toml .claude/settings.json .github/scripts/vercel-api.sh .github/scripts/staging-deploy.sh
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -13,6 +13,8 @@ import {
   productionMcpRefusal,
   stagingDeploymentJobs,
   stagingDeploymentLogged,
+  STAGING_SCRIPT_MARKS,
+  stagingScriptsCurrent,
   supabaseProjectRefs,
 } from './production-access';
 import { temporaryDirectory } from '../testing/temporary-directory';
@@ -346,6 +348,15 @@ test("a candidate counts only when GitHub lists its check run as that run's own 
   expect(confirmedStagingJob(onFeature, { run: 100, job: 200 })).toBeNull();
 });
 
+// Before these lines, a job's scripts let Vercel's error text print any log line.
+test("main's staging scripts hold the lines that make their job's log count", () => {
+  const scripts = STAGING_SCRIPT_MARKS.map(({ path }) => readFileSync(join(repositoryRoot, path), 'utf8'));
+  expect(stagingScriptsCurrent(scripts)).toBe(true);
+  expect(stagingScriptsCurrent([scripts[0], 'echo old'])).toBe(false);
+  expect(stagingScriptsCurrent([scripts[0], undefined])).toBeUndefined();
+  expect(stagingScriptsCurrent([scripts[0]])).toBeUndefined();
+});
+
 // The Checks API can add annotations to a job's check run; only the job writes its log.
 test("a candidate counts only when its job's log holds the deploy line for that id and the job's commit", () => {
   expect(stagingDeploymentLogged(LOG, 'dpl_red', MAIN_SHA)).toBe(true);
@@ -504,6 +515,11 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   writeFileSync(join(bin, 'answer.json'), JSON.stringify(stagingAnswer([...appended, injected])));
   writeFileSync(join(bin, 'jobs.json'), JSON.stringify(JOBS));
   writeFileSync(join(bin, 'job.log'), LOG);
+  // The job's scripts as read at its commit: main's own.
+  const scripts = STAGING_SCRIPT_MARKS.map(({ path }) => readFileSync(join(repositoryRoot, path), 'utf8'));
+  const writeScripts = (texts: string[]) =>
+    texts.forEach((text, index) => writeFileSync(join(bin, `script-${index}`), text));
+  writeScripts(scripts);
   // A stub of the GitHub CLI: the workflow's node id, the GraphQL answer, then a run's jobs.
   writeFileSync(
     join(bin, 'gh'),
@@ -514,6 +530,11 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
       `  "api graphql") cat "${join(bin, 'answer.json')}" ;;`,
       `  "api repos/werk-flow/werkflow-app/actions/runs/"*) cat "${join(bin, 'jobs.json')}" ;;`,
       `  "api repos/werk-flow/werkflow-app/actions/jobs/"*) cat "${join(bin, 'job.log')}" ;;`,
+      '  "api -H") case "$4" in',
+      `    *vercel-api.sh*) cat "${join(bin, 'script-0')}" ;;`,
+      `    *staging-deploy.sh*) cat "${join(bin, 'script-1')}" ;;`,
+      '    *) exit 3 ;;',
+      '  esac ;;',
       '  *) exit 3 ;;',
       'esac',
       '',
@@ -540,6 +561,16 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   }
   const staging = call('dpl_red');
   expect(staging.exitCode, staging.output).toBe(0);
+  // A job of an older commit, or a rerun of one, ran scripts that let Vercel's text print any line.
+  for (const index of STAGING_SCRIPT_MARKS.keys()) {
+    writeScripts(
+      scripts.map((text, at) => (at === index ? text.replace(STAGING_SCRIPT_MARKS[at].mark, '') : text)),
+    );
+    const older = call('dpl_red');
+    expect(older.exitCode, older.output).toBe(2);
+    expect(older.output).toContain('dpl_red is no staging build');
+  }
+  writeScripts(scripts);
   writeFileSync(join(bin, 'jobs.json'), '{"message":"Bad credentials"}');
   const unconfirmed = call('dpl_red');
   expect(unconfirmed.exitCode, unconfirmed.output).toBe(2);

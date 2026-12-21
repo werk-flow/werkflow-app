@@ -364,8 +364,9 @@ export type StagingJob = { run: number; job: number };
  * manual run on main runs main's merged workflow, never a pull request's copy.
  * Check runs and their annotations can be written through the Checks API, so a
  * found id is only a candidate: it counts once `confirmedStagingJob` proves its
- * check run is the run's own Actions job and `stagingDeploymentLogged` finds it
- * in that job's log, which only the job itself writes.
+ * check run is the run's own Actions job, `stagingScriptsCurrent` proves the job
+ * ran scripts that keep Vercel's text out of its log's line starts, and
+ * `stagingDeploymentLogged` finds the id in that log, which only the job writes.
  */
 export function stagingDeploymentJobs(answer: unknown): Map<string, StagingJob[]> | undefined {
   const parsed = stagingAnswerSchema.safeParse(answer);
@@ -392,7 +393,7 @@ const stagingJobsSchema = z.object({
       run_id: z.number(),
       name: z.string(),
       head_branch: z.string().nullable(),
-      head_sha: z.string(),
+      head_sha: z.string().regex(/^[0-9a-f]{40}$/),
     }),
   ),
 });
@@ -415,6 +416,31 @@ export function confirmedStagingJob(answer: unknown, job: StagingJob): string | 
       candidate.head_branch === 'main',
   );
   return listed ? listed.head_sha : null;
+}
+
+/**
+ * The lines a Deploy staging job's scripts must hold for its log to count. Before
+ * them, vercel-api.sh printed Vercel's error text as it came, so a job of an older
+ * commit, or a rerun of one, could print any line; the guard refuses its log.
+ */
+export const STAGING_SCRIPT_MARKS = [
+  { path: '.github/scripts/vercel-api.sh', mark: `LC_ALL=C tr -cs "A-Za-z0-9 .,:;_()/'-" ' '` },
+  { path: '.github/scripts/staging-deploy.sh', mark: '[[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]]' },
+] as const;
+
+/** The REST path of a script at a commit, read raw, for `stagingScriptsCurrent`. */
+export function stagingScriptPath(path: string, sha: string): string {
+  return `repos/werk-flow/werkflow-app/contents/${path}?ref=${sha}`;
+}
+
+/**
+ * Whether each of STAGING_SCRIPT_MARKS' scripts, in their order and as read at the
+ * job's commit, holds its line; undefined when one could not be read.
+ */
+export function stagingScriptsCurrent(scripts: readonly (string | undefined)[]): boolean | undefined {
+  if (scripts.length !== STAGING_SCRIPT_MARKS.length || scripts.some((script) => script === undefined))
+    return undefined;
+  return STAGING_SCRIPT_MARKS.every(({ mark }, index) => scripts[index]?.includes(mark) === true);
 }
 
 /** The REST path of a job's log, for `stagingDeploymentLogged`. */

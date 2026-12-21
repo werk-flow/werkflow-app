@@ -6,11 +6,14 @@ import {
   mcpConfigPaths,
   productionMcpRefusal,
   STAGING_DEPLOYMENTS_QUERY,
+  STAGING_SCRIPT_MARKS,
   STAGING_WORKFLOW,
   stagingDeploymentJobs,
   stagingDeploymentLogged,
   stagingJobLogPath,
   stagingJobsPath,
+  stagingScriptPath,
+  stagingScriptsCurrent,
   supabaseProjectRefs,
 } from '../../lib/security/production-access';
 
@@ -67,6 +70,12 @@ function isStagingBuild(id: string): boolean | undefined {
       const sha = jobs ? confirmedStagingJob(JSON.parse(jobs), job) : undefined;
       if (sha === undefined) return undefined;
       if (sha === null) continue;
+      const scripts = STAGING_SCRIPT_MARKS.map(({ path }) =>
+        gh('api', '-H', 'Accept: application/vnd.github.raw', stagingScriptPath(path, sha)),
+      );
+      const current = stagingScriptsCurrent(scripts);
+      if (current === undefined) return undefined;
+      if (!current) continue;
       const log = gh('api', stagingJobLogPath(job.job), '--allow-escape-sequences');
       if (log === undefined) return undefined;
       if (stagingDeploymentLogged(log, id, sha)) return true;
