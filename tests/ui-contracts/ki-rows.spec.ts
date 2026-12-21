@@ -221,6 +221,39 @@ test('a completed read lets a long label wrap beside its check at 375 px', async
   expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
 
+test('a refused read on the card of checks keeps its state and its opener together at 375 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Was kostet der Pufferspeicher?', { stylesheet: true });
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Aufträge finden' }) });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      key: `${command}:tool:2`,
+      sequence: 4,
+      label: 'Preise lesen',
+      outcome: 'refused',
+      hasDetail: true,
+    }),
+  });
+  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  const opener = workRow(page, 'Preise lesen').getByRole('button');
+  const middle = async (selector: string) => {
+    const box = await opener.locator(selector).boundingBox();
+    return box ? box.y + box.height / 2 : null;
+  };
+  const state = await middle('[data-slot="marker"]');
+  const chevron = await middle('svg.lucide-chevron-right');
+  expect(state).not.toBeNull();
+  // The chevron belongs to the state beside it: neither moves to a line of its own.
+  expect(Math.abs((chevron ?? 0) - (state ?? 0))).toBeLessThanOrEqual(2);
+  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
 test('a source with a long record number stays on a 375 px screen and keeps its whole name', async ({
   page,
 }) => {

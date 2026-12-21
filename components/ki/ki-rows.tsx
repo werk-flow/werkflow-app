@@ -156,21 +156,26 @@ export function KiToolRow({
           </span>
         )}
       </span>
-      {state &&
-        (row.outcome === 'refused' || row.outcome === 'failed' ? (
-          <Marker family="problem" secondary>
-            {state}
-          </Marker>
-        ) : (
-          <span className={cn('text-xs text-muted-foreground', running === true && 'animate-live')}>
-            {state}
-          </span>
-        ))}
-      {row.hasDetail && (
-        <ChevronRight
-          className={cn('text-muted-foreground transition-transform', open && 'rotate-90')}
-          aria-hidden="true"
-        />
+      {/* The state and the opener's chevron wrap as one, so a narrow row never leaves the chevron alone. */}
+      {(state || row.hasDetail) && (
+        <span className="ml-auto flex items-center gap-2">
+          {state &&
+            (row.outcome === 'refused' || row.outcome === 'failed' ? (
+              <Marker family="problem" secondary>
+                {state}
+              </Marker>
+            ) : (
+              <span className={cn('text-xs text-muted-foreground', running === true && 'animate-live')}>
+                {state}
+              </span>
+            ))}
+          {row.hasDetail && (
+            <ChevronRight
+              className={cn('text-muted-foreground transition-transform', open && 'rotate-90')}
+              aria-hidden="true"
+            />
+          )}
+        </span>
       )}
     </>
   );
