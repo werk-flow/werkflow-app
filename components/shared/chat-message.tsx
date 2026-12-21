@@ -323,33 +323,32 @@ export function ChatStarters(
   );
 }
 
-/** A new chat: the greeting and what to ask, then what the page offers to ask. */
-export function ChatStart(
-  props:
-    | { kind: 'loading'; children?: ReactNode }
-    | { kind: 'ready'; title: string; lead: string; children?: ReactNode },
-) {
+/**
+ * A new chat: the greeting and what to ask, then what the page offers to ask. A `title` of null holds the
+ * greeting's place, as a loading page does before it knows the hour; the lead needs nothing and stands.
+ */
+export function ChatStart({
+  title,
+  lead,
+  children,
+}: {
+  title: string | null;
+  lead: string;
+  children?: ReactNode;
+}) {
   return (
-    <div
-      className="@container flex flex-col gap-3 md:gap-5"
-      aria-hidden={props.kind === 'loading' || undefined}
-    >
+    <div className="@container flex flex-col gap-3 md:gap-5">
       <div className="flex flex-col gap-2 md:gap-2.5">
-        {props.kind === 'loading' ? (
-          <>
-            <Skeleton className="h-lh w-2/3 text-greeting" />
-            <Skeleton className="h-10 w-full @lg:h-5" />
-          </>
+        {title === null ? (
+          <Skeleton className="h-lh w-2/3 text-greeting" />
         ) : (
-          <>
-            <SectionTitle as="h2" className="text-greeting text-foreground">
-              {props.title}
-            </SectionTitle>
-            <p className="text-sm text-muted-foreground">{props.lead}</p>
-          </>
+          <SectionTitle as="h2" className="text-greeting text-foreground">
+            {title}
+          </SectionTitle>
         )}
+        <p className="text-sm text-muted-foreground">{lead}</p>
       </div>
-      {props.children}
+      {children}
     </div>
   );
 }

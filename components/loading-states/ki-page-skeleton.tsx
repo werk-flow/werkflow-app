@@ -50,10 +50,12 @@ export function KiPageSkeleton({ start = true }: { start?: boolean } = {}) {
         kind: 'loading',
         skeleton: !start ? (
           <KiTimelineSkeleton />
-        ) : now === null ? (
-          <ChatStart kind="loading">{starters}</ChatStart>
         ) : (
-          <ChatStart kind="ready" title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
+          // Before hydration the hour is unknown: only the greeting holds its place.
+          <ChatStart
+            title={now === null ? null : greeting(new Date(now), profile?.firstName ?? null)}
+            lead={KI_LEAD}
+          >
             {starters}
           </ChatStart>
         ),

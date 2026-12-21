@@ -53,7 +53,7 @@ export function KiIntro({
   'use memo';
   const { profile } = useUserProfile();
   return (
-    <ChatStart kind="ready" title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
+    <ChatStart title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
       {children}
     </ChatStart>
   );

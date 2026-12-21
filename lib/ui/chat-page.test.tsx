@@ -113,11 +113,15 @@ test('only the active chat marks the current page and a long title stays readabl
   ).toHaveLength(3);
 });
 
-test('the introduction reserves the greeting and its lead without offering an action while loading', () => {
-  const html = renderToStaticMarkup(<ChatStart kind="loading" />);
-  expect(html).toContain('aria-hidden="true"');
+test("before the hour is known, the introduction holds only the greeting's place: its lead stands, with no action", () => {
+  const lead =
+    'Frag nach Aufträgen, Kunden, Terminen oder Material. Ich suche nur in dem, was du sehen darfst.';
+  // As a loading page renders it on the server, before hydration gives it the hour.
+  const html = renderToStaticMarkup(<ChatStart title={null} lead={lead} />);
+  expect(html).toContain(lead);
+  expect(html).not.toContain('<h2');
   expect(html).not.toContain('<button');
-  expect(html.match(/data-slot="skeleton"/g)).toHaveLength(2);
+  expect(html.match(/data-slot="skeleton"/g)).toHaveLength(1);
   expect(html).not.toContain('<li');
   expect(html).not.toContain('data-slot="list-row"');
 });
