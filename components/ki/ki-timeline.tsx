@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { ChatAnswerActions, type ChatAnswerState, ChatMessage } from '@/components/shared/chat-message';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
@@ -242,6 +242,44 @@ function KiEntry({
   );
 }
 
+/** The opener of a tool row, marked with its row's key (KiToolRow). */
+const OPENER = 'data-row-opener';
+
+/**
+ * A second read of a turn folds the first into the card of checks, which draws the first row anew. When
+ * focus was on that row's opener and went with it, the new opener of the same row takes it; focus anywhere
+ * else stays where it is.
+ */
+function useOpenerFocus(
+  listRef: React.RefObject<HTMLOListElement | null>,
+  entries: readonly unknown[],
+): Pick<React.HTMLAttributes<HTMLOListElement>, 'onFocus' | 'onBlur'> {
+  'use memo';
+  const focused = useRef<{ key: string; opener: HTMLElement } | null>(null);
+  useLayoutEffect(() => {
+    const last = focused.current;
+    if (!last || last.opener.isConnected || document.activeElement !== document.body) return;
+    const opener = listRef.current?.querySelector(`[${OPENER}="${CSS.escape(last.key)}"]`);
+    if (opener instanceof HTMLElement) opener.focus();
+  }, [listRef, entries]);
+  return {
+    onFocus: (event) => {
+      const opener = event.target instanceof HTMLElement ? event.target.closest(`[${OPENER}]`) : null;
+      const key = opener?.getAttribute(OPENER);
+      focused.current = opener instanceof HTMLElement && key ? { key, opener } : null;
+    },
+    onBlur: (event) => {
+      // Focus that leaves for another control, or for nothing while its opener stays, is the person's own move.
+      const last = focused.current;
+      if (event.relatedTarget) focused.current = null;
+      else
+        queueMicrotask(() => {
+          if (last?.opener.isConnected && focused.current === last) focused.current = null;
+        });
+    },
+  };
+}
+
 /**
  * The thread's entries, virtualized: only those in and near the view render
  * (use-virtual-timeline.ts). Older history pages in while the person scrolls
@@ -280,12 +318,14 @@ export function KiTimeline({
     threadId: thread.threadId,
     onNearTop,
   });
+  const keepOpenerFocus = useOpenerFocus(listRef, entries);
   return (
     <ol
       ref={listRef}
       aria-label="Verlauf"
       className="flex flex-col gap-6 md:gap-7"
       style={{ paddingTop: before, paddingBottom: after }}
+      {...keepOpenerFocus}
       {...unconfirmedMarker(unconfirmed)}
     >
       {entries.slice(start, end).map((entry) => (

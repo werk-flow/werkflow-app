@@ -203,6 +203,29 @@ test("two reads of a turn share one open card of checks with each one's line, an
   await expect(timeline(page).getByText('1 Kunde gefunden', { exact: true })).toHaveCount(0);
 });
 
+test('a second read folds the first into the card of checks, and keyboard focus moves to its new opener', async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
+  await workRow(page, 'Auftrag lesen').getByRole('button').focus();
+  await emit(page, { type: 'row', row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4 }) });
+  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
+  await expect(workRow(page, 'Auftrag lesen').getByRole('button')).toBeFocused();
+});
+
+test('a second read folds the first into the card of checks and leaves focus outside the row where it is', async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
+  await workRow(page, 'Auftrag lesen').getByRole('button').focus();
+  await composer(page).focus();
+  await emit(page, { type: 'row', row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4 }) });
+  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
+  await expect(composer(page)).toBeFocused();
+});
+
 test('a completed read lets a long label wrap beside its check at 375 px', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const command = await sendMessage(page, 'Welche Prüfungen stehen noch aus?', { stylesheet: true });
