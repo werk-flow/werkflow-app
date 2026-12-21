@@ -31,7 +31,7 @@ export function IdsShopAction({
         type="button"
         variant={compact ? 'ghost' : 'outline'}
         size={compact ? 'sm' : 'default'}
-        className={cn('gap-1', compact ? 'h-8 text-xs' : 'gap-2')}
+        className={cn('gap-1', compact ? 'text-xs' : 'gap-2')}
         onPointerEnter={IdsShopDialog.preload}
         onFocus={IdsShopDialog.preload}
         onClick={() => setOpen(true)}

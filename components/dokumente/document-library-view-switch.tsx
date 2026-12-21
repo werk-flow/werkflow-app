@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type {
   DocumentLibraryCategoryFilter,
@@ -25,6 +26,26 @@ const primaryViewOptions: Array<{
   { value: 'work', label: 'Verknüpfungen' },
   { value: 'all', label: 'Alle Dateien' },
 ];
+const TRASH_LABEL = 'Papierkorb';
+
+/** The view row while the library loads: the same buttons, so nothing moves when it arrives. */
+export function DocumentLibraryViewSwitchSkeleton() {
+  return (
+    <DocumentLibraryViewRow
+      views={primaryViewOptions.map((option) => (
+        <ButtonSkeleton key={option.value} size="sm" variant="outline" className="min-w-32">
+          {option.label}
+        </ButtonSkeleton>
+      ))}
+      trash={
+        <ButtonSkeleton size="sm" variant="outline" className="min-w-32">
+          <Trash2 className="size-4" />
+          {TRASH_LABEL}
+        </ButtonSkeleton>
+      }
+    />
+  );
+}
 
 type DocumentLibraryViewSwitchProps = {
   visibleView: DocumentLibraryView;
@@ -167,7 +188,7 @@ function DocumentLibraryTrashButton({
       ) : (
         <Trash2 className="size-4" />
       )}
-      Papierkorb
+      {TRASH_LABEL}
     </Button>
   );
 }

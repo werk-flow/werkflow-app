@@ -52,7 +52,7 @@ export function KiDisclaimer({ role }: { role: OrgRole }): React.JSX.Element {
       {KI_DISCLAIMER[role]}{' '}
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs">
+          <Button type="button" variant="link" size="sm" className="h-auto md:h-auto px-0 text-xs">
             Hinweise
           </Button>
         </PopoverTrigger>

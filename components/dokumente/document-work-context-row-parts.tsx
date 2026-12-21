@@ -70,7 +70,7 @@ export function OpenContextLink({
   if (!href) return null;
 
   return (
-    <Button asChild size="sm" variant="ghost" className="h-7 px-2">
+    <Button asChild size="sm" variant="ghost" className="px-2">
       <Link href={href} onClick={(event) => event.stopPropagation()}>
         <ExternalLink className="size-3.5" />
         {label}

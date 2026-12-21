@@ -4,7 +4,6 @@ import { ClipboardList, PackagePlus, Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { cn } from '@/lib/utils';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 import { IdsBasketWaitingLines } from './ids-basket-list';
@@ -59,7 +58,7 @@ export function JobMaterialsHeader({
             <Button
               variant="ghost"
               size="sm"
-              className="h-8 gap-1 text-xs"
+              className="gap-1 text-xs"
               onClick={onPlan}
               // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
               disabled={inventoryItemCount === 0}
@@ -72,7 +71,7 @@ export function JobMaterialsHeader({
             <Button
               variant="ghost"
               size="sm"
-              className={cn('gap-1 text-xs', isAdminOrManager ? 'h-8' : 'min-h-11')}
+              className="gap-1 text-xs"
               onClick={onTake}
               pending={isPickerLoading}
               // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to take

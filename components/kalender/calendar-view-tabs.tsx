@@ -54,7 +54,7 @@ function CalendarMemberFilter({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={CALENDAR_MEMBER_FILTER_CLASS}>
+        <Button variant="outline" size="default" className={CALENDAR_MEMBER_FILTER_CLASS}>
           <MemberFilterLabel count={selectedCount} />
         </Button>
       </PopoverTrigger>

@@ -13,7 +13,6 @@ import {
   INVENTORY_ITEM_TYPE_LABELS,
   JOB_MATERIAL_STATUS_LABELS,
 } from '@/lib/inventory/types';
-import { cn } from '@/lib/utils';
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE, openPlannedQuantity } from './job-material-reservation-model';
 import { MaterialQuantityPills } from './material-movement-pill';
@@ -181,7 +180,7 @@ function JobMaterialLineActions({
       <Button
         variant="outline"
         size="sm"
-        className={cn('gap-1', isAdminOrManager ? 'h-8' : 'min-h-11')}
+        className="gap-1"
         onClick={onTake}
         // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: without a stock location there is nowhere to book from
         disabled={isBusy || (isAdminOrManager && locations.length === 0)}
@@ -192,7 +191,7 @@ function JobMaterialLineActions({
       <Button
         variant="outline"
         size="sm"
-        className={cn('gap-1', isAdminOrManager ? 'h-8' : 'min-h-11')}
+        className="gap-1"
         onClick={onUse}
         disabled={isBusy || stillOpen <= 0}
       >
@@ -202,7 +201,7 @@ function JobMaterialLineActions({
       <Button
         variant="outline"
         size="sm"
-        className={cn('gap-1', isAdminOrManager ? 'h-8' : 'min-h-11')}
+        className="gap-1"
         onClick={onReturn}
         // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: nothing taken out, or no stock location to return to
         disabled={isBusy || !canReturn}
@@ -211,7 +210,7 @@ function JobMaterialLineActions({
         Zurücklegen
       </Button>
       {onReserve && (
-        <Button variant="outline" size="sm" className="h-8 gap-1" onClick={onReserve} disabled={isBusy}>
+        <Button variant="outline" size="sm" className="gap-1" onClick={onReserve} disabled={isBusy}>
           <PackageCheck className="size-3.5" />
           Reservieren
         </Button>

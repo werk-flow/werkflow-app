@@ -75,15 +75,11 @@ function ManagerTransitionActions({
 function transitionButtons({
   snapshot,
   transitions,
-  fieldMode,
   pendingState,
   openDialog,
   primaryTransition,
   blockedReasonId,
-}: Pick<
-  WorkLifecycleTransitionActionsProps,
-  'snapshot' | 'transitions' | 'fieldMode' | 'pendingState' | 'openDialog'
-> & {
+}: Pick<WorkLifecycleTransitionActionsProps, 'snapshot' | 'transitions' | 'pendingState' | 'openDialog'> & {
   primaryTransition: WorkExecutionState | null;
   /** The id of the text that says why a step waits, or undefined when it may proceed. */
   blockedReasonId: (state: WorkExecutionState) => string | undefined;
@@ -98,7 +94,6 @@ function transitionButtons({
         type="button"
         size="sm"
         variant={isPrimary ? 'default' : 'outline'}
-        className={fieldMode ? 'min-h-11' : undefined}
         disabled={reasonId !== undefined || pendingState !== null}
         aria-describedby={reasonId}
         {...openDialog({ type: 'transition', state })}
@@ -210,14 +205,13 @@ export function FieldTransitionActions({
         {transitionButtons({
           snapshot,
           transitions,
-          fieldMode: true,
           pendingState,
           openDialog,
           primaryTransition,
           blockedReasonId,
         })}
         {showOpenPointsLink && (
-          <Button asChild size="sm" className="min-h-11" data-testid="field-primary-next-action">
+          <Button asChild size="sm" data-testid="field-primary-next-action">
             <a href={completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
               Offene Punkte prüfen
             </a>
@@ -266,7 +260,6 @@ export function WorkLifecycleTransitionActions({
       {transitionButtons({
         snapshot,
         transitions,
-        fieldMode: false,
         pendingState,
         openDialog,
         primaryTransition: null,

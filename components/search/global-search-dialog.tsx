@@ -51,7 +51,7 @@ function ResultGroup({ group, onNavigate }: { group: LoadedGroup; onNavigate: ()
           {label}
         </h3>
         {group.moreHref ? (
-          <Button asChild variant="link" size="sm" className="h-auto px-0">
+          <Button asChild variant="link" size="sm" className="h-auto md:h-auto px-0">
             <Link href={group.moreHref} onClick={onNavigate}>
               {more ? `Alle ${group.total} anzeigen` : 'Alle anzeigen'}
               <span className="sr-only">: {label}</span>

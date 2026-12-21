@@ -140,7 +140,6 @@ function EmployeeTeamShortcuts({
           type="button"
           variant="outline"
           size="sm"
-          className="h-7"
           aria-busy={pendingTeamId === team.id || undefined}
           disabled={disabled || (pendingTeamId !== null && pendingTeamId !== team.id)}
           onClick={async () => {

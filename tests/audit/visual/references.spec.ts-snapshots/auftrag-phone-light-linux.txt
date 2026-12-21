@@ -29,8 +29,6 @@ Fahrzeit nicht bewertet.
 Material
 Erfüllt
 Kein Materialbedarf geplant.
-Werkzeuge
-Nicht bewertet
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

@@ -98,7 +98,7 @@ function ParkplatzCardActions({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 gap-1 px-2 text-xs"
+          className="gap-1 px-2 text-xs"
           aria-label={`${job.title} einplanen`}
           onClick={() => onScheduleJob(job)}
         >
@@ -109,7 +109,7 @@ function ParkplatzCardActions({
       <Button
         variant="ghost"
         size="sm"
-        className="h-7 gap-1 px-2 text-xs"
+        className="gap-1 px-2 text-xs"
         aria-label={`Parkplatz-Kontext für ${job.title} ${context ? 'bearbeiten' : 'ergänzen'}`}
         onClick={() => onEditContext(job)}
       >
@@ -119,7 +119,7 @@ function ParkplatzCardActions({
       <Button
         variant="ghost"
         size="sm"
-        className="h-7 gap-1 px-2 text-xs"
+        className="gap-1 px-2 text-xs"
         aria-label={`Einsatz für ${job.title} senden`}
         onClick={() => onDispatchJob(job)}
       >

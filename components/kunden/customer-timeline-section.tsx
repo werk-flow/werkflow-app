@@ -163,7 +163,6 @@ function CustomerTimelineHeader({
             key={value}
             variant={timelineFilter === value ? 'selected' : 'ghost'}
             size="sm"
-            className="h-8"
             aria-pressed={timelineFilter === value}
             onClick={() => onTimelineFilterChange(value)}
           >
