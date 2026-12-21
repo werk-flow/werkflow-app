@@ -19,7 +19,14 @@ import { variableOf } from './bindings.mjs';
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
 const exportCache = new Map();
 
-const ELEMENTS = new Set(['Button', 'ButtonSkeleton', 'IconButtonSkeleton']);
+// The registry button, its placeholders, and the wrappers that hand their className to it.
+const ELEMENTS = new Set([
+  'Button',
+  'ButtonSkeleton',
+  'IconButtonSkeleton',
+  'RefreshButton',
+  'PageActionButton',
+]);
 const HEIGHT_CLASS = /^(?:(?!\[&)[^\s:]+:)*!?(?:h|min-h|max-h|size)-(?!auto$)\S+$/;
 
 /** The file an import source names, or null for a package. */
@@ -99,6 +106,15 @@ function classStrings(node, context, seen = new Set()) {
       return node.elements.flatMap(follow);
     case 'ConditionalExpression':
       return [...follow(node.consequent), ...follow(node.alternate)];
+    case 'ObjectExpression':
+      // `cn({ 'h-8': compact })`: the keys are the classes.
+      return node.properties.flatMap((property) => {
+        if (property.type !== 'Property') return [];
+        if (property.computed) return follow(property.key);
+        if (property.key.type === 'Literal' && typeof property.key.value === 'string')
+          return [property.key.value];
+        return property.key.type === 'Identifier' ? [property.key.name] : [];
+      });
     case 'TSAsExpression':
     case 'TSSatisfiesExpression':
       return follow(node.expression);
