@@ -8,6 +8,7 @@ import { z } from '../../../lib/zod';
 import { browserTestIdentity } from '../../../lib/testing/evidence/test-evidence';
 import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
+import { busyElements } from '../../golden/support/busy-elements';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
 import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
@@ -122,11 +123,30 @@ export function settleAcceptanceEntries(testInfo: TestInfo): void {
 /** The report button of the phone header and of the sidebar; at every width one of them shows. */
 const PROBLEM_REPORT_BUTTONS = 'button[aria-label="Problem melden"], button[aria-keyshortcuts="F2"]';
 
+/**
+ * The page settles but for one running row: the row and what it draws while it runs, such as its answer's
+ * placeholder lines, are the only busy elements, and no page-wide marker is set.
+ */
+async function settledBut(page: Page, running: Locator): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const [all, own] = await Promise.all([busyElements(page), busyElements(running)]);
+        if (own.length === 0) return ['the running row is not busy'];
+        return all.filter((element) => !own.includes(element));
+      },
+      { message: 'nothing on the page is busy but the running answer' },
+    )
+    .toEqual([]);
+}
+
 /** The screen is ready to be judged: requested page, title, settled, fonts, clock and report buttons, no failed region. */
 export async function expectReady(
   page: Page,
   scope: Locator,
   view: CaptureSpec['view']['kind'],
+  /** The one row a screen of a running answer shows on purpose: it stays busy, and nothing else may. */
+  running?: Locator,
 ): Promise<void> {
   await expect(page, 'a capture of a sign-in or onboarding screen is missing evidence').not.toHaveURL(
     /\/(login|signup|onboarding)(\/|$)/,
@@ -147,7 +167,8 @@ export async function expectReady(
   // move), so a dialog capture settles its layer, as the layout audit does: its
   // own ready state, such as the preview's PDF skeleton replaced by its frame.
   // The page behind it settled before its trigger was pressed.
-  await settled(view === 'dialog' ? scope : page);
+  if (running) await settledBut(page, running);
+  else await settled(view === 'dialog' ? scope : page);
   await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
   for (const launcher of [clockInLauncher(page), runningClockLauncher(page)])
     if (await launcher.count()) await expect(launcher).toBeEnabled();
@@ -185,8 +206,11 @@ export async function writeCapture(
    * recipes, which the component contracts press in both schemes (tests/ui-contracts/presentation.spec.ts).
    */
   lastScheme: boolean,
-  /** Shoot the page at its whole height, as the mockup's phone renders show it. A dialog keeps its viewport. */
-  options: { tall?: boolean } = {},
+  /**
+   * `tall`: shoot the page at its whole height, as the mockup's phone renders show it; a dialog keeps its
+   * viewport. `held`: proves a held state after each resize of that shot, where a settled page never comes.
+   */
+  options: { tall?: boolean; held?: () => Promise<void> } = {},
 ): Promise<void> {
   if (capture.view === 'dialog' && !scope)
     throw new Error('A dialog interaction audit requires its open layer');
@@ -225,7 +249,7 @@ export async function writeCapture(
     image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
   };
   const tall = options.tall === true && capture.view === 'page' && viewport !== null;
-  await (tall ? atWholeHeight(page, viewport, shoot) : shoot());
+  await (tall ? atWholeHeight(page, viewport, shoot, options.held) : shoot());
   const scale = await page.evaluate(() => devicePixelRatio);
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),

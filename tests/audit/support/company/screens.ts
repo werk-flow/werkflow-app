@@ -6,8 +6,9 @@ import { z } from '../../../../lib/zod';
 import type { InventoriedRoute } from '../../../../lib/testing/selection/mobile-route-inventory';
 import { KI_REPLAY, kiPanel } from '../../../golden/support/steps/ki';
 import { KI_FIELD_CHECK_NOTES } from '../../../../lib/ui/ki-notes';
-import type { KiRole } from '../../../golden/support/db/ki';
-import type { TestWorld } from '../../../golden/support/world';
+import { kiOrganizationFor, type KiRole } from '../../../golden/support/db/ki';
+import { createAdminClient } from '../../../golden/support/db/shared';
+import type { TestUser, TestWorld } from '../../../golden/support/world';
 import type { StandaloneRoute } from '../../../../lib/testing/selection/standalone-route-inventory';
 import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
@@ -15,14 +16,19 @@ import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
 import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
+import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
 import { prepareMonth } from './month';
+import { memberAccount } from './people';
 import { CompanyRecords } from './records';
 
 /** What an address needs: the run's business date and the ids of the company's rows. */
 type Company = { today: string; records: CompanyRecords };
 
 type CompanyRoute = InventoriedRoute | StandaloneRoute;
+
+/** The employees the seed added whose screens differ from Kim's: Mehmet has no chats, Tobias's answer runs. */
+type CompanyMember = 'mehmet' | 'tobias';
 
 /** A screen of the company: who opens it, and the words on it that only its own data puts there. */
 export type CompanyScreen = {
@@ -40,6 +46,15 @@ export type CompanyScreen = {
   reveal?: string;
   /** The titles of the regions that stay empty on this screen, because the company has nothing there. */
   empty?: readonly string[];
+  /** A member the seed added who opens the screen in place of the role's founding member. */
+  member?: CompanyMember;
+  /** The page's loading view, held while its server render waits (acceptance-states.ts), in place of its data. */
+  state?: 'loading';
+  /**
+   * The words of each row of an answer that runs on purpose, such as its running read and the answer's own
+   * line: those rows stay busy, and nothing else on the page may.
+   */
+  running?: readonly [RegExp, ...RegExp[]];
 } & ({ role: KiRole; dialog?: DialogOpener } | { role: 'support'; dialog?: never });
 
 async function checkKiStart(page: Page): Promise<void> {
@@ -48,6 +63,16 @@ async function checkKiStart(page: Page): Promise<void> {
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
   await prepareMonth(page, world);
+  await page.reload();
+};
+
+/** Tobias asks his next question just before the image, so the answer still runs (assistant.ts). */
+const withRunningAnswer = async (page: Page, world: TestWorld): Promise<void> => {
+  const [{ organizationId }, { records, today }] = await Promise.all([
+    kiOrganizationFor(world),
+    companyFor(world),
+  ]);
+  await startRunningAnswer({ admin: createAdminClient(), organizationId, records, today });
   await page.reload();
 };
 
@@ -360,6 +385,29 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       },
     }),
   ),
+  ...(['admin', 'buero', 'employee'] as const).map(
+    (role): CompanyScreen => ({ id: role + '-ki-start-laedt', role, route: '/ki', state: 'loading' }),
+  ),
+  {
+    id: 'employee-ki-start-leer',
+    role: 'employee',
+    member: 'mehmet',
+    route: '/ki',
+    shows: [/^Guten (Morgen|Tag|Abend)\b/],
+    check: checkKiStart,
+    // Mehmet has not asked WerkFlow KI anything yet.
+    empty: ['Noch keine Chats'],
+  },
+  {
+    id: 'employee-ki-chat-laedt',
+    role: 'employee',
+    member: 'tobias',
+    route: '/ki',
+    at: chat('laeuft'),
+    prepare: withRunningAnswer,
+    shows: ['Was steht im Auftrag für Haus 4 und 5 noch aus?'],
+    running: [/^Auftrag lesen/, /Liest Auftrag AUF-\d{4}-104/],
+  },
   {
     id: 'admin-ki',
     role: 'admin',
@@ -695,8 +743,13 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
 
 const savedRecords = z.record(z.string(), z.string());
 
+/** The account of a member the seed added, for a screen that person opens. */
+export async function companyMemberAccount(world: TestWorld, member: CompanyMember): Promise<TestUser> {
+  return memberAccount(world, (await companyFor(world)).records, member);
+}
+
 /** The company of this run, seeded on the first call. */
-async function companyFor(world: TestWorld): Promise<Company> {
+export async function companyFor(world: TestWorld): Promise<Company> {
   const saved = await surfaceFixture(world, 'company.records', async () => {
     const records = new CompanyRecords();
     await seedCompany(world, records);
@@ -725,7 +778,8 @@ export async function openCompanyScreen(
     });
     scope = layer;
   }
-  await expectData(scope, screen);
+  // A page's data may stand beside its body, such as the KI page's column of chats on a desktop.
+  await expectData(screen.dialog ? scope : page.getByRole('main'), screen);
   return scope;
 }
 

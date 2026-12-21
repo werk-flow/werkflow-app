@@ -43,10 +43,12 @@ export async function atWholeHeight(
   page: Page,
   viewport: { width: number; height: number },
   shoot: () => Promise<void>,
+  /** What the page shows again after each resize; a held loading view proves its state instead of settling. */
+  ready: () => Promise<void> = () => settled(page),
 ): Promise<void> {
   const resize = async (height: number): Promise<void> => {
     await page.setViewportSize({ width: viewport.width, height });
-    await settled(page);
+    await ready();
   };
   const measure = (): Promise<Bodies> => page.evaluate(scrollBodies, SCROLL_BODY);
   try {

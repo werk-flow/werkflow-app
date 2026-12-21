@@ -10,5 +10,22 @@
   "buero-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "employee-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "employee-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
-  "employee-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "admin-ki-start-laedt": [
+    "app/(app)/ki/(page)/page.tsx",
+    "app/(app)/ki/(page)/loading.tsx",
+    "components/loading-states/ki-page-skeleton.tsx"
+  ],
+  "buero-ki-start-laedt": [
+    "app/(app)/ki/(page)/page.tsx",
+    "app/(app)/ki/(page)/loading.tsx",
+    "components/loading-states/ki-page-skeleton.tsx"
+  ],
+  "employee-ki-start-laedt": [
+    "app/(app)/ki/(page)/page.tsx",
+    "app/(app)/ki/(page)/loading.tsx",
+    "components/loading-states/ki-page-skeleton.tsx"
+  ],
+  "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
 }

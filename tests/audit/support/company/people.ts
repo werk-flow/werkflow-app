@@ -7,7 +7,8 @@ import { seedSicknessReport } from '../../../golden/support/db/sickness';
 import { confirmP123DefaultPolicy } from '../../../golden/support/db/time-tracking';
 import { getTargetContextForRecord } from '../../../golden/support/db/vacation';
 import { createTestUser, goldenTestEmail } from '../../../golden/support/seed';
-import { day, workday, type CompanySeed } from './records';
+import type { TestUser, TestWorld } from '../../../golden/support/world';
+import { day, workday, type CompanySeed, type CompanyRecords } from './records';
 
 type Person = {
   key: string;
@@ -204,20 +205,26 @@ export async function seedPeople(seed: CompanySeed): Promise<void> {
   await seedAbsences(seed);
 }
 
+/** How a member the seed adds signs in: an address of the run's own and the run's password. */
+function memberSignIn(world: TestWorld, key: string): Pick<TestUser, 'email' | 'password'> {
+  return { email: goldenTestEmail(`firma-${key}`, world.runId), password: `GgFirma!${world.runId}#2026` };
+}
+
+/** The account of a member the seed added, for a screen that person opens. */
+export function memberAccount(world: TestWorld, records: CompanyRecords, key: string): TestUser {
+  const person = PEOPLE.find((candidate) => candidate.key === key && candidate.access === 'member');
+  if (!person) throw new Error(`„${key}“ joins the company without an account of their own.`);
+  const { firstName, lastName } = person;
+  return { id: records.id('user', key), ...memberSignIn(world, key), firstName, lastName };
+}
+
 async function addMember(
   seed: CompanySeed,
   key: string,
   firstName: string,
   lastName: string,
 ): Promise<string> {
-  const { runId } = seed.world;
-  const user = {
-    id: randomUUID(),
-    email: goldenTestEmail(`firma-${key}`, runId),
-    password: `GgFirma!${runId}#2026`,
-    firstName,
-    lastName,
-  };
+  const user = { id: randomUUID(), ...memberSignIn(seed.world, key), firstName, lastName };
   await createTestUser(seed.admin, user);
   await seed.admin
     .from('organization_members')
