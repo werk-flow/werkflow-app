@@ -69,7 +69,7 @@ function Choice({ action, loading, hidden }: { action: Action; loading: boolean;
       data-choice=""
       type="button"
       variant="ghost"
-      size="icon-touch"
+      size="icon"
       label={label}
       onClick={onClick}
       disabled={loading || disabled}
@@ -86,7 +86,7 @@ function MoreActions({ actions, loading }: { actions: readonly Action[]; loading
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-touch" label="Weitere Aktionen" disabled={loading}>
+        <Button type="button" variant="ghost" size="icon" label="Weitere Aktionen" disabled={loading}>
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
@@ -186,7 +186,7 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
             data-pattern-region="clear"
             type="button"
             variant="ghost"
-            size="icon-touch"
+            size="icon"
             label="Auswahl aufheben"
             onClick={onClear}
           >

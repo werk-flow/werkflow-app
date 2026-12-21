@@ -146,13 +146,7 @@ function InviteActionsDropdown({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          pending={isLoading}
-          variant="ghost"
-          size="icon-sm"
-          label="Aktionen öffnen"
-          disabled={isLoading}
-        >
+        <Button pending={isLoading} variant="ghost" size="icon" label="Aktionen öffnen" disabled={isLoading}>
           <MoreHorizontal className="size-4" />
         </Button>
       </DropdownMenuTrigger>

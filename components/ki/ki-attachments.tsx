@@ -233,7 +233,7 @@ function FilePicker({
       <Button
         type="button"
         variant="ghost"
-        size="icon-touch"
+        size="icon"
         label={label}
         className={className}
         onClick={() => inputRef.current?.click()}
@@ -302,7 +302,7 @@ export function KiAttachmentList({
           <Button
             type="button"
             variant="ghost"
-            size="icon-touch"
+            size="icon"
             label={`${file.name} entfernen`}
             onClick={() => onRemove(file.fileId)}
           >
@@ -326,7 +326,7 @@ export function KiAttachmentList({
           <Button
             type="button"
             variant="ghost"
-            size="icon-touch"
+            size="icon"
             label={`Hochladen von ${item.name} abbrechen`}
             onClick={() => onCancel(item.id)}
           >

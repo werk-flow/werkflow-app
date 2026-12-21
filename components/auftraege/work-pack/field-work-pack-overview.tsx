@@ -176,7 +176,7 @@ function FieldWorkPackOverviewActions({
   return (
     <div className="mt-3 flex gap-2 border-t pt-3 sm:mt-4 sm:pt-4">
       {phone && (
-        <Button asChild className="min-h-11 min-w-0 flex-1 px-2 sm:flex-none sm:px-4">
+        <Button asChild className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4">
           <a
             href={`tel:${telephoneHref}`}
             aria-label={`${job.contactName ?? job.customerName ?? 'Kontakt'} anrufen`}
@@ -191,7 +191,7 @@ function FieldWorkPackOverviewActions({
           <Button
             asChild
             variant={phone ? 'outline' : 'default'}
-            className="min-h-11 min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
+            className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
           >
             <a
               href={`geo:0,0?q=${encodeURIComponent(job.siteAddress)}`}
@@ -204,7 +204,7 @@ function FieldWorkPackOverviewActions({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
+            className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
             aria-label="Adresse kopieren"
             onClick={onCopyAddress}
           >

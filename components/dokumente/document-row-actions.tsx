@@ -197,7 +197,7 @@ export function DocumentActionsMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           label={`Dateiaktionen für ${document.displayName} öffnen`}
           disabled={disabled}
           onClick={(event) => event.stopPropagation()}
@@ -243,7 +243,7 @@ export function FolderActionsMenu({ folder, disabled, handlers, onOpenChange }: 
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           label={`Ordneraktionen für ${folder.name} öffnen`}
           disabled={disabled}
           onClick={(event) => event.stopPropagation()}

@@ -43,7 +43,7 @@ export function ClientActionsMenu({ client, isBusy = false, actions }: ClientAct
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button pending={isBusy} variant="ghost" size="icon-sm" label="Aktionen öffnen" disabled={isBusy}>
+          <Button pending={isBusy} variant="ghost" size="icon" label="Aktionen öffnen" disabled={isBusy}>
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>

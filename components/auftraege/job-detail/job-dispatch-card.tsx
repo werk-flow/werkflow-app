@@ -109,18 +109,13 @@ export function JobDispatchCard({
                 card.dispatchId === primaryPendingDispatchId ? 'field-primary-next-action' : undefined
               }
               variant={card.dispatchId === primaryPendingDispatchId ? 'default' : 'outline'}
-              className="min-h-11 flex-1 sm:flex-none"
+              className="flex-1 sm:flex-none"
               disabled={isCardBusy(card.dispatchId)}
               onClick={() => void handleAcknowledge(card)}
             >
               {ACKNOWLEDGE_LABEL}
             </Button>
-            <Button
-              variant="outline"
-              className="min-h-11"
-              disabled={isCardBusy(card.dispatchId)}
-              onClick={() => onChallenge()}
-            >
+            <Button variant="outline" disabled={isCardBusy(card.dispatchId)} onClick={() => onChallenge()}>
               <MessageSquare className="size-4" />
               {CHALLENGE_LABEL}
             </Button>

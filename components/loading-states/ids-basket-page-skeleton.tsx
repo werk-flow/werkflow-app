@@ -1,6 +1,7 @@
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Card } from '@/components/ui/card';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export const IDS_BASKET_BREADCRUMBS = [{ label: 'Bestellungen', href: '/inventar?tab=orders' }];
@@ -48,8 +49,10 @@ export function IdsBasketContentSkeleton() {
           ))}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Skeleton className="h-9 w-full sm:w-28" />
-          <Skeleton className="h-9 w-full sm:w-48" />
+          <ButtonSkeleton variant="outline" className="w-full sm:w-fit">
+            Verwerfen
+          </ButtonSkeleton>
+          <ButtonSkeleton className="w-full sm:w-fit">Bestellung übernehmen</ButtonSkeleton>
         </div>
       </div>
     </div>

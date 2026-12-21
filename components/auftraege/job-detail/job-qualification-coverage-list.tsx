@@ -73,7 +73,6 @@ export function JobQualificationCoverageList({
                 variant="ghost"
                 size="icon"
                 label={coverage.requirement.capabilityName + ' als Anforderung entfernen'}
-                className="size-7"
                 disabled={anyBusy}
                 onClick={() =>
                   void saveRequirements(

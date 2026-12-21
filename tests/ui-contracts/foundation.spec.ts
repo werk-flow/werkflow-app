@@ -175,13 +175,14 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
       sample.remove();
       return fill;
     });
-    for (const button of [
-      page.getByRole('region', { name: 'Buttons' }).getByLabel('Aktionen öffnen'),
-      page.getByRole('button', { name: 'Zum vorherigen Monat' }),
-      page.getByRole('button', { name: 'Zum nächsten Monat' }),
-    ]) {
-      await expect(button).toHaveCSS('width', '32px');
-      await expect(button).toHaveCSS('height', '32px');
+    // The row menu is an icon button; the month arrows are squares of the date picker's day grid.
+    for (const [button, side] of [
+      [page.getByRole('region', { name: 'Buttons' }).getByLabel('Aktionen öffnen'), '36px'],
+      [page.getByRole('button', { name: 'Zum vorherigen Monat' }), '32px'],
+      [page.getByRole('button', { name: 'Zum nächsten Monat' }), '32px'],
+    ] as const) {
+      await expect(button).toHaveCSS('width', side);
+      await expect(button).toHaveCSS('height', side);
       await button.hover();
       await expect(button).toHaveCSS('background-color', muted);
     }

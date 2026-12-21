@@ -1570,6 +1570,13 @@ const eslintConfig = defineConfig([
     plugins: { ui: uiRules },
     rules: { 'ui/no-pointer-focus-ring': 'error' },
   },
+  // A registry Button takes its height from its size (eslint-rules/button-height-rules.mjs).
+  {
+    files: ['app/**/*.tsx', 'components/**/*.tsx'],
+    ignores: ['components/ui/button.tsx', 'components/ui/button-skeleton.tsx'],
+    plugins: { ui: uiRules },
+    rules: { 'ui/button-size-owns-height': 'error' },
+  },
   // Hover and selection are two tokens, registry included.
   {
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}', 'lib/**/*.{ts,tsx}'],

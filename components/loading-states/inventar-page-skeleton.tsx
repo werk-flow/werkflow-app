@@ -17,7 +17,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { ListPaginationSkeleton } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
@@ -69,7 +69,7 @@ function OfficeSkeleton(): ReactElement {
                   <Skeleton className="my-0.5 h-3 w-1/2" />
                   <Skeleton className="my-0.5 h-3 w-3/4" />
                 </div>
-                <Skeleton className="size-8" />
+                <IconButtonSkeleton />
               </SkeletonList>
               <SkeletonTable
                 columns={INVENTORY_ITEM_COLUMNS}

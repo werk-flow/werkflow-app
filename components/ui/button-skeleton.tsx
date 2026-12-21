@@ -33,3 +33,12 @@ export function ButtonSkeleton({
     </Skeleton>
   );
 }
+
+/**
+ * An icon button that still loads: the `icon` size's square, without the
+ * button inside it. Rows repeat it, and the whole button would add its classes
+ * and its icon to the page once per row.
+ */
+export function IconButtonSkeleton({ className }: { className?: string }): ReactElement {
+  return <Skeleton className={cn(BUTTON_VARIANTS.size.icon, 'shrink-0', className)} />;
+}

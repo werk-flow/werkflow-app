@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -204,38 +205,42 @@ export function ClientContactDialog({
               onSave();
             }}
             noValidate
-            className="grid gap-4"
+            className="flex min-h-0 flex-1 flex-col gap-4"
           >
-            <Field label="Name" htmlFor="contact-name" required error={contactDialog.nameError}>
-              <Input
-                value={contactDialog.draft.name}
-                onChange={(e) =>
-                  onContactDialogChange({
-                    ...contactDialog,
-                    draft: { ...contactDialog.draft, name: e.target.value },
-                    error: null,
-                    nameError: null,
-                  })
-                }
-                placeholder="z. B. Sabine Krause"
-              />
-            </Field>
-            <ContactRoleField
-              role={contactDialog.draft.role ?? ''}
-              onRoleChange={(role) =>
-                onContactDialogChange({ ...contactDialog, draft: { ...contactDialog.draft, role } })
-              }
-            />
-            <ClientContactSiteFields
-              sites={sites}
-              contactDialog={contactDialog}
-              onContactDialogChange={onContactDialogChange}
-            />
-            <ClientContactDetailFields
-              contactDialog={contactDialog}
-              onContactDialogChange={onContactDialogChange}
-            />
-            <ErrorText>{contactDialog.error}</ErrorText>
+            <DialogBody>
+              <div className="grid gap-4">
+                <Field label="Name" htmlFor="contact-name" required error={contactDialog.nameError}>
+                  <Input
+                    value={contactDialog.draft.name}
+                    onChange={(e) =>
+                      onContactDialogChange({
+                        ...contactDialog,
+                        draft: { ...contactDialog.draft, name: e.target.value },
+                        error: null,
+                        nameError: null,
+                      })
+                    }
+                    placeholder="z. B. Sabine Krause"
+                  />
+                </Field>
+                <ContactRoleField
+                  role={contactDialog.draft.role ?? ''}
+                  onRoleChange={(role) =>
+                    onContactDialogChange({ ...contactDialog, draft: { ...contactDialog.draft, role } })
+                  }
+                />
+                <ClientContactSiteFields
+                  sites={sites}
+                  contactDialog={contactDialog}
+                  onContactDialogChange={onContactDialogChange}
+                />
+                <ClientContactDetailFields
+                  contactDialog={contactDialog}
+                  onContactDialogChange={onContactDialogChange}
+                />
+                <ErrorText>{contactDialog.error}</ErrorText>
+              </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onContactDialogChange(null)}>
                 Abbrechen

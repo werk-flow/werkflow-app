@@ -114,7 +114,7 @@ function TimelineRowFields({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             label={`Tätigkeit ${number} entfernen`}
             onClick={() => timeline.removeRow(row.key)}
           >

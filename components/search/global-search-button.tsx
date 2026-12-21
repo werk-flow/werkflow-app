@@ -72,21 +72,14 @@ export const GlobalSearchButton = memo(function GlobalSearchButton({
   return (
     <>
       {placement === 'header' ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          label="Suchen"
-          className="size-11"
-          pending={waiting}
-          onClick={openSearch}
-          {...intent}
-        >
+        <Button variant="ghost" size="icon" label="Suchen" pending={waiting} onClick={openSearch} {...intent}>
           <Search className="size-5" />
         </Button>
       ) : (
         <Button
           variant="selected"
-          className="h-8 w-full justify-start gap-2 px-2 font-normal has-[>svg]:px-2"
+          size="nav"
+          className="w-full justify-start gap-2 font-normal"
           aria-keyshortcuts="Control+K Meta+K"
           pending={waiting}
           onClick={openSearch}

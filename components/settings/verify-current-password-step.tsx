@@ -51,7 +51,7 @@ export function VerifyCurrentPasswordStep({
           <Button
             type="button"
             variant="link"
-            className="h-auto px-0 py-0"
+            className="h-auto md:h-auto px-0 py-0"
             onClick={handleForgotPassword}
             disabled={isCurrentPasswordSubmitting}
             pending={isForgotPasswordRedirecting}

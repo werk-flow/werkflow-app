@@ -11,7 +11,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { Button } from '@/components/ui/button';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
 import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -31,7 +31,7 @@ function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
       {primary.label}
     </>
   );
-  const size = phone ? 'h-11 w-full' : '';
+  const size = phone ? 'w-full' : '';
   const control =
     primary.kind === 'loading' ? (
       <ButtonSkeleton className={size}>{words}</ButtonSkeleton>
@@ -122,13 +122,12 @@ type Search = { label: string; placeholder: string; refresh: string } & (
 
 function ListTools({ search }: { search: Search }) {
   const field = 'h-11 sm:h-9';
-  const refresh = 'size-11 sm:size-9';
   return (
     <div data-pattern-region="tools" className="flex min-w-0 items-center gap-2 sm:w-82 sm:max-w-1/2">
       {search.loading ? (
         <>
           <Skeleton className={cn('min-w-0 flex-1', field)} />
-          <Skeleton className={refresh} />
+          <IconButtonSkeleton />
         </>
       ) : (
         <>
@@ -140,7 +139,7 @@ function ListTools({ search }: { search: Search }) {
             value={search.value}
             onValueChange={search.onChange}
           />
-          <RefreshButton label={search.refresh} className={refresh} />
+          <RefreshButton label={search.refresh} />
         </>
       )}
     </div>

@@ -214,7 +214,7 @@ export default function ClockUnsentReplacement(props: ClockUnsentReplacementProp
       <Button
         type="button"
         variant="outline"
-        className="min-h-11"
+        size="touch"
         pending={isPending}
         disabled={busy}
         onClick={start}

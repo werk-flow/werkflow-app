@@ -123,7 +123,7 @@ function SessionRequestActions({
         size="icon"
         label="Bearbeiten"
         onClick={onEdit}
-        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+        className="text-muted-foreground hover:text-foreground"
       >
         <Pencil className="h-4 w-4" />
       </Button>
@@ -133,7 +133,7 @@ function SessionRequestActions({
         label="Genehmigen"
         onClick={onApprove}
         title="Genehmigen - Eintrag bleibt erhalten"
-        className="h-8 w-8 text-success-text hover:bg-success-soft"
+        className="text-success-text hover:bg-success-soft"
       >
         <Check className="h-4 w-4" />
       </Button>
@@ -143,7 +143,7 @@ function SessionRequestActions({
         label="Ablehnen"
         onClick={onReject}
         title="Ablehnen - Eintrag wird entfernt"
-        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive-soft"
+        className="text-destructive hover:text-destructive hover:bg-destructive-soft"
       >
         <X className="h-4 w-4" />
       </Button>
@@ -306,7 +306,7 @@ function ChangeRequestActions({
               ? 'Genehmigen - Löschung wird bestätigt'
               : 'Genehmigen'
         }
-        className="h-8 w-8 text-success-text hover:bg-success-soft"
+        className="text-success-text hover:bg-success-soft"
       >
         <Check className="h-4 w-4" />
       </Button>
@@ -322,7 +322,7 @@ function ChangeRequestActions({
               ? 'Ablehnen - Eintrag bleibt erhalten'
               : 'Ablehnen'
         }
-        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive-soft"
+        className="text-destructive hover:text-destructive hover:bg-destructive-soft"
       >
         <X className="h-4 w-4" />
       </Button>

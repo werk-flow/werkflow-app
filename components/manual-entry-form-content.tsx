@@ -306,7 +306,7 @@ export function ManualEntryFormContent({
         ) : null}
       </DialogBody>
       <DialogFooter>
-        <Button type="submit" className="h-11 sm:h-9" pending={form.isPending}>
+        <Button type="submit" pending={form.isPending}>
           {form.isPending ? 'Speichern…' : 'Speichern'}
         </Button>
       </DialogFooter>

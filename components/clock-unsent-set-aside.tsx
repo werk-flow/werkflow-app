@@ -67,7 +67,7 @@ function CopyButton({ recordKey, support }: { recordKey: string; support: CopyFo
     <Button
       type="button"
       variant="outline"
-      className="min-h-11"
+      size="touch"
       pending={support.copying === recordKey}
       onClick={() => void support.copy(recordKey)}
     >
@@ -99,7 +99,7 @@ export function UnreadableStopActions({
       <Button
         type="button"
         variant="outline"
-        className="min-h-11"
+        size="touch"
         pending={running === 'aside'}
         disabled={busy}
         onClick={() =>
@@ -170,7 +170,8 @@ export function SetAsideRecords({
               <Button
                 type="button"
                 variant="ghost"
-                className="min-h-11 text-destructive"
+                size="touch"
+                className="text-destructive"
                 disabled={busy}
                 onClick={() => onDelete([setAsideRow(record)])}
               >

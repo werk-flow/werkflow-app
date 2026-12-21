@@ -1,3 +1,4 @@
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 
@@ -17,6 +18,6 @@ export const TEXT_BLOCK_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-14',
-    skeleton: <Skeleton className="h-8 w-8" />,
+    skeleton: <IconButtonSkeleton />,
   },
 ];

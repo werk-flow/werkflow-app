@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils';
 export const BUTTON_TEXT_CLASS = 'text-action font-semibold';
 
 const BUTTON_PADDING = 'px-4 py-2 has-[>svg]:px-3';
-const DEFAULT_BUTTON_SIZE = `h-9 ${BUTTON_PADDING}`;
+/** 44 px on the phone, 36 px from the tablet on, as the mockups draw every bedienbar button. */
+const DEFAULT_BUTTON_SIZE = `h-11 md:h-9 ${BUTTON_PADDING}`;
 export const BUTTON_WIDTH = {
   'form-submit': 'max-md:w-full',
   'dialog-action': 'w-full sm:w-auto',
@@ -34,14 +35,24 @@ export const BUTTON_VARIANTS = {
     /** 44 px on the phone, a finger's target; 30 px from the tablet on, the mockups' compact row button. */
     sm: 'h-11 md:h-7.5 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
     lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
-    icon: 'size-9',
-    'icon-sm': 'size-8',
-    'icon-lg': 'size-10',
-    'icon-touch': 'size-11 md:size-9',
+    /** A square icon button: 44 px on the phone, 36 px from the tablet on. */
+    icon: 'size-11 md:size-9',
     /** A suggested answer can run to a second line. */
     choice: 'min-h-11 max-w-full px-4 py-1.5 text-left whitespace-normal md:min-h-9',
     /** A square that holds text, such as a calendar day; an icon takes an `icon` size and its label. */
     cell: 'size-9',
+    /** 44 px at every width: the clock's controls and its dialogs' fields, which the owner keeps as they are. */
+    touch: `h-11 ${BUTTON_PADDING}`,
+    /** A row in the clock's list of next actions: at least 48 px, its words may wrap. */
+    'list-action': `min-h-12 ${BUTTON_PADDING} text-base whitespace-normal`,
+    /** The round clock button that floats over the phone's footer: 56 px. */
+    'icon-float': 'size-14 rounded-full',
+    /** A choice tile with its icon above its words: at least 64 px. */
+    tile: `min-h-16 flex-col gap-1.5 ${BUTTON_PADDING}`,
+    /** A control inside a dense cell, such as a month day's „+N mehr“: 44 px on the phone, 24 px from the tablet on. */
+    inline: 'h-11 md:h-6 px-1.5 text-xs',
+    /** The sidebar's search field: 32 px, as the navigation mockup draws it. */
+    nav: 'h-8 px-2 has-[>svg]:px-2',
   },
   shape: {
     default: '',
@@ -61,7 +72,7 @@ const buttonVariants = cva(
     compoundVariants: [
       {
         variant: ['outline', 'ghost'],
-        size: ['icon', 'icon-sm', 'icon-lg', 'icon-touch'],
+        size: 'icon',
         className: 'hover:bg-muted',
       },
     ],

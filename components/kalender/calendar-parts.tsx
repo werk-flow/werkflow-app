@@ -33,8 +33,7 @@ export function CalendarHeaderFrame({
 }
 
 /** An arrow or the refresh button in the header's date navigation. */
-export const CALENDAR_STEP_CLASS = 'size-11 sm:size-8';
-export const CALENDAR_REFRESH_CLASS = 'size-11 sm:ml-2 sm:size-8';
+export const CALENDAR_REFRESH_CLASS = 'sm:ml-2';
 /** „Heute“, which says more from the tablet up. */
 export const CALENDAR_TODAY_CLASS = 'text-muted-foreground';
 /** The shown period: its full words from the tablet up, its short form on the phone. */
@@ -43,8 +42,8 @@ export const CALENDAR_PERIOD_CLASS = {
   compact: 'min-w-0 text-center text-sm font-medium whitespace-nowrap tabular-nums sm:hidden',
 } as const;
 /** A button in the header's action row. */
-export const CALENDAR_ACTION_CLASS = 'h-11 gap-2 sm:h-9';
-export const CALENDAR_ENTRY_CLASS = 'h-11 min-w-11 gap-2 sm:h-9';
+export const CALENDAR_ACTION_CLASS = 'gap-2';
+export const CALENDAR_ENTRY_CLASS = 'min-w-11 gap-2';
 
 export function TodayLabel({ label }: { label: string }): ReactElement {
   return (
@@ -117,7 +116,7 @@ export const CALENDAR_SWITCH_CLASS = 'flex min-h-11 items-center gap-2 sm:min-h-
 export const CALENDAR_SWITCH_LABELS = { workingHours: 'Arbeitszeiten', jobs: 'Termine' } as const;
 
 /** The manager's member filter, at the right end of the line. */
-export const CALENDAR_MEMBER_FILTER_CLASS = 'ml-auto h-11 sm:h-9';
+export const CALENDAR_MEMBER_FILTER_CLASS = 'ml-auto';
 
 export function MemberFilterLabel({ count }: { count: number }): ReactElement {
   return (

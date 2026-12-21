@@ -8,6 +8,8 @@ import {
 } from '@/components/auftraege/list/active-section-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import { BUTTON_VARIANTS } from '@/components/ui/button';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -18,7 +20,7 @@ import { cn } from '@/lib/utils';
 export function AuftraegeContentSkeleton() {
   return activeSectionFrame({
     title: <Skeleton className="h-6 w-64 max-w-full sm:h-7" />,
-    refresh: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'size-8 shrink-0')} />,
+    refresh: <IconButtonSkeleton />,
     statusFilters: ACTIVE_FILTER_OPTIONS.map((option) => (
       // The hidden label and a one-digit count give each filter its width; the en space is as wide as their gap.
       <Skeleton
@@ -30,7 +32,7 @@ export function AuftraegeContentSkeleton() {
     )),
     filterBar: filterBarRow({
       search: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />,
-      toggle: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-10 shrink-0 sm:w-20')} />,
+      toggle: <Skeleton className={cn(BUTTON_VARIANTS.size.default, 'w-10 shrink-0 sm:w-20')} />,
     }),
     entries: <AuftraegeTableSkeleton count={5} showActions />,
   });

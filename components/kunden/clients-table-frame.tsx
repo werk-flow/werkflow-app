@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -40,7 +41,7 @@ export const CLIENT_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="size-8" />,
+    skeleton: <IconButtonSkeleton />,
   },
 ];
 
@@ -59,7 +60,7 @@ export function ClientsTableSkeleton({ count }: { count: number }) {
             <Skeleton className="h-4 w-[100px]" />
           </div>
         </div>
-        <Skeleton className="size-8 shrink-0" />
+        <IconButtonSkeleton />
       </SkeletonList>
       <div className="hidden md:block">
         <Table>

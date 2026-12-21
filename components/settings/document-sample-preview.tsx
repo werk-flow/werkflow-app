@@ -83,7 +83,7 @@ function SamplePreview({ profileUpdatedAt }: Pick<PreviewProps, 'profileUpdatedA
           />
         )}
         <div>
-          <Button variant="link" className="h-auto px-0" asChild>
+          <Button variant="link" className="h-auto md:h-auto px-0" asChild>
             <a href={SAMPLE_INVOICE_PATH} target="_blank" rel="noreferrer">
               <FileCode className="size-4" />
               Muster-E-Rechnung (ZUGFeRD-PDF)

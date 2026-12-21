@@ -70,7 +70,7 @@ export function DocumentLibraryToolbar({
           type="button"
           variant={filterPanelOpen ? 'selected' : 'outline'}
           onClick={() => setFilterPanelOpen((current) => !current)}
-          className="h-9 shrink-0"
+          className="shrink-0"
         >
           <SlidersHorizontal className="size-4" />
           <span className="sr-only sm:not-sr-only">Filter</span>

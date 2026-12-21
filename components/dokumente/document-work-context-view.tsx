@@ -6,6 +6,7 @@ import { useMemo, useState, type MouseEvent, type ReactElement } from 'react';
 import { Building2, ChevronRight, UserRound } from 'lucide-react';
 
 import { ListRow } from '@/components/ui/list-row';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -95,7 +96,7 @@ const WORK_CONTEXT_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[52px]',
-    skeleton: <Skeleton className="ml-auto size-8 rounded-md" />,
+    skeleton: <IconButtonSkeleton className="ml-auto" />,
   },
 ];
 

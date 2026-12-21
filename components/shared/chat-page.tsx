@@ -314,7 +314,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
         <Button
           type="button"
           className="ml-1 md:hidden"
-          size="icon-touch"
+          size="icon"
           variant="ghost"
           label="Alle Chats"
           onClick={props.onNew}
@@ -347,7 +347,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
         <Button
           type="button"
           className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] z-10 md:hidden"
-          size="icon-touch"
+          size="icon"
           variant="ghost"
           label="Alle Chats"
           onClick={history.onShowAll}

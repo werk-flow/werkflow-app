@@ -265,7 +265,7 @@ export function ParkplatzPanel({
           <h2 className="text-base font-semibold">Parkplatz</h2>
           <span className="text-xs tabular-nums text-muted-foreground">({jobs.length})</span>
         </div>
-        <Button variant="ghost" size="icon-sm" label="Parkplatz schließen" onClick={onClose}>
+        <Button variant="ghost" size="icon" label="Parkplatz schließen" onClick={onClose}>
           <X className="size-4" aria-hidden="true" />
         </Button>
       </div>

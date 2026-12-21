@@ -49,7 +49,6 @@ export function QuantityStepper({
           variant="outline"
           size="icon"
           label="Menge verringern"
-          className="size-11"
           disabled={disabled || numericValue <= min}
           onClick={() => update(numericValue - step)}
         >
@@ -75,7 +74,6 @@ export function QuantityStepper({
           variant="outline"
           size="icon"
           label="Menge erhöhen"
-          className="size-11"
           disabled={disabled}
           onClick={() => update(numericValue + step)}
         >

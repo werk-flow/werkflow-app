@@ -10,6 +10,7 @@ import patternPartsBaseline from './pattern-parts-ratchet.json' with { type: 'js
 import convertedScreens from '../lib/testing/drift/converted-files.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
+import { buttonSizeOwnsHeightRule } from './button-height-rules.mjs';
 import { emptyListSaysWhyRule } from './empty-state-rules.mjs';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
@@ -2507,6 +2508,7 @@ export const uiRules = {
     'submit-disabled-only-while-pending': submitDisabledOnlyWhilePendingRule,
     'action-disabled-only-while-pending': actionDisabledOnlyWhilePendingRule,
     'icon-button-needs-name': iconButtonNeedsNameRule,
+    'button-size-owns-height': buttonSizeOwnsHeightRule,
     'table-numeric-column': tableNumericColumnRule,
     'typed-input-kind': typedInputKindRule,
     'no-raw-controls': noRawControlsRule,

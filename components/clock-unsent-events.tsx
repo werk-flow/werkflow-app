@@ -228,7 +228,7 @@ function UnsentActions({
       <Button
         type="button"
         variant="outline"
-        className="min-h-11"
+        size="touch"
         pending={running === 'send'}
         disabled={busy}
         onClick={onSend}
@@ -242,7 +242,7 @@ function UnsentActions({
         <Button
           type="button"
           variant="outline"
-          className="min-h-11"
+          size="touch"
           pending={running === 'resend'}
           disabled={busy}
           onClick={onResend}
@@ -251,7 +251,7 @@ function UnsentActions({
         </Button>
       )}
       {canCorrect && (
-        <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={onCorrect}>
+        <Button type="button" variant="outline" size="touch" disabled={busy} onClick={onCorrect}>
           Korrektur beantragen
         </Button>
       )}
@@ -259,7 +259,8 @@ function UnsentActions({
       <Button
         type="button"
         variant="ghost"
-        className="min-h-11 text-destructive"
+        size="touch"
+        className="text-destructive"
         disabled={busy}
         onClick={onDelete}
       >

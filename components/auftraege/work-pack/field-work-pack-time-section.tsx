@@ -139,13 +139,7 @@ function FieldWorkPackTimeHeader({
       </div>
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            className="min-h-11"
-            pending={isClockBusy}
-            disabled={clockUnavailable}
-            onClick={onChangeClock}
-          >
+          <Button type="button" pending={isClockBusy} disabled={clockUnavailable} onClick={onChangeClock}>
             {isClockedIntoThisJob ? <LogOut className="size-4" /> : <LogIn className="size-4" />}
             {isClockedIntoThisJob
               ? 'Arbeitszeit beenden'
@@ -156,7 +150,6 @@ function FieldWorkPackTimeHeader({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
             disabled={isClockBusy || clockUnavailable}
             onClick={onChooseActivity}
           >

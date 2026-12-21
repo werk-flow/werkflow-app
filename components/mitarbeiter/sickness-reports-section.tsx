@@ -156,7 +156,6 @@ function SicknessReportRow({
                 variant="ghost"
                 size="icon"
                 label={`Aktionen für die Krankmeldung vom ${formatSicknessRange(report)}`}
-                className="size-8"
               >
                 <MoreVertical className="size-4" />
               </Button>

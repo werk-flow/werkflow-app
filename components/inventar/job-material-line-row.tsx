@@ -236,7 +236,7 @@ function OfficeLineActions({
         variant="ghost"
         size="icon"
         label="Position bearbeiten"
-        className="size-8 text-muted-foreground"
+        className="text-muted-foreground"
         onClick={onEdit}
         disabled={isBusy}
       >
@@ -246,7 +246,7 @@ function OfficeLineActions({
         variant="ghost"
         size="icon"
         label="Plan entfernen"
-        className="size-8 text-muted-foreground hover:text-destructive"
+        className="text-muted-foreground hover:text-destructive"
         onClick={onDelete}
         disabled={isBusy}
       >

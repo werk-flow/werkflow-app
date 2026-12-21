@@ -91,7 +91,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). A font that misses the first paint leaves its stand-in until the next load: keep it as wide and high as its font (`tests/ui-contracts/foundation.spec.ts`).
 - An image of the app calls `showAppFonts` first (`tests/audit/support/app-fonts.ts`); `document.fonts` can report a stand-in as loaded.
 - Headings come from `PageHeader` (`h1`), `SubpageHeader` (`h2`) and `SectionTitle`.
-- Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button is `Button size="icon"` with a German `label`: its name and desktop tooltip.
+- Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button is `Button size="icon"` with a German `label`: its name and desktop tooltip. A button takes its height from `size`, never a class.
 - Focus indicators live in the registry: fields use `focus-field`, controls `focus-control`, large surfaces `focus-surface` or `PlainButton focusAppearance="surface"`. A focused field turns its own frame blue, also after a click; other outlines show only on `:focus-visible`.
 
 ## Density and layout

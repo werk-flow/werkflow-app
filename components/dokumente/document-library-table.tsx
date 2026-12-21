@@ -2,6 +2,7 @@
 
 import { useRef, type ReactElement, type RefObject } from 'react';
 
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -325,7 +326,7 @@ export function DocumentTableSkeleton({ rowCount = 10 }: { rowCount?: number }) 
             <Skeleton className="h-3 w-56 max-w-full" />
           </div>
         </div>
-        <Skeleton className="size-8 shrink-0 rounded-md" />
+        <IconButtonSkeleton />
       </SkeletonList>
     </>
   );

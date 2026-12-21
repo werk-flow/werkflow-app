@@ -39,15 +39,15 @@ export const ProblemReportButton = memo(function ProblemReportButton({
     );
   }
   const inHeader = placement === 'header';
-  if (!hydrated) return <div className={inHeader ? 'size-11' : 'size-8'} />;
+  if (!hydrated) return <div className="size-11 md:size-9" />;
   return (
     <Button
       variant="ghost"
-      size={inHeader ? 'icon' : 'icon-sm'}
+      size="icon"
       label="Problem melden"
       title={inHeader ? undefined : `Problem melden (${PROBLEM_REPORT_SHORTCUT})`}
       aria-keyshortcuts={inHeader ? undefined : PROBLEM_REPORT_SHORTCUT}
-      className={inHeader ? 'size-11' : 'text-muted-foreground'}
+      className={inHeader ? undefined : 'text-muted-foreground'}
       pending={preparing}
       onClick={start}
     >

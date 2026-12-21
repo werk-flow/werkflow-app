@@ -51,7 +51,6 @@ export function MitarbeiterDetailActionsMenu({
             variant="outline"
             size="icon"
             label="Aktionen"
-            className="size-8"
             disabled={isUpdatingRole}
           >
             <MoreVertical className="size-4" />

@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableHeader } from '@/components/ui/table';
@@ -44,7 +45,7 @@ export function AuftraegeTableSkeleton({
             <Skeleton className="h-5 w-16 rounded-full" />
           </div>
         </div>
-        {showActions && <Skeleton className="h-8 w-8 shrink-0" />}
+        {showActions && <IconButtonSkeleton />}
       </SkeletonList>
       <div className="hidden md:block">
         <Table>

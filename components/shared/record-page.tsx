@@ -64,7 +64,7 @@ function RecordActions({ state }: { state: RecordState }) {
         <Button
           variant="outline"
           type="button"
-          className={menu?.length ? 'max-md:hidden' : 'max-md:size-11 max-md:p-0 max-md:border-0'}
+          className={menu?.length ? 'max-md:hidden' : 'max-md:w-11 max-md:p-0 max-md:border-0'}
           disabled={action.disabled}
           onClick={action.onClick}
         >
@@ -79,7 +79,7 @@ function RecordActions({ state }: { state: RecordState }) {
               type="button"
               variant="outline"
               size="icon"
-              className="max-md:size-11 max-md:border-0"
+              className="max-md:border-0"
               label="Weitere Aktionen"
             >
               <Ellipsis />
@@ -157,7 +157,7 @@ function Next({ step }: { step: NextStep | NonNullable<Loading['next']> }) {
             </div>
             <Button
               type="button"
-              className="max-md:h-13 max-md:w-full"
+              size="form-submit"
               disabled={step.action.disabled}
               onClick={step.action.onClick}
             >
@@ -168,7 +168,7 @@ function Next({ step }: { step: NextStep | NonNullable<Loading['next']> }) {
         ) : (
           <>
             <Skeleton className="h-8 w-56 max-w-full" />
-            <ButtonSkeleton className="max-md:h-13 max-md:w-full">{step.label}</ButtonSkeleton>
+            <ButtonSkeleton size="form-submit">{step.label}</ButtonSkeleton>
           </>
         )}
       </div>
@@ -290,12 +290,12 @@ export function RecordPage({
           <div data-pattern-region="quick" className="mb-4 flex gap-2 md:hidden">
             {state.kind === 'loading'
               ? state.quick.map((label) => (
-                  <ButtonSkeleton className="h-11 flex-1" key={label} variant="outline">
+                  <ButtonSkeleton className="flex-1" key={label} variant="outline">
                     {label}
                   </ButtonSkeleton>
                 ))
               : state.quick.map((item) => (
-                  <Button asChild key={item.label} variant="outline" className="h-11 flex-1">
+                  <Button asChild key={item.label} variant="outline" className="flex-1">
                     <a href={item.href}>
                       <item.icon aria-hidden />
                       {item.label}
