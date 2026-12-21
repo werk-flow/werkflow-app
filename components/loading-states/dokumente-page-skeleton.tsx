@@ -5,9 +5,9 @@ import {
   BREADCRUMB_ROW_CLASS,
   DocumentLibraryFrame,
   DocumentLibraryToolbarCard,
-  DocumentLibraryViewRow,
 } from '@/components/dokumente/document-library-layout';
 import { DocumentTableSkeleton } from '@/components/dokumente/document-library-table';
+import { DocumentLibraryViewSwitchSkeleton } from '@/components/dokumente/document-library-view-switch';
 import { WorkContextSkeleton } from '@/components/dokumente/document-work-context-view';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
@@ -43,18 +43,7 @@ export function DokumenteContentSkeleton() {
       </PageHeaderActions>
 
       <DocumentLibraryToolbarCard
-        viewSwitch={
-          <DocumentLibraryViewRow
-            views={
-              <>
-                <Skeleton className="h-8 w-32" />
-                <Skeleton className="h-8 w-32" />
-                <Skeleton className="h-8 w-32" />
-              </>
-            }
-            trash={<Skeleton className="h-8 w-32" />}
-          />
-        }
+        viewSwitch={<DocumentLibraryViewSwitchSkeleton />}
         search={<Skeleton className="h-9 w-full" />}
         actions={<Skeleton className="h-9 shrink-0 lg:w-24" />}
       />
