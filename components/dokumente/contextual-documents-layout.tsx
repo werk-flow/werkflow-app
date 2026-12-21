@@ -1,9 +1,8 @@
 import { useId, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { FileText, LinkIcon, Upload } from 'lucide-react';
 
-import { BUTTON_TEXT_CLASS } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -84,39 +83,6 @@ export function ContextualDocumentRowFrame({
   );
 }
 
-/**
- * The placeholder of a small toolbar button in `ContextualDocumentsToolbar`.
- * Its hidden icon and label give it the button's width in the reader's own
- * font metrics, so the toolbar keeps its place when the buttons arrive. A
- * fixed width matched only one platform's text rendering.
- */
-function ToolbarButtonPlaceholder({
-  icon,
-  label,
-  outlined,
-  className,
-}: {
-  icon: ReactElement;
-  label: string;
-  /** The outline button's 1 px border. */
-  outlined: boolean;
-  className?: string | undefined;
-}): ReactElement {
-  return (
-    <Skeleton
-      className={cn(
-        BUTTON_TEXT_CLASS,
-        'inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-2.5 [&>*]:invisible [&_svg]:size-4',
-        outlined && 'border border-transparent',
-        className,
-      )}
-    >
-      {icon}
-      <span>{label}</span>
-    </Skeleton>
-  );
-}
-
 export function ContextualDocumentsSkeleton({
   title = 'Dokumente & Bilder',
   description,
@@ -140,13 +106,17 @@ export function ContextualDocumentsSkeleton({
       actions={
         canUpload ? (
           <>
-            {canAttach && <ToolbarButtonPlaceholder icon={<LinkIcon />} label="Verknüpfen" outlined />}
-            <ToolbarButtonPlaceholder
-              icon={<Upload />}
-              label="Hochladen"
-              outlined={!emphasizeUpload}
-              className={emphasizeUpload ? undefined : 'h-11'}
-            />
+            {/* The toolbar's own buttons, unseen, so the toolbar keeps its place when they arrive. */}
+            {canAttach && (
+              <ButtonSkeleton size="sm" variant="outline">
+                <LinkIcon className="size-4" />
+                Verknüpfen
+              </ButtonSkeleton>
+            )}
+            <ButtonSkeleton size="sm" variant={emphasizeUpload ? 'default' : 'outline'}>
+              <Upload className="size-4" />
+              Hochladen
+            </ButtonSkeleton>
           </>
         ) : undefined
       }
