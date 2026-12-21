@@ -463,9 +463,16 @@ function interactionPaint(
   return JSON.stringify({ paint, layers });
 }
 
+type PressMiss = { rendered: boolean; cover: string | null };
+
 type InteractionProbe = {
   before: string;
   next: Promise<string>;
+  /**
+   * Where the press went when it missed the control, read at pointer-down from the armed element itself:
+   * an inert or removed control passes the press to whatever lies beneath. Null when it reached the control.
+   */
+  missed: () => PressMiss | null;
   cancelMouse: () => void;
   cleanup: () => void;
 };
@@ -476,9 +483,14 @@ function createInteractionProbe(element: Element): InteractionProbe {
   const initialFeedback = new Set(Array.from(document.querySelectorAll(feedbackSelector)).filter(visibleBox));
   const before = interactionPaint(element, initialFeedback, feedbackSelector);
   let pressed: PointerEvent | undefined;
+  let missed: PressMiss | null = null;
   let sample: (() => void) | undefined;
   const onDown = (event: Event) => {
     if (event instanceof PointerEvent) pressed = event;
+    if (!(event.target instanceof Node && element.contains(event.target)) && event instanceof MouseEvent) {
+      const { rendered, cover } = interactionGeometry([element], { x: event.clientX, y: event.clientY });
+      missed = { rendered, cover };
+    }
     requestAnimationFrame(() => sample?.());
   };
   const next = new Promise<string>((resolve) => {
@@ -492,6 +504,7 @@ function createInteractionProbe(element: Element): InteractionProbe {
   return {
     before,
     next,
+    missed: () => missed,
     cancelMouse: () => {
       document.addEventListener('click', cancelClick, true);
       if (!pressed) return;
@@ -574,6 +587,7 @@ function isInteractionProbe(value: unknown): value is InteractionProbe {
     value !== null &&
     'before' in value &&
     'next' in value &&
+    'missed' in value &&
     'cancelMouse' in value &&
     'cleanup' in value
   );
@@ -590,7 +604,7 @@ async function sampleHeldPress(input: { probe: string; cancelMouse: boolean }) {
   const probe = heldProbe(input.probe);
   const after = await probe.next;
   if (input.cancelMouse) probe.cancelMouse();
-  return { before: probe.before, after };
+  return { before: probe.before, after, missed: probe.missed() };
 }
 
 /** Removes the probe's listeners after the release, and reads what the press left open or changed. */
@@ -645,7 +659,13 @@ const armedSchema = z
     busy: z.number().int().min(0),
   })
   .strict();
-const sampleSchema = z.object({ before: z.string(), after: z.string() }).strict();
+const sampleSchema = z
+  .object({
+    before: z.string(),
+    after: z.string(),
+    missed: z.object({ rendered: z.boolean(), cover: z.string().nullable() }).strict().nullable(),
+  })
+  .strict();
 const releasedSchema = z
   .object({ layers: z.number().int().min(0), history: z.string().nullable(), tabLost: z.boolean() })
   .strict();
@@ -664,7 +684,7 @@ export async function armPress(
   });
 }
 
-/** The armed control's paint before the press and in the frame after it arrived. */
+/** The armed control's paint before the press and in the frame after it arrived, and where it went if it missed. */
 export async function samplePress(page: Page, { cancelMouse }: { cancelMouse: boolean }) {
   const result: unknown = await page.evaluate(sampleScript({ probe: PROBE_SLOT, cancelMouse }));
   return sampleSchema.parse(result);
