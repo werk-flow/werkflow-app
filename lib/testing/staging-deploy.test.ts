@@ -101,10 +101,10 @@ test('the deploy creates a preview of main and annotates its id, never a product
   const result = deploy([created, ready]);
   expect(result.status, result.output).toBe(0);
   expect(result.output).toContain(`::notice::Staging deployment dpl_new of ${SHA}.`);
-  expect(result.data.map((body) => JSON.parse(body))).toEqual([
+  expect(result.data.map((body): unknown => JSON.parse(body))).toEqual([
     {
       name: 'werkflow-app',
-      project: expect.stringMatching(/^prj_/),
+      project: 'prj_h5ZIXgvJqyy4A7Qqy8Z0j9Ovo86R',
       gitSource: { type: 'github', repoId: 42, ref: 'main', sha: SHA },
     },
   ]);

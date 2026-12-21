@@ -377,7 +377,7 @@ function buildLogRefusal(
   input: unknown,
   stagingDeployments: (() => ReadonlySet<string> | undefined) | undefined,
 ): string | undefined {
-  const id = typeof input === 'object' && input !== null ? Reflect.get(input, 'idOrUrl') : undefined;
+  const id: unknown = typeof input === 'object' && input !== null ? Reflect.get(input, 'idOrUrl') : undefined;
   const only =
     'Only a staging build passes: the deployment id (dpl_...) that a Deploy staging job of staging.yml on main annotated.';
   if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id))
