@@ -10,6 +10,7 @@ import {
   ContextualDocumentsFrame,
   ContextualDocumentsSkeleton,
 } from '@/components/dokumente/contextual-documents-layout';
+import { BUTTON_VARIANTS } from '@/components/ui/button';
 
 const root = join(import.meta.dir, '../..');
 const description = 'Vertragsunterlagen dieser Abdeckung.';
@@ -83,7 +84,23 @@ test('resolved and loading documents use the same responsive frame and inert row
   expect(loading).not.toMatch(/<(?:button|input|a)(?:\s|>)/);
 });
 
-test('loading preserves available toolbar slots and normal/upload emphasis heights', () => {
+/** The unseen buttons inside the toolbar's placeholders, in order. */
+function toolbarPlaceholderClasses(markup: string): string[][] {
+  const actions = markup.slice(
+    markup.indexOf('data-slot="contextual-documents-actions"'),
+    markup.indexOf('<span class="sr-only">Dokumente werden geladen.'),
+  );
+  return Array.from(actions.matchAll(/<span class="([^"]*)"/g), ([, className = '']) =>
+    className.replaceAll('&gt;', '>').split(' '),
+  );
+}
+
+/** The registry classes that set a `sm` button's height, padding and frame. */
+function smButton(variant: 'default' | 'outline'): string[] {
+  return [...BUTTON_VARIANTS.size.sm.split(' '), ...BUTTON_VARIANTS.variant[variant].split(' ')];
+}
+
+test('loading draws the toolbar buttons with their own registry size and variant', () => {
   const readonly = renderToStaticMarkup(createElement(ContextualDocumentsSkeleton, { description }));
   expect(readonly).not.toContain('data-slot="contextual-documents-actions"');
   const normal = renderToStaticMarkup(
@@ -94,18 +111,24 @@ test('loading preserves available toolbar slots and normal/upload emphasis heigh
       emphasizeUpload: false,
     }),
   );
-  // The placeholders take their width from the toolbar's own labels, never a
-  // fixed width that fits one platform's text metrics.
-  expect(normal).toContain('<span>Verknüpfen</span>');
-  expect(normal).toContain('<span>Hochladen</span>');
-  expect(normal.split(/[\s"]/)).toContain('h-11');
+  // The real toolbar's `sm` buttons, so the toolbar keeps its height and width
+  // at every breakpoint when a size changes (audit:wave-2:p1-20).
+  const [attach, upload, ...extra] = toolbarPlaceholderClasses(normal);
+  expect(extra).toEqual([]);
+  expect(attach).toEqual(expect.arrayContaining(smButton('outline')));
+  expect(upload).toEqual(expect.arrayContaining(smButton('outline')));
+  expect(normal).toContain('Verknüpfen</span>');
+  expect(normal).toContain('Hochladen</span>');
   const emphasized = renderToStaticMarkup(
     createElement(ContextualDocumentsSkeleton, {
       description,
       canUpload: true,
     }),
   );
-  expect(emphasized.split(/[\s"]/)).not.toContain('h-11');
+  const [emphasizedUpload, ...emphasizedExtra] = toolbarPlaceholderClasses(emphasized);
+  expect(emphasizedExtra).toEqual([]);
+  expect(emphasizedUpload).toEqual(expect.arrayContaining(smButton('default')));
+  expect(emphasizedUpload).not.toContain('border');
 });
 
 test('the real document implementation delegates frame and row layout to the shared owners', () => {

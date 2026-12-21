@@ -1,4 +1,5 @@
 import { SubpageHeader } from '@/components/shared/subpage-header';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function MaintenanceContractSkeleton() {
@@ -7,7 +8,7 @@ export function MaintenanceContractSkeleton() {
       <SubpageHeader
         title={<Skeleton className="h-7 w-72 max-w-full" />}
         description={<Skeleton className="h-5 w-16" />}
-        actions={<Skeleton className="h-9 w-28" />}
+        actions={<ButtonSkeleton variant="outline">Zur Wartung</ButtonSkeleton>}
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 11 }, (_, i) => (
