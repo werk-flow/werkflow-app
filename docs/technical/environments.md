@@ -102,7 +102,7 @@ bun run env:prod   # PRODUCTION (owner)
 
 ## Which tool reaches what
 
-Agents never read PROD data through any tool: results reach the model provider; the table lists allowed metadata. Hooks enforce this in Claude Code and Codex; the [backlog](enforcement-ladder-backlog.md) records the paths they miss. `.claude/hooks/refuse-production-mcp.ts` refuses an MCP tool that reaches the production Supabase project, or returns Vercel's logs, build events or traces. Preview runtime logs and staging build logs pass (`stagingDeploymentIds`). No agent signs in ([security](security.md#never)): `.claude/hooks/refuse-account-sign-in.ts` refuses the sign-in commands it lists and every Vercel CLI call. Keep the `Supabase project` row's shape: the MCP hook reads the production ref there.
+Agents never read PROD data through any tool: results reach the model provider; the table lists allowed metadata. Hooks enforce this in Claude Code and Codex; the [backlog](enforcement-ladder-backlog.md) records the paths they miss. `.claude/hooks/refuse-production-mcp.ts` refuses an MCP tool that reaches the production Supabase project, or returns Vercel's logs, build events or traces. Preview runtime logs and staging build logs pass (`stagingDeploymentJobs`). No agent signs in ([security](security.md#never)): `.claude/hooks/refuse-account-sign-in.ts` refuses the sign-in commands it lists and every Vercel CLI call. Keep the `Supabase project` row's shape: the MCP hook reads the production ref there.
 
 | Access path | Prod | Dev | Notes |
 | --- | --- | --- | --- |

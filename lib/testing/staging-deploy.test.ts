@@ -95,7 +95,7 @@ const rateLimited = (headers: string[] = []) => ({
 });
 
 // The MCP guard lets an agent read a deployment's build log only when this job annotated its id
-// (stagingDeploymentIds, lib/security/production-access.ts). That holds only while the job creates
+// (stagingDeploymentJobs, lib/security/production-access.ts). That holds only while the job creates
 // preview deployments of main alone: a request without a target is a preview.
 test('the deploy creates a preview of main and annotates its id, never a production deployment', () => {
   const result = deploy([created, ready]);

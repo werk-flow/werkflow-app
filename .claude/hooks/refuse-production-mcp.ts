@@ -1,12 +1,14 @@
 import { resolve } from 'node:path';
 
 import {
+  confirmedStagingJob,
   configuredMcpServers,
   mcpConfigPaths,
   productionMcpRefusal,
   STAGING_DEPLOYMENTS_QUERY,
   STAGING_WORKFLOW,
-  stagingDeploymentIds,
+  stagingDeploymentJobs,
+  stagingJobsPath,
   supabaseProjectRefs,
 } from '../../lib/security/production-access';
 
@@ -29,16 +31,33 @@ function attempt<T>(read: () => T): T | undefined {
   }
 }
 
-/** The staging workflow's deployments, read from GitHub with the machine's gh sign-in; undefined when unreadable. */
-function stagingDeployments(): ReadonlySet<string> | undefined {
+/**
+ * Every GitHub read of one call ends within this many milliseconds, well inside
+ * the hook's 20-second timeout, after which an agent would let the call through.
+ * WERKFLOW_STAGING_LOOKUP_MS may only shorten it.
+ */
+const LOOKUP_MS = Math.min(Number(process.env.WERKFLOW_STAGING_LOOKUP_MS) || 8_000, 8_000);
+
+/** Whether a deployment is a staging build, read from GitHub with the machine's gh sign-in; undefined when unreadable. */
+function isStagingBuild(id: string): boolean | undefined {
+  const deadline = Date.now() + LOOKUP_MS;
   const gh = (...args: string[]): string | undefined => {
-    const answer = Bun.spawnSync({ cmd: ['gh', ...args], stdout: 'pipe', stderr: 'pipe', timeout: 20_000 });
+    const left = deadline - Date.now();
+    if (left <= 0) return undefined;
+    const answer = Bun.spawnSync({ cmd: ['gh', ...args], stdout: 'pipe', stderr: 'pipe', timeout: left });
     return answer.exitCode === 0 ? answer.stdout.toString().trim() : undefined;
   };
   return attempt(() => {
     const workflow = gh('api', STAGING_WORKFLOW, '--jq', '.node_id');
     const answer = workflow && gh('api', 'graphql', '-f', `query=${STAGING_DEPLOYMENTS_QUERY}`, '-f', `id=${workflow}`);
-    return answer ? stagingDeploymentIds(JSON.parse(answer)) : undefined;
+    const found = answer ? stagingDeploymentJobs(JSON.parse(answer)) : undefined;
+    if (!found) return undefined;
+    for (const job of found.get(id) ?? []) {
+      const jobs = gh('api', stagingJobsPath(job.run));
+      if (!jobs) return undefined;
+      if (confirmedStagingJob(JSON.parse(jobs), job)) return true;
+    }
+    return false;
   });
 }
 
@@ -59,7 +78,7 @@ const reason =
             configuredMcpServers(mcpConfigPaths(process.env.CLAUDE_PROJECT_DIR ?? repositoryRoot)),
           ),
           env: process.env,
-          stagingDeployments,
+          isStagingBuild,
         },
       )
     : 'Refused: the MCP guard could not read the tool call, so it cannot rule out PROD.';

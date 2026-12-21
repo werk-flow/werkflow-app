@@ -9,7 +9,7 @@ import { z } from '../zod';
 // provider (docs/technical/environments.md, "Work on production"). The PreToolUse
 // hook .claude/hooks/refuse-production-mcp.ts refuses an MCP tool that reaches
 // the production Supabase project or returns Vercel's runtime logs, for Claude
-// Code and Codex alike. A staging build's output passes (`stagingDeploymentIds`). No agent runs the Vercel CLI at all
+// Code and Codex alike. A staging build's output passes (`stagingDeploymentJobs`). No agent runs the Vercel CLI at all
 // (lib/security/account-sign-in.ts).
 
 const ENVIRONMENTS_DOC = 'docs/technical/environments.md';
@@ -149,8 +149,8 @@ export function productionMcpRefusal(
     productionRef: string | undefined;
     servers: ReadonlyMap<string, readonly unknown[]> | undefined;
     env: Readonly<Record<string, string | undefined>>;
-    /** The staging workflow's deployments (`stagingDeploymentIds`), read only for a build log; undefined when unreadable. */
-    stagingDeployments?: () => ReadonlySet<string> | undefined;
+    /** Whether a deployment id is a staging build (`stagingDeploymentJobs`), asked only for a build log; undefined when unreadable. */
+    isStagingBuild?: (id: string) => boolean | undefined;
   },
 ): string | undefined {
   const refuse = (why: string) => `Refused: ${why} ${INSTEAD}`;
@@ -163,7 +163,7 @@ export function productionMcpRefusal(
     server,
     toolName.slice(toolName.lastIndexOf('__') + 2),
     call.tool_input,
-    context.stagingDeployments,
+    context.isStagingBuild,
   );
   if (logs) return logs;
   const unknown = (what: string) =>
@@ -307,17 +307,22 @@ export const STAGING_WORKFLOW = 'repos/werk-flow/werkflow-app/actions/workflows/
 
 /**
  * The GitHub GraphQL query for the 20 newest runs of STAGING_WORKFLOW, given its
- * node id as `$id`, with the annotations of each run's `Deploy staging` job. Its
- * answer feeds `stagingDeploymentIds`.
+ * node id as `$id`, with the annotations of each run's `Deploy staging` check
+ * runs. Its answer feeds `stagingDeploymentJobs`.
  */
 export const STAGING_DEPLOYMENTS_QUERY = `query($id: ID!) {
   node(id: $id) { ... on Workflow { resourcePath runs(first: 20) { nodes {
-    event
+    databaseId event
     checkSuite { branch { name } checkRuns(first: 5, filterBy: { checkName: "Deploy staging" }) { nodes {
-      name annotations(first: 20) { nodes { message } }
+      databaseId name annotations(first: 20) { nodes { message } }
     } } }
   } } } }
 }`;
+
+/** The REST path of a staging run's Actions jobs, every attempt's, for `confirmedStagingJob`. */
+export function stagingJobsPath(run: number): string {
+  return `repos/werk-flow/werkflow-app/actions/runs/${run}/jobs?filter=all&per_page=100`;
+}
 
 const stagingAnswerSchema = z.object({
   data: z.object({
@@ -326,12 +331,14 @@ const stagingAnswerSchema = z.object({
       runs: z.object({
         nodes: z.array(
           z.object({
+            databaseId: z.number(),
             event: z.string(),
             checkSuite: z.object({
               branch: z.object({ name: z.string() }).nullable(),
               checkRuns: z.object({
                 nodes: z.array(
                   z.object({
+                    databaseId: z.number(),
                     name: z.string(),
                     annotations: z.object({ nodes: z.array(z.object({ message: z.string() })) }),
                   }),
@@ -345,49 +352,79 @@ const stagingAnswerSchema = z.object({
   }),
 });
 
+/** A check run that claims to be a staging run's `Deploy staging` job. */
+export type StagingJob = { run: number; job: number };
+
 /**
- * The deployments the staging workflow created, from GitHub's answer to
- * STAGING_DEPLOYMENTS_QUERY, or undefined when the answer has another shape or
- * comes from another workflow. .github/scripts/staging-deploy.sh creates only
- * preview deployments of main and annotates its job with each one's id. Only
- * GitHub Actions writes a job's annotations, and a push or manual run on main
- * runs main's merged workflow, never a pull request's copy. So an id found there
- * is a staging build by construction, whatever id the agent passed.
+ * The deployments that `Deploy staging` check runs of the staging workflow name,
+ * each with the run and check run that name it, from GitHub's answer to
+ * STAGING_DEPLOYMENTS_QUERY; undefined when the answer has another shape or comes
+ * from another workflow. .github/scripts/staging-deploy.sh creates only preview
+ * deployments of main and annotates its job with each one's id, and a push or
+ * manual run on main runs main's merged workflow, never a pull request's copy.
+ * Another workflow's token can add a check run of that name to the same check
+ * suite, so a found id counts only once `confirmedStagingJob` proves its check
+ * run is the run's own Actions job.
  */
-export function stagingDeploymentIds(answer: unknown): Set<string> | undefined {
+export function stagingDeploymentJobs(answer: unknown): Map<string, StagingJob[]> | undefined {
   const parsed = stagingAnswerSchema.safeParse(answer);
   if (!parsed.success) return undefined;
   const { resourcePath, runs } = parsed.data.data.node;
   if (resourcePath !== '/werk-flow/werkflow-app/actions/workflows/staging.yml') return undefined;
-  const ids = new Set<string>();
+  const found = new Map<string, StagingJob[]>();
   for (const run of runs.nodes) {
     if (!['push', 'workflow_dispatch'].includes(run.event) || run.checkSuite.branch?.name !== 'main')
       continue;
     for (const job of run.checkSuite.checkRuns.nodes)
       if (job.name === 'Deploy staging')
         for (const { message } of job.annotations.nodes)
-          for (const [id] of message.matchAll(/\bdpl_[A-Za-z0-9]+\b/g)) ids.add(id);
+          for (const [id] of message.matchAll(/\bdpl_[A-Za-z0-9]+\b/g))
+            found.set(id, [...(found.get(id) ?? []), { run: run.databaseId, job: job.databaseId }]);
   }
-  return ids;
+  return found;
+}
+
+const stagingJobsSchema = z.object({
+  jobs: z.array(
+    z.object({ id: z.number(), run_id: z.number(), name: z.string(), head_branch: z.string().nullable() }),
+  ),
+});
+
+/**
+ * Whether GitHub's answer for `stagingJobsPath(job.run)` lists the check run as
+ * that run's own `Deploy staging` job on main. Only GitHub Actions lists a run's
+ * jobs, and a job's id is its check run's id; a check run another workflow added
+ * is no job of the run.
+ */
+export function confirmedStagingJob(answer: unknown, job: StagingJob): boolean {
+  const parsed = stagingJobsSchema.safeParse(answer);
+  return (
+    parsed.success &&
+    parsed.data.jobs.some(
+      (listed) =>
+        listed.id === job.job &&
+        listed.run_id === job.run &&
+        listed.name === 'Deploy staging' &&
+        listed.head_branch === 'main',
+    )
+  );
 }
 
 /** Why a build log call is not a staging build's, or undefined when it is. */
 function buildLogRefusal(
   tool: string,
   input: unknown,
-  stagingDeployments: (() => ReadonlySet<string> | undefined) | undefined,
+  isStagingBuild: ((id: string) => boolean | undefined) | undefined,
 ): string | undefined {
   const id: unknown = typeof input === 'object' && input !== null ? Reflect.get(input, 'idOrUrl') : undefined;
   const only =
     'Only a staging build passes: the deployment id (dpl_...) that a Deploy staging job of staging.yml on main annotated.';
   if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id))
     return `"${tool}" names no deployment id, so the hook cannot tell a staging build from production. ${only}`;
-  const staging = stagingDeployments?.();
-  if (!staging)
+  const staging = isStagingBuild?.(id);
+  if (staging === undefined)
     return `the hook could not read staging's deployments from GitHub, so it cannot tell whether ${id} is a staging build. ${only}`;
-  return staging.has(id)
-    ? undefined
-    : `"${tool}" returns build output, and ${id} is no staging build. ${only}`;
+  return staging ? undefined : `"${tool}" returns build output, and ${id} is no staging build. ${only}`;
 }
 
 /** Vercel MCP tools that return an environment variable's decrypted value. */
@@ -398,7 +435,7 @@ function vercelLogToolRefusal(
   server: string,
   connectorTool: string,
   input: unknown,
-  stagingDeployments: (() => ReadonlySet<string> | undefined) | undefined,
+  isStagingBuild: ((id: string) => boolean | undefined) | undefined,
 ): string | undefined {
   // A connected-app server names its tools after the app: `mcp__codex_apps__vercel_get_project_env`.
   const vercel = /vercel/i.test(server) || /^vercel_/i.test(connectorTool);
@@ -416,7 +453,7 @@ function vercelLogToolRefusal(
     );
   const preview = field('environment') === 'preview';
   if (BUILD_LOG_TOOLS.has(tool)) {
-    const build = buildLogRefusal(tool, input, stagingDeployments);
+    const build = buildLogRefusal(tool, input, isStagingBuild);
     return build && refuse(build);
   }
   const logTool = VERCEL_LOG_TOOLS.has(tool) || (vercel && VERCEL_LOG_TOOL_NAME.test(tool));
