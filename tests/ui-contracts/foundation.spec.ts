@@ -180,8 +180,8 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
       page.getByRole('button', { name: 'Zum vorherigen Monat' }),
       page.getByRole('button', { name: 'Zum nächsten Monat' }),
     ]) {
-      await expect(button).toHaveCSS('width', '32px');
-      await expect(button).toHaveCSS('height', '32px');
+      await expect(button).toHaveCSS('width', '36px');
+      await expect(button).toHaveCSS('height', '36px');
       await button.hover();
       await expect(button).toHaveCSS('background-color', muted);
     }
