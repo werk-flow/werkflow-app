@@ -1,6 +1,5 @@
 'use client';
 
-import { SlidersHorizontal } from 'lucide-react';
 import {
   ACTIVE_FILTER_OPTIONS,
   STATUS_PILL_CLASS,
@@ -9,7 +8,8 @@ import {
 } from '@/components/auftraege/list/active-section-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
-import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { BUTTON_VARIANTS } from '@/components/ui/button';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -32,12 +32,7 @@ export function AuftraegeContentSkeleton() {
     )),
     filterBar: filterBarRow({
       search: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />,
-      toggle: (
-        <ButtonSkeleton variant="outline" className="shrink-0 gap-1.5">
-          <SlidersHorizontal />
-          <span className="sr-only sm:not-sr-only">Filter</span>
-        </ButtonSkeleton>
-      ),
+      toggle: <Skeleton className={cn(BUTTON_VARIANTS.size.default, 'w-10 shrink-0 sm:w-20')} />,
     }),
     entries: <AuftraegeTableSkeleton count={5} showActions />,
   });

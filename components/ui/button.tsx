@@ -34,8 +34,7 @@ export const BUTTON_VARIANTS = {
     'dialog-action': `${BUTTON_PADDING} h-11 sm:h-9 ${BUTTON_WIDTH['dialog-action']}`,
     /** 44 px on the phone, a finger's target; 30 px from the tablet on, the mockups' compact row button. */
     sm: 'h-11 md:h-7.5 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
-    /** The large action: 52 px on the phone, 44 px from the tablet on (the mockups' „Groß“). */
-    lg: 'h-13 md:h-11 rounded-md px-6 has-[>svg]:px-4',
+    lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
     /** A square icon button: 44 px on the phone, 36 px from the tablet on. */
     icon: 'size-11 md:size-9',
     /** A suggested answer can run to a second line. */

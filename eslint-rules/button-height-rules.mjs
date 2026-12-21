@@ -1,7 +1,7 @@
 // A registry Button takes its height from its `size`. A height class beside
 // it made one button look different from card to card, and the registry's
 // heights never reached it (werk-flow/werkflow-planning#848, decision 31):
-// sm 44/30 px, default and icon 44/36 px, lg 52/44 px, phone/desktop.
+// sm 44/30 px, default and icon 44/36 px, phone/desktop.
 // `h-auto` and `size-auto` stay: text that wraps sets its own height. A
 // size's desktop height (`md:h-9`) outlives a bare `h-auto`, so `h-auto`
 // needs `md:h-auto` beside it, or the wrapped text is cut on desktop. A
@@ -120,7 +120,7 @@ export const buttonSizeOwnsHeightRule = {
     messages: {
       auto: 'A {{element}} with `h-auto` needs `md:h-auto` too: the size sets its desktop height under `md:`, which a bare `h-auto` does not reach, so wrapped text is cut on desktop.',
       height:
-        'A {{element}} takes its height from `size`; `{{token}}` overrides it. Pick the size the mockup draws (sm 44/30 px, default and icon 44/36 px, lg 52/44 px, phone/desktop), or `h-auto` for text that wraps (werkflow-design skill, registry).',
+        'A {{element}} takes its height from `size`; `{{token}}` overrides it. Pick the size the mockup draws (sm 44/30 px, default and icon 44/36 px, phone/desktop), or `h-auto` for text that wraps (werkflow-design skill, registry).',
     },
   },
   create(context) {
