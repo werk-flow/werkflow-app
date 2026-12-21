@@ -77,7 +77,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 
 ## Verify your work
 
-1. Run `bun run test:unit`, `bun run test:ui`, and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
+1. Run `bun run check:changed`, `bun run test:ui`, and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
 2. Look at the change in the browser: the first frame after the click, the confirmed state, a failed write, and a second signed-in session.
 3. Record in the slice record whether a new reader may be cached across requests, with the reason.
 

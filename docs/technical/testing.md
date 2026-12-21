@@ -35,12 +35,12 @@ Money, time and date rules get property tests of their spec's invariants.
 2. Take dates from the `businessDate` fixture or `berlinDateAtOffset`. Give every record a test-specific name.
 3. Keep a connected workflow inside one test, with named `test.step` stages.
 4. Locate controls through the area module under `tests/golden/support/steps/`. It owns copy, structure hooks and key presses; the spec passes data. Act through `steps/interaction.ts` and wait for the exact changed fact.
-5. Run `bun run test:unit lib/testing/spec-support` and `bun run lint <spec>`. Run it alone: `bun run test:audit:focused --grep "<title>"` (or `test:golden:focused`) beside `bun run test:server local`, or on Boat under [migration drift](boat-verification.md#focused-runs-on-boat).
+5. Run `bun run test:unit lib/testing/spec-support` and `bun run lint <spec>`. Alone: `bun run test:audit:focused --grep "<title>"` (or `test:golden:focused`) beside `bun run test:server local`, or on Boat under [migration drift](boat-verification.md#focused-runs-on-boat).
 
 ### Run checks while you work
 
 1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run on Boat after each [commit](boat-budget.md#spend-less).
-2. Before pushing, merge your base and run `bun run check:changed`, uncommitted changes included (`--base <branch>` off `main`). After merging `main`, run `bun run test:unit`.
+2. Before pushing, merge your base and run `bun run check:changed`, uncommitted changes included (`--base <branch>` off `main`). A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat).
 3. `bun run test:plan` shows why each group runs.
 4. After each commit, before pushing: `bun run test:verify` ([on Boat](boat-verification.md)).
 

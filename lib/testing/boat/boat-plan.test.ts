@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cheapLocalReason, cheapPlanReason, prepareAndRun, uncommittedReason } from './verify-on-boat';
+import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
 const plan = (...runs: string[]) =>
@@ -15,23 +16,29 @@ const plan = (...runs: string[]) =>
     ...runs.map((id) => `RUN   ${id} | Explicit selection | 9 proof inputs | no pass`),
   ].join('\n');
 
-test('a single SQL, unit or static group other than lint stays local; lint and browser groups go to Boat', () => {
+test('a single SQL or static group other than lint stays local; lint, the unit suite and browser groups go to Boat', () => {
   expect(cheapPlanReason(plan('sql:security'))).toBe('a single sql:security is cheaper here.');
-  expect(cheapPlanReason(plan('unit:all'))).toBe('a single unit:all is cheaper here.');
   expect(cheapPlanReason(plan('static:typecheck'))).toBe('a single static:typecheck is cheaper here.');
-  // Lint is the largest local load; ui:contracts and every browser group outlast Boat's setup.
-  for (const id of ['static:lint', 'ui:contracts', 'golden:p1-01', 'audit:lab:office', 'canary:security'])
+  // Lint is the largest local load; the unit suite, ui:contracts and every browser group outlast Boat's setup.
+  for (const id of [
+    'static:lint',
+    'unit:all',
+    'ui:contracts',
+    'golden:p1-01',
+    'audit:lab:office',
+    'canary:security',
+  ])
     expect(cheapPlanReason(plan(id)), id).toBeUndefined();
 });
 
 test('SQL groups with at most one other cheap group stay local, and a plan that runs nothing never starts a machine', () => {
-  expect(cheapPlanReason(plan('sql:security', 'sql:record-numbers', 'unit:all'))).toBe(
-    '2 SQL groups and unit:all are cheaper here.',
+  expect(cheapPlanReason(plan('sql:security', 'sql:record-numbers', 'static:typecheck'))).toBe(
+    '2 SQL groups and static:typecheck are cheaper here.',
   );
   expect(cheapPlanReason(plan('sql:security', 'sql:record-numbers'))).toBe('2 SQL groups are cheaper here.');
   expect(cheapPlanReason(plan())).toBe('the plan runs no group, which is cheaper here.');
   // Two groups that each take a minute, or any group that is not cheap, go to Boat.
-  expect(cheapPlanReason(plan('unit:all', 'static:format'))).toBeUndefined();
+  expect(cheapPlanReason(plan('static:typecheck', 'static:format'))).toBeUndefined();
   expect(cheapPlanReason(plan('sql:security', 'static:lint'))).toBeUndefined();
 });
 
@@ -54,7 +61,7 @@ test('a cheap plan that reads the drifted shared stack goes to Boat with one lin
   };
   try {
     expect(cheapLocalReason(plan('sql:security'), readDrift(drift))).toBeUndefined();
-    expect(cheapLocalReason(plan('sql:security', 'unit:all'), readDrift(drift))).toBeUndefined();
+    expect(cheapLocalReason(plan('sql:security', 'static:typecheck'), readDrift(drift))).toBeUndefined();
     expect(reads).toBe(2);
     // No drift, or a stack that cannot be read, keeps the cheap plan here as before.
     expect(cheapLocalReason(plan('sql:security'), readDrift(undefined))).toBe(
@@ -68,7 +75,6 @@ test('a cheap plan that reads the drifted shared stack goes to Boat with one lin
     ).toBe('a single sql:security is cheaper here.');
     expect(reads).toBe(4);
     // A plan that never reads the stack, or one that goes to Boat anyway, never reads the ledger.
-    expect(cheapLocalReason(plan('unit:all'), readDrift(drift))).toBe('a single unit:all is cheaper here.');
     expect(cheapLocalReason(plan('static:typecheck'), readDrift(drift))).toBe(
       'a single static:typecheck is cheaper here.',
     );
@@ -240,4 +246,15 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs each comm
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);
   expect(uncommittedReason([])).toBeUndefined();
+});
+
+test("a workstation's worker count reaches the Boat machine, which reads none of its environment", () => {
+  expect(boatArguments(['--group', 'audit:visual'], { WERKFLOW_VERIFY_JOBS: '1' })).toEqual([
+    '--group',
+    'audit:visual',
+    '--jobs',
+    '1',
+  ]);
+  expect(boatArguments(['--jobs', '2'], { WERKFLOW_VERIFY_JOBS: '1' })).toEqual(['--jobs', '2']);
+  expect(boatArguments(['--fresh'], {})).toEqual(['--fresh']);
 });
