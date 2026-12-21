@@ -28,6 +28,33 @@ test('a control that leaves interaction after its capture, like an exiting banne
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
 
+// The probe arms by adding its capture pointerdown listener; the planted change lands right after it,
+// before the press arrives, as a banner's auto-dismiss can.
+const AFTER_ARMING = (change: string) =>
+  `<script>const add = document.addEventListener.bind(document); document.addEventListener = (type, listener, options) => { add(type, listener, options); if (type === 'pointerdown' && options?.capture) { ${change} } };</script>`;
+
+test('a control that turns inert between arming and the press, like an auto-dismissed banner, is no press breach', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><aside><button aria-label="Hinweis schließen">×</button></aside>${AFTER_ARMING("document.querySelector('aside').inert = true;")}`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+});
+
+test('a control covered between arming and the press still fails, and its breach names the cover', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black} div {position:fixed;inset:0}</style><button>Los</button>${AFTER_ARMING("const cover = document.createElement('div'); cover.dataset.slot = 'planted-overlay'; document.body.append(cover);")}`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+    expect.stringMatching(/^press\|.* — covered by fixed div\[data-slot="planted-overlay"\]$/),
+  ]);
+});
+
 test('a control hidden only from assistive technology after its capture is still pressed', async ({
   page,
 }) => {

@@ -466,6 +466,8 @@ function interactionPaint(
 type InteractionProbe = {
   before: string;
   next: Promise<string>;
+  /** Whether the press landed on the control; an inert one passes it to whatever lies beneath. */
+  reached: () => boolean;
   cancelMouse: () => void;
   cleanup: () => void;
 };
@@ -476,9 +478,11 @@ function createInteractionProbe(element: Element): InteractionProbe {
   const initialFeedback = new Set(Array.from(document.querySelectorAll(feedbackSelector)).filter(visibleBox));
   const before = interactionPaint(element, initialFeedback, feedbackSelector);
   let pressed: PointerEvent | undefined;
+  let reached = false;
   let sample: (() => void) | undefined;
   const onDown = (event: Event) => {
     if (event instanceof PointerEvent) pressed = event;
+    reached = event.target instanceof Node && element.contains(event.target);
     requestAnimationFrame(() => sample?.());
   };
   const next = new Promise<string>((resolve) => {
@@ -492,6 +496,7 @@ function createInteractionProbe(element: Element): InteractionProbe {
   return {
     before,
     next,
+    reached: () => reached,
     cancelMouse: () => {
       document.addEventListener('click', cancelClick, true);
       if (!pressed) return;
@@ -574,6 +579,7 @@ function isInteractionProbe(value: unknown): value is InteractionProbe {
     value !== null &&
     'before' in value &&
     'next' in value &&
+    'reached' in value &&
     'cancelMouse' in value &&
     'cleanup' in value
   );
@@ -590,7 +596,7 @@ async function sampleHeldPress(input: { probe: string; cancelMouse: boolean }) {
   const probe = heldProbe(input.probe);
   const after = await probe.next;
   if (input.cancelMouse) probe.cancelMouse();
-  return { before: probe.before, after };
+  return { before: probe.before, after, reached: probe.reached() };
 }
 
 /** Removes the probe's listeners after the release, and reads what the press left open or changed. */
@@ -645,7 +651,7 @@ const armedSchema = z
     busy: z.number().int().min(0),
   })
   .strict();
-const sampleSchema = z.object({ before: z.string(), after: z.string() }).strict();
+const sampleSchema = z.object({ before: z.string(), after: z.string(), reached: z.boolean() }).strict();
 const releasedSchema = z
   .object({ layers: z.number().int().min(0), history: z.string().nullable(), tabLost: z.boolean() })
   .strict();
@@ -664,7 +670,7 @@ export async function armPress(
   });
 }
 
-/** The armed control's paint before the press and in the frame after it arrived. */
+/** The armed control's paint before the press and in the frame after it arrived, and whether it arrived there. */
 export async function samplePress(page: Page, { cancelMouse }: { cancelMouse: boolean }) {
   const result: unknown = await page.evaluate(sampleScript({ probe: PROBE_SLOT, cancelMouse }));
   return sampleSchema.parse(result);
