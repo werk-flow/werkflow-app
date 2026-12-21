@@ -154,7 +154,7 @@ export function KiToolRow({
         <AiInlineText text={row.label} />
         {row.summary && (
           <span className="block text-xs text-muted-foreground">
-            <AiInlineText text={row.summary} />
+            <AiInlineText text={row.summary} links={false} />
           </span>
         )}
       </span>
@@ -255,7 +255,7 @@ export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
           <Button key={source.href} asChild variant="outline" size="sm" shape="round">
             <Link href={source.href} prefetch={false}>
               <Icon aria-hidden="true" />
-              <AiInlineText text={source.label} />
+              <AiInlineText text={source.label} links={false} />
               <ArrowUpRight aria-hidden="true" />
             </Link>
           </Button>

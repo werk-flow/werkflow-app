@@ -160,6 +160,8 @@ test("two reads of a turn share one open card of checks with each one's line, an
   const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
   const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
   const job = { label: 'Auftrag AUF-2026-0138', href: '/auftraege/AUF-2026-0138' };
+  // A record's own text may look like a link; inside the row's toggle and the chip it stays text.
+  const title = 'AUF-2026-0138 · [Wärmepumpe](/einstellungen) 9 kW installieren';
   await emit(page, {
     type: 'row',
     row: toolRow(command, 1, { label: 'Auftrag lesen', doing: 'Liest den Auftrag' }),
@@ -169,8 +171,8 @@ test("two reads of a turn share one open card of checks with each one's line, an
     type: 'row',
     row: toolRow(command, 2, {
       label: 'Auftrag lesen',
-      summary: 'AUF-2026-0138 · Wärmepumpe 9 kW installieren',
-      source: job,
+      summary: title,
+      source: { ...job, label: '[Auftrag AUF-2026-0138](/einstellungen)' },
     }),
   });
   await emit(page, {
@@ -188,6 +190,7 @@ test("two reads of a turn share one open card of checks with each one's line, an
   await expect(checks).toHaveAttribute('aria-expanded', 'true');
   await expect(checks).toContainText(`Auftrag lesen, ${TOOL}`);
   await expect(workRow(page, 'Auftrag lesen')).toContainText('AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+  await expect(timeline(page).getByRole('link', { name: 'Wärmepumpe' })).toHaveCount(0);
   await expect(workRow(page, TOOL)).toContainText('1 Kunde gefunden');
   expect(await placeOf(page, '2 Prüfungen')).toBeLessThan(await placeOf(page, 'Murat ist am Montag frei.'));
   // The sources follow the answer and open the record each read read.
