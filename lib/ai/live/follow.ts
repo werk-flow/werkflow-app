@@ -34,8 +34,11 @@ export function fresherMessage<Entry extends AiThreadEntry>(held: Entry, read: E
     held.sequence === read.sequence &&
     held.status === read.status &&
     held.text === read.text &&
-    held.failure === read.failure;
-  return same ? held : read;
+    held.failure === read.failure &&
+    held.at === read.at;
+  if (same) return held;
+  // A copy without its saved time, such as one of a start whose time read failed, keeps the time held.
+  return read.at === undefined && held.at !== undefined ? { ...read, at: held.at } : read;
 }
 
 const bySequence = (left: AiThreadEntry, right: AiThreadEntry): number => left.sequence - right.sequence;
@@ -155,6 +158,7 @@ function applyKiLiveEvent(
         status: 'complete',
         text: event.user.text,
         failure: null,
+        at: event.user.at,
       });
     if (!keys.has(answerKey(event.command)))
       added.push({
@@ -164,6 +168,7 @@ function applyKiLiveEvent(
         status: 'streaming',
         text: '',
         failure: null,
+        at: event.answer.at,
       });
     return added.length === 0
       ? unchanged

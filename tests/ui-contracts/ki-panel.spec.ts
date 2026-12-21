@@ -98,10 +98,9 @@ for (const width of [375, 1280] as const) {
           return color;
         });
         await expect(task.getByText('Fasse diesen Auftrag zusammen.')).toHaveCSS('color', foreground);
-        for (const name of ['Datei anhängen', 'Foto aufnehmen']) {
-          const icon = composer.getByRole('button', { name, exact: true }).locator('svg');
-          await expect(icon).toHaveCSS('stroke', foreground);
-        }
+        // The phone's one attach button, which offers a file or a photo.
+        const icon = composer.getByRole('button', { name: 'Anhängen', exact: true }).locator('svg');
+        await expect(icon).toHaveCSS('stroke', foreground);
       }
     }
     await expect

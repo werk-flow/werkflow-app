@@ -170,6 +170,7 @@ export const KI_CONTRACT_THREADS: AiThreadSummary[] = [
   {
     id: '00000000-0000-4000-8000-0000000000c1',
     title: 'Material für die Heizung',
+    createdAt: '2026-11-26T09:00:00.000Z',
     updatedAt: '2026-11-26T09:00:00.000Z',
     preview: 'Welche Rohre brauchen wir für die Heizung?',
     waiting: [],
@@ -177,6 +178,7 @@ export const KI_CONTRACT_THREADS: AiThreadSummary[] = [
   {
     id: '00000000-0000-4000-8000-0000000000c2',
     title: 'Entlüften',
+    createdAt: '2026-11-25T09:00:00.000Z',
     updatedAt: '2026-11-25T09:00:00.000Z',
     preview: 'Wie entlüfte ich den Heizkörper?',
     waiting: [],

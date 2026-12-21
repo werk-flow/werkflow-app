@@ -99,6 +99,144 @@ test('the message shows at once, unconfirmed until saved, and only the block bei
   await expect(asked).toHaveAccessibleDescription(/Du brauchst zwei Kugelhähne\. Dazu eine Pumpe\./);
 });
 
+test('a saved turn shows its times, and its whole answer offers „Kopieren“ and „Neu antworten“, which asks again', async ({
+  page,
+}) => {
+  await openChat(page);
+  await composer(page).fill('Wann kommt Murat?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  const question = timeline(page).getByRole('listitem').filter({ hasText: 'Wann kommt Murat?' });
+  // Until the server took the message, it shows no time.
+  await expect(question).toHaveText('Wann kommt Murat?');
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'item-1', sequence: 1, at: '2026-12-14T08:40:00.000Z' },
+    assistantItem: { id: 'item-2', sequence: 2, at: '2026-12-14T08:40:00.000Z' },
+  });
+  await expect(question).toHaveText('Wann kommt Murat?09:40');
+  // The new chat's header says when it began, and leaves „Was WerkFlow KI sich merkt“ to the start.
+  const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
+  await expect(header).toContainText(/^Wann kommt Murat\?Heute, \d{2}:\d{2}$/);
+  await expect(header.getByRole('link', { name: 'Was WerkFlow KI sich merkt' })).toHaveCount(0);
+  const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
+  await expect(answer).toContainText('WerkFlow KI09:40');
+  const again = page.getByRole('button', { name: 'Neu antworten', exact: true });
+  await emit(page, { type: 'text', delta: 'Murat kommt um 8 Uhr.' });
+  // Nothing to copy or ask again while the answer runs.
+  await expect(page.getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(0);
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  // A refused clipboard takes „Kopiert“ back and says so; an allowed one holds the answer's text.
+  await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
+  await expect(timeline(page).getByText('Kopieren hat nicht geklappt.', { exact: true })).toBeVisible();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Murat kommt um 8 Uhr.');
+  await again.click();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractKiTurn.calls.map((call) => call.text)))
+    .toEqual(['Wann kommt Murat?', 'Wann kommt Murat?']);
+  await expect(again).toHaveCount(0);
+});
+
+/** A saved turn whose whole answer ends with a Vorschlag that still waits. */
+const proposalTurn: AiThreadWindow = {
+  hasOlder: false,
+  messages: [
+    {
+      key: 'saved:user',
+      sequence: 1,
+      role: 'user',
+      status: 'complete',
+      text: 'Lege eine Anfrage an.',
+      failure: null,
+      at: '2026-11-26T09:00:00.000Z',
+    },
+    {
+      key: 'saved:assistant',
+      sequence: 2,
+      role: 'assistant',
+      status: 'complete',
+      text: 'Hier ist der Vorschlag.',
+      failure: null,
+      at: '2026-11-26T09:00:00.000Z',
+    },
+    {
+      key: 'saved:tool:1',
+      sequence: 3,
+      role: 'tool',
+      status: 'complete',
+      revision: 2,
+      label: 'Anfrage anlegen',
+      control: 'confirm',
+      outcome: 'ok',
+      hasDetail: false,
+      approval: {
+        id: '00000000-0000-4000-8000-0000000000e1',
+        state: 'pending',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        title: 'Neue Anfrage',
+        fields: [{ label: 'Beschreibung', value: 'Heizung ausgefallen' }],
+        result: null,
+      },
+    },
+  ],
+};
+
+test('while a decision on the answer’s Vorschlag is on its way, „Neu antworten“ is gone', async ({
+  page,
+}) => {
+  await openChat(page);
+  await page.evaluate(([id, window_]) => (window.uiContractKiWindows[id] = window_), [
+    THREAD_A,
+    proposalTurn,
+  ] as const);
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  const again = page.getByRole('button', { name: 'Neu antworten', exact: true });
+  await expect(again).toBeVisible();
+  await page.getByRole('button', { name: 'Anfrage anlegen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => Object.keys(window.uiContractKiHeld).length)).toBe(1);
+  // Asking again now would decline the card the decision is about.
+  await expect(again).toHaveCount(0);
+});
+
+test('a reply in an older chat the list has not read keeps the chat’s title and its start from its first message', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T16:00:00.000Z'));
+  await openChat(page);
+  await page.evaluate(
+    ([id, window_]) => {
+      window.uiContractKiWindows[id] = { ...window_, messages: window_.messages.slice(0, 2) };
+      window.dispatchEvent(
+        new CustomEvent('werkflow:open-ki-chat', { detail: { id, title: 'Alter Chat' }, cancelable: true }),
+      );
+    },
+    [THREAD_C, proposalTurn] as const,
+  );
+  const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
+  await expect(header).toHaveText('Alter Chat26.11., 10:00');
+  await composer(page).fill('Weiter bitte');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'item-3', sequence: 3, at: '2026-12-21T16:00:00.000Z' },
+    assistantItem: { id: 'item-4', sequence: 4, at: '2026-12-21T16:00:00.000Z' },
+  });
+  await expect(timeline(page).getByRole('listitem').filter({ hasText: 'Weiter bitte' })).toHaveText(
+    'Weiter bitte17:00',
+  );
+  await expect(header).toHaveText('Alter Chat26.11., 10:00');
+  // The chat joins the list under its own title, never its reply's text.
+  await expect(
+    page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name: /^Alter Chat/ }),
+  ).toBeVisible();
+});
+
 test('a message refused before its thread exists goes back into the composer with the reason', async ({
   page,
 }) => {

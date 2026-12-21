@@ -2,19 +2,21 @@
 
 import { useState } from 'react';
 
-import { type ChatAnswerState, ChatMessage } from '@/components/shared/chat-message';
+import { ChatAnswerActions, type ChatAnswerState, ChatMessage } from '@/components/shared/chat-message';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import type { AiChatMessage, AiThreadRow } from '@/lib/ai/thread-types';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import {
   type AiCardEntry,
   failureExplanation,
+  finalWholeAnswer,
   questionAnswer,
   rowRunning,
   runningStep,
   timelineEntries,
 } from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { formatBerlin } from '@/lib/utils';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
 import { KiQuestion, KiTodoList, KiToolRow } from './ki-rows';
@@ -26,16 +28,20 @@ export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
 /**
- * What the person can do with this page's turn: stop its running answer, or send the question of the
- * failed answer `resend.key` again.
+ * What the person can do with this page's turn: stop its running answer, send the question of the failed
+ * answer `resend.key` again, or ask the question of the whole answer `again.key` again („Neu antworten“).
  */
 export type AnswerActions = {
   stop: { stopping: boolean; onStop: () => void } | null;
   resend: { key: string; onResend: () => void } | null;
+  again: { key: string; onAgain: () => void } | null;
 };
 /** The card that waits for the person, by the turn that proposed it, ready to decide. */
 /** The turn whose changes wait for the person, the keys of those changes, and their card. */
 export type WaitingCard = { turn: string; keys: ReadonlySet<string>; card: React.ReactElement } | null;
+
+/** The actions under the final whole answer, after its turn. */
+type AfterAnswer = { role: 'after'; key: string; answer: { key: string; text: string } };
 
 const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
   entry.role === 'user' || entry.role === 'assistant' || entry.role === 'file';
@@ -73,8 +79,9 @@ function KiMessage({
         />
       </li>
     );
+  const time = message.at ? formatBerlin(message.at, 'time') : undefined;
   if (message.role === 'user')
-    return <ChatMessage kind="user" text={message.text} unconfirmed={message.unconfirmed} />;
+    return <ChatMessage kind="user" text={message.text} time={time} unconfirmed={message.unconfirmed} />;
   const state: ChatAnswerState =
     message.status === 'streaming'
       ? { kind: 'writing', step, stop }
@@ -83,7 +90,9 @@ function KiMessage({
         : message.failure === AI_TURN_FAILURE_MESSAGES.stopped
           ? { kind: 'stopped', note: message.failure }
           : { kind: 'failed', explanation: explanation ?? message.failure, onResend };
-  return <ChatMessage kind="assistant" speaker={AI_PRODUCT_NAME} text={message.text} state={state} />;
+  return (
+    <ChatMessage kind="assistant" speaker={AI_PRODUCT_NAME} text={message.text} time={time} state={state} />
+  );
 }
 
 /**
@@ -147,6 +156,28 @@ function KiRow({
   );
 }
 
+/** The timeline's entries; the final whole answer's actions stand after everything of its turn, its card included. */
+function shownEntries(messages: readonly TimelineEntry[]): (TimelineEntry | AiCardEntry | AfterAnswer)[] {
+  const whole = finalWholeAnswer(messages);
+  return [
+    ...timelineEntries(messages),
+    ...(whole ? [{ role: 'after' as const, key: `${whole.key}:after`, answer: whole }] : []),
+  ];
+}
+
+/** „Kopieren“ and „Neu antworten“ under the final whole answer, close to what they act on. */
+function KiAfterAnswer({ entry, again }: { entry: AfterAnswer; again: AnswerActions['again'] }) {
+  'use memo';
+  return (
+    <li className="-mt-3 md:-mt-4">
+      <ChatAnswerActions
+        text={entry.answer.text}
+        onAnswerAgain={again?.key === entry.answer.key ? again.onAgain : null}
+      />
+    </li>
+  );
+}
+
 /**
  * The thread's entries, virtualized: only those in and near the view render
  * (use-virtual-timeline.ts). Older history pages in while the person scrolls
@@ -171,7 +202,7 @@ export function KiTimeline({
   onNearTop: (() => void) | null;
 }): React.JSX.Element {
   'use memo';
-  const entries = timelineEntries(messages);
+  const entries = shownEntries(messages);
   // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string): void =>
@@ -194,7 +225,9 @@ export function KiTimeline({
       {...unconfirmedMarker(unconfirmed)}
     >
       {entries.slice(start, end).map((entry) =>
-        entry.role === 'card' ? (
+        entry.role === 'after' ? (
+          <KiAfterAnswer key={entry.key} entry={entry} again={actions.again} />
+        ) : entry.role === 'card' ? (
           <KiCard key={entry.key} entry={entry} waiting={waiting} />
         ) : isMessage(entry) ? (
           <KiMessage

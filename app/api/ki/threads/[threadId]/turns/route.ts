@@ -99,8 +99,8 @@ export async function POST(
     live.start({
       type: 'started',
       command: parsed.data.commandId,
-      user: { sequence: start.userItem.sequence, text: parsed.data.text },
-      answer: { sequence: start.assistantItem.sequence },
+      user: { sequence: start.userItem.sequence, text: parsed.data.text, at: start.userItem.at },
+      answer: { sequence: start.assistantItem.sequence, at: start.assistantItem.at },
     });
     const sink = {
       text: (delta: string) => {

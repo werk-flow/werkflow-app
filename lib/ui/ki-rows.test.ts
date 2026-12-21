@@ -10,8 +10,10 @@ import type {
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import {
   afterSaved,
+  answerAgainQuestion,
   approvalShownState,
   failureExplanation,
+  finalWholeAnswer,
   questionAnswer,
   resendableQuestion,
   rowRunning,
@@ -286,6 +288,41 @@ test('only a failure a second try may get past, of a turn that made nothing, off
   expect(resendableQuestion([...failed(INTERRUPTED), { ...draft, outcome: 'failed' }], false)?.text).toBe(
     question.text,
   );
+});
+
+test("„Neu antworten“ asks a whole final answer's question again only while nothing runs and the turn made nothing", () => {
+  const question = message('a:user', 1, { text: 'Was ist bei Familie Berger offen?' });
+  const whole = message('a:assistant', 3);
+  expect(answerAgainQuestion([question, whole], false)).toEqual({ key: 'a:assistant', text: question.text });
+  // A failed answer offers „Erneut senden“ instead, a running one nothing yet.
+  expect(
+    answerAgainQuestion(
+      [question, message('a:assistant', 3, { status: 'failed', failure: INTERRUPTED })],
+      false,
+    ),
+  ).toBeNull();
+  expect(
+    answerAgainQuestion([question, message('a:assistant', 3, { status: 'streaming' })], false),
+  ).toBeNull();
+  // Only the final turn's answer: a later question took its place.
+  expect(answerAgainQuestion([question, whole, message('b:user', 4)], false)).toBeNull();
+  // A draft would be made twice; a waiting Vorschlag is declined by the new message, so it still offers.
+  expect(answerAgainQuestion([question, tool('a:tool:2', 2, { control: 'draft' }), whole], false)).toBeNull();
+  expect(answerAgainQuestion([question, whole, change('a:tool:4', 4, card('pending'))], false)?.text).toBe(
+    question.text,
+  );
+});
+
+test("„Kopieren“ copies only the final turn's whole answer, and none while an answer runs", () => {
+  const asked = message('a:user', 1, { text: 'Was ist offen?' });
+  const whole = message('a:assistant', 2, { text: 'Zwei Aufträge.' });
+  expect(finalWholeAnswer([asked, whole, change('a:tool:3', 3, card('pending'))])).toEqual({
+    key: 'a:assistant',
+    text: 'Zwei Aufträge.',
+  });
+  expect(finalWholeAnswer([asked, message('a:assistant', 2, { text: ' ' })])).toBeNull();
+  expect(finalWholeAnswer([asked, whole, message('b:user', 3)])).toBeNull();
+  expect(finalWholeAnswer([asked, whole, message('b:assistant', 4, { status: 'streaming' })])).toBeNull();
 });
 
 test('a turn made something once a draft was made, a change ran or WerkFlow KI wrote a file', () => {

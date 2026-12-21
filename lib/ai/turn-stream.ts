@@ -15,8 +15,9 @@ export const timerSchedule: Schedule = (run, delayMs) => {
 type TurnEvent =
   | {
       type: 'started';
-      userItem: { id: string; sequence: number };
-      assistantItem: { id: string; sequence: number };
+      /** Each item with when it was saved, which its message shows. */
+      userItem: { id: string; sequence: number; at?: string };
+      assistantItem: { id: string; sequence: number; at?: string };
       /** The file items the message attached, by file id. */
       files?: Array<{ fileId: string; sequence: number }>;
     }

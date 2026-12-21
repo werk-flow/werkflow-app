@@ -4,7 +4,7 @@ import { useCallback, useRef } from 'react';
 
 import { draftKey } from '@/lib/ai/chat-drafts';
 import { stopTurn } from './turn-client';
-import type { LiveTurn } from './use-ki-chat';
+import type { LiveTurn } from './live-turn';
 
 const STOP_FAILED = 'Die Antwort konnte nicht angehalten werden. Versuch es noch einmal.';
 

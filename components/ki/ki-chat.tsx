@@ -1,7 +1,7 @@
 'use client';
 
 import { Building2, CalendarX, CircleParking, Inbox, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 
 import { KiTimelineSkeleton } from '@/components/loading-states/ki-timeline-skeleton';
 import { ChatSearchButton } from '@/components/search/global-search-button';
@@ -14,28 +14,28 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
-import { answerChatOpenings } from '@/lib/ai/chat-opening';
-import { AI_MEMORY_PAGE_TITLE, AI_PRODUCT_NAME } from '@/lib/ai/name';
-import type { AiThreadRow, AiThreadSummary, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
+import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
+import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
+import { chatBegan } from '@/lib/ui/chat-history';
 import { greeting } from '@/lib/ui/greeting';
 import { KI_LEAD } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
-import { afterSaved, resendableQuestion, threadListState, waitingApprovals } from '@/lib/ui/ki-rows';
+import {
+  afterSaved,
+  answerAgainQuestion,
+  resendableQuestion,
+  threadListState,
+  waitingApprovals,
+} from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiDisclaimer, focusKiComposer, useKiComposer } from './ki-composer';
-import { KiThreadList } from './ki-thread-list';
+import { KiThreadList, useChatHeading } from './ki-thread-list';
 import { type AnswerActions, KiTimeline, type TimelineEntry, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
-import {
-  answerMessage,
-  type LiveTurn,
-  type ThreadList,
-  type ThreadView,
-  useKiChat,
-  type useThreadList,
-} from './use-ki-chat';
+import { answerMessage, type LiveTurn } from './live-turn';
+import { type ThreadList, type ThreadView, useKiChat, type useThreadList } from './use-ki-chat';
 
 /**
  * A new chat greets the person by the Berlin hour (lib/ui/greeting.ts) and names what to ask; the notes
@@ -296,7 +296,8 @@ function useKiInput({
       {children}
     </>
   );
-  return { composer, waiting };
+  // A decision on its way: until its rows return, nothing may ask the turn's question again.
+  return { composer, waiting, deciding: kept !== undefined };
 }
 
 /** The composer's hint while no chat is open on a desktop's chat page (the mockup's start). */
@@ -325,10 +326,11 @@ export function useKiConversation(
     running:
       live !== null || entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming'),
     error,
-    placeholder: wideStart && threadId === null ? START_PLACEHOLDER : 'Frag etwas …',
+    // An open chat is answered; a new one asks.
+    placeholder: threadId !== null ? 'Antworten …' : wideStart ? START_PLACEHOLDER : 'Frag etwas …',
     onSend: turn.send,
   });
-  const { composer, waiting } = useKiInput({
+  const { composer, waiting, deciding } = useKiInput({
     organizationId,
     threadId: live ? null : threadId,
     draft: turn.draft,
@@ -339,15 +341,17 @@ export function useKiConversation(
     children: input,
   });
   // Sent again as tapped, so the draft keeps what the person is writing.
-  const question =
-    !waiting && !turn.live && view?.confirmed && !view.failed
-      ? resendableQuestion(entries, view.window?.hasOlder ?? false)
-      : null;
+  const settled = !turn.live && view?.confirmed && !view.failed;
+  const hasOlder = view?.window?.hasOlder ?? false;
+  const question = settled && !waiting ? resendableQuestion(entries, hasOlder) : null;
+  // A Vorschlag that still waits is declined by the new message, as by any other (start_ai_turn_declining_cards).
+  const again = settled && !deciding ? answerAgainQuestion(entries, hasOlder) : null;
   const actions: AnswerActions = {
     stop: live ? { stopping: live.stoppedAt !== null, onStop: turn.stop } : null,
     resend: question
       ? { key: question.key, onResend: () => turn.send(question.text, turn.draft, [], true) }
       : null,
+    again: again ? { key: again.key, onAgain: () => turn.send(again.text, turn.draft, [], true) } : null,
   };
   const content =
     threadId === null ? (
@@ -372,33 +376,6 @@ export function useKiConversation(
     conversation: { kind: 'ready' as const, content },
     composer,
   };
-}
-
-/**
- * The heading's title: the listed chat's, else the title of a chat the page's search found and opened in
- * place, which may lie beyond the history the list has read. Each found chat keeps its title, so Back to an
- * earlier one shows it too.
- */
-function useChatTitle(
-  threads: readonly AiThreadSummary[],
-  threadId: string | null,
-  openThread: (id: string | null) => void,
-): string {
-  'use memo';
-  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map());
-  useEffect(
-    () =>
-      answerChatOpenings((chat) => {
-        setFound((titles) => new Map(titles).set(chat.id, chat.title));
-        openThread(chat.id);
-      }),
-    [openThread],
-  );
-  return (
-    threads.find((thread) => thread.id === threadId)?.title ??
-    (threadId === null ? undefined : found.get(threadId)) ??
-    AI_PRODUCT_NAME
-  );
 }
 
 /** The chats the phone's start lists under „Letzte Chats“ until the person asks for all of them. */
@@ -456,7 +433,8 @@ export function KiChat(props: {
     </KiIntro>,
     wide,
   );
-  const title = useChatTitle(list.list.threads, threadId, openThread);
+  const shown = threadId ? views[threadId]?.window : undefined;
+  const { title, began } = useChatHeading(list, threadId, shown, openThread);
   const threads = (limit: number | null) => (
     <KiThreads
       list={list}
@@ -473,6 +451,7 @@ export function KiChat(props: {
     <ChatPage
       kind="ready"
       title={title}
+      began={began ? chatBegan(began, new Date(now)) : null}
       {...conversation}
       memory={{ href: '/ki/gedaechtnis', label: AI_MEMORY_PAGE_TITLE }}
       search={<ChatSearchButton />}

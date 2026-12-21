@@ -1,4 +1,13 @@
-import { Building2, CalendarX, Camera, CircleParking, Inbox, PackageCheck, Paperclip } from 'lucide-react';
+import {
+  Building2,
+  CalendarX,
+  Camera,
+  CircleParking,
+  Inbox,
+  PackageCheck,
+  Paperclip,
+  Plus,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
 import {
@@ -175,19 +184,29 @@ export function FoundationChat() {
       }}
       tools={
         <>
-          {/* The two attachment symbols in the ki-start and ki-chat mockups. */}
-          <Button type="button" size="icon" label="Datei anhängen" variant="ghost" disabled>
+          {/* The attachment symbols in the ki-start and ki-chat mockups: two on a desktop, one on a phone. */}
+          <Button
+            type="button"
+            size="icon"
+            label="Datei anhängen"
+            variant="ghost"
+            className="max-md:hidden"
+            disabled
+          >
             <Paperclip />
           </Button>
           <Button
             type="button"
             size="icon"
-            label="Foto aufnehmen"
+            label="Foto anhängen"
             variant="ghost"
-            className="md:hidden"
+            className="max-md:hidden"
             disabled
           >
             <Camera />
+          </Button>
+          <Button type="button" size="icon" label="Anhängen" variant="ghost" className="md:hidden" disabled>
+            <Plus />
           </Button>
         </>
       }

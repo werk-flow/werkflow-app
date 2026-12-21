@@ -164,6 +164,7 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
   const listed: AiThreadSummary[] = Array.from({ length: 40 }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     title: `Chat ${index + 1}`,
+    createdAt: '2026-11-26T09:00:00.000Z',
     updatedAt: '2026-11-26T09:00:00.000Z',
     preview: null,
     waiting: [],

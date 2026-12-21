@@ -78,7 +78,7 @@ export async function getAiThreadPage(
   const before = parsed.data.before;
   let query = supabase
     .from('ai_threads')
-    .select('id, title, updated_at, ai_thread_items(body)', before ? {} : { count: 'exact' })
+    .select('id, title, created_at, updated_at, ai_thread_items(body)', before ? {} : { count: 'exact' })
     .eq('organization_id', orgId)
     .eq('user_id', userId)
     .in('ai_thread_items.kind', ['user_message', 'assistant_message'])
@@ -115,6 +115,7 @@ export async function getAiThreadPage(
       return {
         id: thread.id,
         title: thread.title,
+        createdAt: thread.created_at,
         updatedAt: thread.updated_at,
         preview: body.success ? threadPreview(body.data.text) : null,
         waiting: (waitingChanges.get(thread.id) ?? []).map((approval) => ({
@@ -355,7 +356,7 @@ async function readBackTo(
     if (span.data.rows > REACH_BACK || span.data.bytes + latest.bytes > WINDOW_BYTES) continue;
     const gap = await supabase
       .from('ai_thread_items')
-      .select('idempotency_key, sequence, kind, status, body')
+      .select('idempotency_key, sequence, kind, status, body, created_at')
       .eq('organization_id', organizationId)
       .eq('thread_id', threadId)
       .gte('sequence', from)
@@ -445,13 +446,15 @@ function messageFromItem(item: {
   kind: string;
   status: AiThreadEntry['status'];
   body: unknown;
+  created_at: string;
 }): { entry: AiThreadEntry; bytes: number } | null {
   const base = { key: item.idempotency_key, sequence: item.sequence, status: item.status };
+  const message = { ...base, at: item.created_at };
   if (item.kind === 'file') {
     // Only the file's name and size come with the thread; its bytes load when it is opened.
     const file = fileBodySchema.safeParse(item.body);
     return file.success
-      ? { entry: { ...base, role: 'file', text: '', failure: null, file: file.data }, bytes: 0 }
+      ? { entry: { ...message, role: 'file', text: '', failure: null, file: file.data }, bytes: 0 }
       : null;
   }
   if (item.kind !== 'user_message' && item.kind !== 'assistant_message') {
@@ -463,7 +466,7 @@ function messageFromItem(item: {
   return {
     bytes: Buffer.byteLength(text, 'utf8'),
     entry: {
-      ...base,
+      ...message,
       role: item.kind === 'user_message' ? 'user' : 'assistant',
       text,
       failure:
@@ -487,7 +490,7 @@ async function readWindowItems(
 ): Promise<{ window: AiThreadWindow; bytes: number } | 'load_failed'> {
   let query = supabase
     .from('ai_thread_items')
-    .select('idempotency_key, sequence, kind, status, body')
+    .select('idempotency_key, sequence, kind, status, body, created_at')
     .eq('organization_id', organizationId)
     .eq('thread_id', threadId);
   if (bound.before !== undefined) query = query.lt('sequence', bound.before);
@@ -514,4 +517,27 @@ async function readWindowItems(
     window: { messages: bound.after === undefined ? messages.reverse() : messages, hasOlder },
     bytes,
   };
+}
+
+/**
+ * When a started turn's items were saved, by id: the times its messages show. Null when the read failed:
+ * the messages then show no time until the thread is read again, and the turn runs on.
+ */
+export async function readSavedTimes(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string> | null> {
+  const { data, error } = await readInBatches(ids, (batch) =>
+    admin
+      .from('ai_thread_items')
+      .select('id, created_at')
+      .eq('organization_id', organizationId)
+      .in('id', [...batch]),
+  );
+  if (error) {
+    logError('startAiTurn: saved time read failed', error);
+    return null;
+  }
+  return new Map(data.map((item) => [item.id, item.created_at]));
 }

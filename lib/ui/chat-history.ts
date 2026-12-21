@@ -55,3 +55,12 @@ export function groupChats<T extends { updatedAt: string }>(
     return members ? [{ group, chats: members }] : [];
   });
 }
+
+/**
+ * When a chat began, beside its title: „Heute, 09:38“, „Gestern, 17:05“, this week's weekday or an older
+ * date, each with its time in Berlin.
+ */
+export function chatBegan(createdAt: string, now: Date): string {
+  const { group, label } = chatDay(createdAt, now);
+  return `${group === 'heute' ? 'Heute' : label}, ${formatBerlin(createdAt, 'time')}`;
+}

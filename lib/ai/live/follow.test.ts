@@ -158,6 +158,32 @@ test('a retried command whose answer lands past a missing sequence waits for a r
   expect(applyKiLiveEvent(held, { ...retried, answer: { sequence: 2 } }).applied).toBe(true);
 });
 
+test('each started message shows its own saved time, and a copy read without one keeps the time held', () => {
+  const savedAt = '2026-12-21T08:40:00.000Z';
+  const retriedAt = '2026-12-21T08:45:00.000Z';
+  // A retried command keeps its message's first save; only its answer is new.
+  const retried: KiLiveEvent = {
+    ...started,
+    user: { sequence: 1, text: 'Wie entlüfte ich?', at: savedAt },
+    answer: { sequence: 2, at: retriedAt },
+  };
+  const { window } = applyKiLiveEvent({ hasOlder: false, messages: [] }, retried);
+  expect(window.messages.map((entry) => [entry.key, 'at' in entry ? entry.at : null])).toEqual([
+    ['c1:user', savedAt],
+    ['c1:assistant', retriedAt],
+  ]);
+  const held = message('c1:user', 1, { role: 'user', text: 'Wie entlüfte ich?', at: savedAt });
+  const untimed = message('c1:user', 1, { role: 'user', text: 'Wie entlüfte ich?' });
+  expect(fresherMessage(held, untimed), 'a copy without a time must keep the saved one').toEqual(held);
+  const answered = message('c1:assistant', 2, { text: 'Erst das Ventil.' });
+  expect(
+    fresherMessage(message('c1:assistant', 2, { status: 'streaming', at: retriedAt }), answered),
+  ).toEqual({
+    ...answered,
+    at: retriedAt,
+  });
+});
+
 test('text for an answer the page never saw waits for a read', () => {
   expect(applyKiLiveEvent(earlier, text(0, 'Erst')).applied).toBe(false);
 });

@@ -214,8 +214,22 @@ assert.equal(attempts()[0]?.p_outcome, 'provider_refused');
   );
   assert.equal(rows('ai_runs').length, 0, 'a refused reuse must reserve nothing');
   // The same text under the same id is the retry it was: the saved message gets its answer.
+  const firstSaved = '2026-12-21T08:40:00.000Z';
+  const saved = rows('ai_thread_items')[0];
+  if (saved) saved.created_at = firstSaved;
   const events = await readTurn(world, await postTurn('[replay:echo] Erste Frage', { commandId }));
   assert.equal(streamedText(events), 'Du hast geschrieben: Erste Frage');
+  assert.equal(events[0]?.type, 'started');
+  assert.equal(
+    events[0]?.userItem?.at,
+    firstSaved,
+    'a retried message must show when it was first saved, never the retry',
+  );
+  assert.equal(
+    events[0]?.assistantItem?.at,
+    answerItem()?.created_at,
+    'the answer must show when it was saved',
+  );
 }
 
 // A stream the provider closed before its first event is retried, and the accepted attempt is charged (B15).

@@ -41,6 +41,7 @@ import type { TimelineMessage } from './ki-timeline';
 import { describeTurnRefusal, sendTurn, type TurnEvent, type TurnOutcome } from './turn-client';
 import { useKiLive } from './use-ki-live';
 import { useShownThread } from './use-shown-thread';
+import { answerMessage, fileMessage, type LiveTurn, userMessage } from './live-turn';
 import { useStop } from './use-ki-stop';
 
 // The chat page's state (werk-flow/werkflow-planning#530): the thread list,
@@ -54,29 +55,6 @@ import { useStop } from './use-ki-stop';
 export type ThreadView = { window: AiThreadWindow | null; confirmed: boolean; failed: boolean };
 /** The threads read so far, whether more follow, and how many the person has in all. */
 export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean; total: number };
-
-export type LiveTurn = {
-  threadId: string;
-  commandId: string;
-  /** The draft the message came from: a refusal puts it back there. */
-  draft: string;
-  /** A new chat's thread, which exists only once the message is saved. */
-  provisional: boolean;
-  /** The person's message: one object for the whole turn, so it never renders again while the answer streams. */
-  user: TimelineMessage;
-  /** The uploads the message attaches, and their file items as the timeline shows them. */
-  uploads: readonly AiUploadedFile[];
-  files: readonly TimelineMessage[];
-  answer: string;
-  /** The answer's sequence in its thread, from the moment the message is saved. */
-  answerSequence: number;
-  started: boolean;
-  /** The answer's length when the person pressed „Stopp“: the screen holds it there until the end. */
-  stoppedAt: number | null;
-  end: { status: 'complete' | 'failed' | 'cancelled'; message: string | null } | null;
-  /** A tapped answer to a question: a refusal keeps it out of the typed draft. */
-  tap: boolean;
-};
 
 /** Where a refused message waits for its unchanged retry: a tapped answer apart from the typed draft. */
 const retryKey = (draft: string, tap: boolean): string => (tap ? `${draft}#tap` : draft);
@@ -95,59 +73,17 @@ const DENIED_READS = new Set([
 
 const EMPTY_WINDOW: AiThreadWindow = { messages: [], hasOlder: false };
 
-function userMessage(
-  commandId: string,
-  text: string,
-  sequence: number,
-  unconfirmed: boolean,
-): TimelineMessage {
-  return {
-    key: `${commandId}:user`,
-    sequence,
-    role: 'user',
-    status: 'complete',
-    text,
-    failure: null,
-    ...(unconfirmed ? { unconfirmed } : {}),
-  };
-}
-
-/** The file item an upload becomes in the thread, under the key the server gives it. */
-function fileMessage(
-  commandId: string,
-  upload: AiUploadedFile,
-  sequence: number,
-  unconfirmed: boolean,
-): TimelineMessage {
-  return {
-    key: `${commandId}:file:${upload.fileId}`,
-    sequence,
-    role: 'file',
-    status: 'complete',
-    text: '',
-    failure: null,
-    file: { ...upload, origin: 'upload' },
-    ...(unconfirmed ? { unconfirmed } : {}),
-  };
-}
-
-export function answerMessage(live: LiveTurn): TimelineMessage {
-  return {
-    key: `${live.commandId}:assistant`,
-    sequence: live.answerSequence,
-    role: 'assistant',
-    status: live.end?.status ?? 'streaming',
-    // Held still only until the end: an answer that completed before the stop landed is whole.
-    text: live.stoppedAt === null || live.end ? live.answer : live.answer.slice(0, live.stoppedAt),
-    failure: live.end?.message ?? null,
-  };
-}
-
 export function useThreadList(organizationId: string, initial: ThreadList) {
   const [list, setList] = useState(initial);
   // The page the person asked for: the threads after the last one shown.
   const [before, setBefore] = useState<{ updatedAt: string; id: string } | null>(null);
   const [appended, setAppended] = useState<typeof before>(null);
+  // The titles of chats the page's search found beyond the history the list has read, by id.
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const remember = useCallback(
+    (id: string, title: string) => setFound((titles) => new Map(titles).set(id, title)),
+    [],
+  );
   const older = useClientRead({
     read: (signal) =>
       readInBackground('ki-thread-page', { organizationId, ...(before ? { before } : {}) }, signal),
@@ -174,26 +110,33 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
   }, [last]);
   /**
    * Puts a thread that just took a message at the top, with that message as its line. Only a `created`
-   * thread counts as one more: an existing one the list has not loaded yet is in `total` already.
+   * thread counts as one more: an existing one the list has not loaded yet is in `total` already, and
+   * keeps the title its search found; only a new one is named after its message.
    */
-  const touch = useCallback((id: string, text: string, created: boolean) => {
-    setList((current) => {
-      const known = current.threads.find((thread) => thread.id === id);
-      const others = current.threads.filter((thread) => thread.id !== id);
-      const touched: AiThreadSummary = {
-        id,
-        title: known?.title ?? text,
-        updatedAt: new Date().toISOString(),
-        preview: threadPreview(text) ?? known?.preview ?? null,
-        waiting: known?.waiting ?? [],
-      };
-      return {
-        ...current,
-        total: current.total + (created && !known ? 1 : 0),
-        threads: [touched, ...others],
-      };
-    });
-  }, []);
+  const touch = useCallback(
+    (id: string, text: string, created: boolean) => {
+      setList((current) => {
+        const known = current.threads.find((thread) => thread.id === id);
+        const others = current.threads.filter((thread) => thread.id !== id);
+        const touched: AiThreadSummary = {
+          id,
+          title: known?.title ?? found.get(id) ?? text,
+          // A chat this tab began starts now, until the list's next read gives the server's time. An older chat
+          // the list has not read keeps its start unknown here: the heading takes it from its first message.
+          createdAt: known?.createdAt ?? (created ? new Date().toISOString() : null),
+          updatedAt: new Date().toISOString(),
+          preview: threadPreview(text) ?? known?.preview ?? null,
+          waiting: known?.waiting ?? [],
+        };
+        return {
+          ...current,
+          total: current.total + (created && !known ? 1 : 0),
+          threads: [touched, ...others],
+        };
+      });
+    },
+    [found],
+  );
   /** Drops a thread the person can no longer open, title included. */
   const evict = useCallback((id: string) => {
     setList((current) => {
@@ -201,7 +144,16 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
       return { ...current, total: current.total - (current.threads.length - threads.length), threads };
     });
   }, []);
-  return { list, failure: older.failure, loadingMore: older.loading, loadMore, touch, evict };
+  return {
+    list,
+    found,
+    remember,
+    failure: older.failure,
+    loadingMore: older.loading,
+    loadMore,
+    touch,
+    evict,
+  };
 }
 
 /** Moves the thread's count on by one and returns it. */
@@ -484,12 +436,13 @@ function markStarted(
   showAddress(host, turn.threadId);
   host.settle(turn.threadId, [], true);
   host.touch(turn.threadId, turn.user.text, turn.provisional);
-  const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false);
+  const at = event.assistantItem.at ?? null;
+  const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false, event.userItem.at);
   const sequences = new Map((event.files ?? []).map((file) => [file.fileId, file.sequence]));
   const files = turn.uploads.map((upload) =>
     fileMessage(turn.commandId, upload, sequences.get(upload.fileId) ?? 0, false),
   );
-  return { ...turn, started: true, user, files, answerSequence: event.assistantItem.sequence };
+  return { ...turn, started: true, at, user, files, answerSequence: event.assistantItem.sequence };
 }
 
 /**
@@ -571,6 +524,7 @@ function newTurn(
     answer: '',
     answerSequence: 0,
     started: false,
+    at: null,
     stoppedAt: null,
     end: null,
     tap,

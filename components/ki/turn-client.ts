@@ -53,7 +53,11 @@ export async function stopTurn(input: {
   }
 }
 
-const itemRef = z.object({ id: z.string(), sequence: z.number() });
+const itemRef = z.object({
+  id: z.string(),
+  sequence: z.number(),
+  at: z.iso.datetime({ offset: true }).optional(),
+});
 const eventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('started'),

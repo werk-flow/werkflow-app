@@ -257,7 +257,11 @@ for (const width of [375, 1280, 1920]) {
     const input = chat.getByRole('textbox', { name: 'Nachricht' });
     const target = width === 375 ? '44px' : '36px';
     const send = composer.getByRole('button', { name: 'Senden' });
-    const attach = composer.getByRole('button', { name: 'Datei anhängen' });
+    // The desktop's paperclip; the phone's one attach button, which offers a file or a photo.
+    const attach = composer.getByRole('button', {
+      name: width === 375 ? 'Anhängen' : 'Datei anhängen',
+      exact: true,
+    });
     for (const action of [send, attach]) {
       await expect(action).toHaveCSS('height', target);
       await expect(action).toHaveCSS('width', target);
