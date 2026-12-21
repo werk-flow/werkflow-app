@@ -11,7 +11,7 @@ import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 
 // The one local production build (`bun run build`). It records the build the
-// test server serves; Vercel runs scripts/vercel-build.ts (vercel.json buildCommand).
+// test server serves; Vercel runs vercel.json's buildCommand, a plain next build.
 // It holds one of the machine's heavy slots until it exits (lib/testing/runner/heavy-slot.ts);
 // inside `bun run test:server`, it reuses the server's slot.
 const repositoryRoot = realpathSync(resolve(import.meta.dir, '..'));

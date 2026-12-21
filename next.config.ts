@@ -105,6 +105,10 @@ const nextConfig = (phase: string): NextConfig => ({
       // lab.admin.settings-open).
       minComponentChunkSize: 40_000,
     },
+    // Turbopack's build cache sometimes reuses an older compile of app/globals.css
+    // (lib/build/stylesheet-drift.ts). The local build checks for that and rebuilds cold;
+    // a hosted build compiles cold every time, so it cannot ship a stale sheet.
+    ...(process.env.VERCEL === '1' ? { turbopackFileSystemCacheForBuild: false } : {}),
   },
   env: {
     // The screenshot redraw's UI string catalog, extracted from the source at every
