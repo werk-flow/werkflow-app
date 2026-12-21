@@ -85,7 +85,6 @@ export function KiFileCard({
           <Button
             variant="outline"
             size="sm"
-            className="h-11 sm:h-8"
             pending={opening.isPending}
             aria-label={`${file.name} öffnen`}
             onClick={() =>

@@ -32,7 +32,7 @@ export function JobDetailAssigneesCard({
       <div className="mb-3 flex items-center justify-between">
         <SectionTitle icon={<Users className="size-4" />}>Zugewiesene Mitarbeiter</SectionTitle>
         {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={openAssignDialog}>
+          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={openAssignDialog}>
             <UserPlus className="size-3" />
             Zuweisen
           </Button>

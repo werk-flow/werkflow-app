@@ -38,7 +38,7 @@ export function ProjectDetailChildJobsCard({
           <span className="text-muted-foreground">({jobs.length})</span>
         </h3>
         {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => onAssignJobs()}>
+          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={() => onAssignJobs()}>
             <Plus className="size-3" />
             Zuweisen
           </Button>

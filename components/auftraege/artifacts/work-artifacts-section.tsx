@@ -251,13 +251,7 @@ function WorkArtifactsSectionHeader({
         </p>
       </div>
       {!readOnly && (
-        <Button
-          size="sm"
-          variant={isManager ? 'default' : 'outline'}
-          className="min-h-11"
-          disabled={!hydrated}
-          onClick={onCreate}
-        >
+        <Button size="sm" variant={isManager ? 'default' : 'outline'} disabled={!hydrated} onClick={onCreate}>
           <Plus className="size-4" />
           Neu
         </Button>

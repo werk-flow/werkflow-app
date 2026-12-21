@@ -103,7 +103,7 @@ function NavigationSkeleton({ view }: { view: CalendarNavigationView }): ReactEl
       <Skeleton className={CALENDAR_PERIOD_CLASS.compact}>
         <span className="invisible">{formatDateDisplay(date, view, 1, true)}</span>
       </Skeleton>
-      <ButtonSkeleton variant="ghost" size="sm" className="h-11 sm:h-8">
+      <ButtonSkeleton variant="ghost" size="sm">
         <TodayLabel label={todayButtonLabel(view, 1)} />
       </ButtonSkeleton>
     </>
@@ -119,10 +119,10 @@ function FilterSkeleton({ isAdminOrManager }: { isAdminOrManager: boolean }): Re
           <div className={cn(BOARD_TOOLBAR_CLASS, 'hidden sm:flex')}>
             <Skeleton className={BOARD_HORIZON_CLASS} />
             <Skeleton className={cn('h-9', BOARD_SEARCH_CLASS)} />
-            <ButtonSkeleton variant="outline" size="sm" className="h-9">
+            <ButtonSkeleton variant="outline" size="default">
               {BOARD_FILTER_LABEL}
             </ButtonSkeleton>
-            <ButtonSkeleton variant="outline" size="sm" className="h-9">
+            <ButtonSkeleton variant="outline" size="default">
               <BoardDensityLabel compact={false} />
             </ButtonSkeleton>
             <Skeleton className="h-9 w-8" />

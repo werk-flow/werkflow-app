@@ -126,7 +126,7 @@ function ClientSiteRoleSummary({
         ))
       )}
       {isAdminOrManager && (
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onOpenRoles(site)}>
+        <Button variant="ghost" size="sm" className="px-2 text-xs" onClick={() => onOpenRoles(site)}>
           Rollen verwalten
         </Button>
       )}
@@ -340,7 +340,7 @@ export function ClientSitesCard({
       <div className="mb-3 flex items-center justify-between gap-2">
         <SectionTitle icon={<MapPin className="size-4" />}>Einsatzorte</SectionTitle>
         {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={onAddSite}>
+          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={onAddSite}>
             <Plus className="size-3.5" />
             Einsatzort hinzufügen
           </Button>
@@ -364,7 +364,7 @@ export function ClientSitesCard({
             }
           />
           {isAdminOrManager && clientAddress && (
-            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onAdoptAddress}>
+            <Button variant="outline" size="sm" className="text-xs" onClick={onAdoptAddress}>
               Adresse als Einsatzort übernehmen
             </Button>
           )}

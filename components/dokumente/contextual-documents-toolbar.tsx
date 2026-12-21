@@ -40,7 +40,6 @@ export function ContextualDocumentsToolbar({
         type="button"
         size="sm"
         variant={emphasizeUpload ? 'default' : 'outline'}
-        className={emphasizeUpload ? undefined : 'min-h-11'}
         pending={uploadPending}
         onClick={() => fileInputRef.current?.click()}
       >

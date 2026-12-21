@@ -204,7 +204,7 @@ export function ClientContactsCard({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <SectionTitle icon={<Users className="size-4" />}>Ansprechpartner</SectionTitle>
         {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={onAddContact}>
+          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={onAddContact}>
             <Plus className="size-3.5" />
             Ansprechpartner hinzufügen
           </Button>

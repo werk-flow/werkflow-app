@@ -128,8 +128,8 @@ function filterPopover({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
-          className="h-9 gap-2"
+          size="default"
+          className="gap-2"
           aria-label={`Filter${activeFilters ? `, ${activeFilters} aktiv` : ''}`}
         >
           {BOARD_FILTER_LABEL}
@@ -184,8 +184,8 @@ export function BoardToolbar({
       {filterPopover({ preferences, onChange, teams, showActualTime })}
       <Button
         variant={preferences.density === 'compact' ? 'selected' : 'outline'}
-        size="sm"
-        className="h-9 gap-2"
+        size="default"
+        className="gap-2"
         aria-pressed={preferences.density === 'compact'}
         onClick={() => onChange({ density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}
         aria-label={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}

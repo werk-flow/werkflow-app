@@ -165,7 +165,6 @@ function RunningClockGate({
           type="button"
           size="sm"
           variant={isPrimary ? 'default' : 'outline'}
-          className="min-h-11"
           data-testid={isPrimary ? 'field-primary-next-action' : undefined}
           pending={isPending}
           onClick={() => void run(endOwnTime)}

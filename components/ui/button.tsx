@@ -31,7 +31,8 @@ export const BUTTON_VARIANTS = {
     default: DEFAULT_BUTTON_SIZE,
     'form-submit': `${DEFAULT_BUTTON_SIZE} max-md:h-13 ${BUTTON_WIDTH['form-submit']}`,
     'dialog-action': `${BUTTON_PADDING} h-11 sm:h-9 ${BUTTON_WIDTH['dialog-action']}`,
-    sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
+    /** 44 px on the phone, a finger's target; 30 px from the tablet on, the mockups' compact row button. */
+    sm: 'h-11 md:h-7.5 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
     lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
     icon: 'size-9',
     'icon-sm': 'size-8',
