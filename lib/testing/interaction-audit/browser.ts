@@ -465,7 +465,8 @@ function interactionPaint(
 
 type InteractionProbe = {
   before: string;
-  next: Promise<string>;
+  /** The paint in the press's next frame, and whether the control left the page by then. */
+  next: Promise<{ paint: string; left: boolean }>;
   cancelMouse: () => void;
   cleanup: () => void;
 };
@@ -481,8 +482,13 @@ function createInteractionProbe(element: Element): InteractionProbe {
     if (event instanceof PointerEvent) pressed = event;
     requestAnimationFrame(() => sample?.());
   };
-  const next = new Promise<string>((resolve) => {
-    sample = () => resolve(interactionPaint(element, initialFeedback, feedbackSelector));
+  const next = new Promise<{ paint: string; left: boolean }>((resolve) => {
+    // A control that turned inert (an exiting banner) lets the press pass through to what lies below.
+    sample = () =>
+      resolve({
+        paint: interactionPaint(element, initialFeedback, feedbackSelector),
+        left: !element.isConnected || element.closest('[inert]') !== null,
+      });
     document.addEventListener('pointerdown', onDown, { capture: true, once: true });
   });
   const cancelClick = (event: MouseEvent) => {
@@ -588,9 +594,9 @@ function heldProbe(key: string): InteractionProbe {
 /** Waits for the frame after the press arrived; a mouse press then cancels its drag and click. */
 async function sampleHeldPress(input: { probe: string; cancelMouse: boolean }) {
   const probe = heldProbe(input.probe);
-  const after = await probe.next;
+  const { paint: after, left } = await probe.next;
   if (input.cancelMouse) probe.cancelMouse();
-  return { before: probe.before, after };
+  return { before: probe.before, after, left };
 }
 
 /** Removes the probe's listeners after the release, and reads what the press left open or changed. */
@@ -645,7 +651,7 @@ const armedSchema = z
     busy: z.number().int().min(0),
   })
   .strict();
-const sampleSchema = z.object({ before: z.string(), after: z.string() }).strict();
+const sampleSchema = z.object({ before: z.string(), after: z.string(), left: z.boolean() }).strict();
 const releasedSchema = z
   .object({ layers: z.number().int().min(0), history: z.string().nullable(), tabLost: z.boolean() })
   .strict();
@@ -664,7 +670,7 @@ export async function armPress(
   });
 }
 
-/** The armed control's paint before the press and in the frame after it arrived. */
+/** The armed control's paint before the press and in the frame after it arrived, and whether it left by then. */
 export async function samplePress(page: Page, { cancelMouse }: { cancelMouse: boolean }) {
   const result: unknown = await page.evaluate(sampleScript({ probe: PROBE_SLOT, cancelMouse }));
   return sampleSchema.parse(result);

@@ -244,7 +244,7 @@ async function probeTargets(context: ProbeContext, targets: InteractionTarget[])
   }
 }
 
-/** Presses the control and returns whether it was measured; a control the app removed was not. */
+/** Presses the control and returns whether it was measured; a control the app removed or made inert was not. */
 async function pressVisibleAction(
   context: ProbeContext,
   target: InteractionTarget,
@@ -282,8 +282,9 @@ async function pressVisibleAction(
   const view = page.url();
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
   const busy = selectedTabs.length && armed.tab ? armed.busy : null;
-  const { before, after, released } = await pressControl(page, session, { ...pressPoint, phone });
-  if (before === after) breaches.push(key('press', target));
+  const { before, after, left, released } = await pressControl(page, session, { ...pressPoint, phone });
+  // A control that left on its own during the press (a banner's auto-dismiss) was not measured.
+  if (before === after && !left) breaches.push(key('press', target));
   const addedLayer = released.layers > armed.layers;
   if (needsTouchPaths && addedLayer) {
     for (const action of await interactionTargets(interactionRoot(page)))
@@ -299,7 +300,7 @@ async function pressVisibleAction(
   if (pushed) await returnToView(page, view);
   if (busy !== null) await settleTo(page, busy);
   // The release read the captured tabs; only a step after it can deselect one again.
-  if (!released.tabLost && !addedLayer && !pushed && busy === null) return true;
+  if (!released.tabLost && !addedLayer && !pushed && busy === null) return !left;
   for (const tab of selectedTabs)
     if ((await tab.getAttribute('aria-selected')) === 'false') {
       await tab.click();
@@ -309,7 +310,7 @@ async function pressVisibleAction(
         .poll(() => tab.getAttribute('aria-selected'), { message: 'the captured tab is restored' })
         .toBe('true');
     }
-  return true;
+  return !left;
 }
 
 async function settleTo(page: Page, busy: number): Promise<void> {
