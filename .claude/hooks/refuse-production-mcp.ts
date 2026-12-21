@@ -54,8 +54,8 @@ function isStagingBuild(id: string): boolean | undefined {
     if (!found) return undefined;
     for (const job of found.get(id) ?? []) {
       const jobs = gh('api', stagingJobsPath(job.run));
-      if (!jobs) return undefined;
-      if (confirmedStagingJob(JSON.parse(jobs), job)) return true;
+      const confirmed = jobs ? confirmedStagingJob(JSON.parse(jobs), job) : undefined;
+      if (confirmed !== false) return confirmed;
     }
     return false;
   });

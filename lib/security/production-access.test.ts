@@ -332,12 +332,11 @@ test("a candidate counts only when GitHub lists its check run as that run's own 
     { run: 100, job: 199 }, // another job of the run
   ])
     expect(confirmedStagingJob(JOBS, job), JSON.stringify(job)).toBe(false);
-  for (const answer of [
-    null,
-    { message: 'Not Found' },
-    { jobs: [{ id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'feature' }] },
-  ])
-    expect(confirmedStagingJob(answer, { run: 100, job: 200 })).toBe(false);
+  const onFeature = { jobs: [{ id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'feature' }] };
+  expect(confirmedStagingJob(onFeature, { run: 100, job: 200 })).toBe(false);
+  // An answer of another shape proves nothing either way: the hook refuses as unreadable.
+  for (const answer of [null, { message: 'Not Found' }])
+    expect(confirmedStagingJob(answer, { run: 100, job: 200 })).toBeUndefined();
 });
 
 test("a build log passes only for a staging build's id; a production deployment stays refused", () => {
@@ -516,7 +515,9 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   const staging = call('dpl_red');
   expect(staging.exitCode, staging.output).toBe(0);
   writeFileSync(join(bin, 'jobs.json'), '{"message":"Bad credentials"}');
-  expect(call('dpl_red').exitCode).toBe(2);
+  const unconfirmed = call('dpl_red');
+  expect(unconfirmed.exitCode, unconfirmed.output).toBe(2);
+  expect(unconfirmed.output).toContain("could not read staging's deployments");
   writeFileSync(join(bin, 'answer.json'), '{"errors":[{"message":"rate limited"}]}');
   const unreadable = call('dpl_red');
   expect(unreadable.exitCode, unreadable.output).toBe(2);

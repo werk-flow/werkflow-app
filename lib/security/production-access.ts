@@ -394,19 +394,17 @@ const stagingJobsSchema = z.object({
  * Whether GitHub's answer for `stagingJobsPath(job.run)` lists the check run as
  * that run's own `Deploy staging` job on main. Only GitHub Actions lists a run's
  * jobs, and a job's id is its check run's id; a check run another workflow added
- * is no job of the run.
+ * is no job of the run. Undefined when the answer has another shape.
  */
-export function confirmedStagingJob(answer: unknown, job: StagingJob): boolean {
+export function confirmedStagingJob(answer: unknown, job: StagingJob): boolean | undefined {
   const parsed = stagingJobsSchema.safeParse(answer);
-  return (
-    parsed.success &&
-    parsed.data.jobs.some(
-      (listed) =>
-        listed.id === job.job &&
-        listed.run_id === job.run &&
-        listed.name === 'Deploy staging' &&
-        listed.head_branch === 'main',
-    )
+  if (!parsed.success) return undefined;
+  return parsed.data.jobs.some(
+    (listed) =>
+      listed.id === job.job &&
+      listed.run_id === job.run &&
+      listed.name === 'Deploy staging' &&
+      listed.head_branch === 'main',
   );
 }
 
