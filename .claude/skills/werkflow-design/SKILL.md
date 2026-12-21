@@ -156,7 +156,7 @@ Bind pending state to the awaited call (`useServerAction`, `usePendingTask`, `us
 
 ## Verify your work
 
-1. Run `bun run lint`, `bun run test:unit` and `bun run test:ui`.
+1. Run `bun run check:changed` and `bun run test:ui`.
 2. Run `bun run test:verify`, then the sweeps the plan leaves to the nightly run: `--group audit:layout` when a shared control or token changed, `--group audit:layout:<area>` for each changed area, and `--group audit:visual` after an accepted redesign.
 3. Capture each changed screen before and after with an `@ACCEPT` set ([captures](../../../docs/technical/standards-audit.md#captures)): both themes, 375 px and desktop, empty, `-loading` and `-error`. Walk the keyboard path yourself; a screenshot does not prove an interaction.
 4. To see every real component and token on one page, run `bun run test:ui tests/ui-contracts/foundation.spec.ts`. It writes the Grundlagen page at 375 and 1280 px, light and dark, to `.agent-logs/ui-contracts/<run>/grundlagen/`. A new registry component goes on that page (`lib/ui/foundation-page.test.ts`).
