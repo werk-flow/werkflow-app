@@ -89,7 +89,8 @@ function WeekSkeleton(): ReactElement {
           className={cn(PHONE_DAY_CLASS, 'border-b last:border-b-0 sm:hidden')}
         >
           <Skeleton className="h-5 w-16" />
-          <Skeleton className="h-4 w-44" />
+          {/* The compact empty state „Keine Termine.“ is one 20 px line. */}
+          <Skeleton className="h-5 w-44" />
         </div>
       ))}
     </>
