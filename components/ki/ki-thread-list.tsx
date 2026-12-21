@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import {
   ChatHistoryGroup,
@@ -19,6 +19,7 @@ import {
   UNTITLED_THREAD,
 } from '@/lib/ai/thread-types';
 import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
+import type { useThreadList } from './use-ki-chat';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 
 /** Tells which listed threads are in view as they come and go, and drops them all when the list leaves. */
@@ -179,20 +180,23 @@ export function KiThreadList({
  * else its first message's time once the window reaches it; none while neither knows it.
  */
 export function useChatHeading(
-  threads: readonly AiThreadSummary[],
+  {
+    list: { threads },
+    found,
+    remember,
+  }: Pick<ReturnType<typeof useThreadList>, 'list' | 'found' | 'remember'>,
   threadId: string | null,
   window: AiThreadWindow | null | undefined,
   openThread: (id: string | null) => void,
 ): { title: string; began: string | null } {
   'use memo';
-  const [found, setFound] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(
     () =>
       answerChatOpenings((chat) => {
-        setFound((titles) => new Map(titles).set(chat.id, chat.title));
+        remember(chat.id, chat.title);
         openThread(chat.id);
       }),
-    [openThread],
+    [openThread, remember],
   );
   const listed = threads.find((thread) => thread.id === threadId);
   // The window reaches the chat's first message once nothing older is left to read.

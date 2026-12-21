@@ -204,7 +204,7 @@ test('while a decision on the answer’s Vorschlag is on its way, „Neu antwort
   await expect(again).toHaveCount(0);
 });
 
-test('a reply in an older chat the list has not read keeps the chat’s start from its first message', async ({
+test('a reply in an older chat the list has not read keeps the chat’s title and its start from its first message', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-21T16:00:00.000Z'));
@@ -230,7 +230,11 @@ test('a reply in an older chat the list has not read keeps the chat’s start fr
   await expect(timeline(page).getByRole('listitem').filter({ hasText: 'Weiter bitte' })).toHaveText(
     'Weiter bitte17:00',
   );
-  await expect(header).toHaveText(/26\.11\., 10:00$/);
+  await expect(header).toHaveText('Alter Chat26.11., 10:00');
+  // The chat joins the list under its own title, never its reply's text.
+  await expect(
+    page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name: /^Alter Chat/ }),
+  ).toBeVisible();
 });
 
 test('a message refused before its thread exists goes back into the composer with the reason', async ({

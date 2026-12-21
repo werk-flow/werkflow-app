@@ -434,7 +434,7 @@ export function KiChat(props: {
     wide,
   );
   const shown = threadId ? views[threadId]?.window : undefined;
-  const { title, began } = useChatHeading(list.list.threads, threadId, shown, openThread);
+  const { title, began } = useChatHeading(list, threadId, shown, openThread);
   const threads = (limit: number | null) => (
     <KiThreads
       list={list}

@@ -78,6 +78,12 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
   // The page the person asked for: the threads after the last one shown.
   const [before, setBefore] = useState<{ updatedAt: string; id: string } | null>(null);
   const [appended, setAppended] = useState<typeof before>(null);
+  // The titles of chats the page's search found beyond the history the list has read, by id.
+  const [found, setFound] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const remember = useCallback(
+    (id: string, title: string) => setFound((titles) => new Map(titles).set(id, title)),
+    [],
+  );
   const older = useClientRead({
     read: (signal) =>
       readInBackground('ki-thread-page', { organizationId, ...(before ? { before } : {}) }, signal),
@@ -104,29 +110,33 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
   }, [last]);
   /**
    * Puts a thread that just took a message at the top, with that message as its line. Only a `created`
-   * thread counts as one more: an existing one the list has not loaded yet is in `total` already.
+   * thread counts as one more: an existing one the list has not loaded yet is in `total` already, and
+   * keeps the title its search found; only a new one is named after its message.
    */
-  const touch = useCallback((id: string, text: string, created: boolean) => {
-    setList((current) => {
-      const known = current.threads.find((thread) => thread.id === id);
-      const others = current.threads.filter((thread) => thread.id !== id);
-      const touched: AiThreadSummary = {
-        id,
-        title: known?.title ?? text,
-        // A chat this tab began starts now, until the list's next read gives the server's time. An older chat
-        // the list has not read keeps its start unknown here: the heading takes it from its first message.
-        createdAt: known?.createdAt ?? (created ? new Date().toISOString() : null),
-        updatedAt: new Date().toISOString(),
-        preview: threadPreview(text) ?? known?.preview ?? null,
-        waiting: known?.waiting ?? [],
-      };
-      return {
-        ...current,
-        total: current.total + (created && !known ? 1 : 0),
-        threads: [touched, ...others],
-      };
-    });
-  }, []);
+  const touch = useCallback(
+    (id: string, text: string, created: boolean) => {
+      setList((current) => {
+        const known = current.threads.find((thread) => thread.id === id);
+        const others = current.threads.filter((thread) => thread.id !== id);
+        const touched: AiThreadSummary = {
+          id,
+          title: known?.title ?? found.get(id) ?? text,
+          // A chat this tab began starts now, until the list's next read gives the server's time. An older chat
+          // the list has not read keeps its start unknown here: the heading takes it from its first message.
+          createdAt: known?.createdAt ?? (created ? new Date().toISOString() : null),
+          updatedAt: new Date().toISOString(),
+          preview: threadPreview(text) ?? known?.preview ?? null,
+          waiting: known?.waiting ?? [],
+        };
+        return {
+          ...current,
+          total: current.total + (created && !known ? 1 : 0),
+          threads: [touched, ...others],
+        };
+      });
+    },
+    [found],
+  );
   /** Drops a thread the person can no longer open, title included. */
   const evict = useCallback((id: string) => {
     setList((current) => {
@@ -134,7 +144,16 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
       return { ...current, total: current.total - (current.threads.length - threads.length), threads };
     });
   }, []);
-  return { list, failure: older.failure, loadingMore: older.loading, loadMore, touch, evict };
+  return {
+    list,
+    found,
+    remember,
+    failure: older.failure,
+    loadingMore: older.loading,
+    loadMore,
+    touch,
+    evict,
+  };
 }
 
 /** Moves the thread's count on by one and returns it. */
