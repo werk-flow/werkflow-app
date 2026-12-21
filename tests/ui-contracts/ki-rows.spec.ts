@@ -102,7 +102,7 @@ async function sendMessage(
   return call?.commandId ?? '';
 }
 
-test('a tool row shows while it runs, stays collapsed, and reads its result only once opened', async ({
+test("a running read waits on its answer's line, then shows as its row, collapsed, and reads its result only once opened", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -111,8 +111,12 @@ test('a tool row shows while it runs, stays collapsed, and reads its result only
   const command = await sendMessage(page, 'Welche Kunden heißen Müller?');
   await emit(page, { type: 'row', row: toolRow(command, 1) });
   const row = workRow(page, TOOL);
-  await expect(row).toContainText('läuft …');
-  await expect(row).toHaveAttribute('aria-busy', 'true');
+  // As the ki-chat mockup draws a running answer: one busy line that names the read, and Stopp.
+  const busy = timeline(page).locator('[aria-busy="true"]');
+  await expect(busy.getByRole('status')).toHaveText(`${TOOL} …`);
+  await expect(busy).toHaveCount(1);
+  await expect(busy.getByRole('button', { name: 'Stopp', exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
 
   await page.evaluate((key) => {
     window.uiContractKiToolDetails[key] = {
@@ -203,13 +207,14 @@ test("two reads of a turn share one open card of checks with each one's line, an
   await expect(timeline(page).getByText('1 Kunde gefunden', { exact: true })).toHaveCount(0);
 });
 
+// A second read folds the first into the card of checks once it is done (a running one waits on the answer's line).
 test('a second read folds the first into the card of checks, and keyboard focus moves to its new opener', async ({
   page,
 }) => {
   const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
   await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
   await workRow(page, 'Auftrag lesen').getByRole('button').focus();
-  await emit(page, { type: 'row', row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4 }) });
+  await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
   await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
   await expect(workRow(page, 'Auftrag lesen').getByRole('button')).toBeFocused();
 });
@@ -221,9 +226,27 @@ test('a second read folds the first into the card of checks and leaves focus out
   await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
   await workRow(page, 'Auftrag lesen').getByRole('button').focus();
   await composer(page).focus();
-  await emit(page, { type: 'row', row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4 }) });
+  await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
   await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
   await expect(composer(page)).toBeFocused();
+});
+
+test('a second read that runs leaves the first as its done row, and both fold into the card of checks once it is done', async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, doing: 'Liest Murats Montag' }),
+  });
+  const busy = timeline(page).locator('[aria-busy="true"]');
+  await expect(busy.getByRole('status')).toHaveText('Liest Murats Montag …');
+  await expect(busy).toHaveCount(1);
+  await expect(workRow(page, 'Auftrag lesen')).toBeVisible();
+  await expect(timeline(page).getByRole('button', { name: /^\d+ Prüfungen/ })).toHaveCount(0);
+  await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
+  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
 });
 
 test('a completed read lets a long label wrap beside its check at 375 px', async ({ page }) => {
@@ -232,8 +255,8 @@ test('a completed read lets a long label wrap beside its check at 375 px', async
   const label = 'Aufträge für die Trinkwasserprüfung in beiden Gebäuden und den Technikräumen lesen';
   await emit(page, { type: 'row', row: toolRow(command, 1, { label }) });
   const row = workRow(page, label);
-  await expect(row.locator('svg.lucide-search')).toBeVisible();
-  await expect(row.locator('[data-slot="marker"]')).toHaveCount(0);
+  // While it runs, the answer's line names it; its row shows once it is done.
+  await expect(row).toHaveCount(0);
   await emit(page, { type: 'row', row: toolRow(command, 2, { label }) });
   const opener = row.getByRole('button', { name: label, exact: true });
   await expect(opener.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
@@ -312,8 +335,9 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
   await expect(refused.locator('svg.lucide-search')).toHaveCount(1);
   await expect(refused.locator('[data-slot="marker"]')).toHaveText('Nicht erlaubt');
   await expect(refused.getByRole('button')).toHaveCount(0);
+  // The running read waits on the answer's line until its turn ends.
   const stalled = workRow(page, 'Aufträge finden');
-  await expect(stalled).toContainText('läuft …');
+  await expect(stalled).toHaveCount(0);
   // An answer that ended early is read again (lib/ai/live/follow.ts): the saved thread still holds
   // the row its dead harness left running.
   const saved: AiThreadWindow = {

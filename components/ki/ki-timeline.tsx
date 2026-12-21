@@ -34,7 +34,8 @@ export type TimelineEntry = TimelineMessage | AiThreadRow;
  * answer `resend.key` again, or ask the question of the whole answer `again.key` again („Neu antworten“).
  */
 export type AnswerActions = {
-  stop: { stopping: boolean; onStop: () => void } | null;
+  /** „Stopp“ under the running answer `key`: the page's own turn, or one it found running in the thread. */
+  stop: { key: string; stopping: boolean; onStop: () => void } | null;
   resend: { key: string; onResend: () => void } | null;
   again: { key: string; onAgain: () => void } | null;
 };
@@ -236,7 +237,7 @@ function KiEntry({
           ? failureExplanation(messages, { key: entry.key, failure: entry.failure })
           : null
       }
-      stop={streaming && thread.running ? actions.stop : null}
+      stop={streaming && actions.stop?.key === entry.key ? actions.stop : null}
       onResend={actions.resend?.key === entry.key ? actions.resend.onResend : null}
     />
   );

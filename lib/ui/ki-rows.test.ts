@@ -381,6 +381,27 @@ test('a running tool says what it does when its tool names it', () => {
   expect(runningStep(entries, 'c1:assistant')).toBe('Liest den Auftrag');
 });
 
+test('a running answer names its running tool on its own line, so the tool shows as its row only once done', () => {
+  const entries: AiThreadEntry[] = [
+    message('c1:user', 1),
+    message('c1:assistant', 2, { status: 'streaming' }),
+    tool('c1:tool:1', 3),
+    tool('c1:tool:2', 4, { status: 'streaming', doing: 'Liest den Auftrag' }),
+  ];
+  expect(timelineEntries(entries).map((entry) => entry.key)).toEqual([
+    'c1:user',
+    'c1:tool:1',
+    'c1:assistant',
+  ]);
+  // An answer that ended leaves its running tool on screen, here with the first read on their card of checks.
+  const ended = entries.map((entry) => (entry.key === 'c1:assistant' ? message('c1:assistant', 2) : entry));
+  const checks = timelineEntries(ended).find((entry) => entry.role === 'checks');
+  expect(checks?.role === 'checks' ? checks.rows.map((row) => row.key) : []).toEqual([
+    'c1:tool:1',
+    'c1:tool:2',
+  ]);
+});
+
 test("two or more reads of a turn share one card of checks, and the turn's sources follow it once each", () => {
   const job = { label: 'Auftrag A-1', href: '/auftraege/A-1' };
   const offer = { label: 'Angebot ANG-1', href: '/angebote/1' };

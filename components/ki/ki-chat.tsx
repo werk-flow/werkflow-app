@@ -25,6 +25,7 @@ import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
 import {
   afterSaved,
   answerAgainQuestion,
+  commandOf,
   resendableQuestion,
   threadListState,
   waitingApprovals,
@@ -346,8 +347,21 @@ export function useKiConversation(
   const question = settled && !waiting ? resendableQuestion(entries, hasOlder) : null;
   // A Vorschlag that still waits is declined by the new message, as by any other (start_ai_turn_declining_cards).
   const again = settled && !deciding ? answerAgainQuestion(entries, hasOlder) : null;
+  // „Stopp“ under the running answer: the page's own turn, else one it found running in the thread.
+  const found =
+    live || threadId === null
+      ? undefined
+      : entries.findLast((entry) => entry.role === 'assistant' && entry.status === 'streaming');
   const actions: AnswerActions = {
-    stop: live ? { stopping: live.stoppedAt !== null, onStop: turn.stop } : null,
+    stop: live
+      ? { key: `${live.commandId}:assistant`, stopping: live.stoppedAt !== null, onStop: turn.stop }
+      : found && threadId !== null
+        ? {
+            key: found.key,
+            stopping: turn.stoppingFound === commandOf(found.key),
+            onStop: () => turn.stopFound(threadId, commandOf(found.key)),
+          }
+        : null,
     resend: question
       ? { key: question.key, onResend: () => turn.send(question.text, turn.draft, [], true) }
       : null,

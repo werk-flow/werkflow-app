@@ -16,7 +16,7 @@ import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 // row lists. The rows themselves render in components/ki/ki-rows.tsx.
 
 /** The command a stored entry belongs to: every key of a turn starts with its command id. */
-const commandOf = (key: string): string => key.split(':')[0] ?? key;
+export const commandOf = (key: string): string => key.split(':')[0] ?? key;
 
 /** The failures that a second try of the same question may get past: the rest would end the same way. */
 const RESENDABLE = new Set<string>(
@@ -65,10 +65,15 @@ export function failureExplanation(
   }`;
 }
 
+/** The turn's running tool, which its running answer names on its own line. */
+function runningTool<Entry extends AiThreadEntry>(turn: readonly Entry[]): Entry | undefined {
+  return turn.findLast((entry) => entry.role === 'tool' && entry.status === 'streaming');
+}
+
 /** What a running answer does now: its turn's running tool, else the first open step of its plan; null while it only writes. */
 export function runningStep(entries: readonly AiThreadEntry[], answerKey: string): string | null {
   const turn = entries.filter((entry) => commandOf(entry.key) === commandOf(answerKey));
-  const tool = turn.findLast((entry) => entry.role === 'tool' && entry.status === 'streaming');
+  const tool = runningTool(turn);
   if (tool?.role === 'tool') return tool.doing ?? tool.label;
   const plan = turn.findLast((entry) => entry.role === 'todo');
   return plan?.role === 'todo' ? (plan.steps.find((step) => !step.done)?.text ?? null) : null;
@@ -192,13 +197,29 @@ function turnSources(entries: readonly AiThreadEntry[]): Map<string, AiPageLink[
 }
 
 /**
+ * The tools a running answer names on its own line (runningStep), as the ki-chat mockup draws a running
+ * answer: one line with its Stopp. Each shows as its row once it is done.
+ */
+function namedByTheirAnswer(entries: readonly AiThreadEntry[]): Set<string> {
+  const named = new Set<string>();
+  for (const answer of entries) {
+    if (answer.role !== 'assistant' || answer.status !== 'streaming') continue;
+    const tool = runningTool(entries.filter((entry) => commandOf(entry.key) === commandOf(answer.key)));
+    if (tool) named.add(tool.key);
+  }
+  return named;
+}
+
+/**
  * The timeline's entries in its order: each turn's proposed changes gathered on one card where the first
- * stands, two or more of its reads on one card of checks, and the pages its reads read after the turn.
+ * stands, two or more of its reads on one card of checks, and the pages its reads read after the turn. A
+ * tool its running answer names on its line waits there until it is done.
  */
 export function timelineEntries<Entry extends AiThreadEntry>(
   entries: readonly Entry[],
 ): (Entry | AiCardEntry | AiChecksEntry | AiSourcesEntry)[] {
-  const ordered = timelineOrder(entries);
+  const named = namedByTheirAnswer(entries);
+  const ordered = timelineOrder(entries).filter((entry) => !named.has(entry.key));
   const reads = new Map<string, number>();
   for (const entry of ordered.filter(isRead))
     reads.set(commandOf(entry.key), (reads.get(commandOf(entry.key)) ?? 0) + 1);

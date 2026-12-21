@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { draftKey } from '@/lib/ai/chat-drafts';
 import { stopTurn } from './turn-client';
@@ -51,5 +51,21 @@ export function useStop(refs: {
   const invalidateStop = useCallback(() => {
     stopOwnerRef.current = null;
   }, []);
-  return { requestStop, stop, invalidateStop };
+  // An answer the page found running, begun in another tab or before a reload: the server stops it by its
+  // command and tells every tab, so the thread's own reading ends it here. One it refused runs on and says so.
+  const [stoppingFound, setStoppingFound] = useState<string | null>(null);
+  const stopFound = useCallback(
+    (threadId: string, commandId: string) => {
+      const host = hostRef.current;
+      setError(null);
+      setStoppingFound(commandId);
+      void stopTurn({ organizationId: host.organizationId, threadId, commandId }).then((taken) => {
+        if (taken || leftRef.current) return;
+        setStoppingFound((current) => (current === commandId ? null : current));
+        setError({ draft: draftKey(host.userId, host.organizationId, threadId), message: STOP_FAILED });
+      });
+    },
+    [leftRef, hostRef, setError],
+  );
+  return { requestStop, stop, invalidateStop, stopFound, stoppingFound };
 }

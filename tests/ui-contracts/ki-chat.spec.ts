@@ -905,6 +905,74 @@ test("an earlier turn's failed stop never shows on the next turn's draft", async
   await expect(stopButton(page)).not.toHaveAttribute('aria-busy');
 });
 
+// An answer the page did not start, after a reload or in another tab: its thread shows it running, and
+// „Stopp“ stops it by its command (the server stops only the caller's own: lib/ai/turn-route.test.ts).
+test('an answer the page found running shows one busy line with Stopp, which stops it by its command and says when refused', async ({
+  page,
+}) => {
+  await openChat(page);
+  const command = '00000000-0000-4000-8000-0000000000f1';
+  await showThreadA(page, {
+    hasOlder: false,
+    messages: [
+      {
+        key: `${command}:user`,
+        sequence: 1,
+        role: 'user',
+        status: 'complete',
+        text: 'Was steht im Auftrag noch aus?',
+        failure: null,
+      },
+      {
+        key: `${command}:assistant`,
+        sequence: 2,
+        role: 'assistant',
+        status: 'streaming',
+        text: '',
+        failure: null,
+      },
+      {
+        key: `${command}:tool:1`,
+        sequence: 3,
+        role: 'tool',
+        status: 'streaming',
+        revision: 1,
+        label: 'Auftrag lesen',
+        control: 'read',
+        outcome: null,
+        doing: 'Liest Auftrag AUF-2026-104',
+        summary: null,
+        source: null,
+        hasDetail: false,
+        approval: null,
+      },
+    ],
+  });
+  const busy = timeline(page).locator('[aria-busy="true"]');
+  await expect(busy.getByRole('status')).toHaveText('Liest Auftrag AUF-2026-104 …');
+  await expect(busy).toHaveCount(1);
+  await page.evaluate(() => {
+    window.uiContractKiTurn.stopTaken = false;
+  });
+  await busy.getByRole('button', { name: 'Stopp', exact: true }).click();
+  expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([
+    { threadId: THREAD_A, commandId: command },
+  ]);
+  await expect(
+    page
+      .getByRole('alert')
+      .filter({ hasText: 'Die Antwort konnte nicht angehalten werden. Versuch es noch einmal.' }),
+  ).toBeVisible();
+  await expect(stopButton(page)).not.toHaveAttribute('aria-busy');
+  // One the server took holds still until the thread reads the answer's end.
+  await page.evaluate(() => {
+    window.uiContractKiTurn.stopTaken = true;
+  });
+  await stopButton(page).click();
+  await expect(stopButton(page)).toHaveAttribute('aria-busy', 'true');
+  expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toHaveLength(2);
+});
+
 test('a stop the server did not take lets the answer run on and says so', async ({ page }) => {
   await openChat(page);
   const command = await sendInThreadA(page, 'Wie entlüfte ich?');
