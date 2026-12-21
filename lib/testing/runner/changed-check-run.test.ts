@@ -51,6 +51,20 @@ test('dispatch uses every Fast gate script with only the changed paths for forma
   expect(empty.map(({ name }) => name)).not.toContain('static:lint');
 });
 
+test('a unit selection too large for this machine runs the whole suite through test:verify, which sends it to Boat', () => {
+  const unitTests = (count: number) => Array.from({ length: count }, (_, index) => `./lib/t${index}.test.ts`);
+  const unitStep = (count: number) =>
+    changedCheckSteps({ formatted: [], linted: [], unitTests: unitTests(count) }, 'bun').find(({ name }) =>
+      name.startsWith('unit'),
+    );
+  expect(unitStep(300)?.command).toEqual(['bun', 'scripts/run-unit-tests.ts', ...unitTests(300)]);
+  expect(unitStep(301)).toEqual({
+    name: 'unit:all',
+    command: ['bun', 'run', 'test:verify', '--group', 'unit:all'],
+  });
+  expect(unitStep(0)).toBeUndefined();
+});
+
 test('a failed unused-code gate fails check:changed', async () => {
   const repositoryRoot = temporaryDirectory('changed-check-unused-');
   writeFileSync(
