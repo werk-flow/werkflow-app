@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactElement } from 'react';
-import { MapPin, Plus, Wrench } from 'lucide-react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -36,6 +36,7 @@ import {
   type EquipmentCreateSubmission,
   type EquipmentPendingDraft,
 } from './equipment-form-dialog';
+import { EquipmentListBar } from './service-list-bars';
 import { createSubmissionChannel } from './submission-channel';
 
 const submissions = createSubmissionChannel<EquipmentCreateSubmission>();
@@ -82,42 +83,47 @@ type EquipmentListFiltersProps = {
 function EquipmentListFilterBar({ filters, onChange }: EquipmentListFiltersProps): ReactElement {
   const { search, category, includeArchived } = filters;
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center">
-      <SearchInput
-        wrapperClassName="flex-1"
-        value={search}
-        onValueChange={(value) => onChange({ search: value })}
-        aria-label="Anlagen durchsuchen"
-        placeholder="Nummer, Name, Hersteller, Modell, Kunde oder Kennung suchen…"
-      />
-      <Select
-        value={category}
-        onValueChange={(value) => {
-          const next =
-            value === 'all' ? value : EQUIPMENT_CATEGORIES.find((candidate) => candidate === value);
-          if (next) onChange({ category: next });
-        }}
-      >
-        <SelectTrigger className="w-full md:w-64" aria-label="Anlagen nach Kategorie filtern">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Alle Kategorien</SelectItem>
-          {EQUIPMENT_CATEGORIES.map((value) => (
-            <SelectItem key={value} value={value}>
-              {EQUIPMENT_CATEGORY_LABELS[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        type="button"
-        variant={includeArchived ? 'secondary' : 'outline'}
-        onClick={() => onChange({ includeArchived: !includeArchived })}
-      >
-        Archivierte {includeArchived ? 'ausblenden' : 'anzeigen'}
-      </Button>
-    </div>
+    <EquipmentListBar
+      search={
+        <SearchInput
+          value={search}
+          onValueChange={(value) => onChange({ search: value })}
+          aria-label="Anlagen durchsuchen"
+          placeholder="Nummer, Name, Hersteller, Modell, Kunde oder Kennung suchen…"
+        />
+      }
+      category={
+        <Select
+          value={category}
+          onValueChange={(value) => {
+            const next =
+              value === 'all' ? value : EQUIPMENT_CATEGORIES.find((candidate) => candidate === value);
+            if (next) onChange({ category: next });
+          }}
+        >
+          <SelectTrigger className="w-full" aria-label="Anlagen nach Kategorie filtern">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Alle Kategorien</SelectItem>
+            {EQUIPMENT_CATEGORIES.map((value) => (
+              <SelectItem key={value} value={value}>
+                {EQUIPMENT_CATEGORY_LABELS[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+      archived={
+        <Button
+          type="button"
+          variant={includeArchived ? 'selected' : 'outline'}
+          onClick={() => onChange({ includeArchived: !includeArchived })}
+        >
+          Archivierte {includeArchived ? 'ausblenden' : 'anzeigen'}
+        </Button>
+      }
+    />
   );
 }
 
@@ -211,7 +217,7 @@ function EquipmentPendingTableRow({ draft }: { draft: EquipmentPendingDraft }): 
 function EquipmentTable({ filtered, visiblePending }: EquipmentRowsProps): ReactElement {
   const router = useRouter();
   return (
-    <div className="hidden rounded-lg border shadow-xs md:block">
+    <div className="hidden rounded-lg border md:block">
       <Table>
         <TableHeader>
           <TableRow>
@@ -319,11 +325,13 @@ function EquipmentEmptyState({
   total,
   query,
   onChangeFilters,
+  onCreate,
 }: {
   hasAnyEquipment: boolean;
   total: number;
   query: EquipmentListFilters;
   onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
+  onCreate: () => void;
 }): ReactElement {
   // `total` 0, not only an empty page: a page past the end of active equipment is no archive case.
   if (
@@ -335,7 +343,6 @@ function EquipmentEmptyState({
   ) {
     return (
       <EmptyState
-        icon={Wrench}
         title="Keine aktiven Anlagen"
         reason="Alle Anlagen sind archiviert."
         onReset={() => onChangeFilters({ includeArchived: true })}
@@ -345,7 +352,6 @@ function EquipmentEmptyState({
   }
   return hasAnyEquipment ? (
     <EmptyState
-      icon={Wrench}
       title="Keine Anlagen gefunden"
       reason={`Zu Suche und Filtern passt keine Anlage.${query.includeArchived ? '' : ' Archivierte Anlagen sind ausgeblendet.'}`}
       // The archive scope stays: it is a view the user chose, and clearing it could empty the list again.
@@ -353,10 +359,13 @@ function EquipmentEmptyState({
     />
   ) : (
     <EmptyState
-      icon={Wrench}
       title="Noch keine Anlagen"
       reason="Hier stehen die bei deinen Kunden eingebauten Heizungen, Wärmepumpen und Geräte."
-      nextStep="Erfasse die erste über „Anlage erfassen“."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Erste Anlage erfassen
+        </Button>
+      }
     />
   );
 }
@@ -397,6 +406,7 @@ function EquipmentListResults({
   });
   const page = live.data ?? initialPage;
   const { showBanner } = useBanner();
+  const [createOpen, setCreateOpen] = useState(false);
   const [pendingCreates, setPendingCreates] = useState<EquipmentPendingDraft[]>([]);
   const liveRefresh = live.refresh;
   const liveInvalidate = live.invalidate;
@@ -422,9 +432,10 @@ function EquipmentListResults({
   return (
     <UsableContent name="anlagen" count={page.equipment.length}>
       {live.isStale && (
-        <SectionError onRetry={live.replace}>
-          Die angezeigten Anlagendaten konnten nicht aktualisiert werden.
-        </SectionError>
+        <SectionError
+          title="Die angezeigten Anlagendaten konnten nicht aktualisiert werden"
+          onRetry={live.replace}
+        />
       )}
       {page.equipment.length === 0 && visiblePending.length === 0 ? (
         <EquipmentEmptyState
@@ -432,6 +443,7 @@ function EquipmentListResults({
           total={page.total}
           query={query}
           onChangeFilters={onChangeFilters}
+          onCreate={() => setCreateOpen(true)}
         />
       ) : (
         <>
@@ -446,21 +458,25 @@ function EquipmentListResults({
         busy={busy}
         onPageChange={onPageChange}
       />
+      {createOpen && <EquipmentCreateDialog onOpenChange={setCreateOpen} />}
     </UsableContent>
   );
 }
 
-export function EquipmentCreateButton(): ReactElement {
+function EquipmentCreateDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }): ReactElement {
+  return (
+    <EquipmentFormDialog open onOpenChange={onOpenChange} mode="create" onSubmitted={submissions.announce} />
+  );
+}
+
+export function EquipmentCreateButton({ children }: { children: ReactNode }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
-        <Plus className="size-4" />
-        Anlage erfassen
+        {children}
       </Button>
-      {open && (
-        <EquipmentFormDialog open onOpenChange={setOpen} mode="create" onSubmitted={submissions.announce} />
-      )}
+      {open && <EquipmentCreateDialog onOpenChange={setOpen} />}
     </>
   );
 }

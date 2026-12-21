@@ -45,9 +45,8 @@ export function PersonnelLifecycleHeader({ lifecycle, canAdministerAccess }: Per
 
       <InlinePending active={view.isRefreshing} label="Personalprozess wird aktualisiert" />
       {view.isStale ? (
-        <SectionError onRetry={view.replace}>
-          Der Personalprozess konnte nicht aktualisiert werden. Der zuletzt geladene Stand bleibt sichtbar.
-          Bitte lade die Ansicht erneut.
+        <SectionError title="Der Personalprozess konnte nicht aktualisiert werden" onRetry={view.replace}>
+          Der zuletzt geladene Stand bleibt sichtbar.
         </SectionError>
       ) : null}
     </>

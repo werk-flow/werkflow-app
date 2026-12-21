@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { PlusCircle, UserPlus } from 'lucide-react';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Button } from '@/components/ui/button';
+import { SwitcherSelect } from '@/components/ui/switcher-select';
 import { useOrganization } from './organization-context';
 import { useSidebar } from '@/components/sidebar/app-shell';
 import { CreateOrgDialog } from './create-org-dialog';
@@ -21,7 +20,6 @@ export function OrganizationSwitcher() {
     memberships.find((membership) => membership.orgId === activeOrgId && canAdminister(membership.role)) ??
     memberships.find((membership) => canAdminister(membership.role))
   )?.orgId;
-  const hasAdminMembership = adminOrganizationId !== undefined;
 
   const handleChange = async (value: string) => {
     if (!value || value === activeOrgId) return;
@@ -31,10 +29,11 @@ export function OrganizationSwitcher() {
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <SearchableSelect
+    <>
+      <SwitcherSelect
         id="organization-switcher"
         ariaLabel="Organisation wählen"
+        listLabel="Deine Organisationen"
         options={memberships.map((org) => ({
           value: org.orgId,
           label: org.name,
@@ -43,36 +42,24 @@ export function OrganizationSwitcher() {
         value={activeOrgId ?? ''}
         onChange={(value) => void handleChange(value)}
         placeholder="Organisation wählen"
-        searchPlaceholder="Organisation suchen …"
+        searchPlaceholder="Name suchen …"
         emptyMessage="Keine Organisation gefunden"
         disabled={isLoading || isSwitchingOrg || memberships.length === 0}
+        // Admins create organizations; everyone else joins one with its code.
+        action={
+          adminOrganizationId
+            ? {
+                label: 'Organisation erstellen',
+                icon: <PlusCircle className="size-4" />,
+                onClick: () => setIsCreateDialogOpen(true),
+              }
+            : {
+                label: 'Organisation beitreten',
+                icon: <UserPlus className="size-4" />,
+                onClick: () => setIsJoinDialogOpen(true),
+              }
+        }
       />
-
-      {/* Admin users create organizations; they do not join via org code */}
-      {hasAdminMembership && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
-          onClick={() => setIsCreateDialogOpen(true)}
-        >
-          <PlusCircle className="size-4" />
-          Organisation erstellen
-        </Button>
-      )}
-
-      {/* Non-admin users join organizations via org code */}
-      {!hasAdminMembership && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
-          onClick={() => setIsJoinDialogOpen(true)}
-        >
-          <UserPlus className="size-4" />
-          Organisation beitreten
-        </Button>
-      )}
 
       {adminOrganizationId && (
         <CreateOrgDialog
@@ -82,6 +69,6 @@ export function OrganizationSwitcher() {
         />
       )}
       <JoinOrgDialog open={isJoinDialogOpen} onOpenChange={setIsJoinDialogOpen} />
-    </div>
+    </>
   );
 }

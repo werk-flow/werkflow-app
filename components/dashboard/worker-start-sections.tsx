@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, ChevronRight, ListTodo, WifiOff } from 'lucide-react';
+import { ChevronRight, ListTodo, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { memo, type ReactElement, type ReactNode } from 'react';
 
@@ -15,6 +15,7 @@ import { formatBerlinTime } from '@/lib/utils';
 import type { WorkerStartClockView } from './worker-start-clock';
 import { workerStartRow, type WorkerStartRow } from './worker-start-rows';
 import { EinsaetzeSkeleton, START_ROW_CLASS } from './worker-start-skeleton';
+import { figureClass } from '@/components/ui/figure';
 
 // The three parts of a field worker's start page, from what the page hands
 // them; worker-start-content.tsx reads the device, the clock and the counts.
@@ -37,7 +38,7 @@ function EinsatzRow({ row }: { row: WorkerStartRow }): ReactElement {
     <Button asChild variant="outline" className={START_ROW_CLASS}>
       <Link href={row.href} prefetch={false} data-row-id={row.jobId}>
         <div className="min-w-0 space-y-0.5">
-          <p className="text-sm font-medium tabular-nums">{row.time}</p>
+          <p className={figureClass('row')}>{row.time}</p>
           <p className="text-sm">{row.title}</p>
           {row.customer && <p className="truncate text-xs text-muted-foreground">{row.customer}</p>}
           {row.place && <p className="text-xs wrap-anywhere text-muted-foreground">{row.place}</p>}
@@ -69,7 +70,6 @@ function dayContent(stored: StoredToday): ReactElement {
   const { assignments } = stored.snapshot;
   return assignments.length === 0 ? (
     <EmptyState
-      icon={CalendarClock}
       title="Keine Einsätze heute"
       reason="Heute ist nichts für dich geplant."
       nextStep="Erwartest du einen Einsatz, frag im Büro nach."
@@ -103,7 +103,6 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
   if (ended)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Einsätze mehr auf diesem Gerät"
         reason="Der Tag, den dein Gerät gespeichert hatte, ist vorbei."
         action={reloadAction('Neu laden')}
@@ -112,7 +111,6 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
   if (settled && !online)
     return (
       <EmptyState
-        icon={WifiOff}
         title="Keine Einsätze auf diesem Gerät"
         reason="Du bist offline, und dein Gerät hat den heutigen Tag noch nicht gespeichert."
         nextStep="Sobald du wieder Netz hast, erscheinen deine Einsätze hier."
@@ -121,7 +119,6 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
   if (settled && waited)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Einsätze auf diesem Gerät"
         reason="Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden."
         action={reloadAction('Für offline neu laden')}

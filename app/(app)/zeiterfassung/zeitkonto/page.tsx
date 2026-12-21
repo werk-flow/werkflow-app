@@ -1,4 +1,3 @@
-import { Clock3 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -15,6 +14,8 @@ import {
   OVERVIEW_PERIOD_LIMIT,
   type TimeAccountOverview,
 } from '@/lib/time-accounts/overview-queries';
+import { EmptyState } from '@/components/ui/empty-state';
+import { figureClass } from '@/components/ui/figure';
 
 export default async function TimeAccountPage() {
   const overview = await getTimeAccountOverview();
@@ -35,9 +36,7 @@ export default async function TimeAccountPage() {
       {overview.success ? (
         <TimeAccountOverviewContent overview={overview.data} />
       ) : (
-        <RegionLoadError title="Dein Zeitkonto konnte nicht geladen werden">
-          Saldo und Monatswerte sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Dein Zeitkonto konnte nicht geladen werden" />
       )}
     </div>
   );
@@ -47,21 +46,18 @@ function TimeAccountOverviewContent({ overview }: { overview: TimeAccountOvervie
   return (
     <>
       {!overview.account ? (
-        <Card>
-          <CardContent className="flex items-center gap-3 py-6 text-sm text-muted-foreground">
-            <Clock3 className="size-5" /> Dein Zeitkonto wurde noch nicht eröffnet. Die Zeiterfassung
-            funktioniert unverändert weiter.
-          </CardContent>
-        </Card>
+        <EmptyState
+          title="Noch kein Zeitkonto"
+          reason="Dein Zeitkonto wurde noch nicht eröffnet. Deine Zeiten werden trotzdem erfasst."
+          nextStep="Ein Admin eröffnet es unter „Zeitregeln & Lohnexport“."
+        />
       ) : (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Aktueller Saldo</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-semibold tabular-nums">
-              {formatMinutes(overview.account.currentBalanceMinutes)}
-            </p>
+            <p className={figureClass('key')}>{formatMinutes(overview.account.currentBalanceMinutes)}</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Eröffnet am {formatGermanDate(overview.account.openedOn)}
             </p>

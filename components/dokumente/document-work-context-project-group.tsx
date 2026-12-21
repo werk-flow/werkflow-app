@@ -43,7 +43,7 @@ function WorkContextProjectHeaderRow({
   projectHref,
 }: WorkContextProjectHeaderRowProps): ReactElement {
   return (
-    <TableRow interactive className="bg-panel/30" onClick={() => onToggle(rowId)}>
+    <TableRow interactive onClick={() => onToggle(rowId)}>
       <TableCell className="w-[44px] pr-0">
         <PlainButton
           type="button"
@@ -64,7 +64,9 @@ function WorkContextProjectHeaderRow({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {group.project.projectNumber && (
-                <span className="font-mono text-xs text-muted-foreground">{group.project.projectNumber}</span>
+                <span className="tabular-nums text-xs text-muted-foreground">
+                  {group.project.projectNumber}
+                </span>
               )}
               <span className="truncate font-medium">{getProjectDisplayTitle(group.project)}</span>
             </div>
@@ -104,14 +106,14 @@ function WorkContextProjectJobRows({
 
   return (
     <>
-      <TableRow className="bg-panel/10">
+      <TableRow>
         <TableCell className="w-[44px]" />
         <TableCell className="pl-10">
           <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {jobGroup.job.jobNumber && (
-                  <span className="font-mono text-xs text-muted-foreground">{jobGroup.job.jobNumber}</span>
+                  <span className="tabular-nums text-xs text-muted-foreground">{jobGroup.job.jobNumber}</span>
                 )}
                 <span className="truncate text-sm font-medium">{getJobDisplayTitle(jobGroup.job)}</span>
               </div>
@@ -158,12 +160,12 @@ function WorkContextProjectJobCard({
 
   return (
     <div className="space-y-2">
-      <div className="rounded-lg border bg-panel/10 px-3 py-2">
+      <div className="rounded-lg border px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {jobGroup.job.jobNumber && (
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
                   {jobGroup.job.jobNumber}
                 </span>
               )}
@@ -252,7 +254,7 @@ export function WorkContextProjectGroupCard({
 
   return (
     <div className="space-y-2">
-      <ListRow interactive className="items-start gap-2 bg-panel/30" onClick={() => onToggle(rowId)}>
+      <ListRow interactive className="items-start gap-2" onClick={() => onToggle(rowId)}>
         <PlainButton
           type="button"
           onClick={(event) => onToggle(rowId, event)}
@@ -269,7 +271,7 @@ export function WorkContextProjectGroupCard({
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center gap-2">
             {group.project.projectNumber && (
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
                 {group.project.projectNumber}
               </span>
             )}

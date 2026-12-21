@@ -52,7 +52,7 @@ const hang = (name: string, when: (args: Record<string, unknown>) => boolean = (
   const events = await readTurn(world, await postTurn('Hallo'));
   world.rpc = answerOf;
   assert.equal(events.at(-1)?.failure, 'interrupted', 'a hanging cost write must end the turn');
-  assert.equal(events.at(-1)?.message, 'Die Antwort wurde unterbrochen. Versuch es noch einmal.');
+  assert.equal(events.at(-1)?.message, 'Die Verbindung zu WerkFlow KI ist abgebrochen.');
   assert.deepEqual(runStatus(), ['reserved'], 'a cost write past its limit must keep the provisional charge');
   assert.equal(answerItem()?.status, 'failed');
 }

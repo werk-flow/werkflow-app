@@ -3,6 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
 import { CLOCK_ORGANIZATION_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
@@ -16,9 +17,8 @@ declare global {
 
 async function mountClock(page: Page, options: { withStyles?: boolean } = {}): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-  if (!bundle || !css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -31,7 +31,7 @@ async function mountClock(page: Page, options: { withStyles?: boolean } = {}): P
     window.uiContractFixture = 'clock';
     window.clockContract = { transitions: [], directResult: null, resolveTransition: null };
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 }
 
 const RESUME_JOB = {
@@ -165,8 +165,10 @@ test('the clock dock publishes its height for the layout reserve, keeps its butt
     const rect = element.getBoundingClientRect();
     return { bottom: rect.bottom, width: rect.width };
   });
-  expect(box.bottom).toBe(812);
+  // It stands on the phone's 72 px tab bar, with the button in the bar's free middle.
+  expect(box.bottom).toBe(812 - 72);
   expect(box.width).toBe(375);
+  expect(await buttonBox('Laufende Zeiterfassung öffnen')).toEqual({ x: (375 - 56) / 2, y: 812 - 72 + 8 });
   const keyTops = await Promise.all(
     ['Weiter: Arbeit · Heizungswartung Müller · A-2026-0142 · Familie Müller', 'Weiter ohne Auftrag'].map(
       async (name) =>
@@ -224,16 +226,18 @@ test('with the app stylesheet at phone width every clock action is a 44 px targe
       scrollerTop: scroller.top,
       scrollerBottom: scroller.bottom,
       borderColor: style.borderTopColor,
+      background: style.backgroundColor,
       boxShadow: style.boxShadow,
     };
   });
-  // Selection is drawn inside the tile's box (an orange border), never as an
-  // outer ring the scroll container would clip on the first row. The border
-  // check also pins that the global border-color rule stays in the base layer.
+  // Selection is the tile's own fill, never an outer ring the scroll container
+  // would clip on the first row. The border check also pins that the global
+  // border-color rule stays in the base layer.
   expect(geometry.tileTop).toBeGreaterThanOrEqual(geometry.scrollerTop);
   expect(geometry.tileBottom).toBeLessThanOrEqual(geometry.scrollerBottom);
-  expect(geometry.borderColor).toBe('rgb(255, 121, 0)');
-  expect(geometry.boxShadow).not.toContain('rgb(255, 121, 0)');
+  expect(geometry.background).toBe('rgb(233, 246, 255)');
+  expect(geometry.borderColor).toBe('rgba(0, 0, 0, 0)');
+  expect(geometry.boxShadow).toBe('none');
 });
 
 test('unknown clock state blocks real controls and direct calls until the canonical session loads', async ({
@@ -424,9 +428,7 @@ for (const failure of ['http-error', 'wrong-organization'] as const) {
     );
     await mountClock(page);
     await expect(
-      page
-        .getByRole('alert')
-        .getByText('Der Zeitstatus konnte nicht sicher geladen werden.', { exact: true }),
+      page.getByRole('alert').getByText('Der Zeitstatus konnte nicht sicher geladen werden', { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Zeiterfassung starten', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Direkter Startversuch' }).click();
@@ -439,7 +441,7 @@ for (const failure of ['http-error', 'wrong-organization'] as const) {
     await expect(dialog.getByRole('button', { name: 'Starten', exact: true })).toBeDisabled();
     await expect(dialog.getByRole('status')).toHaveText('Der Zeitstatus konnte nicht sicher geladen werden.');
     recover = true;
-    await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Erfassung beenden', exact: true })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Aktivität wechseln', exact: true })).toBeEnabled();

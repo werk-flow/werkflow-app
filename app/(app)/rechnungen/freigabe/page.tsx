@@ -41,11 +41,7 @@ async function ReleaseQueueData({ organizationId }: { organizationId: string }) 
     );
   }
   if (!entries) {
-    return (
-      <RegionLoadError title="Die Freigabe konnte nicht geladen werden">
-        Die vorgelegten Rechnungen sind gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die Freigabe konnte nicht geladen werden" />;
   }
   return <ReleaseQueue entries={entries} />;
 }

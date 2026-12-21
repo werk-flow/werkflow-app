@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-11T09:00:00Z'));
@@ -9,9 +10,9 @@ test.beforeEach(async ({ page }) => {
 function focusPaint(element: HTMLElement | SVGElement) {
   const style = getComputedStyle(element);
   const probe = document.createElement('span');
-  probe.style.color = style.getPropertyValue('--focus-indicator');
+  probe.style.color = style.getPropertyValue('--ring');
   document.body.append(probe);
-  const neutral = getComputedStyle(probe).color;
+  const ring = getComputedStyle(probe).color;
   probe.remove();
   return {
     visible: element.matches(':focus-visible'),
@@ -20,7 +21,9 @@ function focusPaint(element: HTMLElement | SVGElement) {
     outline: style.outlineStyle,
     outlineColor: style.outlineColor,
     shadow: style.boxShadow,
-    neutral,
+    ring,
+    /** What a focused field draws inside its frame, so that the frame reads 2 px wide. */
+    frame: `${ring} 0px 0px 0px 1px inset`,
     width: element.getBoundingClientRect().width,
   };
 }
@@ -67,7 +70,7 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
   for (const width of [375, 1280]) {
     test.describe(`focus at ${width} in ${colorScheme}`, () => {
       test.beforeEach(async ({ page }) => {
-        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await switchScheme(page, colorScheme, { reducedMotion: 'reduce' });
         await page.setViewportSize({ width, height: 900 });
       });
       test('@ACCEPT e17-focus pointer surfaces and fields', async ({ page }, testInfo) => {
@@ -82,10 +85,11 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
           const target = region.getByLabel(label, { exact: true });
           const before = await target.evaluate(focusPaint);
           await target.click();
-          // A text field may match :focus-visible after a click. Its border is
-          // deliberately quiet, while a pointer-focused surface has no outline.
+          // A text field matches :focus-visible after a click, so its own frame turns blue.
+          // A surface shows nothing for a pointer.
           const after = await target.evaluate(focusPaint);
-          expect(after.shadow, label).toBe(before.shadow);
+          const isField = label === 'Fokusfeld' || label === 'Fokusnotiz';
+          expect(after.shadow, label).toBe(isField ? after.frame : before.shadow);
           expect(after.outline, label).toBe('none');
           if (label === 'Fokusfeld') {
             expect(after.width).toBe(before.width);
@@ -103,7 +107,7 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
             await page.keyboard.press('Shift+Tab');
             await page.keyboard.press('Tab');
             await expect(target).toBeFocused();
-            await expectFocusPaint(target, { outline: 'solid', outlineColor: before.neutral });
+            await expectFocusPaint(target, { outline: 'solid', outlineColor: before.ring });
             await testInfo.attach('profile-focus', {
               body: await region.screenshot(),
               contentType: 'image/png',
@@ -111,10 +115,9 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
           }
         }
         const select = region.getByRole('combobox');
-        const selectShadow = await select.evaluate((element) => getComputedStyle(element).boxShadow);
         await select.click();
         await page.keyboard.press('Escape');
-        expect(await select.evaluate((element) => getComputedStyle(element).boxShadow)).toBe(selectShadow);
+        await expectFocusPaint(select, { outline: 'none' });
       });
       test('@ACCEPT e17-focus invalid and verification-code fields', async ({ page }) => {
         const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
@@ -126,13 +129,13 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         await expect(invalid).toBeFocused();
         const invalidKeyboard = await invalid.evaluate(focusPaint);
         expect(invalidKeyboard.border).not.toBe(invalidBefore.border);
-        expect(invalidKeyboard.border).toBe(invalidKeyboard.neutral);
+        expect(invalidKeyboard.border).toBe(invalidKeyboard.ring);
         await region.getByRole('button', { name: 'Fehler zeigen' }).click();
         await expect(invalid).toBeFocused();
         const invalidAfter = await invalid.evaluate(focusPaint);
         expect(invalidAfter.border).not.toBe(invalidBefore.border);
-        expect(invalidAfter.border).toBe(invalidAfter.neutral);
-        expect(invalidAfter.shadow).toBe(invalidBefore.shadow);
+        expect(invalidAfter.border).toBe(invalidAfter.ring);
+        expect(invalidAfter.shadow).toBe(invalidAfter.frame);
         expect(invalidAfter.outline).toBe('none');
         await expect(region.getByText('Gib eine Bezeichnung ein.', { exact: true })).toBeVisible();
 
@@ -140,11 +143,11 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         const slotBefore = await slot.evaluate(focusPaint);
         await region.getByRole('textbox', { name: 'Bestätigungscode' }).click();
         await expect(slot).toHaveAttribute('data-active', 'true');
-        await expectFocusPaint(slot, { border: slotBefore.neutral });
+        await expectFocusPaint(slot, { border: slotBefore.ring });
         const slotAfter = await slot.evaluate(focusPaint);
         expect(slotAfter.border).not.toBe(slotBefore.border);
-        expect(slotAfter.border).toBe(slotAfter.neutral);
-        expect(slotAfter.shadow).toBe(slotBefore.shadow);
+        expect(slotAfter.border).toBe(slotAfter.ring);
+        expect(slotAfter.shadow).toBe(slotAfter.frame);
         expect(slotAfter.outline).toBe('none');
       });
       test('@ACCEPT e17-focus segmented field submit and calendar pointer', async ({ page }) => {
@@ -160,8 +163,8 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
           expect(await field.evaluate((element) => element.matches(':focus-visible'))).toBe(false);
           const after = await field.evaluate(focusPaint);
           expect(after.border).not.toBe(before.border);
-          expect(after.border).toBe(after.neutral);
-          expect(after.shadow).toBe(before.shadow);
+          expect(after.border).toBe(after.ring);
+          expect(after.shadow).toBe(after.frame);
           expect(after.outline).toBe('none');
         }
         await region.getByRole('button', { name: 'Kalender öffnen' }).click();
@@ -204,18 +207,18 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         const option = page.getByRole('option', { name: 'Eins' });
         await option.hover();
         // Radix can move focus to an option that matches :focus-visible even
-        // after a pointer open. The indicator must follow that state and stay neutral.
+        // after a pointer open. The indicator must follow that state and keep its colour.
         const pointer = await option.evaluate(focusPaint);
         expect(pointer.outline).toBe(pointer.visible ? 'solid' : 'none');
-        if (pointer.visible) expect(pointer.outlineColor).toBe(pointer.neutral);
+        if (pointer.visible) expect(pointer.outlineColor).toBe(pointer.ring);
         await page.keyboard.press('Escape');
         await expect(select).toBeFocused();
         await page.keyboard.press('ArrowDown');
         await expect(option).toBeFocused();
-        await expectFocusPaint(option, { outline: 'solid', outlineColor: pointer.neutral });
+        await expectFocusPaint(option, { outline: 'solid', outlineColor: pointer.ring });
         const after = await option.evaluate(focusPaint);
         expect(after.outline).toBe('solid');
-        expect(after.outlineColor).toBe(after.neutral);
+        expect(after.outlineColor).toBe(after.ring);
       });
       test('@ACCEPT e17-focus keyboard contrast', async ({ page }) => {
         const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });

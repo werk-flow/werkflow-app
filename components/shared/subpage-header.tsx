@@ -22,7 +22,7 @@ export function SubpageHeader({
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
       <div className="min-w-0 max-w-2xl space-y-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-xl font-semibold">{title}</h2>
         {description ? <div className="text-sm text-muted-foreground">{description}</div> : null}
       </div>
       {actions}

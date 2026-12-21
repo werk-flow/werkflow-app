@@ -2,9 +2,8 @@
 
 import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
 
-import { WifiOff } from 'lucide-react';
-
 import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import type { ClockDeviceView, UnsentTimeEvent } from '@/lib/field-sync/device/time-outbox';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { formatBerlinDateTime } from '@/lib/utils';
@@ -44,10 +43,13 @@ export function UnsentStatusBadge({ view }: { view: ClockDeviceView }) {
   const status = unsentChainStatus(view);
   return (
     <span data-clock-unsent={status} className="inline-flex">
-      <StatusPill domain="clockEvent" state={status}>
-        {status === 'pending' && <WifiOff aria-hidden="true" />}
-        {status === 'pending' ? 'Wartet auf Netz' : STOPPED_LABELS[status]}
-      </StatusPill>
+      {status === 'conflict' ? (
+        <Marker name="conflict">{STOPPED_LABELS.conflict}</Marker>
+      ) : (
+        <StatusPill domain="clockEvent" state={status}>
+          {status === 'pending' ? 'Wartet auf Netz' : STOPPED_LABELS[status]}
+        </StatusPill>
+      )}
     </span>
   );
 }

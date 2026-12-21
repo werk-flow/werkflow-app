@@ -2,6 +2,7 @@ Einstellungen
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
+Abonnement & Abrechnung
 Konto & Sicherheit
 Kontobezogene Informationen sowie sicherheitsrelevante Einstellungen.
 Persönliche Einstellungen
@@ -13,4 +14,10 @@ Diese Adresse ist aktuell mit deinem Konto verknüpft.
 E-Mail-Adresse ändern
 Passwort
 Bestätige zuerst dein aktuelles Passwort und hinterlege danach ein neues. Wenn du dein aktuelles Passwort nicht mehr kennst, kannst du den bestehenden Zurücksetzen-Flow verwenden.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

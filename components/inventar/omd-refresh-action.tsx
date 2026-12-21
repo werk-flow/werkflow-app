@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { InventoryOverview } from '@/lib/inventory/types';
+import { INVENTORY_BUTTONS } from './inventory-parts';
 
 // Only the office opens it; its module downloads on the first open while the button shows it is pending.
 const OmdRefreshDialog = lazyDialog(() => import('./omd-refresh-dialog').then((mod) => mod.OmdRefreshDialog));
@@ -17,8 +17,7 @@ export function OmdRefreshAction({ suppliers }: { suppliers: InventoryOverview['
   return (
     <>
       <Button variant="outline" className="gap-2" onClick={() => setOpen(true)} pending={waiting}>
-        <RefreshCw className="size-4" />
-        Preise vom Großhandel holen
+        {INVENTORY_BUTTONS.prices}
       </Button>
       <OmdRefreshDialog.Dialog open={open} onOpenChange={setOpen} suppliers={suppliers} />
     </>

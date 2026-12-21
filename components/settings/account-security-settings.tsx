@@ -16,9 +16,7 @@ export function AccountSecuritySettings({ initialEmailChangeState }: AccountSecu
       {initialEmailChangeState ? (
         <EmailChangeCard initialState={initialEmailChangeState} />
       ) : (
-        <RegionLoadError title="E-Mail-Adresse">
-          Der Stand deiner E-Mail-Änderung konnte nicht geladen werden.
-        </RegionLoadError>
+        <RegionLoadError title="Der Stand deiner E-Mail-Änderung konnte nicht geladen werden" />
       )}
       <PasswordChangeCard />
     </div>

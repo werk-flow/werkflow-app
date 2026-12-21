@@ -12,6 +12,7 @@ import type {
   DocumentLibraryView,
 } from '@/lib/documents/types';
 import { DocumentLibraryFilterPanel } from './document-library-filter-panel';
+import { DocumentLibraryToolbarCard } from './document-library-layout';
 
 type DocumentLibraryToolbarProps = {
   visibleView: DocumentLibraryView;
@@ -20,8 +21,6 @@ type DocumentLibraryToolbarProps = {
   linkFilter: DocumentLibraryLinkFilter;
   /** The view buttons and the trash button, rendered above the search row. */
   viewSwitch: ReactNode;
-  /** The batch actions of the current selection, or nothing. */
-  selectionActions: ReactNode;
   onSearchQueryChange: (searchQuery: string) => void;
   /** Applies the typed query; without an argument the current field value. */
   onSubmitSearch: (query?: string) => void;
@@ -29,14 +28,13 @@ type DocumentLibraryToolbarProps = {
   onLinkFilterChange: (linkFilter: DocumentLibraryLinkFilter) => void;
 };
 
-/** The library's toolbar card: view switch, search, selection actions and the filter panel. */
+/** The library's toolbar card: view switch, search and the filter panel. */
 export function DocumentLibraryToolbar({
   visibleView,
   searchQuery,
   category,
   linkFilter,
   viewSwitch,
-  selectionActions,
   onSearchQueryChange,
   onSubmitSearch,
   onCategoryChange,
@@ -46,12 +44,10 @@ export function DocumentLibraryToolbar({
   const activeFilterCount = (category !== 'all' ? 1 : 0) + (linkFilter !== 'all' ? 1 : 0);
 
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-3">
-      {viewSwitch}
-
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
+    <DocumentLibraryToolbarCard
+      viewSwitch={viewSwitch}
+      search={
         <form
-          className="min-w-0 flex-1"
           onSubmit={(event) => {
             event.preventDefault();
             onSubmitSearch();
@@ -68,12 +64,11 @@ export function DocumentLibraryToolbar({
             aria-label="Dokumente suchen"
           />
         </form>
-
-        {selectionActions}
-
+      }
+      actions={
         <Button
           type="button"
-          variant={filterPanelOpen ? 'secondary' : 'outline'}
+          variant={filterPanelOpen ? 'selected' : 'outline'}
           onClick={() => setFilterPanelOpen((current) => !current)}
           className="h-9 shrink-0"
         >
@@ -85,8 +80,8 @@ export function DocumentLibraryToolbar({
             </CountBadge>
           )}
         </Button>
-      </div>
-
+      }
+    >
       {filterPanelOpen && (
         <DocumentLibraryFilterPanel
           visibleView={visibleView}
@@ -96,6 +91,6 @@ export function DocumentLibraryToolbar({
           onLinkFilterChange={onLinkFilterChange}
         />
       )}
-    </div>
+    </DocumentLibraryToolbarCard>
   );
 }

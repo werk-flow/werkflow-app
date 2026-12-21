@@ -48,7 +48,7 @@ export function JobDetailOverview({
           <WorkLifecycleLoadError />
         )}
         {handoverWorkspace === null && (
-          <RegionLoadError className="mt-4">Die Übergabe konnte nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Die Übergabe konnte nicht geladen werden" className="mt-4" />
         )}
         {handoverWorkspace !== null && handoverWorkspace !== 'not_reviewer' && (
           <div className="mt-4">

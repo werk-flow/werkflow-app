@@ -28,9 +28,10 @@ const SOURCES: WorkerStartSources = {
 function WorkerStartLoadError(): ReactElement {
   return (
     <div className="mx-auto max-w-3xl">
-      <SectionError onRetry={() => window.location.reload()}>
-        Deine Startseite konnte nicht geladen werden. Bitte lade die Seite neu.
-      </SectionError>
+      <SectionError
+        title="Deine Startseite konnte nicht geladen werden"
+        onRetry={() => window.location.reload()}
+      />
     </div>
   );
 }
@@ -55,7 +56,7 @@ const WorkerStartContent = lazy(loadWorkerStartContent);
  * The start page of a field worker (`employee`): today, the clock and the own Aufgaben, then
  * „Bereitschaft jetzt“, which every role's dashboard shows (on-call-now-card.tsx). It also mounts
  * E7's refresh of the day the phone keeps, so the page references one client module for the role:
- * the phone header's link prefetches this page's code on every cold start.
+ * the phone tab bar's link prefetches this page's code on every cold start.
  */
 export function WorkerStart(): ReactElement {
   return (

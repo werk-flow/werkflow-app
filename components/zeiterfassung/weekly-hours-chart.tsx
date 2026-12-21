@@ -27,6 +27,8 @@ const GRID_HOURS = [2, 4, 6, 8, 10, 12];
 const MIN_AXIS_CEILING_MINUTES = 8 * 60;
 const BAR_HEIGHT = 180;
 const LABEL_AREA = 24;
+/** The page shows between two parts of a bar (`gap-0.5`): their colours are equally light. */
+const PART_GAP = 2;
 
 type WeeklyHoursChartBarsProps = {
   data: DayData[];
@@ -63,15 +65,16 @@ function WeeklyHoursChartBars({ data, todayIndex, narrowBars, minutesToPx }: Wee
           >
             <div
               className={cn(
-                'flex flex-col-reverse overflow-hidden rounded-t-sm',
+                'flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-sm',
                 narrowBars ? 'w-full max-w-[66px]' : 'w-[85%]',
-                isToday && 'ring-1 ring-foreground/15',
+                isToday && 'ring-1 ring-primary-text',
               )}
-              style={{ height: workPx + breakPx + overtimePx }}
             >
-              {workPx > 0 && <div className="w-full shrink-0 bg-success" style={{ height: workPx }} />}
-              {breakPx > 0 && <div className="w-full shrink-0 bg-warning" style={{ height: breakPx }} />}
-              {overtimePx > 0 && <div className="w-full shrink-0 bg-info" style={{ height: overtimePx }} />}
+              {workPx > 0 && <div className="w-full shrink-0 bg-success-mid" style={{ height: workPx }} />}
+              {breakPx > 0 && <div className="w-full shrink-0 bg-warning-mid" style={{ height: breakPx }} />}
+              {overtimePx > 0 && (
+                <div className="w-full shrink-0 bg-info-mid" style={{ height: overtimePx }} />
+              )}
             </div>
           </div>
         );
@@ -111,15 +114,15 @@ function WeeklyHoursChartLegend() {
   return (
     <div className="mt-2 flex items-center justify-center gap-4 text-xs text-muted-foreground">
       <span className="flex items-center gap-1">
-        <span className="inline-block h-2 w-2 rounded-full bg-success" />
+        <span className="inline-block h-2 w-2 rounded-full bg-success-mid" />
         Arbeitszeit
       </span>
       <span className="flex items-center gap-1">
-        <span className="inline-block h-2 w-2 rounded-full bg-warning" />
+        <span className="inline-block h-2 w-2 rounded-full bg-warning-mid" />
         Pause
       </span>
       <span className="flex items-center gap-1">
-        <span className="inline-block h-2 w-2 rounded-full bg-info" />
+        <span className="inline-block h-2 w-2 rounded-full bg-info-mid" />
         Überstunden
       </span>
     </div>
@@ -171,7 +174,7 @@ function WeeklyHoursChartGrid({
       {gridLines.map((h) => (
         <div
           key={`grid-${h}`}
-          className="pointer-events-none absolute z-10 border-t border-dashed border-muted-foreground/15"
+          className="pointer-events-none absolute z-10 border-t border-dashed border-border"
           style={{
             bottom: LABEL_AREA + minutesToPx(h * 60),
             left: 28,
@@ -215,10 +218,11 @@ export function WeeklyHoursChart({
 
   const gridLines = useMemo(() => GRID_HOURS.filter((h) => h * 60 <= maxMinutes), [maxMinutes]);
 
+  // Hidden while empty: the page says why there is no week to chart.
   if (!data.length) return null;
 
-  // Helper: convert minutes to px offset from bottom of bar area
-  const minutesToPx = (mins: number) => (mins / maxMinutes) * BAR_HEIGHT;
+  // Helper: convert minutes to px offset from bottom of bar area. A full bar leaves room for its two gaps.
+  const minutesToPx = (mins: number) => (mins / maxMinutes) * (BAR_HEIGHT - 2 * PART_GAP);
 
   return (
     <div className={cn('isolate w-full overflow-hidden', className)}>
@@ -250,6 +254,7 @@ export function WeeklyHoursChart({
 /* The week's Berufsschule days: each counts with its normal target (werk-flow/werkflow-planning#165). */
 function WeeklySchoolDays({ weekTargets }: { weekTargets: DailyTarget[] | undefined }) {
   const schoolDays = (weekTargets ?? []).filter((target) => target.absence?.type === 'school');
+  // Hidden while empty: a week without Berufsschule needs no note.
   if (schoolDays.length === 0) return null;
   return (
     <p className="mt-2 text-center text-xs text-muted-foreground">

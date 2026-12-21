@@ -8,14 +8,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** Route loading state of every handover page: the shell, header and section card of `WorkHandoverPage`. */
 export function WorkHandoverPageSkeleton(): ReactElement {
   return (
-    <PageShell className="bg-muted/20">
+    <PageShell>
       <DetailPageHeader
         breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Übergabeprüfung' }]}
         title={<Skeleton className="h-7 w-64 max-w-full" />}
         subtitle="Übergabeprüfung"
       />
       <PageBody maxWidth="wide">
-        <Card className="gap-0 border py-0 shadow-xs" role="status" aria-label="Übergabe wird geladen">
+        <Card className="gap-0 border py-0" role="status" aria-label="Übergabe wird geladen">
           <div className="space-y-5 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

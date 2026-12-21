@@ -461,7 +461,7 @@ export function toJobInstructionItem(row: JobInstructionItemRow): JobInstruction
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   nicht_bearbeitet: 'Nicht bearbeitet',
-  in_bearbeitung: 'In Bearbeitung',
+  in_bearbeitung: 'In Ausführung',
   fertig: 'Fertig',
   geparkt: 'Geparkt',
 };
@@ -474,7 +474,7 @@ export const JOB_PRIORITY_LABELS: Record<JobPriority, string> = {
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   nicht_begonnen: 'Nicht begonnen',
-  in_bearbeitung: 'In Bearbeitung',
+  in_bearbeitung: 'In Ausführung',
   abgeschlossen: 'Abgeschlossen',
   geparkt: 'Geparkt',
 };

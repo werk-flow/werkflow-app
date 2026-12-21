@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
+import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { OrgRole } from '@/lib/roles';
@@ -10,10 +11,12 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
+    sidebarTasksOpen?: boolean;
   }
 }
 
-const ORGANIZATION = 'organization-one';
+// Match the organization the harness gives the attention count provider.
+const ORGANIZATION = 'org-a';
 
 /**
  * The real app shell of one member, with the most a sidebar shows: the WerkFlow KI entry of a
@@ -36,11 +39,29 @@ export function SidebarFitContractFixture(): ReactElement {
         initialActiveOrgCookieNeedsSync={false}
       >
         <OpenDialogProvider>
-          <AppShell initialOrganizationId={ORGANIZATION} serverNavEntry={aiNavEntry([ORGANIZATION])}>
+          <AppShell
+            initialOrganizationId={ORGANIZATION}
+            initialAttentionCounts={{
+              actionableCount: window.sidebarTasksOpen ? 7 : 0,
+              approvalsCount: 0,
+              unreadNotificationCount: 0,
+            }}
+            serverNavEntry={aiNavEntry([ORGANIZATION])}
+          >
             <h1>Komponentenverträge</h1>
           </AppShell>
         </OpenDialogProvider>
       </OrganizationProvider>
     </BannerProvider>
+  );
+}
+
+/** The layout's static shell, the first frame of a page load before the member is known. */
+export function AppShellSkeletonContractFixture(): ReactElement {
+  return (
+    <>
+      <AppShellSkeleton />
+      <h1 className="sr-only">Komponentenverträge</h1>
+    </>
   );
 }

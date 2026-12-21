@@ -90,7 +90,7 @@ export function WorkArtifactsSection({
     <section
       id="arbeitsnachweise"
       data-testid="work-artifacts-section"
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
+      className="rounded-lg border bg-card p-4 sm:p-5"
     >
       <WorkArtifactsSectionHeader readOnly={readOnly} isManager={isManager} onCreate={open.create} />
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
@@ -297,7 +297,7 @@ function WorkArtifactList({
           data-artifact-id={artifact.id}
           disabled={!hydrated}
           onClick={() => onSelect(artifact.id)}
-          className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/40"
+          className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-hover"
         >
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{artifact.currentRevision.title}</p>

@@ -17,15 +17,21 @@ export const LIST_ROW_BASE_CLASS =
 /** A row inside a divided container (a card's `divide-y` list): no box of its own. */
 export const LIST_ROW_PLAIN_CLASS = 'block px-4 py-3';
 export const LIST_ROW_INTERACTIVE_CLASS = cn(
-  'cursor-pointer transition-colors hover:bg-hover/50 focus-surface',
+  'cursor-pointer transition-colors hover:bg-hover focus-surface',
   PRESS_FEEDBACK_CLASS,
 );
 
-export type ListRowVariant = 'card' | 'plain';
+const LIST_ROW_VARIANTS = {
+  card: LIST_ROW_BASE_CLASS,
+  plain: LIST_ROW_PLAIN_CLASS,
+  panel: 'flex min-h-11 items-center gap-2 rounded-lg bg-panel p-3.5 md:px-4 md:py-3.5',
+} as const;
+
+export type ListRowVariant = keyof typeof LIST_ROW_VARIANTS;
 
 type ListRowProps = React.HTMLAttributes<HTMLDivElement> & {
   interactive?: boolean | undefined;
-  /** `card` (default) is the bordered mobile row; `plain` is a row inside a divided container. */
+  /** A bordered mobile card by default, a plain row in a divided list, or a panel without a border. */
   variant?: ListRowVariant;
   /** Render as the child element (a `Link`), keeping the row classes. */
   asChild?: boolean;
@@ -43,8 +49,10 @@ export function listRowClassName(
   variant: ListRowVariant = 'card',
 ): string {
   return cn(
-    variant === 'plain' ? LIST_ROW_PLAIN_CLASS : LIST_ROW_BASE_CLASS,
+    LIST_ROW_VARIANTS[variant],
     interactive && LIST_ROW_INTERACTIVE_CLASS,
+    // A panel already sits on a tint, so its hover takes the next one: a chat's suggestions.
+    interactive && variant === 'panel' && 'hover:bg-hover-ghost',
     FIELD_WORKER_ROW_LINK_CLASS,
     className,
   );

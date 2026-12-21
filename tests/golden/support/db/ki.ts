@@ -49,14 +49,17 @@ async function createMissingUsers(
   for (const user of users) if (!created.has(user.id)) await createTestUser(admin, user);
 }
 
-/** Whether the organization is this run's and its set-up finished: switching WerkFlow KI on is its last write. */
+/**
+ * Whether the organization is this run's and its set-up finished: switching WerkFlow KI on is its last
+ * write. Its owner tells the run, because the company of a design review renames it.
+ */
 async function setUpForRun(
   admin: ReturnType<typeof createAdminClient>,
   organizationId: string,
-  name: string,
-  existing: { name: string } | null,
+  ownerId: string,
+  existing: { admin_id: string } | null,
 ): Promise<boolean> {
-  if (existing?.name !== name) return false;
+  if (existing?.admin_id !== ownerId) return false;
   const { data: settings } = await admin
     .from('ai_organization_settings')
     .select('enabled')
@@ -85,11 +88,11 @@ export async function kiOrganizationFor(world: TestWorld): Promise<KiOrganizatio
   };
   const { data: existing } = await admin
     .from('organizations')
-    .select('name')
+    .select('admin_id')
     .eq('id', organizationId)
     .maybeSingle()
     .throwOnError();
-  if (await setUpForRun(admin, organizationId, name, existing)) return { organizationId, users };
+  if (await setUpForRun(admin, organizationId, users.admin.id, existing)) return { organizationId, users };
   // A crashed run's organization, or this run's half set-up one, would still hold the id.
   if (existing) await admin.from('organizations').delete().eq('id', organizationId).throwOnError();
   await createMissingUsers(admin, Object.values(users));
@@ -195,7 +198,7 @@ async function seedKiApproval(
       fields: [
         { label: 'Kurzbeschreibung', value: SEEDED_ANFRAGE.kurzbeschreibung },
         { label: 'Anrufer', value: SEEDED_ANFRAGE.anrufer },
-        { label: 'Telefon', value: SEEDED_ANFRAGE.telefon },
+        { label: 'Telefon', value: SEEDED_ANFRAGE.telefon, check: 'phone' },
         { label: 'Kategorie', value: 'Sonstiges' },
         { label: 'Dringlichkeit', value: 'Hoch' },
       ],

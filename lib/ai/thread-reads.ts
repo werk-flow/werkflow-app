@@ -5,16 +5,19 @@ import type { AiTurnFailure } from '@/lib/ai/turn';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { logError } from '@/lib/logging';
 import { resolveActionContextFor } from '@/lib/org/action-context';
+import { matchedPreview, threadPreview } from '@/lib/ai/thread-preview';
 import { rowFromItem } from '@/lib/ai/thread-rows';
 import {
   type AiThreadEntry,
   type AiThreadSummary,
   type AiThreadWindow,
+  UNTITLED_THREAD,
   aiThreadPageInput,
   aiThreadWindowInput,
   aiToolDetailInput,
 } from '@/lib/ai/thread-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { z } from '@/lib/zod';
 
@@ -49,41 +52,180 @@ function turnFailureSentence(code: string | undefined): string | null {
   return AI_TURN_FAILURE_MESSAGES[isTurnFailure(code) ? code : 'interrupted'];
 }
 
-/** A page of the caller's threads in the organization, with whether more follow. */
+/**
+ * A character the chat list's line keeps (`threadPreview`): neither white space nor a Markdown mark it strips.
+ * Read alike by Postgres `~` and the in-memory admin's JavaScript.
+ */
+const KEPT_BY_THE_LINE = '[^\\s*_~`#>]';
+
+/**
+ * A page of the caller's threads in the organization, with whether more follow. The first page also counts
+ * every thread of theirs (`total`, „Alle N“ on the phone's start); a later page counts none.
+ */
 export async function getAiThreadPage(
   input: z.infer<typeof aiThreadPageInput>,
-): Promise<{ success: true; threads: AiThreadSummary[]; hasMore: boolean } | ActionFailure> {
+): Promise<
+  { success: true; threads: AiThreadSummary[]; hasMore: boolean; total: number | null } | ActionFailure
+> {
   const parsed = aiThreadPageInput.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await resolveActionContextFor(parsed.data.organizationId);
   if (!auth.success) return auth;
   const { orgId, userId } = auth.context;
   const supabase = await createSupabaseServerClient();
+  // Each thread with its last message that keeps a character on the line: white space or Markdown marks alone
+  // (`** **`) never empty it, and an emoji answer still shows. A failed answer without text shows the one before.
+  const before = parsed.data.before;
   let query = supabase
     .from('ai_threads')
-    .select('id, title, updated_at')
+    .select('id, title, updated_at, ai_thread_items(body)', before ? {} : { count: 'exact' })
     .eq('organization_id', orgId)
-    .eq('user_id', userId);
-  const before = parsed.data.before;
+    .eq('user_id', userId)
+    .in('ai_thread_items.kind', ['user_message', 'assistant_message'])
+    .filter('ai_thread_items.body->>text', 'match', KEPT_BY_THE_LINE)
+    .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
+    .limit(1, { referencedTable: 'ai_thread_items' });
   if (before)
     query = query.or(
       `updated_at.lt.${before.updatedAt},and(updated_at.eq.${before.updatedAt},id.gt.${before.id})`,
     );
-  const { data, error } = await query
-    .order('updated_at', { ascending: false })
-    .order('id')
-    .limit(THREAD_PAGE_SIZE + 1);
+  const [{ data, error, count }, waiting] = await Promise.all([
+    query
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .limit(THREAD_PAGE_SIZE + 1),
+    readCompleteRows(
+      (from, to) => pendingApprovalsOf(auth.context).order('id').range(from, to),
+      LIST_ROW_CAP,
+    ),
+  ]);
   if (error) {
     logError('getAiThreadPage: thread read failed', error);
     return { success: false, error: 'load_failed' };
   }
+  if (waiting.error) {
+    logError('getAiThreadPage: waiting card read failed', waiting.error);
+    return { success: false, error: 'load_failed' };
+  }
+  const waitingChanges = Map.groupBy(waiting.data, (approval) => approval.thread_id);
   return {
     success: true,
-    threads: data
-      .slice(0, THREAD_PAGE_SIZE)
-      .map((thread) => ({ id: thread.id, title: thread.title, updatedAt: thread.updated_at })),
+    threads: data.slice(0, THREAD_PAGE_SIZE).map((thread) => {
+      const body = bodySchema.safeParse(thread.ai_thread_items[0]?.body);
+      return {
+        id: thread.id,
+        title: thread.title,
+        updatedAt: thread.updated_at,
+        preview: body.success ? threadPreview(body.data.text) : null,
+        waiting: (waitingChanges.get(thread.id) ?? []).map((approval) => ({
+          key: approval.item_key,
+          expiresAt: approval.expires_at,
+        })),
+      };
+    }),
     hasMore: data.length > THREAD_PAGE_SIZE,
+    total: before ? null : count,
   };
+}
+
+/** A chat of the caller that holds a query, and the line of its latest message that holds it, if one does. */
+export type AiThreadSearchHit = { id: string; title: string; line: string | null };
+
+const MESSAGE_KINDS = ['user_message', 'assistant_message'] as const;
+
+/**
+ * The caller's chats in the organization whose title or message text holds the query (`ilike`), latest
+ * activity first: the first `limit` of them, and how many hold it. Null when a read failed. Like the list,
+ * it runs as the signed-in user, so RLS lets only the author's threads through, and it filters by the
+ * caller and the organization as well.
+ */
+export async function searchAiThreads(
+  caller: { orgId: string; userId: string },
+  query: string,
+  limit: number,
+): Promise<{ hits: AiThreadSearchHit[]; total: number } | null> {
+  const supabase = await createSupabaseServerClient();
+  const pattern = `%${query}%`;
+  const [byTitle, byText] = await Promise.all([
+    readCompleteRows(
+      (from, to) =>
+        supabase
+          .from('ai_threads')
+          .select('id, updated_at')
+          .eq('organization_id', caller.orgId)
+          .eq('user_id', caller.userId)
+          .ilike('title', pattern)
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    readCompleteRows(
+      (from, to) =>
+        supabase
+          .from('ai_threads')
+          .select('id, updated_at, ai_thread_items!inner(sequence)')
+          .eq('organization_id', caller.orgId)
+          .eq('user_id', caller.userId)
+          .in('ai_thread_items.kind', MESSAGE_KINDS)
+          .filter('ai_thread_items.body->>text', 'ilike', pattern)
+          .limit(1, { referencedTable: 'ai_thread_items' })
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+  ]);
+  const failed = byTitle.error ?? byText.error;
+  if (failed) {
+    logError('searchAiThreads: match read failed', failed);
+    return null;
+  }
+  const matched = new Map([...byTitle.data, ...byText.data].map((thread) => [thread.id, thread.updated_at]));
+  const first = [...matched]
+    .toSorted(
+      ([leftId, left], [rightId, right]) => right.localeCompare(left) || leftId.localeCompare(rightId),
+    )
+    .slice(0, limit)
+    .map(([id]) => id);
+  if (first.length === 0) return { hits: [], total: 0 };
+  const { data, error } = await readInBatches(first, (batch) =>
+    supabase
+      .from('ai_threads')
+      .select('id, title, ai_thread_items(body)')
+      .eq('organization_id', caller.orgId)
+      .eq('user_id', caller.userId)
+      .in('id', batch)
+      .in('ai_thread_items.kind', MESSAGE_KINDS)
+      .filter('ai_thread_items.body->>text', 'ilike', pattern)
+      .order('sequence', { referencedTable: 'ai_thread_items', ascending: false })
+      .limit(1, { referencedTable: 'ai_thread_items' }),
+  );
+  if (error) {
+    logError('searchAiThreads: hit read failed', error);
+    return null;
+  }
+  const threads = new Map(data.map((thread) => [thread.id, thread]));
+  const hits = first.flatMap((id) => {
+    const thread = threads.get(id);
+    if (!thread) return [];
+    const body = bodySchema.safeParse(thread.ai_thread_items[0]?.body);
+    const line = body.success ? matchedPreview(body.data.text, query) : null;
+    return [{ id, title: thread.title ?? UNTITLED_THREAD, line }];
+  });
+  return { hits, total: matched.size };
+}
+
+/**
+ * The caller's changes that still wait for them: pending and not expired.
+ * Approvals are server-only: the author's own, read by the service.
+ */
+function pendingApprovalsOf(caller: { orgId: string; userId: string }) {
+  return createSupabaseAdminClient()
+    .from('ai_approvals')
+    .select('thread_id, item_key, expires_at')
+    .eq('organization_id', caller.orgId)
+    .eq('user_id', caller.userId)
+    .eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString());
 }
 
 /**
@@ -144,15 +286,8 @@ async function readWaitingTurnStarts(
   caller: { orgId: string; userId: string },
   threadId: string,
 ): Promise<number[] | 'load_failed'> {
-  // Approvals are server-only: the author's own, read by the service.
-  const waiting = await createSupabaseAdminClient()
-    .from('ai_approvals')
-    .select('item_key')
-    .eq('organization_id', caller.orgId)
-    .eq('user_id', caller.userId)
+  const waiting = await pendingApprovalsOf(caller)
     .eq('thread_id', threadId)
-    .eq('status', 'pending')
-    .gt('expires_at', new Date().toISOString())
     .order('created_at', { ascending: false })
     .limit(WAITING_CHANGES);
   if (waiting.error) {

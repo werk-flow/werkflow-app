@@ -1,5 +1,10 @@
 export type CalendarNavigationView = 'day' | 'week' | 'month';
 
+/** The view the calendar opens with until the caller picks another: the office plans, a field worker reads the day. */
+export function firstCalendarView(isAdminOrManager: boolean): CalendarNavigationView {
+  return isAdminOrManager ? 'week' : 'day';
+}
+
 /**
  * Inclusive local-time instants the calendar reads for one selected date and
  * view. `start` is the first millisecond, `end` the last millisecond of the

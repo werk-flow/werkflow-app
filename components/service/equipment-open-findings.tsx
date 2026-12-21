@@ -48,16 +48,13 @@ export function EquipmentOpenFindingsSection({
   if (!findings && live.isLoading) return null;
   // A failed first read, or a failed refresh of an empty list, has nothing to keep on screen.
   if (!findings || (findings.length === 0 && live.isStale)) {
-    return (
-      <SectionError title="Offene Mängel konnten nicht geladen werden" onRetry={live.replace}>
-        Versuche es in einem Moment erneut.
-      </SectionError>
-    );
+    return <SectionError title="Offene Mängel konnten nicht geladen werden" onRetry={live.replace} />;
   }
+  // Hidden while empty: a warning; the Anlage has no open Mangel.
   if (findings.length === 0) return null;
   return (
     <StaleRegion stale={live.isStale} onRetry={live.replace}>
-      <section className="rounded-lg border p-4 shadow-xs" aria-labelledby="equipment-open-findings">
+      <section className="rounded-lg border p-4" aria-labelledby="equipment-open-findings">
         <div className="flex items-center gap-2">
           <AlertTriangle aria-hidden="true" className="size-4 text-warning-text" />
           <h2 id="equipment-open-findings" className="text-base font-semibold">
@@ -84,7 +81,7 @@ function OpenFindingEntry({ finding }: { finding: EquipmentOpenFinding }): React
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">Wartungsbesuch am {formatGermanDate(finding.visitDate)}</p>
-        <StatusPill domain="openFinding" state={finding.outcome}>
+        <StatusPill domain="maintenanceOutcome" state={finding.outcome}>
           {MAINTENANCE_SCOPE_OUTCOME_LABELS[finding.outcome]}
         </StatusPill>
       </div>

@@ -1,9 +1,11 @@
 'use client';
 
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
-import { ServiceToolbarSkeleton } from '@/components/loading-states/service-cases-page-skeleton';
 import { EQUIPMENT_COLUMNS } from '@/components/service/equipment-list-content';
+import { EquipmentListBar } from '@/components/service/service-list-bars';
+import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
 import { DetailColumns } from '@/components/shared/detail-columns';
+import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 
@@ -11,24 +13,29 @@ import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 export function EquipmentListSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <Skeleton className="h-9 flex-1" />
-        <Skeleton className="h-9 w-full md:w-64" />
-        <Skeleton className="h-9 w-full md:w-36" />
-      </div>
+      <EquipmentListBar
+        search={
+          <>
+            <span role="status" className="sr-only">
+              Anlagen und Geräte werden geladen.
+            </span>
+            <Skeleton className="h-9 w-full" />
+          </>
+        }
+        category={<Skeleton className="h-9 w-full" />}
+        archived={<Skeleton className="h-9 w-full md:w-44" />}
+      />
       <SkeletonList interactive className="md:hidden" />
-      <SkeletonTable columns={EQUIPMENT_COLUMNS} interactive className="hidden shadow-xs md:block" />
+      <SkeletonTable columns={EQUIPMENT_COLUMNS} interactive className="hidden md:block" />
     </div>
   );
 }
 
 export function EquipmentPageSkeleton() {
   return (
-    <div className="space-y-6" role="status" aria-label="Anlagen und Geräte werden geladen">
-      <span className="sr-only">Anlagen und Geräte werden geladen.</span>
-      <ServiceToolbarSkeleton actions={<Skeleton className="h-9 w-40" />} />
+    <ListSubpageSkeleton copy={SERVICE_SUBPAGES.equipment}>
       <EquipmentListSkeleton />
-    </div>
+    </ListSubpageSkeleton>
   );
 }
 

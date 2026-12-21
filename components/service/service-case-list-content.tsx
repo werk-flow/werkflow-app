@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactElement } from 'react';
-import { MapPin, Plus, Siren } from 'lucide-react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -41,6 +41,7 @@ import {
   type ServiceCaseCreateSubmission,
   type ServiceCasePendingDraft,
 } from './service-case-form-dialog';
+import { ServiceCaseListBar } from './service-list-bars';
 import { createSubmissionChannel } from './submission-channel';
 
 const submissions = createSubmissionChannel<ServiceCaseCreateSubmission>();
@@ -161,7 +162,7 @@ function ServiceCaseTable({
   router: ReturnType<typeof useRouter>;
 }): ReactElement {
   return (
-    <div className="hidden rounded-lg border shadow-xs md:block">
+    <div className="hidden rounded-lg border md:block">
       <Table>
         <TableHeader>
           <TableRow>
@@ -246,20 +247,21 @@ export function ServiceCaseListContent({
 
   return (
     <>
-      <div className="flex flex-col gap-3 md:flex-row">
-        <SearchInput
-          wrapperClassName="flex-1"
-          value={shownSearch}
-          onValueChange={(value) => {
-            setStatus(shownStatus);
-            setSearch(value);
-            navigation.navigate({ q: value, page: 1 }, 250);
-          }}
-          aria-label="Servicefälle durchsuchen"
-          placeholder="Nummer, Kunde, Einsatzort oder Anlage suchen…"
-        />
-        {/* Twelve options: at or above ten the registry requires a searchable control. */}
-        <div className="w-full md:w-60">
+      <ServiceCaseListBar
+        search={
+          <SearchInput
+            value={shownSearch}
+            onValueChange={(value) => {
+              setStatus(shownStatus);
+              setSearch(value);
+              navigation.navigate({ q: value, page: 1 }, 250);
+            }}
+            aria-label="Servicefälle durchsuchen"
+            placeholder="Nummer, Kunde, Einsatzort oder Anlage suchen…"
+          />
+        }
+        status={
+          // Twelve options: at or above ten the registry requires a searchable control.
           <SearchableSelect
             ariaLabel="Servicefälle nach Status filtern"
             value={shownStatus}
@@ -274,8 +276,8 @@ export function ServiceCaseListContent({
             searchPlaceholder="Status suchen"
             emptyMessage="Kein passender Status"
           />
-        </div>
-      </div>
+        }
+      />
       <ServiceCaseListResults
         key={`${query.search}|${query.status}|${query.page}`}
         initialPage={initialPage}
@@ -296,25 +298,54 @@ export function ServiceCaseListContent({
 function ServiceCaseEmptyState({
   hasAnyCase,
   onResetFilters,
+  onCreate,
 }: {
   hasAnyCase: boolean;
   onResetFilters: () => void;
+  onCreate: () => void;
 }): ReactElement {
   return hasAnyCase ? (
     <EmptyState
-      icon={Siren}
       title="Keine Servicefälle gefunden"
       reason="Zu Suche und Status passt kein Servicefall."
       onReset={onResetFilters}
     />
   ) : (
     <EmptyState
-      icon={Siren}
       title="Noch keine Servicefälle"
       reason="Ein Servicefall entsteht, wenn eine Störung oder Reparatur gemeldet wird."
-      nextStep="Erfasse den ersten, sobald ein Kunde anruft."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Servicefall erfassen
+        </Button>
+      }
     />
   );
+}
+
+/** The cases on their way to the server, until the list holds them. */
+function usePendingServiceCases(
+  cases: ServiceCasePage['cases'],
+  { refresh, invalidate }: { refresh: () => Promise<void>; invalidate: () => void },
+): ServiceCasePendingDraft[] {
+  const { showBanner } = useBanner();
+  const [pendingCreates, setPendingCreates] = useState<ServiceCasePendingDraft[]>([]);
+  useEffect(() => {
+    const listener = ({ draft, result }: ServiceCaseCreateSubmission) => {
+      invalidate();
+      setPendingCreates((current) => [...current, draft]);
+      void result
+        .then(async (outcome) => {
+          if (outcome.success) await refresh();
+          else showBanner({ variant: 'error', message: outcome.message });
+        })
+        .finally(() => setPendingCreates((current) => current.filter((item) => item.id !== draft.id)));
+    };
+    return submissions.subscribe(listener);
+  }, [invalidate, refresh, showBanner]);
+  // The list is newest first, so a new record leads; a Realtime read that
+  // arrives before the settle read drops the placeholder by id.
+  return pendingCreates.filter((draft) => !cases.some((item) => item.id === draft.id));
 }
 
 /** One committed page: its live read, the pending creations and the page controls. */
@@ -351,36 +382,23 @@ function ServiceCaseListResults({
     },
   });
   const page = live.data ?? initialPage;
-  const { showBanner } = useBanner();
-  const [pendingCreates, setPendingCreates] = useState<ServiceCasePendingDraft[]>([]);
-  const liveRefresh = live.refresh;
-  const liveInvalidate = live.invalidate;
-  useEffect(() => {
-    const listener = ({ draft, result }: ServiceCaseCreateSubmission) => {
-      liveInvalidate();
-      setPendingCreates((current) => [...current, draft]);
-      void result
-        .then(async (outcome) => {
-          if (outcome.success) await liveRefresh();
-          else showBanner({ variant: 'error', message: outcome.message });
-        })
-        .finally(() => setPendingCreates((current) => current.filter((item) => item.id !== draft.id)));
-    };
-    return submissions.subscribe(listener);
-  }, [liveInvalidate, liveRefresh, showBanner]);
-  // The list is newest first, so a new record leads; a Realtime read that
-  // arrives before the settle read drops the placeholder by id.
-  const visiblePending = pendingCreates.filter((draft) => !page.cases.some((item) => item.id === draft.id));
+  const [createOpen, setCreateOpen] = useState(false);
+  const visiblePending = usePendingServiceCases(page.cases, live);
 
   return (
     <>
       {live.isStale && (
-        <SectionError onRetry={live.replace}>
-          Die angezeigten Servicefälle konnten nicht aktualisiert werden.
-        </SectionError>
+        <SectionError
+          title="Die angezeigten Servicefälle konnten nicht aktualisiert werden"
+          onRetry={live.replace}
+        />
       )}
       {page.cases.length === 0 && visiblePending.length === 0 ? (
-        <ServiceCaseEmptyState hasAnyCase={page.hasAnyCase} onResetFilters={onResetFilters} />
+        <ServiceCaseEmptyState
+          hasAnyCase={page.hasAnyCase}
+          onResetFilters={onResetFilters}
+          onCreate={() => setCreateOpen(true)}
+        />
       ) : (
         <>
           <ServiceCaseMobileList visiblePending={visiblePending} filtered={page.cases} />
@@ -394,17 +412,19 @@ function ServiceCaseListResults({
         busy={busy}
         onPageChange={onPageChange}
       />
+      {createOpen && (
+        <ServiceCaseFormDialog open onOpenChange={setCreateOpen} onSubmitted={submissions.announce} />
+      )}
     </>
   );
 }
 
-export function ServiceCaseCreateButton(): ReactElement {
+export function ServiceCaseCreateButton({ children }: { children: ReactNode }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
-        <Plus className="size-4" />
-        Servicefall erfassen
+        {children}
       </Button>
       {open && <ServiceCaseFormDialog open onOpenChange={setOpen} onSubmitted={submissions.announce} />}
     </>

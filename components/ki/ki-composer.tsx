@@ -1,13 +1,14 @@
 'use client';
 
-import { ArrowUp, Square } from 'lucide-react';
+import { ChatComposer } from '@/components/shared/chat-composer';
 import { memo, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import type { OrgRole } from '@/lib/roles';
+import { KI_DISCLAIMER, KI_NOTES } from '@/lib/ui/ki-notes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { readDraft, subscribeDrafts, writeDraft } from '@/lib/ai/chat-drafts';
 import type { AiUploadedFile } from '@/lib/ai/files/types';
@@ -17,6 +18,12 @@ import { KiAttachButtons, KiAttachmentList, useKiUploads } from './ki-attachment
 // non-negotiable 8); its drafts live in lib/ai/chat-drafts.ts.
 
 const COMPOSER_ID = 'ki-composer';
+
+/** Hands the person back to the composer, its draft as it was: „Ändern“ on a card. */
+export function focusKiComposer(): void {
+  const input = document.getElementById(COMPOSER_ID);
+  if (input) input.focus();
+}
 
 /** Enter sends on a keyboard with a mouse; on a phone it starts a new line. */
 function sendsOnEnter(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean {
@@ -28,84 +35,75 @@ function sendsOnEnter(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean 
   );
 }
 
-/** The composer's refusals, each once, and that WerkFlow KI can be wrong. */
+/** The composer's refusals, each once. */
 function ComposerNotes({ errors }: { errors: readonly (string | null)[] }): React.JSX.Element {
   return (
-    <>
-      {[...new Set(errors)].map((message) => message && <ErrorText key={message}>{message}</ErrorText>)}
-      <p className="text-xs text-muted-foreground">
-        {AI_PRODUCT_NAME} ist eine KI und kann sich irren. Prüf wichtige Angaben, bevor du sie verwendest.
-      </p>
-    </>
+    <>{[...new Set(errors)].map((message) => message && <ErrorText key={message}>{message}</ErrorText>)}</>
   );
 }
 
 /**
- * Send, or „Antwort anhalten“ while an answer is written. Two elements, not
- * one that changes its type: a click that stops the answer must not end as a
- * submit of the button it re-rendered into.
+ * The role's line that WerkFlow KI can be wrong and what it changes, with „Hinweise“, which opens the
+ * role's notes (lib/ui/ki-notes.ts).
  */
-function ComposerAction({
-  running,
-  stopping,
-  onStop,
-}: {
-  running: boolean;
-  stopping: boolean;
-  onStop: () => void;
-}): React.JSX.Element {
-  return running ? (
-    <Button
-      key="stop"
-      type="button"
-      size="icon"
-      label="Antwort anhalten"
-      variant="outline"
-      className="size-11"
-      pending={stopping}
-      onClick={onStop}
-    >
-      <Square />
-    </Button>
-  ) : (
-    <Button key="send" type="submit" size="icon" label="Senden" className="size-11">
-      <ArrowUp />
-    </Button>
+export function KiDisclaimer({ role }: { role: OrgRole }): React.JSX.Element {
+  return (
+    <>
+      {KI_DISCLAIMER[role]}{' '}
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs">
+            Hinweise
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-80 text-left text-sm" aria-label={`Hinweise zu ${AI_PRODUCT_NAME}`}>
+          <ul className="list-disc space-y-2 pl-4">
+            {KI_NOTES[role].map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
+    </>
   );
 }
 
-export const KiComposer = memo(function KiComposer({
-  organizationId,
-  draft,
-  running,
-  stopping,
-  error,
-  onSend,
-  onStop,
-}: {
-  organizationId: string;
+type ComposerProps = {
   /** The sessionStorage key of the open thread's draft. */
   draft: string;
-  /** An answer is being written: the composer offers to stop it instead of sending. */
+  /** An answer is being written: the composer keeps the draft, and the answer offers its Stopp. */
   running: boolean;
-  /** The person stopped the answer: the server ends it. */
-  stopping: boolean;
   error: string | null;
+  /** The field's hint: on the desktop's start it names what the chat prepares, elsewhere it asks for a question. */
+  placeholder: string;
   /** Sends the text and files of the draft under `draft`; the composer has already cleared it. */
   onSend: (text: string, draft: string, uploads: readonly AiUploadedFile[]) => void;
-  onStop: () => void;
-}): React.JSX.Element {
+};
+
+/** The composer owns the draft's uploads. */
+export function useKiComposer({ organizationId, ...props }: ComposerProps & { organizationId: string }) {
+  const files = useKiUploads(organizationId, props.draft);
+  return <KiComposer {...props} files={files} />;
+}
+
+const KiComposer = memo(function KiComposer({
+  files,
+  draft,
+  running,
+  error,
+  placeholder,
+  onSend,
+}: ComposerProps & { files: ReturnType<typeof useKiUploads> }): React.JSX.Element {
   const text = useSyncExternalStore(
     subscribeDrafts,
     () => readDraft(draft),
     () => '',
   );
   const [missing, setMissing] = useState(false);
-  const files = useKiUploads(organizationId, draft);
 
   function submit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    // While an answer runs, the composer only keeps the draft; stopping is its own button.
+    // While an answer runs, the composer only keeps the draft; the answer offers its Stopp.
     if (running) return;
     if (!text.trim()) {
       setMissing(true);
@@ -114,45 +112,40 @@ export const KiComposer = memo(function KiComposer({
     }
     const uploads = files.take();
     if (!uploads) return;
+    setMissing(false);
     writeDraft(draft, '');
     onSend(text.trim(), draft, uploads);
   }
 
   return (
-    <form onSubmit={submit} className="shrink-0 space-y-2 border-t bg-background p-4">
-      <KiAttachmentList
-        uploads={files.uploads}
-        uploading={files.uploading}
-        onRemove={files.remove}
-        onCancel={files.cancel}
-      />
-      <div className="flex items-end gap-2">
-        <KiAttachButtons onSelect={files.add} />
-        <Field
-          label={`Nachricht an ${AI_PRODUCT_NAME}`}
-          hideLabel
-          htmlFor={COMPOSER_ID}
-          error={missing ? 'Schreib zuerst eine Nachricht.' : undefined}
-          className="flex-1"
-        >
-          <Textarea
-            value={text}
-            placeholder="Frag etwas …"
-            className="max-h-48"
-            onChange={(event) => {
-              setMissing(false);
-              writeDraft(draft, event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (running || !sendsOnEnter(event)) return;
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }}
-          />
-        </Field>
-        <ComposerAction running={running} stopping={stopping} onStop={onStop} />
-      </div>
-      <ComposerNotes errors={[files.error, error]} />
-    </form>
+    <ChatComposer
+      kind="send"
+      answerPending={running}
+      onSubmit={submit}
+      attachments={
+        <KiAttachmentList
+          uploads={files.uploads}
+          uploading={files.uploading}
+          onRemove={files.remove}
+          onCancel={files.cancel}
+        />
+      }
+      tools={<KiAttachButtons onSelect={files.add} />}
+      id={COMPOSER_ID}
+      label={`Nachricht an ${AI_PRODUCT_NAME}`}
+      error={missing && !text.trim() ? 'Schreib zuerst eine Nachricht.' : undefined}
+      value={text}
+      placeholder={placeholder}
+      onChange={(value) => {
+        setMissing(false);
+        writeDraft(draft, value);
+      }}
+      onKeyDown={(event) => {
+        if (running || !sendsOnEnter(event)) return;
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }}
+      notes={<ComposerNotes errors={[files.error, error]} />}
+    />
   );
 });

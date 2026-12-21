@@ -1,7 +1,7 @@
 'use client';
 
-import { EmptyState } from '@/components/ui/empty-state';
 import type { SupplierOption, WholesalerConnectionView } from '@/lib/wholesaler-access/connection-input';
+import { NoWholesalers } from './no-wholesalers';
 import { WholesalerConnectionCard } from './wholesaler-connection-card';
 
 /** The Admin's „Großhändler“ section: one login form per wholesaler WerkFlow offers. */
@@ -31,15 +31,5 @@ export function WholesalerConnectionList({
         />
       ))}
     </div>
-  );
-}
-
-export function NoWholesalers() {
-  return (
-    <EmptyState
-      title="Noch keine Großhändler verfügbar"
-      reason="WerkFlow schaltet Großhändler einzeln frei, und für deine Organisation ist noch keiner dabei."
-      nextStep="Sobald deiner dabei ist, richtest du hier den Zugang ein."
-    />
   );
 }

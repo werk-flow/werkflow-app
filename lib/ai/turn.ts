@@ -40,6 +40,7 @@ import {
   toolRunFor,
   withinResultCapForSdkErrors,
 } from '@/lib/ai/tools/tool-calls';
+import { startedExtrasSchema, turnStartSchema } from '@/lib/ai/turn-start';
 import { boundedWrite } from '@/lib/ai/bounded-write';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { logError } from '@/lib/logging';
@@ -131,6 +132,8 @@ export type AiTurnStart =
       assistantItem: ItemRef;
       /** The message's file items, by file id. */
       files: Array<{ fileId: string; sequence: number }>;
+      /** The rows of the cards the message declined, as they read after the decline. */
+      declined: AiThreadRow[];
       run: (sink: AiTurnSink) => Promise<AiTurnEnd>;
     };
 
@@ -143,32 +146,7 @@ const FILE_REFUSALS: Readonly<Record<string, AiTurnRefusal>> = {
   ai_file_not_found: 'file_not_found',
   ai_files_over_turn_cap: 'files_over_cap',
 };
-const startedFilesSchema = z.object({
-  files: z.array(z.object({ fileId: z.string(), sequence: z.number() })).default([]),
-});
-
 const messageBodySchema = z.object({ text: z.string() });
-// What `start_ai_turn` answers: ids only when the turn started.
-const turnStartSchema = z.discriminatedUnion('verdict', [
-  z.object({
-    verdict: z.literal('started'),
-    run_id: z.string(),
-    user_item_id: z.string(),
-    user_item_sequence: z.number(),
-    answer_item_id: z.string(),
-    answer_item_sequence: z.number(),
-  }),
-  z.object({
-    verdict: z.enum([
-      'answered',
-      'run_active',
-      'replayed',
-      'command_conflict',
-      'disabled',
-      'budget_exhausted',
-    ]),
-  }),
-]);
 
 /**
  * Starts one turn: the per-person limits allow it, then one database call
@@ -204,9 +182,10 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
     p_text: command.text,
     p_reserve_micro_usd: maxTurnCostMicroUsd(command.entryPoint),
   };
-  // The message's files, none included, save in the same call, before it, bound to the command.
+  // The message's files, none included, save in the same call, before it, bound to the command. A turn that
+  // starts declines the card waiting in its thread in that call: writing past a card means no.
   const { data, error } = await admin
-    .rpc('start_ai_turn_with_files', {
+    .rpc('start_ai_turn_declining_cards', {
       ...args,
       p_file_ids: [...(command.fileIds ?? [])],
       p_max_files: AI_UPLOAD_LIMITS.maxFilesPerMessage,
@@ -234,11 +213,14 @@ export async function startAiTurn(command: AiTurnCommand): Promise<AiTurnStart> 
   if (started.verdict !== 'started') return refused(started.verdict);
   const userItem = { id: started.user_item_id, sequence: started.user_item_sequence };
   const assistantItem = { id: started.answer_item_id, sequence: started.answer_item_sequence };
+  const { files = [], declined: items = [] } = startedExtrasSchema.safeParse(data).data ?? {};
+  const declined = items.flatMap((item) => rowFromItem(item) ?? []);
   return {
     status: 'started',
     userItem,
     assistantItem,
-    files: startedFilesSchema.safeParse(data).data?.files ?? [],
+    files,
+    declined,
     run: (sink) =>
       runTurn({
         admin,

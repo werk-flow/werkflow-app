@@ -39,11 +39,12 @@ export function InvoicePrepaymentSkonto({
 }) {
   const skonto = invoice.prepaymentSkonto;
   if (invoice.kind !== 'schlussrechnung') return null;
+  // Hidden while empty: the work agreed no Skonto tiers.
   if (skonto ? skonto.tiers.length === 0 && !skonto.conflict : invoice.allowances.length === 0) return null;
   return (
     <section
       aria-labelledby="invoice-skonto-title"
-      className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
+      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-skonto-title">Skonto für Anzahlung</SectionTitle>
       {skonto ? (

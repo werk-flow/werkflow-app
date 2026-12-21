@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Angebote
 Angebote
 Leistungen
@@ -44,7 +52,7 @@ Rechnungsempfänger
 Familie Hoffmann
 Lindenstraße 4, 71032 Böblingen
 Gültig bis
-01.01.2026
+12.01.2026
 Verantwortlich
 Sabine Vogel
 Skonto für Anzahlung
@@ -56,5 +64,4 @@ Schluss
 Titel und Positionen
 Noch keine Positionen.
 Das Angebot ist noch leer. Lege den ersten Titel an, zum Beispiel „Heizung“, und füge ihm Positionen hinzu.
-Titel hinzufügen
 Nicht eingestempelt

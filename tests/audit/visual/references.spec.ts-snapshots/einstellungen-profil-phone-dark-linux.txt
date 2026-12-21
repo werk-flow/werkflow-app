@@ -2,6 +2,7 @@ Einstellungen
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
+Abonnement & Abrechnung
 Profil
 Persönliche Angaben, die appweit als Anzeigename verwendet werden.
 Persönliche Einstellungen
@@ -12,4 +13,13 @@ Unterstützt werden gängige Bildformate bis 5 MB. Vor dem Speichern kannst du d
 Profilbild hochladen
 Anzeigename
 Diese Angaben erscheinen in der Sidebar und an weiteren Stellen der App als dein Name.
+Vorname
+*
+Pflichtfeld
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

@@ -1,18 +1,13 @@
 'use client';
 
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-
 import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 
+import { INTERACTIVE_TAB, tabStripClass } from '@/components/ui/page-tab-classes';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { scrollRegion } from '@/components/ui/scroll-region';
 import { inlineScrollDelta } from '@/lib/ui/tab-strip-scroll';
-import {
-  FIELD_WORKER_AUTO_HEIGHT_CLASS,
-  FIELD_WORKER_TARGET_CLASS,
-} from '@/components/ui/field-worker-targets';
 
 /** False when the tab set switches a view or a filter without `TabsContent` panels. */
 const TabsPanelsContext = React.createContext(true);
@@ -36,19 +31,15 @@ function Tabs({
   );
 }
 
-function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
+function TabsList({
+  viewSwitch,
+  ...props
+}: Omit<React.ComponentProps<typeof TabsPrimitive.List>, 'className' | 'style'> & { viewSwitch?: boolean }) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       {...scrollRegion('tab-strip')}
-      className={cn(
-        // max-w-full + overflow-x-auto: a strip with many tabs scrolls within itself on
-        // phones instead of widening the page (design canon: no page-level
-        // horizontal scroll). justify-start keeps the first tab reachable.
-        'bg-muted/60 inline-flex h-9 w-fit max-w-full shrink-0 items-center justify-start overflow-x-auto rounded-md p-0.5 gap-0.5 [scrollbar-width:none]',
-        FIELD_WORKER_AUTO_HEIGHT_CLASS,
-        className,
-      )}
+      className={cn(tabStripClass(viewSwitch), 'overflow-x-auto [scrollbar-width:none]')}
       {...props}
     />
   );
@@ -82,10 +73,9 @@ function keepActiveTriggerInView(trigger: HTMLButtonElement | null): (() => void
 }
 
 function TabsTrigger({
-  className,
   disabled,
   ...props
-}: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, 'ref'>) {
+}: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, 'ref' | 'className' | 'style'>) {
   const hydrated = useHydrated();
   const panels = React.useContext(TabsPanelsContext);
   return (
@@ -96,15 +86,9 @@ function TabsTrigger({
       data-value={props.value}
       disabled={disabled || !hydrated}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-        'text-muted-foreground hover:text-foreground',
-        'focus-control',
+        INTERACTIVE_TAB,
         'disabled:pointer-events-none disabled:opacity-50',
-        'data-[state=active]:bg-background data-[state=active]:text-foreground',
-        PRESS_FEEDBACK_CLASS,
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        FIELD_WORKER_TARGET_CLASS,
-        className,
       )}
       {...props}
       {...(panels ? {} : { 'aria-controls': undefined })}

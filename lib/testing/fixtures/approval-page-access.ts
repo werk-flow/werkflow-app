@@ -116,7 +116,7 @@ mock.module('@/lib/data/cached', () => ({
   getCachedOrganizationSettings: async (organizationId: string) =>
     getDefaultTimeTrackingSettings(organizationId),
 }));
-const { default: ZeiterfassungPage } = await import('@/app/(app)/zeiterfassung/page');
+const { default: ZeiterfassungPage } = await import('@/app/(app)/zeiterfassung/(page)/page');
 
 /** Which approval surfaces the real Zeiterfassung page opens for the caller. */
 async function approvalSurfaces(): Promise<{ time: unknown; leave: unknown }> {

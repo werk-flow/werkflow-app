@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 
 import { useState, type ReactElement } from 'react';
 
-import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
@@ -158,11 +158,7 @@ function NextDue({ value }: { value: string }): ReactElement {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       Nächste Fälligkeit {date ? formatLocalCalendarDay(date, 'date') : value}
-      {value < getBusinessTodayIso() && (
-        <StatusPill domain="maintenanceDue" state="overdue">
-          überfällig
-        </StatusPill>
-      )}
+      {value < getBusinessTodayIso() && <Marker name="overdue">überfällig</Marker>}
     </span>
   );
 }
@@ -258,6 +254,7 @@ function EquipmentCarryOverSection({
 }): ReactElement | null {
   const { plans, plansOverflow, components, carried, reasons, setCarried, setReason, errors } = controller;
   const { actionOf, setAction } = controller;
+  // Hidden while empty: the replaced Anlage has no plan and no component to decide on.
   if (plans.length === 0 && components.length === 0) return null;
   return (
     <section className="space-y-3 rounded-lg border p-4" aria-labelledby="equipment-carry-over-title">
@@ -273,7 +270,7 @@ function EquipmentCarryOverSection({
       {plansOverflow && (
         <p
           role="note"
-          className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+          className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
         >
           {REPLACEMENT_TOO_MANY_PLANS_MESSAGE}
         </p>

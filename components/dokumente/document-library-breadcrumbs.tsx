@@ -7,6 +7,7 @@ import Link from 'next/link';
 
 import type { DocumentFolder } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
+import { BREADCRUMB_CLASS, BREADCRUMB_ROW_CLASS } from './document-library-layout';
 import { getFolderHref, shouldUseDefaultLinkBehavior } from './document-library-links';
 
 type DocumentLibraryBreadcrumbsProps = {
@@ -31,15 +32,16 @@ export function DocumentLibraryBreadcrumbs({
   onDropOnFolder,
 }: DocumentLibraryBreadcrumbsProps) {
   return (
-    <nav aria-label="Ordnerpfad" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+    <nav aria-label="Ordnerpfad" className={BREADCRUMB_ROW_CLASS}>
       <Link
         href="/dokumente?view=folders"
         data-document-breadcrumb-folder-drop-id="root"
         className={cn(
           PRESS_FEEDBACK_CLASS,
-          'rounded border border-transparent px-2 py-1 transition-colors hover:bg-hover hover:text-foreground',
+          BREADCRUMB_CLASS,
+          'transition-colors hover:bg-hover-ghost hover:text-foreground',
           !currentFolderId && 'bg-accent text-foreground cursor-not-allowed',
-          dropTargetId === 'root' && 'border-primary bg-primary/10 text-foreground',
+          dropTargetId === 'root' && 'border-primary-text bg-panel text-foreground',
         )}
         onClick={(event) => {
           if (shouldUseDefaultLinkBehavior(event)) return;
@@ -61,9 +63,10 @@ export function DocumentLibraryBreadcrumbs({
             data-document-breadcrumb-folder-drop-id={folder.id}
             className={cn(
               PRESS_FEEDBACK_CLASS,
-              'rounded border border-transparent px-2 py-1 transition-colors hover:bg-hover hover:text-foreground',
+              BREADCRUMB_CLASS,
+              'transition-colors hover:bg-hover-ghost hover:text-foreground',
               currentFolderId === folder.id && 'bg-accent text-foreground cursor-not-allowed',
-              dropTargetId === folder.id && 'border-primary bg-primary/10 text-foreground',
+              dropTargetId === folder.id && 'border-primary-text bg-panel text-foreground',
             )}
             onClick={(event) => {
               if (shouldUseDefaultLinkBehavior(event)) return;

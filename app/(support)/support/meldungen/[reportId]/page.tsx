@@ -34,9 +34,7 @@ async function ReportData({ params }: { params: ReportParams }) {
       <PageShell>
         <PageHeader eyebrow={SUPPORT_AREA} breadcrumbs={[SUPPORT_QUEUE_CRUMB]} title="Meldung" />
         <PageBody>
-          <RegionLoadError title="Die Meldung konnte nicht geladen werden">
-            Sie ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-          </RegionLoadError>
+          <RegionLoadError title="Die Meldung konnte nicht geladen werden" />
         </PageBody>
       </PageShell>
     );

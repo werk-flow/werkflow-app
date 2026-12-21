@@ -66,7 +66,7 @@ export default async function InviteErrorPage({
     <StandaloneScreen>
       <div className="mx-auto max-w-md text-center">
         <div className="mb-6 flex justify-center">
-          <div className="rounded-full bg-destructive/10 p-4">
+          <div className="rounded-full bg-destructive-soft p-4">
             <AlertCircle className="size-12 text-destructive" />
           </div>
         </div>

@@ -13,12 +13,13 @@ import type {
   OrganizationDocument,
 } from '@/lib/documents/types';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
-import { cn } from '@/lib/utils';
+import { DocumentLibrarySelectionActions } from './document-library-selection-actions';
 import { DocumentLibraryBody } from './document-library-body';
 import { DocumentLibraryBreadcrumbs } from './document-library-breadcrumbs';
 import { DocumentLibraryContentToolbar } from './document-library-content-toolbar';
 import { DocumentLibraryDialogs } from './document-library-dialogs';
 import { DocumentLibraryHeaderActions } from './document-library-header-actions';
+import { DocumentLibraryFrame } from './document-library-layout';
 import { MoveDestinationDialog } from './document-move-destination-dialog';
 import { type DocumentLibrary, useDocumentLibrary } from './use-document-library';
 import type { DocumentMoveCopy } from './use-document-move-copy';
@@ -220,6 +221,7 @@ function DocumentLibraryContentMain({
           trash: isTrashView,
           inFolder: currentFolderId !== null,
           onReset: filtered ? navigation.resetSearch : null,
+          onUpload: () => library.upload.fileInputRef.current?.click(),
         }}
         folders={folders}
         documents={documents}
@@ -257,11 +259,12 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
   const { visibleView } = library.navigation;
 
   return (
-    <div
-      className={cn(
-        'flex min-h-[calc(100dvh-3rem)] flex-col gap-4 rounded-lg p-2 transition-colors',
-        upload.isDragActive && 'bg-primary/5 outline-1 outline-offset-4 outline-dashed outline-primary/80',
-      )}
+    <DocumentLibraryFrame
+      className={
+        upload.isDragActive
+          ? 'bg-panel outline-1 outline-offset-4 outline-dashed outline-primary-text'
+          : undefined
+      }
       onDragOver={upload.handleDragOver}
       onDragLeave={upload.handleDragLeave}
       onDrop={upload.handleDrop}
@@ -278,7 +281,7 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
       />
 
       {initialDocumentUnavailable && (
-        <p role="status" className="rounded-md border bg-panel/40 px-3 py-2 text-sm text-muted-foreground">
+        <p role="status" className="rounded-md border bg-panel px-3 py-2 text-sm text-muted-foreground">
           Das verknüpfte Dokument wurde nicht gefunden oder ist nicht mehr verfügbar.
         </p>
       )}
@@ -291,6 +294,11 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
       />
 
       <DocumentLibraryContentMain {...props} library={library} paginationNavigation={paginationNavigation} />
+      {visibleView !== 'work' && library.selection.selectedItemCount > 0 && (
+        <div data-document-selection-preserve="true">
+          <DocumentLibrarySelectionActions library={library} />
+        </div>
+      )}
 
       <DocumentLibraryDialogs
         library={library}
@@ -305,6 +313,6 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
           />
         }
       />
-    </div>
+    </DocumentLibraryFrame>
   );
 }

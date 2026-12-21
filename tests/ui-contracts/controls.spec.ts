@@ -3,6 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
 import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
+import { loadContractBundle } from './open-fixture';
 
 const pageErrors = new WeakMap<Page, string[]>();
 
@@ -72,8 +73,6 @@ test.beforeEach(async ({ page }, testInfo) => {
   pageErrors.set(page, errors);
   page.on('pageerror', (error) => errors.push(error.message));
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   // Deliberately no product styles: this suite proves browser semantics and
   // focus behavior; the real app viewport suite owns layout and theme evidence.
   // A fulfilled localhost document gives real secure-context browser APIs
@@ -103,7 +102,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       throw new Error(`Unknown UI contract fixture: ${selection}`);
     window.uiContractFixture = selection;
   }, fixture);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
 });
 
@@ -240,7 +239,7 @@ test(
     await page.clock.install();
     await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
     await section.getByRole('button', { name: 'Lesen 1 fehlschlagen', exact: true }).click();
-    const retry = section.getByRole('alert').getByRole('button', { name: 'Erneut laden', exact: true });
+    const retry = section.getByRole('alert').getByRole('button', { name: 'Erneut versuchen', exact: true });
     await expect(retry).toBeEnabled();
     // An event's read starts in the background and never answers.
     await page.evaluate(() =>
@@ -987,7 +986,7 @@ test(
     await page.evaluate(() => {
       window.uiContractPersonnel.rejectRead = false;
     });
-    await section.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+    await section.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
     await expect(section.getByText('willkommen-contract.txt', { exact: true })).toBeVisible();
     await expect(section.getByRole('alert')).toHaveCount(0);
     await expect(section.getByRole('button', { name: 'Datei', exact: true })).toBeEnabled();

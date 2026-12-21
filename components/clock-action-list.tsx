@@ -260,7 +260,7 @@ export function ClockActionList({
 
 function ClockRecoveryNotice() {
   return (
-    <div className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+    <div className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
       <p className="font-medium">Ungewöhnlich lange Erfassung</p>
       <p className="mt-1">
         Prüfe den Stand. Jede Aktion unten setzt die Erfassung bewusst fort; „Erfassung beenden“ schließt sie.

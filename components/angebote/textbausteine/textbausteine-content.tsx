@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { TextQuote, Undo2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Undo2 } from 'lucide-react';
 
-import { usePageAction } from '@/components/shared/page-action';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { ListPagination } from '@/components/shared/list-pagination';
+import { ListToolbar } from '@/components/shared/list-toolbar';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -45,14 +46,17 @@ type Filters = { view: LeistungListView; kind: TextBlockKind | null; search: str
 function TextBlocksToolbar({
   filters,
   onChange,
+  count,
 }: {
   filters: Filters;
   onChange: (next: Partial<Filters>) => void;
+  count: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex flex-col gap-3 sm:flex-row">
+    <ListToolbar
+      filters={[
         <Select
+          key="view"
           value={filters.view}
           onValueChange={(value) => {
             const parsed = leistungListViewSchema.safeParse(value);
@@ -66,8 +70,9 @@ function TextBlocksToolbar({
             <SelectItem value="aktiv">Aktive Bausteine</SelectItem>
             <SelectItem value="archiviert">Archivierte</SelectItem>
           </SelectContent>
-        </Select>
+        </Select>,
         <Select
+          key="kind"
           value={filters.kind ?? ALL_KINDS}
           onValueChange={(value) =>
             onChange({ kind: TEXT_BLOCK_KINDS.find((kind) => kind === value) ?? null })
@@ -84,20 +89,23 @@ function TextBlocksToolbar({
               </SelectItem>
             ))}
           </SelectContent>
-        </Select>
-      </div>
-      <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
-        <SearchInput
-          wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-          value={filters.search}
-          onValueChange={(search) => onChange({ search })}
-          className="h-8"
-          placeholder="Name oder Text…"
-          aria-label="Textbausteine durchsuchen"
-        />
-        <RefreshButton label="Liste aktualisieren" />
-      </div>
-    </div>
+        </Select>,
+      ]}
+      search={
+        <>
+          <SearchInput
+            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
+            value={filters.search}
+            onValueChange={(search) => onChange({ search })}
+            className="h-8"
+            placeholder="Name oder Text…"
+            aria-label="Textbausteine durchsuchen"
+          />
+          <RefreshButton label="Liste aktualisieren" />
+        </>
+      }
+      count={count}
+    />
   );
 }
 
@@ -261,12 +269,15 @@ export function TextBlocksContent({
 
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3">
-        <TextBlocksToolbar filters={shown} onChange={changeFilters} />
-        <p className="text-sm text-muted-foreground">
-          {shownTotal} {shownTotal === 1 ? 'Textbaustein' : 'Textbausteine'}
-        </p>
-      </div>
+      <TextBlocksToolbar
+        filters={shown}
+        onChange={changeFilters}
+        count={
+          <span>
+            {shownTotal} {shownTotal === 1 ? 'Textbaustein' : 'Textbausteine'}
+          </span>
+        }
+      />
       {visibleEntries.length === 0 ? (
         <TextBlocksEmpty
           hasAnyTextBlock={hasAnyTextBlock}
@@ -350,17 +361,15 @@ function TextBlocksEmpty({
   if (!hasAnyTextBlock) {
     return (
       <EmptyState
-        icon={TextQuote}
         title="Noch keine Textbausteine"
         reason="Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen."
-        nextStep="Lege den ersten über „Textbaustein anlegen“ an."
+        action={<PageActionButton variant="outline">Ersten Textbaustein anlegen</PageActionButton>}
       />
     );
   }
   const archiveOnly = query.view === 'archiviert' && !query.search && !query.kind;
   return (
     <EmptyState
-      icon={TextQuote}
       title="Keine Textbausteine gefunden"
       reason={
         archiveOnly

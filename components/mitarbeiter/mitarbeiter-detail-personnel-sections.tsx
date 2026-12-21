@@ -43,7 +43,7 @@ export function MitarbeiterDetailPersonnelSections({
   canAdministerAccess,
 }: MitarbeiterDetailPersonnelSectionsProps) {
   if (personnelLoadFailed) {
-    return <RegionLoadError>Die Personalakte konnte nicht geladen werden.</RegionLoadError>;
+    return <RegionLoadError title="Die Personalakte konnte nicht geladen werden" />;
   }
 
   return (
@@ -82,7 +82,7 @@ export function MitarbeiterDetailPersonnelSections({
             data={responsibilitySettings}
           />
         ) : (
-          <RegionLoadError>Verantwortlichkeiten konnten nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Verantwortlichkeiten konnten nicht geladen werden" />
         ))}
 
       {personnel &&
@@ -94,7 +94,7 @@ export function MitarbeiterDetailPersonnelSections({
             canAdministerAccess={canAdministerAccess}
           />
         ) : (
-          <RegionLoadError>Der Personalprozess konnte nicht geladen werden.</RegionLoadError>
+          <RegionLoadError title="Der Personalprozess konnte nicht geladen werden" />
         ))}
 
       {personnel && <PersonnelHistorySection events={personnel.events} actorNames={actorNames} />}

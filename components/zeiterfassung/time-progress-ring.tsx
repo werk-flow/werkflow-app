@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { computeRingSegments, computeRingSegmentsFromTimeline } from '@/lib/time-tracking/helpers';
 import type { ClockTimelineSegment } from '@/lib/time-tracking/types';
@@ -22,6 +22,8 @@ const SEGMENT_COLORS: Record<string, string> = {
   break: 'var(--status-break)',
 };
 const OVERTIME_COLOR = 'var(--status-overtime)';
+/** The page shows this far around an arc: work and break are equally light, so they never touch. */
+const ARC_GAP = 2;
 
 // The main ring, and the overtime ring outside it with its gap; the view box fits both.
 function ringGeometry(size: number, strokeWidth: number) {
@@ -78,19 +80,30 @@ function RingSegmentArcs({
   return [...segments].reverse().map((seg, i) => {
     const arcLength = (seg.endFraction - seg.startFraction) * mainCircumference;
     const offset = seg.startFraction * mainCircumference;
+    const arc = {
+      cx: center,
+      cy: center,
+      r: mainRadius,
+      fill: 'none',
+      strokeWidth,
+      strokeLinecap: 'round',
+    } as const;
+    const gapLength = Math.min(arcLength + 2 * ARC_GAP, mainCircumference);
     return (
-      <circle
-        key={i}
-        cx={center}
-        cy={center}
-        r={mainRadius}
-        fill="none"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        stroke={SEGMENT_COLORS[seg.type]}
-        strokeDasharray={`${arcLength} ${mainCircumference - arcLength}`}
-        strokeDashoffset={-offset}
-      />
+      <Fragment key={i}>
+        <circle
+          {...arc}
+          stroke="var(--background)"
+          strokeDasharray={`${gapLength} ${mainCircumference - gapLength}`}
+          strokeDashoffset={ARC_GAP - offset}
+        />
+        <circle
+          {...arc}
+          stroke={SEGMENT_COLORS[seg.type]}
+          strokeDasharray={`${arcLength} ${mainCircumference - arcLength}`}
+          strokeDashoffset={-offset}
+        />
+      </Fragment>
     );
   });
 }

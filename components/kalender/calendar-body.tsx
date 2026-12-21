@@ -2,7 +2,6 @@
 
 import { useContext } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
-import { PageBody } from '@/components/shared/page-shell';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
@@ -15,6 +14,7 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
+import { CalendarColumn } from './calendar-parts';
 import { DayView } from './day-view/day-view';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { MonthView } from './month-view/month-view';
@@ -68,6 +68,7 @@ export function CalendarBody({
   calendarStale: boolean;
   showUnavailable: boolean;
 }): React.JSX.Element {
+  const embedded = useContext(EmbeddedCalendarContext);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
   return (
@@ -77,7 +78,7 @@ export function CalendarBody({
           supplies the column slot: padding and clock clearance switched off. */}
       {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
-        <CalendarColumn>
+        <CalendarColumn embedded={embedded}>
           <ScrollRegion
             name="calendar"
             axes="both"
@@ -99,7 +100,10 @@ export function CalendarBody({
                 </SectionError>
               </div>
             ) : isLoading ? (
-              <KalenderContentSkeleton withTabs={false} view={surface.viewState.view} />
+              <KalenderContentSkeleton
+                view={surface.viewState.view}
+                isAdminOrManager={surface.isAdminOrManager}
+              />
             ) : (
               <CalendarSurface {...surface} />
             )}
@@ -122,14 +126,6 @@ export function CalendarBody({
       </div>
     </>
   );
-}
-
-/** The calendar's column: the page body on `/kalender`, a plain column inside a page that owns the body. */
-function CalendarColumn({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const className = 'flex min-w-0 flex-col overflow-hidden p-0 pb-0 sm:p-0 sm:pb-0';
-  if (useContext(EmbeddedCalendarContext))
-    return <div className={cn('min-h-0 flex-1', className)}>{children}</div>;
-  return <PageBody className={className}>{children}</PageBody>;
 }
 
 /** What the week board, the day view and the month all take. */

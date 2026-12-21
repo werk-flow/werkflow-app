@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { measureInteractions } from '../../../lib/testing/interaction-audit/measure';
+import { breachKey, measureInteractions } from '../../../lib/testing/interaction-audit/measure';
 import baseline from '../../../lib/testing/interaction-audit/baseline.json';
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
 
@@ -22,7 +22,7 @@ export async function expectInteractionFeedback(
   const allowed: Readonly<Record<string, string>> = baseline;
   expect
     .soft(
-      breaches.filter((entry) => !(entry in allowed)),
+      breaches.filter((entry) => !(breachKey(entry) in allowed)),
       `${identity.id}: first-frame and phone interaction breaches`,
     )
     .toEqual([]);

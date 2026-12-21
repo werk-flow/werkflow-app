@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // The empty movement history of /inventar (docs/features/inventory.md,
 // "Movement history"): an organization that has booked nothing says so and
@@ -32,15 +33,16 @@ test('an organization without movements says so and offers no reset; a search wi
   expect(await page.evaluate(() => window.uiContractInventoryHistoryResets)).toBe(1);
 });
 
-test('captures of the empty history, phone and desktop, light and dark', async ({ page }) => {
-  for (const width of [1280, 375]) {
-    for (const colorScheme of ['light', 'dark'] as const) {
+// One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
+for (const width of [1280, 375]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`captures of the empty history at ${width} px, ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
+      await switchScheme(page, colorScheme);
       await openMovementsFixture(page);
       const empty = page.getByRole('region', { name: 'Bewegungen ohne Verlauf' });
       await expect(empty.getByText(NO_HISTORY)).toBeVisible();
       await empty.screenshot({ path: test.info().outputPath(`empty-history-${width}-${colorScheme}.png`) });
-    }
+    });
   }
-});
+}

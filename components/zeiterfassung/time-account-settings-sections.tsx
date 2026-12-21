@@ -49,7 +49,7 @@ function PolicyChoiceButtons({
             form={formId}
             name="policyId"
             value={policy.id}
-            variant={employee.assignedPolicyId === policy.id ? 'secondary' : 'outline'}
+            variant={employee.assignedPolicyId === policy.id ? 'selected' : 'outline'}
             size="sm"
             isPending={isPending}
             pendingValue={pendingValue}
@@ -317,6 +317,7 @@ export function PendingTimeAccountAdjustments({
 }: {
   pendingAdjustments: TimeAccountSettingsData['pendingAdjustments'];
 }) {
+  // Hidden while empty: no adjustment waits for a release.
   return pendingAdjustments.length > 0 ? (
     <div className="space-y-3 border-t pt-4">
       <h3 className="text-sm font-semibold">Offene Freigaben</h3>

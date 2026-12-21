@@ -7,43 +7,72 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
+/** A button's words. A placeholder that stands in for a button takes them too, so it is as wide as the button. */
+export const BUTTON_TEXT_CLASS = 'text-action font-semibold';
+
+const BUTTON_PADDING = 'px-4 py-2 has-[>svg]:px-3';
+const DEFAULT_BUTTON_SIZE = `h-9 ${BUTTON_PADDING}`;
+export const BUTTON_WIDTH = {
+  'form-submit': 'max-md:w-full',
+  'dialog-action': 'w-full sm:w-auto',
+} as const;
+
+export const BUTTON_VARIANTS = {
+  variant: {
+    default: 'bg-primary text-primary-foreground hover:bg-primary-hover press-primary',
+    destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive-hover press-destructive',
+    outline: 'border bg-background hover:underline',
+    /** A toggle that is on, or the chosen one of several buttons. */
+    selected: 'bg-accent text-accent-foreground',
+    ghost: 'hover:underline',
+    link: 'text-primary-text underline-offset-4 hover:underline press-link',
+  },
+  size: {
+    default: DEFAULT_BUTTON_SIZE,
+    'form-submit': `${DEFAULT_BUTTON_SIZE} max-md:h-13 ${BUTTON_WIDTH['form-submit']}`,
+    'dialog-action': `${BUTTON_PADDING} h-11 sm:h-9 ${BUTTON_WIDTH['dialog-action']}`,
+    sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
+    lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
+    icon: 'size-9',
+    'icon-sm': 'size-8',
+    'icon-lg': 'size-10',
+    'icon-touch': 'size-11 md:size-9',
+    /** A suggested answer can run to a second line. */
+    choice: 'min-h-11 max-w-full px-4 py-1.5 text-left whitespace-normal md:min-h-9',
+    /** A square that holds text, such as a calendar day; an icon takes an `icon` size and its label. */
+    cell: 'size-9',
+  },
+  shape: {
+    default: '',
+    'round-on-phone': 'max-md:rounded-full',
+  },
+} as const;
+
 const buttonVariants = cva(
   [
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-control aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+    BUTTON_TEXT_CLASS,
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md btn transition disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-control aria-invalid:border-destructive",
     PRESS_FEEDBACK_CLASS,
     FIELD_WORKER_TARGET_CLASS,
   ],
   {
-    variants: {
-      variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90 press-primary',
-        destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive-hover press-destructive',
-        outline:
-          'border bg-background hover:bg-hover hover:text-hover-foreground press-outline dark:bg-input/30 dark:border-input dark:hover:bg-input/50',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 press-secondary',
-        ghost: 'hover:bg-hover-ghost hover:text-hover-foreground',
-        link: 'text-primary-text underline-offset-4 hover:underline hover:text-primary-text-hover press-link',
+    variants: BUTTON_VARIANTS,
+    compoundVariants: [
+      {
+        variant: ['outline', 'ghost'],
+        size: ['icon', 'icon-sm', 'icon-lg', 'icon-touch'],
+        className: 'hover:bg-muted',
       },
-      size: {
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
-        sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
-        lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
-        icon: 'size-9',
-        'icon-sm': 'size-8',
-        'icon-lg': 'size-10',
-        /** A square that holds text, such as a calendar day; an icon takes an `icon` size and its label. */
-        cell: 'size-9',
-      },
-    },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      shape: 'default',
     },
   },
 );
 
-type IconSize = 'icon' | 'icon-sm' | 'icon-lg';
+type IconSize = Extract<keyof typeof BUTTON_VARIANTS.size, `icon${string}`>;
 
 type ButtonProps = Omit<React.ComponentProps<'button'>, 'aria-label'> &
   Omit<VariantProps<typeof buttonVariants>, 'size'> & {
@@ -76,6 +105,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       className,
       variant,
       size,
+      shape,
       label,
       title,
       asChild = false,
@@ -94,7 +124,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         data-slot="button"
         className={cn(
-          buttonVariants({ variant, size, className }),
+          buttonVariants({ variant, size, shape, className }),
           busy && '[&>svg:not([data-slot=spinner])]:hidden',
         )}
         ref={ref}

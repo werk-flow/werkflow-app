@@ -13,7 +13,7 @@ kevin.schmid@haustechnik-kraemer.de
 Rolle
 Handwerker/in
 Beigetreten
-01.01.2026
+12.01.2026
 Personalien
 Personalnummer
 —
@@ -26,4 +26,12 @@ Straße
 PLZ
 —
 Ort
+—
+Notfallkontakt
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

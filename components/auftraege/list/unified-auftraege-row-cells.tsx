@@ -1,12 +1,12 @@
 'use client';
 import { ChevronRight } from 'lucide-react';
 import { StatusPill } from '@/components/ui/badge';
+import { LiveDot } from '@/components/ui/live-dot';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
 import { TableCell } from '@/components/ui/table';
 import {
-  JOB_PRIORITY_LABELS,
   getJobDisplayTitle,
   getProjectDisplayTitle,
   type Job,
@@ -18,7 +18,8 @@ import { cn, formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
 import { ProjectActionsMenu } from './project-actions-menu';
-import { ActiveWorkIndicator, AvatarStack, SettlingIndicator } from './unified-auftraege-display';
+import { AvatarStack, SettlingIndicator } from './unified-auftraege-display';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 import { TrafficLight } from '../project-detail/project-detail-status';
 
@@ -110,8 +111,8 @@ export function UnifiedAuftraegeJobRowCells({
         <TableCell
           className={
             indented
-              ? 'whitespace-nowrap pl-8 font-mono text-xs text-muted-foreground'
-              : 'whitespace-nowrap font-mono text-xs text-muted-foreground'
+              ? 'whitespace-nowrap pl-8 tabular-nums text-xs text-muted-foreground'
+              : 'whitespace-nowrap tabular-nums text-xs text-muted-foreground'
           }
         >
           {job.jobNumber || '—'}
@@ -121,7 +122,7 @@ export function UnifiedAuftraegeJobRowCells({
         <TableCell className={indented ? 'pl-8 font-medium' : 'font-medium'}>
           <div className="flex items-start gap-2">
             <span className="line-clamp-4 break-words whitespace-pre-wrap">{getJobDisplayTitle(job)}</span>
-            {isActive && <ActiveWorkIndicator />}
+            {isActive && <LiveDot className="ml-2" />}
             <SettlingIndicator active={isSettling} className="mt-0.5" />
           </div>
         </TableCell>
@@ -133,11 +134,7 @@ export function UnifiedAuftraegeJobRowCells({
         </TableCell>
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'prioritaet') && (
-        <TableCell>
-          <StatusPill domain="priority" state={job.priority}>
-            {JOB_PRIORITY_LABELS[job.priority]}
-          </StatusPill>
-        </TableCell>
+        <TableCell>{jobPriorityMark(job.priority)}</TableCell>
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'mitarbeiter') && (
         <TableCell className="hidden xl:table-cell">
@@ -212,7 +209,7 @@ function ProjectRowStatusCell({ project, progress, trafficLight }: ProjectRowSta
   return (
     <TableCell>
       <div className="flex items-center gap-2">
-        <StatusPill {...projectStatusPill(project)} truncate />
+        <StatusPill {...projectStatusPill(project)} />
         <div className="flex items-center gap-1.5">
           <Progress
             value={progress}
@@ -253,7 +250,7 @@ export function UnifiedAuftraegeProjectRowCells({
     <>
       <ProjectRowToggleCell isExpanded={isExpanded} onToggle={onToggle} />
       {isAuftraegeColumnVisible(visibleColumns, 'nr') && (
-        <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+        <TableCell className="whitespace-nowrap tabular-nums text-xs text-muted-foreground">
           {project.projectNumber || '—'}
         </TableCell>
       )}
@@ -263,7 +260,7 @@ export function UnifiedAuftraegeProjectRowCells({
             <span className="line-clamp-4 break-words whitespace-pre-wrap">
               {getProjectDisplayTitle(project)}
             </span>
-            {hasActiveWork && <ActiveWorkIndicator />}
+            {hasActiveWork && <LiveDot className="ml-2" />}
             <SettlingIndicator active={isSettling} className="mt-0.5" />
           </div>
         </TableCell>

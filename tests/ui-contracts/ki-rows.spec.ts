@@ -14,6 +14,9 @@ const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const TOOL = 'Kunden und Einsatzorte finden';
 
 const timeline = (page: Page) => page.getByRole('list', { name: 'Verlauf' });
+/** A row of the agent's work with `label`; the running answer names its step too. */
+const workRow = (page: Page, label: string) =>
+  timeline(page).getByRole('listitem').filter({ hasText: label }).filter({ hasNotText: 'WerkFlow KI' });
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const detailReads = (page: Page) => page.evaluate(() => window.uiContractKiDetailReads.length);
 
@@ -68,8 +71,12 @@ const todo = (command: string, revision: number, firstDone: boolean): AiTodoRow 
  * Sends a message and saves it, in a new chat or in the listed thread A; returns its command, which
  * every key of the turn starts with.
  */
-async function sendMessage(page: Page, text: string, inThreadA = false): Promise<string> {
-  await openContractFixture(page, 'ki-chat');
+async function sendMessage(
+  page: Page,
+  text: string,
+  { inThreadA = false, stylesheet = false }: { inThreadA?: boolean; stylesheet?: boolean } = {},
+): Promise<string> {
+  await openContractFixture(page, 'ki-chat', { stylesheet });
   if (inThreadA) {
     await page
       .getByRole('complementary', { name: 'Chats' })
@@ -96,7 +103,7 @@ test('a tool row shows while it runs, stays collapsed, and reads its result only
   });
   const command = await sendMessage(page, 'Welche Kunden heißen Müller?');
   await emit(page, { type: 'row', row: toolRow(command, 1) });
-  const row = timeline(page).getByRole('listitem').filter({ hasText: TOOL });
+  const row = workRow(page, TOOL);
   await expect(row).toContainText('läuft …');
   await expect(row).toHaveAttribute('aria-busy', 'true');
 
@@ -140,11 +147,29 @@ test('a tool row shows while it runs, stays collapsed, and reads its result only
   await expect(row.getByText('suche: Müller', { exact: true })).toHaveCount(0);
 });
 
+test('a completed read lets a long label wrap beside its check at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Welche Prüfungen stehen noch aus?', { stylesheet: true });
+  const label = 'Aufträge für die Trinkwasserprüfung in beiden Gebäuden und den Technikräumen lesen';
+  await emit(page, { type: 'row', row: toolRow(command, 1, { label }) });
+  const row = workRow(page, label);
+  await expect(row.locator('svg.lucide-search')).toBeVisible();
+  await expect(row.locator('[data-slot="marker"]')).toHaveCount(0);
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label }) });
+  const opener = row.getByRole('button', { name: label, exact: true });
+  await expect(opener.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
+  await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
+  await expect(opener.locator('[data-slot="marker"]')).toHaveText('');
+  const text = opener.getByText(label, { exact: true });
+  expect(await text.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
+  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
 test('a refused tool call shows why, and a row whose turn ended unfinished shows it broke off', async ({
   page,
 }) => {
   // Thread A is the person's: the read after the early end finds it.
-  const command = await sendMessage(page, 'Zeig mir die Kunden.', true);
+  const command = await sendMessage(page, 'Zeig mir die Kunden.', { inThreadA: true });
   await emit(page, {
     type: 'row',
     row: toolRow(command, 2, { outcome: 'refused', status: 'failed', hasDetail: false }),
@@ -153,10 +178,12 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
     type: 'row',
     row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge finden' }),
   });
-  const refused = timeline(page).getByRole('listitem').filter({ hasText: TOOL });
+  const refused = workRow(page, TOOL);
   await expect(refused).toContainText('Nicht erlaubt');
+  await expect(refused.locator('svg.lucide-search')).toHaveCount(1);
+  await expect(refused.locator('[data-slot="marker"]')).toHaveText('Nicht erlaubt');
   await expect(refused.getByRole('button')).toHaveCount(0);
-  const stalled = timeline(page).getByRole('listitem').filter({ hasText: 'Aufträge finden' });
+  const stalled = workRow(page, 'Aufträge finden');
   await expect(stalled).toContainText('läuft …');
   // An answer that ended early is read again (lib/ai/live/follow.ts): the saved thread still holds
   // the row its dead harness left running.
@@ -177,7 +204,7 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
         role: 'assistant',
         status: 'failed',
         text: '',
-        failure: 'Die Antwort wurde unterbrochen. Versuch es noch einmal.',
+        failure: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
       },
       toolRow(command, 2, { outcome: 'refused', status: 'failed', hasDetail: false }),
       toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge finden' }),
@@ -192,10 +219,11 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
   await emit(page, {
     type: 'end',
     status: 'failed',
-    message: 'Die Antwort wurde unterbrochen. Versuch es noch einmal.',
+    message: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
   });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   await expect(stalled).toContainText('Abgebrochen');
+  await expect(stalled.locator('svg.lucide-search')).toHaveCount(1);
 });
 
 test('a question waits for one tap, which sends the answer as the next message and marks it', async ({
@@ -228,6 +256,28 @@ test('a question waits for one tap, which sends the answer as the next message a
   });
   await expect(options.getByRole('button', { name: 'Müller Bau' })).toHaveAttribute('aria-pressed', 'true');
   await expect(options.getByRole('button', { name: 'Müller Haustechnik' })).toBeDisabled();
+});
+
+test('a plan at 375 px marks only completed steps and wraps the text beside the marker', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Prüf die offenen Arbeiten.', { stylesheet: true });
+  const text = 'Offene Aufträge der Wohnanlage suchen und die Voraussetzungen für jeden Einsatz prüfen';
+  const steps = [
+    { text, done: true },
+    { text: 'Antwort schreiben', done: false },
+  ];
+  await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
+  const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
+  await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
+  const done = items.filter({ hasText: text });
+  await expect(done.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
+  await expect(done.locator('[data-slot="marker"]')).toHaveText('');
+  const label = done.getByText(text, { exact: true });
+  expect(await label.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
+  expect(await done.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const open = items.filter({ hasText: 'Antwort schreiben' });
+  await expect(open.locator('svg.lucide-circle-dashed')).toBeVisible();
+  await expect(open.locator('[data-slot="marker"]')).toHaveCount(0);
 });
 
 test('a to-do list ticks off in place, and a saved thread opens with its rows', async ({ page }) => {
@@ -326,4 +376,100 @@ test('a refused tap leaves the typed draft alone, shows why, and a second tap se
   expect(calls.map((call) => call.text)).toEqual(['Müller Bau', 'Müller Bau']);
   expect(calls[1]?.commandId, 'the second tap is the same command').toBe(calls[0]?.commandId);
   await expect(composer(page)).toHaveValue('Meine eigene Notiz');
+});
+
+test('a running answer names its running tool, else its open plan step, and offers Stopp beneath it', async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
+  const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
+  const step = answer.getByRole('status');
+  await expect(step).toHaveText('Schreibt …');
+  // Placeholder lines hold the answer's place until its first text: 92, 84 and 58 % of its width.
+  const lines = answer.locator('[data-slot="answer-placeholder"] > *');
+  const widths = await lines.evaluateAll((bars) =>
+    bars.map((bar) => Math.round((bar.clientWidth / (bar.parentElement?.clientWidth ?? 1)) * 100)),
+  );
+  expect(widths).toEqual([92, 84, 58]);
+
+  await emit(page, { type: 'row', row: toolRow(command, 1) });
+  await expect(step).toHaveText(`${TOOL} …`);
+  await emit(page, { type: 'row', row: toolRow(command, 2) });
+  await emit(page, { type: 'row', row: todo(command, 1, true) });
+  await expect(step).toHaveText('Antwort schreiben …');
+
+  // Stopp stands under the answer; the composer keeps only the next message.
+  const stop = answer.getByRole('button', { name: 'Stopp', exact: true });
+  await expect(stop).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeDisabled();
+  await emit(page, { type: 'text', delta: 'Drei Kunden heißen Müller.' });
+  await expect(lines).toHaveCount(0);
+  const text = answer.getByText('Drei Kunden heißen Müller.', { exact: true });
+  const [textBox, stopBox] = await Promise.all([text.boundingBox(), stop.boundingBox()]);
+  expect(stopBox?.y ?? 0, 'Stopp stands below the text').toBeGreaterThan(textBox?.y ?? Infinity);
+
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  await expect(step).toHaveCount(0);
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeEnabled();
+});
+
+test('a failed answer says what its turn made and offers no second send once it made something', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'ki-chat');
+  const saved: AiThreadWindow = {
+    messages: [
+      { key: 'h:user', sequence: 1, role: 'user', status: 'complete', text: 'Erklär es.', failure: null },
+      {
+        key: 'h:assistant',
+        sequence: 2,
+        role: 'assistant',
+        status: 'cancelled',
+        text: 'Zuerst',
+        failure: 'Du hast die Antwort angehalten.',
+      },
+      { key: 'd:user', sequence: 3, role: 'user', status: 'complete', text: 'Leg es an.', failure: null },
+      { ...toolRow('d', 2, { label: 'Anfrage vorbereiten', control: 'draft' }), sequence: 4 },
+      {
+        key: 'd:assistant',
+        sequence: 5,
+        role: 'assistant',
+        status: 'failed',
+        text: '',
+        failure: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
+      },
+    ],
+    hasOlder: false,
+  };
+  await page.evaluate(
+    ([id, value]) => {
+      window.uiContractKiWindows[id] = value;
+    },
+    [THREAD_A, saved] as const,
+  );
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  // A stopped answer was the person's choice: one quiet line, no failure.
+  const stopped = timeline(page).getByRole('listitem').filter({ hasText: 'Zuerst' });
+  await expect(stopped).toContainText('Du hast die Antwort angehalten.');
+  await expect(stopped.getByText('Die Antwort konnte nicht fertig werden')).toHaveCount(0);
+  const failed = timeline(page)
+    .getByRole('status')
+    .filter({ hasText: 'Die Antwort konnte nicht fertig werden' });
+  await expect(failed).toHaveCount(1);
+  await expect(failed).toContainText('Die Antwort konnte nicht fertig werden');
+  await expect(failed).toContainText(
+    'Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.',
+  );
+  // Sent again, the question would make its draft twice.
+  await expect(timeline(page).getByRole('button', { name: 'Erneut senden' })).toHaveCount(0);
+  // Held, it is the answer's content, not a failed read: it never alerts, and a ready capture, which refuses
+  // only a `section-error` (expectReady in tests/audit/support/acceptance-captures.ts), takes it.
+  await expect(failed).toHaveAttribute('data-slot', 'held-error');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(timeline(page).locator('[data-slot="section-error"]')).toHaveCount(0);
 });

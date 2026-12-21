@@ -14,6 +14,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -92,7 +93,12 @@ function Proposals({
         Vorschläge von {AI_PRODUCT_NAME}
       </SectionTitle>
       {proposals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Gerade wartet kein Vorschlag.</p>
+        <EmptyState
+          size="compact"
+          title="Kein Vorschlag wartet."
+          reason="Neue Vorschläge erscheinen hier, bis du über sie entscheidest."
+          done
+        />
       ) : (
         <ol className="space-y-3">
           {proposals.map((proposal) => (
@@ -211,9 +217,7 @@ export function KiOrganizationMemory({
           ))}
         </StaleRegion>
       ) : (
-        <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden">
-          Es ist gerade nicht erreichbar. Versuch es in einem Moment noch einmal.
-        </RegionLoadError>
+        <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden" />
       )}
     </div>
   );

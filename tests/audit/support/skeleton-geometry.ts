@@ -16,6 +16,7 @@ import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { expectReady, writeCapture } from './acceptance-captures';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
@@ -31,7 +32,7 @@ export async function captureSkeletonGeometry(
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
   for (const width of capture.widths) {
     for (const scheme of capture.schemes) {
-      await context.page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(context.page, scheme);
       const phases = new Map<'loading' | 'ready', LoadingFrame>();
       let missingFrame = false;
       try {

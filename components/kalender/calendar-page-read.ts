@@ -11,7 +11,7 @@ import { getVacationCalendarEntries } from '@/lib/vacation/calendar-actions';
 import { toCalendarJob } from '@/lib/planning/view-model';
 import type { CalendarContainerProps, CalendarView } from '@/components/kalender/calendar-container';
 import type { CalendarInitialData } from '@/components/kalender/use-calendar-range-data';
-import type { CalendarFetchRange } from '@/lib/calendar/navigation';
+import { firstCalendarView, type CalendarFetchRange } from '@/lib/calendar/navigation';
 import {
   getBerlinDayFetchRange,
   getBerlinWeekFetchRange,
@@ -183,7 +183,7 @@ export async function readCalendarPage({
     logError('kalender.page.preferences_read_failed', error);
     return { kind: 'preferences_failed' };
   }
-  const landingView = preferences.view ?? (isAdminOrManager ? 'week' : 'day');
+  const landingView = preferences.view ?? firstCalendarView(isAdminOrManager);
   const window = landingFetchWindow(landingView, businessDate, preferences.horizonWeeks);
   const range = { start: window.start, end: window.end };
   // A cached reader throws when it fails (lib/data/cached.ts): the calendar shows the failure with

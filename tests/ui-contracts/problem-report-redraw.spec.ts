@@ -6,6 +6,7 @@ import type { pageToSvg, rasterizeSvg } from '@/lib/problem-reports/screenshot/r
 import type { redrawScreenshot } from '@/lib/problem-reports/screenshot/redraw-screenshot';
 import { buildRedrawForBrowserTest } from '@/lib/problem-reports/screenshot/browser-test-bundle';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { switchScheme } from '../../lib/testing/scheme';
 
 type RedrawPageModule = { redrawPage: typeof redrawPage };
 type CatalogModule = { loadUiStringCatalog: typeof loadUiStringCatalog };
@@ -401,7 +402,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     const requests: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
-    await page.emulateMedia({ colorScheme });
+    await switchScheme(page, colorScheme);
     await openSyntheticPage(page);
     const loadedBefore = requests.length;
     // The theme probe is a fixed 24 px block beside the pixel probe; sample its centre.
@@ -440,12 +441,12 @@ async function redrawnSvg(page: Page): Promise<{ svg: string; width: number; hei
 test('theme rule: the image shows the page’s theme even where the image itself would answer light', async ({
   page,
 }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await switchScheme(page, 'dark');
   await openSyntheticPage(page);
   const { svg, width, height } = await redrawnSvg(page);
   // An SVG image is a document of its own. A browser may answer its media queries otherwise than
   // the page, as one that draws it light on a page in dark mode: drawn here under a light answer.
-  await page.emulateMedia({ colorScheme: 'light' });
+  await switchScheme(page, 'light');
   const probe = await page.evaluate(
     async ({ svg, width, height }) => {
       const isRasterizeModule = (value: unknown): value is RasterizeSvgModule =>
@@ -475,7 +476,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`a reporter's box is burned opaque into the redrawn image, and stands out from the page, in ${colorScheme} mode`, async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme });
+    await switchScheme(page, colorScheme);
     await openSyntheticPage(page);
     const result = await page.evaluate(async () => {
       const isScreenshotModule = (value: unknown): value is ScreenshotModule =>

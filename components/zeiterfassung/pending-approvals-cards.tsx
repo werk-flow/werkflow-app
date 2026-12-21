@@ -1,6 +1,6 @@
 'use client';
 
-import { StatusPill } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { useState } from 'react';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
@@ -34,13 +34,14 @@ const REQUEST_TYPES = {
   delete: { label: 'Löschung', icon: Trash2 },
 } as const;
 
+/** What the request asks for: a kind and no state, so it is quiet and keeps its own icon. */
 function RequestTypeBadge({ type }: { type: keyof typeof REQUEST_TYPES }) {
   const { label, icon: Icon } = REQUEST_TYPES[type];
   return (
-    <StatusPill domain="timeRequest" state={type} size="sm">
+    <Badge variant="accent">
       <Icon />
       {label}
-    </StatusPill>
+    </Badge>
   );
 }
 
@@ -142,7 +143,7 @@ function SessionRequestActions({
         label="Ablehnen"
         onClick={onReject}
         title="Ablehnen - Eintrag wird entfernt"
-        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive-soft"
       >
         <X className="h-4 w-4" />
       </Button>
@@ -321,7 +322,7 @@ function ChangeRequestActions({
               ? 'Ablehnen - Eintrag bleibt erhalten'
               : 'Ablehnen'
         }
-        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive-soft"
       >
         <X className="h-4 w-4" />
       </Button>

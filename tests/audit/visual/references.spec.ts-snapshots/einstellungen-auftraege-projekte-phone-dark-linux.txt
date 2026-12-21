@@ -2,6 +2,7 @@ Einstellungen
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
+Abonnement & Abrechnung
 Aufträge & Projekte
 Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
 Persönliche Einstellungen
@@ -18,4 +19,10 @@ Status
 Priorität
 Mitarbeiter
 Datum
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

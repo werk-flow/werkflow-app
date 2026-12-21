@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { CalendarClock, Check, ExternalLink, Pencil, Plus, X } from 'lucide-react';
-import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -91,7 +91,7 @@ function OpenFollowUpRow({
   const overdue = isFollowUpOverdue(followUp.dueAt, followUp.status);
   return (
     <article
-      className={`space-y-2 px-4 py-3 ${focusedFollowUpId === followUp.id ? 'bg-muted/60' : ''}`}
+      className={`space-y-2 px-4 py-3 ${focusedFollowUpId === followUp.id ? 'bg-accent' : ''}`}
       data-follow-up-id={followUp.id}
       data-overdue={overdue ? 'true' : 'false'}
     >
@@ -100,16 +100,8 @@ function OpenFollowUpRow({
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-medium">{followUp.title}</p>
             <InlinePending active={isBusy(followUp.id)} />
-            {overdue && (
-              <StatusPill domain="followUp" state="overdue">
-                Überfällig
-              </StatusPill>
-            )}
-            {!followUp.ownerIsActiveManager && (
-              <StatusPill domain="followUp" state="reassign">
-                Neu zuweisen
-              </StatusPill>
-            )}
+            {overdue && <Marker name="overdue">Überfällig</Marker>}
+            {!followUp.ownerIsActiveManager && <Marker family="waiting">Neu zuweisen</Marker>}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {followUp.ownerName} · fällig {formatBerlinDateTime(followUp.dueAt)}

@@ -4,7 +4,6 @@ import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -19,16 +18,16 @@ import {
   WHOLESALER_CONNECTION_MESSAGES,
 } from '@/lib/wholesaler-access/connection-messages';
 import { NEW_SUPPLIER, useWholesalerConnectionForm, type ConnectionForm } from './wholesaler-connection-form';
+import {
+  secretsNote,
+  WHOLESALER_CONNECTION_FIELDS,
+  WHOLESALER_CONNECTION_STATE,
+  WholesalerConnectionBody,
+  WholesalerConnectionFrame,
+} from './wholesaler-connection-parts';
 import { WholesalerSecretField } from './wholesaler-connection-secret';
 
 const REMOVE_ERROR = 'Der Zugang konnte nicht entfernt werden. Versuche es erneut.';
-
-/** What WerkFlow keeps of this wholesaler's secrets, and the safeguard where it keeps the password. */
-function secretsNote(passwordNeeded: boolean): string {
-  return passwordNeeded
-    ? 'Passwort und Client-Secret werden verschlüsselt gespeichert und nie wieder angezeigt.'
-    : 'Das Passwort fragt der Shop selbst ab, WerkFlow speichert keins. Ein Client-Secret wird verschlüsselt gespeichert und nie wieder angezeigt.';
-}
 
 /** An Admin's form for the organization's login at one wholesaler. Secrets go in, never come back. */
 export function WholesalerConnectionCard({
@@ -45,40 +44,47 @@ export function WholesalerConnectionCard({
   const form = useWholesalerConnectionForm(organizationId, wholesaler, suppliers);
   const { connection } = wholesaler;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
+    <WholesalerConnectionFrame
+      title={
+        <>
           {wholesaler.name}
           <StatusPill domain="wholesalerAccess" state={connection ? 'set_up' : 'missing'}>
-            {connection ? 'Zugang eingerichtet' : 'Nicht eingerichtet'}
+            {connection ? WHOLESALER_CONNECTION_STATE.setUp : WHOLESALER_CONNECTION_STATE.missing}
           </StatusPill>
           <InlinePending active={form.isPending} label="Zugang wird gespeichert" />
-        </CardTitle>
-        <CardDescription>
-          {canStoreSecrets ? secretsNote(wholesaler.passwordNeeded) : WHOLESALER_ACCESS_KEY_MISSING_MESSAGE}
-        </CardDescription>
-      </CardHeader>
+        </>
+      }
+      description={
+        canStoreSecrets ? secretsNote(wholesaler.passwordNeeded) : WHOLESALER_ACCESS_KEY_MISSING_MESSAGE
+      }
+    >
       <form onSubmit={form.submit} noValidate>
-        <CardContent className="grid gap-4 pb-6 sm:grid-cols-2">
-          <SupplierField form={form} wholesaler={wholesaler} suppliers={suppliers} />
-          <LoginFields form={form} wholesaler={wholesaler} />
-          <ErrorText className="sm:col-span-2">{form.saveError}</ErrorText>
-        </CardContent>
-        <CardFooter className="flex flex-wrap gap-2 border-t">
-          <Button type="submit" disabled={form.isPending}>
-            {form.isPending ? 'Speichert…' : 'Zugang speichern'}
-          </Button>
-          {connection && (
-            <RemoveConnectionButton
-              organizationId={organizationId}
-              wholesaler={wholesaler}
-              connectionId={connection.id}
-              revision={connection.revision}
-            />
-          )}
-        </CardFooter>
+        <WholesalerConnectionBody
+          fields={
+            <>
+              <SupplierField form={form} wholesaler={wholesaler} suppliers={suppliers} />
+              <LoginFields form={form} wholesaler={wholesaler} />
+              <ErrorText className="sm:col-span-2">{form.saveError}</ErrorText>
+            </>
+          }
+          footer={
+            <>
+              <Button type="submit" disabled={form.isPending}>
+                {form.isPending ? 'Speichert…' : 'Zugang speichern'}
+              </Button>
+              {connection && (
+                <RemoveConnectionButton
+                  organizationId={organizationId}
+                  wholesaler={wholesaler}
+                  connectionId={connection.id}
+                  revision={connection.revision}
+                />
+              )}
+            </>
+          }
+        />
       </form>
-    </Card>
+    </WholesalerConnectionFrame>
   );
 }
 
@@ -95,18 +101,18 @@ function SupplierField({
   if (wholesaler.connection) {
     return (
       <div className="grid gap-2 sm:col-span-2">
-        <p className="text-sm font-medium">Lieferant</p>
+        <p className="text-sm font-medium">{WHOLESALER_CONNECTION_FIELDS.supplier.label}</p>
         <p className="text-sm text-muted-foreground wrap-anywhere">{wholesaler.connection.supplierName}</p>
       </div>
     );
   }
   return (
     <Field
-      label="Lieferant"
+      label={WHOLESALER_CONNECTION_FIELDS.supplier.label}
       htmlFor={form.ids.supplier}
       description={
         suppliers
-          ? 'Bestellungen und Preise dieses Großhändlers landen bei diesem Lieferanten.'
+          ? WHOLESALER_CONNECTION_FIELDS.supplier.description
           : 'Deine Organisation hat mehr als 1.000 Lieferanten, zu viele für diese Liste. WerkFlow nimmt den Lieferanten mit dem Namen des Großhändlers oder legt ihn an.'
       }
       className="sm:col-span-2"
@@ -131,7 +137,7 @@ function LoginFields({ form, wholesaler }: { form: ConnectionForm; wholesaler: W
   const { ids, errors, isPending } = form;
   return (
     <>
-      <Field label="Benutzername" htmlFor={ids.userName} required error={errors[ids.userName]}>
+      <Field {...WHOLESALER_CONNECTION_FIELDS.userName} htmlFor={ids.userName} error={errors[ids.userName]}>
         <Input
           id={ids.userName}
           autoComplete="off"
@@ -140,11 +146,7 @@ function LoginFields({ form, wholesaler }: { form: ConnectionForm; wholesaler: W
           disabled={isPending}
         />
       </Field>
-      <Field
-        label="Kundennummer"
-        htmlFor={ids.customerNumber}
-        description="Optional, wenn der Benutzername sie nicht schon enthält."
-      >
+      <Field {...WHOLESALER_CONNECTION_FIELDS.customerNumber} htmlFor={ids.customerNumber}>
         <Input
           id={ids.customerNumber}
           autoComplete="off"
@@ -155,9 +157,8 @@ function LoginFields({ form, wholesaler }: { form: ConnectionForm; wholesaler: W
       </Field>
       {wholesaler.passwordNeeded && (
         <WholesalerSecretField
+          {...WHOLESALER_CONNECTION_FIELDS.password}
           id={ids.password}
-          label="Passwort"
-          description="Das Passwort deines Zugangs im Shop des Großhändlers. Ändere das Shop-Passwort, wenn jemand mit Admin- oder Büro-Zugang das Unternehmen verlässt."
           stored={wholesaler.connection?.password ?? null}
           draft={form.password}
           onDraftChange={form.setPassword}
@@ -167,9 +168,8 @@ function LoginFields({ form, wholesaler }: { form: ConnectionForm; wholesaler: W
         />
       )}
       <WholesalerSecretField
+        {...WHOLESALER_CONNECTION_FIELDS.clientSecret}
         id={ids.clientSecret}
-        label="Client-Secret"
-        description="Optional. Nur nötig, wenn dein Großhändler dir eins für die Preisabfrage gegeben hat."
         stored={wholesaler.connection?.clientSecret ?? null}
         draft={form.clientSecret}
         onDraftChange={form.setClientSecret}

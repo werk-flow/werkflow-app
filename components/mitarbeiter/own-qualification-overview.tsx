@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Award, Users } from 'lucide-react';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -63,21 +63,20 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
   const today = getBusinessTodayIso();
   if (!profile) {
     return (
-      <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-        Für dein Konto ist noch kein Mitarbeiterdatensatz verknüpft.
-      </p>
+      <EmptyState
+        title="Noch keine Personalakte"
+        reason="Dein Konto ist noch mit keiner Personalakte verknüpft, deshalb fehlen hier Teams und Qualifikationen."
+        nextStep="Gib dem Büro Bescheid, es verknüpft sie."
+      />
     );
   }
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Users className="size-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Meine Teams</h2>
-        </div>
-        {profile.teamNames.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Du bist aktuell keinem Team zugeordnet.</p>
+    <OwnQualificationFrame
+      teams={
+        profile.teamNames.length === 0 ? (
+          // One line on a phone, as high as the badge row the loading screen reserves.
+          <EmptyState size="compact" title="Kein Team." reason="Das Büro teilt die Teams ein." done />
         ) : (
           <div className="flex flex-wrap gap-2">
             {profile.teamNames.map((name) => (
@@ -86,15 +85,10 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
               </Badge>
             ))}
           </div>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Award className="size-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Meine Qualifikationen</h2>
-        </div>
-        {profile.capabilities.length === 0 ? (
+        )
+      }
+      qualifications={
+        profile.capabilities.length === 0 ? (
           <EmptyState
             size="compact"
             title="Noch keine Qualifikationen hinterlegt."
@@ -107,7 +101,33 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
               <OwnQualificationCard key={record.id} definition={definition} record={record} today={today} />
             ))}
           </div>
-        )}
+        )
+      }
+    />
+  );
+}
+
+/** The two sections under their headings and the note below them, for the page and its skeleton. */
+export function OwnQualificationFrame({
+  teams,
+  qualifications,
+}: Record<'teams' | 'qualifications', ReactNode>) {
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Users className="size-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">Meine Teams</h2>
+        </div>
+        {teams}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Award className="size-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">Meine Qualifikationen</h2>
+        </div>
+        {qualifications}
       </section>
 
       <p className="text-xs text-muted-foreground">

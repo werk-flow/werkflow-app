@@ -40,9 +40,7 @@ export default async function TimeTrackingSettingsPage() {
           canEdit={canAdminister(activeMembership.role)}
         />
       ) : (
-        <RegionLoadError title="Die Bereitschaftsregel konnte nicht geladen werden">
-          Die Regel ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Die Bereitschaftsregel konnte nicht geladen werden" />
       )}
       {standbyAllowance.success ? (
         <StandbyAllowanceCard
@@ -51,9 +49,7 @@ export default async function TimeTrackingSettingsPage() {
           canEdit={canAdminister(activeMembership.role)}
         />
       ) : (
-        <RegionLoadError title="Die Bereitschaftspauschale konnte nicht geladen werden">
-          Die Pauschale ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Die Bereitschaftspauschale konnte nicht geladen werden" />
       )}
       <HolidayCalendarSettings
         holidayRegion={calendar.holidayRegion}

@@ -212,7 +212,7 @@ export function DeliveryEntryList({
       {list.entries.length === 0 ? (
         <EmptyState size="compact" title={empty.title} reason={empty.reason} nextStep={empty.nextStep} />
       ) : (
-        <ul className="divide-y rounded-lg border bg-card px-4 shadow-xs">
+        <ul className="divide-y rounded-lg border bg-card px-4">
           {list.entries.map((entry) => (
             <DeliveryRow key={entry.id} entry={entry} now={now} host={host} />
           ))}

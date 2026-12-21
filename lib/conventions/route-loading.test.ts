@@ -6,9 +6,11 @@ import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { RequestedOrganizationScope } from '@/components/organization/organization-context';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { UserProfileProvider } from '@/components/user/user-profile-context';
 
 // Loading canon (werkflow-design skill): every route segment ships its own
 // `loading.tsx` whose skeleton mirrors that page. Without one, a page inherits
@@ -37,6 +39,41 @@ test('every page, inside the app shell and outside it, has a loading.tsx in its 
       !REDIRECT_ONLY_PAGES.includes(page) && !existsSync(resolve(appRoot, dirname(page), 'loading.tsx')),
   );
   expect(missing).toEqual([]);
+});
+
+// A segment's loading.tsx wraps every route below it. While a child route's own segment is not there
+// yet, the person sees the parent's skeleton first and the child's after it: the Übergabe opened on
+// the job page's columns (werk-flow/werkflow-app#1054). Where routes lie below a page, a route group
+// beside them narrows the boundary: `(page)` holds the page with its loading.tsx, or the child routes
+// move into a group of their own, as `auftraege/(uebergabe)` does. The group is one more router
+// level, 20 to 32 rendered components, so it goes to the side that is opened less. A page that
+// returns its skeleton in its own Suspense instead is no way out: a click that lands while its
+// prefetch still arrives keeps the old page on screen until the server answers.
+/** Each loading.tsx folder whose boundary also covers another page. */
+function coveringFolders(loading: readonly string[], allPages: readonly string[]): string[] {
+  const pageFolders = allPages.map((page) => dirname(page));
+  return loading
+    .map((file) => dirname(file))
+    .filter((folder) => pageFolders.some((other) => other.startsWith(`${folder}/`)))
+    .sort();
+}
+
+// The one left: Stripe returns to the page below /upgrade with a full load, so no navigation inside the
+// app shows its skeleton first. Entries only leave (werk-flow/werkflow-planning#858).
+const COVERING_LOADING_FOLDERS: readonly string[] = ['upgrade'];
+
+test('no loading.tsx covers another page', () => {
+  expect(coveringFolders(routeFiles('loading.tsx'), pages)).toEqual([...COVERING_LOADING_FOLDERS]);
+});
+
+test('the boundary check reports a parent route and passes a child in a group beside it', () => {
+  const below = ['x/[id]/page.tsx', 'x/[id]/child/page.tsx', 'x/[idea]/page.tsx'];
+  expect(coveringFolders(['x/[id]/loading.tsx', 'x/[id]/child/loading.tsx'], below)).toEqual(['x/[id]']);
+  expect(coveringFolders(['x/[id]/child/loading.tsx', 'x/[idea]/loading.tsx'], below)).toEqual([]);
+  expect(coveringFolders(['x/[id]/loading.tsx'], ['x/[id]/page.tsx', 'x/(c)/[id]/child/page.tsx'])).toEqual(
+    [],
+  );
+  expect(coveringFolders(['x/(page)/loading.tsx'], ['x/(page)/page.tsx', 'x/[id]/page.tsx'])).toEqual([]);
 });
 
 test('the redirect-only exceptions still only redirect', () => {
@@ -86,7 +123,13 @@ async function renderDefault(path: string): Promise<string> {
   const component =
     typeof loaded === 'object' && loaded !== null && 'default' in loaded ? loaded.default : undefined;
   if (!isPropLessComponent(component)) throw new Error(`${path} has no default component`);
-  return renderToStaticMarkup(createElement(component));
+  // A loading file renders inside the app's providers, which tell it the organization and the account.
+  const inProviders = (): ReactElement =>
+    RequestedOrganizationScope({
+      organizationId: '00000000-0000-4000-8000-000000000001',
+      children: UserProfileProvider({ children: createElement(component) }),
+    });
+  return renderToStaticMarkup(createElement(inProviders));
 }
 
 test('every loading file renders registry skeletons only', async () => {
@@ -111,9 +154,9 @@ test('the app shell placeholders render Skeleton', () => {
 
 test('the placeholder check catches a raw pulse and passes the same shape through Skeleton', () => {
   const raw = renderToStaticMarkup(
-    createElement('div', { className: 'h-4 w-24 rounded bg-muted animate-pulse' }),
+    createElement('div', { className: 'h-4 w-24 rounded-sm bg-muted animate-pulse' }),
   );
-  const registry = renderToStaticMarkup(createElement(Skeleton, { className: 'h-4 w-24 rounded' }));
+  const registry = renderToStaticMarkup(createElement(Skeleton, { className: 'h-4 w-24 rounded-sm' }));
   expect(rawPulses(raw)).toHaveLength(1);
   expect(rawPulses(registry)).toEqual([]);
   expect(registry).toContain(SKELETON_SLOT);

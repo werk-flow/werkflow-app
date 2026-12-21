@@ -20,6 +20,7 @@ test('every top-level page area has an organization-switch skeleton', () => {
     .filter(
       (entry) =>
         existsSync(resolve(appRoot, entry.name, 'page.tsx')) ||
+        existsSync(resolve(appRoot, entry.name, '(page)/page.tsx')) ||
         existsSync(resolve(appRoot, entry.name, 'layout.tsx')),
     )
     .map((entry) => `/${entry.name}`);

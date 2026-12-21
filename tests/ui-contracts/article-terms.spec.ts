@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // An article's suppliers and dated prices in the article dialog
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
 // pack reads as a sentence before it saves, a new price carries its price
 // quantity and first day, an article without terms says so, and a failed read
-// offers „Erneut laden“ in its tab.
+// offers „Erneut versuchen“ in its tab.
 
 async function openArticle(page: Page, label: string) {
   await openContractFixture(page, 'article-terms');
@@ -134,14 +135,14 @@ test('an article without suppliers or prices says so in each tab', async ({ page
   await expect(dialog.getByText('Kein Preis für heute.')).toHaveCount(2);
 });
 
-test('a failed read of the terms offers „Erneut laden“ in each tab, and the master data stay usable', async ({
+test('a failed read of the terms offers „Erneut versuchen“ in each tab, and the master data stay usable', async ({
   page,
 }) => {
   const dialog = await openArticle(page, 'Artikel mit Lesefehler');
   await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
   for (const tab of ['Lieferanten', 'Preise']) {
     await dialog.getByRole('tab', { name: tab, exact: true }).click();
-    const retry = dialog.getByRole('button', { name: 'Erneut laden', exact: true });
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen', exact: true });
     await expect(retry).toBeVisible();
     await retry.click();
   }
@@ -168,12 +169,13 @@ const SHOTS = [
   ['Artikel mit Lesefehler', [['Preise', 'preise-fehler']]],
 ] as const;
 
+// One test an article, screen and theme: each opens the fixture, and with it loads the whole contract bundle.
 for (const width of [1280, 375]) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`captures of the tabs at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
-      for (const [label, tabs] of SHOTS) {
+    for (const [label, tabs] of SHOTS) {
+      test(`captures of the tabs of „${label}“ at ${width} px, ${colorScheme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await switchScheme(page, colorScheme);
         const dialog = await openArticle(page, label);
         for (const [tab, name] of tabs) {
           const trigger = dialog.getByRole('tab', { name: tab, exact: true });
@@ -181,7 +183,7 @@ for (const width of [1280, 375]) {
           await expect(trigger).toHaveAttribute('data-state', 'active');
           await page.screenshot({ path: test.info().outputPath(`${name}-${width}-${colorScheme}.png`) });
         }
-      }
-    });
+      });
+    }
   }
 }

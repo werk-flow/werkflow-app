@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 type ButtonContrast = { ratio: number; foreground: string; background: string };
 
@@ -118,7 +119,7 @@ export async function expectButtonTextContrast(page: Page, button: Locator): Pro
   }
   try {
     for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await page.mouse.move(0, 0);
       await check(scheme, 'default');
       await button.hover();
@@ -134,6 +135,6 @@ export async function expectButtonTextContrast(page: Page, button: Locator): Pro
       }
     }
   } finally {
-    await page.emulateMedia({ colorScheme: originalScheme });
+    await switchScheme(page, originalScheme);
   }
 }

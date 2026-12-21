@@ -45,6 +45,18 @@ function jsonKeyText(value: unknown, key: string): string | null {
   throw new Error(`in-memory admin: ->> on the nested value of ${key} is not modeled`);
 }
 
+/** A row test on one column; on `column->>key`, on that key's text, which fails every test when null, as in SQL. */
+function fieldTest(column: string, test: (field: unknown) => boolean): (row: Row) => boolean {
+  const arrow = column.indexOf('->>');
+  if (arrow === -1) return (row) => test(row[column]);
+  const json = column.slice(0, arrow);
+  const key = column.slice(arrow + 3);
+  return (row) => {
+    const text = jsonKeyText(row[json], key);
+    return text !== null && test(text);
+  };
+}
+
 /** SQL `ilike` with `%` as its only wildcard: case-insensitive, anchored at both ends. */
 function ilikeMatcher(pattern: string): (text: string) => boolean {
   const escaped = pattern
@@ -106,8 +118,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private page: { from: number; to: number } | null = null;
   /** Embeds the select joins with `!inner`, by alias or table name. */
   private readonly innerEmbeds = new Set<string>();
+  /** Embeds the select names without `!inner`: a filter on one never drops its parent row (PostgREST). */
+  private readonly outerEmbeds = new Set<string>();
   /** Filters on a seeded embedded array: they drop its items, never its parent row (PostgREST). */
   private readonly embedFilters = new Map<string, Array<(item: Row) => boolean>>();
+  /** Limits on embedded arrays, by embed name. */
+  private readonly embedLimits = new Map<string, number>();
 
   constructor(
     private readonly tables: InMemoryTables,
@@ -119,8 +135,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   select(columns?: string, options?: { head?: boolean; count?: string }): this {
     this.operation ??= 'select';
     this.exactCount = options?.count === 'exact';
-    for (const [, alias, table = ''] of columns?.matchAll(/(?:(\w+):)?(\w+)!inner\(/g) ?? [])
-      this.innerEmbeds.add(alias ?? table);
+    for (const [, alias, table = '', inner] of columns?.matchAll(/(?:(\w+):)?(\w+)(!inner)?\(/g) ?? [])
+      (inner ? this.innerEmbeds : this.outerEmbeds).add(alias ?? table);
     this.headOnly = options?.head ?? false;
     return this;
   }
@@ -153,7 +169,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this.compare(column, (field) => field === value);
   }
   neq(column: string, value: unknown): this {
-    return this.where((row) => row[column] !== value);
+    return this.compare(column, (field) => field !== value);
   }
   is(column: string, value: unknown): this {
     return this.where((row) => (row[column] ?? null) === value);
@@ -169,28 +185,21 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this.compare(column, (field) => String(field) <= value);
   }
   /**
-   * A dotted column on a seeded embedded array filters that embed's items; `column->>key`, the
-   * text of a top-level key of a JSON column; any other column, the row.
+   * A dotted column filters the items of a seeded embedded array; it drops a parent row only when
+   * the select does not name that embed, or names it `!inner`. `column->>key` compares the text of
+   * a top-level key of a JSON column, on the row or on an embedded item; any other column, the row.
    */
   private compare(column: string, test: (field: unknown) => boolean): this {
-    const arrow = column.indexOf('->>');
-    if (arrow !== -1) {
-      const json = column.slice(0, arrow);
-      const key = column.slice(arrow + 3);
-      // As in SQL, a null text fails every comparison.
-      return this.where((row) => {
-        const text = jsonKeyText(row[json], key);
-        return text !== null && test(text);
-      });
-    }
     const dot = column.indexOf('.');
-    if (dot !== -1) {
+    const arrow = column.indexOf('->>');
+    if (dot !== -1 && (arrow === -1 || dot < arrow)) {
       const embedded = column.slice(0, dot);
-      const field = column.slice(dot + 1);
-      this.filterEmbed(embedded, (item) => test(item[field]));
-      return this.where((row) => Array.isArray(row[embedded]) || test(row[column]));
+      this.filterEmbed(embedded, fieldTest(column.slice(dot + 1), test));
+      return this.where(
+        (row) => Array.isArray(row[embedded]) || this.outerEmbeds.has(embedded) || test(row[column]),
+      );
     }
-    return this.where((row) => test(row[column]));
+    return this.where(fieldTest(column, test));
   }
   private filterEmbed(embedded: string, keep: (item: Row) => boolean): void {
     this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), keep]);
@@ -200,6 +209,19 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   }
   gt(column: string, value: string): this {
     return this.where((row) => String(row[column]) > value);
+  }
+  /**
+   * PostgREST's `match`, Postgres `~`, for patterns that read the same in JavaScript, and `ilike` with `%` as
+   * its only wildcard; any other operator throws.
+   */
+  filter(column: string, operator: string, value: string): this {
+    if (operator === 'ilike') {
+      const matches = ilikeMatcher(value);
+      return this.compare(column, (field) => typeof field === 'string' && matches(field));
+    }
+    if (operator !== 'match') throw new Error(`in-memory admin: filter ${operator} is not modeled`);
+    const pattern = new RegExp(value, 'u');
+    return this.compare(column, (field) => typeof field === 'string' && pattern.test(field));
   }
   /** SQL `ilike` with `%` as its only wildcard. */
   ilike(column: string, pattern: string): this {
@@ -228,9 +250,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   order(): this {
     return this;
   }
-  /** The first selected rows in table order, as `range` pages them; a limit on an embed is not modeled. */
+  /**
+   * The first selected rows in table order, as `range` pages them. A limit on an embed keeps its
+   * first items in table order, and makes it a to-many embed: a row that carries none reads `[]`.
+   */
   limit(count: number, options?: { referencedTable?: string }): this {
-    if (!options?.referencedTable) this.page = { from: 0, to: count - 1 };
+    if (options?.referencedTable) this.embedLimits.set(options.referencedTable, count);
+    else this.page = { from: 0, to: count - 1 };
     return this;
   }
   /** One page of the selected rows in table order, as PostgREST pages an ordered read. */
@@ -294,7 +320,10 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       if (this.operation === 'delete')
         this.tables[this.table] = rows.filter((row) => !affected.includes(row));
     }
-    if (this.operation === 'select' && (this.embedFilters.size > 0 || this.innerEmbeds.size > 0))
+    if (
+      this.operation === 'select' &&
+      (this.embedFilters.size > 0 || this.innerEmbeds.size > 0 || this.embedLimits.size > 0)
+    )
       affected = affected
         .map((row) => this.withFilteredEmbeds(row))
         .filter((row) => this.keepsInnerEmbeds(row));
@@ -341,13 +370,17 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     });
   }
 
-  /** A copy of a selected row whose embedded arrays keep only the items every embed filter keeps. */
+  /** A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each limit. */
   private withFilteredEmbeds(row: Row): Row {
     const copy: Row = { ...row };
     for (const [embedded, filters] of this.embedFilters) {
       const items = row[embedded];
       if (Array.isArray(items))
         copy[embedded] = items.filter((item: Row) => filters.every((keep) => keep(item)));
+    }
+    for (const [embedded, count] of this.embedLimits) {
+      const items = copy[embedded] ?? [];
+      if (Array.isArray(items)) copy[embedded] = items.slice(0, count);
     }
     return copy;
   }

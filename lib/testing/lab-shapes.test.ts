@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import { jsonRows, payloadShape, routePattern } from './lab-shapes';
+import {
+  CLOCK_READ_SHAPE,
+  clockReadBytes,
+  duplicateReads,
+  jsonRows,
+  payloadShape,
+  routePattern,
+} from './lab-shapes';
 
 const APP = 'http://localhost:3000';
 
@@ -50,5 +57,81 @@ describe('lab request shapes', () => {
     expect(jsonRows([1, 2])).toBe(2);
     expect(jsonRows({ success: true, state: { minutes: 3 } })).toBeNull();
     expect(jsonRows({ a: { b: { c: { d: [1, 2] } } } })).toBeNull();
+  });
+
+  // Two clock-out reads of one build, recorded by the field lab on 2026-12-18: they differ only in
+  // the elapsed minutes, whose float digits follow how long the step took.
+  const clockedOut = (minutes: string, fetchedAt: string): string =>
+    `{"success":true,"state":{"todayMinutes":${minutes},"workMinutes":${minutes},"breakMinutes":0,` +
+    `"timelineSegments":[{"type":"work","minutes":${minutes}}],"autoBreakThresholdMinutes":360,` +
+    `"status":"clocked_out","isClockedIn":false,"fetchedAt":"${fetchedAt}"}}`;
+
+  test('two clock reads that differ only in the digits of their elapsed minutes count the same bytes', () => {
+    const slow = clockedOut('0.3093166666666667', '2026-12-18T15:20:41.512Z');
+    const fast = clockedOut('0.239', '2026-12-18T15:32:02.196Z');
+    expect(new TextEncoder().encode(slow).length).not.toBe(new TextEncoder().encode(fast).length);
+    expect(clockReadBytes(slow)).toBe(clockReadBytes(fast));
+    expect(clockReadBytes(clockedOut('12.5', '2026-12-18T15:32:02.196Z'))).toBe(
+      clockReadBytes(clockedOut('12', '2026-12-18T15:32:02.196Z')),
+    );
+  });
+
+  test('two clock reads whose timestamps differ only in the digits of their second fraction count the same bytes', () => {
+    // Postgres drops a fraction's trailing zeros: two clock-ins recorded by the field lab on 2026-12-18.
+    const clockedIn = (at: string): string =>
+      `{"success":true,"state":{"status":"working","clockInTime":"${at}","statusStartedAt":"${at}",` +
+      `"fetchedAt":"2026-12-18T15:31:46.387Z"}}`;
+    const trimmed = clockedIn('2026-12-18T15:27:52.59535+00:00');
+    const full = clockedIn('2026-12-18T15:31:46.093707+00:00');
+    expect(new TextEncoder().encode(trimmed).length).not.toBe(new TextEncoder().encode(full).length);
+    expect(clockReadBytes(trimmed)).toBe(clockReadBytes(full));
+    expect(clockReadBytes(clockedIn('2026-12-18T15:27:52+00:00'))).toBe(clockReadBytes(full));
+  });
+
+  test('a clock read counts every other byte of its body', () => {
+    const clockedIn = clockedOut('0.239', '2026-12-18T15:32:02.196Z').replace('clocked_out', 'clocked_in');
+    expect(clockReadBytes(clockedOut('0.239', '2026-12-18T15:32:02.196Z')) - clockReadBytes(clockedIn)).toBe(
+      1,
+    );
+    expect(clockReadBytes('{"note":"Überstunden"}')).toBe(23);
+    // A text that only ends in a timestamp, such as a job title, keeps every byte.
+    const titled = '{"activeJobInfo":{"title":"Prüfung 2026-12-18T15:27:52.595350Z"}}';
+    expect(clockReadBytes(titled)).toBe(new TextEncoder().encode(titled).length);
+    expect(CLOCK_READ_SHAPE).toBe(
+      payloadShape({
+        method: 'GET',
+        url: `${APP}/api/time-tracking-state?kind=clock`,
+        resourceType: 'fetch',
+        headers: {},
+      }),
+    );
+  });
+
+  test('a read that brings the same answer to the same request again is a duplicate', () => {
+    const window = { shape: 'api:/api/calendar-window', readDigest: 'a', joinCatchUp: false };
+    const board = { shape: 'api:/api/calendar-board', readDigest: 'b', joinCatchUp: false };
+    // The visit move's settlement read and the echo's read of lab.office.visit-move.
+    expect(duplicateReads([window, board, window, board])).toEqual([
+      'api:/api/calendar-board came 2 times with the same answer',
+      'api:/api/calendar-window came 2 times with the same answer',
+    ]);
+    // A read whose answer or request changed brought something new.
+    expect(duplicateReads([window, { ...window, readDigest: 'c' }, board])).toEqual([]);
+    // One digest in two shapes is two reads.
+    expect(duplicateReads([window, { ...board, readDigest: 'a' }])).toEqual([]);
+  });
+
+  test('only a join catch-up may repeat the answer of the read before it', () => {
+    const counts = { shape: 'api:/api/attention-counts', readDigest: 'a', joinCatchUp: false };
+    const joinCatchUp = { ...counts, joinCatchUp: true };
+    // lab.field.cold-start: the mount read, then the catch-up when the database listener is ready.
+    expect(duplicateReads([counts, joinCatchUp])).toEqual([]);
+    // A repeat after the catch-up is a duplicate still; the catch-up's tag covers only itself.
+    expect(duplicateReads([counts, joinCatchUp, counts])).toEqual([
+      'api:/api/attention-counts came 2 times with the same answer',
+    ]);
+    expect(duplicateReads([joinCatchUp, counts])).toEqual([
+      'api:/api/attention-counts came 2 times with the same answer',
+    ]);
   });
 });

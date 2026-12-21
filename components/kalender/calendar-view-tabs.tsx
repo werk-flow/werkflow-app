@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -9,6 +8,15 @@ import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { CalendarView } from './calendar-container';
+import {
+  CALENDAR_MEMBER_FILTER_CLASS,
+  CALENDAR_SWITCH_CLASS,
+  CALENDAR_SWITCH_LABELS,
+  CALENDAR_SWITCHES_CLASS,
+  CalendarFilterFrame,
+  calendarViewLabels,
+  MemberFilterLabel,
+} from './calendar-parts';
 import { memberDisplayName, type CalendarMember } from './members';
 
 interface CalendarViewTabsProps {
@@ -46,9 +54,8 @@ function CalendarMemberFilter({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="ml-auto h-11 sm:h-9">
-          <Filter className="mr-2 size-4" aria-hidden="true" />
-          Mitarbeiter ({selectedCount})
+        <Button variant="outline" size="sm" className={CALENDAR_MEMBER_FILTER_CLASS}>
+          <MemberFilterLabel count={selectedCount} />
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -106,70 +113,53 @@ export function CalendarViewTabs({
   children,
 }: CalendarViewTabsProps) {
   const selectedCount = selectedMemberIds ? selectedMemberIds.length : members.length;
+  const labels = calendarViewLabels(isAdminOrManager);
   return (
-    // The tabs never give ground: the row wraps, and the active view's toolbar sits on its own row below.
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Tabs
-          panels={false}
-          value={view}
-          onValueChange={(value) => changeCalendarView(value, onViewChange)}
-          className="shrink-0"
-        >
-          <TabsList className="h-11 p-0 sm:h-9 sm:p-0.5">
-            <TabsTrigger className="h-11 sm:h-8" value="day">
-              Tag
-            </TabsTrigger>
-            <TabsTrigger className="h-11 sm:h-8" value="week">
-              {isAdminOrManager ? 'Plantafel' : 'Woche'}
-            </TabsTrigger>
-            <TabsTrigger className="h-11 sm:h-8" value="month">
-              Monat
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+    <CalendarFilterFrame toolbar={children}>
+      <Tabs
+        panels={false}
+        value={view}
+        onValueChange={(value) => changeCalendarView(value, onViewChange)}
+        className="shrink-0"
+      >
+        <TabsList viewSwitch>
+          <TabsTrigger value="day">{labels.day}</TabsTrigger>
+          <TabsTrigger value="week">{labels.week}</TabsTrigger>
+          <TabsTrigger value="month">{labels.month}</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-        <div
-          role="group"
-          aria-label="Angezeigte Einträge"
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
-        >
-          <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 sm:min-h-0">
-            <Checkbox
-              checked={showWorkingHours}
-              onCheckedChange={(checked) => onShowWorkingHoursChange(checked === true)}
-            />
-            <span
-              className={cn(
-                'transition-colors',
-                showWorkingHours ? 'text-foreground' : 'text-muted-foreground',
-              )}
-            >
-              Arbeitszeiten
-            </span>
-          </label>
-          <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 sm:min-h-0">
-            <Checkbox
-              checked={showJobs}
-              onCheckedChange={(checked) => onShowJobsChange(checked === true)}
-              className="data-[state=checked]:border-calendar-planning-strong data-[state=checked]:bg-calendar-planning-strong data-[state=checked]:text-white"
-            />
-            <span className={cn('transition-colors', showJobs ? 'text-foreground' : 'text-muted-foreground')}>
-              Termine
-            </span>
-          </label>
-        </div>
-
-        {isAdminOrManager && members.length > 0 && (
-          <CalendarMemberFilter
-            members={members}
-            selectedMemberIds={selectedMemberIds}
-            onSelectedMemberIdsChange={onSelectedMemberIdsChange}
-            selectedCount={selectedCount}
+      <div role="group" aria-label="Angezeigte Einträge" className={CALENDAR_SWITCHES_CLASS}>
+        <label className={cn(CALENDAR_SWITCH_CLASS, 'cursor-pointer select-none')}>
+          <Checkbox
+            checked={showWorkingHours}
+            onCheckedChange={(checked) => onShowWorkingHoursChange(checked === true)}
           />
-        )}
+          <span
+            className={cn(
+              'transition-colors',
+              showWorkingHours ? 'text-foreground' : 'text-muted-foreground',
+            )}
+          >
+            {CALENDAR_SWITCH_LABELS.workingHours}
+          </span>
+        </label>
+        <label className={cn(CALENDAR_SWITCH_CLASS, 'cursor-pointer select-none')}>
+          <Checkbox checked={showJobs} onCheckedChange={(checked) => onShowJobsChange(checked === true)} />
+          <span className={cn('transition-colors', showJobs ? 'text-foreground' : 'text-muted-foreground')}>
+            {CALENDAR_SWITCH_LABELS.jobs}
+          </span>
+        </label>
       </div>
-      {children}
-    </div>
+
+      {isAdminOrManager && members.length > 0 && (
+        <CalendarMemberFilter
+          members={members}
+          selectedMemberIds={selectedMemberIds}
+          onSelectedMemberIdsChange={onSelectedMemberIdsChange}
+          selectedCount={selectedCount}
+        />
+      )}
+    </CalendarFilterFrame>
   );
 }

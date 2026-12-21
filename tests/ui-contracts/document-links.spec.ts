@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -16,7 +15,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     window.uiContractFixture = 'document-links';
     window.documentLinkWrites = [];
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('The component stylesheet is missing.');
   await page.addStyleTag({ path: css });
@@ -82,7 +81,7 @@ test('an ordinary document keeps every target and retries a failed target read',
       window.optionContract.requests.findIndex((request) => request.kind === 'jobs'),
     ),
   );
-  await dialog.getByRole('button', { name: 'Erneut laden' }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect
     .poll(() =>
       page.evaluate(() => window.optionContract.requests.filter((request) => request.kind === 'jobs').length),

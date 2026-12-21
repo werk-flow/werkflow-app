@@ -194,6 +194,7 @@ function PositionList({
   errors: Errors;
   disabled: boolean;
 }) {
+  // Hidden while empty: the buttons that add a position follow right below.
   if (positions.length === 0) return null;
   const numbers = positionNumbers(number, positions);
   return (

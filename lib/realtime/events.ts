@@ -1,12 +1,26 @@
 import { isUuid } from '@/lib/validation/uuid';
 import { REALTIME_TABLES, type RealtimeTable } from './tables';
 
+/**
+ * Why the provider sent a synthetic resync: the database listener became ready (or a view
+ * hydrated after it did), the tab returned after a long absence, or the channel failed and
+ * rejoins.
+ */
+export type RealtimeResyncCause = 'join' | 'focus' | 'reconnect';
+
 /** One row change as the realtime provider delivers it; both rows null marks a synthetic resync. */
 export type RealtimeChangeEvent = {
   table: RealtimeTable;
   eventType: 'INSERT' | 'UPDATE' | 'DELETE';
   new: Record<string, unknown> | null;
   old: Record<string, unknown> | null;
+  /**
+   * When the change's transaction committed, as Realtime sends it (milliseconds); every event of one
+   * transaction carries the same value. Absent on a synthetic resync.
+   */
+  commitTimestamp?: string;
+  /** Why a synthetic resync came; absent on a row change. */
+  cause?: RealtimeResyncCause;
 };
 
 function isRealtimeTable(value: unknown): value is RealtimeTable {

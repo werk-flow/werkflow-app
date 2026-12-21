@@ -83,9 +83,8 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
     return (
       <div
         className={cn(
-          'flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow]',
-          'has-[:focus-visible]:border-[var(--focus-indicator)]',
-          'dark:bg-input/30',
+          'flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-background transition-[color,box-shadow]',
+          'focus-field',
           FIELD_WORKER_TARGET_CLASS,
           FIELD_WORKER_AUTO_HEIGHT_CLASS,
           disabled && 'cursor-not-allowed opacity-50',

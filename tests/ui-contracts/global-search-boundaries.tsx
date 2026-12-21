@@ -61,8 +61,54 @@ export function readGlobalSearchContract(input: unknown): GlobalSearchResult {
     input && typeof input === 'object' && 'sources' in input && Array.isArray(input.sources)
       ? input.sources.map(String)
       : null;
-  window.uiContractSearchReads.push({ query, sources });
+  (window.uiContractSearchReads ??= []).push({ query, sources });
   if (query === 'Störung') return { success: false, error: 'load_failed' };
+  // „Kupfer“ finds the KI fixture's second chat by a word deep in its answer.
+  if (query === 'Kupfer')
+    return {
+      success: true,
+      query,
+      groups: [
+        {
+          kind: 'chats',
+          source: 'chats',
+          status: 'loaded',
+          hits: [
+            {
+              id: '00000000-0000-4000-8000-0000000000c2',
+              title: 'Entlüften',
+              detail: '… Für den Lindenhof brauchst du 15er Kupfer.',
+              href: '/ki?chat=00000000-0000-4000-8000-0000000000c2',
+            },
+          ],
+          total: 1,
+          moreHref: null,
+        },
+      ],
+    };
+  // „Speicher“ finds a chat beyond the history the KI fixture's page has read.
+  if (query === 'Speicher')
+    return {
+      success: true,
+      query,
+      groups: [
+        {
+          kind: 'chats',
+          source: 'chats',
+          status: 'loaded',
+          hits: [
+            {
+              id: '00000000-0000-4000-8000-0000000000c9',
+              title: 'Speicher spülen',
+              detail: 'Wann spülen wir den Speicher im Lindenhof?',
+              href: '/ki?chat=00000000-0000-4000-8000-0000000000c9',
+            },
+          ],
+          total: 1,
+          moreHref: null,
+        },
+      ],
+    };
   if (query === 'Zwei') {
     const kunden = loaded('kunden', 'kunden', 'Hausverwaltung Lindenhof GmbH', 'K-1001 · 0711 12345');
     const dokumente = loaded(

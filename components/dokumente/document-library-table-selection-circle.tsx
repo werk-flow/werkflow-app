@@ -11,7 +11,7 @@ export function SkeletonSelectionCircle({ visible = false }: { visible?: boolean
   return (
     <span
       className={cn(
-        'flex size-5 items-center justify-center rounded-full border border-muted-foreground/45 bg-background transition-opacity',
+        'flex size-5 items-center justify-center rounded-full border border-input bg-background transition-opacity',
         visible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
       )}
     />
@@ -54,7 +54,7 @@ export function SelectionCircle({
         'flex size-5 cursor-pointer items-center justify-center rounded-full border transition-all',
         checked
           ? 'border-control bg-control text-control-mark'
-          : 'border-muted-foreground/50 bg-background text-transparent hover:border-control',
+          : 'border-input bg-background text-transparent',
         checked || alwaysVisible
           ? 'opacity-100'
           : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',

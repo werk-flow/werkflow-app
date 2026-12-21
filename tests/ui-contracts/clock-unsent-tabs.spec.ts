@@ -11,6 +11,7 @@ import {
   unsentOnDevice,
   unsentSection,
 } from './clock-unsent-support';
+import { switchScheme } from '../../lib/testing/scheme';
 
 declare global {
   interface Window {
@@ -438,7 +439,7 @@ for (const width of [1280, 375]) {
       const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
       if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
+      await switchScheme(page, colorScheme);
       await mountClock(page, CLOCKED_OUT_STATE, () =>
         localStorage.setItem(
           'werkflow:unsent:clock:001794384000000:1:from-a-newer-version',

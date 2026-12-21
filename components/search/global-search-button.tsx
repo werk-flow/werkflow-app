@@ -34,6 +34,20 @@ function useSearchShortcut(enabled: boolean, open: () => void): void {
   }, [enabled, anotherDialogOpen, open]);
 }
 
+/** The keys of the shortcut as this machine's keyboard names them. */
+function ShortcutKeys() {
+  const keys = navigator.userAgent.includes('Mac') ? ['⌘', 'K'] : ['Strg', 'K'];
+  return (
+    <span aria-hidden="true" className="flex gap-0.5">
+      {keys.map((key) => (
+        <span key={key} className="rounded-xs bg-background px-1.5 py-0.5 text-2xs font-medium">
+          {key}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * „Suchen“: a field-like button under the organization switcher on the
  * desktop, an icon in the phone header. Before hydration it keeps its box
@@ -54,7 +68,7 @@ export const GlobalSearchButton = memo(function GlobalSearchButton({
   useSearchShortcut(placement === 'sidebar', openSearch);
   const intent = { onPointerEnter: searchDialog.preload, onFocus: searchDialog.preload };
 
-  if (!hydrated) return <div className={placement === 'header' ? 'size-11' : 'h-9'} />;
+  if (!hydrated) return <div className={placement === 'header' ? 'size-11' : 'h-8'} />;
   return (
     <>
       {placement === 'header' ? (
@@ -71,18 +85,49 @@ export const GlobalSearchButton = memo(function GlobalSearchButton({
         </Button>
       ) : (
         <Button
-          variant="outline"
-          className="w-full justify-start gap-2 px-3 font-normal text-muted-foreground"
+          variant="selected"
+          className="h-8 w-full justify-start gap-2 px-2 font-normal has-[>svg]:px-2"
           aria-keyshortcuts="Control+K Meta+K"
           pending={waiting}
           onClick={openSearch}
           {...intent}
         >
-          <Search className="size-4" />
+          <Search className="size-4 text-muted-foreground" />
           <span className="flex-1 text-left">Suchen</span>
+          <ShortcutKeys />
         </Button>
       )}
       <searchDialog.Dialog open={open} onOpenChange={setOpen} />
     </>
   );
 });
+
+/**
+ * „Chats durchsuchen“ beside the chat page's column heading: the same dialog, over the person's own chats
+ * with WerkFlow KI only. Before hydration it keeps its box empty, as the header search does.
+ */
+export function ChatSearchButton() {
+  const [open, setOpen] = useState(false);
+  const waiting = searchDialog.useWaiting(open);
+  const hydrated = useHydrated();
+  if (!hydrated) return <div className="size-9" />;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        label="Chats durchsuchen"
+        pending={waiting}
+        onClick={() => {
+          searchDialog.preload();
+          setOpen(true);
+        }}
+        onPointerEnter={searchDialog.preload}
+        onFocus={searchDialog.preload}
+      >
+        <Search />
+      </Button>
+      <searchDialog.Dialog open={open} onOpenChange={setOpen} scope="chats" />
+    </>
+  );
+}

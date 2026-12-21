@@ -186,6 +186,10 @@ test('every tool refuses a foreign organization, a lower role and a suspended me
   await runFixture('ai-tool-boundaries');
 });
 
+test("the start's questions read only the caller's organization and work, and the Anfrage card only for the office", async () => {
+  await runFixture('ki-starter-boundaries');
+});
+
 test('poisoned record text reaches the model labelled, and the turn then has no write or memory tool', async () => {
   await runFixture('ai-tool-injection');
 });

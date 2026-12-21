@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 // Every press of one opening of „Neue Anfrage erfassen“ sends the same attempt
@@ -58,3 +59,54 @@ test('a retry after a lost answer reuses the attempt key; the next opening gets 
   expect(keys[2]).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
   expect(keys[2]).not.toBe(firstKey);
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the request form keeps a failed save and its retry in view`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'request-capture', { stylesheet: true });
+    await page.getByRole('button', { name: 'Anfrage erfassen' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
+    const header = dialog.locator('[data-pattern-region="header"]');
+    await expect(header).toHaveCSS('text-align', 'left');
+    await expect(header.getByRole('heading')).toHaveText('Neue Anfrage erfassen');
+    await expect(dialog.locator('[data-pattern-region="actions"]')).toHaveCount(1);
+    const form = dialog.locator('[data-pattern-region="body"] [data-pattern="form"]');
+    await expect(form.locator('[data-pattern-region="header"]')).toHaveCount(0);
+    const save = form.getByRole('button', { name: 'Anfrage erfassen' });
+    const cancel = form.getByRole('button', { name: 'Abbrechen' });
+    await expect(form.getByRole('heading', { name: 'Anrufer' })).toHaveCount(1);
+    const actions = form.locator('[data-pattern-region="actions"]');
+    await expect(actions).toHaveCSS('border-top-width', '1px');
+    await expectDockedActions(actions);
+    if (width === 375) await expect(save).toHaveCSS('height', '44px');
+    await expect(actions).toHaveCSS('padding-top', '16px');
+    const { edge, line, first } = await actions.evaluate((row) => {
+      const body = row.parentElement?.querySelector('[data-slot="dialog-body"]');
+      const button = Array.from(row.querySelectorAll('button')).find((node) => node.getClientRects().length);
+      if (!body || !button) throw new Error('Expected a scroll body and a visible action');
+      body.scrollTop = 0;
+      return {
+        edge: body.getBoundingClientRect().bottom,
+        line: row.getBoundingClientRect().top,
+        first: button.getBoundingClientRect().top,
+      };
+    });
+    expect(edge).toBeLessThanOrEqual(line);
+    expect(line).toBeLessThan(first);
+    await form.getByLabel('Anliegen').fill('Warmwasser fällt aus');
+    await save.click();
+    await heldSaveKeys(page, 1);
+    if (width === 375) await expect(cancel).toBeHidden();
+    else await expect(cancel).toBeDisabled();
+    await answerHeldWrite(page, 'lost');
+    await expect(form.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    if (width === 1280) {
+      await cancel.click();
+      await expect(dialog).toBeHidden();
+    }
+  });
+}

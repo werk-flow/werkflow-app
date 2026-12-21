@@ -24,7 +24,8 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { toLocalDateString } from '@/lib/utils';
 import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
-import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
+import type { CalendarJob } from '@/lib/jobs/types';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { isStartedOccurrence, type CalendarBoardRow } from '@/lib/calendar/board';
@@ -148,9 +149,7 @@ function CardPopoverBadges({ job }: { job: CalendarJob }): React.JSX.Element {
       {job.entryKind !== 'internal' && (
         <>
           <StatusPill {...jobStatusPill(job)} size="sm" />
-          <StatusPill domain="priority" state={job.priority} size="sm">
-            {JOB_PRIORITY_LABELS[job.priority]}
-          </StatusPill>
+          {jobPriorityMark(job.priority)}
         </>
       )}
     </div>
@@ -251,7 +250,7 @@ function CardPopover({
         align="start"
         sideOffset={8}
         collisionPadding={16}
-        className="w-80 max-w-[calc(100vw-1.5rem)] p-4 shadow-xl"
+        className="w-80 max-w-[calc(100vw-1.5rem)] p-4"
         data-job-popover=""
         // A dialog opened from inside (the planning warning after a move) returns focus to the card.
         data-focus-return={card.anchor.dataset.focusKey}

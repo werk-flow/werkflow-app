@@ -1,58 +1,106 @@
-import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
-import { cn } from '@/lib/utils';
+'use client';
 
-// Mirrors `InventoryContent`: page header with three actions, five summary
-// tiles, the tab strip with filters, then the item list. The tiles
-// follow their compact one-line form below `sm`. Item rows do nothing
-// on click, so neither the table nor the card skeletons are interactive.
-export function InventarPageSkeleton(): React.JSX.Element {
+import type { ReactElement } from 'react';
+
+import {
+  EMPLOYEE_INVENTORY_SUBTITLE,
+  EmployeePlaceFrame,
+  INVENTORY_BUTTONS,
+  INVENTORY_TAB_LABELS,
+  inventoryCounts,
+  InventoryFilterFrame,
+  InventoryTabRow,
+} from '@/components/inventar/inventory-parts';
+import { InventorySummaryTiles } from '@/components/inventar/inventory-summary-tiles';
+import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
+import { useOrganization } from '@/components/organization/organization-context';
+import { ListPaginationSkeleton } from '@/components/shared/list-pagination';
+import { PageHeader } from '@/components/shared/page-header';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
+import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+
+/** `/inventar` while it loads, in the shape the caller's role then gets. */
+export function InventarPageSkeleton(): ReactElement {
+  const { activeOrg } = useOrganization();
+  return activeOrg && canDoOfficeWork(activeOrg.role) ? <OfficeSkeleton /> : <EmployeeSkeleton />;
+}
+
+const FILTER = <Skeleton className="h-9 w-full" />;
+
+/** Every article, the tab the page opens with. */
+function OfficeSkeleton(): ReactElement {
   return (
     <PageShell>
-      <header className="shrink-0 border-b bg-background px-4 pt-3 sm:px-6 sm:pt-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pb-3 sm:pb-4">
-          <div className="min-w-0 flex-1">
-            <Skeleton className="h-7 w-32 sm:h-8" />
-            <Skeleton className="mt-1.5 h-4 w-64 max-w-full" />
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Skeleton className="h-9 w-36" />
-            <Skeleton className="h-9 w-24" />
-            <Skeleton className="h-9 w-24" />
-          </div>
-        </div>
-      </header>
-
-      <PageBody>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div
-              key={index}
-              className={cn(
-                'flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 sm:block sm:py-3',
-                index === 0 && 'col-span-2 lg:col-span-1',
-              )}
-            >
-              <Skeleton className="h-4 w-20 max-w-full sm:w-28" />
-              <Skeleton className="h-5 w-6 sm:mt-2 sm:h-6 sm:w-20" />
-            </div>
+      <PageHeader
+        title="Inventar"
+        subtitle={
+          <span {...skeletonProps()}>
+            <span className="invisible">{inventoryCounts(10, 2, 10)}</span>
+          </span>
+        }
+        actions={Object.entries(INVENTORY_BUTTONS)
+          // The build knows whether this deployment offers the button (next.config.ts).
+          .filter(([name]) => name !== 'prices' || process.env.WERKFLOW_WHOLESALER_PRICES === 'offered')
+          .map(([name, content]) => (
+            <ButtonSkeleton key={name} variant={name === 'item' ? 'default' : 'outline'}>
+              {content}
+            </ButtonSkeleton>
           ))}
-        </div>
-
-        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <Skeleton className="h-9 w-80 max-w-full" />
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <Skeleton className="h-9 md:w-64" />
-            <Skeleton className="h-9 md:w-44" />
-            <Skeleton className="h-9 md:w-40" />
-            <Skeleton className="h-9 md:w-44" />
+      />
+      <PageBody>
+        <InventorySummaryTiles />
+        <div>
+          {/* The boxes of `Tabs` and its open `TabsContent`. */}
+          <div className="mt-4 flex flex-col gap-2">
+            <InventoryTabRow
+              tabs={<TabStripSkeleton labels={Object.values(INVENTORY_TAB_LABELS)} />}
+              filters={
+                <InventoryFilterFrame search={FILTER} type={FILTER} stock={FILTER} location={FILTER} />
+              }
+            />
+            <div className="mt-4">
+              <SkeletonList className="md:hidden">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <Skeleton className="my-0.5 h-4 w-2/3" />
+                  <Skeleton className="my-0.5 h-3 w-1/2" />
+                  <Skeleton className="my-0.5 h-3 w-3/4" />
+                </div>
+                <Skeleton className="size-8" />
+              </SkeletonList>
+              <SkeletonTable
+                columns={INVENTORY_ITEM_COLUMNS}
+                className="hidden overflow-hidden bg-card md:block"
+              />
+            </div>
           </div>
+          <ListPaginationSkeleton />
         </div>
+      </PageBody>
+    </PageShell>
+  );
+}
 
-        <SkeletonList count={6} className="mt-4 md:hidden" />
-        <SkeletonTable columns={INVENTORY_ITEM_COLUMNS} rows={9} className="mt-4 hidden bg-card md:block" />
+function EmployeeSkeleton(): ReactElement {
+  return (
+    <PageShell>
+      <PageHeader title="Inventar" subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
+      <PageBody className="space-y-4">
+        <EmployeePlaceFrame name={<Skeleton className="h-6 w-40 max-w-full" />}>
+          <SkeletonList className="divide-y space-y-0">
+            <div className="min-w-0 flex-1">
+              <Skeleton className="my-1 h-4 w-2/3" />
+              <Skeleton className="my-0.5 h-4 w-20" />
+            </div>
+            <ButtonSkeleton variant="outline" size="sm">
+              Umlagern
+            </ButtonSkeleton>
+          </SkeletonList>
+          <ListPaginationSkeleton />
+        </EmployeePlaceFrame>
       </PageBody>
     </PageShell>
   );

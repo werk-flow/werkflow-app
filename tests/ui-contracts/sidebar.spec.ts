@@ -1,16 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
+import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import breaches from '@/lib/ui/sidebar-fit-baseline.json';
-import { openContractFixture } from './open-fixture';
+import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
+import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -21,7 +21,7 @@ test('sidebar warms only an intended destination and never reenables automatic p
   await page.evaluate(() => {
     window.uiContractFixture = 'sidebar';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   const customers = page.getByRole('link', { name: 'Kunden', exact: true });
   const jobs = page.getByRole('link', { name: 'Aufträge', exact: true });
   await expect(customers).toHaveAttribute('data-automatic-prefetch', 'false');
@@ -40,9 +40,7 @@ test('sidebar warms only an intended destination and never reenables automatic p
 });
 
 // The sidebar shows every link and the profile card without scrolling at 1280 × 800, for every
-// role (werk-flow/werkflow-planning#912). lib/ui/sidebar-fit-baseline.json names each role whose
-// sidebar does not fit yet; it only shrinks, and a role that fits must leave it. The contract
-// renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
+// role (werk-flow/werkflow-planning#912). The contract renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
 // sidebar a member of a released organization gets.
 
 /**
@@ -81,8 +79,7 @@ test('the fit measure catches a sidebar that scrolls its links and one that runs
 });
 
 for (const role of Constants.public.Enums.org_role) {
-  const breach = breaches.includes(role);
-  test(`the ${role} sidebar ${breach ? 'is a known overflow' : 'fits'} at 1280 × 800`, async ({ page }) => {
+  test(`the ${role} sidebar fits at 1280 × 800`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.addInitScript((member) => {
@@ -93,14 +90,210 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(sidebar.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link')).toHaveCount(
       navItemsFor(role).length + 1,
     );
-    // The organization switcher has settled: its action row below the select is drawn.
-    await expect(sidebar.getByRole('button', { name: /^Organisation (erstellen|beitreten)$/ })).toBeVisible();
+    // The organization switcher has settled: its trigger took the place of its skeleton.
+    const switcher = sidebar.getByRole('combobox', { name: 'Organisation wählen' });
+    await expect(switcher).toBeVisible();
+    await expect(switcher.getByText('MH', { exact: true })).toHaveCSS('font-weight', '700');
+    const card = sidebar.getByRole('button', { name: 'Kontomenü öffnen' });
+    const label = role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role];
+    await expect(card).toHaveCSS('padding', '6px 8px');
+    const name = card.getByText('Mara Muster');
+    await expect(name).toHaveCSS('font-size', '13px');
+    await expect(name).toHaveCSS('font-weight', '600');
+    await expect(name).toHaveCSS('line-height', '15.6px');
+    await expect(name).toBeVisible();
+    const line = card.getByText(label, { exact: true });
+    await expect(line).toBeVisible();
+    await expect(line).toHaveCSS('line-height', '18px');
+    expect(await card.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(49);
+    expect(
+      await line.evaluate(
+        (el) => el.getBoundingClientRect().right <= (el.parentElement?.getBoundingClientRect().right ?? 0),
+      ),
+    ).toBe(true);
+    await expect(card).not.toContainText('@');
     const overflow = await sidebar.evaluate(sidebarOverflow);
-    if (breach)
-      expect(
-        overflow,
-        `the ${role} sidebar fits now: remove it from lib/ui/sidebar-fit-baseline.json`,
-      ).toBeGreaterThan(0);
-    else expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
+    expect(overflow, `the ${role} sidebar reaches ${overflow} px below 800 px`).toBeLessThanOrEqual(0);
+  });
+}
+
+// Creating and joining belong to the organization: the switcher's list ends with the one the role
+// may do, and no other link in the sidebar repeats it (werk-flow/werkflow-planning#857).
+for (const [role, action, dialog] of [
+  ['admin', 'Organisation erstellen', 'Neue Organisation erstellen'],
+  ['buero', 'Organisation beitreten', 'Organisation beitreten'],
+  ['employee', 'Organisation beitreten', 'Organisation beitreten'],
+] as const) {
+  test(`the ${role} switches, and reaches „${action}“, inside the organization switcher by keyboard`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript((member) => {
+      window.sidebarFitRole = member;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const switcher = page.getByRole('combobox', { name: 'Organisation wählen' });
+    await expect(switcher).toContainText(`Musterbetrieb Haustechnik GmbH${ROLE_LABELS[role]}`);
+    const actions = page.getByRole('button', { name: /^Organisation (erstellen|beitreten)$/ });
+    await expect(actions).toHaveCount(0);
+
+    await switcher.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('listbox', { name: 'Organisation wählen' }).getByRole('option', { selected: true }),
+    ).toContainText('Musterbetrieb Haustechnik GmbH');
+    await page.keyboard.press('Escape');
+    await expect(switcher).toBeFocused();
+    await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+
+    await page.keyboard.press('Enter');
+    await expect(actions).toHaveText([action]);
+    // Opening hands the focus to the search, and Tab goes on from there.
+    await expect(page.getByRole('textbox', { name: 'Name suchen …' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(actions).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
+  });
+}
+
+// The phone keeps every link two taps away: three beside the clock and all of them in „Mehr“.
+const PHONE_TABS = {
+  admin: ['Aufgaben', 'Aufträge', 'Kalender'],
+  buero: ['Aufgaben', 'Aufträge', 'Kalender'],
+  employee: ['Dashboard', 'Kalender', 'Aufgaben'],
+} as const;
+
+for (const role of Constants.public.Enums.org_role) {
+  test(`the ${role} reaches three links from the phone's tab bar and every link from „Mehr“`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((member) => {
+      window.sidebarFitRole = member;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
+    expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
+    if (role === 'employee') {
+      const current = bar.getByRole('link', { name: 'Dashboard', exact: true });
+      await expect(current).toHaveAttribute('aria-current', 'page');
+      await expect(current).toHaveCSS('font-weight', '600');
+    }
+    const more = bar.getByRole('button', { name: 'Mehr', exact: true });
+    // Four equal targets around the middle, which the clock's button takes.
+    for (const target of [...(await bar.getByRole('link').all()), more]) {
+      const box = await target.boundingBox();
+      expect(box?.width).toBe(75);
+      expect(box?.height).toBe(72);
+    }
+
+    await more.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
+    await expect(menu.getByRole('link')).toHaveCount(navItemsFor(role).length + 1);
+    await expect(page.getByRole('button', { name: 'Menü schließen' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+}
+
+// Every way out of the menu closes it, so the page the person chose is the one they see.
+for (const way of ['Einstellungen', 'Meine Meldungen']) {
+  test(`„${way}“ in the account menu closes the phone's menu`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'employee';
+    });
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const more = page.getByRole('button', { name: 'Mehr', exact: true });
+    await more.click();
+    await page.getByRole('button', { name: 'Kontomenü öffnen' }).click();
+    await page.getByRole('menuitem', { name: way }).click();
+    await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+}
+
+// A page load paints the layout's static shell first (components/sidebar/app-shell-skeleton.tsx),
+// then the member's shell. The static shell knows no role, so it holds the regions, not the links:
+// each region of the rail and the tab bar stays within the skeleton geometry's 8 px.
+async function shellRegions(page: Page): Promise<LoadingFrame> {
+  await startSkeletonGeometry(page);
+  const frame = await readSkeletonGeometry(page);
+  const parts = Object.entries(frame.parts).filter(
+    ([key]) => key.startsWith('shell:') && !key.includes(':link:'),
+  );
+  return { ...frame, parts: Object.fromEntries(parts) };
+}
+
+/** The breaches between the static shell, with `staticCss` added, and the role's shell. */
+async function staticShellBreaches(
+  page: Page,
+  role: OrgRole,
+  width: number,
+  staticCss = '',
+): Promise<string[]> {
+  await page.setViewportSize({ width, height: 800 });
+  await page.addInitScript((member) => {
+    window.sidebarFitRole = member;
+  }, role);
+  await openContractFixture(page, 'app-shell-skeleton', { stylesheet: true, extraCss: staticCss });
+  const loading = await shellRegions(page);
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+  await expect(page.getByRole('combobox', { name: 'Organisation wählen' })).toHaveCount(width < 768 ? 0 : 1);
+  const ready = await shellRegions(page);
+  expect(Object.keys(ready.parts).length, 'the shell regions are measured').toBeGreaterThan(1);
+  return frameBreaches(loading, ready);
+}
+
+for (const role of Constants.public.Enums.org_role) {
+  for (const width of [375, 1280]) {
+    test(`the static shell holds the ${role} shell's regions at ${width} px`, async ({ page }) => {
+      expect(await staticShellBreaches(page, role, width)).toEqual([]);
+    });
+  }
+}
+
+test('a static rail placeholder 16 px taller than its control breaks the frame', async ({ page }) => {
+  const taller = '[data-shell-region="rail"] > :nth-child(2) { height: calc(var(--spacing) * 11 + 16px) }';
+  expect(await staticShellBreaches(page, 'admin', 1280, taller)).toContain('shell:rail:1');
+});
+
+for (const width of [375, 1280]) {
+  test(`the current navigation count at ${width} px has pill corners and its rail colours`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'admin';
+      window.sidebarTasksOpen = true;
+    });
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const nav = page.getByRole('navigation', { name: width === 375 ? 'Schnellzugriff' : 'Hauptnavigation' });
+    const tasks = nav.getByRole('link', { name: /^Aufgaben/ });
+    await expect(tasks).toHaveAttribute('aria-current', 'page');
+    const count = tasks.getByText('7', { exact: true });
+    await expect(count).toHaveCSS('border-radius', '6px');
+    await expect(count).toHaveCSS('height', '18px');
+    await expect(count).toHaveCSS('line-height', '16.5px');
+    if (width === 375) {
+      const offset = await tasks.evaluate((el) => {
+        const icon = el.querySelector('svg')?.getBoundingClientRect();
+        const badge = el.querySelector('span[aria-hidden="true"]')?.getBoundingClientRect();
+        const label = el.querySelector('svg + span')?.getBoundingClientRect();
+        if (!icon || !badge || !label) throw new Error('The task tab needs its icon, label and count.');
+        return {
+          top: icon.top - el.getBoundingClientRect().top,
+          badge: badge.top - icon.top,
+          height: label.bottom - icon.top,
+          gap: label.top - icon.bottom,
+        };
+      });
+      expect(offset).toEqual({ top: 8, badge: -4, height: 42.5, gap: 4 });
+    }
+    await expect(count).toHaveCSS('background-color', width === 375 ? 'rgb(32, 69, 106)' : 'rgb(16, 41, 71)');
+    await expect(count).toHaveCSS('color', width === 375 ? 'rgb(245, 250, 255)' : 'rgb(106, 223, 255)');
   });
 }

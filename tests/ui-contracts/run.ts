@@ -2,15 +2,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { transformAsync } from '@babel/core';
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { z } from 'zod';
 import { REACT_COMPILER_OPTIONS } from '@/lib/react-compiler';
+import { CONTRACT_BUNDLE_MINIFY } from '@/lib/testing/contract-bundle-minify';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
+import { startVisualBrowser } from '@/lib/testing/runner/visual-browser';
 import { readUiContractReport } from './report';
 import { CONTRACT_SUPABASE_PUBLISHABLE_KEY, CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 
@@ -35,6 +37,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   let bundleSha256: string | undefined;
   let childExitCode: number | null = null;
   await writeFile(manifestPath, JSON.stringify({ ...manifest, status: 'running' }, null, 2));
+  // markers.spec.ts also renders in WebKit, which only the pinned image holds.
+  const specs = process.argv.slice(2).filter((argument) => argument.endsWith('.spec.ts'));
+  const needsWebkit =
+    !process.argv.includes('--list') &&
+    (!specs.length || specs.some((spec) => basename(spec) === 'markers.spec.ts'));
+  let webkit: Awaited<ReturnType<typeof startVisualBrowser>> | undefined;
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
     const build = await Bun.build({
@@ -42,6 +50,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
       outdir: directory,
       target: 'browser',
       format: 'iife',
+      minify: CONTRACT_BUNDLE_MINIFY,
       define: {
         'process.env.NODE_ENV': JSON.stringify('production'),
         'process.env.NEXT_PUBLIC_SUPABASE_URL': JSON.stringify(CONTRACT_SUPABASE_URL),
@@ -145,6 +154,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('ids-shop-dialog.tsx'))
                 return { path: join(import.meta.dir, 'ids-shop-boundaries.tsx') };
+            });
+            // The office start page's calendar placeholder reads the role from its contract.
+            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
+              if (args.importer.endsWith('kalender-page-skeleton.tsx'))
+                return { path: join(import.meta.dir, 'office-start-boundaries.tsx') };
             });
             // The search dialog reads the active organization from the search contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
@@ -278,12 +292,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ },
               (args) => {
-                if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
+                if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );
             builder.onResolve({ filter: /^next\/image$/ }, (args) => {
-              if (args.importer.endsWith('components/sidebar/app-shell.tsx'))
+              if (/components\/sidebar\/(app-shell|sidebar-skeleton)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
             });
             builder.onResolve({ filter: /^(next\/navigation|@\/lib\/org\/actions)$/ }, (args) => {
@@ -294,19 +308,23 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
+                args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
+                args.importer.endsWith('chat-page.tsx') ||
+                args.importer.endsWith('form-layout.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
+                args.importer.endsWith('aufgaben-notifications-section.tsx') ||
+                args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
-                args.importer.endsWith('ki-thread-list.tsx') ||
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('record-card-title.tsx')
               )
@@ -512,6 +530,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offline-today.tsx'))
                 return { path: join(import.meta.dir, 'offline-today-service-boundaries.ts') };
             });
+            // Aufgaben hands its counts to the badge provider and marks notifications read; this contract
+            // judges neither.
+            builder.onResolve(
+              { filter: /^@\/(components\/realtime\/attention-count-provider|lib\/attention\/actions)$/ },
+              (args) => {
+                if (args.importer.endsWith('use-aufgaben-overview.ts'))
+                  return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
+              },
+            );
             // The field worker's start page: its device day, saved signal, clock, counts and the on-call
             // card's organization answer from the spec.
             builder.onResolve(
@@ -593,6 +620,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 if (
                   args.importer.endsWith('work-artifact-customer-decision.tsx') ||
                   args.importer.endsWith('realtime-provider.tsx') ||
+                  args.importer.endsWith('attention-count-provider.tsx') ||
                   args.importer.endsWith('use-calendar-range-data.ts') ||
                   args.importer.endsWith('use-document-link-employees.ts') ||
                   args.importer.endsWith('use-job-entity-options.ts') ||
@@ -696,6 +724,18 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     });
     const cssPath = join(directory, 'app.css');
     await writeFile(cssPath, stylesheet.build(new Scanner({ sources: stylesheet.sources }).scan()));
+    if (needsWebkit) {
+      // Contracts measure, so their text keeps the image's own smoothing, as the visual references do.
+      webkit = await startVisualBrowser(repository, 'subpixel');
+      for (const [signal, code] of [
+        ['SIGINT', 130],
+        ['SIGTERM', 143],
+      ] as const)
+        process.once(signal, () => {
+          webkit?.stop();
+          process.exit(code);
+        });
+    }
     const child = Bun.spawn(
       [
         process.execPath,
@@ -713,6 +753,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           WERKFLOW_UI_CONTRACT_BUNDLE: bundle.path,
           WERKFLOW_UI_CONTRACT_CSS: cssPath,
           WERKFLOW_UI_CONTRACT_RUN_DIRECTORY: runDirectory,
+          WERKFLOW_UI_CONTRACT_WEBKIT: webkit?.environment.PW_TEST_CONNECT_WS_ENDPOINT,
         },
         stdout: 'pipe',
         stderr: 'pipe',
@@ -822,6 +863,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
       );
     throw error;
   } finally {
+    webkit?.stop();
     // mkdtemp owns this exact directory; no repository or user files are removed.
     await rm(directory, { recursive: true, force: true });
   }

@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 
+import { KindSeriesCardSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
+import { useOrganization } from '@/components/organization/organization-context';
+import { NumberSeriesFrame, NumberSeriesRow } from '@/components/settings/invoice-settings-parts';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { SettingsCardSkeleton } from '@/components/loading-states/settings-card-skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -17,16 +18,23 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceNumbering, InvoiceNumberSeries, NumberSeriesValues } from '@/lib/invoices/settings';
 import { deleteInvoiceNumberSeries, saveInvoiceNumberSeries } from '@/lib/invoices/settings-actions';
-import { INVOICE_KIND_LABELS, INVOICE_KINDS, type InvoiceKind } from '@/lib/invoices/types';
+import { INVOICE_KINDS, type InvoiceKind } from '@/lib/invoices/types';
+import { canAdminister } from '@/lib/org/can-administer';
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+
+/** The kind card while its part loads: Büro's has no save button, and a lazy part's placeholder gets no props. */
+function KindSeriesCardPending() {
+  const { activeOrg } = useOrganization();
+  return <KindSeriesCardSkeleton canEdit={activeOrg !== null && canAdminister(activeOrg.role)} />;
+}
 
 // The kind card's SearchableSelect loads in its own chunk group. Imported
 // statically, it made Turbopack regroup the chunks the Mitarbeiter settings and
 // the Inventar page share: one script more on each (audit:lab:office).
 const KindSeriesCard = dynamic(() => import('./invoice-kind-series').then((mod) => mod.KindSeriesCard), {
-  loading: () => <SettingsCardSkeleton fieldCount={4} footer />,
+  loading: KindSeriesCardPending,
 });
 
 const MESSAGES: Readonly<Record<string, string>> = {
@@ -318,28 +326,28 @@ function SeriesRow({
 }) {
   const [editing, setEditing] = useState(0);
   return (
-    <li className="space-y-2 rounded-lg border p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{series.name}</span>
-        {!series.active && (
-          <StatusPill domain="invoiceSeries" state="inactive">
-            Inaktiv
-          </StatusPill>
-        )}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {series.nextInvoiceNumber === null ? (
+    <NumberSeriesRow
+      name={
+        <>
+          <span className="font-medium">{series.name}</span>
+          {!series.active && (
+            <StatusPill domain="invoiceSeries" state="inactive">
+              Inaktiv
+            </StatusPill>
+          )}
+        </>
+      }
+      nextNumber={
+        series.nextInvoiceNumber === null ? (
           'Ausgeschöpft: Es gibt keine weitere Nummer.'
         ) : (
           <>
             Nächste Nummer <span className="font-medium text-foreground">{series.nextInvoiceNumber}</span>
           </>
-        )}
-        {' · '}
-        {kinds.length === 0
-          ? 'Für keine Rechnungsart'
-          : `Für ${kinds.map((kind) => INVOICE_KIND_LABELS[kind]).join(', ')}`}
-      </p>
+        )
+      }
+      kinds={kinds}
+    >
       {canEdit && (
         <div className="space-y-3">
           {!series.numbersFixed && kinds.length === 0 && (
@@ -357,7 +365,7 @@ function SeriesRow({
           </FormDisclosure>
         </div>
       )}
-    </li>
+    </NumberSeriesRow>
   );
 }
 
@@ -380,41 +388,30 @@ export function InvoiceNumberSeriesSettings({
   const { numberYear } = numbering;
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Nummernkreise</CardTitle>
-          <CardDescription>
-            Jeder Nummernkreis vergibt seine Nummern lückenlos und nur einmal. Einen neuen Nummernkreis
-            startest du mit der nächsten Nummer deiner bisherigen Software.
-            {!canEdit && ' Nur Admins ändern die Nummernkreise.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <ul className="space-y-3">
-            {numbering.series.map((series) => (
-              <SeriesRow
-                key={`${organizationId}:${series.id}`}
-                organizationId={organizationId}
-                series={series}
-                kinds={INVOICE_KINDS.filter((kind) => numbering.kinds[kind] === series.id)}
-                numberYear={numberYear}
-                canEdit={canEdit}
-              />
-            ))}
-          </ul>
-          {canEdit && (
-            <FormDisclosure label="Nummernkreis hinzufügen" key={`${organizationId}:${added}`}>
-              <SeriesEditor
-                key={numberYear}
-                organizationId={organizationId}
-                series={null}
-                numberYear={numberYear}
-                onSaved={() => setAdded((count) => count + 1)}
-              />
-            </FormDisclosure>
-          )}
-        </CardContent>
-      </Card>
+      <NumberSeriesFrame
+        canEdit={canEdit}
+        rows={numbering.series.map((series) => (
+          <SeriesRow
+            key={`${organizationId}:${series.id}`}
+            organizationId={organizationId}
+            series={series}
+            kinds={INVOICE_KINDS.filter((kind) => numbering.kinds[kind] === series.id)}
+            numberYear={numberYear}
+            canEdit={canEdit}
+          />
+        ))}
+        add={
+          <FormDisclosure label="Nummernkreis hinzufügen" key={`${organizationId}:${added}`}>
+            <SeriesEditor
+              key={numberYear}
+              organizationId={organizationId}
+              series={null}
+              numberYear={numberYear}
+              onSaved={() => setAdded((count) => count + 1)}
+            />
+          </FormDisclosure>
+        }
+      />
       <KindSeriesCard
         key={`${organizationId}:${JSON.stringify(numbering.kinds)}`}
         organizationId={organizationId}

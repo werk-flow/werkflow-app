@@ -242,22 +242,14 @@ async function NestedJobDetailData({
 
   // A missing or forbidden job leaves the page; a failed read must not look like one.
   if (!jobResult.success && (jobResult.error === 'fetch_failed' || jobResult.error === 'unexpected_error')) {
-    return (
-      <RegionLoadError title="Der Auftrag konnte nicht geladen werden">
-        Der Auftrag ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
 
   if (
     !projectResult.success &&
     (projectResult.error === 'load_failed' || projectResult.error === 'unexpected_error')
   ) {
-    return (
-      <RegionLoadError title="Das Projekt konnte nicht geladen werden">
-        Das Projekt ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
   }
 
   if (!projectResult.success || !jobResult.success) {
@@ -269,11 +261,7 @@ async function NestedJobDetailData({
   }
 
   if (!membersResult.success) {
-    return (
-      <RegionLoadError title="Der Auftrag konnte nicht geladen werden">
-        Die Mitarbeiterliste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
 
   const { project } = projectResult.details;

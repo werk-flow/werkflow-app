@@ -6,6 +6,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { dayRowLabel } from '@/lib/calendar/day-row-status';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
+import { employeeDayLabel } from '@/lib/calendar/header-labels';
 import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import {
@@ -19,6 +20,7 @@ import { useBoardAbsences } from '../board-absences-context';
 import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
 import { useClock } from '../surface/use-now-tick';
 import type { DayRow, DayRowItem } from '@/lib/calendar/day-rows';
+import { figureClass } from '@/components/ui/figure';
 
 /** A recorded block in the phone's list: activity, span, its segments and what still waits. */
 function dayListBlock(
@@ -34,7 +36,7 @@ function dayListBlock(
             ? 'Pause'
             : TIME_ACTIVITY_LABELS[item.block.startEntry.activityKind ?? 'work']}
         </span>
-        <span className="block text-sm tabular-nums text-muted-foreground">
+        <span className={figureClass('row', 'block text-muted-foreground')}>
           {formatMinutesOfDay(item.startMinutes)}–
           {item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}
         </span>
@@ -69,6 +71,12 @@ function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
   );
 }
 
+function dayNote(day: DayRow['boardDay'], personalDate: string | null, header: string | null) {
+  const status = dayRowLabel(day);
+  const label = personalDate ? employeeDayLabel(personalDate, header, status) : status;
+  return label && <p className="text-sm text-muted-foreground">{label}</p>;
+}
+
 /** The day on a phone: one section per person with the untimed visits first, then the day in time order. */
 export function DayViewList({
   dateIso,
@@ -93,6 +101,7 @@ export function DayViewList({
 }): React.JSX.Element {
   const clock = useClock();
   const { people } = useBoardAbsences();
+  const personalDate = !actions.isManager && rows.length === 1 ? dateIso : null;
   const warningProps = (job: CalendarJob) => {
     const warnings = unavailableAssigneeWarnings(job, people);
     return { chips: warnings.chips, alert: warnings.alert };
@@ -104,11 +113,11 @@ export function DayViewList({
       aria-label="Tageskalender"
       className="space-y-5 px-4 py-3"
     >
-      {headerLabel && <p className="text-sm text-muted-foreground">{headerLabel}</p>}
+      {!personalDate && headerLabel && <p className="text-sm text-muted-foreground">{headerLabel}</p>}
       {rows.map(({ model, boardDay, items, untimed }) => (
         <section key={model.key} aria-label={model.name} className="space-y-2">
           {actions.isManager && <h2 className="break-words text-sm font-medium">{model.name}</h2>}
-          {dayRowLabel(boardDay) && <p className="text-sm text-muted-foreground">{dayRowLabel(boardDay)}</p>}
+          {dayNote(boardDay, personalDate, headerLabel)}
           {untimed.map((job) => (
             <CalendarCard
               key={job.id}

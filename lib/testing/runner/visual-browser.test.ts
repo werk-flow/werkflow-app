@@ -1,7 +1,13 @@
+// check:changed scans lib/testing/runner/visual-browser-grayscale.conf
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { selectsVisualBrowser, visualBrowserImage } from './visual-browser';
+import {
+  selectsVisualBrowser,
+  visualBrowserImage,
+  visualBrowserRunArguments,
+  visualTextSmoothing,
+} from './visual-browser';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -30,4 +36,41 @@ test('only a run of visual specs uses the image, and a mixed run is refused', ()
   expect(() =>
     selectsVisualBrowser(['tests/audit/visual/references.spec.ts', 'tests/audit/wave-1/a1-zeiten.spec.ts']),
   ).toThrow('Select them in separate runs');
+});
+
+test('acceptance captures smooth text in grayscale, the references keep subpixels, and a mixed run is refused', () => {
+  expect(
+    visualTextSmoothing([
+      'tests/audit/visual/acceptance-company.spec.ts',
+      'tests/audit/visual/acceptance-sets.spec.ts',
+    ]),
+  ).toBe('grayscale');
+  expect(visualTextSmoothing(['tests/audit/visual/references.spec.ts'])).toBe('subpixel');
+  expect(() =>
+    visualTextSmoothing([
+      'tests/audit/visual/references.spec.ts',
+      'tests/audit/visual/acceptance-company.spec.ts',
+    ]),
+  ).toThrow('Select them in separate runs');
+  const conf = resolve(repositoryRoot, 'lib/testing/runner/visual-browser-grayscale.conf');
+  // The mounted file turns the image's RGB subpixel smoothing off for every font.
+  expect(readFileSync(conf, 'utf8')).toMatch(
+    /<match target="font">\s*<edit name="rgba" mode="assign"><const>none<\/const><\/edit>/,
+  );
+  const mount = `${conf}:/etc/fonts/local.conf:ro`;
+  expect(visualBrowserRunArguments(repositoryRoot, 'image', 'grayscale')).toContain(mount);
+  expect(visualBrowserRunArguments(repositoryRoot, 'image', 'subpixel')).not.toContain(mount);
+});
+
+test('the browser server takes no client launch arguments or executable, and is published on the loopback only', () => {
+  for (const smoothing of ['grayscale', 'subpixel'] as const) {
+    const args = visualBrowserRunArguments(repositoryRoot, 'image', smoothing);
+    const published = args.flatMap((arg, index) =>
+      arg === '--publish' || arg === '-p' ? [args[index + 1]] : arg.startsWith('--publish=') ? [arg] : [],
+    );
+    // --unsafe would let any page that reaches the port launch a program of its choice in the container.
+    expect(args).not.toContain('--unsafe');
+    expect(published).toEqual(['127.0.0.1::3333']);
+    expect(args.filter((arg) => /^--(network|net)\b|^-P$|^--publish-all/.test(arg))).toEqual([]);
+  }
 });

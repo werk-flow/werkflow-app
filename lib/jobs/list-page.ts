@@ -20,6 +20,10 @@ export type JobListQuery = {
   employeeIds: string[];
   dateFrom: string;
   dateTo: string;
+  /** Only entries without a date: WerkFlow KI's „ohne Termin“ (`list_job_entries_page`). */
+  undated?: boolean;
+  /** Only entries with a customer of their own: the KI start's customer card. */
+  withClient?: boolean;
   enabled: boolean;
 };
 const single = (value: string | string[] | undefined): string => (typeof value === 'string' ? value : '');
@@ -68,6 +72,28 @@ export function parseJobListQuery(
     dateFrom: date('from'),
     dateTo: date('to'),
     enabled: section !== 'archived' || read('open') === '1',
+  };
+}
+
+/**
+ * A query of a whole section, newest date first, with `overrides`: where a
+ * reader outside the list page starts, such as WerkFlow KI's.
+ */
+export function jobListQuery(overrides: Partial<JobListQuery> = {}): JobListQuery {
+  return {
+    page: 1,
+    pageSize: LIST_PAGE_SIZE,
+    search: '',
+    sort: 'datum',
+    direction: 'desc',
+    entryType: 'alle',
+    status: 'alle',
+    clientIds: [],
+    employeeIds: [],
+    dateFrom: '',
+    dateTo: '',
+    enabled: true,
+    ...overrides,
   };
 }
 

@@ -118,7 +118,7 @@ export const WORK_EXECUTION_LABELS: Record<WorkExecutionState, string> = {
   not_started: 'Nicht begonnen',
   in_progress: 'In Ausführung',
   interrupted: 'Unterbrochen',
-  execution_complete: 'Ausführung abgeschlossen',
+  execution_complete: 'Übergabe offen',
   handed_over: 'Übergeben',
   cancelled: 'Storniert',
 };

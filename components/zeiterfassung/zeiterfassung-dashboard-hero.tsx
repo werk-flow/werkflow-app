@@ -9,6 +9,7 @@ import { describeClockActivity, todayWorkingTime } from '@/lib/time-tracking/clo
 import { describeNoTargetToday, type DailyTarget } from '@/lib/personnel/targets';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import type { ZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
+import { figureClass } from '@/components/ui/figure';
 
 type ZeiterfassungTodayTargetNoteProps = {
   todayTarget: DailyTarget | undefined;
@@ -62,19 +63,19 @@ function ZeiterfassungTimeBreakdown({ totals }: { totals: ZeiterfassungLiveTotal
     <div className="mt-4 flex flex-col items-center gap-2 text-xs">
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-success" />
+          <span className="inline-block h-2 w-2 rounded-full bg-success-mid" />
           <span className="text-muted-foreground">Arbeitszeit</span>
           <span className="font-medium tabular-nums">{formatDuration(breakdown.workMinutes)}</span>
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rounded-full bg-warning" />
+          <span className="inline-block h-2 w-2 rounded-full bg-warning-mid" />
           <span className="text-muted-foreground">Pause</span>
           <span className="font-medium tabular-nums">
             {breakdown.breakMinutes > 0 ? formatDuration(breakdown.breakMinutes) : '0 Min.'}
           </span>
         </span>
         <span className="flex items-center gap-1.5" data-testid="today-overtime">
-          <span className="inline-block h-2 w-2 rounded-full bg-info" />
+          <span className="inline-block h-2 w-2 rounded-full bg-info-mid" />
           <span className="text-muted-foreground">Überstunden heute</span>
           <span className="font-medium tabular-nums">
             {breakdown.overtimeMinutes > 0 ? formatDuration(breakdown.overtimeMinutes) : '0 Min.'}
@@ -151,10 +152,11 @@ export function ZeiterfassungDashboardHero({
         timelineSegments={totals.liveUncountedStandbyMinutes > 0 ? undefined : ringTimelineSegments}
         // An unknown target draws no overtime ring, never one past 8 h.
         targetMinutes={todayTargetMinutes ?? Number.POSITIVE_INFINITY}
-        size={260}
+        // Wide enough for hours, minutes and seconds at the running step, and for a 320 px screen.
+        size={288}
         strokeWidth={14}
       >
-        <span className="text-4xl font-bold tabular-nums tracking-tight">{liveTime}</span>
+        <span className={figureClass('running')}>{liveTime}</span>
         <span className="mt-1 text-sm text-muted-foreground">Gesamtzeit</span>
       </TimeProgressRing>
 

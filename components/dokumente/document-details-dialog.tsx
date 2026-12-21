@@ -251,9 +251,11 @@ function DocumentDetailsOlderVersions({
     );
   }
   return (
-    <SectionError className="m-2" onRetry={onRetryDetails}>
-      Die Dateidetails konnten nicht geladen werden.
-    </SectionError>
+    <SectionError
+      title="Die Dateidetails konnten nicht geladen werden"
+      className="m-2"
+      onRetry={onRetryDetails}
+    />
   );
 }
 

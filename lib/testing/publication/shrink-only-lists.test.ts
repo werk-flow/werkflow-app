@@ -1,65 +1,34 @@
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
-// check:changed scans lib/ui/contrast-baseline.json
+// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
-// check:changed scans lib/ui/{forbidden-action,primary-actions,sidebar-fit,status-map}-baseline.json
+// check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
 // check:changed scans supabase/tests/{hot_read_volume,security_boundaries}.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{form-validation-focus,live-view-reads,live-view-stale,navigation-refresh}.test.ts
 // check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,related-writes,reviewed-set-actions}.test.ts
-// check:changed scans lib/conventions/{route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts
-// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/{empty-state-copy,sidebar-nav-groups}}.test.ts
+// check:changed scans lib/conventions/{route-loading,route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts
+// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/empty-state-copy}.test.ts
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import {
   committedFileText,
   growthProblems,
   listEntries,
+  ratchetBase,
   SHRINK_ONLY_LISTS,
   shrinkOnlyProblems,
   type ShrinkOnlyList,
 } from './shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
-/**
- * The trunk every pull request merges into: the merge base with it is what the change adds to. A
- * push run (to main or an epic branch, ci.yml) measures from its own branch, so from its head: the
- * run of each pull request it holds already judged that one's growth, with its approval.
- */
-const PUBLICATION_REFS = [
-  ...(process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF_NAME
-    ? [`origin/${process.env.GITHUB_REF_NAME}`]
-    : []),
-  'origin/main',
-];
 /** CI sets it from the owner's `approved: list growth` label on the pull request; nobody else sets it. */
 const GROWTH_APPROVED = process.env.SHRINK_ONLY_GROWTH_APPROVED === 'true';
-
-function git(...args: string[]): string {
-  return execFileSync('git', args, {
-    cwd: repositoryRoot,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-}
-
-/** The merge base with the first publication ref this clone knows; a clone with neither fails with the cause. */
-function publicationBase(): string {
-  for (const ref of PUBLICATION_REFS) {
-    try {
-      return git('merge-base', 'HEAD', ref).trim();
-    } catch {
-      // -- Try the next publication ref; exhausting all refs throws instead of approving growth.
-      // merge-base exits non-zero for a ref this clone lacks: try the next one.
-    }
-  }
-  throw new Error(`This clone knows none of ${PUBLICATION_REFS.join(', ')}; run git fetch origin.`);
-}
 
 function workingTreeText(file: string): string | null {
   const path = resolve(repositoryRoot, file);
@@ -71,8 +40,8 @@ test('every registered shrink-only list is found in the working tree', () => {
   expect(missing.map((list) => `${list.id}: ${list.file}`)).toEqual([]);
 });
 
-test('no shrink-only list grew since the merge base with the published preview', () => {
-  const base = publicationBase();
+test("no shrink-only list grew since the merge base with the PR's base branch", () => {
+  const base = ratchetBase(repositoryRoot, process.env);
   expect(
     shrinkOnlyProblems(
       (file) => committedFileText(repositoryRoot, base, file),
@@ -82,6 +51,64 @@ test('no shrink-only list grew since the merge base with the published preview',
     ),
     `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, or ask the owner (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
+});
+
+test("a PR into e17/new-design that grows a list only that branch holds fails; the owner's approval lets it pass", () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ratchet-base-'));
+  const git = (...args: string[]): string =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    ).trim();
+  const list = SHRINK_ONLY_LISTS.find(
+    (candidate) => candidate.file === 'lib/testing/drift/unconverted-screens.json',
+  );
+  if (!list) throw new Error('The unconverted screens are no shrink-only list.');
+  const save = (screens: string[]): string => {
+    mkdirSync(join(directory, 'lib/testing/drift'), { recursive: true });
+    writeFileSync(join(directory, list.file), JSON.stringify(screens));
+    git('add', '--all');
+    git('commit', '--quiet', '--no-verify', '--message', screens.join(' ') || 'empty');
+    return git('rev-parse', 'HEAD');
+  };
+  try {
+    git('init', '--quiet', '--initial-branch=main');
+    writeFileSync(join(directory, 'README.md'), 'main\n');
+    git('add', '--all');
+    git('commit', '--quiet', '--no-verify', '--message', 'Main without the list');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    // e17/new-design holds the list main lacks; the PR adds a screen to it.
+    git('update-ref', 'refs/remotes/origin/e17/new-design', save(['admin-kunden']));
+    save(['admin-kunden', 'admin-ki']);
+    const problems = (env: Record<string, string>, growthApproved = false): string[] => {
+      const base = ratchetBase(directory, env);
+      return shrinkOnlyProblems(
+        (file) => committedFileText(directory, base, file),
+        (file) => committedFileText(directory, 'HEAD', file),
+        [list],
+        { growthApproved },
+      );
+    };
+    const growth = [`unconverted screens (${list.file}) gained "admin-ki"`];
+    expect(problems({ GITHUB_BASE_REF: 'e17/new-design' })).toEqual(growth);
+    expect(problems({ GITHUB_BASE_REF: 'e17/new-design' }, true)).toEqual([]);
+    // Measured from main, the list is new there and its growth unseen: the gap the PR's base closes.
+    expect(problems({})).toEqual([]);
+    expect(() => ratchetBase(directory, { GITHUB_BASE_REF: 'e18/unknown' })).toThrow(
+      'The merge base with origin/e18/unknown cannot be read',
+    );
+    // A push run (ci.yml, an epic branch) reads no labels; it measures from its own branch, whose
+    // pull request runs already judged each growth with its approval.
+    git('update-ref', 'refs/remotes/origin/e17/new-design', 'HEAD');
+    const push = { GITHUB_EVENT_NAME: 'push', GITHUB_REF_NAME: 'e17/new-design' };
+    expect(ratchetBase(directory, push)).toBe(git('rev-parse', 'HEAD'));
+    expect(problems(push)).toEqual([]);
+    // A pull request's own base wins over a ref name.
+    expect(problems({ ...push, GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main' })).toEqual([]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 const plantedRecord: ShrinkOnlyList = {
@@ -147,6 +174,39 @@ test('array lists key by their identifying strings, and a setter added to an ent
   expect(growthProblems(list, listEntries(list, array(`'setA'`)), current, { growthApproved: true })).toEqual(
     ['planted array (eslint.config.mjs) gained "a.ts.setters#...MORE"'],
   );
+});
+
+test('a grow-only list refuses a lost entry and lets entries join; the owner waives a loss, never a list that is gone', () => {
+  const list: ShrinkOnlyList = {
+    id: 'planted grow-only',
+    file: 'lib/planted-grow.json',
+    extract: { kind: 'json', path: [] },
+    direction: 'grow',
+  };
+  const screens = (files: Record<string, string[]>): string => JSON.stringify(files);
+  const base = screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'] });
+  const run = (current: string | null, growthApproved = false) =>
+    shrinkOnlyProblems(
+      () => base,
+      () => current,
+      [list],
+      { growthApproved },
+    );
+  expect(
+    run(screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'], 'admin-kunden': ['a.tsx'] })),
+  ).toEqual([]);
+  expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }))).toEqual([
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
+  ]);
+  expect(run(screens({}))).toEqual([
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki"',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#app/ki/page.tsx"',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
+  ]);
+  expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }), true)).toEqual([]);
+  expect(run(null, true)).toEqual([
+    'planted grow-only: lib/planted-grow.json no longer holds the list; update SHRINK_ONLY_LISTS',
+  ]);
 });
 
 test('a list absent at the base starts its own baseline, a list gone from the tree is a problem, and approval waives only growth', () => {
@@ -310,23 +370,4 @@ test('a SQL object list keys by its literal keys, so a new or computed key is gr
   expect(growth(list, base, base.replace("'a-read'", "lower('A-READ')"))).toEqual([
     `sql reads (planted.sql) gained "lower('A-READ')"`,
   ]);
-});
-
-test('the sidebar lists refuse a new overflowing role and a new ungrouped link', () => {
-  const registered = (id: string): ShrinkOnlyList => {
-    const list = SHRINK_ONLY_LISTS.find((candidate) => candidate.id === id);
-    if (!list) throw new Error(`${id} is not registered`);
-    return list;
-  };
-  const fit = registered('sidebar fit breaches');
-  expect(growth(fit, '["admin"]', '["admin", "buero"]')).toEqual([
-    'sidebar fit breaches (lib/ui/sidebar-fit-baseline.json) gained "buero"',
-  ]);
-  expect(growth(fit, '["admin", "buero"]', '["admin"]')).toEqual([]);
-  const links = registered('ungrouped sidebar links');
-  const list = (hrefs: string): string => `const UNGROUPED_LINKS: readonly string[] = [${hrefs}];\n`;
-  expect(growth(links, list(`'/dashboard'`), list(`'/dashboard', '/lager'`))).toEqual([
-    'ungrouped sidebar links (lib/ui/sidebar-nav-groups.test.ts) gained "/lager"',
-  ]);
-  expect(growth(links, list(`'/dashboard', '/lager'`), list(`'/lager'`))).toEqual([]);
 });

@@ -123,9 +123,10 @@ export const JobQualificationSection = memo(function JobQualificationSection({
   if (detail === undefined) {
     if (view.isLoading) return <JobQualificationSectionLoading />;
     return (
-      <SectionError onRetry={() => void view.replace()}>
-        Qualifikationsabdeckung konnte nicht geladen werden.
-      </SectionError>
+      <SectionError
+        title="Qualifikationsabdeckung konnte nicht geladen werden"
+        onRetry={() => void view.replace()}
+      />
     );
   }
 
@@ -163,7 +164,7 @@ export const JobQualificationSection = memo(function JobQualificationSection({
         />
 
         {detail.latestAssessment?.overrideReason && (
-          <div className="rounded-md bg-panel/40 px-3 py-2 text-xs">
+          <div className="rounded-md bg-panel px-3 py-2 text-xs">
             <span className="font-medium">Letzte begründete Ausnahme:</span>{' '}
             {detail.latestAssessment.overrideReason}
           </div>

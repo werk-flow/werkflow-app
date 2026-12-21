@@ -25,7 +25,7 @@ export type BillingView = ReturnType<typeof useMaintenanceBilling>;
 export function MaintenanceOfficeBoundary({ children }: { children: ReactNode }) {
   const { activeOrg, refreshMemberships } = useOrganization();
   if (!activeOrg || !canDoOfficeWork(activeOrg.role))
-    return <SectionError onRetry={refreshMemberships}>Du hast keinen Zugriff auf die Wartung.</SectionError>;
+    return <SectionError title="Du hast keinen Zugriff auf die Wartung" onRetry={refreshMemberships} />;
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
 
@@ -111,11 +111,14 @@ function BillingReadState({ live }: Pick<BillingView, 'live'>) {
       </div>
     );
   return (
-    <SectionError onRetry={live.replace}>
-      {live.data === null
-        ? 'Du hast keinen Zugriff auf die Abrechnung.'
-        : 'Die Abrechnung konnte nicht geladen werden.'}
-    </SectionError>
+    <SectionError
+      title={
+        live.data === null
+          ? 'Du hast keinen Zugriff auf die Abrechnung.'
+          : 'Die Abrechnung konnte nicht geladen werden.'
+      }
+      onRetry={live.replace}
+    />
   );
 }
 
@@ -186,14 +189,14 @@ function BillingStateToggle({
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Abrechnungsstand">
       <Button
-        variant={settled ? 'ghost' : 'secondary'}
+        variant={settled ? 'ghost' : 'selected'}
         aria-pressed={!settled}
         onClick={() => onChange('open')}
       >
         Offen {openCount}
       </Button>
       <Button
-        variant={settled ? 'secondary' : 'ghost'}
+        variant={settled ? 'selected' : 'ghost'}
         aria-pressed={settled}
         onClick={() => onChange('settled')}
       >

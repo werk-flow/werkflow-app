@@ -10,7 +10,7 @@ export function OnCallNowSkeleton() {
     <Card aria-hidden="true">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-3">
-          <Skeleton className="size-10 rounded-lg" />
+          <Skeleton className="size-8 rounded-full" />
           <div className="space-y-2">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-4 w-56" />

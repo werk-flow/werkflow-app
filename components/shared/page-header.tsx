@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 
@@ -11,6 +12,7 @@ export interface PageBreadcrumb {
 }
 
 interface PageHeaderProps {
+  pattern?: 'list-page' | 'chat-page' | 'record-page' | 'form';
   title: ReactNode;
   /** Area name above the title on subpages ("Zeiterfassung" over "Zeitkonto"). */
   eyebrow?: string;
@@ -23,94 +25,198 @@ interface PageHeaderProps {
   breadcrumbs?: PageBreadcrumb[];
 }
 
-/**
- * The one page header: sticky inside the page column, one title style, one
- * padding. Area headers put `AreaNav` in `nav`; detail pages pass
- * `breadcrumbs`; in-page state tabs never live here (design canon).
- */
-export function PageHeader({ title, eyebrow, subtitle, badges, actions, nav, breadcrumbs }: PageHeaderProps) {
-  const backHref = breadcrumbs?.[0]?.href;
-
+/** The way to a detail page; its first crumb is the way back. */
+function PagePath({
+  breadcrumbs,
+  pattern,
+}: {
+  breadcrumbs: PageBreadcrumb[];
+  pattern: 'record-page' | 'form' | undefined;
+}) {
+  const backHref = breadcrumbs[0]?.href;
   return (
-    <header
-      data-page-header=""
-      className="sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-3 sm:px-6 sm:pt-4"
+    <nav
+      aria-label="Pfad"
+      // The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place.
+      className={cn(
+        'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0',
+        '-mx-4',
+        pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
+      )}
     >
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav
-          aria-label="Pfad"
-          // The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place.
-          className="-mx-4 mb-2 flex min-w-0 items-center gap-1.5 overflow-hidden px-4 text-sm text-muted-foreground"
+      {backHref ? (
+        <Link
+          href={backHref}
+          // The padding widens the hit area past 44 px and the margin takes it back out of the layout,
+          // so the arrow keeps its place beside the crumb that follows.
+          className={cn(
+            '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
+            pattern && 'max-md:mr-0 max-md:text-foreground',
+            pattern === 'form' && 'min-h-11 md:min-h-0',
+            PRESS_FEEDBACK_CLASS,
+            FIELD_WORKER_TARGET_CLASS,
+          )}
         >
-          {backHref ? (
+          <ArrowLeft className={pattern ? 'size-5 md:size-4' : 'size-4'} />
+          <span className={pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
+            {breadcrumbs[0]?.label}
+          </span>
+        </Link>
+      ) : (
+        <span className="shrink-0">{breadcrumbs[0]?.label}</span>
+      )}
+      {breadcrumbs.slice(1).map((crumb, index) => (
+        <span key={index} className="flex min-w-0 items-center gap-1.5">
+          {/* Phones show only the back arrow for the first crumb; a separator after it would stand alone. */}
+          <ChevronRight
+            className={index === 0 && backHref ? 'hidden size-3.5 shrink-0 sm:block' : 'size-3.5 shrink-0'}
+          />
+          {crumb.href ? (
             <Link
-              href={backHref}
-              // The padding widens the hit area past 44 px and the margin takes it back out of the layout,
-              // so the arrow keeps its place beside the crumb that follows.
+              href={crumb.href}
               className={cn(
-                '-mx-4 flex shrink-0 items-center gap-1 px-4 transition-colors hover:text-foreground',
+                'inline-flex items-center truncate text-primary-text transition-colors hover:text-foreground',
                 PRESS_FEEDBACK_CLASS,
                 FIELD_WORKER_TARGET_CLASS,
               )}
             >
-              <ArrowLeft className="size-4" />
-              <span className="sr-only sm:not-sr-only">{breadcrumbs[0]?.label}</span>
+              {crumb.label}
             </Link>
           ) : (
-            <span className="shrink-0">{breadcrumbs[0]?.label}</span>
+            <span className="truncate text-foreground">{crumb.label}</span>
           )}
-          {breadcrumbs.slice(1).map((crumb, index) => (
-            <span key={index} className="flex min-w-0 items-center gap-1.5">
-              {/* Phones show only the back arrow for the first crumb; a separator after it would stand alone. */}
-              <ChevronRight
-                className={
-                  index === 0 && backHref ? 'hidden size-3.5 shrink-0 sm:block' : 'size-3.5 shrink-0'
-                }
-              />
-              {crumb.href ? (
-                <Link
-                  href={crumb.href}
-                  className={cn(
-                    'inline-flex items-center truncate transition-colors hover:text-foreground',
-                    PRESS_FEEDBACK_CLASS,
-                    FIELD_WORKER_TARGET_CLASS,
-                  )}
-                >
-                  {crumb.label}
-                </Link>
-              ) : (
-                <span className="truncate text-foreground">{crumb.label}</span>
-              )}
-            </span>
-          ))}
-        </nav>
-      )}
+        </span>
+      ))}
+    </nav>
+  );
+}
 
-      <div className={nav ? 'pb-2' : 'pb-3 sm:pb-4'}>
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-40">
-            {eyebrow && (
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
-            )}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="min-w-0 break-words text-lg font-semibold tracking-tight sm:text-xl">{title}</h1>
-              {badges}
+// Phone actions and their placeholders share a 44 px minimum target. A menu
+// trigger replaces its Button's data-slot, so match the button element too.
+function headerActionsClass(pattern: PageHeaderProps['pattern']) {
+  return cn(
+    pattern && 'max-md:hidden',
+    'flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11',
+  );
+}
+
+/**
+ * The one page header: sticky inside the page column, one title style, one
+ * padding. Area headers put `AreaNav` in `nav`; detail pages pass
+ * `breadcrumbs`; in-page state tabs never live here (design canon). On a phone
+ * its first line is as tall as the app shell's search and report, and leaves
+ * the right end to them.
+ */
+export function PageHeader(props: PageHeaderProps) {
+  const { pattern, title, eyebrow, subtitle, badges, actions, nav, breadcrumbs } = props;
+  if (pattern === 'record-page')
+    return <RecordHeader title={title} actions={actions} breadcrumbs={breadcrumbs} />;
+  const form = pattern === 'form';
+  const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
+  // Breadcrumb pages retain their detail layout until their move to RecordPage.
+  const detail = hasPath && !form;
+
+  const summary = !hasPath && Boolean(subtitle);
+  const heading = (
+    <div
+      className={cn(
+        'min-w-0 flex-1 basis-40',
+        // Beside the phone's search and report, a short title shares its line with the page's button.
+        !hasPath && 'max-md:pt-2',
+        !hasPath && !eyebrow && 'max-md:basis-[min-content]',
+      )}
+    >
+      {eyebrow && (
+        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
+      )}
+      {/* The title's line, also while a skeleton bar stands in for the title. */}
+      <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 sm:min-h-8">
+        <h1 className={cn('min-w-0 break-words', PAGE_TITLE_CLASS, form && 'text-base')}>{title}</h1>
+        {badges}
+      </div>
+      {detail && subtitle && (
+        <p className="mt-0.5 break-words text-action text-muted-foreground">{subtitle}</p>
+      )}
+    </div>
+  );
+
+  return (
+    <header
+      data-page-header={detail ? '' : 'page'}
+      {...(pattern ? { 'data-pattern-region': 'header' } : {})}
+      className={cn(
+        'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
+        detail ? 'md:pt-4' : 'md:border-0 md:pt-7 2xl:pt-8',
+        (summary || nav) && 'border-0',
+        form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
+      )}
+    >
+      {hasPath && <PagePath breadcrumbs={breadcrumbs} pattern={form ? 'form' : undefined} />}
+
+      <div
+        className={cn(
+          'flex flex-wrap items-start gap-x-4 gap-y-2',
+          !detail && 'pr-(--shell-actions)',
+          !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
+          !detail && !nav && 'md:pb-0',
+        )}
+      >
+        {summary ? (
+          // Desktop wraps actions around the whole title block. On a phone the
+          // title and summary are flex items, with the summary below the controls.
+          <div className="contents min-w-0 flex-1 basis-40 md:block">
+            {heading}
+            <div className="order-last mt-1 w-full sm:mt-2 md:mt-1">
+              <div className="-mr-(--shell-actions)">
+                <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6">
+                  {subtitle}
+                </div>
+              </div>
             </div>
-            {subtitle && <p className="mt-0.5 break-words text-sm text-muted-foreground">{subtitle}</p>}
           </div>
-          {/* Phones: every header action is at least 44 px in both directions
-              (design canon, touch targets); desktop keeps the compact sizes.
-              `button` also covers a Button inside a menu trigger, whose
-              `data-slot` the trigger replaces. */}
-          {actions && (
-            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 [&_:is(button,[data-slot=button])]:min-h-11 [&_:is(button,[data-slot=button])]:min-w-11 sm:[&_:is(button,[data-slot=button])]:min-h-0 sm:[&_:is(button,[data-slot=button])]:min-w-0">
-              {actions}
-            </div>
-          )}
-        </div>
+        ) : (
+          heading
+        )}
+        {actions && <div className={headerActionsClass(pattern)}>{actions}</div>}
       </div>
 
+      {form && subtitle && (
+        <div className="min-h-5 break-words text-action text-muted-foreground max-md:hidden md:mt-1">
+          {subtitle}
+        </div>
+      )}
       {nav}
+    </header>
+  );
+}
+
+/** A title that fits on one line leaves the rest of the space to the body. */
+export function RecordHeading({ children }: { children: ReactNode }) {
+  return <h1 className="min-h-7 text-2xl font-semibold max-md:leading-7 md:min-h-8 md:pr-48">{children}</h1>;
+}
+
+function RecordHeader({
+  title,
+  actions,
+  breadcrumbs,
+}: {
+  title: ReactNode;
+  actions: ReactNode;
+  breadcrumbs: PageBreadcrumb[] | undefined;
+}) {
+  return (
+    <header
+      data-page-header=""
+      data-pattern-region="header"
+      className="relative shrink-0 border-b bg-background px-4 py-1 md:border-0 md:px-8 md:pt-7 md:pb-0 2xl:px-10 2xl:pt-8"
+    >
+      <div className="max-md:pr-11">
+        {breadcrumbs && <PagePath pattern="record-page" breadcrumbs={breadcrumbs} />}
+      </div>
+      <div className="hidden md:block">{title}</div>
+      <div className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] flex items-center gap-2 md:top-13.5 md:right-8 2xl:top-14.5 2xl:right-10">
+        {actions}
+      </div>
     </header>
   );
 }

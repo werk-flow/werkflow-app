@@ -1,20 +1,22 @@
+HK
 Haustechnik Krämer GmbH
-Organisation beitreten
+Handwerker/in
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
+Meine Arbeit
 Kalender
-Zeiterfassung
-Qualifikationen
 Aufträge
+Zeiterfassung
 Inventar
-Problem melden
-F2
+Qualifikationen
 KS
 Kevin Schmid
-kevin.schmid@haustechnik-kraemer.de
+Mitarbeiter
 Kalender
-Montag, 1. Januar 2026
+Montag, 12. Januar 2026
 Heute
 Zeit nachtragen
 Tag

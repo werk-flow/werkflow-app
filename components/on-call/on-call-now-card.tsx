@@ -1,7 +1,8 @@
 'use client';
 
+import { KindIcon } from '@/components/ui/kind-icon';
 import { memo, useEffect, useState, type ReactElement } from 'react';
-import { Phone, Siren } from 'lucide-react';
+import { Phone } from 'lucide-react';
 
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -60,11 +61,7 @@ function OnCallNow({
   }
   // A first read that failed leaves no data and no stale mark: the card shows the failure, never a lasting skeleton.
   if (live.isLoading) return <OnCallNowSkeleton />;
-  return (
-    <SectionError title="Die Bereitschaft konnte nicht geladen werden" onRetry={live.replace}>
-      Wer gerade Bereitschaft hat, ist gerade nicht abrufbar. Versuche es in einem Moment erneut.
-    </SectionError>
-  );
+  return <SectionError title="Die Bereitschaft konnte nicht geladen werden" onRetry={live.replace} />;
 }
 
 /** setTimeout holds at most 2^31 - 1 ms; a later change waits in steps. */
@@ -108,9 +105,7 @@ const OnCallNowContent = memo(function OnCallNowContent({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <Siren className="size-5 text-muted-foreground" aria-hidden="true" />
-          </div>
+          <KindIcon kind="onCall" />
           <div className="min-w-0">
             <CardTitle className="text-lg">Bereitschaft jetzt</CardTitle>
             <CardDescription>Wer außerhalb der Arbeitszeit erreichbar ist.</CardDescription>
@@ -127,6 +122,7 @@ const OnCallNowContent = memo(function OnCallNowContent({
             ))}
           </ul>
         )}
+        {/* Hidden while empty: the card names who is on call now, whoever reads it. */}
         {own.length > 0 && (
           <div className="space-y-1">
             <h3 className="text-sm font-medium">Deine nächste Bereitschaft</h3>

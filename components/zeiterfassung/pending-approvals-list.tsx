@@ -1,6 +1,5 @@
 'use client';
 
-import { Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -79,7 +78,7 @@ function PendingApprovalsSkeleton() {
 // Info banner explaining the new behavior
 function PendingApprovalsInfoBanner() {
   return (
-    <div className="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground mb-3">
+    <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground mb-3">
       <p>
         <strong>Hinweis:</strong> Anträge sind bereits in den Kalendern und Arbeitszeiten der Mitarbeiter
         sichtbar (als „ausstehend“ markiert).
@@ -112,13 +111,12 @@ export function PendingApprovalsList({
   // Show error only if we have no items (initial load failed)
   // If we have items, show inline error message below the header
   if (error && allItems.length === 0) {
-    return <SectionError onRetry={onRetry}>{error}</SectionError>;
+    return <SectionError title={error} onRetry={onRetry} />;
   }
 
   if (allItems.length === 0) {
     return (
       <EmptyState
-        icon={Check}
         title="Keine ausstehenden Anträge"
         reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
         done

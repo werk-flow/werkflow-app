@@ -1,6 +1,7 @@
 'use client';
 
-import { Palmtree, Plus } from 'lucide-react';
+import { KindIcon } from '@/components/ui/kind-icon';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { OwnVacationOverview } from '@/lib/vacation/actions';
@@ -38,9 +39,7 @@ export function OwnVacationBalanceSummary({
 
   return (
     <div className="flex items-start gap-4">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-purple/10">
-        <Palmtree className="h-6 w-6 text-brand-purple" />
-      </div>
+      <KindIcon kind="vacation" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="text-sm font-medium">Urlaubsanspruch {overview?.year}</span>
@@ -55,14 +54,14 @@ export function OwnVacationBalanceSummary({
         {balance && entitlementDays !== null ? (
           <>
             <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-brand-purple transition-all"
-                style={{ width: `${takenPercentage}%` }}
-              />
-              <div
-                className="h-full bg-brand-purple/40 transition-all"
-                style={{ width: `${plannedPercentage}%` }}
-              />
+              <div className="h-full bg-chart-1 transition-all" style={{ width: `${takenPercentage}%` }} />
+              {/* Planned days are an outline beside the filled days that are taken. */}
+              {plannedPercentage > 0 && (
+                <div
+                  className="h-full border-2 border-chart-1 bg-background transition-all"
+                  style={{ width: `${plannedPercentage}%` }}
+                />
+              )}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
@@ -85,6 +84,7 @@ export function OwnVacationBalanceSummary({
 
         <div className="mt-3">
           <Button
+            variant="outline"
             size="sm"
             className="gap-1.5"
             onClick={() => setShowRequestDialog(true)}

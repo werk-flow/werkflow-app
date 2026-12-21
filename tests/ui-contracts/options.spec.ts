@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -18,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'options';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 });
 
 test('global choices load another page and preserve selection through another search', async ({ page }) => {
@@ -82,7 +81,7 @@ test('opening the picker reads the first page at once and a failed page offers a
   expect(await page.evaluate(() => window.optionContract.requests[0]?.query)).toBe('');
   await page.evaluate(() => window.optionContract.fail(0));
   await expect(page.getByRole('alert')).toHaveText('Die Auswahl konnte nicht geladen werden.');
-  await page.getByRole('button', { name: 'Erneut laden' }).click();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await page.clock.runFor(1);
   await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(2);
   await page.evaluate(() => window.optionContract.resolve(1, [{ value: 'first', label: 'Erster Kunde' }]));

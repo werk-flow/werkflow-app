@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { AiFieldCheck } from '@/lib/ai/thread-types';
 import { type AiApprovalProposal, defineTool } from '@/lib/ai/tools/define-tool';
 import type { ActionContext } from '@/lib/org/action-context';
 import { noteApprovedRequest } from '@/lib/requests/ai-capture';
@@ -58,20 +59,23 @@ export const anfrageAnlegen = defineTool({
   async execute(values, ctx) {
     const kunde = await namedCustomer(ctx, values.kundeId);
     if (kunde === null) return { status: 'refused', message: 'Diesen Kunden gibt es nicht.' };
-    const shown: [string, string | null | undefined][] = [
+    // A phone number or address may come from a document an attacker wrote: the card asks to check it.
+    const shown: [string, string | null | undefined, AiFieldCheck?][] = [
       ['Kurzbeschreibung', values.kurzbeschreibung],
       ['Beschreibung', values.beschreibung],
       ['Kunde', kunde],
       ['Anrufer', values.anrufer],
-      ['Telefon', values.telefon],
-      ['E-Mail', values.email],
+      ['Telefon', values.telefon, 'phone'],
+      ['E-Mail', values.email, 'email'],
       ['Adresse', values.adresse],
       ['Kategorie', REQUEST_CATEGORY_LABELS[values.kategorie ?? 'sonstiges']],
       ['Dringlichkeit', REQUEST_URGENCY_LABELS[values.dringlichkeit ?? 'normal']],
     ];
     const card: AiApprovalProposal = {
       title: `Neue Anfrage: ${values.kurzbeschreibung}`,
-      fields: shown.flatMap(([label, value]) => (value ? [{ label, value }] : [])),
+      fields: shown.flatMap(([label, value, check]) =>
+        value ? [{ label, value, ...(check ? { check } : {}) }] : [],
+      ),
     };
     return { status: 'confirm', card };
   },

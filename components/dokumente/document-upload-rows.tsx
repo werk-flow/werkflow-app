@@ -95,7 +95,7 @@ export function DocumentUploadProgress({
         aria-valuenow={progressPercentage}
       >
         <div
-          className="h-full rounded-full bg-primary transition-all"
+          className="h-full rounded-full bg-primary-text transition-all"
           style={{ width: `${progressPercentage}%` }}
         />
       </div>
@@ -108,6 +108,7 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
     <div className="max-h-80 overflow-y-auto rounded-md border">
       {rows.length === 0 ? (
         <EmptyState
+          className="px-3"
           title="Keine Dateien ausgewählt"
           reason="Keine der gewählten Dateien lässt sich hochladen."
           nextStep="Schließe das Fenster und wähle andere Dateien."

@@ -6,12 +6,13 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
-import { JOB_PRIORITY_LABELS, type CalendarJob } from '@/lib/jobs/types';
+import type { CalendarJob } from '@/lib/jobs/types';
 import { PARKING_REASON_LABELS, type JobParkingContext } from '@/lib/parking/types';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 import { CALENDAR_LAYER_CLASS } from './surface/layers';
-import { Badge, StatusPill } from '@/components/ui/badge';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
+import { Badge } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];
@@ -30,6 +31,7 @@ function ParkplatzCardAssignees({
   job,
   memberNames,
 }: Pick<ParkplatzPanelProps, 'memberNames'> & { job: CalendarJob }): React.JSX.Element | null {
+  // Hidden while empty: parked work needs no person yet.
   if (job.assignedUserIds.length === 0) return null;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1">
@@ -148,7 +150,7 @@ function ParkplatzCard({
       data-parkplatz-card=""
       data-job-id={job.id}
       className={cn(
-        'group relative rounded-lg border bg-card p-3 shadow-xs transition-colors hover:border-brand-purple/40',
+        'group relative rounded-lg border bg-card p-3 transition-colors hover:border-input',
         'cursor-grab active:cursor-grabbing',
       )}
       onPointerDown={(event) => {
@@ -173,7 +175,7 @@ function ParkplatzCard({
       {job.jobNumber && (
         <Link
           href={`/auftraege/${job.jobNumber}`}
-          className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+          className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
           title="Auftragsdetails öffnen"
           aria-label={`Auftragsdetails für ${job.title} öffnen`}
         >
@@ -182,16 +184,14 @@ function ParkplatzCard({
       )}
       <div className="min-w-0">
         <div className="mb-1 flex items-center gap-1.5">
-          <Briefcase className="size-3.5 shrink-0 text-brand-purple" aria-hidden="true" />
+          <Briefcase className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="line-clamp-2 break-words text-sm font-medium" title={job.title}>
             {job.title}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {job.jobNumber && <span className="font-mono text-xs text-muted-foreground">{job.jobNumber}</span>}
-          <StatusPill domain="priority" state={job.priority} size="xs">
-            {JOB_PRIORITY_LABELS[job.priority]}
-          </StatusPill>
+          {job.jobNumber && <span className="text-xs text-muted-foreground">{job.jobNumber}</span>}
+          {jobPriorityMark(job.priority, { size: 'xs' })}
         </div>
         {job.clientName && <p className="mt-1 truncate text-xs text-muted-foreground">{job.clientName}</p>}
         <ParkplatzCardAssignees job={job} memberNames={memberNames} />
@@ -255,13 +255,13 @@ export function ParkplatzPanel({
       data-parkplatz-panel=""
       aria-label="Parkplatz"
       className={cn(
-        'flex w-80 max-w-full shrink-0 flex-col border-l bg-background animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-xl',
+        'flex w-80 max-w-full shrink-0 flex-col border-l bg-background animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-pop',
         CALENDAR_LAYER_CLASS.panel,
       )}
     >
       <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
         <div className="flex items-center gap-2">
-          <ParkingSquare className="size-5 text-brand-purple" aria-hidden="true" />
+          <ParkingSquare className="size-5 text-parked" aria-hidden="true" />
           <h2 className="text-base font-semibold">Parkplatz</h2>
           <span className="text-xs tabular-nums text-muted-foreground">({jobs.length})</span>
         </div>
@@ -274,7 +274,6 @@ export function ParkplatzPanel({
       <div className="flex-1 space-y-2 overflow-y-auto p-3 pb-24">
         {jobs.length === 0 ? (
           <EmptyState
-            icon={ParkingSquare}
             title="Noch keine geparkten Aufträge"
             reason="Geparkt ist, was du bewusst noch nicht einplanst."
             nextStep="Ziehe Aufträge hierher, um sie zu parken."

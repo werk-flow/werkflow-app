@@ -12,6 +12,7 @@ import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
+import { EMPLOYEE_INVENTORY_SUBTITLE, EmployeePlaceFrame } from './inventory-parts';
 
 export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventoryStock }) {
   const navigation = useListNavigation();
@@ -20,7 +21,7 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
   });
   return (
     <PageShell>
-      <PageHeader title="Inventar" subtitle="Bestände im Lager und in den Fahrzeugen" />
+      <PageHeader title="Inventar" subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
       <PageBody className="space-y-4">
         {stock.placeTotal === 0 ? (
           <EmptyState
@@ -74,8 +75,7 @@ function EmployeeLocationStock({
 }) {
   const rows = location.rows;
   return (
-    <section className="min-w-0 rounded-lg border bg-card p-4 shadow-xs" aria-label={location.name}>
-      <h2 className="mb-3 font-semibold wrap-anywhere">{location.name}</h2>
+    <EmployeePlaceFrame name={location.name} label={location.name}>
       {rows.length === 0 ? (
         location.total ? (
           <EmptyState
@@ -115,6 +115,6 @@ function EmployeeLocationStock({
         busy={navigation.busy}
         onPageChange={(page) => navigation.navigate({ [`stock_page_${location.id}`]: page })}
       />
-    </section>
+    </EmployeePlaceFrame>
   );
 }

@@ -35,11 +35,7 @@ export async function FieldWorkPackPage({
   const jobResult = await getJobByNumber(decodeURIComponent(jobNumber));
   // A missing or foreign job leaves the page; a failed read must not look like one.
   if (!jobResult.success && (jobResult.error === 'fetch_failed' || jobResult.error === 'unexpected_error')) {
-    return (
-      <RegionLoadError title="Der Auftrag konnte nicht geladen werden">
-        Der Auftrag ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
   if (!jobResult.success) redirect('/auftraege');
 
@@ -66,7 +62,7 @@ export async function FieldWorkPackPage({
   });
 
   return (
-    <PageShell className="bg-muted/20">
+    <PageShell>
       <UrlFlashBanner paramKey="field_transition" messageTemplate="Arbeitsstand wurde aktualisiert." />
       <FieldWorkPackPageHeader fieldJob={fieldJob} lifecycleResult={lifecycleResult} {...kiPanel} />
 
@@ -145,10 +141,7 @@ function FieldWorkPackPageHeader({
 /** The job's project and the note on separate binding areas, behind a disclosure. */
 function FieldWorkPackReferenceSection({ fieldJob }: { fieldJob: FieldWorkPackJob }): ReactElement {
   return (
-    <section
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-      aria-labelledby="field-reference-heading"
-    >
+    <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-reference-heading">
       <FormDisclosure label="Weitere Auftragsangaben">
         <div className="space-y-2 pt-3 text-sm">
           <h2 id="field-reference-heading" className="sr-only">

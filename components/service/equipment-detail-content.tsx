@@ -207,7 +207,7 @@ function EquipmentDocuments({
   loadFailed: boolean;
 }): ReactElement {
   if (loadFailed) {
-    return <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>;
+    return <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />;
   }
   return (
     <ContextualDocumentsSection
@@ -251,7 +251,7 @@ function EquipmentDetailRegion({
       />
 
       {item.voidedAt && (
-        <p role="status" className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm">
+        <p role="status" className="rounded-md border border-warning-line bg-warning-soft px-3 py-2 text-sm">
           Dieser Nachfolger wurde durch eine Korrektur als irrtümlich erfasst markiert. Seine Historie bleibt
           erhalten.
         </p>

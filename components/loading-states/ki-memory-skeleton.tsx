@@ -1,10 +1,13 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
-import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
+'use client';
 
-// Mirrors `KiMemory`: the intro, the note's field with its save button, and the kept versions.
-export function KiMemorySkeleton() {
+import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
+import { KiNotReleasedSkeleton, useKiReleased } from '@/components/loading-states/ki-release';
+import { Skeleton } from '@/components/ui/skeleton';
+
+/** The organization settings frame retains its original editor and version rows. */
+function OrganizationNoteSkeleton() {
+  const released = useKiReleased();
+  if (!released) return <KiNotReleasedSkeleton />;
   return (
     <div className="space-y-6">
       <Skeleton className="h-4 w-full max-w-xl" />
@@ -23,13 +26,11 @@ export function KiMemorySkeleton() {
   );
 }
 
-export function KiMemoryPageSkeleton() {
+/** Einstellungen → Organisation → „Was WerkFlow KI über den Betrieb weiß“, inside the settings shell. */
+export function KiOrganizationMemorySkeleton() {
   return (
-    <PageShell>
-      <PageHeader title={AI_MEMORY_PAGE_TITLE} />
-      <PageBody maxWidth="content">
-        <KiMemorySkeleton />
-      </PageBody>
-    </PageShell>
+    <KiOrganizationMemoryFrame>
+      <OrganizationNoteSkeleton />
+    </KiOrganizationMemoryFrame>
   );
 }

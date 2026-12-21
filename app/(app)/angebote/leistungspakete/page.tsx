@@ -1,17 +1,16 @@
-import { Plus } from 'lucide-react';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
 
+import { ANGEBOTE_SUBPAGES } from '@/components/angebote/angebote-subpages';
 import { PackagesContent } from '@/components/angebote/leistungspakete/leistungspakete-content';
 import { PackageListSkeleton } from '@/components/angebote/leistungspakete/leistungspakete-skeleton';
-import { PageActionButton, PageActionProvider, PageActionUnavailable } from '@/components/shared/page-action';
+import { ListSubpage } from '@/components/shared/list-subpage';
+import { PageActionUnavailable } from '@/components/shared/page-action';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SubpageHeader } from '@/components/shared/subpage-header';
 import { logError } from '@/lib/logging';
-import { resolvePageMembership } from '@/lib/org/page-context';
 import { parseLeistungListQuery } from '@/lib/price-catalog/list-page';
 import { readPackagePage } from '@/lib/price-catalog/package-reads';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { resolvePageMembership } from '@/lib/org/page-context';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -33,9 +32,7 @@ async function PackagesData({
     return (
       <>
         <PageActionUnavailable />
-        <RegionLoadError title="Leistungspakete konnten nicht geladen werden">
-          Die Liste ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-        </RegionLoadError>
+        <RegionLoadError title="Leistungspakete konnten nicht geladen werden" />
       </>
     );
   }
@@ -52,22 +49,8 @@ export default async function LeistungspaketePage({
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
-    <PageActionProvider>
-      <div className="space-y-6">
-        <SubpageHeader
-          title="Leistungspakete"
-          description="Leistungen, Artikel und freie Positionen mit Mengen, die du mit einem Klick in einen Titel eines Angebots übernimmst."
-          actions={
-            <PageActionButton>
-              <Plus className="size-4" />
-              Leistungspaket anlegen
-            </PageActionButton>
-          }
-        />
-        <Suspense fallback={<PackageListSkeleton />}>
-          <PackagesData organizationId={membership.orgId} searchParams={searchParams} />
-        </Suspense>
-      </div>
-    </PageActionProvider>
+    <ListSubpage copy={ANGEBOTE_SUBPAGES.packages} skeleton={<PackageListSkeleton />}>
+      <PackagesData organizationId={membership.orgId} searchParams={searchParams} />
+    </ListSubpage>
   );
 }

@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import type { useProjectDetailTime } from './use-project-detail-time';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { figureClass } from '@/components/ui/figure';
 
 type ProjectTimeSummary = ReturnType<typeof useProjectDetailTime>['projectTimeSummary'];
 
@@ -45,22 +46,22 @@ export function ProjectDetailTimeSummaryCard({
           <Skeleton className="h-8 w-3/4" />
         </div>
       ) : timeLoadError ? (
-        <SectionError onRetry={onRetry}>
-          Die Arbeitszeiten für dieses Projekt konnten nicht geladen werden.
-        </SectionError>
+        <SectionError
+          title="Die Arbeitszeiten für dieses Projekt konnten nicht geladen werden"
+          onRetry={onRetry}
+        />
       ) : projectTimeSummary.totalMinutes === 0 ? (
         <EmptyState
           size="compact"
-          className="py-4 text-center"
           title="Noch keine Arbeitszeiten für dieses Projekt erfasst."
           reason="Auf die Aufträge dieses Projekts hat noch niemand Zeit gestempelt."
           nextStep="Summen erscheinen hier, sobald jemand daran arbeitet."
         />
       ) : (
         <StaleRegion stale={timeStale} onRetry={onRetry} className="space-y-4">
-          <div className="rounded-md bg-panel/50 p-3">
+          <div className="rounded-md bg-panel p-3">
             <p className="text-xs text-muted-foreground">Gesamtstunden (alle Aufträge)</p>
-            <p className="text-lg font-bold tabular-nums">
+            <p className={figureClass('key')}>
               {formatDuration(Math.round(projectTimeSummary.totalMinutes))}
             </p>
           </div>
@@ -117,7 +118,7 @@ function ProjectDetailJobTimeRow({ jobTime }: { jobTime: ProjectTimeSummary['per
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-primary transition-all"
+              className="h-full rounded-full bg-primary-text transition-all"
               style={{ width: `${progressPercentage}%` }}
             />
           </div>

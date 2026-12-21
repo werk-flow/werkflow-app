@@ -75,11 +75,12 @@ const exceptions: Record<string, DialogException> = {
     kind: 'browser',
     reason: 'Search and select existing documents before explicit linking.',
   },
-  'components/search/global-search-dialog.tsx#GlobalSearchDialog|Suchen': {
-    kind: 'browser',
-    reason:
-      'The search reads as the query settles and each hit is a link to its page; there is nothing to submit.',
-  },
+  "components/search/global-search-dialog.tsx#GlobalSearchDialog|{scope === 'chats' ? 'Chats durchsuchen' : 'Suchen'}":
+    {
+      kind: 'browser',
+      reason:
+        'The search reads as the query settles and each hit is a link to its page; there is nothing to submit.',
+    },
   'components/dokumente/document-move-destination-dialog.tsx#MoveDestinationDialog|{title}': {
     kind: 'browser',
     reason: 'Folder tree navigation precedes an explicit move command.',
@@ -450,4 +451,42 @@ test('no confirmation renders its error as content right before AlertDialogFoote
     .filter(([, source]) => beforeFooter.test(source))
     .map(([file]) => file);
   expect(offenders).toEqual([]);
+});
+
+test('each DialogLayout caller keeps its title and only an actual submitting form covers its controls', () => {
+  const inspect = (form: string) =>
+    inspectDialogs(
+      new Map([
+        [
+          'components/probe.tsx',
+          `
+      import { DialogLayout as Layout } from '@/components/shared/dialog-layout';
+      function Open(){ return <>
+        <Layout title="Erfassen" state={{kind:'form', form: {fields:<Input/>}}} />
+        <Layout title="Details" state={{kind:'ready', content:<Input/>}} />
+      </> }`,
+        ],
+        [
+          'components/shared/dialog-layout.tsx',
+          `
+      function FormLayout(){return ${form}}
+      export function DialogLayout({state,title}){return <DialogContent>
+        <DialogTitle>{title}</DialogTitle>
+        {state.kind==='form'?<FormLayout/>:<DialogBody/>}
+      </DialogContent>}`,
+        ],
+      ]),
+    );
+  const [edit, read] = inspect('<form onSubmit={submit}><DialogBody/></form>');
+  expect(edit?.key).toBe('components/probe.tsx#Open|Erfassen');
+  expect(edit?.forms).toBe(1);
+  expect(edit?.bodies).toBe(1);
+  expect(edit?.uncoveredControls).toEqual([]);
+  expect(read?.key).toBe('components/probe.tsx#Open|Details');
+  expect(read?.forms).toBe(0);
+  expect(read?.uncoveredControls).toEqual(['Input']);
+  const [broken] = inspect('<form/>');
+  expect(broken?.bodies).toBe(0);
+  expect(broken?.forms).toBe(0);
+  expect(broken?.uncoveredControls).toEqual(['Input']);
 });

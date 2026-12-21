@@ -32,13 +32,12 @@ interface DatePickerProps {
 type DateSegment = (typeof DATE_SEGMENTS)[number];
 
 const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
-const segmentActiveClass = 'bg-primary text-primary-foreground';
+const segmentActiveClass = 'bg-foreground text-background';
 const segmentInactiveClass = 'hover:bg-hover';
 
 function datePickerClassName(disabled: boolean): string {
   return cn(
-    'inline-flex h-9 w-full items-center gap-0.5 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
-    'border-input dark:bg-input/30',
+    'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
     FIELD_WORKER_TARGET_CLASS,
     FIELD_WORKER_AUTO_HEIGHT_CLASS,

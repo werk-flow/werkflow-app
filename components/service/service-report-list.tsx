@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ReactElement } from 'react';
-import { ClipboardCheck, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { DUE_ROW_CLASS } from '@/components/service/maintenance-lists';
@@ -50,7 +50,7 @@ function VisitRow({ visit, actions }: { visit: CompletedVisit; actions: ReportAc
     <ListRow variant="plain" data-testid="service-report-row" className={DUE_ROW_CLASS}>
       <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl/maintenance:block">
         <span className="block font-medium">{formatGermanDate(visit.completedOn)}</span>
-        <StatusPill domain="serviceReport" state={visit.outcome}>
+        <StatusPill domain="maintenanceOutcome" state={visit.outcome}>
           {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
         </StatusPill>
       </span>
@@ -190,14 +190,13 @@ function ServiceReportPage({
     <StaleRegion stale={live.isStale} onRetry={live.replace}>
       {view.total === 0 ? (
         <EmptyState
-          icon={ClipboardCheck}
           title="Noch keine abgeschlossenen Wartungsbesuche"
           reason="Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch."
           nextStep="Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht."
         />
       ) : (
         <div className="@container/maintenance space-y-3">
-          <div className="divide-y overflow-hidden rounded-lg border shadow-xs">
+          <div className="divide-y overflow-hidden rounded-lg border">
             {view.items.map((visit) => (
               <VisitRow key={visit.dueWorkId} visit={visit} actions={actions} />
             ))}

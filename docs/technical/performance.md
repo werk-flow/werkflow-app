@@ -52,9 +52,9 @@ A workload digest hashes its files with the workload a run archived. `lib/testin
 
 - **The seeded workload did not change**, as with a type-only edit to `tests/audit/support/performance-profile.ts`: run `bun scripts/lab-counts.ts rekey-workload --from <old digest> --reason "<why the seeded rows stay the same>"`. It re-keys lab and wall-clock references, keeps every value and needs no local stack. A wrong claim fails the next run that measures it.
 - **The workload changed:** calibrate the lab steps from five runs on one build, then copy a run's `performance-workload.json` or `planning-benchmark-workload.json` into `lib/testing/workload-archive/`. This takes a local stack; without one, hand the change over.
-- **The measured code changed but not what it counts:** put the printed entry, with its reason, into `lib/testing/lab-count-reference-carryover.json` or `lib/testing/performance-reference-carryover.json`. An entry applies once, from the stored digest, so it replaces an earlier entry for the same reference.
-- **The measured code changed what it counts:** recalibrate from five runs.
-- **A wall-clock reference needs recalibrating:** only the machine it names can do that. From another machine, set the scenario's `comparison` to `'calibrating'`, and leave the reference to that machine. The check reads no machine field.
+- **The measured code changed, and five runs on one build stay inside every reference's band:** put the printed entry and its reason into `lib/testing/lab-count-reference-carryover.json` or `lib/testing/performance-reference-carryover.json`. Name each moved count's floor and ceiling. An entry applies once, from the stored digest, and replaces an earlier entry for the same reference.
+- **A count left its band:** recalibrate from five runs; calibration banks unexplained drift.
+- **A wall-clock reference needs recalibrating:** only its machine can; elsewhere, set the scenario's `comparison` to `'calibrating'`. The check reads no machine field.
 
 The check sees edits to digest inputs. A change elsewhere that alters what a seed writes, and a new browser version in a reference's context, still surface in the next lab run.
 
@@ -77,11 +77,11 @@ From a sidebar click, every route shows its first change within 200 ms and is us
 
 ## What each instrument proves
 
-- **Wall-clock scenarios** (`audit:performance:*`) are a manual tool for one machine. They hold every sample to its budget and compare the median with a reference recorded on that machine, and run alone. No schedule judges their timing. CI's nightly run, the release gate and the [date look-ahead](recovery-and-incidents.md#monitoring) run them with `--untimed`: each step must complete and confirm every sample, while deadlines, budgets and reference comparisons are only recorded, because a shared runner's load makes wall clock noise. A UI change that breaks a scenario's step thus reaches `CI alert: nightly` the next morning. A pull request never runs them. `bun run test:verify --group audit:performance:<name> --untimed` runs the same check on Boat. Boat cannot judge timing either: its machines share hosts, and whole groups ran up to 2.3 times slower on some runs. Lab counts catch a slowdown from more work instead. A moved digest fails on its PR. A change to what the reference records about the machine, such as its memory or CPU, shows only at the next `--fresh` run, as "no reviewed baseline"; recalibrate then. Without `--fresh`, a run can reuse an earlier pass. Anything it does not record shows as slower readings and no warning: a laptop on battery runs far slower and breaks budgets, so measure on mains power.
+- **Wall-clock scenarios** (`audit:performance:*`) are a manual tool for one machine. They hold every sample to its budget and compare the median with a reference recorded on that machine, and run alone. No schedule judges their timing. CI's nightly run, the release gate and the [date look-ahead](recovery-and-incidents.md#monitoring) run them with `--untimed`: each step must complete and confirm every sample, while deadlines, budgets and reference comparisons are only recorded, because a shared runner's load makes wall clock noise. A broken scenario step reaches `CI alert: nightly` the next morning. A pull request never runs them. `bun run test:verify --group audit:performance:<name> --untimed` runs the same check on Boat. Boat cannot judge timing either: its machines share hosts, and whole groups ran up to 2.3 times slower. Lab counts catch a slowdown from more work instead. A moved digest fails on its PR. A change to what the reference records about the machine, such as its memory or CPU, shows only at the next `--fresh` run, as "no reviewed baseline"; recalibrate then. Without `--fresh`, a run can reuse an earlier pass. Anything it does not record shows as slower readings: measure a laptop on mains power.
 - **Lab counts** (`audit:lab:*`) prove a step does the same work as its reference. A count does not show when a page became usable, and it counts background reads that cost the user nothing. Read it with the wall-clock time. Every change plan that touches product code runs them ([selection](testing.md#how-selection-works)), so a regression fails its own PR.
 - **Payload budgets**: the ceiling catches growth, the floor lost data.
 - **Hot read volume** (`sql:hot-read-volume`) proves a read touches no more rows when its organization gains history. A read that drops its organization filter is a tenant leak, which the SQL security and list-page groups prove. It sees index entries returned, not walked past, so it also requires a whole (not partial) index that leads with `organization_id` on each table a read bounds.
-- **Frames at rest** (`tests/audit/support/frames-at-rest.ts`, one test in each lab group) prove that a settled page stops drawing: the field worker's pages while the clock runs, and the office's and the owner's. The test counts the frames the browser produced in three seconds, so it sees what no lab count shows: an animation without end, a transition a timer restarts, a `requestAnimationFrame` loop. A running clock stays far under the limit, and an endless animation exceeds it tenfold, so the limit is absolute and has no reference. Its control starts an endless animation and fails when the count misses it.
+- **Frames at rest** (`tests/audit/support/frames-at-rest.ts`, one test in each lab group) prove that a settled page stops drawing: the field worker's pages while the clock runs, and the office's and the owner's. The test counts the frames the browser produced in three seconds, so it sees what no lab count shows: an animation without end, a transition a timer restarts, a `requestAnimationFrame` loop. A running clock stays far under the limit and an endless animation exceeds it tenfold, so the limit is absolute. Its control starts an endless animation and fails when the count misses it.
 
 A metric earns its gate by two jobs: it repeats across five runs within tolerance, and moving it in a recorded experiment moved the time the user waits.
 
@@ -92,6 +92,7 @@ A metric earns its gate by two jobs: it repeats across five runs within toleranc
 - A payload is judged by decoded bytes and rows. Per-shape request counts, the encoded size of a streamed text response and prefetch shapes print only, because they follow timing.
 - A lab step fails when it released a live read that a dialog held since before the step (`<html data-live-read-held>`). Settle the page before you open the dialog: `settleLiveShell` waits until no live read is queued or running.
 - A request shape is named by its route pattern or background-read kind, never by ids or query values.
+- A step fails when it reads one answer to one request twice (`lib/testing/lab-shapes.ts`): cover the save's echo. A join catch-up may repeat one.
 
 ## Prefetch
 
@@ -107,7 +108,7 @@ A prefetch loads a route's static shell, loading state and code before the click
 
 - A cold start renders its route twice: the document and the join catch-up's refresh, which covers writes made before the database listener was ready.
 - The clock button shows „—“ until it hydrates; a guess would flash a false state.
-- The live pulse (`animate-live`, `animate-ping`) stays where a block, a person or a job runs right now. The browser draws every frame while one shows, on the compositor alone. No page of the frames-at-rest test shows one.
+- The live pulse (`animate-live`, `LiveDot`) stays where a block, a person or a job runs right now. The browser draws every frame while one shows, on the compositor alone. No page of the frames-at-rest test shows one.
 - There is no real-user telemetry. It needs the owner's consent for the analytics it implies.
 
 ## Taste defaults

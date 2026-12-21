@@ -16,4 +16,10 @@ Bearbeiten
 Nummernkreis hinzufügen
 Nummernkreis je Rechnungsart
 Jede Rechnung erhält ihre Nummer aus dem Nummernkreis ihrer Art. Eine Stornorechnung bleibt im Nummernkreis der Rechnung, die sie storniert.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

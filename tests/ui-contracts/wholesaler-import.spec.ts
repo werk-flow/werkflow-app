@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // werk-flow/werkflow-planning#375: the office imports a wholesaler delivery
 // into the supplier's catalog with a preview. The browser reads the files
@@ -373,7 +374,7 @@ for (const [name, reach] of CAPTURES) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`capture ${name} at ${width} px, ${colorScheme}`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
-        await page.emulateMedia({ colorScheme });
+        await switchScheme(page, colorScheme);
         await reach(page);
         await page.screenshot({
           path: test.info().outputPath(`${name}-${width}-${colorScheme}.png`),

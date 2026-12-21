@@ -50,7 +50,7 @@ export function IosInstallHint() {
     <div className="pointer-events-none absolute inset-x-0 top-4 z-20 px-4">
       <aside
         aria-label="WerkFlow installieren"
-        className="pointer-events-auto mx-auto max-w-md rounded-lg border bg-card p-4 text-card-foreground shadow-lg"
+        className="pointer-events-auto mx-auto max-w-md rounded-lg border bg-card p-4 text-card-foreground shadow-float"
       >
         <div className="flex items-start gap-3">
           <Share className="mt-0.5 size-5 shrink-0 text-muted-foreground" />

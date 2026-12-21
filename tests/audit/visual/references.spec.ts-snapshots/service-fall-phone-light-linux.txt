@@ -10,7 +10,7 @@ Normal
 Therme zeigt Störung F.28
 Direkt erfasst
 · Aktualisiert
-01.01.2026, 08:00
+12.01.2026, 08:00
 Rechnung erstellen
 Bearbeiten
 Ursprüngliche Kundenaussage
@@ -23,4 +23,12 @@ Bitte vorher anrufen, tagsüber ist niemand zu Hause.
 Interne Einschätzung
 Nicht erfasst
 Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder endgültige Kostenentscheidung.
+Dokumente & Bilder
+Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

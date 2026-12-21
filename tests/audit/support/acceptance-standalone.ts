@@ -3,12 +3,14 @@ import { expect, type Browser, type TestInfo } from '@playwright/test';
 import { standaloneScreen } from '../../../lib/testing/selection/standalone-route-inventory';
 import { settled } from '../../golden/support/steps/interaction';
 import type { TestWorld } from '../../golden/support/world';
+import { showAppFonts } from './app-fonts';
 import { writeCapture } from './acceptance-captures';
 import type { StandaloneCaptureSpec } from './acceptance-rounds';
 import { SKELETON_SELECTOR, standaloneTarget } from './acceptance-state-plan';
 import { withStandaloneLoading } from './acceptance-states';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import { openStandaloneScreen } from './standalone-sessions';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 /**
  * Captures a screen outside the app shell at each width and scheme. The screen
@@ -35,12 +37,10 @@ export async function captureStandalone(
     const { address } = target;
     const captureSchemes = async (width: number, ready: () => Promise<void>): Promise<void> => {
       for (const scheme of capture.schemes) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await ready();
         await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-        });
+        await showAppFonts(page);
         await writeCapture(
           page,
           input.testInfo,

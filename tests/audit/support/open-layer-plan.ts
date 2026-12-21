@@ -9,6 +9,7 @@ export const VIEWPORT_HEIGHT: Readonly<Record<number, number>> = {
   1024: 768,
   1280: 800,
   1680: 1050,
+  1920: 1080,
 };
 
 type Viewport = { width: number; height: number };

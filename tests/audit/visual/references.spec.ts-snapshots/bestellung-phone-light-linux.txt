@@ -12,7 +12,7 @@ Hauptlager
 Kommission
 Lager auffüllen
 Angelegt
-01.01.2026, 08:00
+12.01.2026, 08:00
 von
 Martin Krämer
 Positionen
@@ -28,4 +28,10 @@ Geliefert:
 0 von 25 Stück
 Netto-Preis:
 12,90 € je 10 Stück
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

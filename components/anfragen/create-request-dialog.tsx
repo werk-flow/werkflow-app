@@ -1,21 +1,9 @@
 'use client';
 
-import { Plus } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { usePageAction } from '@/components/shared/page-action';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
-import { ErrorText } from '@/components/ui/error-text';
 import { CreateRequestCustomerFields } from './create-request-customer-fields';
 import { CreateRequestFurtherFields } from './create-request-further-fields';
 import { RequestCallbackField } from './request-callback-field';
@@ -33,72 +21,70 @@ interface CreateRequestDialogProps {
   currentUserId: string;
 }
 
-export function CreateRequestDialog({ assignees, currentUserId }: CreateRequestDialogProps) {
-  const form = useCreateRequestForm(currentUserId);
-  const { open, handleOpenChange, summary, setSummary, isLoading, summaryError, formError, handleSubmit } =
-    form;
+/** The list action and the empty state both open this dialog. */
+export function CreateRequestDialog(props: CreateRequestDialogProps) {
+  const { open, setOpen } = usePageAction();
+  return open ? <RequestCaptureDialog {...props} onClose={() => setOpen(false)} /> : null;
+}
+
+/** Mounted for one opening, so each starts empty, with the current time and its own attempt key. */
+function RequestCaptureDialog({
+  assignees,
+  currentUserId,
+  onClose,
+}: CreateRequestDialogProps & { onClose: () => void }) {
+  const form = useCreateRequestForm(currentUserId, onClose);
+  const { summary, setSummary, isLoading, summaryError, formError, handleSubmit } = form;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} pending={isLoading}>
-      <DialogTrigger asChild>
-        <Button size="default" className="gap-2">
-          <Plus className="size-4" />
-          <span className="sr-only sm:not-sr-only">Anfrage erfassen</span>
-          <span className="sm:hidden" aria-hidden="true">
-            Erfassen
-          </span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Neue Anfrage erfassen</DialogTitle>
-          <DialogDescription>
-            Halte das Anliegen direkt während des Gesprächs fest. Nur die Beschreibung ist Pflicht – alles
-            andere kannst du später ergänzen.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.stopPropagation();
-            // handleSubmit reports its own failures in the dialog.
-            void handleSubmit(e);
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="grid gap-4 py-2">
-            <Field label="Anliegen" htmlFor="request-summary" required error={summaryError}>
-              <Input
-                placeholder="z. B. Heizung fällt aus, kein Warmwasser"
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                disabled={isLoading}
-              />
-            </Field>
+    <DialogLayout
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title="Neue Anfrage erfassen"
+      description="Halte das Anliegen direkt während des Gesprächs fest. Nur die Beschreibung ist Pflicht – alles andere kannst du später ergänzen."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: (event) => void handleSubmit(event),
+          submit: { label: 'Anfrage erfassen', pending: isLoading, pendingLabel: 'Wird gespeichert…' },
+          error: formError,
+          sections: [
+            {
+              title: 'Eingang',
+              fields: (
+                <>
+                  <Field label="Anliegen" htmlFor="request-summary" required error={summaryError}>
+                    <Input
+                      placeholder="z. B. Heizung fällt aus, kein Warmwasser"
+                      value={summary}
+                      onChange={(e) => setSummary(e.target.value)}
+                      disabled={isLoading}
+                    />
+                  </Field>
 
-            <RequestTriageFields idPrefix="request" form={form} />
+                  <RequestTriageFields idPrefix="request" form={form} />
 
-            <RequestCallbackField
-              idPrefix="request"
-              value={form.callbackDueAt}
-              onChange={form.setCallbackDueAt}
-              error={form.callbackDueAtError}
-              disabled={isLoading}
-            />
-
-            <CreateRequestCustomerFields form={form} />
-
-            <CreateRequestFurtherFields assignees={assignees} form={form} />
-
-            <ErrorText>{formError}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button pending={isLoading} type="submit" disabled={isLoading}>
-              {isLoading ? 'Wird gespeichert…' : 'Anfrage erfassen'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+                  <RequestCallbackField
+                    idPrefix="request"
+                    value={form.callbackDueAt}
+                    onChange={form.setCallbackDueAt}
+                    error={form.callbackDueAtError}
+                    disabled={isLoading}
+                  />
+                </>
+              ),
+            },
+            { title: 'Anrufer', fields: <CreateRequestCustomerFields form={form} /> },
+            {
+              title: 'Weitere Angaben',
+              fields: <CreateRequestFurtherFields assignees={assignees} form={form} />,
+            },
+          ],
+        },
+      }}
+    />
   );
 }

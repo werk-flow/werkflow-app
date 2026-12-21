@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Users, Clock, AlertCircle } from 'lucide-react';
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
+import { quickStatLinkProps, QuickStat, QuickStatsRow } from './members-overview-parts';
 
 interface QuickStatsProps {
   organizationId: string;
@@ -19,32 +20,27 @@ export function QuickStats({ totalMembers, activeWorkingCount }: QuickStatsProps
   const pendingCount = approvalsCount;
 
   return (
-    <div className="flex flex-wrap gap-4 mb-4">
-      <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
-        <Users className="h-4 w-4 text-muted-foreground" />
+    <QuickStatsRow>
+      <QuickStat icon={<Users className="h-4 w-4 text-muted-foreground" />}>
         <span className="text-sm">
           <span className="font-medium">{totalMembers}</span>
           <span className="text-muted-foreground ml-1">Mitglieder</span>
         </span>
-      </div>
+      </QuickStat>
 
       {activeWorkingCount !== null && (
-        <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
-          <Clock className="h-4 w-4 text-success-text" />
+        <QuickStat icon={<Clock className="h-4 w-4 text-success-text" />}>
           <span className="text-sm">
             <span className="font-medium">{activeWorkingCount}</span>
             <span className="text-muted-foreground ml-1">
               {activeWorkingCount === 1 ? 'arbeitet gerade' : 'arbeiten gerade'}
             </span>
           </span>
-        </div>
+        </QuickStat>
       )}
 
       {pendingCount > 0 && (
-        <Link
-          href="/zeiterfassung?tab=approvals"
-          className="flex items-center gap-2 rounded-lg border border-warning/50 bg-warning-soft px-3 py-2 transition-colors hover:bg-warning/20"
-        >
+        <Link href="/zeiterfassung?tab=approvals" {...quickStatLinkProps}>
           <AlertCircle className="h-4 w-4 text-warning-soft-foreground" />
           <span className="text-sm">
             <span className="font-medium text-warning-soft-foreground">{pendingCount}</span>
@@ -54,6 +50,6 @@ export function QuickStats({ totalMembers, activeWorkingCount }: QuickStatsProps
           </span>
         </Link>
       )}
-    </div>
+    </QuickStatsRow>
   );
 }

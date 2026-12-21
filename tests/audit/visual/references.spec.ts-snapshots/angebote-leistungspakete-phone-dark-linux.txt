@@ -2,6 +2,7 @@ Angebote
 Angebote
 Leistungen
 Leistungspakete
+Textbausteine
 Leistungspakete
 Leistungen, Artikel und freie Positionen mit Mengen, die du mit einem Klick in einen Titel eines Angebots übernimmst.
 Leistungspaket anlegen
@@ -9,5 +10,12 @@ Aktive Pakete
 0
 Leistungspakete
 Noch keine Leistungspakete
-Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung. Lege das erste über „Leistungspaket anlegen“ an.
+Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung.
+Erstes Leistungspaket anlegen
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

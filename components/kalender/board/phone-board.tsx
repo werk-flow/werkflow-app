@@ -16,6 +16,7 @@ import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 import { useBoardAbsences } from '../board-absences-context';
 import { BarSegment } from '../surface/bar-segment';
 import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
+import { PHONE_DAY_CLASS } from './board-parts';
 import { boardCardChips } from './board-row-card';
 import type { CalendarSurfaceActions } from './types';
 
@@ -85,9 +86,7 @@ export function PhoneBoard({
   );
 }
 
-const NO_VISITS = (
-  <EmptyState size="compact" className="text-xs" title="Keine Termine." reason="Der Tag ist frei." done />
-);
+const NO_VISITS = <EmptyState size="compact" title="Keine Termine." reason="Der Tag ist frei." done />;
 
 /** One day of the phone list: its absences, then every row's visits in time order. */
 function PhoneBoardDay({
@@ -112,11 +111,11 @@ function PhoneBoardDay({
   const { people } = useBoardAbsences();
   return (
     <section
-      className={cn('space-y-1.5 px-4 py-2', column.isToday && 'bg-calendar-today')}
+      className={cn(PHONE_DAY_CLASS, column.isToday && 'border-y border-primary-text')}
       aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
     >
       <h2 className="flex items-baseline gap-2 text-sm">
-        <span className={cn('font-medium', column.isToday && 'text-calendar-planning-strong')}>
+        <span className={cn('font-medium', column.isToday && 'text-primary-text')}>
           {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
         </span>
         {label && <span className="text-xs text-muted-foreground">{label}</span>}

@@ -145,7 +145,7 @@ describe("the Zeiterfassung's target after a failed targets read", () => {
   test('the hero marks the last known target stale and offers the read again', () => {
     const stale = renderHero(true, todayTarget);
     expect(stale).toContain(TARGET_NOTICE);
-    expect(stale).toContain('Erneut laden');
+    expect(stale).toContain('Erneut versuchen');
     // The ring and today's overtime measure against the same target: they sit inside the region.
     const region = elementHtml(stale, 'data-stale="true"');
     expect(region).toContain('Gesamtzeit');
@@ -160,7 +160,7 @@ describe("the Zeiterfassung's target after a failed targets read", () => {
   test("the week card marks the week's targets stale, and a failed week read keeps its own notice", () => {
     const targetsOnly = renderWeek({ isStale: false, targetsStale: true });
     expect(targetsOnly).toContain(WEEK_TARGETS_NOTICE);
-    expect(targetsOnly).toContain('Erneut laden');
+    expect(targetsOnly).toContain('Erneut versuchen');
     const weekFailed = renderWeek({ isStale: true, targetsStale: true });
     expect(weekFailed).toContain(WEEK_NOTICE);
     expect(weekFailed).not.toContain(WEEK_TARGETS_NOTICE);

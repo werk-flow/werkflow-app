@@ -1,4 +1,5 @@
 import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import {
   REQUEST_STATUS_LABELS,
   REQUEST_URGENCY_LABELS,
@@ -16,17 +17,16 @@ export function RequestStatusBadge({ status }: { status: RequestStatus }) {
 
 /** An open request whose promised callback has passed. */
 export function CallbackOverdueBadge() {
-  return (
-    <StatusPill domain="requestCallback" state="overdue" size="sm">
-      Rückruf überfällig
-    </StatusPill>
-  );
+  return <Marker name="overdue">Rückruf überfällig</Marker>;
 }
 
 export function RequestUrgencyBadge({ urgency }: { urgency: RequestUrgency }) {
+  const label = REQUEST_URGENCY_LABELS[urgency];
+  if (urgency === 'hoch' || urgency === 'notfall')
+    return <Marker name={urgency === 'hoch' ? 'high' : 'emergency'}>{label}</Marker>;
   return (
     <StatusPill domain="requestUrgency" state={urgency} size="sm">
-      {REQUEST_URGENCY_LABELS[urgency]}
+      {label}
     </StatusPill>
   );
 }

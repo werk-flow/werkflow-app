@@ -58,7 +58,7 @@ export function EntryDetailsDateTimePicker({
       <div className="flex gap-2">
         <div className="flex-1">
           {disableDateEditing ? (
-            <div className="flex h-10 items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground">
+            <div className="flex h-10 items-center rounded-md border border-input bg-muted px-3 text-sm text-muted-foreground">
               {dateLabel ?? formatEntryDay(value)}
             </div>
           ) : (

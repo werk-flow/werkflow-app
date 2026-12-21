@@ -24,7 +24,8 @@ import {
   type RequestDetailData,
   type RequestEventEntry,
 } from '@/components/anfragen/request-detail-content';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPage } from '@/components/shared/record-page';
+import { requestBack } from '@/components/anfragen/request-frame';
 import {
   anyLabelReadFailed,
   readLabelWave,
@@ -252,11 +253,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
   ]);
 
   if (requestError) {
-    return (
-      <RegionLoadError title="Die Anfrage konnte nicht geladen werden">
-        Die Anfrage ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RequestReadError />;
   }
   if (!requestRow) notFound();
 
@@ -272,12 +269,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
     anyLabelReadFailed(labelWave, convertedServiceCaseResult) ||
     attachedEntryResult.error
   ) {
-    return (
-      <RegionLoadError title="Die Anfrage konnte nicht geladen werden">
-        Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.
-        Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RequestReadError request={request} />;
   }
 
   return (
@@ -296,6 +288,23 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
         billingParties: billingPartiesResult.success ? billingPartiesResult.parties : undefined,
         labelWave,
       })}
+    />
+  );
+}
+
+function RequestReadError({ request }: { request?: ClientRequest }) {
+  return (
+    <RecordPage
+      back={requestBack}
+      number={request?.requestNumber || 'Anfrage'}
+      state={{
+        kind: 'failed',
+        message: 'Die Anfrage konnte nicht geladen werden',
+        ...(request && {
+          detail:
+            'Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.',
+        }),
+      }}
     />
   );
 }

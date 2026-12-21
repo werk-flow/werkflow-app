@@ -15,7 +15,7 @@ import type { EquipmentDetailActions } from './use-equipment-detail-actions';
 
 function EquipmentClientSection({ item }: { item: EquipmentDetail }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Kunde & Einsatzort</h2>
       <ListRow asChild interactive className="mt-3">
         <Link href={`/kunden/${encodeURIComponent(item.clientId)}`}>
@@ -35,7 +35,7 @@ function EquipmentClientSection({ item }: { item: EquipmentDetail }): ReactEleme
 
 function EquipmentIdentifiersSection({ item }: { item: EquipmentDetail }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Kennungen</h2>
       {item.identifiers.length ? (
         <dl className="mt-3 space-y-3">
@@ -62,7 +62,7 @@ function EquipmentIdentifiersSection({ item }: { item: EquipmentDetail }): React
 
 function EquipmentRelationsSection({ item }: { item: EquipmentDetail }): ReactElement {
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <h2 className="text-base font-semibold">Anlagenbeziehungen</h2>
       <div className="mt-3 space-y-2">
         {item.parent && (
@@ -117,7 +117,7 @@ function EquipmentWorkLinksSection({
   // with the reason.
   const shownWorkLinks = item.workLinks.filter((link) => !busy.isBusy(`unlink:${link.id}`));
   return (
-    <section className="rounded-lg border p-4 shadow-xs">
+    <section className="rounded-lg border p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Verknüpfte Arbeit</h2>
         <span className="flex items-center gap-2">

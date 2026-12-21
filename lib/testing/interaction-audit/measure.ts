@@ -25,6 +25,13 @@ type AuditIdentity = {
 };
 
 type InteractionTarget = Awaited<ReturnType<typeof interactionTargets>>[number];
+
+const COVERED_BY = ' — covered by ';
+
+/** A breach's key without the cover a press breach names after it; the baseline lists keys. */
+export function breachKey(breach: string): string {
+  return breach.split(COVERED_BY)[0] ?? breach;
+}
 type ProbeContext = {
   page: Page;
   root: Locator;
@@ -246,10 +253,11 @@ async function pressVisibleAction(
   const { page, session, identity, selectedTabs, breaches, key, needsTouchPaths, touchPaths, menuPaths } =
     context;
   const phone = identity.width === 375;
-  const { point, rendered } = await control.evaluateAll(interactionGeometry);
+  const covered = (cover: string | null) => `${key('press', target)}${cover ? `${COVERED_BY}${cover}` : ''}`;
+  const { point, rendered, cover } = await control.evaluateAll(interactionGeometry);
   if (!point) {
     // A control the app removed on its own (an auto-dismissed banner) has nothing left to press.
-    if (rendered) breaches.push(key('press', target));
+    if (rendered) breaches.push(covered(cover));
     return rendered;
   }
   if (!phone) {
@@ -268,10 +276,8 @@ async function pressVisibleAction(
   }
   const pressPoint = armed.point;
   if (!pressPoint) {
-    // The app can take the control away between the check and the arm, as a banner's auto-dismiss does.
-    const { rendered: stays } = await control.evaluateAll(interactionGeometry);
-    if (stays) breaches.push(key('press', target));
-    return stays;
+    if (armed.rendered) breaches.push(covered(armed.cover));
+    return armed.rendered;
   }
   const view = page.url();
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.

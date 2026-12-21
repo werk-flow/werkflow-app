@@ -133,14 +133,14 @@ function StockAdjustmentFields({
         <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="inventory-stock-action-label">
           <Button
             type="button"
-            variant={state.direction === 'add' ? 'default' : 'outline'}
+            variant={state.direction === 'add' ? 'selected' : 'outline'}
             onClick={() => setState({ ...state, direction: 'add' })}
           >
             Hinzufügen
           </Button>
           <Button
             type="button"
-            variant={state.direction === 'remove' ? 'default' : 'outline'}
+            variant={state.direction === 'remove' ? 'selected' : 'outline'}
             onClick={() => setState({ ...state, direction: 'remove' })}
           >
             Entnehmen

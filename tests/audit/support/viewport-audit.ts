@@ -1,5 +1,6 @@
 import type { CDPSession, Page, TestInfo } from '@playwright/test';
 
+import { showAppFonts } from './app-fonts';
 import { expect } from './fixtures';
 import { installShiftRecorder, shiftsAfterUsable } from './layout-shifts';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from './layout-measure';
@@ -92,6 +93,7 @@ export async function expectPhoneLayout(
   await expect(content.locator('[data-slot="skeleton"]:visible')).toHaveCount(0);
   await expect(content).not.toHaveText('');
   if (heading) await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+  await showAppFonts(page);
   await testInfo.attach('phone-layout', { body: await page.screenshot(), contentType: 'image/png' });
   await expectPhoneMeasures(page, route);
   await expectCurrentAreaItemInView(page, route);
@@ -318,7 +320,9 @@ export async function expectRequestControlsOnPhone(page: Page): Promise<void> {
   const tabsBox = await tabs.boundingBox();
   if (!searchBox || !refreshBox || !tabsBox) throw new Error('Request filter strip is not visible.');
   expect(searchBox.width).toBeGreaterThan(150);
-  expect(searchBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height);
+  // The list page's order at 375 px (components/shared/list-page.tsx): the search strip, then the tabs.
+  const stripBottom = Math.max(searchBox.y + searchBox.height, refreshBox.y + refreshBox.height);
+  expect(tabsBox.y).toBeGreaterThanOrEqual(stripBottom);
   expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(refreshBox.x);
   await refresh.click();
   await expect(search).not.toBeFocused();

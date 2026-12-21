@@ -275,7 +275,7 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
 
       {selectionBoxStyle && (
         <div
-          className="pointer-events-none absolute z-20 border border-primary bg-primary/15"
+          className="pointer-events-none absolute z-20 border border-primary-text bg-primary-text/15"
           style={selectionBoxStyle}
         />
       )}

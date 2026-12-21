@@ -28,10 +28,7 @@ export function InvoiceChain({
 }) {
   if (invoice.chain.length < 2) return null;
   return (
-    <section
-      aria-labelledby="invoice-chain-title"
-      className="space-y-3 rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-    >
+    <section aria-labelledby="invoice-chain-title" className="space-y-3 rounded-lg border bg-card p-4 sm:p-5">
       <SectionTitle id="invoice-chain-title">Storno und Korrektur</SectionTitle>
       {invoice.cancellationReason && (
         <p className="text-sm wrap-anywhere">

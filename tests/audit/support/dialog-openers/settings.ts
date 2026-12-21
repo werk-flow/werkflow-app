@@ -2,15 +2,15 @@ import { expect } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import {
   answerNextFileChooserWithAvatar,
-  createOrganizationButton,
   createOrganizationDialog,
   deleteOrganizationButton,
   deleteOrganizationConfirmation,
-  joinOrganizationButton,
   joinOrganizationDialog,
   profileAvatarDialog,
   profileAvatarUploadButton,
-  showOrganizationSwitcher,
+  openCreateOrganizationAction,
+  openJoinOrganizationAction,
+  shownOrganizationSwitcher,
 } from '../../../golden/support/steps/organization';
 import {
   addDelegationButton,
@@ -47,20 +47,16 @@ export const SETTINGS_OPENERS = {
     },
     layer: profileAvatarDialog,
   },
-  // On a phone the organization switcher sits in the menu sheet.
+  // The action leaves with the switcher's list, so the focus goes back to the switcher.
   'settings.create-org': {
-    trigger: async ({ page }) => {
-      await showOrganizationSwitcher(page);
-      return createOrganizationButton(page);
-    },
+    trigger: ({ page }) => openCreateOrganizationAction(page),
     layer: createOrganizationDialog,
+    returnFocus: ({ page }) => shownOrganizationSwitcher(page),
   },
   'settings.join-org': {
-    trigger: async ({ page }) => {
-      await showOrganizationSwitcher(page);
-      return joinOrganizationButton(page);
-    },
+    trigger: ({ page }) => openJoinOrganizationAction(page),
     layer: joinOrganizationDialog,
+    returnFocus: ({ page }) => shownOrganizationSwitcher(page),
   },
   'settings.delete-org': {
     trigger: async ({ page }) => {

@@ -18,11 +18,13 @@ import { DYNAMIC_PHONE_ROUTES } from '@/lib/testing/selection/mobile-route-inven
 const root = resolve(import.meta.dir, '../..');
 const HOME = 'components/shared/detail-columns.tsx';
 
+const RECORD = 'components/shared/record-page.tsx';
+
 type DetailPage = {
   route: (typeof DYNAMIC_PHONE_ROUTES)[number];
   /** The components that render the route's columns, one per page variant. */
   pages: readonly string[];
-  /** The file that renders the skeleton of the route's loading.tsx. */
+  /** The file that renders the route's skeleton. */
   skeleton: string;
 };
 
@@ -35,7 +37,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/auftraege/projekt/[projectNumber]',
     pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/loading.tsx',
+    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
   },
   {
     route: '/kunden/[clientId]',
@@ -103,6 +105,7 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
 
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
+  if (source.includes('<RecordPage')) return layoutsOf(read(RECORD));
   return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"/g)].map((match) => match[1] ?? '');
 }
 
@@ -137,6 +140,7 @@ test('a detail page and its skeleton name the same column layouts', () => {
 test('every file that renders DetailColumns is a paired page, its skeleton or a named variant', () => {
   const known = new Set([
     HOME,
+    RECORD,
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
     ...Object.keys(VARIANT_PAGES),
   ]);

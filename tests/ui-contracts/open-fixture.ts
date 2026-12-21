@@ -1,6 +1,24 @@
 import { expect, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 
+const bundleUrl = 'http://localhost/ui-contract-bundle.js';
+
+/**
+ * Loads the contract bundle into the open page as a served script. Passed as a file path, Playwright
+ * reads all of its bytes and sends them through the protocol as one string, which took seconds a test.
+ * Registered last, this route wins over a page route whose pattern also covers its address. Chromium
+ * reads the script in the charset its response names; WebKit drops that charset and reads it in the
+ * page's own encoding, so a page loaded in WebKit declares UTF-8 (openContractFixture does).
+ */
+export async function loadContractBundle(page: Page): Promise<void> {
+  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
+  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  await page.route(bundleUrl, (route) =>
+    route.fulfill({ path: bundle, contentType: 'text/javascript; charset=utf-8' }),
+  );
+  await page.addScriptTag({ url: bundleUrl });
+}
+
 /**
  * Opens the isolated fixture page and mounts one named contract fixture from the bundle. With
  * `stylesheet`, the app's compiled stylesheet loads first, for contracts that need real layout;
@@ -12,12 +30,10 @@ export async function openContractFixture(
   options: { stylesheet?: boolean; extraCss?: string; heading?: string } = {},
 ): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: '<!doctype html><html lang="de"><body><div id="root"></div></body></html>',
+      body: '<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><div id="root"></div></body></html>',
     }),
   );
   await page.goto('http://localhost/ui-contracts');
@@ -30,7 +46,7 @@ export async function openContractFixture(
   await page.evaluate((name) => {
     window.uiContractFixture = name;
   }, fixture);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByRole('heading', { name: options.heading ?? 'Komponentenverträge' })).toBeVisible();
 }
 
@@ -44,8 +60,6 @@ export async function openHydrationFixture(
   beforeMount: () => void = () => undefined,
 ): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
@@ -55,7 +69,7 @@ export async function openHydrationFixture(
   );
   await page.goto(url);
   await page.evaluate(beforeMount);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 }
 
 /** Waits for the exact call history with its last call still held open. */

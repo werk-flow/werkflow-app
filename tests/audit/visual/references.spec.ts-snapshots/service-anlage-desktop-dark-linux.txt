@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Service
 Servicefälle
 Anlagen & Geräte
@@ -63,10 +71,10 @@ Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vor
 Servicehistorie
 Strukturierte Änderungen und exakte Bezüge, neueste zuerst.
 Anlage erfasst
-01.01.2026, 08:00
+12.01.2026, 08:00
 Martin Krämer
 · erfasst
-01.01.2026, 08:00
+12.01.2026, 08:00
 Kunde & Einsatzort
 Familie Hoffmann
 Einfamilienhaus

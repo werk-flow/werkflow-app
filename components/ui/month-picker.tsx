@@ -160,10 +160,10 @@ function MonthTextInput({
         if (event.key === 'Enter') handleBlur();
       }}
       className={cn(
-        'border-input dark:bg-input/30 placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-transparent py-1 pr-9 pl-3 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm',
+        'border-input placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-background py-1 pr-9 pl-3 text-base transition-[color,box-shadow] outline-none md:text-sm',
         'focus-field field-worker-action-space',
         FIELD_WORKER_TARGET_CLASS,
-        'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
+        'aria-invalid:border-destructive',
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
       )}
     />
@@ -223,7 +223,7 @@ function MonthGridPopover({
                   cn(
                     'h-9 rounded-md text-sm transition-colors focus-control',
                     isSelected
-                      ? 'bg-primary text-primary-foreground press-primary'
+                      ? 'bg-foreground text-background'
                       : 'hover:bg-hover hover:text-hover-foreground',
                   ),
                 )}

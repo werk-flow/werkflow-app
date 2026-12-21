@@ -1,18 +1,20 @@
+HK
 Haustechnik Krämer GmbH
-Organisation beitreten
+Handwerker/in
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
+Meine Arbeit
 Kalender
-Zeiterfassung
-Qualifikationen
 Aufträge
+Zeiterfassung
 Inventar
-Problem melden
-F2
+Qualifikationen
 KS
 Kevin Schmid
-kevin.schmid@haustechnik-kraemer.de
+Mitarbeiter
 Aufträge
 Aktuelle Aufträge und Projekte
 Alle

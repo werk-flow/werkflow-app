@@ -64,7 +64,13 @@ function bindOrganizationChannel({
       },
       (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
         if (payload.eventType === 'DELETE') return;
-        dispatch({ table, eventType: payload.eventType, new: payload.new, old: payload.old });
+        dispatch({
+          table,
+          eventType: payload.eventType,
+          new: payload.new,
+          old: payload.old,
+          commitTimestamp: payload.commit_timestamp,
+        });
       },
     );
   }
@@ -78,7 +84,7 @@ function bindOrganizationChannel({
     },
     (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
       const event = normalizeRealtimeDeletion(payload.new, organizationId);
-      if (event) dispatch(event);
+      if (event) dispatch({ ...event, commitTimestamp: payload.commit_timestamp });
     },
   );
 }
@@ -101,7 +107,7 @@ function watchLongAbsence(registry: ListenerRegistry): () => void {
     if (awaySince === null) return;
     const absenceMs = Date.now() - awaySince;
     awaySince = null;
-    if (absenceMs >= REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS) registry.dispatchAll();
+    if (absenceMs >= REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS) registry.dispatchAll('focus');
   }
   function handleVisibilityChange() {
     if (document.visibilityState === 'hidden') markAway();
@@ -216,7 +222,13 @@ function bindSupportChannel({
     { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` },
     (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
       if (payload.eventType === 'DELETE') return;
-      dispatch({ table, eventType: payload.eventType, new: payload.new, old: payload.old });
+      dispatch({
+        table,
+        eventType: payload.eventType,
+        new: payload.new,
+        old: payload.old,
+        commitTimestamp: payload.commit_timestamp,
+      });
     },
   );
 }

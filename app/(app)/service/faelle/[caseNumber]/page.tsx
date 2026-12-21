@@ -12,11 +12,7 @@ export default async function ServiceCasePage({ params }: { params: Promise<{ ca
     if (result.error === 'service_case_not_found') notFound();
     if (result.error === 'not_authorized') redirect('/auftraege');
     if (['not_authenticated', 'no_active_org', 'not_a_member'].includes(result.error)) redirect('/login');
-    return (
-      <RegionLoadError title="Der Servicefall konnte nicht geladen werden">
-        Der Servicefall ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Servicefall konnte nicht geladen werden" />;
   }
   const documentsResult = await getServiceCaseDocuments(result.workspace.serviceCase.id);
   return (

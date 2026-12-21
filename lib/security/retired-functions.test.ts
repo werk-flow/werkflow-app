@@ -76,6 +76,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   create_ai_thread: 'start_ai_turn',
   append_ai_thread_item: 'start_ai_turn',
   reserve_ai_run: 'start_ai_turn',
+  start_ai_turn: 'start_ai_turn_with_files',
+  start_ai_turn_with_files: 'start_ai_turn_declining_cards',
   // The weekly numbers, one function per rule so a later start page reuses them.
   berlin_day_end_or_now: 'count_overdue_items_at',
   count_berlin_workdays: 'count_overdue_items_at',

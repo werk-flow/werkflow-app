@@ -41,6 +41,7 @@ const entry = (id: string, userId: string, status: string, organizationId = ORGA
   status,
   timestamp: '2026-10-13T06:00:00.000Z',
   created_at: '2026-10-13T09:00:00.000Z',
+  updated_at: '2026-10-13T09:00:00.000Z',
   job_id: null,
   notes: null,
 });
@@ -156,6 +157,8 @@ world.rpcCalls.length = 0;
 assert.deepEqual(await reviewEntries([fitterPending, apprenticePending, bueroPending], 'approved'), {
   success: true,
   reviewed: 3,
+  // The fake function writes no stamp, so the read-back answers the stored one.
+  stamp: { entryId: fitterPending, updatedAt: '2026-10-13T09:00:00.000Z' },
 });
 assert.equal(
   responsibilityLoads,

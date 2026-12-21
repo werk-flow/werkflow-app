@@ -45,7 +45,7 @@ function DocumentLinkTargetTabs({
         <Button
           key={type}
           type="button"
-          variant={targetType === type ? 'secondary' : 'outline'}
+          variant={targetType === type ? 'selected' : 'outline'}
           onClick={() => onTargetTypeChange(type)}
         >
           <Icon className="size-4" />

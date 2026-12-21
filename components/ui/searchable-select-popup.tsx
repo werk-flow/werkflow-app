@@ -20,7 +20,7 @@ export interface SearchableSelectBaseProps {
   options: SearchableSelectOption[];
   onSearchChange?: ((search: string) => void) | undefined;
   loading?: boolean | undefined;
-  /** The failed option read; the popup shows its message with „Erneut laden“. */
+  /** The failed option read; the popup shows its message with „Erneut versuchen“. */
   loadFailure?: ReadFailure | null | undefined;
   onLoadMore?: (() => void) | undefined;
   searchPlaceholder?: string | undefined;
@@ -235,12 +235,11 @@ export function SearchableSelectTrigger({
           }
         }}
         className={cn(
-          'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-transparent px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
-          'dark:bg-input/30',
+          'flex h-9 w-full min-w-0 max-w-full items-center justify-between overflow-hidden rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
           'focus-field',
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
-          'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
+          'aria-invalid:border-destructive',
           disabled && 'pointer-events-none cursor-not-allowed opacity-50',
           muted && 'text-muted-foreground',
         )}
@@ -287,7 +286,7 @@ function SearchableSelectSearchField({
             onSearchChange?.(e.target.value);
           }}
           className={cn(
-            'h-8 w-full rounded-md border bg-muted/50 pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-visible:bg-background focus-field transition-colors field-worker-action-space',
+            'h-8 w-full rounded-md border border-input bg-background pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-field transition-colors field-worker-action-space',
             FIELD_WORKER_TARGET_CLASS,
           )}
         />
@@ -365,7 +364,7 @@ function SearchableSelectStatusRows({
               'shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary-text outline-none hover:bg-hover focus-control disabled:opacity-50',
             )}
           >
-            Erneut laden
+            Erneut versuchen
           </button>
         </div>
       )}
@@ -386,16 +385,35 @@ function SearchableSelectStatusRows({
 }
 
 const POPUP_CONTENT_CLASS = cn(
-  'z-[120] flex max-h-[min(320px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] max-w-[var(--radix-popover-trigger-width)] flex-col rounded-md border bg-popover p-0 text-popover-foreground shadow-md outline-none',
+  'z-[120] flex max-h-[min(320px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] max-w-[var(--radix-popover-trigger-width)] flex-col rounded-lg border bg-popover p-0 text-popover-foreground shadow-pop outline-none',
   'data-[state=open]:animate-in data-[state=closed]:animate-out',
   'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
   'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
   'data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2',
 );
 
+type SearchableSelectPopupProps = Pick<
+  SearchableSelectBaseProps,
+  'onSearchChange' | 'action' | 'loadFailure' | 'onLoadMore'
+> & {
+  state: SearchableSelectPopupState;
+  searchPlaceholder: string;
+  emptyMessage: string;
+  ariaLabel: string | undefined;
+  field: FieldContext;
+  loading: boolean;
+  multiselectable?: boolean;
+  actionPlacement?: 'above' | 'below';
+  /** Sizes the popup where its trigger is too narrow for the options. */
+  className?: string;
+  beforeList?: React.ReactNode;
+  children: React.ReactNode;
+};
+
 /**
  * Body-portaled popup: search field, optional action, `beforeList` row, the
- * listbox holding `children` as options, then status rows and load-more.
+ * listbox holding `children` as options, then status rows and load-more. An
+ * action that is no part of the search ends the popup (`actionPlacement="below"`).
  */
 export function SearchableSelectPopup({
   state,
@@ -409,20 +427,15 @@ export function SearchableSelectPopup({
   loadFailure,
   onLoadMore,
   multiselectable = false,
+  actionPlacement = 'above',
+  className,
   beforeList,
   children,
-}: Pick<SearchableSelectBaseProps, 'onSearchChange' | 'action' | 'loadFailure' | 'onLoadMore'> & {
-  state: SearchableSelectPopupState;
-  searchPlaceholder: string;
-  emptyMessage: string;
-  ariaLabel: string | undefined;
-  field: FieldContext;
-  loading: boolean;
-  multiselectable?: boolean;
-  beforeList?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+}: SearchableSelectPopupProps) {
   const { search, setSearch, setOpen, listRef, inputRef, triggerRef, listboxId, filtered } = state;
+  const actionRow = action && (
+    <SearchableSelectActionRow action={action} triggerRef={triggerRef} setOpen={setOpen} />
+  );
   return (
     // Body portal + viewport collision handling — see the invariant comment above.
     <PopoverPrimitive.Portal>
@@ -431,7 +444,7 @@ export function SearchableSelectPopup({
         sideOffset={4}
         collisionPadding={8}
         avoidCollisions
-        className={POPUP_CONTENT_CLASS}
+        className={cn(POPUP_CONTENT_CLASS, className)}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onKeyDown={(event) =>
           handleSelectKeyDown(
@@ -455,7 +468,7 @@ export function SearchableSelectPopup({
           searchPlaceholder={searchPlaceholder}
         />
 
-        {action && <SearchableSelectActionRow action={action} triggerRef={triggerRef} setOpen={setOpen} />}
+        {actionPlacement === 'above' && actionRow}
 
         {beforeList}
 
@@ -477,6 +490,7 @@ export function SearchableSelectPopup({
         </div>
         {/* Status rows and the load-more control sit beside the listbox, so its children stay options. */}
         <SearchableSelectStatusRows loading={loading} loadFailure={loadFailure} onLoadMore={onLoadMore} />
+        {actionPlacement === 'below' && actionRow && <div className="border-t p-1">{actionRow}</div>}
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );

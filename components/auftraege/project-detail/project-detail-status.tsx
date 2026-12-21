@@ -14,7 +14,7 @@ export function TrafficLight({ status }: { status: ScheduleState }) {
       role="img"
       aria-label={label}
       title={label}
-      className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-1.5 py-0.5"
+      className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-1.5 py-0.5"
     >
       {(['red', 'yellow', 'green'] as const).map((lamp) => (
         <span

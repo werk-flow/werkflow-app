@@ -192,7 +192,7 @@ function DueCompletionFields({
             ))}
           </div>
         ) : (
-          <p className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+          <p className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
             Für diesen Auftrag liegt noch kein versionierter Arbeitsnachweis vor.
           </p>
         )}
@@ -225,7 +225,7 @@ function NextActionOwnerField({
           emptyMessage="Keine Person gefunden"
         />
       ) : (
-        <RegionLoadError>Die zuständigen Personen konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die zuständigen Personen konnten nicht geladen werden" />
       )}
     </Field>
   );

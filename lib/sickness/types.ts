@@ -17,7 +17,7 @@ export type SicknessReportRow = Database['public']['Tables']['sickness_reports']
 // recorded-in-error correction. Everything else (end date set, dates changed)
 // is a correction on the same row, traceable through sickness_report_events.
 const SICKNESS_REPORT_STATUSES = ['reported', 'cancelled'] as const;
-type SicknessReportStatus = (typeof SICKNESS_REPORT_STATUSES)[number];
+export type SicknessReportStatus = (typeof SICKNESS_REPORT_STATUSES)[number];
 
 // Neutral operational absence-type vocabulary.
 // These are labels for planning and paperwork, never legal categories, and no

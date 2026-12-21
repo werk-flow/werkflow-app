@@ -1,11 +1,10 @@
 'use client';
 
-import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { StatusPill } from '@/components/ui/badge';
-import { Clock } from 'lucide-react';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Card, CardContent } from '@/components/ui/card';
-import { cn, formatBerlinTime } from '@/lib/utils';
+import { KindIcon } from '@/components/ui/kind-icon';
+import { formatBerlinTime } from '@/lib/utils';
 import type { useWeeklyTimeData } from '@/hooks/use-weekly-time-data';
 import { WeeklyHoursChart } from './weekly-hours-chart';
 import { describeClockActivity } from '@/lib/time-tracking/clock-day-summary';
@@ -56,14 +55,7 @@ export function ZeiterfassungDashboardStatusCard({
         <CardContent className="p-4 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div
-                className={cn(
-                  'flex h-10 w-10 items-center justify-center rounded-full',
-                  statusMarkColor('clockActivityIcon', activity.tone),
-                )}
-              >
-                <Clock className="h-5 w-5" />
-              </div>
+              <KindIcon kind="workTime" />
               <div>
                 <p className="font-medium">Arbeitszeit</p>
                 <p className="text-xs text-muted-foreground">

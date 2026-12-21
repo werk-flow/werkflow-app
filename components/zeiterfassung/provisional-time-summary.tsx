@@ -70,16 +70,18 @@ export function ProvisionalTimeSummary({
   // A failed read is not "no pending corrections": say so and offer a retry.
   if (!summary) {
     return (
-      <SectionError className="mb-4" onRetry={view.replace}>
-        Offene Korrekturen und Nachträge konnten nicht geladen werden.
-      </SectionError>
+      <SectionError
+        title="Offene Korrekturen und Nachträge konnten nicht geladen werden"
+        className="mb-4"
+        onRetry={view.replace}
+      />
     );
   }
   if (summary.count + summary.submissionCount === 0) return null;
   const delta = summary.proposedMinutes - summary.beforeMinutes;
   return (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
-      <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
+      <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm">
         <ClockAlert className="mt-0.5 size-4 shrink-0 text-warning-soft-foreground" />
         <div>
           <p className="font-medium">Vorgemerkte Zeit: {formatSignedDuration(delta)}</p>

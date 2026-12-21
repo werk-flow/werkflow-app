@@ -1,34 +1,41 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Anfragen
+3 Anfragen
 Anfrage erfassen
 Aktiv
 Umgewandelt
 Geschlossen
 Alle
-3
-Anfragen
 Nr.
 Anliegen
 Kunde / Anrufer
@@ -43,7 +50,7 @@ Praxis Dr. Wolf
 Sonstiges
 Normal
 In Klärung
-01.01.2026, 08:00
+12.01.2026, 08:00
 —
 ANF-2026-0302
 Angebot für ein barrierefreies Bad
@@ -51,7 +58,7 @@ Helga Schneider (neu)
 Sonstiges
 Normal
 Offen
-01.01.2026, 08:00
+12.01.2026, 08:00
 —
 ANF-2026-0301
 Heizung im Dachgeschoss bleibt kalt
@@ -59,9 +66,6 @@ Familie Hoffmann
 Sonstiges
 Hoch
 Offen
-01.01.2026, 08:00
+12.01.2026, 08:00
 —
-1–3
-von
-3
 Nicht eingestempelt

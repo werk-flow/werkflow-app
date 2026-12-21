@@ -3,12 +3,13 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import { expectDialogFits } from '../audit/support/layout-measure';
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
+import { switchScheme } from '../../lib/testing/scheme';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-  if (!bundle || !css) throw new Error('Run the styled contracts through test:ui.');
+  if (!css) throw new Error('Run the styled contracts through test:ui.');
   await page.route('http://localhost/ui-contracts', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -24,7 +25,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       throw new Error('Unknown styled presentation fixture');
     window.uiContractFixture = selection;
   }, fixture);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 });
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -33,7 +34,7 @@ for (const scheme of ['light', 'dark'] as const) {
     { annotation: { type: 'fixture', description: 'interaction-registry' } },
     async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
@@ -51,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
     },
     async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
       const breaches = await measureInteractions(
         page,
@@ -71,7 +72,7 @@ for (const scheme of ['light', 'dark'] as const) {
     { annotation: { type: 'fixture', description: 'interaction-registry' } },
     async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       const banner = page.getByRole('region', { name: 'Hinweis', exact: true });
       await expect(banner.getByRole('button', { name: 'Hinweis schließen', exact: true })).toBeVisible();
       expect(
@@ -146,6 +147,54 @@ test(
   },
 );
 
+test('a page header and its body share the page inset at every width', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Seitenkopf' });
+  const header = section.locator('[data-page-header]');
+  const body = section.locator('[data-page-body]');
+  const summary = section.getByText('Zwei Mitarbeiter');
+  for (const [width, inset, top] of [
+    [375, 16, 4],
+    [1280, 32, 28],
+    [1920, 40, 32],
+  ] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(header).toHaveCSS('padding-top', top + 'px');
+    await expect(header).toHaveCSS('border-bottom-width', '0px');
+    for (const region of [header, body]) {
+      await expect(region).toHaveCSS('padding-left', inset + 'px');
+      await expect(region).toHaveCSS('padding-right', inset + 'px');
+    }
+    await expect(summary).toHaveCSS('border-top-width', width === 375 ? '1px' : '0px');
+    await expect(section.getByRole('button', { name: 'Hinzufügen' })).toBeVisible();
+  }
+});
+
+test('a wrapped row of five actions follows the whole desktop title block', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  const header = page.getByRole('region', { name: 'Viele Aktionen' });
+  const title = await header.getByRole('heading', { name: 'Inventar' }).boundingBox();
+  const summary = await header.getByText('Ein Artikel').boundingBox();
+  const action = await header
+    .getByRole('button', { name: 'Artikel aus einer Datei importieren', exact: true })
+    .boundingBox();
+  if (!title || !summary || !action) throw new Error('Missing header geometry');
+  expect(summary.y - (title.y + title.height)).toBe(4);
+  expect(action.y).toBeGreaterThanOrEqual(summary.y + summary.height);
+});
+
+test('phone page actions wrap before they split the eyebrow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const header = page.getByRole('region', { name: 'Supportkopf' });
+  const eyebrow = header.getByText('WerkFlow Support');
+  const label = await eyebrow.boundingBox();
+  const title = await header.getByRole('heading', { name: 'Meldungen' }).boundingBox();
+  const action = await header.getByRole('button', { name: 'Aktualisieren', exact: true }).boundingBox();
+  if (!label || !title || !action) throw new Error('Missing header geometry');
+  expect(label.height).toBe(await eyebrow.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight)));
+  expect(action.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
 test('phone page headings keep their word intact and actions wrap below', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const header = page.getByRole('region', { name: 'Seitenkopf' });
@@ -203,7 +252,9 @@ for (const width of [375, 1280]) {
     );
     const messageBox = await message.boundingBox();
     const actionBox = await banner.getByRole('button', { name: 'Für offline neu laden' }).boundingBox();
-    const closeBox = await banner.getByRole('button', { name: 'Hinweis schließen' }).boundingBox();
+    const close = banner.getByRole('button', { name: 'Hinweis schließen' });
+    await expect(close).toHaveCSS('opacity', '1');
+    const closeBox = await close.boundingBox();
     if (!messageBox || !actionBox || !closeBox) throw new Error('Missing banner geometry');
     if (width < 640) {
       expect(messageBox.width).toBeGreaterThanOrEqual(200);
@@ -390,7 +441,7 @@ for (const scheme of ['light', 'dark'] as const) {
     { annotation: { type: 'fixture', description: 'interaction-registry' } },
     async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: scheme });
+      await switchScheme(page, scheme);
       await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
       const breaches = await measureInteractions(
         page,
@@ -427,7 +478,7 @@ for (const scheme of ['light', 'dark'] as const) {
       { annotation: { type: 'fixture', description: 'interaction-registry' } },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await expect(page.getByRole('button', { name: 'Passwort anzeigen' })).toBeEnabled();
         const breaches = await measureInteractions(
           page,
@@ -456,6 +507,114 @@ for (const width of [375, 1280]) {
       await expect(
         page.getByRole('group', { name: 'Bezeichnung', exact: true }).getByRole('textbox'),
       ).toHaveValue('Heizungsanlage');
+    },
+  );
+}
+
+for (const width of [375, 1280]) {
+  test(
+    `list controls stay in task order with one visible create action at ${width} px`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const list = page.getByRole('region', { name: 'Anfragenliste' }).locator('[data-pattern="list-page"]');
+      const action = list.getByRole('button', { name: 'Aufgabe anlegen' });
+      await expect(action).toHaveCount(1);
+      const header = list.locator('[data-pattern-region="header"]');
+      await expect(header).toContainText('2 Aufgaben');
+      const strip = list.getByRole('tablist', { name: 'Aufgabenstatus' });
+      const first = strip.getByRole('tab', { name: /Offen/ });
+      await expect(first).toBeEnabled();
+      const bounds = await list.evaluate((root) => {
+        function region(name: string) {
+          const part = Array.from(root.querySelectorAll<HTMLElement>('[data-pattern-region]')).find(
+            (el) => el.dataset.patternRegion === name && el.offsetWidth,
+          );
+          if (!part) throw new Error('Missing visible list region ' + name);
+          return part.getBoundingClientRect();
+        }
+        const { top, bottom } = region('primary');
+        const header = region('header');
+        return {
+          actionInHeader: top >= header.top && bottom <= header.bottom,
+          actionBelowResults: top >= region('results').bottom,
+          toolsAboveTabs: region('tools').bottom <= region('tabs').top,
+          tabsBeforeTools: region('tabs').right <= region('tools').left,
+        };
+      });
+      expect(bounds).toEqual({
+        actionInHeader: width === 1280,
+        actionBelowResults: width === 375,
+        toolsAboveTabs: width === 375,
+        tabsBeforeTools: width === 1280,
+      });
+      await first.focus();
+      await first.press('ArrowRight');
+      const next = strip.getByRole('tab', { name: /Erledigt/ });
+      await expect(next).toBeFocused();
+      await expect(next).toHaveAttribute('aria-selected', 'true');
+      await expect(list.getByText('Noch keine erledigten Aufgaben')).toBeVisible();
+      await expect(header).toContainText('0 Aufgaben');
+      await expect(next).not.toHaveAttribute('aria-controls', /.+/);
+      await next.press('ArrowLeft');
+      await expect(list.getByRole('heading', { name: 'Heute' })).toBeVisible();
+    },
+  );
+}
+
+for (const width of [375, 1280, 1920]) {
+  test(
+    `record actions and sections stay in task order at ${width} px`,
+    { annotation: { type: 'fixture', description: 'interaction-registry' } },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const record = page
+        .getByRole('region', { name: 'Anfragedetails' })
+        .locator('[data-pattern="record-page"]');
+      const next = record.getByRole('button', { name: 'Rückruf erledigt' });
+      await expect(next).toBeEnabled();
+      const bounds = await record.evaluate((root) => {
+        function region(name: string) {
+          const part = root.querySelector('[data-pattern-region="' + name + '"]');
+          if (!part) throw new Error('Missing record region ' + name);
+          return part.getBoundingClientRect();
+        }
+        const main = region('main'),
+          facts = region('facts'),
+          side = region('side'),
+          quick = region('quick'),
+          next = region('next');
+        return {
+          factsLeft: facts.right <= main.left,
+          sideRight: side.left >= main.right,
+          quickAbove: quick.width > 0 && quick.bottom <= next.top,
+          nextFirst: main.top === next.top,
+          historyLast:
+            (root.querySelector('[aria-label="Verlauf"]')?.getBoundingClientRect().top ?? 0) >=
+            Math.max(main.bottom, facts.bottom),
+          factsAfterWork: facts.top >= main.bottom,
+        };
+      });
+      expect(bounds).toEqual({
+        factsLeft: width !== 375,
+        sideRight: width === 1920,
+        quickAbove: width === 375,
+        nextFirst: true,
+        historyLast: true,
+        factsAfterWork: width === 375,
+      });
+      if (width === 375) {
+        const title = record.getByRole('heading', { level: 1 }).getByRole('button');
+        await title.click();
+        await expect(title).toHaveAttribute('aria-expanded', 'true');
+        await title.click();
+        await expect(title).toHaveAttribute('aria-expanded', 'false');
+      }
+      await next.click();
+      await expect(record.getByText('Rückruf bestätigt')).toBeVisible();
+      const shortTitle = record.getByRole('heading', { name: 'Rückruf', exact: true });
+      await expect(shortTitle).toBeVisible();
+      await expect(shortTitle.getByRole('button')).toHaveCount(0);
     },
   );
 }

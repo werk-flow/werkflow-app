@@ -26,7 +26,7 @@ export function InheritedJobMaterialGroups({
         </p>
       </div>
       {groups.map((group) => (
-        <div key={group.jobId} className="rounded-md border bg-background/70 p-3">
+        <div key={group.jobId} className="rounded-md border bg-background p-3">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Badge variant="outline">{group.jobNumber ? `Auftrag ${group.jobNumber}` : 'Auftrag'}</Badge>
             <span className="text-sm font-medium">{group.jobTitle}</span>

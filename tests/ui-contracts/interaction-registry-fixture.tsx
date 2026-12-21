@@ -1,3 +1,5 @@
+import { FoundationRecord } from './foundation-record';
+import { FoundationList } from './foundation-list';
 import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
@@ -50,7 +52,7 @@ export function InteractionRegistryFixture() {
   return (
     <>
       <section aria-label="Aktionen" className="flex flex-wrap gap-3 p-4">
-        {(['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const).map((variant) => (
+        {(['default', 'outline', 'ghost', 'destructive', 'link'] as const).map((variant) => (
           <Button key={variant} variant={variant}>
             {variant}
           </Button>
@@ -102,7 +104,7 @@ export function InteractionRegistryFixture() {
         </Field>
         <ListRow interactive onClick={() => undefined} className="mt-3">
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="max-w-[55%] shrink-0 truncate font-mono text-xs text-muted-foreground">
+            <span className="max-w-[55%] shrink-0 truncate tabular-nums text-xs text-muted-foreground">
               AUF-2026-000412-Heizungsanlage-Untergeschoss
             </span>
             <RecordCardTitle
@@ -126,6 +128,12 @@ export function InteractionRegistryFixture() {
           }}
           onDismiss={() => undefined}
         />
+      </section>
+      <section aria-label="Anfragedetails">
+        <FoundationRecord />
+      </section>
+      <section aria-label="Anfragenliste">
+        <FoundationList />
       </section>
       {createPortal(
         <section aria-label="Portierte Felder" className="space-y-3 p-4">

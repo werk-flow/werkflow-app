@@ -5,6 +5,7 @@ import { FolderPlus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
 import {
   getDescendantFolderIds,
@@ -165,9 +166,12 @@ function MoveDestinationListing({ folderView, onSelectFolder, onOpenDocument }: 
             />
           ))}
           {childFolders.length === 0 && documentsInCurrentFolder.length === 0 && (
-            <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-              Dieser Ordner ist leer.
-            </div>
+            <EmptyState
+              className="px-4"
+              title="Noch keine Dokumente"
+              reason="Dieser Ordner ist leer."
+              nextStep="Du kannst ihn trotzdem als Ziel wählen."
+            />
           )}
         </div>
       </div>
@@ -279,7 +283,7 @@ export function MoveDestinationDialog({
           </div>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 bg-panel/20 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 bg-panel lg:grid-cols-[240px_minmax(0,1fr)]">
           <MoveDestinationSidebar
             mode={mode}
             currentFolderId={currentFolderId}

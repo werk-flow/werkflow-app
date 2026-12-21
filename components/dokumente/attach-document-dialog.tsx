@@ -203,7 +203,7 @@ function AttachableDocumentRows({ documents, selectedDocumentIds, onToggle }: At
             type="button"
             onClick={() => onToggle(document.id)}
             className={cn(
-              'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/60',
+              'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-hover',
               isSelected && 'bg-accent',
             )}
           >
@@ -237,6 +237,7 @@ function NoAttachableDocuments({
   const title = 'Keine verknüpfbaren Dokumente gefunden';
   return searched ? (
     <EmptyState
+      className="px-3"
       title={title}
       reason="Zu deiner Suche passt kein Dokument, das hier noch nicht verknüpft ist."
       resetLabel="Suche leeren"
@@ -244,6 +245,7 @@ function NoAttachableDocuments({
     />
   ) : (
     <EmptyState
+      className="px-3"
       title={title}
       reason="Jedes Dokument der Ablage ist hier schon verknüpft, oder die Ablage ist leer."
       nextStep="Lade die Datei stattdessen direkt hoch."

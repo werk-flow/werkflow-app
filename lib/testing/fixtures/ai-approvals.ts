@@ -95,6 +95,80 @@ const cardState = () => {
   assert.equal(cardState(), 'denied');
 }
 
+// The card asks to check a phone number against its source (decision 48 of werk-flow/werkflow-planning#20):
+// the tool marks the field, never the model, so the card shows its note.
+{
+  await propose();
+  const item = tableRows(world, 'ai_thread_items').find((row) => row.kind === 'tool_call');
+  assert.equal(
+    JSON.stringify(item?.body).includes('{"label":"Telefon","value":"0711 12345","check":"phone"}'),
+    true,
+    'the Anfrage card marks its phone number for a check',
+  );
+}
+
+// A new message declines the waiting card (werk-flow/werkflow-planning#862): only a turn that starts
+// in the author's thread denies it, nothing is created, and this tab and the others hear the card, even
+// while the thread's rows cannot be read. A message sent for another organization, or one the switch
+// refuses, leaves the card waiting.
+{
+  const approvalId = await propose();
+  assert.equal((await postTurn('Lieber morgen', { organizationId: ORGANIZATION_B })).status, 403);
+  assert.equal(cardState(), 'pending', 'a message for another organization leaves the card waiting');
+  const [setting] = tableRows(world, 'ai_organization_settings');
+  if (!setting) throw new Error('the switch exists');
+  setting.enabled = false;
+  assert.equal((await postTurn('Lieber morgen')).status, 403);
+  assert.equal(cardState(), 'pending', 'a refused message leaves the card waiting');
+  setting.enabled = true;
+  world.liveSends.length = 0;
+  world.failingTables.add('ai_thread_items');
+  const response = await postTurn('Lieber morgen');
+  world.failingTables.clear();
+  assert.equal(response.status, 200);
+  const stream = await response.clone().text();
+  await readTurn(world, response);
+  assert.equal(cardState(), 'denied', 'a started message declines the waiting card');
+  assert.equal(stream.includes('"state":"denied"'), true, 'the turn names the declined card to its own tab');
+  assert.equal(
+    JSON.stringify(world.liveSends).includes('"state":"denied"'),
+    true,
+    "the author's other tabs hear the declined card",
+  );
+  await decide(approvalId, 'approve');
+  assert.equal(cardState(), 'denied', 'an approve after the decline changes nothing');
+  assert.deepEqual(tableRows(world, 'client_requests'), [], 'a declined card creates nothing');
+}
+
+// A message declines every waiting change of the thread, also those of earlier cards, and names each
+// one to the tabs: a thread from before the decline can hold more than one card's changes.
+{
+  await propose();
+  const [approval] = tableRows(world, 'ai_approvals');
+  const item = tableRows(world, 'ai_thread_items').find((row) => row.kind === 'tool_call');
+  if (!approval || !item) throw new Error('the card exists');
+  const keys = [String(approval.item_key)];
+  for (let n = 1; n <= AI_APPROVALS_PER_CARD; n += 1) {
+    const key = `earlier:tool:${n}`;
+    keys.push(key);
+    world.tables.ai_thread_items?.push({ ...item, id: crypto.randomUUID(), idempotency_key: key });
+    world.tables.ai_approvals?.push({ ...approval, id: crypto.randomUUID(), item_key: key });
+  }
+  const response = await postTurn('Lieber morgen');
+  assert.equal(response.status, 200);
+  const stream = await response.clone().text();
+  await readTurn(world, response);
+  assert.deepEqual(
+    tableRows(world, 'ai_approvals').map((row) => row.status),
+    keys.map(() => 'denied'),
+  );
+  assert.deepEqual(
+    keys.filter((key) => !stream.includes(`"${key}"`)),
+    [],
+    'the turn names every declined change to its own tab',
+  );
+}
+
 // Approved, the change runs once with the approved values, and its history names WerkFlow KI,
 // the thread and the tool call. A second approve, a replayed approval (B21), runs nothing.
 {

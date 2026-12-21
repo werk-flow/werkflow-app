@@ -300,7 +300,7 @@ export function ClientPaymentTermsSection({
           </p>
         </div>
       ) : (
-        <RegionLoadError>Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden" />
       )}
       {/* A failed refresh while the dialog is open keeps it, with the terms it opened with, so no typed value is lost. */}
       {openedWith && (

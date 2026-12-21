@@ -94,11 +94,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
         return 'failed' as const;
       });
   if (page === 'failed') {
-    return (
-      <RegionLoadError title="Das Angebot konnte nicht geladen werden">
-        Das Angebot ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Das Angebot konnte nicht geladen werden" />;
   }
   // No offer id, another organization's offer, or one that is gone: back to the list.
   if (!page) {
@@ -182,25 +178,23 @@ function OfferReadFailures(failed: {
     <>
       {failed.revision && (
         <RegionLoadError title="Annahme erfassen ist gerade nicht möglich">
-          Die gesendete Revision konnte nicht geladen werden. Versuche es in einem Moment erneut.
+          Die gesendete Revision konnte nicht geladen werden.
         </RegionLoadError>
       )}
       {failed.work && (
         <RegionLoadError title="In Arbeit übernehmen ist gerade nicht möglich">
-          Ob aus dem Angebot schon Arbeit entstanden ist, konnte nicht geladen werden. Versuche es in einem
-          Moment erneut.
+          Ob aus dem Angebot schon Arbeit entstanden ist, konnte nicht geladen werden.
         </RegionLoadError>
       )}
       {failed.owners && (
         // The offer stays on screen; only its editing waits for the office's members.
         <RegionLoadError title="Bearbeiten ist gerade nicht möglich">
-          Die Personen des Büros konnten nicht geladen werden. Versuche es in einem Moment erneut.
+          Die Personen des Büros konnten nicht geladen werden.
         </RegionLoadError>
       )}
       {failed.extra && (
         <RegionLoadError title="Der Nachtrag ist gerade nicht erreichbar">
-          Ob das Angebot ein Nachtragsangebot ist, konnte nicht geladen werden. Versuche es in einem Moment
-          erneut.
+          Ob das Angebot ein Nachtragsangebot ist, konnte nicht geladen werden.
         </RegionLoadError>
       )}
       {failed.aiDraft && (

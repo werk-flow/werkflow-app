@@ -7,6 +7,7 @@ import { useState, type ReactElement } from 'react';
 import { useClockState } from '@/components/clock-state-context';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { TimeActivityDialog } from '@/components/time-activity-dialog';
 import { SectionError } from '@/components/ui/section-error';
@@ -29,9 +30,13 @@ function sessionLabel(interval: ActivityInterval): string {
 
 function FieldWorkPackTimeSessions({ sessions }: { sessions: readonly ActivityInterval[] }) {
   return sessions.length === 0 ? (
-    <p className="mt-4 rounded-md border border-dashed bg-panel/20 px-4 py-5 text-sm text-muted-foreground">
-      Für dich ist noch keine Arbeitszeit mit diesem Auftrag verknüpft.
-    </p>
+    <EmptyState
+      size="compact"
+      className="mt-4"
+      title="Noch keine Arbeitszeit."
+      reason="Du hast auf diesen Auftrag noch nicht gestempelt."
+      nextStep="Sobald du stempelst, steht deine Zeit hier."
+    />
   ) : (
     <div className="mt-4 divide-y rounded-md border">
       {sessions.map((session) => (
@@ -264,11 +269,7 @@ export function FieldWorkPackTimeSection({
   } = useFieldWorkPackTimeState({ jobId, currentUserId, entries });
 
   return (
-    <section
-      id="zeit"
-      className="rounded-lg border bg-card p-4 shadow-xs sm:p-5"
-      aria-labelledby="field-time-heading"
-    >
+    <section id="zeit" className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-time-heading">
       {state?.organizationId && (
         <TimeActivityDialog
           open={activityDialogOpen}
@@ -289,18 +290,21 @@ export function FieldWorkPackTimeSection({
 
       {statusError && (
         <SectionError
+          title="Der aktuelle Zeitstatus konnte nicht sicher geladen werden"
           className="mt-3"
           onRetry={() => void runStatusRetry(retryStatus)}
           retryPending={isRetryingStatus}
         >
-          Der aktuelle Zeitstatus konnte nicht sicher geladen werden. Die Zeiterfassung ist erst nach dem
-          erneuten Laden wieder verfügbar.
+          Die Zeiterfassung ist erst nach dem erneuten Laden wieder verfügbar.
         </SectionError>
       )}
       {loadError ? (
-        <SectionError className="mt-4" onRetry={refreshRoute} retryPending={isRefreshing}>
-          Deine bisherigen Zeiten zu diesem Auftrag konnten nicht geladen werden.
-        </SectionError>
+        <SectionError
+          title="Deine bisherigen Zeiten zu diesem Auftrag konnten nicht geladen werden"
+          className="mt-4"
+          onRetry={refreshRoute}
+          retryPending={isRefreshing}
+        />
       ) : (
         <FieldWorkPackTimeSessions sessions={sessions} />
       )}

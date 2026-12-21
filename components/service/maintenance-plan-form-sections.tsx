@@ -149,7 +149,7 @@ function MaintenanceTemplateField({
           emptyMessage="Keine veröffentlichte Arbeitsvorlage gefunden"
         />
       ) : (
-        <RegionLoadError>Die Arbeitsvorlagen konnten nicht geladen werden.</RegionLoadError>
+        <RegionLoadError title="Die Arbeitsvorlagen konnten nicht geladen werden" />
       )}
     </Field>
   );
@@ -322,7 +322,10 @@ export function MaintenancePlanEquipmentFieldset({
       <ErrorText>{fieldErrors.equipmentIds}</ErrorText>
     </fieldset>
   ) : site ? (
-    <p role="status" className="sm:col-span-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+    <p
+      role="status"
+      className="sm:col-span-2 rounded-md border border-warning-line bg-warning-soft p-3 text-sm"
+    >
       An diesem Einsatzort ist noch keine aktive Anlage erfasst.
     </p>
   ) : null;

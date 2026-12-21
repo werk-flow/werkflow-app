@@ -18,7 +18,24 @@ export const aiSubjectSchema = z.discriminatedUnion('kind', [
   }),
 ]) satisfies z.ZodType<AiSubject>;
 
-export type AiThreadSummary = { id: string; title: string | null; updatedAt: string };
+/** A change that waits for its author: the key of its row and when it expires. */
+export type AiWaitingChange = { key: string; expiresAt: string };
+
+/**
+ * A thread in the list: its last message as one line of plain text, and its changes that wait for its author
+ * („Wartet auf dich“ while one has not expired). Changes, not a flag, so rows the page read later judge only
+ * the changes they hold, one beyond them still waits, and one that expires stops waiting.
+ */
+export type AiThreadSummary = {
+  id: string;
+  title: string | null;
+  updatedAt: string;
+  preview: string | null;
+  waiting: AiWaitingChange[];
+};
+
+/** What a thread is called before its first message names it. */
+export const UNTITLED_THREAD = 'Neuer Chat';
 
 /** The chat page's address of a thread, or of a new chat. */
 export function kiThreadHref(threadId: string | null): string {
@@ -93,6 +110,13 @@ export type AiReceiptLine = {
 export type AiReceiptCard = { lines: AiReceiptLine[]; notes: string[] };
 
 /**
+ * A value on a card the person must compare with its source before using it (decision 48 of
+ * werk-flow/werkflow-planning#20): a document or an answer may carry an attacker's phone number or address.
+ */
+export const AI_FIELD_CHECKS = ['phone', 'email'] as const;
+export type AiFieldCheck = (typeof AI_FIELD_CHECKS)[number];
+
+/**
  * A confirm tool's change as its card shows it (B7): the validated values,
  * never model prose, and what the change made once it ran.
  */
@@ -101,8 +125,13 @@ export type AiApprovalCard = {
   state: AiApprovalState;
   expiresAt: string;
   title: string;
-  /** A note's change marks its removed and added lines. */
-  fields: { label: string; value: string; change?: 'added' | 'removed' | undefined }[];
+  /** A note's change marks its removed and added lines; a contact a document may have planted, its check. */
+  fields: {
+    label: string;
+    value: string;
+    change?: 'added' | 'removed' | undefined;
+    check?: AiFieldCheck | undefined;
+  }[];
   /** A change of the person's note, which the card words as remembering rather than creating; or a goods receipt. */
   kind?: 'memory' | 'goods_receipt' | undefined;
   receipt?: AiReceiptCard | undefined;

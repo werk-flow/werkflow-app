@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Mitarbeiter
 Kevin Schmid
 Kevin Schmid
@@ -36,7 +44,7 @@ kevin.schmid@haustechnik-kraemer.de
 Rolle
 Handwerker/in
 Beigetreten
-01.01.2026
+12.01.2026
 Personalien
 Personalnummer
 —
@@ -55,7 +63,7 @@ Notfallkontakt
 Notfallkontakt Telefon
 —
 Eintrittsdatum
-01.01.2026
+12.01.2026
 Austrittsdatum
 —
 Notizen
@@ -70,7 +78,7 @@ Wochenplan hinzufügen
 pro Woche
 Aktuell
 Gültig ab
-01.01.2026
+12.01.2026
 ·
 Mo 8 Std. · Di 8 Std. · Mi 8 Std. · Do 8 Std. · Fr 8 Std. · Sa 8 Std. · So 8 Std.
 Krankmeldungen

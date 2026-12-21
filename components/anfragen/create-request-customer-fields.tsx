@@ -1,10 +1,10 @@
 'use client';
 
+import { FormPair } from '@/components/shared/form-layout';
 import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import { RequestEquipmentField } from './request-equipment-field';
 import type { CreateRequestForm } from './use-create-request-form';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
@@ -28,7 +28,7 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
   } = form;
 
   return (
-    <div className="grid gap-3 rounded-md border bg-panel/20 p-3">
+    <div className="grid gap-3 rounded-md border bg-panel p-3">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Anrufer/in (noch kein Kunde)
       </p>
@@ -40,7 +40,7 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
           disabled={isLoading}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <FormPair>
         <Field label="Telefon" htmlFor="request-caller-phone">
           <Input
             kind={PHONE_KIND}
@@ -60,7 +60,7 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
             disabled={isLoading}
           />
         </Field>
-      </div>
+      </FormPair>
       <Field label="Adresse" htmlFor="request-caller-address">
         <Input
           placeholder="Straße, PLZ Ort"
@@ -89,9 +89,6 @@ export function CreateRequestCustomerFields({ form }: CreateRequestCustomerField
 
   return (
     <>
-      <Separator />
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Kunde</p>
-
       <Field
         label="Kunde"
         htmlFor="request-client"

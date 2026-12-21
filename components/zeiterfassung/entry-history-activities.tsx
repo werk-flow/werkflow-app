@@ -5,11 +5,10 @@ import { ListRow } from '@/components/ui/list-row';
 import type { ActivityDay } from '@/lib/time-tracking/activity-days';
 import { intervalAnchor, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
-import { TIME_ACTIVITY_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
+import { TIME_ACTIVITY_LABELS, TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { activityCorrectsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { formatBerlin } from '@/lib/utils';
-import { STATUS_LABELS } from './entry-history-labels';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
 
 // An employee's Verlauf: their days, newest first, each with one row per
@@ -79,10 +78,12 @@ function ActivityRow({
           <p className="flex flex-wrap gap-1.5">
             {interval.status !== 'approved' ? (
               <StatusPill domain="timeEntry" state={interval.status} size="sm">
-                {STATUS_LABELS[interval.status]}
+                {TIME_ENTRY_STATUS_LABELS[interval.status]}
               </StatusPill>
             ) : null}
-            {isManual ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Nachgetragen</span> : null}
+            {isManual ? (
+              <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs">Nachgetragen</span>
+            ) : null}
           </p>
         ) : null}
       </div>

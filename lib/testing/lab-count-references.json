@@ -6,7 +6,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
+        "measurementDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 53, "tolerance": 1 },
+        "requests": { "reference": 51, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -44,13 +44,13 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17455, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 104516, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 102294, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -79,9 +79,9 @@
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -624,6 +624,188 @@
           "fromDigest": "edfd7b366b9475dda96397ddd57f22eb1cfa7b321fa8f4c7701ad155052e8892",
           "toDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17455, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 104516, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 103333, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-15T165648895Z-d85301"],
+          "reason": "Buttons, pills and list rows carry shorter class names: the ring class for invalid controls drew nothing and the dark: variants are gone. Rows, backend requests and content are unchanged."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 103333, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 102294, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-16T135956930Z-2e93e6"],
+          "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 53, "tolerance": 1 },
+          "to": { "reference": 51, "tolerance": 1 },
+          "runKeys": ["2026-12-16T120150914Z-bedff9"],
+          "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 24518, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 23846, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T120150914Z-bedff9"],
+          "reason": "The phone header left the app shell, so its loading placeholder is no longer in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 9416, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 23846, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 3932, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 21559, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T075739015Z-bea4d2"],
+          "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T162632110Z-ef4255"],
+          "reason": "Lead decision 2026-12-18 under werk-flow/werkflow-planning#848: #1118 (shared chat on WerkFlow KI and in the job sheet) builds the KI chat layout of the signed-off ki-start and ki-chat mockups and adds its rules to the start-up stylesheet: @lg:h-10, md:gap-2.5, md:gap-5, md:gap-7, sm:col-span-3, sm:gap-1, border-info-mid, h-15 and the KI narrow column (.narrow-column), +229 B against its parent, which drops @lg:grid-cols-2, grid-cols-[auto_1fr], max-h-72 and pb-4. #1121 cut 980 B from the same sheet on the same branch (117,890 to about 116,910). Fitting the mockups' spacing to the ceiling would make the screens drift from them."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "33c2c7e713825ed14beb7ff9f090e1438cb49fe5fa3cc6c075cccceb1acf8795",
+          "toDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 4 clock reads measured 2,004 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,530, floor 1,018, ceiling 2,042): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "884a9e0bc2109ce9569b831cf8aee6e1b0eca64cbec9089bc5016d5619f04e3f",
+          "toDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T105915964Z-4bb6b6"],
+          "reason": "The text font now draws Inter's default shapes with its hint program, as the signed-off design renders do; the owner approved the byte rise: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T121141081Z-794f28"],
+          "reason": "heading.woff2 carries a one-instruction hint program so FreeType keeps IBM Plex's own letter widths (+8 B), inside the band the owner approved: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T143522864Z-58a1b0"],
+          "reason": "text.woff2 holds Inter from 400 to the source's own top at 900, so weights 400, 600 and 700 match the signed-off renders exactly (+2,368 B); the owner chose the exact file: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7868615410"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 3932, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 21559, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -632,7 +814,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
+        "measurementDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -648,7 +830,7 @@
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
         "backendRequests": { "reference": 31, "tolerance": 1 },
-        "componentRenders": { "reference": 550, "tolerance": 10 }
+        "componentRenders": { "reference": 537, "tolerance": 10 }
       },
       "payloads": {
         "prefetch:/auftraege": {
@@ -877,6 +1059,26 @@
           "fromDigest": "40bdb8092d5215ca09a831d2cd400d0b9344073b6c1ba1131c24e8b2ce1abdf5",
           "toDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 550, "tolerance": 10 },
+          "to": { "reference": 537, "tolerance": 10 },
+          "runKeys": ["2026-12-16T121300677Z-ad3492"],
+          "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "6ce4f134ba178e3080d9d1c8744ba520e477b23cd2504a8e04fa9afe8ebd80ee",
+          "toDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
+          "toDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -885,7 +1087,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
+        "measurementDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -900,14 +1102,13 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 1, "tolerance": 0 },
-        "backendRequests": { "reference": 52, "tolerance": 1 },
-        "componentRenders": { "reference": 459, "tolerance": 9 }
+        "backendRequests": { "reference": 52, "tolerance": 1 }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 44522, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14468, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 40806, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1089,6 +1290,85 @@
           "fromDigest": "30ac23115108e9bf467de304a62873288f98dc74df976b5b0f72434282e02c9e",
           "toDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44522, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T135956930Z-2e93e6"],
+          "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15216, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43927, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T232017430Z-e34644"],
+          "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
+        },
+        {
+          "kind": "ungate",
+          "target": "componentRenders",
+          "from": { "reference": 459, "tolerance": 9 },
+          "to": null,
+          "runKeys": [
+            "2026-12-18T175851043Z-72ae54",
+            "2026-12-18T181229246Z-33074e",
+            "2026-12-18T181933511Z-90330e",
+            "2026-12-18T183127278Z-87d4ba"
+          ],
+          "reason": "componentRenders took two values on one build (67945fde) and one tree: 456 in runs 2026-12-18T181229246Z-33074e and 2026-12-18T183127278Z-87d4ba, 423 in runs 2026-12-18T175851043Z-72ae54 and 2026-12-18T181933511Z-90330e."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "beeade59ce0903f82a481a1b7e1a63d24a0f4210a76fcb9eb86f8d431dee815c",
+          "toDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "66e40215fd64277285b983d731ed668ceb113ca6154fb12e28d81dda2df0b96c",
+          "toDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14471, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 41546, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14468, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 40806, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1097,7 +1377,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
+        "measurementDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1117,8 +1397,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 47015, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15626, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 43292, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1263,6 +1543,72 @@
           "fromDigest": "3fca3af1fdcb197415d72dae8b1f9f89ef8bb072cc009571244209fa4ff33a2a",
           "toDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 47015, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T135956930Z-2e93e6"],
+          "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 16385, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 46419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T232017430Z-e34644"],
+          "reason": "The job list's loading.tsx no longer wraps the job pages, so its skeleton's markup no longer rides in this answer. The page's own content is unchanged."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "6361fe6bf58bcf987d794707dc51f85549b7202c0078340d568b9317c9907a77",
+          "toDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "7aacc6db4aa66fbfe76c70ef1461646e6bdc37b5e5328af6af993082eab3a075",
+          "toDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15637, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 44038, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15626, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43292, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1271,7 +1617,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
+        "measurementDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1292,8 +1638,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 20436, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 16540, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -1553,6 +1899,72 @@
           "fromDigest": "e60782cc9f9a84ff7cddeccc6b66140f6c8ff8fa0d6aaf31481ffdd92aea6e9e",
           "toDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 20436, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 19893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T135956930Z-2e93e6"],
+          "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8078, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 19893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17103, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T004009913Z-683197"],
+          "reason": "The start page's loading screen is a client component now (role-aware: office start page or field worker's cards), so the clock-in action's re-rendered /dashboard answer names it by reference instead of carrying its server-rendered placeholder tree. The page's own content is unchanged; script files 36 before and after."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "d1b5e02594e5745ead2615ebdeb6c869322b017b1c5a0304fb02c344c8e1d9f2",
+          "toDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 3 clock reads measured 2,194 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,944, floor 1,432, ceiling 2,456): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "3aa121af517e5ae71473c7728854b3974ea2768f22452a5e3cc06129e5213a99",
+          "toDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17103, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 16540, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1561,7 +1973,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
+        "measurementDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1667,6 +2079,18 @@
           "fromDigest": "2e4ce891cdea8daa5fee17d95253bbf13c92155bcbc8839ceb01600362bd6861",
           "toDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "53f95ee058d622fd8ef31f2f3a3ebb91415130aa11830a09acb8cf504f93535e",
+          "toDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "19b63d7ff010887a17a02cedfe96cc9f24f49bda179d83b037907b8410207cfd",
+          "toDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -1675,7 +2099,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
+        "measurementDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1693,8 +2117,8 @@
       "payloads": {
         "action:/dashboard": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 8076, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 20435, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 16539, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -1980,6 +2404,72 @@
           "fromDigest": "44bb83be70e2cb76eb95b13479e0cef1eb12b64d06bf7e76f1223f4c85ef2df1",
           "toDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8076, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 20435, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8076, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 19892, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-16T135956930Z-2e93e6"],
+          "reason": "The server's first frame and the app shell share one shorter sidebar skeleton, which is in each page response"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 8076, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 19892, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17102, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T032934397Z-6fd901"],
+          "reason": "The start page's loading screen is a client component now (role-aware: office start page or field worker's cards), so the clock-out action's re-rendered /dashboard answer names it by reference instead of carrying its server-rendered placeholder tree. The page's own content is unchanged; script files 36 before and after."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "8c07345ccf23616dab4a5acfba55d9b19b639997fb5f23a95ca5a0c260ce44a4",
+          "toDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 3 clock reads measured 2,002 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,636, floor 1,124, ceiling 2,148): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "b00dff00a536c97654b007da44ee539f367f278563e9de46b59342be0cba3571",
+          "toDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/dashboard",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 17102, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 16539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-20T030221878Z-8b2669"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -1988,7 +2478,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
+        "measurementDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -1998,7 +2488,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 45, "tolerance": 1 },
+        "requests": { "reference": 43, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -2027,13 +2517,13 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 27720, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 487721, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26877, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 423204, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
           "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -2045,8 +2535,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14033, "tolerance": { "relative": 0.9874, "absolute": 512 } },
-          "decodedBytes": { "reference": 72550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6718, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+          "decodedBytes": { "reference": 69550, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -2056,9 +2546,9 @@
           "rows": null
         },
         "stylesheet": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -2528,6 +3018,206 @@
           },
           "runKeys": ["2026-12-15T120344224Z-1a740d"],
           "reason": "StatusPill writes no data-variant attribute and no hover class for links: 56 characters less on each of the list's 200 pills, 11.2 kB. Pills, rows and visible classes are unchanged."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27720, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 487721, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27377, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 465470, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-15T170345439Z-7bcedb"],
+          "reason": "Buttons, pills and list rows carry shorter class names: the ring class for invalid controls drew nothing and the dark: variants are gone. With the old names put back, the page is within 68 bytes of the base. Rows, backend requests and content are unchanged."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27377, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 465470, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26884, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 438778, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-15T230136095Z-4e867c"],
+          "reason": "A state pill no longer carries the badge's focus and icon classes, twice per row of the list; all 50 rows still render."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26884, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 438778, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26702, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 433828, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-16T023323738Z-6fe8f9"],
+          "reason": "A state pill no longer carries an invisible border: 25 characters less, 200 times in the document (50 rows, two pills, markup and data); all 50 rows still render."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 45, "tolerance": 1 },
+          "to": { "reference": 43, "tolerance": 1 },
+          "runKeys": ["2026-12-16T121300677Z-ab4142"],
+          "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14033, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+            "decodedBytes": { "reference": 72550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6718, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+            "decodedBytes": { "reference": 69550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T075739016Z-b3d339"],
+          "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "stylesheet",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 21919, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 115798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 23245, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 117139, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T162632111Z-dd2702"],
+          "reason": "Lead decision 2026-12-18 under werk-flow/werkflow-planning#848: #1118 (shared chat on WerkFlow KI and in the job sheet) builds the KI chat layout of the signed-off ki-start and ki-chat mockups and adds its rules to the start-up stylesheet: @lg:h-10, md:gap-2.5, md:gap-5, md:gap-7, sm:col-span-3, sm:gap-1, border-info-mid, h-15 and the KI narrow column (.narrow-column), +229 B against its parent, which drops @lg:grid-cols-2, grid-cols-[auto_1fr], max-h-72 and pb-4. #1121 cut 980 B from the same sheet on the same branch (117,890 to about 116,910). Fitting the mockups' spacing to the ceiling would make the screens drift from them."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "9ddad32709d3ac73a53ea2e1e88b08a1d74117b4c4260f78ccf7d7fef86152e0",
+          "toDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 4 clock reads measured 2,004 decoded bytes in each of five local runs on one build of 8493be43f (reference 1,530, floor 1,018, ceiling 2,042): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "1b2436bc59d708742e1430f9bec2fe93cfc0aaf2aff1d5e5ca1dda2d1fbe55cb",
+          "toDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54464, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T105915964Z-62f326"],
+          "reason": "The text font now draws Inter's default shapes with its hint program, as the signed-off design renders do; the owner approved the byte rise: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54556, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T121141081Z-85866c"],
+          "reason": "heading.woff2 carries a one-instruction hint program so FreeType keeps IBM Plex's own letter widths (+8 B), inside the band the owner approved: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7862876323"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "font",
+          "from": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 54564, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 2, "tolerance": 0 },
+            "encodedBytes": { "reference": 56932, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-19T143522864Z-058b99"],
+          "reason": "text.woff2 holds Inter from 400 to the source's own top at 900, so weights 400, 600 and 700 match the signed-off renders exactly (+2,368 B); the owner chose the exact file: https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7868615410"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26702, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 433828, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 428913, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-19T172242953Z-205996"],
+          "reason": "The 100 row actions now use the shared btn transition and hover:underline. Their class attributes take 422 instead of 500 characters each, saving 7,800 B before other changes including the shell placeholders. The office document falls from 433,828 to 428,913 decoded bytes. Both traces contain 50 job rows, 118 buttons, 70 links, 63 tr and 127 SVGs. Encoded bytes move from 26,702 to 27,031 and are ungated."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 428913, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26877, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 423204, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-20T030221878Z-048241"],
+          "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
         }
       ]
     },
@@ -2536,7 +3226,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
+        "measurementDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -2882,6 +3572,18 @@
           "fromDigest": "d4ed0f1e4483cbe5ed12d2b14e7cc49288b3a5c6642ac973ca15789dd52a1094",
           "toDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "9d9b64b1dee0a0b35856a793f9fcc2a78290b811e3106c71e927ecb695455425",
+          "toDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
+          "toDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -2890,7 +3592,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
+        "measurementDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3028,6 +3730,18 @@
           "fromDigest": "9dcbf65299b9a37fdbf1d14845787e1ae330db09e8bc1c1ec1c630476d18c559",
           "toDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "f81c14b7f7100a738902c3e293ea9ae5227c7cdeea49ae79bd5cbfa63bd06f85",
+          "toDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
+          "toDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -3036,7 +3750,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
+        "measurementDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3164,6 +3878,18 @@
           "fromDigest": "5a7b1b7671aad95f0d64a297fee037d20dc31147dc3cecac7d99348119605aa6",
           "toDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "28302da901fc401c5dfcfcf4baf56878d34fb9d47435813d7907a5a2b5fe014f",
+          "toDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
+          "toDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -3172,7 +3898,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
+        "measurementDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3193,8 +3919,8 @@
       "payloads": {
         "action:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14312, "tolerance": { "relative": 0.0193, "absolute": 512 } },
-          "decodedBytes": { "reference": 72491, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13636, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+          "decodedBytes": { "reference": 69495, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/attention-counts": {
@@ -3368,6 +4094,36 @@
           "fromDigest": "07d75d2f0d58fee9688927e371ce4eacd4203b7ed593b7124cd6062309a3f8e7",
           "toDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14312, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+            "decodedBytes": { "reference": 72491, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 13636, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+            "decodedBytes": { "reference": 69495, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-17T075739016Z-b3d339"],
+          "reason": "The job list's loading screen is a client component, so the response names it instead of carrying its markup a second time; the loading-screen sweep of the job area passes and shows the same screen. The action's response renders the job list's route again"
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "58b0de2a84b6c8f5a9af22684ee1b364b6b0d3e33f57125ac6857fe340ab24ce",
+          "toDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 1 clock read measured 56 decoded bytes in each of five local runs on one build of 8493be43f (reference 56, floor 0, ceiling 568): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
+          "toDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -3376,7 +4132,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
+        "measurementDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3482,6 +4238,18 @@
           "fromDigest": "f3212ef5b5157e448847d1364ce58b163cb157f4bd3e55cd58c55c7edc699fc1",
           "toDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "11da9ac66a7b5f40870962a8af098e8f0a9f7fb796b473e0620215582b33ad25",
+          "toDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "6f0209d4e32ae96e5c6061c0c6a3dd88d96645158b9f6ef53c29de67455c4386",
+          "toDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -3490,7 +4258,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
+        "measurementDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3503,7 +4271,7 @@
         "routeRenders": { "reference": 0, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 2, "tolerance": 0 }
+        "backgroundReads": { "reference": 1, "tolerance": 0 }
       },
       "payloads": {
         "action:/kalender": {
@@ -3664,6 +4432,26 @@
           "fromDigest": "31523e92c2235821c656a00849a0846c64cd74d03b554aa186f3e9bb5ba91e2e",
           "toDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "719b9d88fb9b2d3e8485b421bad84cc5aea228261aaa402dad36e990ff1fbbd2",
+          "toDigest": "c8cec1d7058904e7f756a013f07d5a9a5e9807d1917f9ddcb0d041d728267ac0",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 1 clock read measured 56 decoded bytes in each of five local runs on one build of 8493be43f (reference 56, floor 0, ceiling 568): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "ratchet",
+          "target": "backgroundReads",
+          "from": { "reference": 2, "tolerance": 0 },
+          "to": { "reference": 1, "tolerance": 0 },
+          "runKeys": ["2026-12-19T010606148Z-8d1c15"],
+          "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "c8cec1d7058904e7f756a013f07d5a9a5e9807d1917f9ddcb0d041d728267ac0",
+          "toDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -3672,7 +4460,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
+        "measurementDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3682,12 +4470,12 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 6, "tolerance": 0 },
+        "requests": { "reference": 5, "tolerance": 0 },
         "routeRenders": { "reference": 0, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 2, "tolerance": 0 },
-        "backendRequests": { "reference": 72, "tolerance": 1 }
+        "backgroundReads": { "reference": 1, "tolerance": 0 },
+        "backendRequests": { "reference": 62, "tolerance": 1 }
       },
       "payloads": {
         "action:/zeiterfassung": {
@@ -3843,6 +4631,42 @@
           "fromDigest": "9b5d68ff54ca39e3fb3a69ab211818a1ce3be39a3dc618c10f90cb93c5ff1cab",
           "toDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "48cd0e30ac392e6e6b6ad5736e5216277086806baf13f17895ec6d933e6ff7c5",
+          "toDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step's 2 clock reads measured 1,002 decoded bytes in each of five local runs on one build of 8493be43f (reference 765, floor 253, ceiling 1,277): inside the old band, so the reference stays as reviewed."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 6, "tolerance": 0 },
+          "to": { "reference": 5, "tolerance": 0 },
+          "runKeys": ["2026-12-19T032845594Z-4a8a99"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "backgroundReads",
+          "from": { "reference": 2, "tolerance": 0 },
+          "to": { "reference": 1, "tolerance": 0 },
+          "runKeys": ["2026-12-19T032845594Z-4a8a99"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 72, "tolerance": 1 },
+          "to": { "reference": 62, "tolerance": 1 },
+          "runKeys": ["2026-12-19T032845594Z-4a8a99"],
+          "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "2615145df1cab56153e421569e47c6f507ccc5bea3b14034103e91f52775f9de",
+          "toDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -3851,7 +4675,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
+        "measurementDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -3865,8 +4689,8 @@
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 3, "tolerance": 0 },
-        "backendRequests": { "reference": 46, "tolerance": 1 }
+        "backgroundReads": { "reference": 2, "tolerance": 0 },
+        "backendRequests": { "reference": 41, "tolerance": 1 }
       },
       "payloads": {
         "background:attention-overview": {
@@ -3901,7 +4725,7 @@
         },
         "script": {
           "requests": { "reference": 6, "tolerance": 0 },
-          "encodedBytes": { "reference": 57595, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 56328, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -4277,6 +5101,68 @@
           "fromDigest": "927ab9a59c876ac25b1b47ce2161f3efda4534a99191761e47865c75c36d56d7",
           "toDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "raise",
+          "target": "requests",
+          "from": { "reference": 9, "tolerance": 0 },
+          "to": { "reference": 10, "tolerance": 0 },
+          "runKeys": ["2026-12-18T151752396Z-bebb0c"],
+          "reason": "Owner decision 2026-12-18, https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7844884871: allow 10 requests. The shared list page (#1109) makes the page tabs a client reference, which changes the chunk groups Turbopack merges. Zeiterfassung's four next/dynamic loader stubs then stay in a chunk of their own (342 B gzip), which the task list's /zeiterfassung prefetch fetches: script requests 5 to 6, step requests 9 to 10. The route render, the three background reads and the three prefetch requests stay the same."
+        },
+        {
+          "kind": "floor-accept",
+          "target": "script",
+          "from": {
+            "requests": { "reference": 6, "tolerance": 0 },
+            "encodedBytes": { "reference": 57595, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 6, "tolerance": 0 },
+            "encodedBytes": { "reference": 56328, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": null,
+            "rows": null
+          },
+          "runKeys": ["2026-12-18T151752396Z-bebb0c"],
+          "reason": "Same change as this step's requests accept (owner decision 2026-12-18, https://github.com/werk-flow/werkflow-planning/issues/848#issuecomment-7844884871). The six scripts are the /zeiterfassung route entry (1,423 B gzip), the loader-stub chunk (342 B) and four Zeiterfassung chunks (14,306, 11,959, 11,648 and 9,653 B). Their module ids cover the chunks the step fetched before #1109, so no code is missing. The 57,595 reference dates from 2026-11-23 at six scripts. After the 2026-11-26 requests ratchet the step fetched five, and a shape with fewer requests than its reference is judged only for growth, so the Zeiterfassung chunks' later shrink shows only now that the stub chunk brings the count back to six."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "6677f644ccc7463853154f09ec8036f0f456fb1b0dd4658449a6a131101520eb",
+          "toDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 10, "tolerance": 0 },
+          "to": { "reference": 9, "tolerance": 0 },
+          "runKeys": ["2026-12-19T013917708Z-f7ccc1"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "backgroundReads",
+          "from": { "reference": 3, "tolerance": 0 },
+          "to": { "reference": 2, "tolerance": 0 },
+          "runKeys": ["2026-12-19T013917708Z-f7ccc1"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 46, "tolerance": 1 },
+          "to": { "reference": 41, "tolerance": 1 },
+          "runKeys": ["2026-12-19T013917708Z-f7ccc1"],
+          "reason": null
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "d24a10c4137d9bb654a2141bc8ffbc04e24d6dc51dc54f2ed05d7c71a92e18d2",
+          "toDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     },
@@ -4285,7 +5171,7 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
+        "measurementDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
         "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
@@ -4571,6 +5457,18 @@
           "fromDigest": "59842f141eddc076db87602efdc95469f40f6dfe97e7c12919bbfcec7015e4d5",
           "toDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
           "reason": "The lab recorder also records layout shifts and fails a step on a shift after its usable result. It installs one buffered layout-shift PerformanceObserver as an init script and, during the step, only reads performance.now() and its own record through page.evaluate: it makes no request, renders nothing, commits nothing, mutates no node and forces no layout, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "8ebef5f8d37fe9f322279c338ae30df850b13f01fa22ab22122cc79b80587b65",
+          "toDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
+          "reason": "tests/audit/support/lab-network.ts now counts the decoded bytes of the clock read (api:/api/time-tracking-state) with each fractional elapsed-minutes value by its whole minutes and each timestamp without its fraction of a second (lib/testing/lab-shapes.ts clockReadBytes). lib/testing/lab-shapes.ts, which holds that rule and every shape, row and byte rule, and lib/testing/route-render-count.ts, which counts route renders, join the measurement digest. That removes only run-to-run noise: those digits followed the moment a step ran. Every other shape, request, row and render is counted as before. This step records no clock read, so every count stays the same."
+        },
+        {
+          "kind": "carry-over",
+          "fromDigest": "899f05f5815070ec4d3b6034792f9d40878ebd8a7eae0f527104c2bdf098cb0b",
+          "toDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
+          "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
         }
       ]
     }

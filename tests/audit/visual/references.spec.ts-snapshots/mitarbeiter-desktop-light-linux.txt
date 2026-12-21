@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Mitarbeiter
 Personalakte anlegen
 Mitarbeiter einladen
@@ -47,7 +55,7 @@ martin.kraemer@haustechnik-kraemer.de
 Admin
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Sabine Vogel
 Aktiv
 Mit Login
@@ -55,7 +63,7 @@ sabine.vogel@haustechnik-kraemer.de
 Büro
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Aktionen öffnen
 Jonas Becker
 Aktiv
@@ -64,7 +72,7 @@ jonas.becker@haustechnik-kraemer.de
 Handwerker/in
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Aktionen öffnen
 Kevin Schmid
 Aktiv
@@ -73,6 +81,6 @@ kevin.schmid@haustechnik-kraemer.de
 Handwerker/in
 Nicht eingestempelt
 0%
-01.01.2026
+12.01.2026
 Aktionen öffnen
 Nicht eingestempelt

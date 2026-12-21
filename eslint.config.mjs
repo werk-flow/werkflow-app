@@ -492,35 +492,72 @@ const scrollSelectors = [
 //   dynamic units (`dvh`) follow it. A bottom sheet at `max-h-[80vh]` and the
 //   document library's `100vh` floor were found by the UI audit of 2026-10-15.
 // - radius: the scale stops at rounded-lg for every corner (`rounded-t-xl`,
-//   `rounded-[4px]` and the 2xl/3xl spellings were all in use).
+//   `rounded-[4px]` and the 2xl/3xl spellings were all in use), and a bare
+//   `rounded` has no rule at all.
+// - shadow: only `shadow-float` and `shadow-pop` exist; Tailwind's own steps
+//   render nothing.
 // - hex: an arbitrary hex value under any utility (`shadow-[#…]`,
 //   `from-[#…]`) or arbitrary property (`[color:#…]`).
 // - type scale: an arbitrary font size (`text-[10px]`, 88 sites below 12 px)
-//   leaves the scale, whose smallest step is text-xs.
-// - focus: field indicators use neutral tokens in the registry, so no
+//   leaves the scale, and a step the theme does not declare (`text-3xl`) has
+//   no rule at all.
+// - font roles: a page never names a font; the theme and figureClass do.
+// - focus: the registry's focus utilities own the indicator, so no
 //   `focus…:border-ring` or `border-primary` on focus.
 const viewportHeightMessage =
   'Viewport-height layouts use dynamic viewport units (h-dvh, min-h-dvh, max-h-[80dvh]) so mobile browser chrome cannot crop or extend the page (werkflow-design skill: Density and layout).';
 const radiusMessage =
-  'The radius scale stops at rounded-lg for containers and rounded-md for controls, on every corner; rounded-full stays for avatars, dots and count badges (werkflow-design skill: Shape, depth, and focus).';
+  'The corners are rounded-xs (a ticked box), rounded-sm (a pill, a calendar entry), rounded-md (a control) and rounded-lg (a card, a menu, a dialog); rounded-full stays for avatars, dots and count badges (werkflow-design skill: Shape, type and focus).';
+const shadowMessage =
+  'Only what floats over the page casts a shadow: shadow-float for a message or a floating button, shadow-pop for a menu, a panel or a dialog. A card has a border (werkflow-design skill: Shape, type and focus).';
 const hexClassMessage =
   'Arbitrary hex color classes are banned — use the tokens in app/globals.css (werkflow-design skill: color system).';
 const typeScaleMessage =
-  'An arbitrary font size leaves the type scale: the smallest step is text-xs (12 px); hierarchy comes from weight and muted color (werkflow-design skill: Shape, depth, and focus).';
+  'This font size is no step of the type scale in app/globals.css (text-2xs to text-2xl): an arbitrary or undeclared size renders nothing or breaks the hierarchy. The smallest step for a sentence is text-xs (12 px) (werkflow-design skill: Shape, depth, and focus).';
+const fontRoleMessage =
+  'A font comes with its role: text is the default, a heading element and a card title take the heading font, figureClass (components/ui/figure.ts) the figure font. Numbers that compare stay in the text font with tabular-nums (werkflow-design skill: Shape, type and focus).';
 const focusBorderMessage =
-  'Focus uses neutral tokens in the registry: drop the accent focus border color (werkflow-design skill: Shape and type).';
+  'The focus utilities in the registry draw the indicator: drop the focus border color (werkflow-design skill: Shape, type and focus).';
 const classBans = [
   [String.raw`h-screen|[0-9]vh\b`, viewportHeightMessage],
   [String.raw`(^|[\s:!])rounded(-[a-z]{1,2})?-([2-4]?xl|\[)`, radiusMessage],
+  [String.raw`(^|[\s:!])shadow-([2-4]?xs|sm|md|[2-4]?x?l|lg)(\s|$)`, shadowMessage],
   [String.raw`-\[#|\[[a-z-]+:#`, hexClassMessage],
   [String.raw`(^|[\s:!])text-\[[0-9.]+(px|rem|em)?\]`, typeScaleMessage],
+  [String.raw`(^|[\s:!])text-([3-9]|[1-9][0-9])xl\b`, typeScaleMessage],
   [String.raw`(focus|focus-visible|focus-within|has-focus):border-(ring|primary)`, focusBorderMessage],
 ];
-const stylingSelectors = [
-  ...classBans.flatMap(([pattern, message]) => [
-    { selector: `Literal[value=/${pattern}/]`, message },
-    { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
+const classBanSelectors = ([pattern, message]) => [
+  { selector: `Literal[value=/${pattern}/]`, message },
+  { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
+];
+/**
+ * `rounded` is also an English word („each rounded once“), so the bare class fails only where a string holds
+ * classes: in a `className`, in a class helper's call, or beside another utility.
+ */
+const bareRadius = String.raw`(^|[\s:!])rounded(\s|$)`;
+const bareRadiusSelectors = [
+  ...[
+    'JSXAttribute[name.name=/[cC]lassName$/]',
+    'CallExpression[callee.name=/^(cn|cva|plainButtonClassName)$/]',
+  ].flatMap((place) => [
+    { selector: `${place} Literal[value=/${bareRadius}/]`, message: radiusMessage },
+    { selector: `${place} TemplateElement[value.raw=/${bareRadius}/]`, message: radiusMessage },
   ]),
+  ...classBanSelectors([
+    String.raw`^(?=[\s\S]*(^|[\s:!])(bg|text|border|size|[hwpm][xytrbl]?)-[a-z0-9])[\s\S]*(^|[\s:!])rounded(\s|$)`,
+    radiusMessage,
+  ]),
+];
+/** Off only in the figure role's home, components/ui/figure.ts. */
+const fontRoleSelectors = classBanSelectors([
+  String.raw`(^|[\s:!])(font-(sans|serif|mono|heading|figure)\b|font-\[|text-figure-)`,
+  fontRoleMessage,
+]);
+const stylingSelectors = [
+  ...classBans.flatMap(classBanSelectors),
+  ...bareRadiusSelectors,
+  ...fontRoleSelectors,
   {
     selector: 'Literal[value=/bg-gradient-/]',
     message:
@@ -695,12 +732,41 @@ const persistedImportSelectors = [
       'Only the readers in tests/golden/support/db/ brand a row as persisted; call one of them instead.',
   },
 ];
+// A scheme switch waits for the colour transitions it starts (lib/testing/scheme.ts): read at once, a colour
+// stands between the two schemes, so a capture freezes a wrong frame and the drift check reports a stray colour.
+// Every emulateMedia call is refused, not only an inline colorScheme key: a variable, a spread or a quoted key
+// would pass that. lib/testing/scheme.ts owns the one call (lib/conventions/scheme-switch-lint.test.mjs).
+const schemeMessage =
+  'Switch the colour scheme with switchScheme (lib/testing/scheme.ts): it waits until the colour transitions have settled.';
+const schemeSelectors = [
+  { selector: 'CallExpression[callee.property.name="emulateMedia"]', message: schemeMessage },
+  { selector: 'CallExpression[callee.property.value="emulateMedia"]', message: schemeMessage },
+];
+// A script tag loaded from a file path sends every byte of the file through the browser protocol as one
+// string: the contract bundle took seconds a test that way. loadContractBundle (tests/ui-contracts/open-fixture.ts)
+// serves it as a script instead; every addScriptTag with a path is refused (lib/conventions/contract-bundle-lint.test.mjs).
+const scriptPathMessage =
+  'Load the contract bundle with loadContractBundle (tests/ui-contracts/open-fixture.ts): a script path sends the whole file through the protocol on every load.';
+const scriptPathSelectors = [
+  {
+    selector:
+      'CallExpression[callee.property.name="addScriptTag"] > ObjectExpression > Property[key.name="path"]',
+    message: scriptPathMessage,
+  },
+  {
+    selector:
+      'CallExpression[callee.property.name="addScriptTag"] > ObjectExpression > Property[key.value="path"]',
+    message: scriptPathMessage,
+  },
+];
 const testSelectors = [
   ...alwaysOnSelectors,
   ...prodRefSelectors,
   ...testBusySelectors,
   ...persistedCastSelectors,
   ...persistedImportSelectors,
+  ...schemeSelectors,
+  ...scriptPathSelectors,
 ];
 
 // Spec-lint set (docs/technical/testing.md). Spec files compose named steps
@@ -1531,6 +1597,7 @@ const eslintConfig = defineConfig([
       'ui/typed-input-kind': 'error',
       'ui/no-raw-controls': 'error',
       'ui/no-block-in-paragraph': 'error',
+      'ui/empty-list-says-why': 'error',
       'ui/dialog-pending-while-waiting': 'error',
       'ui/alert-dialog-footer-actions': 'error',
       'ui/confirm-action-stays-open': 'error',
@@ -1545,6 +1612,7 @@ const eslintConfig = defineConfig([
       'ui/no-dark-color-classes': 'error',
       'ui/no-hand-built-box': 'error',
       'ui/no-raw-heading-classes': 'error',
+      'ui/pattern-parts-only': 'error',
       'ui/no-nested-card': 'error',
     },
   },
@@ -1587,7 +1655,7 @@ const eslintConfig = defineConfig([
   // (components/shared/standalone-screen.tsx, below): five title styles had
   // drifted apart there (UI audit of 2026-10-15).
   {
-    files: ['components/shared/page-header.tsx', 'components/kalender/calendar-header.tsx'],
+    files: ['components/shared/page-header.tsx', 'components/kalender/calendar-parts.tsx'],
     rules: {
       'no-restricted-syntax': productRestrictions({ jsx: true, allow: headingSelectors }),
     },
@@ -1599,6 +1667,12 @@ const eslintConfig = defineConfig([
     files: ['components/ui/refresh-button.tsx'],
     rules: {
       'no-restricted-syntax': productRestrictions({ allow: transitionSelectors }),
+    },
+  },
+  {
+    files: ['components/ui/figure.ts'],
+    rules: {
+      'no-restricted-syntax': productRestrictions({ allow: fontRoleSelectors }),
     },
   },
   {

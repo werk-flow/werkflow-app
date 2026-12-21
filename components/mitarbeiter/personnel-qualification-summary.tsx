@@ -15,7 +15,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
   if (!data) {
     return (
       <RegionLoadError title="Teams und Qualifikationen konnten nicht geladen werden">
-        Die übrigen Angaben zur Person bleiben nutzbar. Versuche es in einem Moment erneut.
+        Die übrigen Angaben zur Person bleiben nutzbar.
       </RegionLoadError>
     );
   }
@@ -60,7 +60,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
         {data.entries.length > 0 ? (
           <div className="space-y-2">
             {data.entries.map(({ definition, record }) => (
-              <div key={record.id} className="rounded-md bg-panel/40 px-3 py-2">
+              <div key={record.id} className="rounded-md bg-panel px-3 py-2">
                 <p className="text-sm font-medium">{definition.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {formatGermanDate(record.validFrom)}

@@ -44,7 +44,7 @@ export function AuftraegeTableSkeleton({
             <Skeleton className="h-5 w-16 rounded-full" />
           </div>
         </div>
-        {showActions && <Skeleton className="h-8 w-8 shrink-0 rounded" />}
+        {showActions && <Skeleton className="h-8 w-8 shrink-0" />}
       </SkeletonList>
       <div className="hidden md:block">
         <Table>

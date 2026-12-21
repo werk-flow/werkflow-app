@@ -2,18 +2,6 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { getInitials } from '@/lib/members/profile-name';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
-export function ActiveWorkIndicator() {
-  return (
-    <span
-      className="relative ml-2 inline-flex h-2.5 w-2.5 shrink-0"
-      title="Jemand arbeitet gerade an diesem Auftrag"
-    >
-      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
-    </span>
-  );
-}
-
 export function buildMemberLookup(members: OrgMemberOption[]): Map<string, OrgMemberOption> {
   const map = new Map<string, OrgMemberOption>();
   for (const m of members) map.set(m.userId, m);

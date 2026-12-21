@@ -102,7 +102,6 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
   if (entries.length === 0 && notices === NO_NOTICES) {
     return (
       <EmptyState
-        icon={Stamp}
         title="Keine Rechnung wartet auf Freigabe"
         reason="Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier."
         done
@@ -201,6 +200,7 @@ function BatchSkontoConfirmation({ entries }: { entries: readonly ReleaseQueueEn
   const discounts = entries.flatMap(({ id, clientName, skonto }) =>
     skonto === null ? [] : [{ id, clientName, skonto }],
   );
+  // Hidden while empty: none of the chosen invoices takes off a Skonto.
   if (discounts.length === 0) return null;
   return (
     <AlertDialogBody>
@@ -352,7 +352,7 @@ function PressNoticeList({ notices }: { notices: PressNotices }) {
         </SectionError>
       )}
       {notices.unfiled.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-warning bg-warning-soft p-4 text-sm text-warning-soft-foreground">
+        <div className="space-y-2 rounded-lg border border-warning-line bg-warning-soft p-4 text-sm text-warning-soft-foreground">
           <p>
             <span className="font-medium">Beleg ausstehend.</span> Diese Rechnungen sind ausgestellt, ihr
             Original ist aber noch nicht abgelegt. Öffne sie und wähle „Beleg erstellen“; Nummer und Inhalt

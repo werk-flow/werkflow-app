@@ -56,6 +56,49 @@ export async function seedMaintenanceVisitJob(
   return { jobId, planNumber: plan.planNumber };
 }
 
+/** Completes the visit of a job with its one work report as evidence. Returns the visit's due item. */
+export async function completeMaintenanceVisit(
+  input: SeedActor & { jobId: string; completedOn: string },
+): Promise<string> {
+  const admin = createAdminClient();
+  const { data: evidence } = await admin
+    .from('work_artifact_revisions')
+    .select('id, work_artifacts!work_artifact_revisions_artifact_fkey!inner(job_id)')
+    .eq('organization_id', input.orgId)
+    .eq('work_artifacts.job_id', input.jobId)
+    .single()
+    .throwOnError();
+  const { data: due } = await admin
+    .from('maintenance_due_work')
+    .select('id, version')
+    .eq('organization_id', input.orgId)
+    .eq('job_id', input.jobId)
+    .single()
+    .throwOnError();
+  await admin
+    .rpc(
+      'complete_maintenance_visit',
+      rpcArgs('complete_maintenance_visit', {
+        p_organization_id: input.orgId,
+        p_maintenance_due_work_id: due.id,
+        p_expected_version: due.version,
+        p_scope_outcome: 'complete',
+        p_completed_on: input.completedOn,
+        p_work_artifact_revision_ids: [evidence.id],
+        p_reason: 'Wartung vollständig durchgeführt',
+        p_defects: [],
+        p_next_action: null,
+        p_next_action_owner_id: null,
+        p_next_action_target_date: null,
+        p_next_action_note: null,
+        p_actor_id: input.actorId,
+        p_idempotency_key: randomUUID(),
+      }),
+    )
+    .throwOnError();
+  return due.id;
+}
+
 /**
  * One visit of a new customer `customerName`, completed on `businessDate`
  * with its work report as evidence. Returns the plan number the Wartung page
@@ -84,44 +127,12 @@ export async function seedCompletedMaintenanceVisit(
     performedWork: 'Brenner geprüft und gereinigt, Abgaswerte in Ordnung.',
     businessDate: input.businessDate,
   });
-
-  const admin = createAdminClient();
-  const { data: evidence } = await admin
-    .from('work_artifact_revisions')
-    .select('id, work_artifacts!work_artifact_revisions_artifact_fkey!inner(job_id)')
-    .eq('organization_id', input.orgId)
-    .eq('work_artifacts.job_id', visit.jobId)
-    .single()
-    .throwOnError();
-  const { data: due } = await admin
-    .from('maintenance_due_work')
-    .select('id, version')
-    .eq('organization_id', input.orgId)
-    .eq('job_id', visit.jobId)
-    .single()
-    .throwOnError();
-  await admin
-    .rpc(
-      'complete_maintenance_visit',
-      rpcArgs('complete_maintenance_visit', {
-        p_organization_id: input.orgId,
-        p_maintenance_due_work_id: due.id,
-        p_expected_version: due.version,
-        p_scope_outcome: 'complete',
-        p_completed_on: input.businessDate,
-        p_work_artifact_revision_ids: [evidence.id],
-        p_reason: 'Wartung vollständig durchgeführt',
-        p_defects: [],
-        p_next_action: null,
-        p_next_action_owner_id: null,
-        p_next_action_target_date: null,
-        p_next_action_note: null,
-        p_actor_id: input.actorId,
-        p_idempotency_key: randomUUID(),
-      }),
-    )
-    .throwOnError();
-  return { planNumber: visit.planNumber, dueWorkId: due.id };
+  const dueWorkId = await completeMaintenanceVisit({
+    ...actor,
+    jobId: visit.jobId,
+    completedOn: input.businessDate,
+  });
+  return { planNumber: visit.planNumber, dueWorkId };
 }
 
 /** The documents of a visit's Serviceberichte: their type and when they were filed. */

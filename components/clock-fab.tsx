@@ -77,9 +77,11 @@ function statusLine(
   const { state, statusError, retry } = clock;
   if (statusError)
     return (
-      <SectionError className="min-w-0 flex-1" onRetry={() => void retry()}>
-        Der Zeitstatus konnte nicht sicher geladen werden.
-      </SectionError>
+      <SectionError
+        title="Der Zeitstatus konnte nicht sicher geladen werden"
+        className="min-w-0 flex-1"
+        onRetry={() => void retry()}
+      />
     );
   return (
     <p
@@ -240,8 +242,8 @@ export function ClockFAB() {
           isClockedIn,
         })}
         // The dock spans the content column; the app layout reserves its height, so no page control sits under it.
-        // On a phone the button keeps the bottom: a late clock read adds the hot keys' row above, not under it.
-        className="fixed inset-x-0 bottom-0 z-30 flex items-end gap-3 border-t bg-card px-4 py-2 will-change-transform sm:items-center sm:px-6 md:left-64"
+        // On a phone it stands on the tab bar, with its button in the bar's free middle (phone-tab-bar.tsx).
+        className="fixed inset-x-0 bottom-18 z-30 flex min-h-11 items-center gap-3 border-t bg-card px-4 py-2 will-change-transform sm:px-6 md:bottom-0 md:left-62"
         style={{ contain: 'layout style' }}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 self-center sm:flex-row sm:items-center sm:gap-3">
@@ -279,6 +281,7 @@ function ClockHotKeys({
   busy: boolean;
   onActivate: (action: ClockAction) => void;
 }) {
+  // Hidden while empty: the clock button itself stays and opens every action.
   if (hotKeys.length === 0) return null;
   return (
     <div className="flex min-w-0 gap-2">
@@ -319,9 +322,9 @@ function ClockFabButton({
       size="icon"
       label={isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten'}
       className={cn(
-        'size-14 rounded-full shadow-lg [&>[data-slot=spinner]]:size-6',
-        isClockedIn && !isOnBreak && 'bg-success/90 text-success-foreground hover:bg-success',
-        isOnBreak && 'bg-warning/90 text-warning-foreground hover:bg-warning',
+        'absolute top-full left-1/2 mt-2 size-14 -translate-x-1/2 rounded-full shadow-float md:static md:mt-0 md:translate-x-0 [&>[data-slot=spinner]]:size-6',
+        isClockedIn && !isOnBreak && 'bg-success text-success-foreground hover:bg-success',
+        isOnBreak && 'bg-warning text-warning-foreground hover:bg-warning',
       )}
       onClick={onOpen}
       pending={pending}

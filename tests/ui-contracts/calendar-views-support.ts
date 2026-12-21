@@ -1,13 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 export async function openCalendarContract(
   page: Page,
   fixture: 'calendar-board' | 'calendar-day' | 'calendar-month',
 ): Promise<void> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.route('http://localhost/ui-contracts', (route) =>
     route.fulfill({
@@ -23,7 +22,7 @@ export async function openCalendarContract(
   await page.evaluate((name) => {
     window.uiContractFixture = name;
   }, fixture);
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
 }
 
 /** The fixture's calendar region; every lookup below scopes from it or from the portal root. */

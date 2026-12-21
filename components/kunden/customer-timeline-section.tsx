@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@/components/ui/empty-state';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
@@ -62,6 +63,25 @@ interface CustomerTimelineSectionProps {
   onFollowUp: (source: FollowUpSource) => void;
 }
 
+function CustomerTimelineEmpty({ filtered, onReset }: { filtered: boolean; onReset: () => void }) {
+  return filtered ? (
+    <EmptyState
+      size="compact"
+      title="Keine Einträge gefunden."
+      reason="Zu diesem Filter passt kein Eintrag."
+      resetLabel="Alle Einträge zeigen"
+      onReset={onReset}
+    />
+  ) : (
+    <EmptyState
+      size="compact"
+      title="Noch keine Einträge."
+      reason="Zu diesem Kunden ist noch nichts festgehalten."
+      nextStep="Anfragen, Aufträge und Notizen erscheinen hier von selbst."
+    />
+  );
+}
+
 export function CustomerTimelineSection({
   visibleTimeline,
   timelineFilter,
@@ -79,9 +99,10 @@ export function CustomerTimelineSection({
       />
 
       {visibleTimeline.length === 0 ? (
-        <p className="rounded-md border border-dashed px-3 py-4 text-sm text-muted-foreground">
-          Für diesen Filter sind noch keine Einträge vorhanden.
-        </p>
+        <CustomerTimelineEmpty
+          filtered={timelineFilter !== 'all'}
+          onReset={() => onTimelineFilterChange('all')}
+        />
       ) : (
         <ol className="divide-y rounded-lg border bg-card" data-testid="customer-timeline">
           {visibleTimeline.map((item) => (
@@ -140,7 +161,7 @@ function CustomerTimelineHeader({
         ).map(([value, label]) => (
           <Button
             key={value}
-            variant={timelineFilter === value ? 'secondary' : 'ghost'}
+            variant={timelineFilter === value ? 'selected' : 'ghost'}
             size="sm"
             className="h-8"
             aria-pressed={timelineFilter === value}

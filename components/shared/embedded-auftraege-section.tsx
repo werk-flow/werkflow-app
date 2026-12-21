@@ -1,7 +1,7 @@
 'use client';
 
 import { EmptyState } from '@/components/ui/empty-state';
-import { Briefcase, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
@@ -56,7 +56,7 @@ interface CreateControlsInput {
   mutations: ReturnType<typeof useEmbeddedAuftraegeMutations>;
 }
 
-/** The create button and its job or project dialog, both only for admin and office. */
+/** The list's create button, the empty list's, and their job or project dialog, both only for admin and office. */
 function buildCreateControls({
   isAdminOrManager,
   hideProjectCreation,
@@ -70,19 +70,19 @@ function buildCreateControls({
   const { createDialogOpen, setCreateDialogOpen, jobs } = entries;
   const { handleJobCreated, handleProjectCreated } = mutations;
 
+  const label = hideProjectCreation ? 'Auftrag erstellen' : 'Erstellen';
   const createButton = isAdminOrManager ? (
-    hideProjectCreation ? (
-      <Button size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}>
-        <Plus className="size-3.5" />
-        <span className="sr-only sm:not-sr-only">Auftrag erstellen</span>
-      </Button>
-    ) : (
-      <Button size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}>
-        <Plus className="size-3.5" />
-        <span className="sr-only sm:not-sr-only">Erstellen</span>
-      </Button>
-    )
+    <Button size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}>
+      <Plus className="size-3.5" />
+      <span className="sr-only sm:not-sr-only">{label}</span>
+    </Button>
   ) : null;
+  // An empty list offers the same step in words on every width.
+  const createAction = isAdminOrManager ? (
+    <Button variant="outline" onClick={() => setCreateDialogOpen(true)}>
+      {label}
+    </Button>
+  ) : undefined;
 
   const createDialogs = isAdminOrManager ? (
     <>
@@ -112,7 +112,7 @@ function buildCreateControls({
     </>
   ) : null;
 
-  return { createButton, createDialogs };
+  return { createButton, createAction, createDialogs };
 }
 
 export function EmbeddedAuftraegeSection({
@@ -150,7 +150,7 @@ export function EmbeddedAuftraegeSection({
   );
   const sortHandlers = useEmbeddedAuftraegeSortHandlers(listState);
 
-  const { createButton, createDialogs } = buildCreateControls({
+  const { createButton, createAction, createDialogs } = buildCreateControls({
     isAdminOrManager,
     hideProjectCreation,
     members,
@@ -165,11 +165,9 @@ export function EmbeddedAuftraegeSection({
     return (
       <>
         <EmptyState
-          icon={Briefcase}
           title={emptyTitle}
           reason={emptyReason}
-          {...(createButton ? { action: createButton } : { nextStep: 'Aufträge legt das Büro an.' })}
-          className="rounded-lg border border-dashed bg-card"
+          {...(createAction ? { action: createAction } : { nextStep: 'Aufträge legt das Büro an.' })}
         />
         {createDialogs}
       </>
@@ -183,6 +181,7 @@ export function EmbeddedAuftraegeSection({
       sortHandlers={sortHandlers}
       mutations={mutations}
       createButton={createButton}
+      createAction={createAction}
       createDialogs={createDialogs}
       clientMap={clientMap}
       members={members}

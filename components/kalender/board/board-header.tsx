@@ -2,11 +2,16 @@
 
 import { memo, useMemo } from 'react';
 import { cn } from '@/lib/utils';
-import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
+import type { BoardColumn } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { getHolidayContextDays, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
-import { CALENDAR_LAYER_CLASS } from '../surface/layers';
-import { BOARD_COLUMN_MIN_PX, BOARD_NAME_COLUMN_PX } from './types';
+import {
+  BOARD_CORNER_CLASS,
+  BOARD_DAY_HEADING_CLASS,
+  BOARD_HEADER_CLASS,
+  BoardDayHeading,
+  boardGridColumns,
+} from './board-parts';
 
 /** The holiday and closure label per date around the anchor's year, for the header row. */
 export function useBoardHeaderLabels(
@@ -37,18 +42,10 @@ export const BoardHeader = memo(function BoardHeader({
   return (
     <div
       role="row"
-      className={cn('sticky top-0 grid bg-background', CALENDAR_LAYER_CLASS.sticky)}
-      style={{
-        gridTemplateColumns: `${BOARD_NAME_COLUMN_PX}px repeat(${columns.length}, minmax(${scrollable ? BOARD_COLUMN_MIN_PX : 0}px, 1fr))`,
-      }}
+      className={BOARD_HEADER_CLASS}
+      style={{ gridTemplateColumns: boardGridColumns(columns.length, scrollable) }}
     >
-      <div
-        role="columnheader"
-        className={cn(
-          'sticky left-0 flex items-end border-b border-r border-calendar-grid-strong bg-calendar-gutter px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground',
-          CALENDAR_LAYER_CLASS.sticky,
-        )}
-      >
+      <div role="columnheader" className={BOARD_CORNER_CLASS}>
         Mitarbeiter
       </div>
       {columns.map((column) => {
@@ -59,23 +56,25 @@ export const BoardHeader = memo(function BoardHeader({
             role="columnheader"
             data-board-column={column.date}
             className={cn(
-              'relative flex min-w-0 flex-col items-center justify-end gap-0.5 border-b border-r border-calendar-grid px-1 pb-1 pt-1.5',
+              BOARD_DAY_HEADING_CLASS,
               (column.isWeekend || label) && 'bg-calendar-cell-off',
-              column.isToday && 'bg-calendar-today',
+              column.isToday && 'border-x border-x-primary-text',
             )}
             title={label ?? undefined}
           >
-            <span className="text-xs uppercase text-muted-foreground">{WEEKDAY_SHORT[column.weekday]}</span>
-            <span
-              className={cn(
-                'flex size-6 items-center justify-center rounded-full text-sm tabular-nums',
-                column.isToday
-                  ? 'bg-calendar-planning-strong font-semibold text-calendar-planning-strong-foreground'
-                  : 'font-medium',
-              )}
-            >
-              {Number(column.date.slice(8, 10))}
-            </span>
+            <BoardDayHeading
+              weekday={column.weekday}
+              number={
+                <span
+                  className={cn(
+                    'flex size-6 items-center justify-center rounded-full text-sm tabular-nums',
+                    column.isToday ? 'bg-primary-text font-semibold text-background' : 'font-medium',
+                  )}
+                >
+                  {Number(column.date.slice(8, 10))}
+                </span>
+              }
+            />
             {label && (
               <span
                 className="max-w-full truncate text-xs text-calendar-holiday-foreground"

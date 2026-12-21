@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 for (const pauseBeforeSettle of [false, true]) {
   test(`events during a pending route render queue one follow-up${pauseBeforeSettle ? ' after re-enabling' : ''}`, async ({
     page,
   }) => {
     assertWorkspaceTestLock();
-    const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-    if (!bundle) throw new Error('Run through the UI contract runner');
     await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
     await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
     const url = 'http://localhost/ui-contracts';
@@ -21,7 +20,7 @@ for (const pauseBeforeSettle of [false, true]) {
     await page.evaluate(() => {
       window.uiContractFixture = 'route-refresh';
     });
-    await page.addScriptTag({ path: bundle });
+    await loadContractBundle(page);
     await expect(page.getByLabel('Serverstand')).toHaveText('vorher');
     await page.evaluate(() =>
       window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }),
@@ -58,8 +57,6 @@ test('a colleague’s change waits while the user types and refreshes once the f
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through the UI contract runner');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -73,7 +70,7 @@ test('a colleague’s change waits while the user types and refreshes once the f
   await page.evaluate(() => {
     window.uiContractFixture = 'route-refresh';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByLabel('Serverstand')).toHaveText('vorher');
   await page.getByLabel('Notiz').fill('Rückruf vereinbart');
   await page.evaluate(() => window.calendarContract.emit('clients'));
@@ -88,8 +85,6 @@ test('a colleague’s change waits while the user types and refreshes once the f
 
 test('the echo of a save that arrives before its response refreshes nothing', async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through the UI contract runner');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -103,7 +98,7 @@ test('the echo of a save that arrives before its response refreshes nothing', as
   await page.evaluate(() => {
     window.uiContractFixture = 'route-refresh';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
   await page.clock.runFor(151);
   await page.evaluate(() => window.routeRefreshContract.complete(0, 'erster Stand'));
@@ -154,8 +149,6 @@ test('a colleague’s change late in a long own save refreshes once the save’s
   page,
 }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through the UI contract runner');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -169,7 +162,7 @@ test('a colleague’s change late in a long own save refreshes once the save’s
   await page.evaluate(() => {
     window.uiContractFixture = 'route-refresh';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
   await page.clock.runFor(151);
   await page.evaluate(() => window.routeRefreshContract.complete(0, 'erster Stand'));
@@ -197,8 +190,6 @@ test('a colleague’s change late in a long own save refreshes once the save’s
 
 test('a no-event deadline waits for the dialog to close and catches up exactly once', async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through the UI contract runner');
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
@@ -214,7 +205,7 @@ test('a no-event deadline waits for the dialog to close and catches up exactly o
   await page.evaluate(() => {
     window.uiContractFixture = 'route-refresh';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(page.getByLabel('Serverstand')).toHaveText('vorher');
   await page.getByRole('button', { name: 'Dialog öffnen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Aktualisierung zurückhalten' });

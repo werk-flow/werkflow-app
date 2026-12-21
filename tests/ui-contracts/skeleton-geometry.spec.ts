@@ -6,6 +6,7 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from '../audit/support/layout-measure';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
 test('loading geometry catches moved columns and a replaced tab header', async ({ page }) => {
@@ -42,6 +43,46 @@ test('loading geometry catches moved columns and a replaced tab header', async (
       element.replaceWith(element.cloneNode(true));
     });
   expect((await readSkeletonGeometry(page)).headerRetained).toBe(false);
+});
+
+// The rail and the tab bar frame every page: an item that comes late or moves breaks the frame.
+test('loading geometry catches a rail link that comes late and a rail region that moves', async ({
+  page,
+}) => {
+  await page.setContent(`<aside data-shell-region="rail" style="width:248px;height:600px">
+      <div role="banner" style="height:32px">Logo</div>
+      <nav style="height:400px"><a href="/aufgaben" style="display:block;height:30px">Aufgaben</a></nav>
+    </aside>
+    <main><div data-page-body><div data-slot="skeleton" style="width:100px;height:20px"></div></div></main>`);
+  await startSkeletonGeometry(page);
+  await nextFrames(page);
+  const loading = await readSkeletonGeometry(page);
+  await page.getByRole('navigation').evaluate((nav) => {
+    nav.insertAdjacentHTML('beforeend', '<a href="/kunden" style="display:block;height:30px">Kunden</a>');
+  });
+  await nextFrames(page);
+  expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual(['shell:rail:link:/kunden']);
+  await page.getByRole('banner').evaluate((logo) => {
+    logo.style.height = '48px';
+  });
+  await nextFrames(page);
+  await page
+    .getByRole('main')
+    .locator('[data-slot="skeleton"]')
+    .evaluate((element) => element.removeAttribute('data-slot'));
+  await nextFrames(page);
+  await page.getByRole('banner').evaluate((logo) => {
+    logo.style.height = '32px';
+  });
+  await nextFrames(page);
+  const ready = await readSkeletonGeometry(page);
+  const frames = await stopSkeletonGeometry(page);
+  expect(skeletonFrameBreaches(frames, ready).sort()).toEqual([
+    'shell:rail:0',
+    'shell:rail:1',
+    'shell:rail:link:/aufgaben',
+    'shell:rail:link:/kunden',
+  ]);
 });
 
 test('loading geometry ignores the number of loaded list rows', async ({ page }) => {
@@ -271,7 +312,7 @@ test('separate theme recordings do not compare one theme skeleton with the other
     <main><div data-page-body><div data-slot="skeleton"></div></div></main>`);
   const widths: number[] = [];
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+    await switchScheme(page, colorScheme);
     await startSkeletonGeometry(page);
     await nextFrames(page);
     const frame = await readSkeletonGeometry(page);

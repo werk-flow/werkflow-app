@@ -18,7 +18,6 @@ function NoWeekData() {
   return (
     <EmptyState
       size="compact"
-      className="py-4 text-center text-xs"
       title="Keine Daten für diese Woche"
       reason="In dieser Woche ist keine Zeit erfasst."
       nextStep="Gestempelte Zeiten erscheinen hier sofort."
@@ -42,9 +41,10 @@ export function MitarbeiterDetailTimeCards({ liveTime }: MitarbeiterDetailTimeCa
           Aktueller Status
         </SectionTitle>
         {statusError && !statusStale ? (
-          <SectionError onRetry={() => void refetchStatus()}>
-            Der aktuelle Status konnte nicht geladen werden.
-          </SectionError>
+          <SectionError
+            title="Der aktuelle Status konnte nicht geladen werden"
+            onRetry={() => void refetchStatus()}
+          />
         ) : (
           <StaleRegion stale={statusStale} onRetry={refetchStatus} className="space-y-2.5">
             <StatusBadge
@@ -67,21 +67,21 @@ export function MitarbeiterDetailTimeCards({ liveTime }: MitarbeiterDetailTimeCa
             {/* Time breakdown indicators */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-xs">
               <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success-mid" />
                 <span className="text-muted-foreground">Arbeit</span>
                 <span className="font-medium tabular-nums">
                   {formatDuration(memberBreakdown.workMinutes)}
                 </span>
               </span>
               <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-warning" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-warning-mid" />
                 <span className="text-muted-foreground">Pause</span>
                 <span className="font-medium tabular-nums">
                   {memberBreakdown.breakMinutes > 0 ? formatDuration(memberBreakdown.breakMinutes) : '0 Min.'}
                 </span>
               </span>
               <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-info" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-info-mid" />
                 <span className="text-muted-foreground">Überstunden heute</span>
                 <span className="font-medium tabular-nums">
                   {!todayTarget
@@ -113,9 +113,10 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
         Anwesenheit & Stunden
       </SectionTitle>
       {weekError && !weekStale ? (
-        <SectionError onRetry={() => void refetchWeek()}>
-          Die Stunden dieser Woche konnten nicht geladen werden.
-        </SectionError>
+        <SectionError
+          title="Die Stunden dieser Woche konnten nicht geladen werden"
+          onRetry={() => void refetchWeek()}
+        />
       ) : weekData.length > 0 ? (
         <StaleRegion stale={weekStale} onRetry={refetchWeek}>
           <WeeklyHoursChart
@@ -141,7 +142,7 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
  * one failure surface.
  */
 function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDetailLiveTime }) {
-  const { status, weekLoading, weekError, weekStale, targetsStale, refetchWeek } = liveTime;
+  const { weekLoading, weekError, weekStale, targetsStale, refetchWeek } = liveTime;
   const { todayTarget, todayTargetMinutes, todayTargetHint, memberBreakdown, dailyPercentage } = liveTime;
   const noTargetReason = todayTarget ? getNoTargetReason(todayTarget) : null;
   const weekFailed = weekError !== null || weekStale;
@@ -167,19 +168,12 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
             : formatDuration(memberBreakdown.workMinutes)}
         </span>
       </div>
-      <Progress
-        value={dailyPercentage}
-        label="Tagesfortschritt"
-        className="h-2"
-        indicatorClassName={cn('bg-success', status?.status === 'working' && 'opacity-80')}
-      />
+      <Progress value={dailyPercentage} label="Tagesfortschritt" className="h-2" tone="success" />
       {noTargetReason && (
         <p className="text-xs text-muted-foreground">{noTargetReason} – heute keine Sollarbeitszeit.</p>
       )}
       {targetReadFailed && (
-        <SectionError onRetry={() => void refetchWeek()}>
-          Das Tagesziel konnte nicht geladen werden.
-        </SectionError>
+        <SectionError title="Das Tagesziel konnte nicht geladen werden" onRetry={() => void refetchWeek()} />
       )}
       {todayTargetHint && <p className="text-xs text-muted-foreground">{todayTargetHint}</p>}
     </StaleRegion>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, Clock } from 'lucide-react';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { LiveDot } from '@/components/ui/live-dot';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,24 +17,15 @@ import { StaleRegion } from '@/components/shared/stale-region';
 
 function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'activeWorkers'>) {
   return (
-    <div className="rounded-md border border-success/40 bg-success-soft/80 p-3">
+    <div className="rounded-md border bg-panel p-3">
       <div className="mb-2 flex items-center gap-2">
-        <span className="relative inline-flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
-        </span>
-        <p className="text-xs font-semibold uppercase tracking-wide text-success-soft-foreground">
-          Aktiv in Arbeit
-        </p>
+        <LiveDot />
+        <p className="text-xs font-semibold uppercase tracking-wide">Aktiv in Arbeit</p>
       </div>
       <div className="space-y-2">
         {activeWorkers.map((worker) => (
-          <div key={worker.userId} className="flex items-center gap-3 rounded-md bg-background/80 px-3 py-2">
-            <PersonAvatar
-              person={worker.person}
-              className="size-8"
-              fallbackClassName="bg-success-soft text-xs font-medium text-success-soft-foreground"
-            />
+          <div key={worker.userId} className="flex items-center gap-3 rounded-md bg-background px-3 py-2">
+            <PersonAvatar person={worker.person} className="size-8" fallbackClassName="text-xs font-medium" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{worker.name}</p>
               <p className="text-xs text-muted-foreground">
@@ -60,7 +52,7 @@ function JobDetailTimeProgress({ totalMinutes, progressTargetMinutes }: JobDetai
   const overrunMinutes = totalMinutes > progressTargetMinutes ? totalMinutes - progressTargetMinutes : 0;
 
   return (
-    <div className="rounded-md border bg-panel/30 p-3">
+    <div className="rounded-md border bg-panel p-3">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Fortschritt nach Arbeitsaufwand</p>
@@ -90,18 +82,9 @@ function JobDetailEmployeeMinutes({ perEmployeeMinutes }: Pick<JobDetailTimeSumm
         {perEmployeeMinutes.map((emp) => (
           <div key={emp.userId} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
             <div className="flex min-w-0 items-center gap-2">
-              <PersonAvatar
-                person={emp.person}
-                className="size-7"
-                fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
-              />
+              <PersonAvatar person={emp.person} className="size-7" fallbackClassName="text-xs font-medium" />
               <span className="truncate font-medium">{emp.name}</span>
-              {emp.isLive && (
-                <span className="relative inline-flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
-                </span>
-              )}
+              {emp.isLive && <LiveDot />}
             </div>
             <span className="shrink-0 tabular-nums text-muted-foreground">
               {formatDurationOrDash(Math.round(emp.minutes))}
@@ -147,11 +130,7 @@ function JobDetailSessionTimeline({
             const member = sessionPeople.get(session.clockIn.userId);
             return (
               <div key={session.clockIn.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <PersonAvatar
-                  person={member}
-                  className="size-7"
-                  fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
-                />
+                <PersonAvatar person={member} className="size-7" fallbackClassName="text-xs font-medium" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{getSessionPersonName(member)}</p>
                   <p className="text-xs text-muted-foreground">
@@ -226,7 +205,7 @@ export function JobDetailTimeCard({
               progressTargetMinutes={progressTargetMinutes}
             />
           ) : (
-            <div className="rounded-md border border-dashed bg-panel/20 p-3">
+            <div className="rounded-md border border-dashed bg-panel p-3">
               <p className="text-xs font-medium text-muted-foreground">
                 Kein geplanter Arbeitsaufwand hinterlegt.
               </p>

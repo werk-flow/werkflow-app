@@ -94,7 +94,8 @@ test('a chosen file shows at once, a refused one says why, and the message takes
   await expect(card).not.toHaveAttribute('data-unconfirmed');
   await expect(card.getByRole('button', { name: 'Lieferschein 4711.pdf öffnen' })).toBeVisible();
 
-  // A refused message takes its files back into the draft.
+  // A refused message takes its files back into the draft. The turn answered, so its stream ended.
+  await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   await choose(page, [pdf('Rechnung.pdf')]);
   await finishUpload(page, '00000000-0000-4000-8000-0000000000f2', 1);
@@ -697,4 +698,65 @@ test('a new chat takes its files along once saved, and a refusal after sign-out 
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.calls.length)).toBe(before + 1);
   await expect(composer(page)).toHaveValue('');
+});
+
+test('only the final failed question is sent again, alone, and the draft keeps its text and files', async ({
+  page,
+}) => {
+  const text = 'Wann ist der nächste Termin?';
+  const failure = 'Die Verbindung zu WerkFlow KI ist abgebrochen.';
+  const saved: AiThreadWindow = {
+    hasOlder: false,
+    messages: [
+      {
+        key: 'first:user',
+        sequence: 1,
+        role: 'user',
+        status: 'complete',
+        text: 'Wo ist die Baustelle?',
+        failure: null,
+      },
+      {
+        key: 'first:assistant',
+        sequence: 2,
+        role: 'assistant',
+        status: 'failed',
+        text: '',
+        failure: 'Die Antwort hat zu lange gedauert und wurde abgebrochen.',
+      },
+      { key: 'last:user', sequence: 3, role: 'user', status: 'complete', text, failure: null },
+      { key: 'last:assistant', sequence: 4, role: 'assistant', status: 'failed', text: '', failure },
+    ],
+  };
+  await page.addInitScript(
+    ([id, thread]) => {
+      window.uiContractKiWindows = { [id]: thread };
+    },
+    [THREAD_A, saved] as const,
+  );
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const threads = page.getByRole('complementary', { name: 'Chats' });
+  const open = threads.getByRole('link', { name: 'Material für die Heizung' });
+  await open.click();
+  const resend = timeline(page).getByRole('button', { name: 'Erneut senden', exact: true });
+  await expect(resend).toHaveCount(1);
+  const last = timeline(page).getByRole('status').filter({ hasText: failure });
+  await expect(last.getByRole('button', { name: 'Erneut senden' })).toBeVisible();
+  await expect(last).toContainText('Die Antwort konnte nicht fertig werden');
+  await expect(last).toContainText('Deine Frage ist gespeichert, und es wurde nichts angelegt.');
+
+  await composer(page).fill('Mein Entwurf');
+  await choose(page, [pdf('Aufmaß.pdf')]);
+  await finishUpload(page, FILE_ID, 1);
+  await expect(attached(page).getByRole('status')).toHaveCount(0);
+  await resend.click();
+  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([
+    expect.objectContaining({ threadId: THREAD_A, text, fileIds: [] }),
+  ]);
+  // The answer runs at once; the draft the person was writing keeps its text and its file.
+  await expect(page.getByRole('status').filter({ hasText: 'Schreibt …' })).toBeVisible();
+  await expect(timeline(page).getByRole('button', { name: 'Stopp', exact: true })).toBeVisible();
+  await expect(resend).toHaveCount(0);
+  await expect(composer(page)).toHaveValue('Mein Entwurf');
+  await expect(attached(page).getByText('Aufmaß.pdf')).toBeVisible();
 });

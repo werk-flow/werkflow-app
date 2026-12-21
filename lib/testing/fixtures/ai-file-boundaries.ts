@@ -60,7 +60,7 @@ world.rpc = (call) => {
     if (index >= 0) files().splice(index, 1);
     return { data: null, error: null };
   }
-  if (call.name === 'start_ai_turn_with_files') {
+  if (call.name === 'start_ai_turn_declining_cards') {
     // One transaction, as the SQL function: a refusal leaves nothing behind.
     const thread = tableRows(world, 'ai_threads').find((row) => row.id === args.p_thread_id);
     if (thread && (thread.user_id !== args.p_user_id || thread.organization_id !== args.p_organization_id))
@@ -300,7 +300,7 @@ for (const [mimeType, size, error] of [
     await postTurn('Lies den Lieferschein.', { commandId, fileIds: [twoPages.fileId] })
   ).text();
   await Promise.all(world.pending);
-  const attach = world.rpcCalls.find((call) => call.name === 'start_ai_turn_with_files');
+  const attach = world.rpcCalls.find((call) => call.name === 'start_ai_turn_declining_cards');
   assert.equal(attach?.args.p_user_id, CALLER_ID, 'the turn names the session person');
   assert.equal(attach?.args.p_organization_id, ORGANIZATION_A, "the turn names the session's organization");
   const started = startedSchema.parse(JSON.parse(body.split('\n')[0] ?? ''));

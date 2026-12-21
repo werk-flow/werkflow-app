@@ -20,7 +20,7 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
   return [
     {
       label: 'Projektnummer',
-      value: <span className="font-mono text-xs">{liveProject.projectNumber}</span>,
+      value: <span className="tabular-nums text-xs">{liveProject.projectNumber}</span>,
     },
     ...projectTextFields(options),
     {

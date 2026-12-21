@@ -2,9 +2,11 @@ import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets'
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { AttentionOverview } from '@/lib/attention/types';
 import { VACATION_STATUS_LABELS } from '@/lib/vacation/types';
 import { formatVacationDays } from '@/lib/vacation/balance';
@@ -16,24 +18,7 @@ export function AufgabenOwnRequestsSection({
   ownRequests: AttentionOverview['ownRequests'];
 }) {
   return (
-    <section className="space-y-4" aria-labelledby="meine-antraege-heading">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="meine-antraege-heading" className="text-sm font-semibold">
-          Meine Anträge
-        </h2>
-        <Link
-          href="/zeiterfassung"
-          className={cn(
-            'text-sm text-primary-text hover:underline',
-            PRESS_FEEDBACK_CLASS,
-            FIELD_WORKER_TARGET_CLASS,
-            'field-worker-link',
-          )}
-        >
-          Zur Zeiterfassung
-        </Link>
-      </div>
-
+    <AufgabenOwnRequestsFrame>
       {ownRequests.length === 0 ? (
         <EmptyState
           size="compact"
@@ -64,6 +49,33 @@ export function AufgabenOwnRequestsSection({
           ))}
         </Card>
       )}
+    </AufgabenOwnRequestsFrame>
+  );
+}
+
+/** „Meine Anträge“ and its way to the time tracking above the requests; `loading` holds the link's place. */
+export function AufgabenOwnRequestsFrame({ loading, children }: { loading?: boolean; children: ReactNode }) {
+  const target = cn(FIELD_WORKER_TARGET_CLASS, 'field-worker-link');
+  return (
+    <section className="space-y-4" aria-labelledby="meine-antraege-heading">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="meine-antraege-heading" className="text-sm font-semibold">
+          Meine Anträge
+        </h2>
+        {loading ? (
+          <Skeleton className={cn('text-sm', target)}>
+            <span className="invisible">Zur Zeiterfassung</span>
+          </Skeleton>
+        ) : (
+          <Link
+            href="/zeiterfassung"
+            className={cn('text-sm text-primary-text hover:underline', PRESS_FEEDBACK_CLASS, target)}
+          >
+            Zur Zeiterfassung
+          </Link>
+        )}
+      </div>
+      {children}
     </section>
   );
 }

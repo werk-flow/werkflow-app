@@ -70,14 +70,25 @@ export function Example({ label, children }: { label: string; children: ReactNod
 }
 
 /** A box that a layer, a banner or a page frame fills as it fills the screen in the app. */
-export function Stage({ height, children }: { height: number; children?: ReactNode }) {
+export function Stage({
+  height,
+  shellWidth,
+  children,
+}: {
+  height: number;
+  shellWidth?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div
       data-testid="stage"
+      // Shell overlays sit outside PageBody and supply their own phone gutters.
+      className={shellWidth ? 'max-md:-mx-4 sm:max-md:-mx-6' : undefined}
       style={{
         background: 'var(--muted)',
         border: '1px solid var(--border)',
-        borderRadius: 'var(--radius)',
+        borderInlineWidth: shellWidth ? 0 : undefined,
+        borderRadius: 'var(--radius-lg)',
         height,
         overflow: 'hidden',
         position: 'relative',

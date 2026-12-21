@@ -1,4 +1,3 @@
-import { CircleCheck, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -35,19 +34,13 @@ type EmptyStateNext =
   | { done: true; action?: never; nextStep?: never; onReset?: never; resetLabel?: never };
 
 export type EmptyStateProps = EmptyStateCopy &
-  EmptyStateNext &
-  (
-    | {
-        /** The block where the rows of a list or page region would be. The default. */
-        size?: 'region';
-        icon?: LucideIcon;
-      }
-    | {
-        /** One muted line inside a card section: no icon, no padding block. */
-        size: 'compact';
-        icon?: never;
-      }
-  );
+  EmptyStateNext & {
+    /**
+     * `region`, the default, is the block where the rows of a list or page region would be; `compact`
+     * one paragraph inside a card section.
+     */
+    size?: 'region' | 'compact';
+  };
 
 const DEFAULT_RESET_LABEL = 'Filter zurücksetzen';
 
@@ -63,17 +56,16 @@ function asSentence(title: string): string {
  * an `onReset` for a search or filter that matched nothing, or `done` for a
  * list that is empty because its work is done, such as Aufgaben.
  *
- * Two sizes: `region` (the default) is the block where the rows of a list or
- * page region would be; `compact` is one muted line for an empty list inside
- * a card section.
+ * It starts at the left edge, where the rows would. Its button is an
+ * `outline` one: the view's filled button stays the page's own.
  */
 export function EmptyState(props: EmptyStateProps): ReactElement {
   const words = props.nextStep ? `${props.reason} ${props.nextStep}` : props.reason;
   const resetLabel = props.resetLabel ?? DEFAULT_RESET_LABEL;
   if (props.size === 'compact')
     return (
-      <p data-slot="empty-state" className={cn('text-sm text-muted-foreground', props.className)}>
-        {asSentence(props.title)} {words}
+      <p data-slot="empty-state" className={cn('text-action text-muted-foreground', props.className)}>
+        <span className="font-medium text-foreground">{asSentence(props.title)}</span> {words}
         {props.action ? <> {props.action}</> : null}
         {props.onReset ? (
           <>
@@ -82,7 +74,7 @@ export function EmptyState(props: EmptyStateProps): ReactElement {
               type="button"
               data-slot="empty-state-reset"
               onClick={props.onReset}
-              className="rounded-sm text-primary-text underline underline-offset-2 outline-none hover:text-primary-text-hover focus-visible:ring-2 focus-visible:ring-ring/50 active:text-primary-text-active"
+              className="rounded-sm text-primary-text underline underline-offset-2 focus-control"
             >
               {resetLabel}
             </button>
@@ -90,26 +82,18 @@ export function EmptyState(props: EmptyStateProps): ReactElement {
         ) : null}
       </p>
     );
-  const Icon = props.icon ?? (props.done ? CircleCheck : undefined);
   return (
     <div
       data-slot="empty-state"
-      className={cn('flex flex-col items-center justify-center px-4 py-12 text-center', props.className)}
+      className={cn('flex flex-col items-start gap-1.5 py-4 wrap-anywhere', props.className)}
     >
-      {Icon && (
-        <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-muted">
-          <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
-        </div>
-      )}
-      <p className="text-base font-semibold">{props.title}</p>
-      <p className="mt-1 max-w-sm text-sm text-muted-foreground">{words}</p>
-      {props.action && <div className="mt-4">{props.action}</div>}
+      <p className="text-sm font-semibold">{props.title}</p>
+      <p className="max-w-md text-action text-muted-foreground">{words}</p>
+      {props.action && <div className="mt-1.5">{props.action}</div>}
       {props.onReset && (
-        <div className="mt-4">
-          <Button variant="outline" data-slot="empty-state-reset" onClick={props.onReset}>
-            {resetLabel}
-          </Button>
-        </div>
+        <Button variant="outline" data-slot="empty-state-reset" className="mt-1.5" onClick={props.onReset}>
+          {resetLabel}
+        </Button>
       )}
     </div>
   );

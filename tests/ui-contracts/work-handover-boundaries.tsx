@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { WorkHandoverNextStep } from '@/components/auftraege/handover/work-handover-next-step';
 import { WorkHandoverSection } from '@/components/auftraege/handover/work-handover-review';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 
@@ -76,7 +77,10 @@ export function WorkHandoverContractFixture(): React.JSX.Element {
   return (
     <main>
       <h1>Komponentenverträge</h1>
-      <WorkHandoverSection initialWorkspace={workspace} workHref="/auftraege/AUF-2026-163" />
+      <WorkHandoverSection
+        initialWorkspace={workspace}
+        nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href="/auftraege/AUF-2026-163" />}
+      />
     </main>
   );
 }

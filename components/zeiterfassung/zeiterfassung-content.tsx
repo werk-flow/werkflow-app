@@ -1,6 +1,6 @@
 'use client';
 
-import { CountBadge } from '@/components/ui/badge';
+import { TabCount } from '@/components/ui/page-tab-label';
 import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -66,7 +66,7 @@ export function ZeiterfassungContent({
   members = [],
   initialOverview,
 }: ZeiterfassungContentProps) {
-  // Approvals only: the tab shows time and vacation approvals, so its badge
+  // Approvals only: the tab shows time and vacation approvals, so its total
   // counts exactly those (P1-06's documented undercount is resolved here).
   const { approvalsCount } = useAttentionCounts();
 
@@ -75,16 +75,14 @@ export function ZeiterfassungContent({
 
   return (
     <Tabs defaultValue={activeInitialTab} className="w-full">
-      <TabsList className="gap-1">
+      <TabsList viewSwitch aria-label="Zeitansichten">
         <TabsTrigger value="overview">Übersicht</TabsTrigger>
         {hasApprovalSurface ? (
-          <TabsTrigger value="approvals" className="group">
+          <TabsTrigger value="approvals">
             Anträge
             {approvalsCount > 0 && (
               <>
-                <CountBadge tone="tab" className="ml-1" aria-hidden="true">
-                  {approvalsCount}
-                </CountBadge>
+                <TabCount aria-hidden>{approvalsCount}</TabCount>
                 <span className="sr-only">{`${approvalsCount} ausstehende Freigaben`}</span>
               </>
             )}
@@ -102,9 +100,7 @@ export function ZeiterfassungContent({
             initialOverview={initialOverview}
           />
         ) : (
-          <RegionLoadError title="Deine Arbeitszeit konnte nicht geladen werden">
-            Stempelstatus und Wochenübersicht sind gerade nicht abrufbar. Versuche es in einem Moment erneut.
-          </RegionLoadError>
+          <RegionLoadError title="Deine Arbeitszeit konnte nicht geladen werden" />
         )}
       </TabsContent>
 

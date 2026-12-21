@@ -1,7 +1,15 @@
 import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
 
 import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
+
+// The theme's own steps (app/globals.css). Without them a step counts as a text colour, and the
+// colour beside it drops it.
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: { text: ['action', 'greeting', 'figure-entry', 'figure-row', 'figure-key', 'figure-running'] },
+  },
+});
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -121,6 +129,24 @@ export function formatGermanDate(value: string | null | undefined, options?: Mis
 export function formatGermanDateRange(startDate: string, endDate: string): string {
   if (startDate === endDate) return formatGermanDate(startDate);
   return `${formatGermanDate(startDate)} – ${formatGermanDate(endDate)}`;
+}
+
+/** One end of a range of days: its day of the month, and its month as the range writes it. */
+type RangeDay = { day: number | string; month: string };
+
+/**
+ * A range of days as the signed-off design writes it. Days of one month share it, joined by an en dash
+ * without spaces: „12.–18. Januar“, „12.–16.01.“. Across months each day keeps its own month: „29. Dezember
+ * – 4. Januar“ with month names, „29.12.–02.01.“ with numbers. Full dates use formatGermanDateRange.
+ */
+export function formatDayRange(start: RangeDay, end: RangeDay, months: 'names' | 'numbers'): string {
+  if (months === 'names')
+    return start.month === end.month
+      ? `${start.day}.–${end.day}. ${end.month}`
+      : `${start.day}. ${start.month} – ${end.day}. ${end.month}`;
+  return start.month === end.month
+    ? `${start.day}.–${end.day}.${end.month}.`
+    : `${start.day}.${start.month}.–${end.day}.${end.month}.`;
 }
 
 /** 13.09.2026, 08:15 in Europe/Berlin, independent of the browser's time zone. */

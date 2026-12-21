@@ -89,7 +89,7 @@ function ServiceCaseDetailHeader({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm text-muted-foreground">{item.caseNumber}</span>
+            <span className="tabular-nums text-sm text-muted-foreground">{item.caseNumber}</span>
             <StatusPill domain="serviceCase" state={item.status}>
               {SERVICE_CASE_STATUS_LABELS[item.status]}
             </StatusPill>
@@ -130,7 +130,7 @@ function ServiceCaseDocuments({
   documentsLoadFailed: boolean;
 }): ReactElement {
   return documentsLoadFailed ? (
-    <RegionLoadError>Dokumente und Bilder konnten nicht geladen werden.</RegionLoadError>
+    <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   ) : (
     <ContextualDocumentsSection
       title="Dokumente & Bilder"
@@ -167,8 +167,8 @@ export function ServiceCaseDetailContent({
   return (
     <div className="space-y-6">
       {live.isStale && (
-        <SectionError onRetry={live.replace}>
-          Der Servicefall konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.
+        <SectionError title="Der Servicefall konnte nicht aktualisiert werden" onRetry={live.replace}>
+          Angezeigt wird der letzte bekannte Stand.
         </SectionError>
       )}
       <ServiceCaseDetailHeader

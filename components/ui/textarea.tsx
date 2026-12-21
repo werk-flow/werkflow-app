@@ -31,7 +31,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<'tex
         aria-invalid={ariaInvalid ?? (field?.invalid || undefined)}
         aria-required={ariaRequired ?? (field?.required || undefined)}
         className={cn(
-          'flex field-sizing-content min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-field disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:ring-destructive/40',
+          'flex field-sizing-content min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-field disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-sm',
           className,
         )}
         {...props}

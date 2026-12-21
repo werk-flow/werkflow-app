@@ -1,4 +1,9 @@
-import { AI_RECEIPT_TEXT_MAX, AI_RECEIPT_UNITS, type AiThreadRow } from '@/lib/ai/thread-types';
+import {
+  AI_FIELD_CHECKS,
+  AI_RECEIPT_TEXT_MAX,
+  AI_RECEIPT_UNITS,
+  type AiThreadRow,
+} from '@/lib/ai/thread-types';
 import { z } from '@/lib/zod';
 
 // The rows of a WerkFlow KI thread besides its messages (werk-flow/werkflow-planning#533):
@@ -25,6 +30,7 @@ const approvalSchema = z.object({
         label: z.string().max(100),
         value: z.string().max(2000),
         change: z.enum(['added', 'removed']).optional(),
+        check: z.enum(AI_FIELD_CHECKS).optional(),
       }),
     )
     .max(20),

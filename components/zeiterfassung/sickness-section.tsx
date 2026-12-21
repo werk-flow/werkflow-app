@@ -1,5 +1,6 @@
 'use client';
 
+import { KindIcon } from '@/components/ui/kind-icon';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useState } from 'react';
 import { Thermometer } from 'lucide-react';
@@ -68,7 +69,7 @@ export function SicknessSection() {
 
       {/* A failed first read is a failure with retry, never an empty card. */}
       {loadFailed ? (
-        <SectionError onRetry={view.replace}>Die Krankmeldungen konnten nicht geladen werden.</SectionError>
+        <SectionError title="Die Krankmeldungen konnten nicht geladen werden" onRetry={view.replace} />
       ) : (
         <SicknessReportCard
           isLoading={isLoading}
@@ -141,9 +142,7 @@ function SicknessReportCard({
           </div>
         ) : (
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
-              <Thermometer className="h-6 w-6 text-muted-foreground" />
-            </div>
+            <KindIcon kind="sickness" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">Krank oder verhindert?</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -151,6 +150,7 @@ function SicknessReportCard({
               </p>
               <div className="mt-3">
                 <Button
+                  variant="outline"
                   size="sm"
                   className="gap-1.5"
                   onClick={onReport}

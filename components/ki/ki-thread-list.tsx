@@ -1,19 +1,19 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import {
+  ChatHistoryGroup,
+  ChatHistoryItem,
+  ChatHistoryLink,
+  ChatHistoryList,
+} from '@/components/shared/chat-page';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { type AiThreadSummary, kiThreadHref } from '@/lib/ai/thread-types';
+import { opensInPlace } from '@/lib/ai/chat-opening';
+import { type AiThreadSummary, kiThreadHref, UNTITLED_THREAD } from '@/lib/ai/thread-types';
+import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-import { cn } from '@/lib/utils';
-
-/** A plain press opens in place; one that asks for a new tab or window keeps the browser's default. */
-function opensInPlace(event: React.MouseEvent): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
 
 /** Tells which listed threads are in view as they come and go, and drops them all when the list leaves. */
 function useThreadsInView(
@@ -47,15 +47,63 @@ function useThreadsInView(
   }, [listRef, threads, onVisible, onHidden]);
 }
 
+/** One thread of the list; `pressedRef` holds the thread a mouse's pointer-down already opened. */
+function KiThreadRow({
+  thread,
+  label,
+  current,
+  pressedRef,
+  onOpen,
+  onIntent,
+}: {
+  thread: AiThreadSummary;
+  label: string;
+  current: boolean;
+  pressedRef: React.RefObject<string | null>;
+  onOpen: (threadId: string) => void;
+  onIntent: (threadId: string) => void;
+}): React.JSX.Element {
+  'use memo';
+  return (
+    <ChatHistoryItem>
+      <ChatHistoryLink
+        href={kiThreadHref(thread.id)}
+        title={thread.title ?? UNTITLED_THREAD}
+        threadId={thread.id}
+        when={{ label, dateTime: thread.updatedAt }}
+        preview={thread.preview}
+        waiting={thread.waiting.length > 0}
+        current={current}
+        {...rowIntentPrefetch(() => onIntent(thread.id))}
+        onPointerDown={(event) => {
+          pressedRef.current = null;
+          if (event.pointerType !== 'mouse' || !opensInPlace(event)) return;
+          pressedRef.current = thread.id;
+          onOpen(thread.id);
+        }}
+        onClick={(event) => {
+          if (!opensInPlace(event)) return;
+          event.preventDefault();
+          // A key's click carries no press count; it always opens.
+          if (event.detail === 0 || pressedRef.current !== thread.id) onOpen(thread.id);
+          pressedRef.current = null;
+        }}
+      />
+    </ChatHistoryItem>
+  );
+}
+
 /**
- * The person's threads. A mouse opens one on pointer-down, a tap or a key on
- * click (brief non-negotiable 2): a touch that starts a scroll must not open a
- * thread. Each thread in view, and first the one the pointer moves over or the
- * keyboard focuses, reads its window ahead (use-thread-prefetch.ts).
+ * The person's threads, grouped by their last activity on the desktop. A mouse
+ * opens one on pointer-down, a tap or a key on click (brief non-negotiable 2):
+ * a touch that starts a scroll must not open a thread. Each thread in view,
+ * and first the one the pointer moves over or the keyboard focuses, reads its
+ * window ahead (use-thread-prefetch.ts).
  */
 export function KiThreadList({
   threads,
   currentThreadId,
+  now,
   hasMore,
   loadingMore,
   onOpen,
@@ -66,6 +114,8 @@ export function KiThreadList({
 }: {
   threads: readonly AiThreadSummary[];
   currentThreadId: string | null;
+  /** The instant the list groups by: the server's while the page hydrates, then the minute. */
+  now: number;
   hasMore: boolean;
   loadingMore: boolean;
   onOpen: (threadId: string) => void;
@@ -77,54 +127,36 @@ export function KiThreadList({
   'use memo';
   const listRef = useRef<HTMLUListElement>(null);
   // The thread a pointer-down opened: its click that follows opens nothing more.
-  const pressed = useRef<string | null>(null);
+  const pressedRef = useRef<string | null>(null);
   useThreadsInView(listRef, threads, onVisible, onHidden);
   if (threads.length === 0)
     return (
       <EmptyState
-        size="compact"
-        title="Noch keine Chats."
-        reason="Du hast noch nichts gefragt."
-        nextStep="Stell unten deine erste Frage."
+        className="py-3 md:px-3"
+        title="Noch keine Chats"
+        reason="Deine Chats erscheinen hier,"
+        nextStep="sobald du unten etwas fragst."
       />
     );
   return (
     <nav aria-label="Chats" className="space-y-2">
-      <ul ref={listRef} className="space-y-1">
-        {threads.map((thread) => (
-          <li key={thread.id}>
-            <Link
-              href={kiThreadHref(thread.id)}
-              prefetch={false}
-              data-thread-id={thread.id}
-              aria-current={thread.id === currentThreadId ? 'page' : undefined}
-              {...rowIntentPrefetch(() => onIntent(thread.id))}
-              onPointerDown={(event) => {
-                pressed.current = null;
-                if (event.pointerType !== 'mouse' || !opensInPlace(event)) return;
-                pressed.current = thread.id;
-                onOpen(thread.id);
-              }}
-              onClick={(event) => {
-                if (!opensInPlace(event)) return;
-                event.preventDefault();
-                // A key's click carries no press count; it always opens.
-                if (event.detail === 0 || pressed.current !== thread.id) onOpen(thread.id);
-                pressed.current = null;
-              }}
-              className={cn(
-                'block truncate rounded-md px-3 py-1.5 text-sm transition-colors',
-                PRESS_FEEDBACK_CLASS,
-                thread.id === currentThreadId
-                  ? 'bg-accent font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-hover/60 hover:text-foreground',
-              )}
-            >
-              {thread.title ?? 'Neuer Chat'}
-            </Link>
-          </li>
+      <ChatHistoryList ref={listRef}>
+        {groupChats(threads, new Date(now)).map(({ group, chats }) => (
+          <ChatHistoryGroup key={group} label={CHAT_GROUP_LABELS[group]}>
+            {chats.map(({ chat: thread, label }) => (
+              <KiThreadRow
+                key={thread.id}
+                thread={thread}
+                label={label}
+                current={thread.id === currentThreadId}
+                pressedRef={pressedRef}
+                onOpen={onOpen}
+                onIntent={onIntent}
+              />
+            ))}
+          </ChatHistoryGroup>
         ))}
-      </ul>
+      </ChatHistoryList>
       {hasMore && (
         <Button variant="link" pending={loadingMore} onClick={onLoadMore}>
           Ältere Chats laden

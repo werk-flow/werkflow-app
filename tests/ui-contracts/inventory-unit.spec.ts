@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // The unit list in the catalog (docs/features/inventory.md, "Units"): an
 // article saved before the list with a unit outside it shows „Einheit
@@ -54,11 +55,12 @@ test('the form marks a unit outside the list, focuses it and saves only after a 
   expect(await saves(page)).toEqual(['piece']);
 });
 
-test('captures of the marked catalog row and form, phone and desktop, light and dark', async ({ page }) => {
-  for (const width of [1280, 375]) {
-    for (const colorScheme of ['light', 'dark'] as const) {
+// One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
+for (const width of [1280, 375]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`captures of the marked catalog row and form at ${width} px, ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
+      await switchScheme(page, colorScheme);
       await openUnitFixture(page);
       await expect(page.getByLabel(`Karte ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
       await page.screenshot({
@@ -68,6 +70,6 @@ test('captures of the marked catalog row and form, phone and desktop, light and 
       const dialog = await submitLegacyArticle(page);
       await expect(dialog.getByText(UNIT_ERROR)).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`form-${width}-${colorScheme}.png`) });
-    }
+    });
   }
-});
+}

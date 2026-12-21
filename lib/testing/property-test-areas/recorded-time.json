@@ -19,6 +19,7 @@
     "lib/time-tracking/helpers.ts",
     "lib/time-tracking/live-totals.ts",
     "lib/time-tracking/member-day.ts",
+    "lib/time-tracking/review-save-echo.ts",
     "lib/time-tracking/segments.ts",
     "lib/time-tracking/settings.ts",
     "lib/time-tracking/standby-rule.ts",

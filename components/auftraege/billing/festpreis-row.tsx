@@ -32,7 +32,7 @@ export function FestpreisRow({
     <div
       role="group"
       aria-label={`Festpreis: ${festpreis.name}`}
-      className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs"
+      className="space-y-3 rounded-lg border bg-card p-4 text-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium whitespace-pre-line wrap-anywhere">{festpreis.name}</p>

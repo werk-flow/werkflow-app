@@ -30,7 +30,7 @@ export function EntityLinkCard({
       <PlainButton
         type="button"
         className={`w-full rounded-lg border border-dashed bg-card p-4 text-left ${
-          isClickable ? 'cursor-pointer transition-colors hover:border-primary/50 hover:bg-hover/30' : ''
+          isClickable ? 'cursor-pointer transition-colors hover:border-input hover:bg-hover' : ''
         }`}
         onClick={onEmptyClick}
         disabled={!isClickable}
@@ -47,7 +47,7 @@ export function EntityLinkCard({
     <Link
       href={href}
       className={cn(
-        'block rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-hover/30',
+        'block rounded-lg border bg-card p-4 transition-colors hover:border-input hover:bg-hover',
         PRESS_FEEDBACK_CLASS,
       )}
     >

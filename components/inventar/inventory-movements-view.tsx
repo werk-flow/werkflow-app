@@ -1,7 +1,5 @@
 'use client';
 
-import { History } from 'lucide-react';
-
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SkeletonColumn } from '@/components/ui/skeleton-table';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -84,9 +82,7 @@ export function InventoryMovementsView({
         people={history.status === 'loaded' ? history.people : []}
       />
       {history.status === 'failed' ? (
-        <RegionLoadError title="Bewegungen nicht geladen">
-          Die Bewegungen konnten nicht geladen werden. Versuche es noch einmal.
-        </RegionLoadError>
+        <RegionLoadError title="Die Bewegungen konnten nicht geladen werden" />
       ) : (
         <div className="space-y-4" aria-busy={busy} inert={busy}>
           {history.entries.length === 0 ? (
@@ -213,14 +209,12 @@ function DateBound({
 function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: () => void }) {
   return hasAny ? (
     <EmptyState
-      icon={History}
       title="Keine Bewegungen gefunden"
       reason="Zu Suche und Filtern passt keine Bewegung."
       onReset={onReset}
     />
   ) : (
     <EmptyState
-      icon={History}
       title="Noch keine Bewegungen"
       reason="Es wurde noch kein Material gebucht."
       nextStep="Zugänge, Entnahmen, Verbrauch und Rückgaben erscheinen hier mit der ersten Buchung."

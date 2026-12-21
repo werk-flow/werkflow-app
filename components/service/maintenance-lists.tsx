@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
-import { CalendarClock, FileCheck2, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
-import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
@@ -60,7 +60,7 @@ function MaintenanceDueHeader(): ReactElement {
     <div
       data-testid="maintenance-due-header"
       className={cn(
-        'hidden gap-4 border-b bg-panel/30 px-4 py-2 text-xs font-medium uppercase tracking-wide @3xl/maintenance:grid',
+        'hidden gap-4 border-b bg-panel px-4 py-2 text-xs font-medium uppercase tracking-wide @3xl/maintenance:grid',
         DUE_GRID_COLUMNS,
       )}
     >
@@ -75,7 +75,7 @@ function MaintenanceDueHeader(): ReactElement {
 
 export function MaintenanceDueListSkeleton(): ReactElement {
   return (
-    <div aria-hidden="true" className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
+    <div aria-hidden="true" className="@container/maintenance overflow-hidden rounded-lg border">
       <MaintenanceDueHeader />
       <div className="divide-y">
         {Array.from({ length: 6 }, (_, index) => (
@@ -167,7 +167,7 @@ export function MaintenanceDueFilter({
       <Button
         type="button"
         size="sm"
-        variant={overdueOnly ? 'ghost' : 'secondary'}
+        variant={overdueOnly ? 'ghost' : 'selected'}
         aria-pressed={!overdueOnly}
         disabled={busy}
         onClick={() => onChange(false)}
@@ -177,7 +177,7 @@ export function MaintenanceDueFilter({
       <Button
         type="button"
         size="sm"
-        variant={overdueOnly ? 'secondary' : 'ghost'}
+        variant={overdueOnly ? 'selected' : 'ghost'}
         aria-pressed={overdueOnly}
         disabled={busy}
         onClick={() => onChange(true)}
@@ -196,15 +196,16 @@ function DueListEmpty({
   hasAnyDue,
   overdueOnly,
   onResetFilters,
+  onOpenPlans,
 }: {
   hasAnyDue: boolean;
   overdueOnly: boolean;
   onResetFilters: () => void;
+  onOpenPlans: () => void;
 }): ReactElement {
   if (hasAnyDue && overdueOnly)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine überfällige Fälligkeit gefunden"
         reason="Zu deiner Auswahl liegt keine offene Fälligkeit vor heute."
         resetLabel="Alle Fälligkeiten zeigen"
@@ -214,7 +215,6 @@ function DueListEmpty({
   if (hasAnyDue)
     return (
       <EmptyState
-        icon={CalendarClock}
         title="Keine Fälligkeiten gefunden"
         reason="Zu deiner Suche gibt es auf dieser Seite keine offene Fälligkeit."
         resetLabel="Suche leeren"
@@ -223,10 +223,13 @@ function DueListEmpty({
     );
   return (
     <EmptyState
-      icon={CalendarClock}
       title="Keine offenen Wartungsfälligkeiten"
-      reason="Fälligkeiten entstehen nur aus aktiven Wartungsplänen."
-      nextStep="Aktiviere unter „Pläne“ einen Wartungsplan; dann entstehen die Fälligkeiten der nächsten 18 Monate."
+      reason="Ein aktiver Wartungsplan erzeugt die Fälligkeiten der nächsten 18 Monate."
+      action={
+        <Button variant="outline" onClick={onOpenPlans}>
+          Wartungspläne öffnen
+        </Button>
+      }
     />
   );
 }
@@ -236,6 +239,7 @@ export function MaintenanceDueList({
   hasAnyDue,
   overdueOnly,
   onResetFilters,
+  onOpenPlans,
   isBusy,
   onDueActionClick,
 }: {
@@ -245,13 +249,20 @@ export function MaintenanceDueList({
   overdueOnly: boolean;
   /** Clears the search and the overdue filter. */
   onResetFilters: () => void;
+  /** Opens the list of plans, the only source of due work. */
+  onOpenPlans: () => void;
   isBusy: (id: string) => boolean;
   onDueActionClick: (action: DueAction) => void;
 }): ReactElement {
   return openDue.length === 0 ? (
-    <DueListEmpty hasAnyDue={hasAnyDue} overdueOnly={overdueOnly} onResetFilters={onResetFilters} />
+    <DueListEmpty
+      hasAnyDue={hasAnyDue}
+      overdueOnly={overdueOnly}
+      onResetFilters={onResetFilters}
+      onOpenPlans={onOpenPlans}
+    />
   ) : (
-    <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
+    <div className="@container/maintenance overflow-hidden rounded-lg border">
       <MaintenanceDueHeader />
       <div className="divide-y">
         {openDue.map((due) => (
@@ -265,11 +276,7 @@ export function MaintenanceDueList({
           >
             <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl/maintenance:block">
               <span className="block font-medium">{formatMaintenanceDate(due.dueDate)}</span>
-              {due.overdue && (
-                <StatusPill domain="maintenanceDue" state="overdue">
-                  Überfällig
-                </StatusPill>
-              )}
+              {due.overdue && <Marker name="overdue">Überfällig</Marker>}
               <span className="block text-xs text-muted-foreground">
                 {MAINTENANCE_DUE_STATUS_LABELS[due.status]}
               </span>
@@ -382,6 +389,7 @@ export function MaintenanceCoverageList({
   pendingCoverages,
   onFollowUpClick,
   onDocumentsClick,
+  onCreate,
 }: {
   coverages: MaintenanceCoverage[];
   /** False while the organization has no contract at all, whatever the search. */
@@ -390,11 +398,11 @@ export function MaintenanceCoverageList({
   pendingCoverages: MaintenanceCoveragePendingDraft[];
   onFollowUpClick: (coverage: MaintenanceCoverage) => void;
   onDocumentsClick: (coverage: MaintenanceCoverage) => void;
+  onCreate: () => void;
 }): ReactElement {
   if (coverages.length === 0 && pendingCoverages.length === 0 && hasAnyCoverage) {
     return (
       <EmptyState
-        icon={FileCheck2}
         title="Keine Wartungsverträge gefunden"
         reason="Zu deiner Suche gibt es auf dieser Seite keinen Wartungsvertrag."
         resetLabel="Suche leeren"
@@ -404,17 +412,20 @@ export function MaintenanceCoverageList({
   }
   return coverages.length === 0 && pendingCoverages.length === 0 ? (
     <EmptyState
-      icon={FileCheck2}
       title="Noch keine Wartungsverträge"
-      reason="Ein Vertrag hält fest, welche Anlagen eines Kunden du regelmäßig wartest."
-      nextStep="Erfasse einen für eine Anlage, ein Haus oder alle Häuser eines Kunden und ordne ihm Wartungspläne zu."
+      reason="Ein Vertrag hält fest, welche Anlagen eines Kunden du regelmäßig wartest: eine Anlage, ein Haus oder alle Häuser."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Wartungsvertrag erfassen
+        </Button>
+      }
     />
   ) : (
-    <div className="@container/maintenance overflow-hidden rounded-lg border shadow-xs">
+    <div className="@container/maintenance overflow-hidden rounded-lg border">
       <div
         data-testid="maintenance-coverage-header"
         className={cn(
-          'hidden gap-4 border-b bg-panel/30 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground @3xl/maintenance:grid',
+          'hidden gap-4 border-b bg-panel px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground @3xl/maintenance:grid',
           COVERAGE_GRID_COLUMNS,
         )}
       >

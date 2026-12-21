@@ -56,9 +56,9 @@ mock.module('@/lib/data/cached', () => ({
     getDefaultTimeTrackingSettings(organizationId),
 }));
 
-const { default: MitarbeiterPage } = await import('@/app/(app)/mitarbeiter/page');
+const { default: MitarbeiterPage } = await import('@/app/(app)/mitarbeiter/(page)/page');
 const { default: MitarbeiterDetailPage } = await import('@/app/(app)/mitarbeiter/[userId]/page');
-const { default: KundenPage } = await import('@/app/(app)/kunden/page');
+const { default: KundenPage } = await import('@/app/(app)/kunden/(page)/page');
 
 const detail =
   (userId: string): Render =>

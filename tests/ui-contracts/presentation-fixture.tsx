@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
@@ -139,10 +140,42 @@ function PresentationControls(): React.JSX.Element {
       <section aria-label="Seitenkopf">
         <PageHeader
           title="Mitarbeiter"
+          subtitle="Zwei Mitarbeiter"
           actions={
             <>
               <Button variant="outline">Personalakte</Button>
               <Button>Hinzufügen</Button>
+            </>
+          }
+        />
+        <PageBody>Teamübersicht</PageBody>
+      </section>
+      <section aria-label="Viele Aktionen">
+        <PageHeader
+          title="Inventar"
+          subtitle="Ein Artikel"
+          actions={
+            <>
+              <Button variant="outline">Artikel aus einer Datei importieren</Button>
+              <Button variant="outline">Artikel vom Großhandel importieren</Button>
+              <Button variant="outline">Aktuelle Preise vom Großhandel holen</Button>
+              <Button variant="outline">Neues Lager anlegen</Button>
+              <Button>Neuen Artikel anlegen</Button>
+            </>
+          }
+        />
+      </section>
+      <section aria-label="Supportkopf" className="-mx-6">
+        <PageHeader
+          eyebrow="WerkFlow Support"
+          title="Meldungen"
+          subtitle="Alle Meldungen"
+          actions={
+            <>
+              <Button variant="ghost" size="icon-touch" label="Aktualisieren">
+                <RefreshCw />
+              </Button>
+              <Button>Meldung aufnehmen</Button>
             </>
           }
         />
@@ -169,6 +202,7 @@ function PresentationControls(): React.JSX.Element {
           items={[]}
           itemCounts={{}}
           pendingDraft={pendingLocation}
+          onCreate={() => undefined}
         />
       </section>
       <Button

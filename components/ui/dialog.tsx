@@ -135,7 +135,7 @@ type DialogContentLayout = {
 function dialogContentClassName({ placement, workspace, size, className }: DialogContentLayout): string {
   return cn(
     // Mobile: full width at bottom like a sheet
-    'fixed inset-x-0 bottom-0 z-50 flex w-full flex-col gap-4 border-t bg-background p-4 shadow-lg duration-200 wrap-anywhere',
+    'fixed inset-x-0 bottom-0 z-50 flex w-full flex-col gap-4 border-t bg-background p-4 shadow-pop duration-200 wrap-anywhere focus-surface',
     // Never grow past the viewport. Plain dialogs scroll as a whole;
     // a DialogBody child takes over scrolling (fixed header/footer).
     'max-h-[calc(100dvh-3rem)] overflow-y-auto has-[[data-slot=dialog-body]]:overflow-hidden',
@@ -308,7 +308,7 @@ const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     // An e-mail address or a record number is one long word; it wraps instead of widening the layer.
-    className={cn('text-lg font-semibold leading-none tracking-tight wrap-anywhere', className)}
+    className={cn('text-xl leading-6 font-semibold wrap-anywhere', className)}
     {...props}
   />
 ));

@@ -128,7 +128,7 @@ export function ServiceCaseEvidenceLink({
       : null;
 
   return (
-    <section className="rounded-lg border p-4 shadow-xs" data-testid="service-case-evidence">
+    <section className="rounded-lg border p-4" data-testid="service-case-evidence">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold">Arbeitsnachweise</h2>

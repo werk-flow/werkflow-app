@@ -144,9 +144,10 @@ export function PersonnelHistorySection({ events, actorNames }: PersonnelHistory
         Verlauf
       </SectionTitle>
       {actorNames === null && events.length > 0 ? (
-        <RegionLoadError className="mb-3">
-          Wer die Änderungen vorgenommen hat, konnte gerade nicht geladen werden.
-        </RegionLoadError>
+        <RegionLoadError
+          title="Wer die Änderungen vorgenommen hat, konnte gerade nicht geladen werden"
+          className="mb-3"
+        />
       ) : null}
       {events.length === 0 ? (
         <EmptyState

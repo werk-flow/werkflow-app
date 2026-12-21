@@ -5,6 +5,9 @@ import * as ProgressPrimitive from '@radix-ui/react-progress';
 
 import { cn } from '@/lib/utils';
 
+/** The full tones: a middle tone holds only 2.7 : 1 on the track. */
+const TONES = { progress: 'bg-primary-text', success: 'bg-success' } as const;
+
 interface ProgressProps extends Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, 'aria-label'> {
   /**
    * What the bar measures, in German („Tagesfortschritt: 80 %“): a progress
@@ -12,21 +15,22 @@ interface ProgressProps extends Omit<React.ComponentProps<typeof ProgressPrimiti
    * (axe `aria-progressbar-name`), so the name is required.
    */
   label: string;
-  indicatorClassName?: string;
+  /** `success` once the goal is reached, or for the time worked toward it. */
+  tone?: keyof typeof TONES;
 }
 
-function Progress({ className, indicatorClassName, value, label, ...props }: ProgressProps) {
+function Progress({ className, tone = 'progress', value, label, ...props }: ProgressProps) {
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
       aria-label={label}
       value={value}
-      className={cn('bg-primary/20 relative h-2 w-full overflow-hidden rounded-full', className)}
+      className={cn('bg-muted relative h-2 w-full overflow-hidden rounded-full', className)}
       {...props}
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className={cn('bg-primary h-full w-full flex-1 transition-all', indicatorClassName)}
+        className={cn('h-full w-full flex-1 transition-all', TONES[tone])}
         style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
       />
     </ProgressPrimitive.Root>

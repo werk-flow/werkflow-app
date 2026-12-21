@@ -1,0 +1,380 @@
+import { createHash } from 'node:crypto';
+import type { Json } from '@werkflow/database-types';
+import type { AiFieldCheck } from '../../../../lib/ai/thread-types';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
+import type { CompanySeed } from './records';
+import { projectName } from './work';
+
+/** What WerkFlow KI did before its answer: a read, its plan, a question, or a change that waits for the person. */
+type Step =
+  | { kind: 'read'; label: string; input: Json; result: Json }
+  | { kind: 'refused'; label: string; input: Json }
+  | { kind: 'plan'; steps: readonly (readonly [text: string, done: boolean])[] }
+  | { kind: 'question'; question: string; options: readonly string[] }
+  | {
+      kind: 'request';
+      values: Readonly<Record<string, string>>;
+      /** Each value as the card shows it; a third element names the check the field asks for. */
+      shown: readonly (readonly [label: string, value: string, check?: AiFieldCheck])[];
+    };
+
+type Turn = { ask: string; steps?: readonly Step[]; answer: string; failure?: 'interrupted' };
+
+type Thread = {
+  key: string;
+  person: 'karla' | 'konrad' | 'kim';
+  title: string;
+  turns: (year: string) => readonly Turn[];
+};
+
+/** The same id in every attempt, so a repeated command finds its turn. */
+function idOf(seed: string): string {
+  const hex = createHash('sha256').update(seed).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const REQUEST = {
+  kurzbeschreibung: 'Heizkörper im Besprechungsraum wird nicht warm',
+  beschreibung:
+    'Der Heizkörper am Fenster bleibt kalt, die anderen im Raum heizen normal. Das Thermostatventil wurde schon auf- und zugedreht.',
+  anrufer: 'Sandra Möller, Autohaus Reinhold Fischer',
+  telefon: '0221 4710661',
+  kategorie: 'stoerung_reparatur',
+  dringlichkeit: 'normal',
+};
+
+const THREADS: readonly Thread[] = [
+  {
+    key: 'fehler',
+    person: 'karla',
+    title: 'Auslastung im nächsten Monat',
+    turns: () => [
+      {
+        ask: 'Wie ist unsere Auslastung im nächsten Monat, und wo haben wir noch Luft für einen Heizungstausch?',
+        answer: '',
+        failure: 'interrupted',
+      },
+    ],
+  },
+  {
+    key: 'freigabe',
+    person: 'karla',
+    title: 'Heizkörper im Autohaus',
+    turns: () => [
+      {
+        ask: 'Frau Möller vom Autohaus Fischer hat angerufen: Im Besprechungsraum wird ein Heizkörper nicht warm. Leg bitte eine Anfrage an.',
+        steps: [
+          {
+            kind: 'read',
+            label: 'Kunden und Einsatzorte finden',
+            input: { suche: 'Autohaus Fischer' },
+            result: {
+              kunden: [{ name: 'Autohaus Reinhold Fischer GmbH & Co. KG', ort: 'Industriestraße 60, Köln' }],
+              gesamt: 1,
+            },
+          },
+          {
+            kind: 'request',
+            values: REQUEST,
+            shown: [
+              ['Kurzbeschreibung', REQUEST.kurzbeschreibung],
+              ['Beschreibung', REQUEST.beschreibung],
+              ['Anrufer', REQUEST.anrufer],
+              ['Telefon', REQUEST.telefon, 'phone'],
+              ['Kategorie', 'Störung / Reparatur'],
+              ['Dringlichkeit', 'Normal'],
+            ],
+          },
+        ],
+        answer: 'Ich habe die Anfrage vorbereitet. Prüf die Werte und bestätige sie, dann lege ich sie an.',
+      },
+    ],
+  },
+  {
+    key: 'tag',
+    person: 'karla',
+    title: 'Was steht diese Woche in der Wohnanlage an?',
+    turns: (year) => [
+      {
+        ask: 'Was steht diese Woche in der Wohnanlage Sonnenhang an, und was hält uns dort auf?',
+        steps: [
+          {
+            kind: 'plan',
+            steps: [
+              ['Offene Aufträge der Wohnanlage suchen', true],
+              ['Termine und Voraussetzungen lesen', true],
+              ['Zusammenfassen', true],
+            ],
+          },
+          {
+            kind: 'read',
+            label: 'Aufträge finden',
+            input: { suche: 'Sonnenhang', bereich: 'offen' },
+            result: {
+              auftraege: [
+                {
+                  art: 'Projekt',
+                  nummer: `PRJ-${year}-007`,
+                  titel: projectName('heizzentrale'),
+                  link: `/auftraege/projekt/PRJ-${year}-007`,
+                },
+              ],
+              gesamt: 1,
+            },
+          },
+          { kind: 'refused', label: 'Preise lesen', input: { auftrag: `PRJ-${year}-007` } },
+        ],
+        answer: [
+          `Im Projekt **PRJ-${year}-007** laufen diese Woche drei Aufträge:`,
+          '',
+          '- **Wärmepumpen aufstellen:** Aleksandra und der Auszubildende, die ganze Woche',
+          '- **Trinkwasserstränge Haus 3:** Kim und Mehmet, Strang 3 ist noch offen',
+          '- **Trinkwasserstränge Haus 4 und 5:** Tobias bereitet die Sperrungen vor',
+          '',
+          'Den hydraulischen Abgleich hält der Elektriker auf: Die Regelung der Kaskade ist noch nicht angeschlossen.',
+        ].join('\n'),
+      },
+      {
+        ask: 'Erinner mich bitte, beim Elektriker nachzufragen.',
+        steps: [
+          {
+            kind: 'question',
+            question: 'Wann willst du beim Elektriker nachfragen?',
+            options: ['Heute Nachmittag', 'Morgen früh', 'Am Montag'],
+          },
+        ],
+        answer: 'Sag mir noch, wann es dir passt.',
+      },
+    ],
+  },
+  {
+    key: 'buero',
+    person: 'konrad',
+    title: 'Offene Trinkwasserprobe',
+    turns: (year) => [
+      {
+        ask: 'Ist die Trinkwasserprobe in der Praxis Vollmer schon genommen?',
+        steps: [
+          {
+            kind: 'read',
+            label: 'Auftrag lesen',
+            input: { nummer: `AUF-${year}-124` },
+            result: {
+              titel: 'Trinkwasserprobe nehmen, zwei Entnahmestellen',
+              kunde: 'Praxis Dr. med. Annegret Vollmer',
+            },
+          },
+        ],
+        answer: `Tobias war am Dienstag dort, der Auftrag **AUF-${year}-124** ist aber noch offen. Die Auswertung des Labors liegt nicht bei den Dokumenten.`,
+      },
+    ],
+  },
+  {
+    key: 'feld',
+    person: 'kim',
+    title: 'Geruchsverschluss in der Backstube',
+    turns: (year) => [
+      {
+        ask: 'Was muss ich in der Backstube noch machen?',
+        steps: [
+          {
+            kind: 'read',
+            label: 'Auftrag lesen',
+            input: { nummer: `AUF-${year}-122` },
+            result: { titel: 'Abfluss in der Backstube reinigen und Geruchsverschluss tauschen' },
+          },
+        ],
+        answer: [
+          'Der Ablauf ist gespült und geprüft. Es fehlen noch drei Schritte:',
+          '',
+          '1. Geruchsverschluss tauschen',
+          '2. Dichtheit prüfen und Arbeitsplatz reinigen',
+          '3. Foto vom neuen Anschluss',
+        ].join('\n'),
+      },
+      {
+        ask: 'Wer ist vor Ort mein Ansprechpartner?',
+        answer:
+          'Claudia Wiesner, Telefon 0221 4710211. Der Zugang geht über den Hof, ab 11 Uhr ist die Backstube frei.',
+      },
+    ],
+  },
+];
+
+/** The conversations of the three people, the last one of each the newest, and what WerkFlow KI remembers. */
+export async function seedAssistant(seed: CompanySeed): Promise<void> {
+  for (const { key, person, title, turns } of THREADS) {
+    const threadId = seed.records.add('chat', key, idOf(`${seed.organizationId}:${seed.world.runId}:${key}`));
+    for (const [index, turn] of turns(seed.today.slice(0, 4)).entries())
+      await say(
+        seed,
+        { threadId, userId: seed.records.id('user', person), title, command: idOf(`${threadId}:${index}`) },
+        turn,
+      );
+  }
+  await seedMemory(seed);
+}
+
+type Place = { threadId: string; userId: string; title: string; command: string };
+
+/** One turn through the database calls of a live one. */
+async function say(
+  seed: CompanySeed,
+  { threadId, userId, title, command }: Place,
+  turn: Turn,
+): Promise<void> {
+  const author = { p_organization_id: seed.organizationId, p_user_id: userId };
+  const { data: started } = await seed.admin
+    .rpc('start_ai_turn', {
+      ...author,
+      p_thread_id: threadId,
+      p_title: title,
+      p_command_id: command,
+      p_text: turn.ask,
+      p_reserve_micro_usd: 1000,
+    })
+    .single()
+    .throwOnError();
+  if (!started.run_id || !started.answer_item_id)
+    throw new Error(`The conversation „${title}“ did not start: ${started.verdict}.`);
+  const run = { ...author, p_run_id: started.run_id };
+  for (const [index, step] of (turn.steps ?? []).entries())
+    await take(seed, run, `${command}:tool:${index}`, step);
+  await seed.admin
+    .rpc('update_ai_thread_item', {
+      ...author,
+      p_item_id: started.answer_item_id,
+      p_status: turn.failure ? 'failed' : 'complete',
+      p_body: { text: turn.answer, ...(turn.failure ? { failure: turn.failure } : {}) },
+    })
+    .throwOnError();
+  await seed.admin
+    .rpc('settle_ai_run', {
+      p_organization_id: seed.organizationId,
+      p_run_id: started.run_id,
+      p_status: turn.failure ? 'failed' : 'succeeded',
+    })
+    .throwOnError();
+}
+
+async function take(
+  seed: CompanySeed,
+  run: { p_organization_id: string; p_user_id: string; p_run_id: string },
+  key: string,
+  step: Step,
+): Promise<void> {
+  if (step.kind === 'request') {
+    await seed.admin
+      .rpc('record_ai_approval', {
+        ...run,
+        p_item_key: key,
+        p_tool_call_id: 'toolu_company',
+        p_tool_name: 'anfrage_anlegen',
+        p_arguments: step.values,
+        p_body: {
+          revision: 2,
+          label: 'Anfrage anlegen',
+          control: 'confirm',
+          outcome: 'ok',
+          approval: {
+            title: `Neue Anfrage: ${step.values.kurzbeschreibung}`,
+            fields: step.shown.map(([label, value, check]) =>
+              check ? { label, value, check } : { label, value },
+            ),
+          },
+        },
+        p_ledger_key: key,
+        p_model_id: 'seed',
+        p_prompt_version: 'seed',
+        p_outcome: 'tool_call_anfrage_anlegen_ok',
+      })
+      .throwOnError();
+    return;
+  }
+  const row = {
+    read: { p_kind: 'tool_call', p_status: 'complete' },
+    refused: { p_kind: 'tool_call', p_status: 'failed' },
+    plan: { p_kind: 'todo_list', p_status: 'complete' },
+    question: { p_kind: 'question', p_status: 'complete' },
+  } as const;
+  await seed.admin
+    .rpc('record_ai_tool_item', { ...run, ...row[step.kind], p_item_key: key, ...shown(step) })
+    .throwOnError();
+}
+
+/** The row as the thread keeps it (lib/ai/thread-rows.ts), and what it lists once it is opened. */
+function shown(step: Exclude<Step, { kind: 'request' }>): { p_body: Json; p_detail?: Json } {
+  if (step.kind === 'plan')
+    return { p_body: { revision: 1, steps: step.steps.map(([text, done]) => ({ text, done })) } };
+  if (step.kind === 'question')
+    return { p_body: { revision: 1, question: step.question, options: [...step.options] } };
+  const body = { revision: 2, label: step.label, control: 'read', detail: true };
+  return step.kind === 'read'
+    ? { p_body: { ...body, outcome: 'ok' }, p_detail: { input: step.input, result: step.result } }
+    : { p_body: { ...body, outcome: 'refused' }, p_detail: { input: step.input } };
+}
+
+const NOTES = {
+  karla: [
+    'Ich schreibe Angebote immer mit 2 % Skonto bei Zahlung innerhalb von 10 Tagen.',
+    'Montags vor 8 Uhr keine Termine, da ist Wochenbesprechung.',
+    'Auswertungen bitte als kurze Liste, nicht als Fließtext.',
+  ].join('\n'),
+  konrad: 'Rückrufe lege ich mir auf den Nachmittag.',
+  kim: [
+    'Kurze Antworten, ich lese sie auf der Baustelle.',
+    'Ich habe den Kälteschein und darf Wärmepumpen in Betrieb nehmen.',
+  ].join('\n'),
+};
+const RULES = [
+  'Erst das Rohrnetz spülen, dann befüllen.',
+  'In bewohnten Wohnungen immer Schuhüberzieher tragen und den Laufweg abdecken.',
+  'Trinkwasserproben nimmt nur, wer die Schulung dafür hat.',
+].join('\n');
+const PROPOSALS = [
+  { aktion: 'hinzufuegen', neu: 'Bei Gasthermen immer zuerst die Abgasmessung machen.' },
+  {
+    aktion: 'ersetzen',
+    alt: 'Erst das Rohrnetz spülen, dann befüllen.',
+    neu: 'Erst das Rohrnetz spülen, dann befüllen und entlüften.',
+  },
+];
+
+/** What WerkFlow KI remembers for each person and knows about the company, with two changes that wait for the owner. */
+async function seedMemory(seed: CompanySeed): Promise<void> {
+  const { admin, organizationId, ownerId, officeId } = seed;
+  const first = { p_organization_id: organizationId, p_expected_version: 0, p_restore_version: null };
+  for (const [person, note] of Object.entries(NOTES))
+    await admin
+      .rpc(
+        'save_person_memory',
+        rpcArgs('save_person_memory', {
+          ...first,
+          p_user_id: seed.records.id('user', person),
+          p_content: note,
+        }),
+      )
+      .throwOnError();
+  await admin
+    .rpc(
+      'save_organization_memory',
+      rpcArgs('save_organization_memory', {
+        ...first,
+        p_user_id: ownerId,
+        p_document: 'regeln',
+        p_content: RULES,
+      }),
+    )
+    .throwOnError();
+  for (const [index, change] of PROPOSALS.entries())
+    await admin
+      .rpc('propose_organization_memory', {
+        p_organization_id: organizationId,
+        p_user_id: officeId,
+        p_thread_id: seed.records.id('chat', 'buero'),
+        p_call_key: `company:${index}`,
+        p_document: 'regeln',
+        p_change: change,
+      })
+      .throwOnError();
+}

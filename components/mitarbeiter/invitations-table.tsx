@@ -1,9 +1,9 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { PageActionButton } from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Mail } from 'lucide-react';
 
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -70,7 +70,7 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="size-8 rounded" />,
+    skeleton: <Skeleton className="size-8" />,
   },
 ];
 
@@ -239,10 +239,9 @@ export function InvitationsTable({ rows }: InvitationsTableProps) {
   if (rows.length === 0) {
     return (
       <EmptyState
-        icon={Mail}
         title="Noch keine Einladungen"
         reason="Gerade wartet keine Einladung auf eine Antwort."
-        nextStep="Lade jemanden über „Mitarbeiter einladen“ ein; offene Einladungen erscheinen hier."
+        action={<PageActionButton variant="outline">Jemanden einladen</PageActionButton>}
       />
     );
   }

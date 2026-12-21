@@ -12,7 +12,6 @@ const DRAWS_NOTHING = 'it draws nothing of its own:';
 const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'ui/context-menu': 'it opens only at a right click, with the look of DropdownMenu',
   'ui/form': 'it binds a field to its form; the page shows the same parts as Field',
-  'ui/label': 'the page shows it inside Field',
   'ui/open-dialog-context': `${DRAWS_NOTHING} it tracks whether a dialog is open`,
   'ui/photo-viewer': 'it fills the whole screen with one photo',
   'ui/press-feedback-controller': `${DRAWS_NOTHING} it marks the pressed element`,
@@ -25,6 +24,9 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
   'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
+  'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
+  'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',
+  'shared/list-toolbar': 'the page shows it through SearchableListSkeleton',
   'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
   'shared/metadata-field-editor': 'it is the edit mode of MetadataSection and needs a click',
   'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,

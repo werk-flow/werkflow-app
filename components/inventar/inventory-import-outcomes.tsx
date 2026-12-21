@@ -20,6 +20,7 @@ import {
 import { formatPriceChange } from '@/lib/inventory/article-terms-format';
 import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
 import { formatGermanDate } from '@/lib/utils';
+import { figureClass } from '@/components/ui/figure';
 
 // A preview of a large file reveals its rows in steps, so the dialog stays responsive.
 const ROWS_PER_STEP = 100;
@@ -94,7 +95,7 @@ export function ImportCountGrid({ counts }: { counts: readonly { label: string; 
       {counts.map((count) => (
         <div key={count.label} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{count.label}</dt>
-          <dd className="text-lg font-semibold tabular-nums">{count.value.toLocaleString('de-DE')}</dd>
+          <dd className={figureClass('tile')}>{count.value.toLocaleString('de-DE')}</dd>
         </div>
       ))}
     </dl>

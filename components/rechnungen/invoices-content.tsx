@@ -1,11 +1,11 @@
 'use client';
 
-import { ReceiptText } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
-import { usePageAction } from '@/components/shared/page-action';
+import { ListToolbar } from '@/components/shared/list-toolbar';
+import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -45,31 +45,31 @@ export function InvoicesContent({
 
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3">
-        <InvoicesToolbar
-          status={shownStatus}
-          search={shownSearch}
-          onStatusChange={(value) => {
-            setSearch(shownSearch);
-            setStatus(value);
-            const parsed = invoiceListFilterSchema.safeParse(value);
-            navigation.navigate({ status: parsed.success ? parsed.data : null, page: 1 });
-          }}
-          onSearchChange={(value) => {
-            setStatus(shownStatus);
-            setSearch(value);
-            navigation.navigate({ q: value, page: 1 }, 250);
-          }}
-        />
-        <p className="text-sm text-muted-foreground">
-          {total} {total === 1 ? 'Rechnung' : 'Rechnungen'}
-        </p>
+      <InvoicesToolbar
+        status={shownStatus}
+        search={shownSearch}
+        onStatusChange={(value) => {
+          setSearch(shownSearch);
+          setStatus(value);
+          const parsed = invoiceListFilterSchema.safeParse(value);
+          navigation.navigate({ status: parsed.success ? parsed.data : null, page: 1 });
+        }}
+        onSearchChange={(value) => {
+          setStatus(shownStatus);
+          setSearch(value);
+          navigation.navigate({ q: value, page: 1 }, 250);
+        }}
+        count={
+          <span>
+            {total} {total === 1 ? 'Rechnung' : 'Rechnungen'}
+          </span>
+        }
+      >
         {isAdmin && waitingCount > 0 && <WaitingForRelease count={waitingCount} />}
-      </div>
+      </InvoicesToolbar>
       {entries.length === 0 ? (
         hasAnyInvoice ? (
           <EmptyState
-            icon={ReceiptText}
             title="Keine Rechnungen gefunden"
             reason="Zu Suche und Status passt keine Rechnung."
             onReset={() => {
@@ -80,10 +80,9 @@ export function InvoicesContent({
           />
         ) : (
           <EmptyState
-            icon={ReceiptText}
             title="Noch keine Rechnungen"
             reason="Deine Organisation hat noch keine Rechnung geschrieben."
-            nextStep="Erstelle die erste über „Rechnung erstellen“."
+            action={<PageActionButton variant="outline">Erste Rechnung erstellen</PageActionButton>}
           />
         )
       ) : (
@@ -110,46 +109,57 @@ function InvoicesToolbar({
   search,
   onStatusChange,
   onSearchChange,
+  count,
+  children,
 }: {
   status: string;
   search: string;
   onStatusChange: (status: string) => void;
   onSearchChange: (search: string) => void;
+  count: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <Select value={status} onValueChange={onStatusChange}>
-        <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Status">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL_STATUSES}>Alle Status</SelectItem>
-          {INVOICE_LIST_FILTERS.map((value) => (
-            <SelectItem key={value} value={value}>
-              {INVOICE_STATUS_LABELS[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">
-        <SearchInput
-          wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-          value={search}
-          onValueChange={onSearchChange}
-          className="h-8"
-          placeholder="Nummer, Kunde…"
-          aria-label="Rechnungen durchsuchen"
-        />
-        <RefreshButton label="Liste aktualisieren" />
-      </div>
-    </div>
+    <ListToolbar
+      filters={[
+        <Select key="status" value={status} onValueChange={onStatusChange}>
+          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_STATUSES}>Alle Status</SelectItem>
+            {INVOICE_LIST_FILTERS.map((value) => (
+              <SelectItem key={value} value={value}>
+                {INVOICE_STATUS_LABELS[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>,
+      ]}
+      search={
+        <>
+          <SearchInput
+            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
+            value={search}
+            onValueChange={onSearchChange}
+            className="h-8"
+            placeholder="Nummer, Kunde…"
+            aria-label="Rechnungen durchsuchen"
+          />
+          <RefreshButton label="Liste aktualisieren" />
+        </>
+      }
+      count={count}
+    >
+      {children}
+    </ListToolbar>
   );
 }
 
 /** The Admin's hint that invoices wait for release, with the way to the release list. */
 function WaitingForRelease({ count }: { count: number }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-2 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:flex-row sm:items-center sm:justify-between">
       <p>{count === 1 ? 'Eine Rechnung wartet' : `${count} Rechnungen warten`} auf deine Freigabe.</p>
       <Button asChild variant="outline" size="sm">
         <Link href="/rechnungen/freigabe">Zur Freigabe</Link>

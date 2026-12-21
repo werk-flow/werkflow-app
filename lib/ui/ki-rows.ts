@@ -4,7 +4,10 @@ import type {
   AiThreadEntry,
   AiThreadRow,
   AiToolRow,
+  AiWaitingChange,
 } from '@/lib/ai/thread-types';
+import { threadPreview } from '@/lib/ai/thread-preview';
+import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 
 // What the WerkFlow KI timeline derives from its entries (werk-flow/werkflow-planning#533):
@@ -14,12 +17,100 @@ import { sameOriginTarget } from '@/lib/ui/ai-markdown-text';
 /** The command a stored entry belongs to: every key of a turn starts with its command id. */
 const commandOf = (key: string): string => key.split(':')[0] ?? key;
 
+/** The failures that a second try of the same question may get past: the rest would end the same way. */
+const RESENDABLE = new Set<string>(
+  (['undecidable', 'timeout', 'provider_unavailable', 'interrupted'] as const).map(
+    (failure) => AI_TURN_FAILURE_MESSAGES[failure],
+  ),
+);
+
+/**
+ * A sent turn before the server gives it its sequences: after the newest saved row, where they will place
+ * it. At sequence 0 it would stand above a long chat's history, outside the rows the timeline renders.
+ */
+export function afterSaved<Entry extends { sequence: number }>(
+  saved: readonly { sequence: number }[],
+  sent: readonly Entry[],
+): Entry[] {
+  const last = saved.reduce((newest, entry) => Math.max(newest, entry.sequence), 0);
+  return sent.map((entry, index) => ({ ...entry, sequence: last + 1 + index }));
+}
+
+/**
+ * Whether a turn made, or may have made, something that stays: a draft, a change that ran, or a file of
+ * WerkFlow KI. A draft call without its result may have saved its draft, so it counts.
+ */
+function turnMadeSomething(entries: readonly AiThreadEntry[], key: string): boolean {
+  const command = commandOf(key);
+  return entries.some(
+    (entry) =>
+      commandOf(entry.key) === command &&
+      ((entry.role === 'tool' &&
+        ((entry.control === 'draft' && (entry.outcome === 'ok' || entry.outcome === null)) ||
+          entry.approval?.state === 'executed')) ||
+        (entry.role === 'file' && entry.file.origin === 'agent')),
+  );
+}
+
+/** What a failed answer means for its question: its failure, then whether its turn left something behind. */
+export function failureExplanation(
+  entries: readonly AiThreadEntry[],
+  answer: { key: string; failure: string },
+): string {
+  return `${answer.failure} ${
+    turnMadeSomething(entries, answer.key)
+      ? 'Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.'
+      : 'Deine Frage ist gespeichert, und es wurde nichts angelegt.'
+  }`;
+}
+
+/** What a running answer does now: its turn's running tool, else the first open step of its plan; null while it only writes. */
+export function runningStep(entries: readonly AiThreadEntry[], answerKey: string): string | null {
+  const turn = entries.filter((entry) => commandOf(entry.key) === commandOf(answerKey));
+  const tool = turn.findLast((entry) => entry.role === 'tool' && entry.status === 'streaming');
+  if (tool?.role === 'tool') return tool.label;
+  const plan = turn.findLast((entry) => entry.role === 'todo');
+  return plan?.role === 'todo' ? (plan.steps.find((step) => !step.done)?.text ?? null) : null;
+}
+
+/**
+ * The question „Erneut senden“ sends again: only a failed final turn's, whose failure a second try may get
+ * past and which made nothing, so the same question cannot make it twice. A cropped turn may have files
+ * outside this window.
+ */
+export function resendableQuestion(
+  entries: readonly AiThreadEntry[],
+  hasOlder: boolean,
+): { key: string; text: string } | null {
+  if (!entries.length) return null;
+  // An earlier turn can settle after a newer one arrived from another tab.
+  const last = entries.reduce((a, b) => (a.sequence > b.sequence ? a : b));
+  const command = commandOf(last.key);
+  const turn = entries.filter((entry) => commandOf(entry.key) === command);
+  const answer = turn.find((entry) => entry.role === 'assistant');
+  const question = turn.find((entry) => entry.role === 'user');
+  if (
+    answer?.role !== 'assistant' ||
+    !answer.failure ||
+    !RESENDABLE.has(answer.failure) ||
+    turnMadeSomething(turn, answer.key) ||
+    question?.role !== 'user' ||
+    !question.text.trim() ||
+    (hasOlder && !entries.some((entry) => entry.sequence < question.sequence)) ||
+    turn.some((entry) => entry.role === 'file') ||
+    entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming')
+  )
+    return null;
+  return { key: answer.key, text: question.text };
+}
+
 /**
  * The timeline's order. A turn's tool calls and to-do list stand above its
- * answer, where the work happened before the answer was written; everything
- * else, a question included, stands at its sequence.
+ * answer, where the work happened before the answer was written; the changes
+ * it proposed stand below it, as what the answer asks the person to confirm;
+ * everything else, a question included, stands at its sequence.
  */
-export function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Entry[]): Entry[] {
+function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Entry[]): Entry[] {
   const answers = new Map(
     entries.flatMap((entry) =>
       entry.role === 'assistant' ? [[commandOf(entry.key), entry.sequence] as const] : [],
@@ -27,13 +118,41 @@ export function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Ent
   );
   const place = (entry: Entry): [number, number, number] => {
     const answer = answers.get(commandOf(entry.key));
-    return (entry.role === 'tool' || entry.role === 'todo') && answer !== undefined
-      ? [answer, 0, entry.sequence]
-      : [entry.sequence, 1, 0];
+    if (answer === undefined || (entry.role !== 'tool' && entry.role !== 'todo'))
+      return [entry.sequence, 1, 0];
+    return [answer, entry.role === 'tool' && entry.approval ? 2 : 0, entry.sequence];
   };
   return entries.toSorted((left, right) => {
     const [a, b] = [place(left), place(right)];
     return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  });
+}
+
+/** The changes one turn proposed, on one card: the timeline shows them as one entry. */
+export type AiCardEntry = { role: 'card'; key: string; sequence: number; turn: string; rows: AiToolRow[] };
+
+/** The timeline's entries in its order, each turn's proposed changes gathered on one card where the first stands. */
+export function timelineEntries<Entry extends AiThreadEntry>(
+  entries: readonly Entry[],
+): (Entry | AiCardEntry)[] {
+  const cards = new Map<string, AiCardEntry>();
+  return timelineOrder(entries).flatMap((entry): (Entry | AiCardEntry)[] => {
+    if (entry.role !== 'tool' || !entry.approval) return [entry];
+    const turn = commandOf(entry.key);
+    const card = cards.get(turn);
+    if (card) {
+      card.rows.push(entry);
+      return [];
+    }
+    const created: AiCardEntry = {
+      role: 'card',
+      key: `${turn}:card`,
+      sequence: entry.sequence,
+      turn,
+      rows: [entry],
+    };
+    cards.set(turn, created);
+    return [created];
   });
 }
 
@@ -114,6 +233,31 @@ export function waitingApprovals(
   if (!latest) return null;
   const turn = commandOf(latest.key);
   return { turn, rows: waiting.filter((row) => commandOf(row.key) === turn) };
+}
+
+/**
+ * A thread's line and waiting changes in the chat list, from the rows the page last read of it, which are
+ * newer than the list's read: the newest message with words, null when the rows hold none, and the changes
+ * that wait at `now`. The rows judge only the changes they hold; one the list found beyond them waits until
+ * it expires.
+ */
+export function threadListState(
+  entries: readonly AiThreadEntry[],
+  listed: readonly AiWaitingChange[],
+  now: number,
+): { preview: string | null; waiting: AiWaitingChange[] } {
+  let preview: string | null = null;
+  // Newest first, and only until one has words: a window may hold many long messages.
+  for (const entry of entries.toSorted((left, right) => right.sequence - left.sequence)) {
+    preview = entry.role === 'user' || entry.role === 'assistant' ? threadPreview(entry.text) : null;
+    if (preview !== null) break;
+  }
+  const held = new Set(entries.map((entry) => entry.key));
+  const shown = (waitingApprovals(entries, now)?.rows ?? []).flatMap((row) =>
+    row.approval ? [{ key: row.key, expiresAt: row.approval.expiresAt }] : [],
+  );
+  const beyond = listed.filter((change) => !held.has(change.key) && Date.parse(change.expiresAt) > now);
+  return { preview, waiting: [...shown, ...beyond] };
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };

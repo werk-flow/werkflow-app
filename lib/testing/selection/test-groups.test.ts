@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { CONVERTED_SCREENS } from '../drift/screen-table';
 import { componentAreaOwns, expandGroupAliases } from './component-areas';
 import {
   getGroupTimingRequirements,
@@ -49,7 +50,7 @@ describe('independent group registry', () => {
     expect(visual.files).toEqual(['tests/audit/visual/references.spec.ts']);
     expect(visual.changeTrigger).toBe('release-only');
     expect(visual.files.some(isPerformanceSpec)).toBe(false);
-    expect(visual.timing.exclusive).toBe(false);
+    expect(visual.timing.exclusive).toBe(CONVERTED_SCREENS.length > 0);
     for (const performance of groups.filter((candidate) => candidate.id.startsWith('audit:performance:')))
       expect([performance.id, performance.changeTrigger]).toEqual([performance.id, 'release-only']);
     const releaseOnly = groups.filter((candidate) => candidate.changeTrigger === 'release-only');
@@ -130,6 +131,20 @@ describe('independent group registry', () => {
         .requireReadiness,
     ).toBe(true);
     expect(groups.some((entry) => entry.id === 'golden:integrated')).toBe(false);
+  });
+
+  test('the company captures run alone, because a neighbour that uses WerkFlow KI replaces their organization', () => {
+    const root = resolve(import.meta.dir, '../../..');
+    const company = expectDefined(
+      getTestGroups(root).find((entry) => entry.id === 'audit:visual:acceptance:company'),
+    );
+    expect(getGroupTimingRequirements(company, root).exclusive).toBe(true);
+  });
+
+  test('the visual references run alone once they hold a converted company screen, which lives in the KI organization', () => {
+    const root = resolve(import.meta.dir, '../../..');
+    const visual = expectDefined(getTestGroups(root).find((entry) => entry.id === 'audit:visual'));
+    expect(getGroupTimingRequirements(visual, root).exclusive).toBe(CONVERTED_SCREENS.length > 0);
   });
 
   test('a lab group runs alone, a change plan selects it for any product change or its own spec, and it must record each of its steps', () => {

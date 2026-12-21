@@ -42,11 +42,7 @@ export function WorkOrdersSection({
   offerWork: ExtraOfferWork;
 }) {
   if (orders === 'failed') {
-    return (
-      <RegionLoadError title="Der Auftragsumfang konnte nicht geladen werden">
-        Versuche es in einem Moment erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Der Auftragsumfang konnte nicht geladen werden" />;
   }
   const [first] = orders;
   if (!first) {
@@ -64,7 +60,7 @@ export function WorkOrdersSection({
         </div>
         {skontoTerms && <WorkSkontoTerms terms={skontoTerms} />}
         {orders.map((order) => (
-          <div key={order.id} className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-xs">
+          <div key={order.id} className="space-y-3 rounded-lg border bg-card p-4 text-sm">
             <div className="space-y-1 wrap-anywhere">
               <p className="font-medium">
                 {'Aus Angebot '}

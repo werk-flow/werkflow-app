@@ -2,10 +2,10 @@ import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ClipboardList } from 'lucide-react';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { SubpageHeader } from '@/components/shared/subpage-header';
 import { StatusPill } from '@/components/ui/badge';
+import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -72,14 +72,12 @@ export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceCo
       {plans.length === 0 ? (
         total === 0 ? (
           <EmptyState
-            icon={ClipboardList}
             title="Noch keine Wartungspläne zugeordnet"
             reason="Ohne Plan entstehen aus diesem Vertrag keine Fälligkeiten."
             nextStep="Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu."
           />
         ) : (
           <EmptyState
-            icon={ClipboardList}
             title="Keine Wartungspläne auf dieser Seite"
             reason="Die Pläne dieses Vertrags stehen auf den vorigen Seiten."
             nextStep="Blättere zurück."
@@ -146,7 +144,7 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
       {groupContractPlans(plans).map((group) => (
         <section key={group.siteId} aria-label={`Einsatzort ${group.siteName}`} className="space-y-2">
           <h4 className="text-sm font-semibold">{group.siteName}</h4>
-          <div className="divide-y rounded-lg border shadow-xs">
+          <div className="divide-y rounded-lg border">
             {group.plans.map((plan) => (
               <ListRow
                 key={plan.id}
@@ -166,18 +164,16 @@ function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 
                     {plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ') ||
                       'Anlagen nicht erfasst'}
                   </span>
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">
                       {plan.intervalMonths === 1 ? 'Jeden Monat' : `Alle ${plan.intervalMonths} Monate`}
                     </span>
-                    <span>
+                    <span className="text-muted-foreground">
                       Nächste Fälligkeit: {formatGermanDate(plan.nextDueDate, { empty: 'Nicht festgelegt' })}
                     </span>
                     {plan.nextDueDate &&
                       isMaintenanceDueOverdue({ dueDate: plan.nextDueDate, status: 'open' }, today) && (
-                        <StatusPill domain="maintenancePlanDue" state="overdue">
-                          Überfällig
-                        </StatusPill>
+                        <Marker name="overdue">Überfällig</Marker>
                       )}
                   </div>
                 </Link>

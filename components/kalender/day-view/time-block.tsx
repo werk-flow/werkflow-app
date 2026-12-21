@@ -11,6 +11,7 @@ import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { DAY_MIN_ITEM_WIDTH } from '@/lib/calendar/day-layout';
 import type { TimeBlockSegment } from '@/lib/calendar/day-rows';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
+import { figureClass } from '@/components/ui/figure';
 
 export type TimeBlockProps = {
   block: CalendarWorkBlock;
@@ -92,7 +93,7 @@ function blockText(facts: {
         ))}
       {!compact && (
         <span className="truncate">
-          <span className="font-medium tabular-nums">
+          <span className={figureClass('entry')}>
             {formatMinutesOfDay(startMinutes)}–
             {block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}
           </span>
@@ -184,9 +185,9 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
       aria-label={label}
       title={label}
       className={cn(
-        'group/block absolute flex items-center overflow-hidden rounded-md border text-left text-xs outline-none transition-[box-shadow]',
+        'group/block absolute flex items-center overflow-hidden rounded-md border text-left text-xs outline-none transition-shadow',
         pending
-          ? 'border-warning/60 bg-warning-soft text-warning-soft-foreground'
+          ? 'border-warning-line bg-warning-soft text-warning-soft-foreground'
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',
         block.isOpen && 'border-dashed',
         canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',

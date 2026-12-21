@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Zeiterfassung
 Zeiterfassung
 Zeitkonto
@@ -36,14 +44,14 @@ Pflichtfeld
 Gültig ab
 *
 Pflichtfeld
-01
+12
 .
 01
 .
 2026
 Standardversion bestätigen
 Neue Ausnahmeregel anlegen
-Vorschlag 01.01.2026: der erste Tag des ältesten Monats ohne Abschluss. Ein Monat lässt sich nur abschließen, wenn Regel und Zeitkonto spätestens an seinem ersten Tag beginnen.
+Vorschlag 12.01.2026: der erste Tag des ältesten Monats ohne Abschluss. Ein Monat lässt sich nur abschließen, wenn Regel und Zeitkonto spätestens an seinem ersten Tag beginnen.
 Individuelle Regeln
 Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine datumswirksame Ausnahme festgelegt werden. Ein Klick auf eine Regel weist sie zu.
 Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
@@ -55,7 +63,7 @@ Zeitkonten sind eröffnet. Ein Monat umfasst jede Person, die in ihm beschäftig
 Eröffnungsdatum
 *
 Pflichtfeld
-01
+12
 .
 01
 .
@@ -63,9 +71,8 @@ Pflichtfeld
 Grund
 *
 Pflichtfeld
-Vorschlag 01.01.2026: der erste Tag des ältesten Monats ohne Abschluss. Ein Monat lässt sich nur abschließen, wenn Regel und Zeitkonto spätestens an seinem ersten Tag beginnen.
+Vorschlag 12.01.2026: der erste Tag des ältesten Monats ohne Abschluss. Ein Monat lässt sich nur abschließen, wenn Regel und Zeitkonto spätestens an seinem ersten Tag beginnen.
 Mitarbeiter
 Anfangssaldo (Std:Min)
 Aktion
-Jonas Becker
 Nicht eingestempelt

@@ -19,6 +19,7 @@ Alle Artikel
 Lager
 Geplant
 Bewegungen
+Bestellungen
 Alle Typen
 Alle Bestände
 Alle Lager
@@ -29,4 +30,10 @@ Material
 · Bestand
 20 Stück
 · Offen geplant
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

@@ -81,8 +81,8 @@ export function AbsenceAffectedVisits({
         </div>
       )}
       {read.state === 'failed' && (
-        <SectionError onRetry={retry}>
-          Die betroffenen Termine konnten nicht geladen werden. Die Abwesenheit ist gespeichert.
+        <SectionError title="Die betroffenen Termine konnten nicht geladen werden" onRetry={retry}>
+          Die Abwesenheit ist gespeichert.
         </SectionError>
       )}
       {read.state === 'loaded' && read.result.visits.length === 0 && (

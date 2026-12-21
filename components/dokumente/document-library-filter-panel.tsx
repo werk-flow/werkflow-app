@@ -50,7 +50,7 @@ export function DocumentLibraryFilterPanel({
   onLinkFilterChange,
 }: DocumentLibraryFilterPanelProps) {
   return (
-    <div className="rounded-lg border bg-panel/20 p-3">
+    <div className="rounded-lg border bg-panel p-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Kategorie">
           <Select

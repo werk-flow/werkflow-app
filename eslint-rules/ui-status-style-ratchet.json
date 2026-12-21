@@ -3,37 +3,5 @@
     "components/dokumente/document-library-table-drag-badge.tsx:630b394a28a94bb2:1",
     "components/kalender/entry-details-break-card.tsx:59ce064cff11bc11:1"
   ],
-  "darkColors": [
-    "components/auftraege/instructions/job-instruction-draft-row.tsx:9b1d325ac54eb5fa:1",
-    "components/auftraege/instructions/job-instruction-item-row.tsx:9b1d325ac54eb5fa:1",
-    "components/auftraege/status-classes.ts:02fa040a7acad66c:1",
-    "components/auftraege/status-classes.ts:8f55bc334da50bd2:1",
-    "components/ui/badge.tsx:c88f65aa011e2db1:1",
-    "components/ui/banner.tsx:b0f0bad9db1e701c:1",
-    "components/ui/banner.tsx:c32b37ca953e1264:1",
-    "components/ui/button.tsx:2d1843c40e8c1895:1",
-    "components/ui/button.tsx:9daa2369a41b97f0:1",
-    "components/ui/button.tsx:c88f65aa011e2db1:1",
-    "components/ui/button.tsx:c99e13fd46f5cfc7:1",
-    "components/ui/calendar.tsx:b2786f463a627cea:1",
-    "components/ui/checkbox.tsx:9daa2369a41b97f0:1",
-    "components/ui/checkbox.tsx:c88f65aa011e2db1:1",
-    "components/ui/context-menu.tsx:7f0813a79f53a6ee:1",
-    "components/ui/date-picker.tsx:9daa2369a41b97f0:1",
-    "components/ui/dropdown-menu.tsx:7f0813a79f53a6ee:1",
-    "components/ui/duration-hours-input.tsx:9daa2369a41b97f0:1",
-    "components/ui/input-otp.tsx:9daa2369a41b97f0:1",
-    "components/ui/input.tsx:9daa2369a41b97f0:1",
-    "components/ui/input.tsx:c88f65aa011e2db1:1",
-    "components/ui/month-picker.tsx:9daa2369a41b97f0:1",
-    "components/ui/month-picker.tsx:c88f65aa011e2db1:1",
-    "components/ui/row-actions-menu.tsx:cb124027d84cc1b7:1",
-    "components/ui/searchable-select-popup.tsx:9daa2369a41b97f0:1",
-    "components/ui/searchable-select-popup.tsx:c88f65aa011e2db1:1",
-    "components/ui/select.tsx:2d1843c40e8c1895:1",
-    "components/ui/select.tsx:9daa2369a41b97f0:1",
-    "components/ui/textarea.tsx:9daa2369a41b97f0:1",
-    "components/ui/textarea.tsx:c88f65aa011e2db1:1",
-    "components/ui/time-input.tsx:9daa2369a41b97f0:1"
-  ]
+  "darkColors": []
 }

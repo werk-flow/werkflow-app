@@ -1,20 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
-
-const FONTS = resolve(__dirname, '../../node_modules/next/dist/next-devtools/server/font');
-
-/** The app's two typefaces. In the app, next/font serves them and sets these variables. */
-function appFonts(): string {
-  const face = (family: string, file: string): string =>
-    `@font-face { font-family: '${family}'; font-weight: 100 900; src: url(data:font/woff2;base64,${readFileSync(join(FONTS, file)).toString('base64')}); }`;
-  return `${face('Geist', 'geist-latin.woff2')} ${face('Geist Mono', 'geist-mono-latin.woff2')}
-    :root { --font-geist-sans: 'Geist'; --font-geist-mono: 'Geist Mono'; }`;
-}
+import { join } from 'node:path';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
+import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
+import { nextFrames } from '../audit/support/layout-measure';
+import { expectPrimaryActions } from '../audit/support/primary-actions';
+import { appFonts } from './app-fonts';
+import { expectDockedActions } from './dialog-actions';
+import { answerHeldWrite, openContractFixture } from './open-fixture';
+import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
-async function openFoundation(page: Page, width: number): Promise<string[]> {
+async function openFoundation(page: Page, width: number, fonts = appFonts()): Promise<string[]> {
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
   page.on('console', (message) => {
@@ -24,12 +20,13 @@ async function openFoundation(page: Page, width: number): Promise<string[]> {
   await openContractFixture(page, 'foundation', {
     stylesheet: true,
     // The open alert dialog takes the pointer from the rest of the page; the hover step needs it.
-    extraCss: `${appFonts()} body { pointer-events: auto !important; }`,
+    extraCss: `${fonts} body { pointer-events: auto !important; }`,
     heading: 'Grundlagen',
   });
-  await page.evaluate(() =>
-    Promise.all(['16px Geist', '16px "Geist Mono"'].map((font) => document.fonts.load(font))),
-  );
+  await page.evaluate(async () => {
+    await Promise.all([...document.fonts].map((face) => face.load().catch(() => undefined)));
+    await document.fonts.ready;
+  });
   const layers = page.getByRole('region', { name: 'Fenster und Menüs' });
   // The open alert dialog hides the other layers from assistive technology.
   await expect(layers.getByRole('dialog', { includeHidden: true })).toHaveCount(2);
@@ -48,14 +45,76 @@ for (const width of [375, 1280]) {
     });
     test.afterAll(() => page.close());
 
+    test('route links and in-page tabs share the underline and keep their semantics', async () => {
+      const area = page
+        .getByRole('navigation', { name: 'Beispielbereich' })
+        .getByRole('link', { name: 'Übersicht' });
+      const selectedTab = (name: string) =>
+        page.getByRole('tablist', { name, exact: true }).getByRole('tab', { selected: true });
+      const tab = selectedTab('Aufgabenstatus');
+      const view = selectedTab('Ansicht');
+      await expect(area).toHaveAttribute('href', '/ui-contracts');
+      await expect(area).toHaveAttribute('aria-current', 'page');
+      await expect(tab.getByText('2', { exact: true })).toHaveCSS('font-weight', '500');
+      const measure = (active: Locator) =>
+        active.evaluate((item) => {
+          const label = getComputedStyle(item);
+          const line = getComputedStyle(item, '::after');
+          const strip = getComputedStyle(item.parentElement ?? item);
+          return {
+            size: label.fontSize,
+            weight: label.fontWeight,
+            padding: label.padding,
+            height: label.height,
+            gap: strip.columnGap,
+            divider: strip.borderBottomWidth,
+            underline: line.height,
+            offset: line.bottom,
+            coversLabel: line.left === '0px' && line.right === '0px' && line.backgroundColor === label.color,
+          };
+        });
+      const expected = {
+        size: width === 375 ? '14px' : '13px',
+        weight: '700',
+        padding: '0px 1px',
+        height: '38px',
+        gap: '20px',
+        divider: '1px',
+        underline: '3px',
+        offset: '0px',
+        coversLabel: true,
+      };
+      expect(await Promise.all([measure(area), measure(tab), measure(view)])).toEqual([
+        expected,
+        expected,
+        { ...expected, divider: '0px', gap: '16px', height: width === 375 ? '44px' : '36px' },
+      ]);
+      const loading = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
+      await expect(loading).toHaveCSS('height', '39px');
+    });
+
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         const size = await page.evaluate(() => ({
           width: document.documentElement.scrollWidth,
           height: document.documentElement.scrollHeight,
         }));
         expect(size.width).toBe(width);
+        if (width === 375) {
+          // The app shell gives the hint the whole phone width. The hint adds its own gutters.
+          const hint = page.getByRole('complementary', {
+            name: 'WerkFlow installieren',
+            includeHidden: true,
+          });
+          const gutters = await hint.evaluate((el) => {
+            const { left, right } = el.getBoundingClientRect();
+            return [left, innerWidth - right];
+          });
+          expect(gutters).toEqual([16, 16]);
+        }
         // A stage cuts off what is taller than itself.
         const cutOff = await page
           .getByTestId('stage')
@@ -90,7 +149,7 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
   await test.step('a new token appears by itself', async () => {
     await page.addStyleTag({ content: ':root { --unknown-role: #123456; }' });
     // The page reads its colours again when the theme changes.
-    await page.emulateMedia({ colorScheme: 'dark' });
+    await switchScheme(page, 'dark');
     await expect(page.getByRole('region', { name: 'Farben' })).toContainText(
       '--unknown-roleNoch ohne Erklärung.#123456',
     );
@@ -101,10 +160,517 @@ test('the Grundlagen page follows the stylesheet and paints a state as the point
       page
         .getByRole('row', { name: new RegExp(`^${label}`) })
         .evaluate((row) => getComputedStyle(row).backgroundColor);
+    // The step before changed the theme: a colour still on its way to the dark one is no state's.
+    await nextFrames(page, { finishColorTransitions: true });
     const [normal, shown] = [await paint('Normal'), await paint('Zeiger darüber')];
     expect(shown).not.toBe(normal);
     await page.getByRole('row', { name: /^Normal/ }).hover();
     await expect.poll(() => paint('Normal')).toBe(shown);
   });
+  await test.step('row and month icons show the muted fill on hover', async () => {
+    const muted = await page.evaluate(() => {
+      const sample = document.body.appendChild(document.createElement('div'));
+      sample.style.backgroundColor = 'var(--muted)';
+      const fill = getComputedStyle(sample).backgroundColor;
+      sample.remove();
+      return fill;
+    });
+    for (const button of [
+      page.getByRole('region', { name: 'Buttons' }).getByLabel('Aktionen öffnen'),
+      page.getByRole('button', { name: 'Zum vorherigen Monat' }),
+      page.getByRole('button', { name: 'Zum nächsten Monat' }),
+    ]) {
+      await expect(button).toHaveCSS('width', '32px');
+      await expect(button).toHaveCSS('height', '32px');
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', muted);
+    }
+  });
   expect(failures).toEqual([]);
 });
+
+/** Controls as the app draws them: one word carries its own difference, which a sentence evens out. */
+const LABELS = ['Abbrechen', 'Speichern', 'Löschen', 'Kalendereintrag', 'Ausführung starten'];
+
+test('each stand-in is as wide and as high as its font', async ({ page }) => {
+  const stylesheet = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!stylesheet) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  const measure = async (arrived: boolean): Promise<{ width: number; height: number }[]> => {
+    await page.setContent(`
+      <p style="font: 400 100px/normal var(--font-text)">Murat ist am Montag frei und hat die Qualifikation für Wärmepumpen. Auftrag 2026-0412, Familie Größer.</p>
+      <p style="font: 500 100px/normal var(--font-text)">Mitarbeiter, Zeiterfassung, Qualifikationen, Leistung übernehmen, Nicht begonnen</p>
+      <p style="font: 600 100px/normal var(--font-title)">Gas-Brennwerttherme tauschen, Kontakt vor Ort, Dokumente und Bilder, Übergabe an das Büro</p>
+      <p style="font: 600 100px/normal var(--font-number); font-feature-settings: 'ss20'">07:30–16:00 142 Std. 30 Min. 1.234,50 03:24</p>
+      ${LABELS.map((label) => `<p class="text-action font-semibold">${label}</p>`).join('')}`);
+    await page.addStyleTag({ path: stylesheet });
+    await page.addStyleTag({
+      // Phones, Macs and Windows place letters between pixels. This browser rounds each letter to a
+      // whole pixel unless asked, which adds up to several pixels a word in both fonts.
+      content: `${appFonts(arrived)} p { position: absolute; white-space: nowrap; text-rendering: geometricPrecision; }`,
+    });
+    return page.evaluate(async () => {
+      document.body.getBoundingClientRect();
+      await document.fonts.ready;
+      return [...document.querySelectorAll('p')].map((line) => {
+        const { width, height } = line.getBoundingClientRect();
+        return { width, height };
+      });
+    });
+  };
+  const standIns = await measure(false);
+  const arrived = await measure(true);
+  const changes = arrived.map((line, index) => ({
+    width: Math.abs(line.width - (standIns[index]?.width ?? 0)),
+    height: Math.abs(line.height - (standIns[index]?.height ?? 0)),
+    of: line,
+  }));
+  const report = JSON.stringify(changes);
+  const lines = changes.slice(0, -LABELS.length);
+  expect(lines, report).toHaveLength(4);
+  for (const { width, height, of } of lines) {
+    expect(width / of.width, report).toBeLessThan(0.02);
+    expect(height / of.height, report).toBeLessThan(0.02);
+  }
+  for (const { width, height } of changes.slice(-LABELS.length)) {
+    expect(width, report).toBeLessThan(1.5);
+    expect(height, report).toBe(0);
+  }
+});
+
+test('the chat specimen keeps one filled action beside its two proposals', async ({ page }, testInfo) => {
+  await openContractFixture(page, 'chat-page', {
+    stylesheet: true,
+    heading: 'Heizkörper im Besprechungsraum',
+  });
+  await expectPrimaryActions(page, 'foundation:chat-page', testInfo);
+});
+
+for (const width of [375, 1280, 1920]) {
+  test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 480 });
+    const title = 'Heizkörper im Besprechungsraum';
+    await openContractFixture(page, 'chat-page', { stylesheet: true, heading: title });
+    const chat = page.getByRole('main').locator('[data-pattern="chat-page"]');
+    const composer = chat.locator('[data-pattern-region="composer"]');
+    const history = chat.locator('[data-pattern-region="chats"]:visible');
+    const input = chat.getByRole('textbox', { name: 'Nachricht' });
+    const target = width === 375 ? '44px' : '36px';
+    const send = composer.getByRole('button', { name: 'Senden' });
+    const attach = composer.getByRole('button', { name: 'Datei anhängen' });
+    for (const action of [send, attach]) {
+      await expect(action).toHaveCSS('height', target);
+      await expect(action).toHaveCSS('width', target);
+    }
+    const radius = (node: Element) => parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    const sendRadius = await send.evaluate(radius);
+    if (width === 375) expect(sendRadius).toBeGreaterThanOrEqual(22);
+    else expect(sendRadius).toBe(await attach.evaluate(radius));
+    await expect(chat.getByRole('button', { name: 'Heute', exact: true })).toHaveCSS('height', target);
+    const body = chat.locator('[data-page-body]');
+    const bottom = () => composer.evaluate((element) => element.getBoundingClientRect().bottom);
+    await expect.poll(bottom).toBe(480);
+    await expect.poll(() => chat.evaluate((root) => root.scrollWidth)).toBe(width);
+    if (width === 375) await expect(history).toHaveCount(0);
+    else {
+      const left = await composer.evaluate((element) => element.getBoundingClientRect().left);
+      await expect
+        .poll(() => history.evaluate((element) => element.getBoundingClientRect().right))
+        .toBe(left);
+      const messages = chat.getByRole('list', { name: 'Verlauf' });
+      const firstPixel = await messages.evaluate((element) => element.getBoundingClientRect().left);
+      await expect
+        .poll(() => composer.locator('form').evaluate((element) => element.getBoundingClientRect().left))
+        .toBe(firstPixel);
+    }
+    await input.fill('Später');
+    await chat.getByRole('button', { name: width === 375 ? 'Alle Chats' : 'Neuer Chat' }).click();
+    await expect(history).toHaveCount(1);
+    const task = chat.getByRole('button', { name: 'Fasse diesen Auftrag zusammen.' });
+    await expect(task).toHaveCSS('padding-top', '14px');
+    await expect(task).toHaveCSS('padding-left', width === 375 ? '14px' : '16px');
+    await expect(task).toHaveCSS('border-top-width', '0px');
+    const greeting = chat.getByRole('heading', { name: 'Guten Morgen, Tobias.' });
+    await expect(greeting).toBeVisible();
+    await expect(greeting).toHaveCSS('font-size', width === 375 ? '24px' : '40px');
+    await expect(greeting).toHaveCSS('line-height', width === 375 ? '26.4px' : '44px');
+    await history.getByRole('link', { name: title, exact: true }).click();
+    await expect(input).toHaveValue('Später');
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(chat.getByRole('status')).toHaveText('Prüft den Termin …');
+    await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(bottom).toBe(480);
+    await input.fill('Neue Frage');
+    // While the answer runs, its Stopp sits under it and the field only keeps the next message.
+    await expect(composer.getByRole('button', { name: 'Senden' })).toBeDisabled();
+    await chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }).click();
+    await expect(input).toHaveValue('Neue Frage');
+    await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
+  });
+}
+
+for (const width of [375, 1280, 1920]) {
+  test(`the form at ${width} px keeps edits through a failed submit and sends them on retry`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-page', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const main = page.getByRole('main');
+    const root = main.locator(':scope > [data-pattern="form"]');
+    await expect(root).toHaveCount(1);
+    await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
+    const headings = root.getByRole('heading', { level: 2 });
+    const dimensions = await headings.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { fontSize, marginBottom } = getComputedStyle(node);
+        const section = node.closest('section');
+        return [fontSize, marginBottom, section && getComputedStyle(section).marginTop];
+      }),
+    );
+    expect(dimensions).toEqual([
+      ['16px', '14px', '0px'],
+      ['16px', '14px', '30px'],
+    ]);
+    const rowGap = width === 375 ? '16px' : '18px';
+    const rows = root.locator('[data-pattern-region="content"] > div');
+    expect(await rows.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).rowGap))).toEqual([
+      rowGap,
+      rowGap,
+    ]);
+    const description = root
+      .locator('[data-pattern-region="header"]')
+      .getByText('Ergänze die Angaben für das Telefonat.');
+    if (width === 375) await expect(description).toBeHidden();
+    else await expect(description).toBeVisible();
+    const first = root.getByRole('textbox', { name: 'Name' });
+    const second = root.getByRole('textbox', { name: 'Betrieb' });
+    const note = root.getByRole('textbox', { name: 'Notiz' });
+    const actions = root.locator('[data-pattern-region="actions"]');
+    const save = actions.getByRole('button', { name: 'Speichern' });
+    const cancel = actions.getByRole('link', { name: 'Abbrechen' });
+    const rect = async (control: Locator) =>
+      control.evaluate((node) => {
+        const { left, top, bottom, right, width } = node.getBoundingClientRect();
+        return { left, top, bottom, right, width };
+      });
+    const a = await rect(first);
+    const b = await rect(second);
+    if (width === 375) {
+      const back = await rect(root.getByRole('link', { name: 'Anfragen' }));
+      const title = await rect(root.getByRole('heading', { level: 1 }));
+      expect(back.right).toBeLessThanOrEqual(title.left);
+      expect(title.top).toBeLessThan(back.bottom);
+      expect(a.left).toBe(b.left);
+      expect(b.top).toBeGreaterThan(a.bottom);
+      expect((await rect(save)).width).toBe((await rect(actions)).width);
+      await expect(cancel).toBeHidden();
+    } else {
+      expect(a.top).toBe(b.top);
+      expect(b.left).toBeGreaterThan(a.right);
+      expect((await rect(cancel)).right).toBeLessThan((await rect(save)).left);
+      expect((await rect(save)).right).toBe((await rect(actions)).right);
+    }
+    await note.fill('Rückruf morgen');
+    await first.press('Enter');
+    await expect(save).toBeDisabled();
+    await note.fill('Rückruf morgen vormittags');
+    await answerHeldWrite(page, 'lost');
+    await expect(root.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeVisible();
+    await expect(note).toHaveValue('Rückruf morgen vormittags');
+    await save.click();
+    await expect(save).toBeDisabled();
+    expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input))).toEqual([
+      'Rückruf morgen',
+      'Rückruf morgen vormittags',
+    ]);
+    await answerHeldWrite(page, null);
+    await expect(save).toBeEnabled();
+    await expect(root.locator('[data-pattern-region="feedback"]')).toHaveCount(0);
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`the form at ${width} px shows a notice without actions and keeps Back usable on a failed refresh`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const root = page.getByRole('main').locator(':scope > [data-pattern="form"]');
+    const fields = root.locator('[data-pattern-region="fields"]');
+    const actions = root.locator('[data-pattern-region="actions"]');
+    const back = root.getByRole('link', { name: 'Anfragen' });
+    const advance = page.getByRole('button', { name: 'Lesestatus ändern' });
+    const line = fields.locator('[data-slot="skeleton"]');
+    await expect(line).toBeVisible();
+    await expect(actions).toHaveCount(0);
+    const loadingLine = await line.boundingBox();
+    await advance.click();
+    await expect(fields).toHaveText('Für diese Anfrage ist kein Rückruf vorgesehen.');
+    await expect(line).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
+    await expect(back).toBeVisible();
+    expect(await fields.locator('p').boundingBox()).toEqual(loadingLine);
+
+    await advance.click();
+    const skeleton = actions.locator('[data-slot="skeleton"]');
+    await expect(skeleton).toHaveCount(1);
+    const loadingSubmit = await skeleton.boundingBox();
+    await advance.click();
+    const save = actions.getByRole('button', { name: 'Speichern' });
+    await expect(save).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    expect(await save.boundingBox()).toEqual(loadingSubmit);
+    await expect(actions.getByText('Abbrechen')).toHaveCount(0);
+    const name = fields.getByRole('textbox', { name: 'Name' });
+    await name.fill('Muster');
+    await advance.click();
+    const retry = root.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await placeGrundlagenProbes(page);
+    expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
+    await expect(root.locator('[inert] input')).toHaveValue('Muster');
+    await expect(root.locator('[inert] button[type="submit"]')).toHaveCount(1);
+    await root.locator('[inert] form').dispatchEvent('submit');
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(retry).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(name).toHaveValue('Muster');
+    await expect(save).toBeEnabled();
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the selection stays in results and its dialog keeps one action row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'selection', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Aufträge auswählen',
+    });
+    const create = page.getByRole('button', { name: 'Auftrag anlegen' });
+    const phoneSlot = page
+      .getByRole('main')
+      .locator('[data-pattern="list-page"] > [data-pattern-region="primary"]');
+    const results = page
+      .getByRole('main')
+      .locator('[data-pattern="list-page"] [data-pattern-region="results"]');
+    const bar = results.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+    await expect(bar).toHaveAttribute('data-pattern', 'bulk-bar');
+    const count = bar.locator('[data-pattern-region="count"]');
+    await expect(count).toHaveText('3 ausgewählt');
+    await expect(count).toHaveCSS('font-size', width === 375 ? '14px' : '13px');
+    await expect(count).toHaveCSS('font-weight', '600');
+    const gap = await count.evaluate((el) => {
+      const divider = el.nextElementSibling;
+      if (!divider) throw new Error('The count needs its divider.');
+      return divider.getBoundingClientRect().left - el.getBoundingClientRect().right;
+    });
+    expect(gap).toBe(10);
+    await expect(count).toHaveCSS('height', width === 375 ? '21px' : '19.5px');
+    await expect(bar).toHaveCSS('padding', '6px 6px 6px 14px');
+    await expect(bar).toHaveCSS('height', width === 375 ? '56px' : '48px');
+    const first = bar.getByRole('button', { name: 'Einplanen' });
+    const clear = bar.getByRole('button', { name: 'Auswahl aufheben' });
+    const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    await expect(bar).toHaveCSS('animation-duration', '0.18s');
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await switchScheme(page, colorScheme);
+      const tokens = await page.evaluate(() => {
+        const sample = document.body.appendChild(document.createElement('div'));
+        sample.style.backgroundColor = 'var(--sidebar)';
+        sample.style.borderColor = 'var(--border)';
+        sample.style.color = 'var(--sidebar-accent)';
+        const { backgroundColor, borderTopColor, color } = getComputedStyle(sample);
+        sample.remove();
+        return { backgroundColor, borderTopColor, hover: color };
+      });
+      await expect(bar).toHaveCSS('background-color', tokens.backgroundColor);
+      await expect(bar).toHaveCSS('outline-color', tokens.borderTopColor);
+      await expect(bar).toHaveCSS('outline-width', '1px');
+      await expect(bar).toHaveCSS('outline-style', 'solid');
+      await first.hover();
+      await expect(first).toHaveCSS('background-color', tokens.hover);
+      await expect(first).toHaveCSS('text-decoration-line', 'underline');
+    }
+    await placeGrundlagenProbes(page);
+    expect(await grundlagenFindings(page, grundlagenReference().glyphs, 'main')).toEqual([]);
+    const bounds = await bar.evaluate((el) => {
+      const { left, right, bottom } = el.getBoundingClientRect();
+      return { left, right, bottom: innerHeight - bottom };
+    });
+    if (width === 375) {
+      await expect(phoneSlot).toHaveCount(0);
+      await expect(create).toHaveCount(0);
+      expect(bounds).toEqual({ left: 16, right: 359, bottom: 12 });
+      await expect(first).toHaveCSS('height', '44px');
+      await expect(first).toHaveCSS('flex-direction', 'column');
+      await expect(first.locator('span')).toBeVisible();
+      await expect(bar.getByRole('button')).toHaveCount(3);
+      await more.click();
+      await page.getByRole('menuitem', { name: 'Exportieren' }).click();
+    } else {
+      await expect(create).toBeVisible();
+      expect(bounds.bottom).toBe(24);
+      // Flex centering can put one edge on a fractional layout unit. Compare the painted margins.
+      expect(Math.round(bounds.left)).toBe(Math.round(width - bounds.right));
+      expect(
+        await bar.evaluate(
+          (node) => node.parentElement && getComputedStyle(node.parentElement).justifyContent,
+        ),
+      ).toBe('center');
+      await expect(first.locator('span')).toBeVisible();
+      await expect(more).toHaveCount(0);
+      await bar.getByRole('button', { name: 'Exportieren' }).click();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Exportieren' });
+    await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
+    await expect(dialog.locator('[data-pattern-region="header"]')).toHaveCSS('text-align', 'left');
+    const body = dialog.locator('[data-pattern-region="body"]');
+    await expect(body).toContainText('Pumpe tauschen');
+    const footer = dialog.locator('[data-pattern-region="actions"]');
+    await expect(footer).toHaveCount(1);
+    await expect(footer.getByRole('button')).toHaveCount(2);
+    await expectDockedActions(footer);
+    if (width === 375)
+      await expect(footer.getByRole('button', { name: 'Übernehmen' })).toHaveCSS('height', '44px');
+    await footer.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog).toBeHidden();
+    await first.focus();
+    await first.press('End');
+    await expect(clear).toBeFocused();
+    const row = results.getByRole('checkbox', { name: 'Heizkreis prüfen' });
+    const top = await row.evaluate((el) => el.getBoundingClientRect().top);
+    await clear.press('Enter');
+    await expect(bar).toHaveCount(0);
+    await expect(create).toBeVisible();
+    if (width === 375) {
+      await expect(create).toBeFocused();
+      const position = await create.boundingBox();
+      expect(position).toEqual({ x: 16, y: 756, width: 343, height: 44 });
+      // A selection arriving while the disappearing action has focus needs a keyboard target.
+      await row.evaluate((node) => {
+        if (node instanceof HTMLElement) node.click();
+      });
+      await expect(clear).toBeFocused();
+      await clear.press('Enter');
+      await expect(create).toBeFocused();
+      expect(await create.boundingBox()).toEqual(position);
+    }
+    expect(await row.evaluate((el) => el.getBoundingClientRect().top)).toBe(top);
+    // The loop above ended on dark; the same scheme now runs with reduced motion.
+    await switchScheme(page, 'dark', { reducedMotion: 'reduce' });
+    await row.click();
+    await expect(bar).toHaveCSS('animation-duration', '0.12s');
+    await expect(bar.locator('[data-pattern-region="count"]')).toHaveText('1 ausgewählt');
+  });
+}
+
+// Two 50-row document pages (files and folders) and the longest registered label.
+// The 16 px gutters leave the bar 447 and 448 px respectively.
+test('the selection layout switches at 28 rem of bar width and keeps the last row clear', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 479, height: 667 });
+  await openContractFixture(page, 'selection-limit', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Aufträge auswählen',
+  });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const bar = page.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+  const first = bar.getByRole('button', { name: 'Wiederherstellen' });
+  const count = bar.getByText('100 ausgewählt');
+  const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
+  await expect(first).toHaveCSS('flex-direction', 'column');
+  await expect(count).toHaveCSS('height', '21px');
+  await page.setViewportSize({ width: 480, height: 667 });
+  await expect(first).toHaveCSS('flex-direction', 'row');
+  await expect(count).toHaveCSS('height', '21px');
+  await expect(more).toBeInViewport({ ratio: 1 });
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(first).toHaveCSS('flex-direction', 'column');
+  await expect(count).toHaveCSS('height', '21px');
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(more).toBeInViewport({ ratio: 1 });
+  const last = page.getByRole('checkbox', { name: 'Auftrag 100', exact: true });
+  await last.evaluate((node) => {
+    const scroller = node.closest('[data-page-body]');
+    if (!scroller) throw new Error('Expected the list scroll area');
+    scroller.scrollTop = scroller.scrollHeight;
+  });
+  const row = await last.evaluate((node) => node.closest('label')?.getBoundingClientRect().bottom);
+  expect(row).toBeLessThanOrEqual(await bar.evaluate((node) => node.getBoundingClientRect().top));
+});
+
+for (const variant of ['outline', 'ghost']) {
+  test(`hover underlines the ${variant} label without changing the fill`, async ({ page }) => {
+    await openContractFixture(page, 'interaction-registry', { stylesheet: true, heading: 'Aufgaben' });
+    const button = page.getByRole('button', { name: variant, exact: true });
+    const fill = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await button.hover();
+    await settleTransitions(page);
+    await expect(button).toHaveCSS('text-decoration-line', 'underline');
+    await expect(button).toHaveCSS('text-underline-offset', '3px');
+    await expect(button).toHaveCSS('background-color', fill);
+  });
+}
+
+test('a primary press drops the label immediately and still clicks 1 px inside the top edge', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'selection', { stylesheet: true, heading: 'Aufträge auswählen' });
+  const button = page.getByRole('button', { name: 'Auftrag anlegen' });
+  const box = await button.boundingBox();
+  if (!box) throw new Error('The primary button must be visible.');
+  const labelTop = () =>
+    button.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().top;
+    });
+  const top = await labelTop();
+  await page.mouse.move(box.x + box.width / 2, box.y + 1);
+  await settleTransitions(page);
+  await expect(button).toHaveCSS('text-decoration-line', 'none');
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 174, 92)');
+  await page.mouse.down();
+  expect(await labelTop()).toBe(top + 2);
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 153, 60)');
+  await page.mouse.up();
+  await expect(page.getByRole('dialog', { name: 'Auftrag anlegen' })).toBeVisible();
+});
+
+for (const reduced of [false, true]) {
+  test(`the bulk bar ${reduced ? 'only fades with reduced motion' : 'rises while fading in'}`, async ({
+    page,
+  }) => {
+    if (reduced) await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+    await openContractFixture(page, 'selection', {
+      stylesheet: true,
+      heading: 'Aufträge auswählen',
+      extraCss: '[role="toolbar"] { animation-play-state: paused; }',
+    });
+    const bar = page.getByRole('toolbar', { name: 'Ausgewählte Aufträge' });
+    const motion = await bar.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        duration: style.animationDuration,
+        opacity: style.opacity,
+        rise: new DOMMatrixReadOnly(style.transform).m42,
+      };
+    });
+    expect(motion).toEqual({ duration: reduced ? '0.12s' : '0.18s', opacity: '0', rise: reduced ? 0 : 12 });
+  });
+}

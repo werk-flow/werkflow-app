@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/jobs/unified-list';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { filterBarRow } from './active-section-frame';
 import { FilterBarActiveChips } from './filter-bar-active-chips';
 import { FilterBarFields } from './filter-bar-fields';
 
@@ -71,7 +72,7 @@ function useFilterBarState(searchQuery: string, onSearchChange: (query: string) 
 function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; onClick: () => void }) {
   return (
     <Button
-      variant={activeCount > 0 ? 'default' : 'outline'}
+      variant={activeCount > 0 ? 'selected' : 'outline'}
       size="sm"
       className="h-9 gap-1.5 shrink-0"
       onClick={onClick}
@@ -79,7 +80,7 @@ function FilterBarToggleButton({ activeCount, onClick }: { activeCount: number; 
       <SlidersHorizontal className="size-4" />
       <span className="sr-only sm:not-sr-only">Filter</span>
       {activeCount > 0 && (
-        <span className="flex size-5 items-center justify-center rounded-full bg-primary-foreground text-xs font-bold text-primary">
+        <span className="flex size-5 items-center justify-center rounded-full bg-neutral-soft text-xs font-semibold text-neutral-soft-foreground">
           {activeCount}
         </span>
       )}
@@ -132,16 +133,17 @@ export function FilterBar({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <SearchInput
-          wrapperClassName="flex-1"
-          placeholder="Titel, Nr., Kunde, Ort …"
-          aria-label="Aufträge durchsuchen"
-          value={localSearch}
-          onValueChange={handleSearchValueChange}
-        />
-        <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />
-      </div>
+      {filterBarRow({
+        search: (
+          <SearchInput
+            placeholder="Titel, Nr., Kunde, Ort …"
+            aria-label="Aufträge durchsuchen"
+            value={localSearch}
+            onValueChange={handleSearchValueChange}
+          />
+        ),
+        toggle: <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />,
+      })}
 
       {/* Desktop filter panel */}
       {panelOpen && (

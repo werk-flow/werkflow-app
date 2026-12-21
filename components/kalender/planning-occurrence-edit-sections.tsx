@@ -40,7 +40,7 @@ function SeriesExtensionWarnings({
     <div
       data-planning-warning
       role="status"
-      className="space-y-2 rounded-md border border-warning/40 bg-warning-soft p-2.5"
+      className="space-y-2 rounded-md border border-warning-line bg-warning-soft p-2.5"
     >
       <p className="text-sm font-medium">Planungshinweise</p>
       <ul className="space-y-1 text-sm">
@@ -97,7 +97,7 @@ export function PlanningSeriesScopeField({
           erzeugt einen nachvollziehbaren Serienabschnitt.
         </p>
       )}
-      <div className="space-y-2 rounded-md border bg-panel/20 p-2.5">
+      <div className="space-y-2 rounded-md border bg-panel p-2.5">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">Die Serie ist zunächst 18 Monate im Voraus geplant.</p>
           <Button
@@ -234,7 +234,7 @@ export function PlanningOccurrenceConflictWarning({
     <div
       data-planning-warning
       role="status"
-      className="space-y-3 rounded-lg border border-warning/40 bg-warning-soft p-3"
+      className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3"
     >
       <p className="flex items-center gap-2 font-medium">
         <AlertTriangle className="size-4 text-warning-text" />

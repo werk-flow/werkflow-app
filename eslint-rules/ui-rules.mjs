@@ -2,12 +2,15 @@
 // names the incident or canon rule that motivated it so the why travels with
 // the no (decision 0005).
 
-import { relative, resolve } from 'node:path';
+import { posix, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import statusStyleBaseline from './ui-status-style-ratchet.json' with { type: 'json' };
 import compositionBaseline from './ui-composition-ratchet.json' with { type: 'json' };
+import patternPartsBaseline from './pattern-parts-ratchet.json' with { type: 'json' };
+import convertedScreens from '../lib/testing/drift/converted-files.json' with { type: 'json' };
 
 import { variableOf } from './bindings.mjs';
+import { emptyListSaysWhyRule } from './empty-state-rules.mjs';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
 
@@ -1945,7 +1948,7 @@ function compositionTokens(node, sourceCode) {
 const BORDER_WIDTH = /^border(?:-[1-9]\d*)?$/;
 const PADDING = /^p[xytrblse]?-(?!0$)/;
 const HEADING_STYLE =
-  /^(?:text-(?:xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
+  /^(?:text-(?:2xs|xs|action|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?:\/[^\s]+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\]))$/;
 function utilityOf(token) {
   return (token.match(/(?:[^:[\]()]|\[[^\]]*\]|\([^)]*\))+$/)?.[0] ?? token).replace(/^!|!$/g, '');
 }
@@ -2104,7 +2107,7 @@ const noNestedCardRule = compositionRule(
   },
 );
 
-const PILL_TYPE = /^text-(?:xs|sm)(?:\/[^ ]+)?$/;
+const PILL_TYPE = /^text-(?:2xs|xs|action|sm)(?:\/[^ ]+)?$/;
 const PILL_PADDING = /^p[xse]?-(?!0$)/;
 const noHandBuiltStatusPillRule = compositionRule(
   'pills',
@@ -2158,7 +2161,7 @@ const NON_COLOR_VALUES = {
   ring: /^(?:inset|opacity-.+)$/,
   outline: /^(?:none|hidden|solid|dashed|dotted|double|offset-.+)$/,
   decoration: /^(?:auto|solid|double|dotted|dashed|wavy|from-font)$/,
-  shadow: /^(?:none|inner|xs|sm|md|lg|xl|[2-9]xl)$/,
+  shadow: /^(?:none|inner|float|pop)$/,
   'inset-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
   'drop-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
   'text-shadow': /^(?:none|xs|sm|md|lg|xl|[2-9]xl)$/,
@@ -2294,6 +2297,200 @@ const hoverApartFromSelectedRule = {
   },
 };
 
+// Rule 1 of the drift guard (docs/technical/drift-guard.md): a converted screen file composes the
+// pattern parts only. It imports no page frame, Tabs or Card, renders no heading of its own, and
+// sets no layout, spacing or size by class or style. A class it cannot read, such as an imported
+// recipe, counts too, so none passes unread. Each finding is keyed like the composition rules;
+// pattern-parts-ratchet.json holds the reviewed ones and only shrinks.
+const CONVERTED_FILES = new Set(Object.values(convertedScreens).flat());
+/**
+ * The page frame, Tabs and Card, by import specifier, and what wraps the frame outside a pattern part.
+ * lib/conventions/pattern-parts-lint.test.mjs also follows a converted file's imports to them.
+ */
+export const FRAME_IMPORT =
+  /^@\/components\/(?:shared\/(?:page-header|page-shell|page-title|subpage-header|detail-page-header)|ui\/(?:tabs|card))(?:\/index)?(?:\.tsx?)?$/;
+const PLACEMENT_UTILITY = new RegExp(
+  `^-?(?:${[
+    // Layout: display, flex and grid with their alignment, position, overflow and stacking.
+    'flex',
+    'inline-flex',
+    'grid',
+    'inline-grid',
+    'block',
+    'inline-block',
+    'inline',
+    'contents',
+    'flow-root',
+    'list-item',
+    'table',
+    'inline-table',
+    'table-.+',
+    'hidden',
+    'container',
+    'box-(?:border|content)',
+    'aspect-.+',
+    '(?:translate|scale)-.+',
+    // An arbitrary property can set any of them.
+    '\\[[^\\]]+\\]',
+    'isolate',
+    'static',
+    'fixed',
+    'absolute',
+    'relative',
+    'sticky',
+    'grow',
+    'shrink',
+    'content-(?:normal|center|start|end|between|around|evenly|baseline|stretch)',
+    '(?:flex|grid|items|justify|self|place|order|col|row|auto-cols|auto-rows|basis|grow|shrink|columns|float|clear|inset|top|right|bottom|left|start|end|z|overflow)-.+',
+    // Spacing.
+    '(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-.+',
+    // Size.
+    '(?:w|h|size|min-w|max-w|min-h|max-h)-.+',
+  ].join('|')})$`,
+);
+/** The class joiners a converted file may call, by the module that exports them. */
+const CLASS_JOINERS = new Map([
+  ['cn', '@/lib/utils'],
+  ['clsx', 'clsx'],
+]);
+
+/** Whether a callee is one of CLASS_JOINERS, imported from its own module. */
+function isClassJoiner(callee, sourceCode) {
+  if (callee.type !== 'Identifier') return false;
+  const definition = variableOf(callee, sourceCode)?.defs[0];
+  return (
+    definition?.type === 'ImportBinding' &&
+    definition.node.type === 'ImportSpecifier' &&
+    definition.node.imported.type === 'Identifier' &&
+    CLASS_JOINERS.get(definition.node.imported.name) === definition.parent.source.value
+  );
+}
+
+/**
+ * The class tokens an expression can produce, or null when some of them cannot be read here. A const
+ * binding is followed only to a value no later statement can change: an array or object it holds
+ * counts as unreadable, unless a class joiner, which returns a string, receives it in place.
+ */
+function readableClasses(expression, sourceCode, seen = new Set(), bound = false) {
+  const node = withoutTypeWrappers(expression);
+  if (!node) return [];
+  if (node.type === 'Literal')
+    return typeof node.value === 'string'
+      ? [node.value]
+      : node.value == null || node.value === false
+        ? []
+        : null;
+  const all = (parts, inBinding = bound) => {
+    const read = parts.map((part) => readableClasses(part, sourceCode, seen, inBinding));
+    return read.some((part) => part === null) ? null : read.flat();
+  };
+  if (node.type === 'TemplateLiteral') {
+    // An expression must stand apart: `p-${size}` or `${a}${b}` builds a token no part of it names.
+    const text = (index) => node.quasis[index].value.cooked ?? node.quasis[index].value.raw;
+    const last = node.expressions.length - 1;
+    const apart = (index) =>
+      (index === 0 ? /(?:^|\s)$/ : /\s$/).test(text(index)) &&
+      (index === last ? /^(?:\s|$)/ : /^\s/).test(text(index + 1));
+    if (!node.expressions.every((_, index) => apart(index))) return null;
+    const inner = all(node.expressions);
+    return inner && [...node.quasis.map((_, index) => text(index)), ...inner];
+  }
+  if (node.type === 'ConditionalExpression') return all([node.consequent, node.alternate]);
+  if (node.type === 'LogicalExpression')
+    return node.operator === '&&' ? all([node.right]) : all([node.left, node.right]);
+  if (node.type === 'CallExpression')
+    return isClassJoiner(node.callee, sourceCode) ? all(node.arguments, false) : null;
+  if (node.type === 'ArrayExpression') return bound ? null : all(node.elements);
+  if (node.type === 'ObjectExpression')
+    return !bound && node.properties.every((property) => property.type === 'Property' && !property.computed)
+      ? node.properties.map((property) =>
+          property.key.type === 'Identifier' ? property.key.name : String(property.key.value),
+        )
+      : null;
+  if (node.type === 'Identifier') {
+    const binding = variableOf(node, sourceCode);
+    const [definition, ...others] = binding?.defs ?? [];
+    if (
+      !binding ||
+      seen.has(binding) ||
+      others.length > 0 ||
+      definition?.type !== 'Variable' ||
+      definition.parent.kind !== 'const' ||
+      definition.node.id.type !== 'Identifier' ||
+      !definition.node.init
+    )
+      return null;
+    return readableClasses(definition.node.init, sourceCode, new Set([...seen, binding]), true);
+  }
+  return null;
+}
+
+const patternPartsOnlyRule = {
+  meta: {
+    type: 'problem',
+    schema: [{ type: 'object', properties: { baseline: { type: 'boolean' } }, additionalProperties: false }],
+    messages: {
+      part: 'A converted screen composes the pattern parts only (docs/technical/drift-guard.md, rule 1): it {{what}}. [{{key}}]',
+    },
+  },
+  create(context) {
+    const file = relative(REPOSITORY_ROOT, context.filename).replaceAll('\\', '/');
+    if (!CONVERTED_FILES.has(file)) return {};
+    const occurrences = new Map();
+    const report = (node, what) => {
+      const hash = createHash('sha256').update(what).digest('hex').slice(0, 16);
+      const occurrence = (occurrences.get(hash) ?? 0) + 1;
+      occurrences.set(hash, occurrence);
+      const key = `${file}:${hash}:${occurrence}`;
+      if (context.options[0]?.baseline === false || !patternPartsBaseline.includes(key))
+        context.report({ node, messageId: 'part', data: { what, key } });
+    };
+    return {
+      ImportDeclaration(node) {
+        const source = String(node.source.value);
+        const imported = source.startsWith('.') ? `@/${posix.join(posix.dirname(file), source)}` : source;
+        if (FRAME_IMPORT.test(imported)) report(node, `imports ${imported}`);
+      },
+      JSXOpeningElement(node) {
+        const name = node.name.type === 'JSXIdentifier' ? node.name.name : null;
+        if (name && /^h[1-6]$/.test(name)) report(node, `renders <${name}>`);
+        for (const attribute of node.attributes) {
+          if (attribute.type === 'JSXSpreadAttribute') {
+            report(
+              attribute,
+              `spreads ${context.sourceCode.getText(attribute.argument)}, whose classes it cannot read`,
+            );
+            continue;
+          }
+          const prop = attribute.name.type === 'JSXIdentifier' ? attribute.name.name : '';
+          const value =
+            attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : attribute.value;
+          if (prop === 'style') report(attribute, 'sets a style');
+          else if (prop === 'role') {
+            // On a component, `role` may name something else, such as the member's role in the organization.
+            const roles = value ? readableClasses(value, context.sourceCode) : [];
+            if (roles === null && name && /^[a-z]/.test(name))
+              report(attribute, `sets a role it cannot read: ${context.sourceCode.getText(value)}`);
+            else if (roles?.join(' ').split(/\s+/).includes('heading'))
+              report(attribute, 'renders a heading');
+          } else if (/(?:^c|C)lassName$/.test(prop)) {
+            const classes = value ? readableClasses(value, context.sourceCode) : [];
+            if (classes === null) {
+              report(attribute, `sets ${prop} it cannot read: ${context.sourceCode.getText(value)}`);
+              continue;
+            }
+            const placed = classes
+              .join(' ')
+              .split(/\s+/)
+              .filter((token) => token && PLACEMENT_UTILITY.test(utilityOf(token)));
+            if (placed.length) report(attribute, `places by class: ${[...new Set(placed)].join(' ')}`);
+          }
+        }
+      },
+    };
+  },
+};
+
 export const uiRules = {
   rules: {
     'hover-apart-from-selected': hoverApartFromSelectedRule,
@@ -2302,6 +2499,7 @@ export const uiRules = {
     'no-pointer-focus-ring': noPointerFocusRingRule,
     'no-hand-built-box': noHandBuiltBoxRule,
     'no-raw-heading-classes': noRawHeadingClassesRule,
+    'pattern-parts-only': patternPartsOnlyRule,
     'no-nested-card': noNestedCardRule,
     'no-raw-code-fallback': noRawCodeFallbackRule,
     'label-in-spaced-container': labelInSpacedContainerRule,
@@ -2313,6 +2511,7 @@ export const uiRules = {
     'typed-input-kind': typedInputKindRule,
     'no-raw-controls': noRawControlsRule,
     'no-block-in-paragraph': noBlockInParagraphRule,
+    'empty-list-says-why': emptyListSaysWhyRule,
     'pending-reset-on-failure': pendingResetOnFailureRule,
     'save-answer-keeps-newer-edits': saveAnswerKeepsNewerEditsRule,
     'global-key-handler-respects-consumed': globalKeyHandlerRespectsConsumedRule,

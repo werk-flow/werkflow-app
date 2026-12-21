@@ -14,6 +14,8 @@ import type { ActionResult } from '@/lib/action-result';
 import { describeBatchRefusal, describeFailure } from '@werkflow/copy/action-messages';
 import { useOptimisticList, type OptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
+import { createSaveEchoes, type SaveEchoes } from '@/lib/realtime/save-echoes';
+import { reviewSaveEcho } from '@/lib/time-tracking/review-save-echo';
 import { PendingApprovalsHeader, type ConfirmedSessions } from './pending-approvals-header';
 import { combinePendingApprovalItems, PendingApprovalsList } from './pending-approvals-list';
 
@@ -113,6 +115,7 @@ type PendingApprovalReviewsInput = {
   changeRequestList: ReviewList;
   setActionError: (error: string | null) => void;
   showBanner: ReturnType<typeof useBanner>['showBanner'];
+  echoes: SaveEchoes;
 };
 
 /** The approve and reject handlers of the list, built on every render as before. */
@@ -122,6 +125,7 @@ function pendingApprovalReviews({
   changeRequestList,
   setActionError,
   showBanner,
+  echoes,
 }: PendingApprovalReviewsInput) {
   // Confirmation appears only after the server accepted the review. Answers the refusal, or null.
   const review = async (
@@ -149,11 +153,18 @@ function pendingApprovalReviews({
     return refusal;
   };
 
+  // The read after the review covers the review's own echo (rule 8 of the freshness contract).
+  const reviewAndCover = async (entryIds: string[], decision: 'approved' | 'rejected') => {
+    const result = await reviewEntries(entryIds, decision);
+    if (result.success && result.stamp) echoes.expect(reviewSaveEcho(entryIds, result.stamp));
+    return result;
+  };
+
   const reviewPendingSession = (session: PendingSession, decision: 'approved' | 'rejected') =>
     review(
       sessionList,
       [session.id],
-      () => reviewEntries(session.entryIds, decision),
+      () => reviewAndCover(session.entryIds, decision),
       decision === 'approved' ? 'Der Zeiteintrag wurde genehmigt.' : 'Der Zeiteintrag wurde abgelehnt.',
       getEntryReviewErrorMessage,
     ).then(setActionError);
@@ -165,7 +176,7 @@ function pendingApprovalReviews({
     review(
       sessionList,
       [],
-      () => reviewEntries(confirmed.entryIds, 'approved'),
+      () => reviewAndCover(confirmed.entryIds, 'approved'),
       `${confirmed.count} Zeiteinträge wurden genehmigt.`,
       getEntryReviewErrorMessage,
     );
@@ -187,7 +198,7 @@ function pendingApprovalReviews({
 /** An approve or reject failure above the list, while items exist. */
 function PendingApprovalsActionError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   return (
-    <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive flex items-center justify-between">
+    <div className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive flex items-center justify-between">
       <ErrorText>{message}</ErrorText>
       <Button
         variant="ghost"
@@ -211,9 +222,11 @@ export function PendingApprovals({
   // Errors from approve/reject actions; read errors come from view.error.
   const [actionError, setActionError] = useState<string | null>(null);
   const { showBanner } = useBanner();
+  const [echoes] = useState(createSaveEchoes);
 
   const view = useLiveView<PendingApprovalData>({
     tables: ['time_entries', 'entry_change_requests'],
+    eventFilter: (event) => !echoes.covers(event),
     read: ({ signal }) => readPendingApprovalData(organizationId, isAdmin, signal),
     resetKey: `${organizationId}:${isAdmin ? 'admin' : 'manager'}`,
   });
@@ -243,6 +256,7 @@ export function PendingApprovals({
     changeRequestList,
     setActionError,
     showBanner,
+    echoes,
   });
 
   const allItems = combinePendingApprovalItems(sessions, changeRequests);

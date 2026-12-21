@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
@@ -17,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   // The app's stylesheet, so a placeholder's skeletons take their rendered size.
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
@@ -79,9 +78,9 @@ test('with nothing open the office start says so, but only while its read is cur
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
   const failed = page.getByTestId('office-start-attention-failed');
   await expect(
-    failed.getByText('Deine offenen Aufgaben konnten nicht geladen werden.', { exact: false }),
+    failed.getByText('Deine offenen Aufgaben konnten nicht geladen werden', { exact: false }),
   ).toBeVisible();
-  await expect(failed.getByRole('button', { name: 'Erneut laden' })).toHaveCount(1);
+  await expect(failed.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
   const loading = page.getByTestId('office-start-attention-loading');
   await expect(loading.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
   await expect(loading.getByText('Alles erledigt.')).toHaveCount(0);
@@ -94,7 +93,7 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
   const due = region.getByRole('link', { name: /^Wartung Gasbrennwertkessel, Speicher / });
   await expect(due).toBeVisible();
   expect(await due.evaluate((element) => element.closest('[data-stale]') !== null)).toBe(true);
-  await expect(region.getByRole('button', { name: 'Erneut laden' })).toHaveCount(1);
+  await expect(region.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
 });
 
 test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({

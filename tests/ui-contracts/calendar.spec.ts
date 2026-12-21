@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 async function readCount(page: Page, count: number): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(count);
@@ -12,8 +13,6 @@ async function resolveRead(page: Page, index: number, label: string, success = t
 }
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   const url = 'http://localhost/ui-contracts';
@@ -27,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'calendar';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await readCount(page, 1);
 });
 
@@ -577,4 +576,92 @@ test('closure invalidation uses the range owner, keeps failed coverage stale and
   await resolveRead(page, 2, 'Auftrag');
   await expect(page.getByLabel('Betriebsruhe', { exact: true })).toBeEmpty();
   await expect(page.getByLabel('Zustand', { exact: true })).toHaveText('ready');
+});
+
+const SAVE_COMMIT = '2026-09-08T10:00:01.180Z';
+
+test('a visit move’s own echo arriving during its settlement read starts no second read', async ({
+  page,
+}) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await page.evaluate((commit) => {
+    // The save's transaction as lab.office.visit-move receives it: the occurrence it returned, the
+    // deletion notice of the assignment it replaced, the new assignment and the job it projected onto.
+    window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
+    window.calendarContract.emit(
+      'realtime_deletions',
+      {
+        organization_id: 'org-a',
+        table_name: 'planning_occurrence_assignments',
+        row_id: '22222222-2222-4222-8222-222222222222',
+      },
+      commit,
+    );
+    window.calendarContract.emit(
+      'planning_occurrence_assignments',
+      { id: 'neu', occurrence_id: 'occ-1' },
+      commit,
+    );
+    window.calendarContract.emit('jobs', { id: 'job-1' }, commit);
+  }, SAVE_COMMIT);
+  await page.clock.runFor(1_000);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'bestätigt');
+  await expect(page.getByLabel('Daten')).toHaveText('bestätigt');
+});
+
+test('a visit move’s echo arriving before the save answered is read as before', async ({ page }) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
+  await page.evaluate(
+    (commit) => window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit),
+    SAVE_COMMIT,
+  );
+  await page.clock.runFor(400);
+  await readCount(page, 1);
+  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
+  await page.clock.runFor(151);
+  // The echo the save never saw waits for the save; one read covers both.
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'bestätigt');
+  await page.clock.runFor(1_000);
+  await readCount(page, 2);
+});
+
+test('a colleague’s earlier transaction arriving after the echo is still read', async ({ page }) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await page.evaluate((commit) => {
+    window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
+    window.calendarContract.emit('jobs', { id: 'job-fremd' }, '2026-09-08T10:00:01.170Z');
+  }, SAVE_COMMIT);
+  await resolveRead(page, 1, 'bestätigt');
+  await page.clock.runFor(151);
+  await readCount(page, 3);
+  await resolveRead(page, 2, 'mit Kollegen');
+  await expect(page.getByLabel('Daten')).toHaveText('mit Kollegen');
+});
+
+test('a colleague’s move of another visit in the same millisecond is still read', async ({ page }) => {
+  await resolveRead(page, 0, 'vorher');
+  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await page.evaluate((commit) => {
+    window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
+    window.calendarContract.emit('planning_occurrences', { id: 'occ-fremd', version: 5 }, commit);
+  }, SAVE_COMMIT);
+  await resolveRead(page, 1, 'bestätigt');
+  await page.clock.runFor(151);
+  await readCount(page, 3);
+  await resolveRead(page, 2, 'mit Kollegen');
+  await expect(page.getByLabel('Daten')).toHaveText('mit Kollegen');
 });

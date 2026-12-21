@@ -1,0 +1,471 @@
+import { Suspense, type ComponentProps, type ReactNode } from 'react';
+import { getOrgMembersForUser } from '@/lib/members/queries';
+import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
+import type { OriginRequestLink } from '@/components/auftraege/shared/origin-request-line';
+import { redirect } from 'next/navigation';
+import { logError } from '@/lib/logging';
+
+import { resolvePageMembership } from '@/lib/org/page-context';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { getProjectDocumentsOverview } from '@/lib/documents/actions';
+import { getInventoryPickerPage, getProjectMaterialSummary } from '@/lib/inventory/actions';
+import { getProjectByNumber } from '@/lib/projects/actions';
+import { UrlFlashBanner } from '@/components/ui/banner';
+import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RouteRedirect } from '@/components/shared/route-redirect';
+import ProjectDetailLoading from './loading';
+import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
+import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
+import { getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
+import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
+import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
+import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-reads';
+import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
+import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
+import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
+import { extraOfferWork } from '@/lib/orders/extra-types';
+import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
+import { readWorkSkontoTerms } from '@/lib/offers/reads';
+import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
+import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
+import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
+
+interface ProjectDetailPageProps {
+  params: Promise<{ projectNumber: string }>;
+}
+
+type ProjectDetailReadScope = {
+  projectNumber: string;
+  activeOrgId: string;
+  userId: string;
+  isAdminOrManager: boolean;
+};
+
+/** Admin and Büro read the project's „Projektleitung“; an employee reads the jobs they lead as it. */
+async function readWorkLeads(
+  projectResultPromise: ReturnType<typeof getProjectByNumber>,
+  projectNumber: string,
+  isAdminOrManager: boolean,
+) {
+  if (!isAdminOrManager) {
+    return {
+      workLeadResult: null,
+      ledOverviewResult: await getLedProjectOverview(decodeURIComponent(projectNumber)),
+    };
+  }
+  const result = await projectResultPromise;
+  return {
+    workLeadResult: result.success
+      ? await getWorkLead({ targetType: 'project', targetId: result.details.project.id })
+      : null,
+    ledOverviewResult: null,
+  };
+}
+
+/**
+ * The leads as readWorkLeads reads them, and the project's orders: with prices
+ * and, once the project has one, the agreed Skonto tiers for Admin and Büro,
+ * as scope without prices for its „Projektleitung“.
+ */
+async function readLeadsAndOrders(
+  projectResultPromise: ReturnType<typeof getProjectByNumber>,
+  projectNumber: string,
+  isAdminOrManager: boolean,
+) {
+  const [project, workLeadReads] = await Promise.all([
+    projectResultPromise,
+    readWorkLeads(projectResultPromise, projectNumber, isAdminOrManager),
+  ]);
+  const { ledOverviewResult } = workLeadReads;
+  const officeTarget =
+    isAdminOrManager && project.success
+      ? ({ targetType: 'project', targetId: project.details.project.id } as const)
+      : null;
+  const chargingPromise = officeTarget ? readWorkChargingBases(officeTarget) : null;
+  const [[ordersResult, skontoResult, extrasFailed], leadScopeResult, chargingResult] = await Promise.all([
+    officeTarget && chargingPromise
+      ? readOrdersAndSkontoTerms(officeTarget, chargingPromise)
+      : [null, null, false],
+    ledOverviewResult?.success
+      ? readWorkScope({ targetType: 'project', targetId: ledOverviewResult.overview.projectId })
+      : null,
+    chargingPromise,
+  ]);
+  return {
+    ...workLeadReads,
+    ordersResult,
+    skontoResult,
+    extrasFailed,
+    leadScopeResult,
+    chargingResult,
+    officeTarget,
+    offerWork: extraOfferWork({
+      ordered: Boolean(ordersResult?.success && ordersResult.orders.length > 0),
+      versions: chargingResult?.success ? chargingResult.versions : null,
+      customer: project.success ? project.details.project.clientId !== null : null,
+    }),
+  };
+}
+
+/**
+ * The project's orders and, once it holds one, its agreed Skonto tiers.
+ * Without an order, its Nachträge once it holds one or its newest
+ * Abrechnungsgrundlage is a Festpreis, which opens them; the third value says
+ * that read failed, which only the Nachträge section shows.
+ */
+async function readOrdersAndSkontoTerms(
+  officeTarget: { targetType: 'project'; targetId: string },
+  chargingPromise: ReturnType<typeof readWorkChargingBases>,
+) {
+  const ordersResult = await readWorkOrders(officeTarget);
+  if (!ordersResult.success) return [ordersResult, null, false] as const;
+  if (ordersResult.orders.length > 0)
+    return [ordersResult, await readWorkSkontoTerms(officeTarget), false] as const;
+  // A failed read of the Abrechnungsgrundlage shows in its own section; the Nachträge are read anyway.
+  const charging = await chargingPromise;
+  if (charging.success && charging.versions.length === 0) return [ordersResult, null, false] as const;
+  const extrasResult = await readWorkOrders(officeTarget, false);
+  if (!extrasResult.success) return [ordersResult, null, true] as const;
+  const festpreis = charging.success && charging.versions[0]?.basis.kind === 'festpreis';
+  const shown = festpreis || Boolean(extrasResult.extras?.items.length);
+  return [shown ? extrasResult : ordersResult, null, false] as const;
+}
+
+async function loadProjectDetailReads({
+  projectNumber,
+  activeOrgId,
+  userId,
+  isAdminOrManager,
+}: ProjectDetailReadScope) {
+  const projectResultPromise = getProjectByNumber(decodeURIComponent(projectNumber));
+  const documentsResultPromise = projectResultPromise.then(async (result) => {
+    if (!result.success) return null;
+    return getProjectDocumentsOverview(result.details.project.id, result.details.jobs);
+  });
+  const materialResultPromise = isAdminOrManager
+    ? projectResultPromise.then(async (result) => {
+        if (!result.success) return null;
+        return getProjectMaterialSummary(result.details.project.id);
+      })
+    : Promise.resolve(null);
+  const inventoryOptionsResultPromise = isAdminOrManager ? getInventoryPickerPage() : Promise.resolve(null);
+  const lifecycleResultPromise = projectResultPromise.then((result) =>
+    result.success
+      ? getWorkLifecycleSnapshot({ targetType: 'project', targetId: result.details.project.id })
+      : null,
+  );
+  const artifactsResultPromise = projectResultPromise.then((result) =>
+    result.success ? getWorkArtifacts({ targetType: 'project', targetId: result.details.project.id }) : null,
+  );
+  const instructionItemsResultPromise = projectResultPromise.then((result) =>
+    result.success ? getProjectInstructionItems(result.details.project.id) : null,
+  );
+  const approvalHolderPromise = getEffectiveResponsibilityHolderForActor({
+    organizationId: activeOrgId,
+    responsibility: 'work_artifact_approval',
+    actorUserId: userId,
+  });
+  const handoverWorkspacePromise = projectResultPromise.then((result) =>
+    result.success
+      ? getWorkHandoverWorkspace({ targetType: 'project', targetId: result.details.project.id })
+      : null,
+  );
+  const [
+    result,
+    membersResult,
+    documentsResult,
+    materialResult,
+    inventoryOptionsResult,
+    lifecycleResult,
+    artifactsResult,
+    instructionItemsResult,
+    approvalHolder,
+    handoverWorkspaceResult,
+    workLeadAndOrderReads,
+  ] = await Promise.all([
+    projectResultPromise,
+    // The create-job dialog assigns employees; only managers open it.
+    isAdminOrManager ? getOrgMembersForUser(activeOrgId, userId) : null,
+    documentsResultPromise,
+    materialResultPromise,
+    inventoryOptionsResultPromise,
+    lifecycleResultPromise,
+    artifactsResultPromise,
+    instructionItemsResultPromise,
+    approvalHolderPromise,
+    handoverWorkspacePromise,
+    readLeadsAndOrders(projectResultPromise, projectNumber, isAdminOrManager),
+  ]);
+  return {
+    result,
+    membersResult,
+    documentsResult,
+    materialResult,
+    inventoryOptionsResult,
+    lifecycleResult,
+    artifactsResult,
+    instructionItemsResult,
+    approvalHolder,
+    handoverWorkspaceResult,
+    ...workLeadAndOrderReads,
+  };
+}
+
+/** The viewer's lead overview: null when they lead nothing here, `failed` when the read failed. */
+function ledOverviewFrom(
+  result: Awaited<ReturnType<typeof getLedProjectOverview>> | null,
+): LedProjectOverview | 'failed' | null {
+  if (!result) return null;
+  if (result.success) return result.overview;
+  return result.error === 'not_authorized' ? null : 'failed';
+}
+
+/**
+ * The project's „Auftragsumfang“ and „Abrechnungsgrundlage“, rendered here:
+ * with prices for the office, as scope without prices for its
+ * „Projektleitung“; null for everyone else.
+ */
+function projectScopeSection({
+  ordersResult,
+  skontoResult,
+  extrasFailed,
+  leadScopeResult,
+  chargingResult,
+  officeTarget,
+  offerWork,
+}: Pick<
+  ProjectDetailReads,
+  | 'ordersResult'
+  | 'skontoResult'
+  | 'extrasFailed'
+  | 'leadScopeResult'
+  | 'chargingResult'
+  | 'officeTarget'
+  | 'offerWork'
+>): ReactNode {
+  if (ordersResult && officeTarget)
+    return (
+      <>
+        <WorkOrdersSection
+          orders={ordersResult.success ? ordersResult.orders : 'failed'}
+          extras={!ordersResult.success || extrasFailed ? 'failed' : ordersResult.extras}
+          offerWork={offerWork}
+          skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
+        />
+        <WorkChargingBasisSection
+          target={officeTarget}
+          bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
+          // Recording waits for an order read that found none.
+          order={!ordersResult.success ? 'unknown' : ordersResult.orders.length > 0 ? 'present' : 'none'}
+        />
+      </>
+    );
+  if (!leadScopeResult) return null;
+  return <FieldScopeSection scope={leadScopeResult.success ? leadScopeResult.scope : 'failed'} />;
+}
+
+type ProjectDetailReads = Awaited<ReturnType<typeof loadProjectDetailReads>>;
+type ProjectDetailContentProps = ComponentProps<typeof ProjectDetailContent>;
+
+/** The page regions fed by the project's secondary reads. */
+function projectDetailRegions(
+  {
+    membersResult,
+    documentsResult,
+    materialResult,
+    inventoryOptionsResult,
+    lifecycleResult,
+    artifactsResult,
+    instructionItemsResult,
+    approvalHolder,
+    handoverWorkspaceResult,
+    workLeadResult,
+    ledOverviewResult,
+    ordersResult,
+    skontoResult,
+    extrasFailed,
+    leadScopeResult,
+    chargingResult,
+    officeTarget,
+    offerWork,
+  }: ProjectDetailReads,
+  isAdminOrManager: boolean,
+) {
+  // Null: the manager's member read failed, and the jobs card shows the failure
+  // instead of the create-job action. An employee never reads the members.
+  const members: OrgMemberOption[] | null = !membersResult
+    ? []
+    : membersResult.success
+      ? membersResult.members.map((member) => ({
+          userId: member.user_id,
+          firstName: member.first_name,
+          lastName: member.last_name,
+          role: member.role,
+        }))
+      : null;
+
+  // A failed read stays null so that its region shows the failure instead of an empty list.
+  // The instruction read is manager-only: an employee's refused read stays empty. The documents
+  // read admits every caller who may open the project, so its failure shows for every role.
+  const projectDocuments = documentsResult?.success ? documentsResult.projectDocuments : null;
+  const instructionItems = instructionItemsResult?.success
+    ? instructionItemsResult.items
+    : isAdminOrManager
+      ? null
+      : [];
+  const jobDocumentGroups = documentsResult?.success ? documentsResult.jobDocumentGroups : [];
+  const materialSummary = materialResult?.success ? materialResult.summary : null;
+  const inventoryItems = inventoryOptionsResult?.success ? inventoryOptionsResult.items : null;
+  const inventoryLocations = inventoryOptionsResult?.success ? inventoryOptionsResult.locations : null;
+  // Only a holder of the handover review may read the workspace; for everyone else the summary stays hidden.
+  const handoverWorkspace = handoverWorkspaceResult?.success
+    ? handoverWorkspaceResult.workspace
+    : handoverWorkspaceResult?.error === 'work_handover_not_authorized'
+      ? 'not_reviewer'
+      : null;
+
+  return {
+    members,
+    canApproveWorkArtifacts: Boolean(approvalHolder),
+    instructionItems,
+    initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
+    projectDocuments,
+    jobDocumentGroups,
+    materialSummary,
+    inventoryItems,
+    inventoryLocations,
+    lifecycleSnapshot: lifecycleResult?.success ? lifecycleResult.snapshot : null,
+    handoverWorkspace,
+    workLeadPanel: workLeadResult ? (workLeadResult.success ? workLeadResult.panel : 'failed') : null,
+    ledOverview: ledOverviewFrom(ledOverviewResult),
+    scopeSection: projectScopeSection({
+      ordersResult,
+      skontoResult,
+      extrasFailed,
+      leadScopeResult,
+      chargingResult,
+      officeTarget,
+      offerWork,
+    }),
+  } satisfies Partial<ProjectDetailContentProps>;
+}
+
+type OriginRequestScope = {
+  admin: ReturnType<typeof createSupabaseAdminClient>;
+  activeOrgId: string;
+  projectId: string;
+  isAdminOrManager: boolean;
+};
+
+// Origin request (P1-02); the banner itself is manager-only in the component.
+async function readProjectOriginRequest({
+  admin,
+  activeOrgId,
+  projectId,
+  isAdminOrManager,
+}: OriginRequestScope): Promise<OriginRequestLink> {
+  const { data: originRequestRow, error: originRequestError } = isAdminOrManager
+    ? await admin
+        .from('client_requests')
+        .select('id, request_number, summary')
+        .eq('organization_id', activeOrgId)
+        .eq('converted_project_id', projectId)
+        .maybeSingle()
+    : { data: null, error: null };
+  if (originRequestError) logError('Project detail: origin request read failed', originRequestError);
+
+  return originRequestError
+    ? 'failed'
+    : originRequestRow
+      ? {
+          label: originRequestRow.request_number
+            ? `Anfrage ${originRequestRow.request_number}`
+            : `Anfrage „${originRequestRow.summary}“`,
+          href: `/anfragen/${originRequestRow.id}`,
+        }
+      : null;
+}
+
+async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
+  const { user, membership } = await resolvePageMembership();
+  if (!membership) redirect('/auftraege');
+
+  const activeOrgId = membership.orgId;
+  const isAdminOrManager = canDoOfficeWork(membership.role);
+  const admin = createSupabaseAdminClient();
+
+  const reads = await loadProjectDetailReads({
+    projectNumber,
+    activeOrgId,
+    userId: user.id,
+    isAdminOrManager,
+  });
+  const { result } = reads;
+
+  // A missing or forbidden project leaves the page; a failed read must not look like one.
+  if (!result.success && (result.error === 'load_failed' || result.error === 'unexpected_error')) {
+    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
+  }
+
+  // A „Projektleitung“ who works on none of the jobs reads the project through the lead's view.
+  const ledOverview = ledOverviewFrom(reads.ledOverviewResult);
+  if (!result.success && ledOverview) {
+    return ledOverview === 'failed' ? (
+      <RegionLoadError title="Das Projekt konnte nicht geladen werden" />
+    ) : (
+      <LedProjectPage
+        overview={ledOverview}
+        scopeSection={projectScopeSection({ ...reads, ordersResult: null, officeTarget: null })}
+        currentUserId={user.id}
+        canApprove={Boolean(reads.approvalHolder)}
+      />
+    );
+  }
+
+  if (!result.success) {
+    return (
+      <RouteRedirect href="/auftraege">
+        <ProjectDetailLoading />
+      </RouteRedirect>
+    );
+  }
+
+  const regions = projectDetailRegions(reads, isAdminOrManager);
+  const { project, client, jobs, derivedStatus } = result.details;
+  const originRequest = await readProjectOriginRequest({
+    admin,
+    activeOrgId,
+    projectId: project.id,
+    isAdminOrManager,
+  });
+
+  return (
+    <>
+      <Suspense fallback={null}>
+        <UrlFlashBanner
+          paramKey="deleted_job"
+          messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
+        />
+      </Suspense>
+      <ProjectDetailContent
+        project={project}
+        client={client}
+        jobs={jobs}
+        derivedStatus={derivedStatus}
+        isAdminOrManager={isAdminOrManager}
+        currentUserId={user.id}
+        originRequest={originRequest}
+        {...regions}
+      />
+    </>
+  );
+}
+
+export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
+  const { projectNumber } = await params;
+
+  return <ProjectDetailData projectNumber={projectNumber} />;
+}

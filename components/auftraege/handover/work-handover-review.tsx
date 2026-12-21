@@ -29,18 +29,18 @@ import { WorkHandoverSourceSelection } from './work-handover-source-selection';
  */
 export function WorkHandoverSection({
   initialWorkspace,
-  workHref,
+  nextStep,
 }: {
   initialWorkspace: WorkHandoverWorkspace;
-  /** The job or project page, where the next step of an empty review happens. */
-  workHref: string;
+  /** `WorkHandoverNextStep`, shown while nothing can be handed over. */
+  nextStep: ReactElement;
 }): ReactElement {
   const review = useWorkHandoverReview(initialWorkspace);
   const actions = createWorkHandoverActions(initialWorkspace, review);
   const { isRefreshing, canEdit, feedbackFor } = review;
 
   return (
-    <Card className="gap-0 border py-0 shadow-xs" data-testid="work-handover-section">
+    <Card className="gap-0 border py-0" data-testid="work-handover-section">
       <div className="space-y-5 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -65,7 +65,7 @@ export function WorkHandoverSection({
         )}
 
         {initialWorkspace.staleSourceCount > 0 && (
-          <p className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+          <p className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
             {initialWorkspace.staleSourceCount === 1
               ? 'Eine gespeicherte Quelle ist nicht mehr aktuell und wird beim nächsten Speichern entfernt.'
               : `${initialWorkspace.staleSourceCount} gespeicherte Quellen sind nicht mehr aktuell und werden beim nächsten Speichern entfernt.`}
@@ -80,7 +80,7 @@ export function WorkHandoverSection({
         {canEdit ? (
           <WorkHandoverSourceSelection
             initialWorkspace={initialWorkspace}
-            workHref={workHref}
+            nextStep={nextStep}
             review={review}
             actions={actions}
           />

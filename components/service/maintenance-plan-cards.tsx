@@ -2,7 +2,7 @@
 
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ReactElement } from 'react';
-import { ClipboardList, FileCheck2, Pencil } from 'lucide-react';
+import { FileCheck2, Pencil } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -31,7 +31,7 @@ function MaintenancePendingPlanCard({ draft }: { draft: MaintenancePlanPendingDr
       role="status"
       aria-label="Wird gespeichert"
       data-pending-row=""
-      className="rounded-lg border p-4 opacity-70 shadow-xs"
+      className="rounded-lg border p-4 opacity-70"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -165,7 +165,7 @@ function MaintenancePlanCard({
   ...handlers
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4 shadow-xs">
+    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate font-semibold">{plan.planNumber}</h2>
@@ -195,17 +195,18 @@ export function MaintenancePlanCards({
   onEditClick,
   onContractClick,
   onActionClick,
+  onCreate,
 }: {
   plans: MaintenancePlanItem[];
   /** False while the organization has no plan at all, whatever the search. */
   hasAnyPlan: boolean;
   onResetSearch: () => void;
   pendingPlans: MaintenancePlanPendingDraft[];
+  onCreate: () => void;
 } & PlanCardHandlers): ReactElement {
   if (plans.length === 0 && pendingPlans.length === 0 && hasAnyPlan) {
     return (
       <EmptyState
-        icon={ClipboardList}
         title="Keine Wartungspläne gefunden"
         reason="Zu deiner Suche gibt es auf dieser Seite keinen Wartungsplan."
         resetLabel="Suche leeren"
@@ -215,10 +216,13 @@ export function MaintenancePlanCards({
   }
   return plans.length === 0 && pendingPlans.length === 0 ? (
     <EmptyState
-      icon={ClipboardList}
       title="Noch keine Wartungspläne"
       reason="Ein Plan sagt, welche Anlage wann gewartet wird, und erzeugt daraus die Fälligkeiten."
-      nextStep="Lege den ersten aus Kunde, Einsatzort, Anlagen und einer veröffentlichten Arbeitsvorlage an."
+      action={
+        <Button variant="outline" onClick={onCreate}>
+          Ersten Wartungsplan anlegen
+        </Button>
+      }
     />
   ) : (
     <div className="grid gap-3 lg:grid-cols-2">

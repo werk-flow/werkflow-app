@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { visibleText } from '../golden/support/steps/shared';
+import { loadContractBundle } from './open-fixture';
 
 const CURRENT_ROW = {
   id: '10000000-0000-4000-8000-000000000003',
@@ -21,8 +22,6 @@ async function openCustomerList(
   page: Page,
 ): Promise<{ requests: Route[]; requestAt: (index: number) => Route }> {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through the UI contract runner');
   const requests: Route[] = [];
   const requestAt = (index: number): Route => {
     const route = requests[index];
@@ -45,7 +44,7 @@ async function openCustomerList(
   await page.evaluate(() => {
     window.uiContractFixture = 'customer';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   await expect(
     page
       .getByRole('table', { includeHidden: true })

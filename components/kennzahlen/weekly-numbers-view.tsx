@@ -1,4 +1,3 @@
-import { BarChart3 } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -97,7 +96,7 @@ function WeeklyNumbersTable({ weeks }: { weeks: readonly WeeklyNumbers[] }): Rea
         </TableHeader>
         {WEEKLY_NUMBER_SECTIONS.map((section) => (
           <TableBody key={section.id}>
-            <TableRow className="bg-panel/50">
+            <TableRow className="bg-panel">
               <TableHead scope="rowgroup" colSpan={weeks.length + 1} className="h-auto py-2">
                 <span className="block font-medium text-foreground">{section.title}</span>
                 <span className="block text-xs font-normal text-muted-foreground">{section.hint}</span>
@@ -173,7 +172,6 @@ export function WeeklyNumbersView({ weeks }: { weeks: readonly WeeklyNumbers[] }
   if (hasNoNumbers(weeks)) {
     return (
       <EmptyState
-        icon={BarChart3}
         title="Noch keine Wochenzahlen"
         reason="Die Zahlen entstehen aus Anfragen, Aufträgen, Übergaben und Zeiten, und davon gibt es noch nichts."
         nextStep="Sobald dein Team in WerkFlow arbeitet, erscheint hier jede Woche."

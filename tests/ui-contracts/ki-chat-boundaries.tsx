@@ -11,9 +11,13 @@ import { KiPanel, type KiPanelKept } from '@/components/ki/ki-panel';
 import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/components/ki/turn-client';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
+import type { UserProfile } from '@/lib/profile-reference';
+import type { OrgRole } from '@/lib/roles';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import type { KiStarter } from '@/lib/ui/ki-starters';
 
 export { describeTurnRefusal };
 
@@ -21,7 +25,7 @@ type HeldTurn = {
   calls: { threadId: string; commandId: string; text: string; fileIds: readonly string[] }[];
   emit: ((event: TurnEvent) => void) | null;
   resolve: ((outcome: TurnOutcome) => void) | null;
-  /** Each „Antwort anhalten“ the page sent, and whether the server takes the next one. */
+  /** Each „Stopp“ the page sent, and whether the server takes the next one. */
   stops: { threadId: string; commandId: string }[];
   stopTaken: boolean;
 };
@@ -49,8 +53,17 @@ declare global {
       emit: ((event: KiLiveEvent) => void) | null;
       join: (() => void) | null;
     };
+    uiContractKiRole?: OrgRole;
     /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */
     uiContractKiListedThreads?: AiThreadSummary[];
+    /** Set by the spec: the person's chats in all, when the list loaded only the newest of them. */
+    uiContractKiThreadTotal?: number;
+    /** Set by the spec: the thread the page opens on, as its address names it. */
+    uiContractKiOpenThreadId?: string;
+    /** Set by the spec: the start's questions from the person's own work. */
+    uiContractKiStarters?: KiStarter[];
+    /** Set by the spec: one of the start's reads failed. */
+    uiContractKiStartersFailed?: boolean;
     /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
     uiContractKiShowChat: (shown: boolean) => void;
   }
@@ -153,16 +166,34 @@ export function stopTurn(input: { threadId: string; commandId: string }): Promis
   return stops ? new Promise((resolve) => stops.push({ release: resolve })) : Promise.resolve(held.stopTaken);
 }
 
-export const KI_CONTRACT_THREADS = [
+export const KI_CONTRACT_THREADS: AiThreadSummary[] = [
   {
     id: '00000000-0000-4000-8000-0000000000c1',
     title: 'Material für die Heizung',
     updatedAt: '2026-11-26T09:00:00.000Z',
+    preview: 'Welche Rohre brauchen wir für die Heizung?',
+    waiting: [],
   },
-  { id: '00000000-0000-4000-8000-0000000000c2', title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z' },
+  {
+    id: '00000000-0000-4000-8000-0000000000c2',
+    title: 'Entlüften',
+    updatedAt: '2026-11-25T09:00:00.000Z',
+    preview: 'Wie entlüfte ich den Heizkörper?',
+    waiting: [],
+  },
 ];
 
 const listedThreads = (): AiThreadSummary[] => window.uiContractKiListedThreads ?? KI_CONTRACT_THREADS;
+
+/** The signed-in person the KI greets; synthetic. */
+const PROFILE: UserProfile = {
+  id: '00000000-0000-4000-8000-0000000000b1',
+  firstName: 'Tobias',
+  lastName: 'Sonnenberg',
+  email: 'tobias@example.com',
+  avatarPath: null,
+  avatarUrl: null,
+};
 
 export function KiChatContractFixture(): React.JSX.Element {
   const [shown, setShown] = useState(true);
@@ -171,19 +202,30 @@ export function KiChatContractFixture(): React.JSX.Element {
   }, []);
   return (
     <BannerProvider>
-      <main className="flex h-dvh flex-col">
-        <h1>Komponentenverträge</h1>
-        {shown && (
-          <KiChat
-            organizationId="00000000-0000-4000-8000-0000000000a1"
-            userId="00000000-0000-4000-8000-0000000000b1"
-            role="buero"
-            initialThreadId={null}
-            initialThreads={{ threads: listedThreads(), hasMore: false }}
-            initialWindow={null}
-          />
-        )}
-      </main>
+      <UserProfileProvider initialProfile={PROFILE}>
+        <main className="flex h-dvh flex-col">
+          <h1>Komponentenverträge</h1>
+          {shown && (
+            <KiChat
+              organizationId="00000000-0000-4000-8000-0000000000a1"
+              userId="00000000-0000-4000-8000-0000000000b1"
+              role={window.uiContractKiRole ?? 'buero'}
+              initialThreadId={window.uiContractKiOpenThreadId ?? null}
+              initialThreads={{
+                threads: listedThreads(),
+                hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
+                total: window.uiContractKiThreadTotal ?? listedThreads().length,
+              }}
+              initialWindow={null}
+              renderedAt="2026-11-26T10:00:00.000Z"
+              starters={{
+                starters: window.uiContractKiStarters ?? [],
+                failed: window.uiContractKiStartersFailed ?? false,
+              }}
+            />
+          )}
+        </main>
+      </UserProfileProvider>
     </BannerProvider>
   );
 }
@@ -197,20 +239,22 @@ export function KiPanelContractFixture(): React.JSX.Element {
   });
   return (
     <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <Button onClick={() => setOpen(true)}>Panel öffnen</Button>
-        <KiPanel
-          open={open}
-          onOpenChange={setOpen}
-          organizationId="00000000-0000-4000-8000-0000000000a1"
-          userId="00000000-0000-4000-8000-0000000000b1"
-          role="employee"
-          subject={{ kind: 'auftrag', id: '00000000-0000-4000-8000-0000000000f1' }}
-          kept={kept}
-          onKeep={setKept}
-        />
-      </main>
+      <UserProfileProvider initialProfile={PROFILE}>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <Button onClick={() => setOpen(true)}>Panel öffnen</Button>
+          <KiPanel
+            open={open}
+            onOpenChange={setOpen}
+            organizationId="00000000-0000-4000-8000-0000000000a1"
+            userId="00000000-0000-4000-8000-0000000000b1"
+            role="employee"
+            subject={{ kind: 'auftrag', id: '00000000-0000-4000-8000-0000000000f1' }}
+            kept={kept}
+            onKeep={setKept}
+          />
+        </main>
+      </UserProfileProvider>
     </BannerProvider>
   );
 }

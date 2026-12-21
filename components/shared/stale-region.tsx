@@ -54,11 +54,15 @@ export function StaleRegion({
             pending={retry.isPending}
             className="shrink-0"
           >
-            Erneut laden
+            Erneut versuchen
           </Button>
         </div>
       )}
-      <div className={cn(className, stale && 'opacity-60')} inert={stale || undefined}>
+      <div
+        data-slot={stale ? 'stale-content' : undefined}
+        className={cn(className, stale && 'opacity-60')}
+        inert={stale || undefined}
+      >
         {children}
       </div>
     </div>

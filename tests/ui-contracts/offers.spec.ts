@@ -3,6 +3,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { switchScheme } from '../../lib/testing/scheme';
 
 // „Angebot anlegen“ (docs/features/commercial-and-finance.md): the submit
 // stays enabled; a press without title or customer marks the missing fields,
@@ -1346,7 +1347,7 @@ async function captureNotice(page: Page, testInfo: TestInfo, phase: string) {
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ['light', 'dark']) {
-      await page.emulateMedia({ colorScheme: theme === 'dark' ? 'dark' : 'light' });
+      await switchScheme(page, theme === 'dark' ? 'dark' : 'light');
       const path = testInfo.outputPath(`${phase}-${width}-${theme}.png`);
       await page
         .getByRole('form', { name: 'Titel und Positionen' })

@@ -28,6 +28,14 @@ export type TimeEntryType = (typeof TIME_ENTRY_TYPES)[number];
 export type TimeEntryStatus = Database['public']['Enums']['time_entry_status'];
 export type TimeSegmentKind = 'work' | 'travel' | 'break' | 'standby' | 'callout' | 'internal_activity';
 
+/** The word for a Zeiteintrag's state, the same in the Zeiterfassung and the Kalender. */
+export const TIME_ENTRY_STATUS_LABELS: Record<TimeEntryStatus, string> = {
+  approved: 'Genehmigt',
+  pending: 'Ausstehend',
+  rejected: 'Abgelehnt',
+  pending_delete: 'Löschung ausstehend',
+};
+
 export const TIME_ACTIVITY_LABELS = {
   work: 'Arbeit',
   travel: 'Fahrt',
@@ -260,7 +268,13 @@ export type AddManualEntryResult =
   | TimeValidationActionFailure
   | ActionFailure;
 
-export type ReviewEntryResult = { success: true; reviewed: number } | ActionFailure;
+/** One reviewed entry with the `updated_at` its review wrote: the review transaction's `now()`. */
+export type ReviewStamp = { entryId: string; updatedAt: string };
+
+/** `stamp` is null when the review saved but its stamp could not be read back. */
+export type ReviewEntryResult =
+  | { success: true; reviewed: number; stamp: ReviewStamp | null }
+  | ActionFailure;
 
 export type UpdateEntryResult =
   | { success: true; entry: TimeEntry }

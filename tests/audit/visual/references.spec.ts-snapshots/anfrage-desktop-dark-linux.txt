@@ -1,43 +1,47 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Anfragen
 ANF-2026-0301
 Heizung im Dachgeschoss bleibt kalt
 Offen
 Hoch
-Sonstiges · Telefon · Eingegangen am 01.01.2026, 08:00
+Familie Hoffmann
+Lindenstraße 4, 71032 Böblingen
+Bearbeiten
+Nächster Schritt:
+Arbeit planen
 Umwandeln
 Als Servicefall übernehmen
 Zu Arbeit hinzufügen
-Bearbeiten
-Kunde
-Familie Hoffmann
-Einsatzort:
-Einfamilienhaus · Lindenstraße 4, 71032 Böblingen
-Erfasste Anruferdaten
-Jürgen Hoffmann
-07031 228190
 Details
 Zuständig
 —
@@ -52,14 +56,15 @@ Familie Hoffmann
 Lindenstraße 4, 71032 Böblingen
 Wie Auftraggeber
 ·
-01.01.2026, 08:00
+12.01.2026, 08:00
 Ändern
 Kategorie
 Sonstiges
 Eingang über
 Telefon
 Eingegangen
-01.01.2026, 08:00
+12.01.2026, 08:00
+Beschreibung
 Die Heizkörper im Dachgeschoss werden nicht warm. Unten ist alles in Ordnung.
 Dokumente & Bilder
 Fotos, Nachrichten oder Unterlagen zur Anfrage. Beim Umwandeln oder Hinzufügen zu bestehender Arbeit werden sie automatisch dort mit verknüpft.
@@ -69,4 +74,11 @@ Hier hat noch niemand eine Datei abgelegt. Lade Dateien direkt zu dieser Anfrage
 Verlauf
 Noch keine Einträge.
 Diese Anfrage wurde seit dem Erfassen nicht geändert. Jede Änderung erscheint hier mit Zeit und Person.
+Kunde
+Familie Hoffmann
+Einsatzort
+Einfamilienhaus · Lindenstraße 4, 71032 Böblingen
+Erfasste Anruferdaten
+Jürgen Hoffmann
+07031 228190
 Nicht eingestempelt

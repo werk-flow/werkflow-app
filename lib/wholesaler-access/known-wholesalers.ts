@@ -95,6 +95,11 @@ export function listKnownWholesalers(environment: Environment = process.env): re
   return KNOWN_WHOLESALERS.filter((wholesaler) => !(production && wholesaler.testOnly));
 }
 
+/** Whether this deployment offers a wholesaler that answers with prices (Open Masterdata). */
+export function offersWholesalerPrices(environment: Environment = process.env): boolean {
+  return listKnownWholesalers(environment).some((wholesaler) => wholesaler.omd !== null);
+}
+
 /** The offered wholesaler with this key, or null for a key this deployment does not offer. */
 export function findKnownWholesaler(
   key: string,

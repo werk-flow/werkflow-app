@@ -20,6 +20,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { openVerificationStep } from '@/lib/auth/verification-step';
+import { loadDocument } from '@/lib/navigation/document-load';
 
 const loginSchema = z.object({
   email: z.string().email('Bitte gib eine gültige E-Mail-Adresse ein.'),
@@ -83,8 +84,9 @@ async function submitLogin({
       if (inviteCode && (await redeemOtpInvite(supabase, inviteCode))) return untilPageLeaves();
     }
 
-    router.replace('/');
-    router.refresh();
+    // A full load: `font-display: optional` decides once per document, so the app starts with the fonts
+    // this page has cached by now, never with the fallback this page may have drawn.
+    loadDocument('/');
     return untilPageLeaves();
   } catch {
     // A rejected request (network) must not leave the button spinning.
@@ -123,7 +125,9 @@ export function LoginForm({ successMessage, inviteCode = '' }: LoginFormProps) {
           would put the credentials into the URL and server logs. */}
       <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
         {successMessage ? (
-          <div className="rounded-lg bg-accent p-3 text-sm text-accent-foreground">{successMessage}</div>
+          <div className="rounded-lg bg-success-soft p-3 text-sm text-success-soft-foreground">
+            {successMessage}
+          </div>
         ) : null}
 
         <FormField

@@ -4,7 +4,6 @@ import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRef, useState } from 'react';
-import { Clock } from 'lucide-react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
@@ -18,7 +17,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import { TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { correctsTimeOnly } from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -28,7 +27,7 @@ import { useClosedTimePeriods } from './use-closed-time-periods';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { EntryHistoryFilters } from './entry-history-filters';
 import { OwnEntryChanges } from './own-entry-changes';
-import { STATUS_LABELS, getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
+import { getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
 import { historyRange, useHistoryFilters } from './entry-history-range';
 import {
   EntryHistoryActionCell,
@@ -201,13 +200,13 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
           <div className="flex items-center justify-between">
             <span className="font-medium">{getEntryTypeLabel(entry)}</span>
             <StatusPill domain="timeEntry" state={entry.status} size="sm">
-              {STATUS_LABELS[entry.status]}
+              {TIME_ENTRY_STATUS_LABELS[entry.status]}
             </StatusPill>
           </div>
           <p className="text-sm font-medium">{getEntryHistoryDisplayName(entry)}</p>
           <p className="text-sm text-muted-foreground">{formatBerlinDateTime(entry.timestamp)}</p>
           {entry.isManual && (
-            <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
+            <span className="inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
           )}
           <EntryHistoryRowAction entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
         </ListRow>
@@ -232,7 +231,7 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell>{formatBerlinDateTime(entry.timestamp)}</TableCell>
               <TableCell>
                 <StatusPill domain="timeEntry" state={entry.status} size="sm">
-                  {STATUS_LABELS[entry.status]}
+                  {TIME_ENTRY_STATUS_LABELS[entry.status]}
                 </StatusPill>
               </TableCell>
               <TableCell>{entry.isManual ? 'Ja' : 'Nein'}</TableCell>
@@ -286,7 +285,6 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
   if (layout === 'entries' ? data.entries.length === 0 : data.days.length === 0) {
     return (
       <EmptyState
-        icon={Clock}
         title="Keine Einträge gefunden"
         reason="Im gewählten Zeitraum passt kein Eintrag zu den Filtern."
         onReset={onResetFilters}
@@ -327,13 +325,10 @@ function EntryHistoryRegion({
   onResetFilters,
   ...actionProps
 }: EntryHistoryRegionProps) {
-  const loadError = (
-    <SectionError onRetry={view.replace}>Die Einträge konnten nicht geladen werden.</SectionError>
-  );
+  const loadError = <SectionError title="Die Einträge konnten nicht geladen werden" onRetry={view.replace} />;
 
   return !hasRange ? (
     <EmptyState
-      icon={Clock}
       title="Zeitraum wählen"
       reason="Ohne Von- und Bis-Datum zeigt die Liste keine Einträge."
       resetLabel="Standardzeitraum zeigen"

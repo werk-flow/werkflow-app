@@ -1,3 +1,6 @@
+import { FoundationSelection } from './foundation-selection';
+import { FoundationForm, FormReadFixture } from './foundation-form';
+import { FoundationChat } from './foundation-chat';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
 import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
@@ -7,10 +10,13 @@ import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
+import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
+import { DriftFixture } from './drift-fixture';
+import { DriftLayoutFixture } from './drift-layout-fixture';
 import {
   CreateClientContractFixture,
   CustomerContractFixture,
@@ -32,11 +38,12 @@ import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { WaitLineContractFixture } from './wait-line-boundaries';
 import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
-import { SidebarFitContractFixture } from './sidebar-fit-boundaries';
+import { AppShellSkeletonContractFixture, SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
 import {
   CalendarBoardContractFixture,
   CalendarDayContractFixture,
+  CalendarDayLoadingFixture,
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
@@ -170,6 +177,7 @@ import { initializeLifecycleBoundary, ROUTE_REFRESH_EVENT } from './lifecycle-bo
 
 import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-lifecycle-section';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
+import { AufgabenContractFixture } from './aufgaben-boundaries';
 import { JoinRequestsSection } from '@/components/mitarbeiter/join-requests-section';
 import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
@@ -551,7 +559,7 @@ function LiveViewEnableFixture(): React.JSX.Element {
       <output aria-label="Lesestatus">{view.isStale ? 'Veraltet' : 'Aktuell'}</output>
       {/* A first read that failed: the region's retry, as the live sections render it. */}
       {view.data === undefined && view.error !== null && (
-        <SectionError onRetry={view.replace}>{view.error}</SectionError>
+        <SectionError title={view.error} onRetry={view.replace} />
       )}
       {requests.map((request, index) => (
         <div key={index}>
@@ -794,8 +802,28 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'form-read' ? (
+    <main style={{ height: '100dvh' }}>
+      <FormReadFixture />
+    </main>
+  ) : window.uiContractFixture === 'selection' || window.uiContractFixture === 'selection-limit' ? (
+    <main style={{ height: '100dvh', position: 'relative' }}>
+      <FoundationSelection atLimit={window.uiContractFixture === 'selection-limit'} />
+    </main>
+  ) : window.uiContractFixture === 'form-page' ? (
+    <main style={{ height: '100dvh' }}>
+      <FoundationForm />
+    </main>
+  ) : window.uiContractFixture === 'chat-page' ? (
+    <main style={{ height: '100dvh' }}>
+      <FoundationChat />
+    </main>
   ) : window.uiContractFixture === 'foundation' ? (
     <FoundationPage />
+  ) : window.uiContractFixture === 'drift-measures' ? (
+    <DriftFixture />
+  ) : window.uiContractFixture === 'drift-layouts' ? (
+    <DriftLayoutFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'presentation' ? (
@@ -856,6 +884,8 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'live-read-cause' ? (
+    <LiveReadCauseFixture />
   ) : window.uiContractFixture === 'live-view' ? (
     <main>
       <h1>Komponentenverträge</h1>
@@ -881,6 +911,8 @@ createRoot(root).render(
     <SidebarContractFixture />
   ) : window.uiContractFixture === 'sidebar-fit' ? (
     <SidebarFitContractFixture />
+  ) : window.uiContractFixture === 'app-shell-skeleton' ? (
+    <AppShellSkeletonContractFixture />
   ) : window.uiContractFixture === 'lazy-dialog' ? (
     <LazyDialogContractFixture />
   ) : window.uiContractFixture === 'organization' ? (
@@ -926,6 +958,8 @@ createRoot(root).render(
     <SiteAccessProposalContractFixture />
   ) : window.uiContractFixture === 'calendar-board' ? (
     <CalendarBoardContractFixture />
+  ) : window.uiContractFixture === 'calendar-day-loading' ? (
+    <CalendarDayLoadingFixture />
   ) : window.uiContractFixture === 'calendar-day' ? (
     <CalendarDayContractFixture />
   ) : window.uiContractFixture === 'calendar-month' ? (
@@ -988,6 +1022,8 @@ createRoot(root).render(
       <h1>Komponentenverträge</h1>
       <OwnerStartContractFixture />
     </main>
+  ) : window.uiContractFixture === 'aufgaben' ? (
+    <AufgabenContractFixture />
   ) : window.uiContractFixture === 'own-personnel' ? (
     <BannerProvider>
       <main>

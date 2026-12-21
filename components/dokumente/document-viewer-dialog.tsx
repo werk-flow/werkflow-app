@@ -45,7 +45,7 @@ function DocumentPreviewError({ error, onRetry }: { error: string; onRetry: () =
         className="border-white/15 bg-white/10 text-white hover:bg-white/15 hover:text-white"
         onClick={onRetry}
       >
-        Erneut laden
+        Erneut versuchen
       </Button>
     </div>
   );
@@ -277,7 +277,7 @@ export function DocumentViewerDialog({ document, open, onOpenChange }: DocumentV
     >
       <DialogContent
         className={cn(
-          'flex !h-[96dvh] !max-h-[96dvh] !w-[min(1680px,96vw)] !max-w-none flex-col gap-0 overflow-hidden border-border/70 bg-black p-0 text-white shadow-2xl sm:!max-w-none',
+          'flex !h-[96dvh] !max-h-[96dvh] !w-[min(1680px,96vw)] !max-w-none flex-col gap-0 overflow-hidden bg-black p-0 text-white sm:!max-w-none',
           isExpanded && '!h-dvh !max-h-dvh !w-screen rounded-none border-0 sm:!max-w-none',
         )}
       >
@@ -300,7 +300,6 @@ export function DocumentViewerDialog({ document, open, onOpenChange }: DocumentV
                 pending={viewer.isPending}
                 type="button"
                 size="sm"
-                className="bg-primary text-primary-foreground hover:bg-primary/90"
                 onClick={viewer.handleDownload}
                 disabled={viewer.isPending}
               >

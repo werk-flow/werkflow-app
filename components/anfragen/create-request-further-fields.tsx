@@ -1,10 +1,10 @@
 'use client';
 
+import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { REQUEST_SOURCE_LABELS, REQUEST_SOURCE_ORDER } from '@/lib/requests/types';
 import type { CreateRequestForm } from './use-create-request-form';
@@ -30,9 +30,6 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
 
   return (
     <>
-      <Separator />
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Weitere Angaben</p>
-
       <Field label="Details" htmlFor="request-details">
         <Textarea
           placeholder="Weitere Angaben aus dem Gespräch…"
@@ -42,7 +39,7 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
+      <FormPair>
         <Field label="Eingang über" htmlFor="request-source">
           <Select
             value={source}
@@ -72,7 +69,7 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
             disabled={isLoading}
           />
         </Field>
-      </div>
+      </FormPair>
 
       <Field label="Zuständig" htmlFor="request-assignee">
         <SearchableSelect

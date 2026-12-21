@@ -4,11 +4,11 @@ import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
+import { PageActionButton } from '@/components/shared/page-action';
 import { PlainButton } from '@/components/ui/plain-button';
 import { retainPageEntries, type JobListPagination, type JobListSection } from '@/lib/jobs/list-page';
 import { resolveAuftraegeSortColumn } from '@/lib/jobs/auftraege-table-columns';
 import {
-  UNIFIED_STATUS_LABELS,
   countActiveFilters,
   getEntryUnifiedStatus,
   matchesSearch,
@@ -17,17 +17,11 @@ import {
 } from '@/lib/jobs/unified-list';
 import { cn } from '@/lib/utils';
 import { applyDropdownFilters } from '@/lib/jobs/dropdown-filters';
+import { ACTIVE_FILTER_OPTIONS, STATUS_PILL_CLASS } from './active-section-frame';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 import { FilterBar } from './filter-bar';
 import { UnifiedAuftraegeTable } from './unified-auftraege-table';
 import type { AuftraegeSectionQuery } from './use-auftraege-section-query';
-
-const ACTIVE_FILTER_OPTIONS: { value: AuftraegeActiveStatusFilter; label: string }[] = [
-  { value: 'alle', label: 'Alle' },
-  { value: 'not_started', label: UNIFIED_STATUS_LABELS.not_started },
-  { value: 'in_progress', label: UNIFIED_STATUS_LABELS.in_progress },
-  { value: 'interrupted', label: UNIFIED_STATUS_LABELS.interrupted },
-];
 
 type AuftraegeStatusFilterPillsProps = {
   activeStatusFilter: AuftraegeActiveStatusFilter;
@@ -54,7 +48,7 @@ export function AuftraegeStatusFilterPills({
   }, [rawActive, pagination]);
 
   return (
-    <div className="mb-3 flex flex-wrap gap-1.5">
+    <>
       {ACTIVE_FILTER_OPTIONS.map((opt) => {
         const isSelected = activeStatusFilter === opt.value;
         return (
@@ -63,20 +57,23 @@ export function AuftraegeStatusFilterPills({
             onClick={() => onChange(opt.value)}
             aria-pressed={isSelected}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+              STATUS_PILL_CLASS,
+              'transition-colors',
               isSelected
-                ? 'border-primary bg-primary/10 text-primary-text'
+                ? 'border-transparent bg-accent text-accent-foreground'
                 : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
             )}
           >
             {opt.label}
-            <span className={cn('tabular-nums', isSelected ? 'text-primary-text' : 'text-muted-foreground')}>
+            <span
+              className={cn('tabular-nums', isSelected ? 'text-accent-foreground' : 'text-muted-foreground')}
+            >
               {activeStatusCounts[opt.value] || 0}
             </span>
           </PlainButton>
         );
       })}
-    </div>
+    </>
   );
 }
 
@@ -301,6 +298,7 @@ export function AuftraegeSectionTable({
         sortDirection={sortDirection}
         onSort={query.changeSort}
         isArchive={isArchive}
+        createAction={<PageActionButton variant="outline">Ersten Auftrag erstellen</PageActionButton>}
         jobAssignmentMap={jobAssignmentMap}
         members={members}
         visibleColumns={visibleColumns}

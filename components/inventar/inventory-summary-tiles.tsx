@@ -3,6 +3,8 @@ import { Boxes, ClipboardList, PackagePlus, SlidersHorizontal, TriangleAlert } f
 
 import type { InventoryOverview } from '@/lib/inventory/types';
 import { cn } from '@/lib/utils';
+import { figureClass } from '@/components/ui/figure';
+import { skeletonProps } from '@/components/ui/skeleton';
 
 // Below `sm` a tile is one line, label left and count right, so the five
 // tiles take three short rows and the item list starts on a phone's first
@@ -14,7 +16,8 @@ function SummaryTile({
   className,
 }: {
   label: string;
-  value: string;
+  /** Undefined while the count loads. */
+  value: number | undefined;
   icon: LucideIcon;
   className?: string;
 }) {
@@ -29,24 +32,31 @@ function SummaryTile({
         <Icon className="hidden size-4 shrink-0 sm:block" />
         {label}
       </div>
-      <p className="shrink-0 text-sm font-semibold tabular-nums sm:text-lg">{value}</p>
+      <p className={figureClass('tile', 'shrink-0')}>
+        {value ?? (
+          <span {...skeletonProps()}>
+            <span className="invisible">000</span>
+          </span>
+        )}
+      </p>
     </div>
   );
 }
 
-export function InventorySummaryTiles({ summary }: { summary: InventoryOverview['summary'] }) {
+/** The five counts; without a `summary` the same tiles while it loads. */
+export function InventorySummaryTiles({ summary }: { summary?: InventoryOverview['summary'] }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
       <SummaryTile
         className="col-span-2 lg:col-span-1"
         label="Artikel mit Bestand"
-        value={String(summary.stockedItems)}
+        value={summary?.stockedItems}
         icon={Boxes}
       />
-      <SummaryTile label="Geplante Artikel" value={String(summary.plannedItems)} icon={PackagePlus} />
-      <SummaryTile label="Unterdeckt" value={String(summary.shortfallItems)} icon={TriangleAlert} />
-      <SummaryTile label="Knapp" value={String(summary.lowStockItems)} icon={SlidersHorizontal} />
-      <SummaryTile label="Leer" value={String(summary.outOfStockItems)} icon={ClipboardList} />
+      <SummaryTile label="Geplante Artikel" value={summary?.plannedItems} icon={PackagePlus} />
+      <SummaryTile label="Unterdeckt" value={summary?.shortfallItems} icon={TriangleAlert} />
+      <SummaryTile label="Knapp" value={summary?.lowStockItems} icon={SlidersHorizontal} />
+      <SummaryTile label="Leer" value={summary?.outOfStockItems} icon={ClipboardList} />
     </div>
   );
 }

@@ -13,11 +13,7 @@ export default async function JobsProjectsSettingsPage() {
   // as the saved choice would overwrite the real one on the next save.
   const preferences = await getCachedOrganizationUserPreferences(membership.orgId, userId).catch(() => null);
   if (!preferences) {
-    return (
-      <RegionLoadError title="Spalten konnten nicht geladen werden">
-        Deine gespeicherte Spaltenauswahl ist gerade nicht erreichbar. Versuche es erneut.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Spalten konnten nicht geladen werden" />;
   }
 
   return (
@@ -40,11 +36,6 @@ async function MaintenanceSettings({ organizationId, userId }: { organizationId:
     role: 'admin',
     isManagerOrAbove: true,
   }).catch(() => null);
-  if (days === null)
-    return (
-      <RegionLoadError title="Wartungsvorlauf konnte nicht geladen werden">
-        Deine Organisationseinstellungen sind gerade nicht erreichbar. Versuche es erneut.
-      </RegionLoadError>
-    );
+  if (days === null) return <RegionLoadError title="Wartungsvorlauf konnte nicht geladen werden" />;
   return <MaintenanceLookaheadCard key={organizationId} organizationId={organizationId} days={days} />;
 }

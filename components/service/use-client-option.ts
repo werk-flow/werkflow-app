@@ -18,7 +18,7 @@ export function useClientOption(
 ): {
   client: ServiceCaseClientOption | null;
   loading: boolean;
-  /** The failed read with its retry; the dependent select offers „Erneut laden“. */
+  /** The failed read with its retry; the dependent select offers „Erneut versuchen“. */
   loadFailure: ReadFailure | null;
 } {
   const { activeOrgId } = useOrganization();

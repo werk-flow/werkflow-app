@@ -17,6 +17,7 @@ import { useBoardAbsences } from '../board-absences-context';
 import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { DayLaneItem } from './day-lane-item';
+import { DAY_ROW_HEADING_CLASS, DAY_TIMELINE_CLASS, timelineStyle } from './day-parts';
 import type { useDayCreateDrag } from './use-day-create-drag';
 
 /** What every row of the day timeline shares: the axis, the caller's rights and the gesture entry points. */
@@ -37,18 +38,6 @@ export type DayTimelineProps = {
   organizationSettings: OrganizationTimeTrackingSettings;
 };
 
-/** The timeline's box and the two widths its hour grid draws with. */
-function timelineStyle(
-  timelineWidth: number,
-  hourWidth: number,
-): React.CSSProperties & Record<'--calendar-hour-width' | '--calendar-subline-width', string> {
-  return {
-    width: timelineWidth,
-    '--calendar-hour-width': `${hourWidth}px`,
-    '--calendar-subline-width': `${hourWidth / (hourWidth >= 220 ? 4 : 2)}px`,
-  };
-}
-
 /** The sticky name cell with its plan button and day note. */
 function dayRowHeader(
   { row, dateIso, canCreate, actions }: DayTimelineProps & { row: DayRow },
@@ -56,21 +45,14 @@ function dayRowHeader(
 ): React.JSX.Element {
   const { model } = row;
   return (
-    <div
-      role="rowheader"
-      className={cn(
-        'sticky left-0 flex shrink-0 flex-col justify-center gap-0.5 border-b border-r border-calendar-grid-strong bg-calendar-gutter px-3 py-1',
-        CALENDAR_LAYER_CLASS.sticky,
-      )}
-      style={{ width: DAY_NAME_COLUMN_PX }}
-    >
+    <div role="rowheader" className={DAY_ROW_HEADING_CLASS} style={{ width: DAY_NAME_COLUMN_PX }}>
       <span className="flex min-w-0 items-center gap-1">
         <span className="min-w-0 truncate text-sm font-medium">{model.name}</span>
         {/* The button presets its person, which the entry dialog takes as a login. */}
         {canCreate && model.userId !== null && (
           <PlainButton
             type="button"
-            className="ml-auto rounded-md p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-control group-hover/row:opacity-100"
+            className="ml-auto rounded-md p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/row:opacity-100"
             aria-label={`Termin am ${formatRefusalDate(dateIso)} für ${model.name} planen`}
             onClick={() => actions.onAddEntry({ date: dateIso, userId: model.userId ?? undefined })}
           >
@@ -133,11 +115,11 @@ export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React
         data-day-timeline=""
         aria-label={`${model.name}, ${formatRefusalDate(dateIso)}${label ? `: ${label}` : ''}`}
         className={cn(
-          'calendar-hour-grid relative shrink-0 border-b border-calendar-grid',
+          DAY_TIMELINE_CLASS,
           off ? 'bg-calendar-cell-off' : 'bg-background',
           canCreate && 'cursor-crosshair',
         )}
-        style={timelineStyle(timelineWidth, hourWidth)}
+        style={timelineStyle(timelineWidth, `${hourWidth}px`, `${hourWidth / (hourWidth >= 220 ? 4 : 2)}px`)}
         onPointerDown={(event) => createDrag.handleCreatePointerDown(event, model.userId)}
         onPointerMove={createDrag.handleCreatePointerMove}
         onPointerUp={createDrag.handleCreatePointerUp}

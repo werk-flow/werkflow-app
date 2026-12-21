@@ -56,7 +56,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - An optimistic list edit (`useOptimisticList`) leaves the list only after an authoritative read confirms it; until then its row carries `data-unconfirmed` and `aria-busy`, and `<html data-unconfirmed-layer>` covers a removal.
 - A saved result reaches every view that shows it, and another session within the live target.
 - Any read of an organization-sized table or set-returning function has a page boundary, a limit or a reviewed bound. An id list in a PostgREST filter string (`.not`, `.filter`, `.or`) is a literal or a reviewed bounded site.
-- A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut laden“ after a failed read, and orders numbers naturally in the database.
+- A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut versuchen“ after a failed read, and orders numbers naturally in the database.
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
 - The authenticated layout waits for identity, organization and profile only.
@@ -117,9 +117,9 @@ One scheduler per server process (`lib/supabase/request-scheduler.ts`) caps conc
 
 ## Server-paginated lists
 
-A server-paginated list selects and counts the matching identities in the database before it fetches page rows.
+A server-paginated list selects and counts matching identities in the database before it fetches page rows.
 
-- Search, filters, aggregate counts and deterministic order apply before the page boundary. Slicing a complete organization in the client is not server pagination.
+- Slicing a complete organization in the client is not server pagination.
 - A record number such as `ANL-2026-1000` orders by prefix, year and numeric sequence, never as text. A reader that sorts in TypeScript uses `compareRecordNumbers` in `lib/format/record-number.ts`. A `.range` or `.limit` on a text-ordered number column picks the wrong records before any sort.
 - The paging functions are service-only and receive an already-authorized organization (for jobs, also role and identity). Joined tenant tables stay organization-scoped.
 - Document link predicates use database existence checks, never an organization's link ids as a URL filter.
@@ -142,8 +142,6 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ### Reads outside the Server Action queue
 
-A read on mount, on join or beside a save uses a GET handler, because a client runs its Server Actions and router refreshes one after another.
-
 - `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a new public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
 - Every such GET authenticates the session, requires the requested organization to equal the active one, and returns a private, non-cacheable response.
 
@@ -156,12 +154,13 @@ A paginated live list uses one server reader for its first render and its GET re
 The two live-view hooks implement the contract; a surface never re-implements it. ESLint messages cite these rules by number.
 
 1. **The provider owns subscriptions.** Components use hooks, never channels. Unsubscribe channels without disconnecting the browser client's socket. Each hook debounces its tables together. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
-2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A shorter absence dispatches nothing: the open socket delivered every event. A reconnect always catches up.
+2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A reconnect always catches up.
 3. **Server props are mount-time data for live components.** `initialData` seeds the first paint; after mount the reader is authoritative. Key a live component by entity id, or pass `resetKey` where remounting is impossible.
 4. **Mutations refresh route-first, then refetch.** Start `router.refresh()` and finish with `view.refresh()`. Reversed, a stale payload overwrites the fresh read.
 5. **Reads run in order and keep the last known data.** A same-input read follows the one in flight once; another `readKey` or `replace()` aborts it. A person's refresh or retry control calls `replace()`, a save `refresh()`. A reader writes nothing: `onCommit` applies what it learned. A failed read keeps the data and sets `isStale`, which keeps dependent actions inert.
 6. **Dialogs suspend, then catch up once.** Open dialogs, sheets and dropdown menus suspend reads and route refreshes through `components/ui/open-dialog-context.tsx`; one catch-up fires after close. A held catch-up sets `<html data-live-read-held>`.
 7. **The own save's echo renders nothing**, because its response rendered the route. A save runs through `ownWrites.track`. The route refresh skips an event of a row the save named whose `updated_at` it returned, and holds a stamped event for a running save, until `OWN_SAVE_HOLD_MS` after the newest save started.
+8. **A live view reads its own save once.** The save's echo, its row at the returned version or `updated_at`, names its `commit_timestamp`; the settling read covers that commit's events on rows the save wrote (`lib/realtime/save-echoes.ts`). Accepted exposure: another writer's same-millisecond change to such a row reads late.
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 

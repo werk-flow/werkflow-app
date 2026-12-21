@@ -15,10 +15,10 @@ const TONE_CLASS: Record<BarTone, string> = {
 };
 
 const EDGE_CLASS: Record<BarEdge, string> = {
-  single: 'rounded-md',
-  start: 'rounded-l-md',
+  single: 'rounded-sm',
+  start: 'rounded-l-sm',
   middle: '',
-  end: 'rounded-r-md',
+  end: 'rounded-r-sm',
 };
 
 /**

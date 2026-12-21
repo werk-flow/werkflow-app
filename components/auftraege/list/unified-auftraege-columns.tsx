@@ -2,7 +2,6 @@ import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import {
-  JOB_PRIORITY_LABELS,
   getJobDisplayTitle,
   getProjectDisplayTitle,
   type Job,
@@ -14,6 +13,7 @@ import {
   type AuftraegeColumnId,
 } from '@/lib/jobs/auftraege-table-columns';
 import { formatGermanDate } from '@/lib/utils';
+import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
 
 export type AuftraegeTableColumnId = AuftraegeColumnId | 'selection' | 'actions';
@@ -62,7 +62,7 @@ const AUFTRAEGE_COLUMNS: readonly AuftraegeTableColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: <Skeleton className="h-8 w-8 rounded" />,
+    skeleton: <Skeleton className="h-8 w-8" />,
   },
 ];
 
@@ -85,15 +85,11 @@ export function jobPendingCells(
 ): Partial<Record<AuftraegeTableColumnId, React.ReactNode>> {
   return {
     selection: '',
-    nr: <span className="font-mono text-xs text-muted-foreground">{job.jobNumber || '—'}</span>,
+    nr: <span className="tabular-nums text-xs text-muted-foreground">{job.jobNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getJobDisplayTitle(job)}</span>,
     kunde: clientName,
     status: <StatusPill {...jobStatusPill(job)} />,
-    prioritaet: (
-      <StatusPill domain="priority" state={job.priority}>
-        {JOB_PRIORITY_LABELS[job.priority]}
-      </StatusPill>
-    ),
+    prioritaet: jobPriorityMark(job.priority),
     datum: <span className="text-muted-foreground">{formatGermanDate(job.plannedDate, { empty: '—' })}</span>,
     actions: '',
   };
@@ -105,10 +101,10 @@ export function projectPendingCells(
 ): Partial<Record<AuftraegeTableColumnId, React.ReactNode>> {
   return {
     selection: '',
-    nr: <span className="font-mono text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
+    nr: <span className="tabular-nums text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
     bezeichnung: <span className="font-medium">{getProjectDisplayTitle(project)}</span>,
     kunde: clientName,
-    status: <StatusPill {...projectStatusPill(project)} truncate />,
+    status: <StatusPill {...projectStatusPill(project)} />,
     prioritaet: '',
     mitarbeiter: '',
     datum: (

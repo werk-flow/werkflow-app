@@ -117,18 +117,18 @@ function durationHoursBetween(
 
 function EntryDialogTabsList({ isAdminOrManager }: { isAdminOrManager: boolean }): React.JSX.Element {
   return (
-    <TabsList className="h-11 w-full p-0 sm:h-9 sm:p-0.5">
+    <TabsList>
       {isAdminOrManager && (
-        <TabsTrigger value="planning" className="h-11 flex-1 gap-1.5 sm:h-8">
+        <TabsTrigger value="planning">
           <CalendarPlus className="h-3.5 w-3.5" />
           Termin planen
         </TabsTrigger>
       )}
-      <TabsTrigger value="job" className="h-11 flex-1 gap-1.5 sm:h-8">
+      <TabsTrigger value="job">
         <Briefcase className="h-3.5 w-3.5" />
         Auftrag erstellen
       </TabsTrigger>
-      <TabsTrigger value="entry" className="h-11 flex-1 gap-1.5 sm:h-8">
+      <TabsTrigger value="entry">
         <Clock className="h-3.5 w-3.5" />
         Manuelle Eintragung
       </TabsTrigger>
@@ -163,14 +163,12 @@ function EntryDialogMemberState({
   return (
     <>
       {isLoadingData && (
-        <div className="rounded-md bg-panel/40 px-3 py-2 text-xs text-muted-foreground">
+        <div className="rounded-md bg-panel px-3 py-2 text-xs text-muted-foreground">
           Referenzdaten werden geladen. Die vorausgefüllten Felder kannst du schon direkt anpassen.
         </div>
       )}
       {hasDataLoadFailed && (
-        <SectionError onRetry={memberView.replace}>
-          Die Mitarbeiter konnten nicht geladen werden.
-        </SectionError>
+        <SectionError title="Die Mitarbeiter konnten nicht geladen werden" onRetry={memberView.replace} />
       )}
     </>
   );

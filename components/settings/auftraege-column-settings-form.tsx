@@ -5,10 +5,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
+import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
+import { VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { Form, FormField } from '@/components/ui/form';
@@ -16,7 +19,6 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { useServerAction } from '@/hooks/use-server-action';
 import { saveAuftraegeColumnPreferences } from '@/lib/jobs/auftraege-column-preferences-actions';
 import {
-  AUFTRAEGE_TABLE_COLUMNS,
   auftraegeColumnPreferencesSchema,
   type AuftraegeColumnId,
   type AuftraegeColumnPreferencesValues,
@@ -32,13 +34,8 @@ type AuftraegeColumnSettingsFormProps = {
   organizationName: string;
 };
 
-export function AuftraegeColumnSettingsForm({
-  initialVisibleColumns,
-  organizationName,
-}: AuftraegeColumnSettingsFormProps) {
-  const { showBanner } = useBanner();
-  const { run: runSave, isPending: isSaving } = useServerAction(saveAuftraegeColumnPreferences);
-
+/** The form with the saved columns; a newly saved choice from the server replaces its values. */
+function useColumnsForm(initialVisibleColumns: AuftraegeColumnId[]) {
   const form = useForm<AuftraegeColumnPreferencesValues>({
     resolver: zodResolver(auftraegeColumnPreferencesSchema),
     defaultValues: { visibleColumns: initialVisibleColumns },
@@ -54,6 +51,18 @@ export function AuftraegeColumnSettingsForm({
     savedColumns.current = initialVisibleColumns;
     form.reset({ visibleColumns: initialVisibleColumns });
   }, [form, initialVisibleColumns]);
+
+  return form;
+}
+
+export function AuftraegeColumnSettingsForm({
+  initialVisibleColumns,
+  organizationName,
+}: AuftraegeColumnSettingsFormProps) {
+  const { showBanner } = useBanner();
+  const { run: runSave, isPending: isSaving } = useServerAction(saveAuftraegeColumnPreferences);
+
+  const form = useColumnsForm(initialVisibleColumns);
 
   const toggleColumn = (columnId: AuftraegeColumnId, checked: boolean) => {
     const currentColumns = form.getValues('visibleColumns');
@@ -93,98 +102,38 @@ export function AuftraegeColumnSettingsForm({
   return (
     <div className="space-y-6">
       <Card>
-        <ColumnSettingsHeader isSaving={isSaving} />
+        <SettingsCardHeading
+          {...SETTINGS_CARDS.jobColumns}
+          pending={<InlinePending active={isSaving} label="Spaltenansicht wird gespeichert" />}
+        />
         <Form {...form}>
           <form onSubmit={onSubmit}>
-            <CardContent className="space-y-5 pb-8">
-              <FormField
-                control={form.control}
-                name="visibleColumns"
-                render={({ field, fieldState }) => (
-                  <VisibleColumnsFieldset
-                    organizationName={organizationName}
-                    visibleColumns={field.value}
-                    errorMessage={fieldState.error?.message}
-                    isSaving={isSaving}
-                    onToggle={toggleColumn}
-                  />
-                )}
-              />
-            </CardContent>
-            <ColumnSettingsFooter isSaving={isSaving} />
+            <FormField
+              control={form.control}
+              name="visibleColumns"
+              render={({ field, fieldState }) => (
+                <VisibleColumnsBody
+                  organizationName={organizationName}
+                  checkboxOf={(columnId) => (
+                    <Checkbox
+                      checked={field.value.includes(columnId)}
+                      disabled={isSaving}
+                      onCheckedChange={(checked) => toggleColumn(columnId, checked === true)}
+                    />
+                  )}
+                  submit={
+                    <Button type="submit" disabled={isSaving}>
+                      {isSaving ? 'Speichert…' : 'Ansicht speichern'}
+                    </Button>
+                  }
+                >
+                  <ErrorText>{fieldState.error?.message}</ErrorText>
+                </VisibleColumnsBody>
+              )}
+            />
           </form>
         </Form>
       </Card>
     </div>
-  );
-}
-
-function VisibleColumnsFieldset({
-  organizationName,
-  visibleColumns,
-  errorMessage,
-  isSaving,
-  onToggle,
-}: {
-  organizationName: string;
-  visibleColumns: AuftraegeColumnId[];
-  errorMessage: string | undefined;
-  isSaving: boolean;
-  onToggle: (columnId: AuftraegeColumnId, checked: boolean) => void;
-}) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Tabellenspalten</legend>
-      <p className="text-sm text-muted-foreground wrap-anywhere">
-        Diese Auswahl gilt nur für dich innerhalb von {organizationName}.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {AUFTRAEGE_TABLE_COLUMNS.map((column) => {
-          const isChecked = visibleColumns.includes(column.id);
-
-          return (
-            <label
-              key={column.id}
-              className="flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-hover/30"
-            >
-              <Checkbox
-                checked={isChecked}
-                disabled={isSaving}
-                onCheckedChange={(checked) => onToggle(column.id, checked === true)}
-              />
-              <span className="text-sm font-medium leading-none">{column.label}</span>
-            </label>
-          );
-        })}
-      </div>
-      <ErrorText>{errorMessage}</ErrorText>
-    </fieldset>
-  );
-}
-
-function ColumnSettingsHeader({ isSaving }: { isSaving: boolean }) {
-  return (
-    <CardHeader>
-      <CardTitle className="flex items-center gap-2">
-        Sichtbare Spalten
-        <InlinePending active={isSaving} label="Spaltenansicht wird gespeichert" />
-      </CardTitle>
-      <CardDescription>
-        Entscheide pro Organisation selbst, welche Spalten deine Aufträge-Tabelle zeigen soll.
-      </CardDescription>
-    </CardHeader>
-  );
-}
-
-function ColumnSettingsFooter({ isSaving }: { isSaving: boolean }) {
-  return (
-    <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">
-        Aktionen, Aufklappen und andere strukturelle Bedienelemente bleiben weiterhin immer sichtbar.
-      </p>
-      <Button type="submit" disabled={isSaving}>
-        {isSaving ? 'Speichert…' : 'Ansicht speichern'}
-      </Button>
-    </CardFooter>
   );
 }

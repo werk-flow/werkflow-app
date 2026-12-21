@@ -202,7 +202,7 @@ export function CorrectionTimelineFields({
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <p>Die geplanten Einsätze konnten nicht geladen werden.</p>
           <Button type="button" variant="outline" size="sm" onClick={timeline.retryVisits}>
-            Erneut laden
+            Erneut versuchen
           </Button>
         </div>
       ) : null}
@@ -232,7 +232,7 @@ export function CorrectionTimelineFields({
       {timeline.shortfall ? (
         <p
           role="status"
-          className="rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+          className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
         >
           {describeBreakShortfall(timeline.shortfall)}
         </p>

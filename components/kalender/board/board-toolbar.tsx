@@ -1,7 +1,7 @@
 'use client';
 
 import { CountBadge } from '@/components/ui/badge';
-import { CircleHelp, Filter, Rows3 } from 'lucide-react';
+import { CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
@@ -14,7 +14,14 @@ import {
   CALENDAR_HORIZON_WEEKS,
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
-import { cn } from '@/lib/utils';
+
+import {
+  BOARD_FILTER_LABEL,
+  BOARD_HORIZON_CLASS,
+  BOARD_SEARCH_CLASS,
+  BOARD_TOOLBAR_CLASS,
+  BoardDensityLabel,
+} from './board-parts';
 
 export type BoardToolbarProps = {
   preferences: CalendarPreferences;
@@ -35,7 +42,7 @@ function horizonSelect(preferences: CalendarPreferences, onChange: PreferenceCha
         if (horizonWeeks !== undefined) onChange({ horizonWeeks });
       }}
     >
-      <SelectTrigger className="h-9 w-[7.5rem]" aria-label="Horizont">
+      <SelectTrigger className={BOARD_HORIZON_CLASS} aria-label="Horizont">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -125,8 +132,7 @@ function filterPopover({
           className="h-9 gap-2"
           aria-label={`Filter${activeFilters ? `, ${activeFilters} aktiv` : ''}`}
         >
-          <Filter className="size-4" aria-hidden="true" />
-          <span className="sr-only sm:not-sr-only">Filter</span>
+          {BOARD_FILTER_LABEL}
           {activeFilters > 0 && (
             <CountBadge tone="inverted" size="xs">
               {activeFilters}
@@ -166,29 +172,26 @@ export function BoardToolbar({
   onHelp,
 }: BoardToolbarProps): React.JSX.Element {
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Plantafel-Einstellungen">
+    <div className={BOARD_TOOLBAR_CLASS} role="group" aria-label="Plantafel-Einstellungen">
       {horizonSelect(preferences, onChange)}
       <SearchInput
         value={preferences.search}
         onValueChange={(value) => onChange({ search: value })}
         placeholder="Suchen …"
         aria-label="Plantafel durchsuchen"
-        wrapperClassName="w-40 sm:w-52"
+        wrapperClassName={BOARD_SEARCH_CLASS}
       />
       {filterPopover({ preferences, onChange, teams, showActualTime })}
       <Button
-        variant="outline"
+        variant={preferences.density === 'compact' ? 'selected' : 'outline'}
         size="sm"
-        className={cn('h-9 gap-2', preferences.density === 'compact' && 'bg-accent')}
+        className="h-9 gap-2"
         aria-pressed={preferences.density === 'compact'}
         onClick={() => onChange({ density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}
         aria-label={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}
         title={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}
       >
-        <Rows3 className="size-4" aria-hidden="true" />
-        <span className="hidden lg:inline">
-          {preferences.density === 'compact' ? 'Kompakt' : 'Komfortabel'}
-        </span>
+        <BoardDensityLabel compact={preferences.density === 'compact'} />
       </Button>
       <Button variant="ghost" size="icon-sm" label="Tastenkürzel anzeigen" className="h-9" onClick={onHelp}>
         <CircleHelp className="size-4" aria-hidden="true" />

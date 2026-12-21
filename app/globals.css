@@ -12,24 +12,95 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 /* Identifiers in our code that Tailwind also reads as utilities. No element uses them. */
-@source not inline('{container,invert,ordinal}');
+@source not inline('{collapse,container,invert,ordinal}');
 
 /* A press wins over hover/selected recipes and never paints a disabled action. */
 @utility press-feedback {
-  --press-default-bg: color-mix(in oklab, var(--hover) 70%, transparent);
+  --press-default-bg: color-mix(in oklab, var(--foreground) 6%, var(--muted));
   &:not(:disabled):not([aria-disabled='true']):is(:active, [data-pressed]) {
     background-color: var(--press-bg, var(--press-default-bg));
     color: var(--press-fg, var(--hover-foreground));
     transition: none;
   }
   &[data-variant='destructive'] {
-    --press-fg: var(--destructive);
+    --press-bg: var(--destructive-soft);
+    --press-fg: var(--destructive-soft-foreground);
   }
+}
+
+/* The navigation's dark ground, in both themes. The controls on it keep their own recipes: each
+   role they name takes the rail's colour here. */
+@utility rail {
+  --background: var(--sidebar);
+  --foreground: var(--sidebar-foreground);
+  --muted: var(--neutral-soft);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --accent: var(--sidebar-accent);
+  --accent-foreground: var(--sidebar-accent-foreground);
+  --neutral-soft: var(--sidebar-accent);
+  --neutral-soft-foreground: var(--sidebar-accent-foreground);
+  --hover: color-mix(in oklab, var(--sidebar-accent) 50%, var(--sidebar));
+  --hover-ghost: var(--hover);
+  --hover-foreground: var(--neutral-soft-foreground);
+  --border: var(--sidebar-border);
+  --color-border: var(--border);
+  --ring: var(--sidebar-primary);
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* The name on the rail keeps the desktop label size in the phone drawer. */
+@utility profile-name {
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+@utility tab-count {
+  min-width: 18px;
+  padding-inline: 5px;
 }
 
 @utility press-primary {
   --press-fg: var(--primary-foreground);
-  --press-bg: color-mix(in oklab, var(--primary) 80%, transparent);
+  --press-bg: var(--primary-active);
+}
+
+@utility btn {
+  text-underline-offset: 3px;
+  /* The clock dock keeps its stationary press and standard transition. */
+  &:not([data-clock-fab] *) {
+    transition:
+      transform 100ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 100ms;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:disabled, [aria-disabled='true'], [data-clock-fab] *):is(:active, [data-pressed]) {
+      transform: translateY(2px);
+      /* The transform anchors the hit surface. Cover the original top edge,
+         including an outline button's border, even while the button moves. */
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -3px -1px 1px;
+        border-radius: inherit;
+      }
+    }
+  }
+}
+
+@layer utilities {
+  @media (hover: none) {
+    [data-clock-fab] .press-primary {
+      --press-bg: var(--primary-hover);
+    }
+  }
+  @media (hover: hover) {
+    :where([data-clock-fab]) .btn.border:hover {
+      background-color: var(--hover);
+      color: var(--hover-foreground);
+      text-decoration: none;
+    }
+  }
 }
 
 @utility press-destructive {
@@ -37,20 +108,174 @@
   --press-fg: var(--destructive-foreground);
 }
 
-@utility press-secondary {
-  --press-fg: var(--secondary-foreground);
-  --press-bg: color-mix(in oklab, var(--secondary) 70%, transparent);
+@utility press-link {
+  --press-bg: transparent;
+  --press-fg: color-mix(in oklab, var(--foreground) 50%, var(--primary-text));
 }
 
-@utility press-outline {
-  @variant dark {
-    --press-bg: color-mix(in oklab, var(--input) 70%, transparent);
+/* A registry glyph: a Lucide icon as a mask in the text colour. As a pseudo-element it adds no node, no
+   render and no script to a list of hundred pills. The paths are Lucide's own
+   (lib/ui/status-families.test.tsx). First the status families, then the markers, then the kinds. */
+@utility glyph {
+  &::before {
+    content: '';
+    flex: none;
+    width: 0.8125rem;
+    height: 0.8125rem;
+    background-color: currentColor;
+    mask: var(--glyph) center / contain no-repeat;
+  }
+}
+@utility glyph-open {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M10.1 2.182a10 10 0 0 1 3.8 0'/><path d='M13.9 21.818a10 10 0 0 1-3.8 0'/><path d='M17.609 3.721a10 10 0 0 1 2.69 2.7'/><path d='M2.182 13.9a10 10 0 0 1 0-3.8'/><path d='M20.279 17.609a10 10 0 0 1-2.7 2.69'/><path d='M21.818 10.1a10 10 0 0 1 0 3.8'/><path d='M3.721 6.391a10 10 0 0 1 2.7-2.69'/><path d='M6.391 20.279a10 10 0 0 1-2.69-2.7'/></svg>");
+}
+@utility glyph-planned {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 2v4'/><path d='M16 2v4'/><rect width='18' height='18' x='3' y='4' rx='2'/><path d='M3 10h18'/><path d='M8 14h.01'/><path d='M12 14h.01'/><path d='M16 14h.01'/><path d='M8 18h.01'/><path d='M12 18h.01'/><path d='M16 18h.01'/></svg>");
+}
+@utility glyph-running {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'/></svg>");
+}
+@utility glyph-waiting {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 22h14'/><path d='M5 2h14'/><path d='M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22'/><path d='M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2'/></svg>");
+}
+@utility glyph-done {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5'/></svg>");
+}
+@utility glyph-parked {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='M9 17V7h4a3 3 0 0 1 0 6H9'/></svg>");
+}
+@utility glyph-problem {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m15 9-6 6'/><path d='m9 9 6 6'/></svg>");
+}
+@utility glyph-emergency {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M7 18v-6a5 5 0 1 1 10 0v6'/><path d='M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z'/><path d='M21 12h1'/><path d='M18.5 4.5 18 5'/><path d='M2 12h1'/><path d='M12 2v1'/><path d='m4.929 4.929.707.707'/><path d='M12 12v6'/></svg>");
+}
+@utility glyph-high {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m17 11-5-5-5 5'/><path d='m17 18-5-5-5 5'/></svg>");
+}
+@utility glyph-undated {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 2v4'/><path d='M16 2v4'/><path d='M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8'/><path d='M3 10h18'/><path d='m17 22 5-5'/><path d='m17 17 5 5'/></svg>");
+}
+@utility glyph-material {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z'/><path d='M12 22V12'/><polyline points='3.29 7 12 12 20.71 7'/><path d='m7.5 4.27 9 5.15'/></svg>");
+}
+@utility glyph-conflict {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/><path d='M12 9v4'/><path d='M12 17h.01'/></svg>");
+}
+@utility glyph-overdue {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M16 14v2.2l1.6 1'/><path d='M16 2v4'/><path d='M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5'/><path d='M3 10h5'/><path d='M8 2v4'/><circle cx='16' cy='16' r='6'/></svg>");
+}
+@utility glyph-proposal {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z'/><path d='M20 2v4'/><path d='M22 4h-4'/><circle cx='4' cy='20' r='2'/></svg>");
+}
+@utility glyph-review {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 15V4'/><path d='M12 20h.01'/></svg>");
+}
+@utility glyph-vacation {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4'/><path d='M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3'/><path d='M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35'/><path d='M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14'/></svg>");
+}
+@utility glyph-sickness {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z'/></svg>");
+}
+@utility glyph-on-call {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M16 2v6h6'/><path d='m22 2-6 6'/><path d='M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384'/></svg>");
+}
+@utility glyph-job {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'/><rect width='20' height='14' x='2' y='6' rx='2'/></svg>");
+}
+@utility glyph-work-time {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 10v2.2l1.6 1'/><path d='m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05'/><path d='m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05'/><circle cx='12' cy='12' r='6'/></svg>");
+}
+@utility glyph-organization {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10 12h4'/><path d='M10 8h4'/><path d='M14 21v-3a2 2 0 0 0-4 0v3'/><path d='M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2'/><path d='M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16'/></svg>");
+}
+@utility glyph-load-failed {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 12v4'/><path d='M12 20h.01'/><path d='M17 18h.5a1 1 0 0 0 0-9h-1.79A7 7 0 1 0 7 17.708'/></svg>");
+}
+
+/*
+ * The layout's static shell (components/sidebar/app-shell-skeleton.tsx) is the app layout's
+ * Suspense fallback, so it rides in every document, route and action payload. Its repeated
+ * placeholders are therefore empty paragraphs drawn here: as `Skeleton`s, their class names cost
+ * about 100 bytes each in every payload (lab byte counts). Each keeps its Skeleton's size, colour
+ * (`bg-muted`, the rail's own muted) and pulse. A tab is a symbol above its word.
+ */
+.static-links > p,
+.static-tabs p {
+  width: --spacing(32);
+  height: --spacing(4);
+  border-radius: var(--radius-md);
+  background-color: var(--muted);
+  animation: var(--animate-pulse);
+}
+.static-tabs p {
+  width: --spacing(5.5);
+  height: --spacing(5.5);
+  margin: --spacing(2) auto var(--spacing);
+}
+.static-tabs p + p {
+  width: --spacing(12);
+  height: --spacing(3);
+  margin-top: 0;
+}
+
+/* The page title and its scrolling body share the same desktop inset.
+   The sibling selector also covers a Suspense boundary between them. */
+@layer utilities {
+  [data-page-header='page'],
+  [data-page-header='page'] ~ [data-page-body] {
+    @apply md:px-8 2xl:px-10;
   }
 }
 
-@utility press-link {
-  --press-bg: transparent;
-  --press-fg: var(--primary-text-active);
+/* Anchor a selection to its page column, above the clock dock. */
+div:has(> [data-page-body] [data-pattern='bulk-bar']) {
+  position: relative;
+}
+
+/* Resolve the outer hairline on the page before the bar takes the rail colours. */
+/* A written answer's three dots beside its step rise one after another; the reduced-motion rule below stills them. */
+@utility answer-dots {
+  display: inline-flex;
+  gap: 3px;
+  & > * {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ongoing-mid);
+    animation: dot 1.2s ease-in-out infinite;
+  }
+  & > :nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  & > :nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+@keyframes dot {
+  40% {
+    transform: translateY(-3px);
+  }
+}
+
+@utility bar-frame {
+  outline: 1px solid var(--page-border);
+  padding: 6px 6px 6px 14px;
+}
+
+/* The bar changes shape only with its available width. */
+@layer utilities {
+  @variant @max-md {
+    .bulk-choice {
+      flex-direction: column;
+      gap: 0;
+      padding-inline: 0;
+      span {
+        font-size: var(--text-xs);
+        line-height: var(--text-xs--line-height);
+      }
+    }
+  }
 }
 
 /*
@@ -101,125 +326,149 @@
 }
 
 :root {
-  --background: #fafafb;
-  --foreground: #1a1523;
-  --card: #ffffff;
-  --card-foreground: #1a1523;
-  --popover: #ffffff;
-  --popover-foreground: #1a1523;
-  --muted: #f4f3f6;
-  --muted-foreground: #5f5967;
-  --accent: #f1eff5;
-  --accent-foreground: #37304a;
-  --destructive: #b91c1c;
-  --destructive-foreground: #ffffff;
-  --destructive-hover: #b01b1b;
-  --destructive-active: #a71919;
-  --primary: #ff7900;
-  --primary-foreground: #1a1523;
-  --primary-text: #984200;
-  --primary-text-hover: #863b00;
-  --primary-text-active: #773200;
-  --secondary: #f1eff5;
-  --secondary-foreground: #4b4266;
-  --border: #e6e4ea;
-  --input: #dedce3;
-  --ring: #ff7900;
-  --focus-indicator: #6b6574;
-  --radius: 8px;
-  --selection: #d8d2e4;
-  --selection-foreground: #1a1523;
+  color-scheme: light dark;
 
-  /* One token per meaning. A role that names another token still shares its
-     value in both themes; a value of its own goes here and in the dark block.
-     `panel`: a quiet region that holds content; `muted` fills a small part
-     (an avatar, a track, a key cap). `hover`: what the pointer, the keyboard
-     or an open menu is on; `accent` is what is selected. `hover-ghost`: the
-     hover of a ghost button, half as strong in dark. `control`: a ticked
-     checkbox or radio mark; `primary` is the main action. */
-  --panel: var(--muted);
-  --hover: var(--accent);
-  --hover-foreground: var(--accent-foreground);
-  --hover-ghost: var(--hover);
+  /* One token per meaning. A role that names another token shares its value in both themes; a value
+     of its own goes here and in the dark block. `panel`: a quiet region that holds content; `muted`
+     fills a small part (an avatar, a track, a key cap). `hover`: what the pointer, the keyboard or an
+     open menu is on; `accent` is what is selected, a fill without a frame; `hover-ghost`: a button
+     without a frame, which also shows on a hovered row and on a `panel`. */
+  --background: #ffffff;
+  --foreground: #0d2038;
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --panel: #f0f5fa;
+  --muted: #e2e9f1;
+  --muted-foreground: #43556b;
+  --accent: #e9f6ff;
+  --accent-foreground: var(--foreground);
+  --hover: #f4f4f4;
+  --hover-foreground: var(--foreground);
+  --hover-ghost: var(--muted);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --selection: #b5d9ff;
+  --selection-foreground: var(--foreground);
+
+  /* `border` divides and frames. `input` frames what holds a value: a field, a select, an unticked
+     box. `ring` is where the keyboard is. */
+  --border: #d6e1ec;
+  --input: #7a8fa7;
+  --ring: var(--primary-text);
+  --scrollbar-thumb: #aab8c6;
+
+  /* One orange: the main action and a ticked control. What stands on it is dark, and the dark mark
+     shows the state, because the fill alone has 2.1 : 1 on a white page. `primary-text` is the blue of
+     links, of the current place and of today. */
+  --primary: #ff9b43;
+  --primary-hover: #ffae5c;
+  --primary-active: #ff993c;
+  --primary-foreground: #170d04;
+  --primary-text: #004992;
   --control: var(--primary);
   --control-mark: var(--primary-foreground);
 
-  /* Brand colors. Purple is deliberately desaturated for UI use so it reads
-     as a soft undertone next to the orange primary; the logo keeps its own
-     vivid purple inside the SVG assets. */
-  --brand-purple: #6f5f94;
-  --brand-purple-light: #948ab3;
-  --brand-purple-dark: #544a78;
-  --brand-purple-deep: #3e3659;
-
-  /* Semantic status colors (werkflow-design: green success, yellow warning,
-     blue info, red destructive; never brand colors). Each family has a fill
-     with its readable text (`success` + `success-foreground`), a text color
-     for neutral surfaces (`success-text`), and a tinted surface with its text
-     (`success-soft` + `success-soft-foreground`). Components use these
-     tokens; raw palette classes such as bg-green-100 are a lint error
-     (pre-Wave-3 step 2, 2026-09-15). */
-  --success: #15803d;
-  --success-foreground: #ffffff;
-  --success-text: #166534;
-  --success-soft: #dcfce7;
-  --success-soft-foreground: #166534;
-  --warning: #eab308;
-  --warning-foreground: #422006;
-  --warning-text: #854d0e;
-  --warning-soft: #fef9c3;
-  --warning-soft-foreground: #854d0e;
-  --info: #2563eb;
-  --info-foreground: #ffffff;
-  --info-text: #1d4ed8;
-  --info-soft: #dbeafe;
-  --info-soft-foreground: #1e40af;
-  --destructive-soft: #fee2e2;
-  --destructive-soft-foreground: #991b1b;
-  /* Work that is being done (job and project „In Bearbeitung“, work „In
-     Ausführung“). Teal keeps it apart from waiting yellow, info blue and
-     finished green (owner decision 2026-10-03). Only the tinted pair exists;
-     the owner of the status colors is components/auftraege/status-classes.ts. */
-  --ongoing-soft: #ccfbf1;
-  --ongoing-soft-foreground: #115e59;
+  /* The state families. Each has a tone (words, a filled step), a wash (`soft`), a hairline around the
+     wash (`line`) and a middle tone for dots, bars and glyphs (`mid`). `text` and the `foreground` names
+     are the same tone and wash by their use. */
+  --neutral: #31384e;
+  --neutral-soft: #e2e9f1;
+  --neutral-soft-foreground: var(--neutral);
+  --neutral-line: #929aa9;
+  --neutral-mid: #848da6;
+  --info: #2a44c8;
+  --info-text: var(--info);
+  --info-soft: #daebff;
+  --info-soft-foreground: var(--info);
+  --info-line: #89a8ec;
+  --info-mid: #5e86ff;
+  --ongoing: #0a6d8e;
+  --ongoing-soft: #c1f5f2;
+  --ongoing-soft-foreground: var(--ongoing);
+  --ongoing-line: #7bbac8;
+  --ongoing-mid: #2e97bf;
+  --warning: #8d5901;
+  --warning-foreground: var(--warning-soft);
+  --warning-text: var(--warning);
+  --warning-soft: #ffe9a6;
+  --warning-soft-foreground: var(--warning);
+  --warning-line: #cfaa67;
+  --warning-mid: #b9823b;
+  --success: #0c4d00;
+  --success-foreground: var(--success-soft);
+  --success-text: var(--success);
+  --success-soft: #d4f5dc;
+  --success-soft-foreground: var(--success);
+  --success-line: #7fab80;
+  --success-mid: #5e9c54;
+  --destructive: #b0062d;
+  --destructive-foreground: var(--destructive-soft);
+  --destructive-hover: #9c0527;
+  --destructive-active: #8a0421;
+  --destructive-soft: #ffdee4;
+  --destructive-soft-foreground: var(--destructive);
+  --destructive-line: #e49194;
+  --destructive-mid: #f35762;
+  --parked: #7c3990;
+  --parked-soft: #f1e5eb;
+  --parked-soft-foreground: var(--parked);
+  --parked-line: #bf9cc6;
+  --parked-mid: #b772cd;
   /* The document viewer's stage is black in both themes; its error text
      needs a light red that no theme-flipping token provides. */
   --viewer-error: #fca5a5;
 
-  /* The time-progress ring reads the same families. */
-  --status-work: var(--success-text);
-  --status-break: var(--warning-text);
-  --status-overtime: var(--info-text);
+  /* Chart series: they name a series and never a state. */
+  --chart-1: #7b4cc4;
+  --chart-2: #007392;
+  --chart-3: #98354e;
+  --chart-4: #237446;
+  --chart-5: #864e83;
+  --chart-6: #826100;
+  --chart-7: #265dcc;
+  --chart-8: #b52f37;
 
-  /* Calendar tokens (P1-24a). One design language for the board, the day
-     and the month: hairlines from the foreground, cell tints from the
-     neutral and purple families, cards from the purple planning family,
-     actual time from the success family, and one now indicator in the red
-     family (the one non-status use of that hue, decision Q3). Opaque hex
-     for every surface that carries text so the contrast contract can read
-     it; alpha only for lines and tints without text. */
-  --calendar-grid: color-mix(in oklab, var(--foreground) 8%, transparent);
-  --calendar-grid-strong: color-mix(in oklab, var(--foreground) 16%, transparent);
-  --calendar-gutter: #faf9fb;
-  --calendar-cell-off: #f1f0f4;
-  --calendar-today: #f2f0f7;
-  --calendar-now: #dc2626;
-  --calendar-planning: #f4f2f8;
-  --calendar-planning-border: #ded9e8;
-  --calendar-planning-foreground: #3e3659;
-  --calendar-planning-strong: #6f5f94;
-  --calendar-planning-strong-foreground: #ffffff;
-  --calendar-note: #f4f3f6;
-  --calendar-note-border: #a99ec2;
-  --calendar-note-foreground: #37304a;
-  --calendar-absence: #e2deea;
-  --calendar-absence-foreground: #3e3659;
-  --calendar-absence-pending-border: #a99ec2;
-  --calendar-holiday: #ecebf0;
-  --calendar-holiday-foreground: #5f5967;
+  /* The navigation's own ground, dark in both themes. */
+  --sidebar: #102947;
+  --sidebar-foreground: #dce9f6;
+  --sidebar-muted-foreground: #a9c2dc;
+  --sidebar-accent: #20456a;
+  --sidebar-accent-foreground: #f5faff;
+  --sidebar-border: #1d3a5c;
+  --sidebar-primary: #6adfff;
+  --sidebar-destructive: var(--destructive-soft);
+
+  /* What covers personal data on the picture of a problem report, the same in both themes. */
+  --brand-purple-light: #948ab3;
+  --brand-purple-deep: #3e3659;
+
+  /* The time-progress ring reads the same families. */
+  --status-work: var(--success-mid);
+  --status-break: var(--warning-mid);
+  --status-overtime: var(--info-mid);
+
+  /* The calendar takes the families: a planned visit has a date (info), recorded time is done
+     (success). Today is a frame in the link colour, never a fill. */
+  --calendar-grid: var(--border);
+  --calendar-cell-off: var(--panel);
+  --calendar-now: var(--destructive-mid);
+  --calendar-planning: var(--info-soft);
+  --calendar-planning-border: var(--info-line);
+  --calendar-planning-foreground: var(--foreground);
+  --calendar-planning-strong: var(--info);
+  --calendar-note: var(--background);
+  --calendar-note-border: var(--input);
+  --calendar-note-foreground: var(--foreground);
+  --calendar-absence: var(--muted);
+  --calendar-absence-foreground: var(--muted-foreground);
+  --calendar-absence-pending-border: var(--input);
+  --calendar-holiday: var(--muted);
+  --calendar-holiday-foreground: var(--muted-foreground);
   --calendar-actual: var(--success-soft);
   --calendar-actual-foreground: var(--success-soft-foreground);
-  --calendar-actual-border: color-mix(in oklab, var(--success) 55%, transparent);
+  --calendar-actual-border: var(--success-line);
   --calendar-actual-pending: var(--warning-soft);
   --calendar-actual-pending-foreground: var(--warning-soft-foreground);
   --calendar-break: color-mix(in oklab, var(--foreground) 12%, transparent);
@@ -228,8 +477,137 @@
   --calendar-capacity-full-foreground: var(--info-soft-foreground);
   --calendar-capacity-over: var(--destructive-soft);
   --calendar-capacity-over-foreground: var(--destructive-soft-foreground);
-  --calendar-drop-valid: color-mix(in oklab, var(--success) 14%, transparent);
-  --calendar-drop-refused: color-mix(in oklab, var(--destructive) 14%, transparent);
+  --calendar-drop-valid: color-mix(in oklab, var(--success-mid) 14%, transparent);
+  --calendar-drop-refused: color-mix(in oklab, var(--destructive-mid) 14%, transparent);
+}
+
+/*
+ * Type. Three roles own the fonts: text is the default, every heading takes `heading` from the base
+ * layer below, and a running time, key figure or calendar time takes `figure` from
+ * components/ui/figure.ts. No page names a font (lint). The steps are the whole scale: what is not
+ * here does not exist. A line keeps its height on the phone, so a row keeps its own there too.
+ */
+@theme {
+  --font-*: initial;
+  --font-sans: var(--font-text);
+  --font-heading: var(--font-title);
+  --font-figure: var(--font-number);
+  --font-figure--font-feature-settings: 'ss20';
+  --default-mono-font-family: var(--font-text);
+
+  /* Corners. xs: a ticked box or a key cap; sm: a pill, a calendar entry, a menu line; md: a control;
+     lg: a card, a menu, a dialog. */
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Only what floats over the page casts a shadow. float: a bar, a button or a message over the page;
+     pop: a menu, a panel or a dialog. */
+  --shadow-*: initial;
+  --page-border: var(--border);
+  --shadow-float: 0 10px 28px rgb(9 20 34 / 0.22), 0 2px 6px rgb(9 20 34 / 0.1);
+  --shadow-pop: 0 16px 40px rgb(9 20 34 / 0.18), 0 2px 6px rgb(9 20 34 / 0.08);
+
+  --text-*: initial;
+  /* Counters, initials and key caps, never a sentence. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  /* Second lines, hints, column heads, pills. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  /* Buttons and navigation. */
+  --text-action: 0.8125rem;
+  --text-action--line-height: 1.25rem;
+  /* Body text and list rows. */
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  /* Section titles, and what one types on the phone. */
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  /* The page title in the phone's header. */
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.75rem;
+  /* Titles of subpages, dialogs and details. */
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  /* Page titles. */
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  /* The greeting at the start of a conversation. */
+  --text-greeting: 2.5rem;
+  --text-greeting--line-height: 1.1;
+
+  /* The figure font runs small, so it has its own steps: a time in a calendar entry, a time in a
+     row, a key figure, the running time. */
+  --text-figure-entry: 0.875rem;
+  --text-figure-entry--line-height: 1rem;
+  --text-figure-row: 1rem;
+  --text-figure-row--line-height: 1.25rem;
+  --text-figure-key: 2rem;
+  --text-figure-key--line-height: 2rem;
+  --text-figure-running: 3.5rem;
+  --text-figure-running--line-height: 1;
+}
+
+:root {
+  --text-greeting-phone: 1.5rem;
+}
+
+.narrow-column {
+  --text-greeting: var(--text-greeting-phone);
+}
+
+/* The phone reads at arm's length and in the sun: text a step larger, titles a step smaller. */
+@variant max-sm {
+  :root {
+    --text-action: 0.875rem;
+    --text-sm: 0.9375rem;
+    --text-2xl: 1.5rem;
+    --text-greeting: var(--text-greeting-phone);
+    --text-figure-key: 1.625rem;
+    --text-figure-running: 4rem;
+  }
+}
+
+/* Each font's stand-in: a system font at the same widths and heights, on Windows and Apple, Linux,
+   and Android. A font that misses the first paint leaves it in place until the app loads again.
+   Safari finds a bold font by its PostScript name only. tests/ui-contracts/foundation.spec.ts
+   measures them. */
+@font-face {
+  font-family: 'Text Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 107.6%;
+  ascent-override: 90%;
+  descent-override: 22.4%;
+  line-gap-override: 0%;
+}
+/* Buttons and labels: the bold one is closer to their width than the regular one. */
+@font-face {
+  font-family: 'Text Fallback';
+  font-weight: 500 600;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 102%;
+  ascent-override: 95%;
+  descent-override: 23.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Heading Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 97.2%;
+  ascent-override: 105.5%;
+  descent-override: 28.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Figure Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 83.6%;
+  ascent-override: 122.6%;
+  descent-override: 32.9%;
+  line-gap-override: 0%;
 }
 
 @theme inline {
@@ -241,13 +619,18 @@
      transparent for its first second, so a fast action never flashes one.
      A delay, not a duration, so reduced motion keeps it. */
   --animate-spin: spin 1s linear infinite, wait 0s 1s backwards;
+  --animate-bulk-bar: bulk-bar 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  @keyframes bulk-bar {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
   @keyframes wait {
     0% {
       opacity: 0;
     }
   }
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -262,65 +645,87 @@
   --color-hover: var(--hover);
   --color-hover-foreground: var(--hover-foreground);
   --color-hover-ghost: var(--hover-ghost);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-control: var(--control);
   --color-control-mark: var(--control-mark);
-  --color-destructive-hover: var(--destructive-hover);
-  --color-destructive-active: var(--destructive-active);
-  --color-destructive-soft: var(--destructive-soft);
-  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-  --color-success-text: var(--success-text);
-  --color-success-soft: var(--success-soft);
-  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-soft-foreground: var(--neutral-soft-foreground);
+  --color-neutral-line: var(--neutral-line);
+  --color-neutral-mid: var(--neutral-mid);
+  --color-info: var(--info);
+  --color-info-text: var(--info-text);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-info-line: var(--info-line);
+  --color-info-mid: var(--info-mid);
+  --color-ongoing: var(--ongoing);
+  --color-ongoing-soft: var(--ongoing-soft);
+  --color-ongoing-soft-foreground: var(--ongoing-soft-foreground);
+  --color-ongoing-line: var(--ongoing-line);
+  --color-ongoing-mid: var(--ongoing-mid);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-text: var(--warning-text);
   --color-warning-soft: var(--warning-soft);
   --color-warning-soft-foreground: var(--warning-soft-foreground);
-  --color-info: var(--info);
-  --color-info-foreground: var(--info-foreground);
-  --color-info-text: var(--info-text);
-  --color-info-soft: var(--info-soft);
-  --color-info-soft-foreground: var(--info-soft-foreground);
-  --color-ongoing-soft: var(--ongoing-soft);
-  --color-ongoing-soft-foreground: var(--ongoing-soft-foreground);
+  --color-warning-line: var(--warning-line);
+  --color-warning-mid: var(--warning-mid);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-text: var(--success-text);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-success-line: var(--success-line);
+  --color-success-mid: var(--success-mid);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-active: var(--destructive-active);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
+  --color-destructive-line: var(--destructive-line);
+  --color-destructive-mid: var(--destructive-mid);
+  --color-parked: var(--parked);
+  --color-parked-soft: var(--parked-soft);
+  --color-parked-soft-foreground: var(--parked-soft-foreground);
+  --color-parked-line: var(--parked-line);
+  --color-parked-mid: var(--parked-mid);
   --color-viewer-error: var(--viewer-error);
-  --color-primary-text: var(--primary-text);
-  --color-primary-text-hover: var(--primary-text-hover);
-  --color-primary-text-active: var(--primary-text-active);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-
-  /* Brand colors for direct usage */
-  --color-brand-purple: var(--brand-purple);
-  --color-brand-purple-light: var(--brand-purple-light);
-  --color-brand-purple-dark: var(--brand-purple-dark);
-  --color-brand-purple-deep: var(--brand-purple-deep);
-
-  /* Calendar token classes (bg-calendar-today, border-calendar-grid, ...). */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-destructive: var(--sidebar-destructive);
   --color-calendar-grid: var(--calendar-grid);
-  --color-calendar-grid-strong: var(--calendar-grid-strong);
-  --color-calendar-gutter: var(--calendar-gutter);
   --color-calendar-cell-off: var(--calendar-cell-off);
-  --color-calendar-today: var(--calendar-today);
   --color-calendar-now: var(--calendar-now);
   --color-calendar-planning: var(--calendar-planning);
   --color-calendar-planning-border: var(--calendar-planning-border);
   --color-calendar-planning-foreground: var(--calendar-planning-foreground);
   --color-calendar-planning-strong: var(--calendar-planning-strong);
-  --color-calendar-planning-strong-foreground: var(--calendar-planning-strong-foreground);
   --color-calendar-note: var(--calendar-note);
   --color-calendar-note-border: var(--calendar-note-border);
   --color-calendar-note-foreground: var(--calendar-note-foreground);
@@ -346,70 +751,66 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0c0b0f;
-    --foreground: #ece9f0;
-    --card: #13121a;
-    --card-foreground: #ddd9e4;
-    --popover: #13121a;
-    --popover-foreground: #ddd9e4;
-    --muted: #1a1920;
-    --muted-foreground: #a7a1b3;
-    --accent: #252230;
-    --accent-foreground: #d9d6e2;
-    --hover-ghost: color-mix(in oklab, var(--hover) 50%, transparent);
-    --destructive: #f87171;
-    --destructive-foreground: #450a0a;
-    --destructive-hover: #ec6b6b;
-    --destructive-active: #df6666;
-    --primary: #ff8c1a;
-    --primary-foreground: #0c0b0f;
-    --primary-text: #ff8c1a;
-    --primary-text-hover: #ff9e3d;
-    --primary-text-active: #ffad5c;
-    --secondary: #252230;
-    --secondary-foreground: #c7c1d6;
-    --border: #262330;
-    --input: #393543;
-    --ring: #ff8c1a;
-    --focus-indicator: #aaa4b5;
-    --selection: #3b3648;
-    --selection-foreground: #ece9f0;
-    --success: #4ade80;
-    --success-foreground: #052e16;
-    --success-text: #4ade80;
-    --success-soft: #052e16;
-    --success-soft-foreground: #86efac;
-    --warning: #facc15;
-    --warning-foreground: #422006;
-    --warning-text: #facc15;
-    --warning-soft: #422006;
-    --warning-soft-foreground: #fde047;
-    --info: #60a5fa;
-    --info-foreground: #172554;
-    --info-text: #60a5fa;
-    --info-soft: #172554;
-    --info-soft-foreground: #93c5fd;
-    --destructive-soft: #450a0a;
-    --destructive-soft-foreground: #fca5a5;
-    --ongoing-soft: #042f2e;
-    --ongoing-soft-foreground: #5eead4;
-    --calendar-gutter: #131218;
-    --calendar-cell-off: #16151c;
-    --calendar-today: #171522;
-    --calendar-now: #f87171;
-    --calendar-planning: #2a2540;
-    --calendar-planning-border: #4a4166;
-    --calendar-planning-foreground: #ddd6ea;
-    --calendar-planning-strong: #948ab3;
-    --calendar-planning-strong-foreground: #1a1626;
-    --calendar-note: #1f1d27;
-    --calendar-note-border: #5d5480;
-    --calendar-note-foreground: #d9d6e2;
-    --calendar-absence: #2f2a43;
-    --calendar-absence-foreground: #ddd6ea;
-    --calendar-absence-pending-border: #6d6390;
-    --calendar-holiday: #1c1a24;
-    --calendar-holiday-foreground: #a7a1b3;
+    --background: #0b1422;
+    --foreground: #f4f9ff;
+    --panel: #111d2f;
+    --muted: #1a2b41;
+    --muted-foreground: #c5d5e8;
+    --accent: #112a47;
+    --hover: #111d2f;
+    --selection: #1b4a80;
+    --border: #203046;
+    --input: #859bb2;
+    --scrollbar-thumb: #405167;
+    --primary: #ffa14b;
+    --primary-hover: #ffb36e;
+    --primary-text: #91d3ff;
+    --neutral: #fcfcfc;
+    --neutral-soft: #253246;
+    --neutral-line: #89919d;
+    --neutral-mid: #9d9d9d;
+    --info: #7fc3ff;
+    --info-soft: #123662;
+    --info-line: #4679ad;
+    --info-mid: #5fa2dc;
+    --ongoing: #60fcfa;
+    --ongoing-soft: #083c43;
+    --ongoing-line: #319699;
+    --ongoing-mid: #00adac;
+    --warning: #fee278;
+    --warning-soft: #423409;
+    --warning-line: #9b863e;
+    --warning-mid: #b69b29;
+    --success: #5ae14f;
+    --success-soft: #11392d;
+    --success-line: #338843;
+    --success-mid: #1eb411;
+    --destructive: #ffa599;
+    --destructive-hover: #ffb1a6;
+    --destructive-active: #ffc0b7;
+    --destructive-soft: #4c1d2e;
+    --destructive-line: #a05c60;
+    --destructive-mid: #dc8479;
+    --parked: #e7a2ff;
+    --parked-soft: #3d2b3d;
+    --parked-line: #8d6398;
+    --parked-mid: #c683dd;
+    --chart-1: #c3a1ff;
+    --chart-2: #55d2ef;
+    --chart-3: #ff9fb7;
+    --chart-4: #70d596;
+    --chart-5: #eaaae8;
+    --chart-6: #e9c056;
+    --chart-7: #90baff;
+    --chart-8: #ff909a;
+    --sidebar: #060d18;
+    --sidebar-foreground: #d6e5f4;
+    --sidebar-muted-foreground: #a3bdd6;
+    --sidebar-accent: #142740;
+    --sidebar-accent-foreground: #f2f8ff;
+    --sidebar-border: #0f1c2d;
+    --sidebar-primary: #57dbff;
+    --sidebar-destructive: var(--destructive);
   }
 }
 
@@ -422,11 +823,38 @@
   ::before,
   ::after {
     border-color: var(--color-border);
+    scrollbar-width: thin;
   }
 
   svg.lucide {
     stroke-width: 1.75;
   }
+
+  /* Bold text is the text font's own 700, as the signed-off design sets it. Explicit, because preflight's
+     `bolder` asks for 900 inside 600 text (lib/testing/drift/fonts.ts). */
+  b,
+  strong {
+    font-weight: 700;
+  }
+
+  /* A plain link answers a press itself, also inside a row that answers with its fill. */
+  a[href]:active {
+    color: var(--primary-text);
+  }
+
+  :is(h1, h2, h3, h4, [role='heading'], [data-slot='card-title']) {
+    font-family: var(--font-heading);
+    letter-spacing: -0.012em;
+
+    [data-slot='badge'] {
+      font-family: var(--font-sans);
+      letter-spacing: 0;
+    }
+  }
+}
+
+:root {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 body {
@@ -499,19 +927,17 @@ body.is-dragging * {
   background-image:
     repeating-linear-gradient(
       to right,
-      var(--calendar-grid-strong) 0 1px,
+      var(--calendar-grid) 0 1px,
       transparent 1px var(--calendar-hour-width)
     ),
     repeating-linear-gradient(
       to right,
-      var(--calendar-grid) 0 1px,
+      color-mix(in oklab, var(--calendar-grid) 50%, transparent) 0 1px,
       transparent 1px var(--calendar-subline-width)
     );
 }
 
-/* Accessibility canon (werkflow-design skill): respect prefers-reduced-motion
-   globally — one block satisfies the rule for every animation and transition
-   in the app instead of per-component judgment. */
+/* Reduce motion globally. The selection bar keeps only its short fade. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -521,19 +947,32 @@ body.is-dragging * {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .animate-bulk-bar {
+    animation: wait linear;
+    animation-duration: 120ms !important;
+  }
 }
 
 /* Focus appearance is owned by the registry. Text fields also match
-   :focus-visible after a pointer click, so their indicator stays a border.
-   Segmented fields use their active state for the same quiet border after
-   pointer-submit validation, when a focused group need not match that selector. */
+   :focus-visible after a pointer click, so their indicator is the frame itself:
+   blue and 2 px, inside the field. Segmented fields show it by their active
+   state after pointer-submit validation, when a focused group need not match
+   that selector, and a frame around a bare input, select or textarea by its
+   child. A framed Textarea draws no ring of its own (the chat composer). */
 @utility focus-field {
   outline: none;
   &:focus-visible,
+  &:has(> :is(input, select, textarea):focus-visible),
   &[aria-invalid='true']:focus-visible,
   &[data-active='true'],
   &[data-active='true'][aria-invalid='true'] {
-    border-color: var(--focus-indicator);
+    border-color: var(--ring);
+    box-shadow: inset 0 0 0 1px var(--ring);
+    /* A field fades its shadow; the focus shows in the first frame. */
+    transition: none;
+  }
+  & > textarea:focus-visible {
+    box-shadow: none;
   }
 }
 
@@ -541,7 +980,7 @@ body.is-dragging * {
   outline: none;
   &:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--focus-indicator);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 }
@@ -550,7 +989,7 @@ body.is-dragging * {
   outline: none;
   &:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--focus-indicator);
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
 }

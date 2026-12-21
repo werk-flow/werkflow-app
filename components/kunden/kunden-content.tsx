@@ -8,8 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { useListNavigation } from '@/hooks/use-list-navigation';
+import { ClientsListBar } from './clients-list-bar';
 import { ClientsTable } from './clients-table';
-import { clientCreations } from './create-client-dialog';
+import { clientCreations, CreateClientDialog } from './create-client-dialog';
 import { CLIENT_PLACEMENT } from './list-placements';
 import type { ClientRowActions } from './client-actions-menu';
 import {
@@ -291,8 +292,8 @@ function KundenListToolbar({
 }) {
   const { focusedRef } = search;
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
+    <ClientsListBar
+      view={
         <Select
           value={viewControl.value}
           onValueChange={(value) => {
@@ -308,29 +309,33 @@ function KundenListToolbar({
             <SelectItem value="archiviert">Archivierte</SelectItem>
           </SelectContent>
         </Select>
+      }
+      count={
         <p className="shrink-0 text-sm text-muted-foreground">
           {total} {total === 1 ? 'Kunde' : 'Kunden'}
         </p>
-      </div>
-      <div className="flex min-w-0 flex-1 basis-full items-center justify-end gap-2 sm:basis-auto">
-        <SearchInput
-          ref={searchInput}
-          wrapperClassName="w-full sm:max-w-xs"
-          value={search.value}
-          onValueChange={search.onChange}
-          onFocus={() => {
-            focusedRef.current = true;
-          }}
-          onBlur={() => {
-            focusedRef.current = false;
-          }}
-          className="h-8"
-          placeholder="Kunde, Ansprechpartner, Einsatzort…"
-          aria-label="Kunden durchsuchen"
-        />
-        <RefreshButton label="Tabelle aktualisieren" onRefresh={onRefresh} />
-      </div>
-    </div>
+      }
+      search={
+        <>
+          <SearchInput
+            ref={searchInput}
+            wrapperClassName="w-full sm:max-w-xs"
+            value={search.value}
+            onValueChange={search.onChange}
+            onFocus={() => {
+              focusedRef.current = true;
+            }}
+            onBlur={() => {
+              focusedRef.current = false;
+            }}
+            className="h-8"
+            placeholder="Kunde, Ansprechpartner, Einsatzort…"
+            aria-label="Kunden durchsuchen"
+          />
+          <RefreshButton label="Tabelle aktualisieren" onRefresh={onRefresh} />
+        </>
+      }
+    />
   );
 }
 
@@ -361,6 +366,8 @@ function KundenList(props: KundenListProps) {
   );
   const rowActions = useKundenRowActions(list, view, live, handleClientSaved, showBanner);
   const { removalTarget } = rowActions;
+  // The empty list's own opener: the header's dialog lives outside this Suspense boundary.
+  const [createOpen, setCreateOpen] = useState(false);
 
   return (
     <UsableContent name="kunden" count={filteredRows.length}>
@@ -384,8 +391,10 @@ function KundenList(props: KundenListProps) {
           actions={rowActions.actions}
           isFiltered={searchQuery.trim() !== ''}
           onResetSearch={() => search.onChange('')}
+          onCreate={() => setCreateOpen(true)}
         />
       </div>
+      {createOpen && <CreateClientDialog open onOpenChange={setCreateOpen} />}
       {removalTarget && (
         <ClientRemovalDialog
           key={removalTarget.client.id}

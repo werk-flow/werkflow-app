@@ -3,6 +3,7 @@
 import { TransferStockButton } from './inventory-item-row-parts';
 import { Warehouse } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import {
@@ -28,21 +29,26 @@ export function LocationsView({
   itemCounts,
   pendingDraft,
   transferLocations,
+  onCreate,
 }: {
   locations: InventoryLocation[];
   items: InventoryOverviewItem[];
   itemCounts: Record<string, number>;
   pendingDraft: PendingLocationDraft | null;
   transferLocations: InventoryLocation[];
+  onCreate: () => void;
 }) {
   const shownLocations = withPendingDraft(locations, pendingDraft);
   if (shownLocations.length === 0) {
     return (
       <EmptyState
-        icon={Warehouse}
         title="Noch keine Lager"
-        reason="Ohne Lager weiß WerkFlow nicht, wo dein Bestand liegt."
-        nextStep="Lege das erste über „Lager anlegen“ an, auch ein Fahrzeug zählt."
+        reason="Ohne Lager weiß WerkFlow nicht, wo dein Bestand liegt. Auch ein Fahrzeug zählt."
+        action={
+          <Button variant="outline" onClick={onCreate}>
+            Erstes Lager anlegen
+          </Button>
+        }
       />
     );
   }
@@ -148,7 +154,7 @@ function LocationCard({
           <StockCountStartButton locationId={location.id} locationName={location.name} />
         </div>
       </div>
-      <div className="mb-3 rounded-md bg-panel/40 px-3 py-2 text-sm">
+      <div className="mb-3 rounded-md bg-panel px-3 py-2 text-sm">
         Artikel in diesem Lager:{' '}
         <span className="font-medium tabular-nums">{itemCount.toLocaleString('de-DE')}</span>
       </div>

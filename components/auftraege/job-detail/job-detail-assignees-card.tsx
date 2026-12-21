@@ -41,7 +41,6 @@ export function JobDetailAssigneesCard({
       {assignments.length === 0 ? (
         <EmptyState
           size="compact"
-          className="py-2 text-center"
           title="Keine Mitarbeiter zugewiesen."
           reason="Niemand ist für diesen Auftrag eingeteilt."
           nextStep={isAdminOrManager ? 'Teile Leute über „Zuweisen“ ein.' : 'Das Büro teilt die Leute ein.'}
@@ -50,11 +49,7 @@ export function JobDetailAssigneesCard({
         <div className="divide-y">
           {assignments.map((a) => (
             <div key={a.userId} className="flex items-center gap-3 py-2">
-              <PersonAvatar
-                person={a}
-                className="size-8"
-                fallbackClassName="bg-primary/10 text-xs font-medium text-primary-text"
-              />
+              <PersonAvatar person={a} className="size-8" fallbackClassName="text-xs font-medium" />
               <div className="min-w-0 flex-1 break-words">
                 <Link
                   href={`/mitarbeiter/${a.userId}`}

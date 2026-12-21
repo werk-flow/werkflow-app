@@ -187,7 +187,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.convert-to-service' }],
     },
-  'components/anfragen/create-request-dialog.tsx#CreateRequestDialog|Neue Anfrage erfassen': {
+  'components/anfragen/create-request-dialog.tsx#RequestCaptureDialog|Neue Anfrage erfassen': {
     audits: [{ route: '/anfragen', role: 'admin', opener: 'requests.create' }],
   },
   'components/anfragen/edit-request-dialog.tsx#EditRequestDialog|Anfrage bearbeiten': {
@@ -413,12 +413,13 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.communication-settings' }],
     },
-  'components/search/global-search-dialog.tsx#GlobalSearchDialog|Suchen': {
-    audits: [
-      { route: '/kunden', role: 'admin', opener: 'customers.search-office' },
-      { route: '/dashboard', role: 'employee', opener: 'customers.search-field' },
-    ],
-  },
+  "components/search/global-search-dialog.tsx#GlobalSearchDialog|{scope === 'chats' ? 'Chats durchsuchen' : 'Suchen'}":
+    {
+      audits: [
+        { route: '/kunden', role: 'admin', opener: 'customers.search-office' },
+        { route: '/dashboard', role: 'employee', opener: 'customers.search-field' },
+      ],
+    },
   'components/kunden/create-client-dialog.tsx#CreateClientDialog|Neuen Kunden anlegen': {
     audits: [{ route: '/kunden', role: 'admin', opener: 'customers.create' }],
   },

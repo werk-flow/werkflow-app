@@ -13,7 +13,11 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
-import { getCalendarFetchRange } from '@/lib/calendar/navigation';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { CalendarColumn } from '@/components/kalender/calendar-parts';
+import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
+import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { calendarAnchorDate, getCalendarFetchRange } from '@/lib/calendar/navigation';
 import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
@@ -162,6 +166,7 @@ function ViewHarness({
   const pendingPark = useRef<ReturnType<ReturnType<typeof useCalendarMutations>['beginPark']> | null>(null);
   const mutations = useCalendarMutations({
     beginMutation: owner.beginMutation,
+    coverSaveEcho: owner.coverSaveEcho,
     updateJobs: owner.updateJobs,
     updateParkedJobs: setParked,
     jobsRef,
@@ -692,6 +697,77 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
             onSessionClick={() => {}}
             verticalScroller={scroller}
           />
+        )}
+      </ViewHarness>
+    </Providers>
+  );
+}
+
+/** One employee's schedule. The test clock selects the date, the board supplies its status. */
+function employeeBoard(date: string): CalendarBoardContext {
+  const board = boardFor([date]);
+  return {
+    ...board,
+    rows: board.rows.slice(0, 1),
+    days: board.days.slice(0, 1).map((day) => {
+      if (date === '2026-12-19')
+        return { ...day, targetMinutes: 0, baseTargetMinutes: 0, reason: 'no_work_day' };
+      if (date === '2026-12-25')
+        return { ...day, targetMinutes: 0, reason: 'holiday', label: '1. Weihnachtstag' };
+      return day;
+    }),
+  };
+}
+
+export function CalendarDayLoadingFixture(): React.JSX.Element {
+  const [loading, setLoading] = useState(true);
+  const phone = usePhoneQuery();
+  const [now] = useState(Date.now);
+  const today = formatBerlinLocalDate(new Date(now));
+  const date = calendarAnchorDate(today);
+  return (
+    <Providers now={now}>
+      <h1>Tagesansicht</h1>
+      <button type="button" onClick={() => setLoading(false)}>
+        Einträge zeigen
+      </button>
+      <ViewHarness jobs={[]} board={employeeBoard(today)} needed={getCalendarFetchRange(date, 'day')}>
+        {({ board, mutations, actions, scroller }) => (
+          <main className="flex h-full flex-col">
+            <CalendarColumn embedded={false}>
+              <div className="flex-1 overflow-hidden">
+                {loading ? (
+                  <KalenderContentSkeleton view="day" isAdminOrManager={false} />
+                ) : (
+                  <WithBoardAbsences board={board}>
+                    <DayView
+                      phone={phone}
+                      date={date}
+                      todayIso={today}
+                      zoom={1}
+                      onZoomChange={() => {}}
+                      entries={[]}
+                      jobs={[]}
+                      members={members.slice(0, 1)}
+                      board={board}
+                      holidays={{ ...holidays, holidayRegion: 'NW' }}
+                      organizationSettings={settings}
+                      currentUserId="worker"
+                      currentUserRole="employee"
+                      changeRequestMap={{}}
+                      mutations={mutations}
+                      actions={{ ...actions, isManager: false }}
+                      parkingContexts={new Map()}
+                      onParkedContextMissing={() => {}}
+                      onSessionClick={() => {}}
+                      verticalScroller={scroller}
+                      onResetFilters={() => {}}
+                    />
+                  </WithBoardAbsences>
+                )}
+              </div>
+            </CalendarColumn>
+          </main>
         )}
       </ViewHarness>
     </Providers>

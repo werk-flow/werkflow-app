@@ -21,4 +21,11 @@ Automatische Pausendauer (Minuten)
 Diese Minuten werden automatisch abgezogen, sobald die Schwelle erreicht ist.
 Zweite Stufe für lange Tage
 Ab der zweiten Schwelle gilt die längere Gesamtpause. Vorgabe nach ArbZG § 4: ab 9 Stunden insgesamt 45 Minuten.
+Sie gilt ab dem Speichern, frühere Tage behalten ihre Pause.
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
 Nicht eingestempelt

@@ -2,6 +2,11 @@ import { OfficeStartView, type OfficeStartRead } from '@/components/dashboard/of
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import type { AttentionTask } from '@/lib/attention/types';
 
+/** The office member the start page's calendar placeholder draws for. */
+export function useOrganization(): { activeOrg: { orgId: string; role: 'buero' } } {
+  return { activeOrg: { orgId: 'org-1', role: 'buero' } };
+}
+
 /**
  * Five jobs past their last visit and four Wartungen due, two of them
  * overdue, behind a time approval and a vacation request the start page

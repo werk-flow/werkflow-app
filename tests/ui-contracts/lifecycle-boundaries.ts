@@ -14,12 +14,25 @@ type LifecycleBoundaryState = {
 
 declare global {
   interface Window {
+    /** The planted fault of the drift-measures fixture (drift-fixture.tsx). */
+    uiContractDriftFault?: string | undefined;
+    /** Whether the drift-measures fixture renders its page as a converted one, inside its page part. */
+    uiContractDriftConverted?: boolean;
+    /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
+    uiContractDriftLayout?: { page: 'list' | 'chat' | 'form' | 'dialog'; fault?: string; selected?: boolean };
     uiContractFixture:
       | 'planning-options'
       | 'presentation'
       | 'interaction-registry'
       | 'focus'
       | 'foundation'
+      | 'drift-measures'
+      | 'drift-layouts'
+      | 'chat-page'
+      | 'form-page'
+      | 'selection'
+      | 'selection-limit'
+      | 'form-read'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'
@@ -33,6 +46,7 @@ declare global {
       | 'join-requests'
       | 'member-role'
       | 'own-personnel'
+      | 'aufgaben'
       | 'task-sections'
       | 'office-start'
       | 'owner-start'
@@ -48,6 +62,7 @@ declare global {
       | 'document-version-upload'
       | 'calendar-board'
       | 'calendar-day'
+      | 'calendar-day-loading'
       | 'calendar-month'
       | 'organization'
       | 'organization-export'
@@ -69,11 +84,13 @@ declare global {
       | 'edit-job'
       | 'sidebar'
       | 'sidebar-fit'
+      | 'app-shell-skeleton'
       | 'lazy-dialog'
       | 'clock'
       | 'break-rule-week'
       | 'live-view'
       | 'route-refresh'
+      | 'live-read-cause'
       | 'offer-work-link'
       | 'customer'
       | 'customer-create'

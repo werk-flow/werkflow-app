@@ -21,11 +21,8 @@ const basketHref = (id: string) => `/inventar/warenkoerbe/${id}`;
 /** „Empfangene Warenkörbe“: nothing while none waits; a failed read with its retry. */
 export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }) {
   if (baskets.status === 'failed')
-    return (
-      <RegionLoadError title="Empfangene Warenkörbe nicht geladen">
-        Die empfangenen Warenkörbe konnten nicht geladen werden. Versuche es noch einmal.
-      </RegionLoadError>
-    );
+    return <RegionLoadError title="Die empfangenen Warenkörbe konnten nicht geladen werden" />;
+  // Hidden while empty: only companies with a shop connection receive baskets.
   if (baskets.baskets.length === 0) return null;
   return (
     <section className="space-y-2" aria-labelledby="ids-waiting-baskets">

@@ -1,3 +1,8 @@
+import { FormBlock } from './foundation-form';
+import { ChatBlock } from './foundation-chat';
+import { FoundationRecord } from './foundation-record';
+import { SelectionBlock } from './foundation-selection';
+import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
@@ -25,10 +30,12 @@ import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
 import { SectionError } from '@/components/ui/section-error';
 import { Separator } from '@/components/ui/separator';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
 import { Spinner } from '@/components/ui/spinner';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
 
@@ -143,13 +150,11 @@ export function RegionBlock() {
       <Group title="Leer" note="Was fehlt, warum, und genau ein nächster Schritt.">
         <Columns width={280}>
           <EmptyState
-            icon={Wrench}
             title="Noch keine Aufträge"
             reason="Hier erscheinen Aufträge, sobald einer angelegt ist."
             action={<Button variant="outline">Auftrag anlegen</Button>}
           />
           <EmptyState
-            icon={Search}
             title="Keine Aufträge gefunden"
             reason="Kein Auftrag passt zu deinem Filter."
             onReset={ignore}
@@ -164,13 +169,22 @@ export function RegionBlock() {
         </Columns>
       </Group>
       <Group title="Lädt" note="Der Platzhalter hat die Form dessen, was kommt.">
-        <SearchableListSkeleton columns={COLUMNS.slice(0, 3)} />
+        <SearchableListSkeleton label="Aufträge werden geladen." columns={COLUMNS.slice(0, 3)} />
         <Columns width={280}>
           <Example label="SkeletonList">
             <SkeletonList count={2} className="w-full" />
           </Example>
           <Example label="Skeleton">
             <Skeleton className="h-4 w-24" />
+          </Example>
+          <Example label="ButtonSkeleton: so groß wie sein Knopf">
+            <ButtonSkeleton variant="outline">
+              <Search className="size-4" />
+              Auftrag suchen
+            </ButtonSkeleton>
+          </Example>
+          <Example label="TabStripSkeleton: so breit wie seine Tabs">
+            <TabStripSkeleton labels={['Offen', 'Erledigt']} />
           </Example>
           <Example label="Spinner und InlinePending: hier läuft gerade etwas">
             <Row>
@@ -180,12 +194,21 @@ export function RegionBlock() {
           </Example>
         </Columns>
       </Group>
-      <Group title="Fehler" note="Der Rest der Seite bleibt benutzbar.">
+      <Group
+        title="Fehler"
+        note="Was nicht geladen wurde, was trotzdem geht, und der Weg zurück. Ohne „Erneut versuchen“ steht dort, was zuerst zu erledigen ist."
+      >
         <Columns width={320}>
-          <SectionError title="Termine" onRetry={retry}>
-            Die Termine konnten nicht geladen werden.
+          <SectionError title="Die Termine konnten nicht geladen werden" onRetry={retry} />
+          <RegionLoadError title="Das Material konnte nicht geladen werden">
+            Die übrigen Angaben zum Auftrag sind aktuell.
+          </RegionLoadError>
+          <SectionError title="Die Rechnung lässt sich noch nicht ausstellen">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Die Steuernummer fehlt.</li>
+              <li>Eine Position hat keinen Preis.</li>
+            </ul>
           </SectionError>
-          <RegionLoadError title="Material">Das Material konnte nicht geladen werden.</RegionLoadError>
           <StaleRegion stale onRetry={retry}>
             <ListRow>
               <span className="text-sm">Pumpe tauschen</span>
@@ -236,7 +259,7 @@ export function MessageBlock() {
           ))}
       </Columns>
       <Group title="Installationshinweis" note="Einmalig auf dem iPhone, bis man ihn schließt.">
-        <Stage height={252}>
+        <Stage height={264} shellWidth>
           <IosInstallHint />
         </Stage>
       </Group>
@@ -256,6 +279,11 @@ export function PageBlock() {
       title="Seitenaufbau"
       purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
     >
+      <FoundationList />
+      <SelectionBlock />
+      <ChatBlock />
+      <FoundationRecord />
+      <FormBlock />
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">
           <PageShell>

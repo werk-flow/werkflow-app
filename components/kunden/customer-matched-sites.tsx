@@ -16,6 +16,7 @@ function MatchedSiteRoles({ site }: { site: CustomerPageSite }) {
     const role = siteRoleKindSchema.safeParse(entry.role);
     return role.success ? [{ ...entry, role: role.data }] : [];
   });
+  // Hidden while empty: most sites have no separate role holder.
   if (roles.length === 0) return null;
   return (
     <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
@@ -60,6 +61,7 @@ function MatchedSiteEquipment({ site }: { site: CustomerPageSite }) {
  */
 export function CustomerMatchedSites({ client }: { client: CustomerListItem }) {
   const sites = client.matchedSites ?? [];
+  // Hidden while empty: the search matched the customer, not a site.
   if (sites.length === 0) return null;
   const more = (client.matchedSiteTotal ?? sites.length) - sites.length;
   return (

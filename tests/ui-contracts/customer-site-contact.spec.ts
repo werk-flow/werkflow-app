@@ -74,14 +74,14 @@ test('loading saved relations hides ids and a failed read offers retry before cl
   await expect(contact).toBeDisabled();
   await page.evaluate(() => window.uiContractReleaseRelations?.());
   await expect(
-    dialog.getByText('Einsatzorte und Ansprechpartner konnten nicht geladen werden.'),
+    dialog.getByText('Einsatzorte und Ansprechpartner konnten nicht geladen werden'),
   ).toBeVisible();
   await expect(site).toHaveCount(0);
   await page.evaluate(() => {
     window.uiContractHoldRelations = false;
     window.uiContractRelationsFailure = false;
   });
-  await dialog.getByRole('button', { name: 'Erneut laden', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(site).toHaveText('Gespeicherter Einsatzort (deaktiviert)');
   await expect(site).toBeEnabled();
   await expect(contact).toHaveText('Gespeicherter Ansprechpartner (deaktiviert)');

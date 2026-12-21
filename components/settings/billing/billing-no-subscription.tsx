@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { CreditCard } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -8,15 +7,13 @@ import { EmptyState } from '@/components/ui/empty-state';
 export function BillingNoSubscription() {
   return (
     <EmptyState
-      icon={CreditCard}
       title="Noch kein Abo"
       reason="Deine Organisation nutzt WerkFlow ohne Abo. Mit einem Abo findest du hier deine Rechnungen, die nächste Zahlung und die Kündigung."
       action={
-        <Button asChild>
+        <Button variant="outline" asChild>
           <Link href="/upgrade">Abo abschließen</Link>
         </Button>
       }
-      className="rounded-lg border bg-card shadow-xs"
     />
   );
 }

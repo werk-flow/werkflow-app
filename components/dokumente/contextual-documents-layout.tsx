@@ -1,6 +1,7 @@
 import { useId, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { FileText, LinkIcon, Upload } from 'lucide-react';
 
+import { BUTTON_TEXT_CLASS } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -103,7 +104,8 @@ function ToolbarButtonPlaceholder({
   return (
     <Skeleton
       className={cn(
-        'inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-2.5 text-sm font-medium [&>*]:invisible [&_svg]:size-4',
+        BUTTON_TEXT_CLASS,
+        'inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-2.5 [&>*]:invisible [&_svg]:size-4',
         outlined && 'border border-transparent',
         className,
       )}

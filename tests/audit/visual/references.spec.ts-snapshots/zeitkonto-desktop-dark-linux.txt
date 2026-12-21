@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Zeiterfassung
 Zeiterfassung
 Zeitkonto
@@ -28,7 +36,8 @@ Perioden
 Regeln & Export
 Zeitkonto
 Abgeschlossene Monatswerte und nachvollziehbare Kontobewegungen.
-Dein Zeitkonto wurde noch nicht eröffnet. Die Zeiterfassung funktioniert unverändert weiter.
+Noch kein Zeitkonto
+Dein Zeitkonto wurde noch nicht eröffnet. Deine Zeiten werden trotzdem erfasst. Ein Admin eröffnet es unter „Zeitregeln & Lohnexport“.
 Monatsabschlüsse
 Noch keine Monatsabschlüsse
 Das Büro hat noch keinen Monat für dich vorbereitet. Danach stehen hier deine Monatswerte.

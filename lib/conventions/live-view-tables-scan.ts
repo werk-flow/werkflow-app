@@ -5,6 +5,7 @@ import { liveRouteRoot, routeSubscriptions } from './live-route-subscriptions';
 import { liveSubscriptionAt, liveSubscriptionSite } from './live-subscriptions';
 import { liveViewProgram } from './live-view-program';
 import type { SourceHost } from './module-imports';
+import { withoutInnerGroups } from './route-groups';
 
 type LiveTableFinding = { file: string; line: number; hook: string; missing: string[]; site: string };
 
@@ -67,8 +68,14 @@ export function liveTableProbe(input: {
       const coverage = routeSubscriptions(program, root);
       if (!coverage.refreshes) continue;
       const missing = [...readers.tables(root, true)].filter((table) => !coverage.tables.has(table)).sort();
-      if (missing.length)
-        findings.push({ file: source.fileName, line: 1, hook: 'route', site: source.fileName, missing });
+      if (!missing.length) continue;
+      findings.push({
+        file: source.fileName,
+        line: 1,
+        hook: 'route',
+        site: withoutInnerGroups(source.fileName),
+        missing,
+      });
     }
     return findings;
   }

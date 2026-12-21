@@ -17,6 +17,7 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { MonthPicker } from '@/components/ui/month-picker';
+import { PageTabLabel } from '@/components/ui/page-tab-label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
@@ -25,6 +26,7 @@ import { RefreshButton } from '@/components/ui/refresh-button';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { SearchInput } from '@/components/ui/search-input';
 import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
+import { SwitcherSelect } from '@/components/ui/switcher-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -40,7 +42,10 @@ type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>['variant']>;
 const BUTTON_PURPOSE: Readonly<Record<ButtonVariant, { label: string; purpose: string }>> = {
   default: { label: 'Auftrag anlegen', purpose: 'Die eine Hauptaktion je Ansicht.' },
   outline: { label: 'Bearbeiten', purpose: 'Eine weitere Aktion, auch in jeder Zeile.' },
-  secondary: { label: 'Entwurf speichern', purpose: 'Eine ruhige Nebenaktion.' },
+  selected: {
+    label: 'Alle Dateien',
+    purpose: 'Der gewählte von mehreren Knöpfen oder ein Schalter, der an ist.',
+  },
   ghost: { label: 'Abbrechen', purpose: 'Eine Aktion, die nicht ablenken soll.' },
   destructive: { label: 'Endgültig löschen', purpose: 'Nur ein Schritt, den man nicht zurücknehmen kann.' },
   link: { label: 'Alle anzeigen', purpose: 'Ein Link, der allein steht.' },
@@ -158,11 +163,15 @@ export function ControlBlock() {
         </Group>
         <Group title="Tabs" note="Wechselt die Ansicht auf derselben Seite.">
           <Tabs value={page} onValueChange={setPage} panels={false}>
-            <TabsList>
-              <TabsTrigger value="day">Tag</TabsTrigger>
-              <TabsTrigger value="week">Woche</TabsTrigger>
+            <TabsList viewSwitch aria-label="Ansicht">
+              <TabsTrigger value="day">
+                <PageTabLabel label="Tag" />
+              </TabsTrigger>
+              <TabsTrigger value="week">
+                <PageTabLabel label="Woche" />
+              </TabsTrigger>
               <TabsTrigger value="month" disabled>
-                Monat
+                <PageTabLabel label="Monat" />
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -209,7 +218,7 @@ export function ControlBlock() {
             </Avatar>
           </Row>
         </Group>
-        <Group title="CountBadge" note="Wie viele es sind, auf einem Knopf, einem Tab oder einem Link.">
+        <Group title="CountBadge" note="Wie viele es sind, auf einem Knopf oder einem Link.">
           <Row>
             <Example label="filled, inline">
               <CountBadge tone="filled" size="inline">
@@ -314,6 +323,21 @@ function ValueFields() {
               options={PEOPLE}
               selectedIds={PEOPLE.map(({ value }) => value)}
               onSelectionChange={ignore}
+            />
+          </Field>
+          <Field label="SwitcherSelect">
+            <SwitcherSelect
+              id="foundation-switcher"
+              options={[{ value: 'nord', label: 'Betrieb Nord', description: 'Admin' }]}
+              value="nord"
+              onChange={ignore}
+              ariaLabel="Betrieb wählen"
+              listLabel="Deine Betriebe"
+              placeholder="Betrieb wählen"
+              searchPlaceholder="Betrieb suchen …"
+              emptyMessage="Kein Betrieb gefunden"
+              disabled={false}
+              action={{ label: 'Betrieb anlegen', icon: <Plus className="size-4" />, onClick: ignore }}
             />
           </Field>
           <Field label="SelectWithCreate" error="Wähle eine Person.">

@@ -186,7 +186,7 @@ function answer(world: AiTurnWorld, name: string, args: Row): Outcome | Promise<
     }
     case 'start_ai_turn':
     // A message with files attaches them too (lib/testing/fixtures/ai-file-boundaries.ts models that).
-    case 'start_ai_turn_with_files':
+    case 'start_ai_turn_declining_cards':
       return startTurn(world, args);
     case 'measure_ai_thread_span':
       return measureSpan(world, args);
@@ -551,7 +551,7 @@ export async function postTurn(
   return POST(request, { params: Promise.resolve({ threadId: options.threadId ?? THREAD_ID }) });
 }
 
-/** Posts „Antwort anhalten“ for one command as the signed-in caller's browser would. */
+/** Posts „Stopp“ for one command as the signed-in caller's browser would. */
 export async function postStop(
   commandId: string,
   options: { organizationId?: string; threadId?: string } = {},

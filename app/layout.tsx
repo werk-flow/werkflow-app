@@ -1,17 +1,39 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import { getOptionalSupabaseUrl } from '@/lib/env/public';
 import { PressFeedback } from '@/components/ui/banner';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
+// Three families in two files (fonts/build.py): the figures ride in the heading file, so a cold
+// start loads two fonts. `optional` keeps the page still: a font that misses the first paint is not
+// used until the app loads again, and the fallback faces in globals.css, which take each family's
+// widths and heights, stand in for it. Every font preloads. One that does not gets an address of its
+// own, and a screen that uses it first would load it too late and keep the fallback.
+const textFont = localFont({
+  src: '../fonts/text.woff2',
+  variable: '--font-text',
+  weight: '400 700',
+  display: 'optional',
+  adjustFontFallback: false,
+  fallback: ['Text Fallback', 'system-ui', 'sans-serif'],
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
+const headingFont = localFont({
+  src: '../fonts/heading.woff2',
+  variable: '--font-title',
+  weight: '600',
+  display: 'optional',
+  adjustFontFallback: false,
+  fallback: ['Heading Fallback', 'system-ui', 'sans-serif'],
+});
+
+const figureFont = localFont({
+  src: '../fonts/heading.woff2',
+  variable: '--font-number',
+  weight: '600',
+  display: 'optional',
+  adjustFontFallback: false,
+  fallback: ['Figure Fallback', 'system-ui', 'sans-serif'],
 });
 
 export const metadata: Metadata = {
@@ -32,8 +54,8 @@ export default function RootLayout({
 
   return (
     // The font variables sit on <html>: Tailwind declares --font-sans on :root, where
-    // var(--font-geist-sans) must already resolve, or every element falls back to system-ui.
-    <html lang="de" className={`${geistSans.variable} ${geistMono.variable}`}>
+    // var(--font-text) must already resolve, or every element falls back to system-ui.
+    <html lang="de" className={`${textFont.variable} ${headingFont.variable} ${figureFont.variable}`}>
       <head>
         {supabaseUrl && (
           <>

@@ -1,26 +1,34 @@
+HK
 Haustechnik Krämer GmbH
-Organisation erstellen
+Admin
 Suchen
+Strg
+K
 Dashboard
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
-Kalender
-Zeiterfassung
-Qualifikationen
-Anfragen
+Ausführung
 Aufträge
-Dokumente
-Inventar
+Kalender
+Service
+Verkauf
+Anfragen
 Angebote
 Rechnungen
-Service
-Arbeitsvorlagen
+Team
+Zeiterfassung
 Mitarbeiter
+Qualifikationen
+Betrieb
 Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
 Wochenzahlen
-Problem melden
-F2
+MK
+Martin Krämer
+Admin
 Service
 Servicefälle
 Anlagen & Geräte
@@ -39,7 +47,8 @@ Verträge
 Abrechnung
 0
 Keine offenen Wartungsfälligkeiten
-Fälligkeiten entstehen nur aus aktiven Wartungsplänen. Aktiviere unter „Pläne“ einen Wartungsplan; dann entstehen die Fälligkeiten der nächsten 18 Monate.
+Ein aktiver Wartungsplan erzeugt die Fälligkeiten der nächsten 18 Monate.
+Wartungspläne öffnen
 Abgeschlossene Wartungsbesuche
 Noch keine abgeschlossenen Wartungsbesuche
 Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch. Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht.

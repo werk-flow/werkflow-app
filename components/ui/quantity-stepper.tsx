@@ -62,7 +62,7 @@ export function QuantityStepper({
             value={value}
             disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
-            className="h-11 px-4 text-center text-xl font-semibold tabular-nums"
+            className="h-11 px-4 text-center text-xl font-bold tabular-nums"
           />
           {unitLabel && (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">

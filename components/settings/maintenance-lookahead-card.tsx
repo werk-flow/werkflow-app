@@ -1,9 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { MaintenanceLookaheadBody } from '@/components/settings/jobs-projects-parts';
+import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
+import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
@@ -62,15 +65,19 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
 
   return (
     <Card>
-      <MaintenanceLookaheadHeader pending={isPending} />
+      <SettingsCardHeading
+        {...SETTINGS_CARDS.maintenanceLookahead}
+        pending={<InlinePending active={isPending} label="Wartungsvorlauf wird gespeichert" />}
+      />
       <form onSubmit={submit}>
-        <CardContent className="space-y-3 pb-6">
-          <Field
-            label="Fällige Wartungen anzeigen"
-            htmlFor={FIELD_ID}
-            error={fieldError}
-            description="Tage im Voraus, von 1 bis 90. Überfällige Wartungen bleiben sichtbar."
-          >
+        <MaintenanceLookaheadBody
+          submit={
+            <Button type="submit" disabled={isPending}>
+              {isPending ? 'Speichert…' : 'Wartungsvorlauf speichern'}
+            </Button>
+          }
+        >
+          <Field {...SETTINGS_FIELDS.maintenanceLookahead} htmlFor={FIELD_ID} error={fieldError}>
             <Input
               id={FIELD_ID}
               inputMode="numeric"
@@ -79,28 +86,8 @@ export function MaintenanceLookaheadCard({ organizationId, days }: { organizatio
             />
           </Field>
           <ErrorText>{saveError}</ErrorText>
-        </CardContent>
-        <CardFooter className="border-t">
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Speichert…' : 'Wartungsvorlauf speichern'}
-          </Button>
-        </CardFooter>
+        </MaintenanceLookaheadBody>
       </form>
     </Card>
-  );
-}
-
-function MaintenanceLookaheadHeader({ pending }: { pending: boolean }) {
-  return (
-    <CardHeader>
-      <CardTitle className="flex items-center gap-2">
-        Fällige Wartungen
-        <InlinePending active={pending} label="Wartungsvorlauf wird gespeichert" />
-      </CardTitle>
-      <CardDescription>
-        Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze
-        Organisation.
-      </CardDescription>
-    </CardHeader>
   );
 }

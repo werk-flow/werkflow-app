@@ -44,7 +44,7 @@ const TableFooter = React.forwardRef<HTMLTableSectionElement, React.HTMLAttribut
   ({ className, ...props }, ref) => (
     <tfoot
       ref={ref}
-      className={cn('border-t bg-panel/50 font-medium [&>tr]:last:border-b-0', className)}
+      className={cn('border-t bg-panel font-medium [&>tr]:last:border-b-0', className)}
       {...props}
     />
   ),
@@ -59,17 +59,17 @@ TableFooter.displayName = 'TableFooter';
 export type TableRowInteractive = boolean | 'select';
 
 export const TABLE_ROW_INTERACTIVE_CLASS = cn(
-  'cursor-pointer transition-colors hover:bg-hover/50',
+  'cursor-pointer transition-colors hover:bg-hover',
   PRESS_FEEDBACK_CLASS,
 );
 export const TABLE_ROW_SELECT_CLASS = cn(
-  'group cursor-default transition-colors hover:bg-hover/50',
+  'group cursor-default transition-colors hover:bg-hover',
   PRESS_FEEDBACK_CLASS,
 );
 
 export function tableRowClassName(interactive: TableRowInteractive | undefined, className?: string): string {
   return cn(
-    'focus-surface border-b data-[state=selected]:bg-muted',
+    'focus-surface border-b data-[state=selected]:bg-accent',
     interactive === true && TABLE_ROW_INTERACTIVE_CLASS,
     interactive === 'select' && TABLE_ROW_SELECT_CLASS,
     className,
@@ -121,7 +121,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-10 px-2 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+      'h-10 px-2 text-left align-middle text-xs font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
       numeric && NUMERIC_CELL_CLASS,
       className,
     )}

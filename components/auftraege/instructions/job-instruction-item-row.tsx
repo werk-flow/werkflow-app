@@ -58,7 +58,7 @@ export function JobInstructionItemRow({
       {...unconfirmedMarker(item.isOptimistic)}
       className={cn(
         'min-w-0 w-full rounded-md border px-3 py-3 transition-colors',
-        item.isCompleted && 'border-primary/30 bg-primary/5',
+        item.isCompleted && 'bg-panel',
         item.isOptimistic && 'opacity-80',
       )}
     >
@@ -133,7 +133,7 @@ function JobInstructionItemToggle({
         readOnly && 'cursor-default opacity-70',
         item.isCompleted
           ? 'border-control bg-control text-control-mark'
-          : 'border-muted-foreground/40 bg-background text-transparent',
+          : 'border-input bg-background text-transparent',
       )}
     >
       <Check className="size-3" />
@@ -181,7 +181,7 @@ function JobInstructionItemEditor({
         }
       }}
       aria-label="Arbeitsanweisungs-Punkt bearbeiten"
-      className="field-sizing-fixed min-h-0 min-w-0 w-full max-w-full resize-none overflow-hidden border-transparent !bg-transparent px-0 py-1 whitespace-pre-wrap break-words shadow-none dark:!bg-transparent"
+      className="field-sizing-fixed min-h-0 min-w-0 w-full max-w-full resize-none overflow-hidden border-transparent !bg-transparent px-0 py-1 whitespace-pre-wrap break-words"
     />
   );
 }
@@ -189,7 +189,7 @@ function JobInstructionItemEditor({
 /** Group, kind, requirement, prerequisites and expected evidence of one row. */
 function JobInstructionItemDetailsSummary({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
   return (
-    <div className="mt-2 space-y-1 rounded-md bg-panel/35 px-2.5 py-2 text-xs text-muted-foreground">
+    <div className="mt-2 space-y-1 rounded-md bg-panel px-2.5 py-2 text-xs text-muted-foreground">
       <p>
         {[
           item.groupLabel,

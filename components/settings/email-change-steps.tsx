@@ -27,7 +27,7 @@ function OtpCodeInput({
       onChange={onChange}
       maxLength={6}
       pattern="[0-9]*"
-      className="font-mono text-base"
+      className="tabular-nums text-base"
       containerClassName="justify-start"
     >
       <InputOTPGroup className="gap-2.5 *:data-[slot=input-otp-slot]:size-12 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border">
@@ -216,7 +216,7 @@ export function VerifyNewEmailStep({ wizard }: { wizard: EmailChangeWizard }) {
         </p>
       </div>
 
-      <div className="rounded-lg border bg-panel/30 px-4 py-3 text-sm">
+      <div className="rounded-lg border bg-panel px-4 py-3 text-sm">
         <p className="font-medium text-foreground">Verlauf</p>
         <p className="mt-1 text-muted-foreground">
           <span className="font-medium text-foreground">{currentEmail}</span> wird nach erfolgreicher

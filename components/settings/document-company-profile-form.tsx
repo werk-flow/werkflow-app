@@ -58,11 +58,12 @@ type FormProps = {
 /** The usual details of a business letter the saved profile lacks; it blocks nothing. */
 function MissingDetailsHint({ details }: { details: CompanyProfileDetails }) {
   const missing = missingLetterDetails(details);
+  // Hidden while empty: a hint; the letter details are complete.
   if (missing.length === 0) return null;
   return (
     <div
       role="status"
-      className="rounded-md border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground"
+      className="rounded-md border border-info-line bg-info-soft p-3 text-sm text-info-soft-foreground"
     >
       <p>
         Ein Geschäftsbrief nennt üblicherweise Firma mit Rechtsform, Anschrift, Registergericht und

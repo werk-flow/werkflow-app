@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AI_SWITCH_NOTES, AiSwitchFrame } from '@/components/settings/ai-switch-frame';
+import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
+import { AI_NOT_RELEASED, SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -19,7 +22,7 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 const ERROR_MESSAGES = {
   not_authorized: `Nur Admins können ${AI_PRODUCT_NAME} ein- oder ausschalten.`,
   not_a_member: 'Du bist kein Mitglied dieser Organisation mehr. Lade die Seite neu.',
-  not_released: `${AI_PRODUCT_NAME} ist für deine Organisation noch nicht freigeschaltet.`,
+  not_released: AI_NOT_RELEASED,
   update_failed: `${AI_PRODUCT_NAME} konnte nicht umgeschaltet werden. Versuche es erneut.`,
 } satisfies Record<string, string>;
 
@@ -35,18 +38,10 @@ export function AiSettingsCard({
   useRealtimeRouterRefresh({ tables: ['ai_organization_settings'] });
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{AI_PRODUCT_NAME}</CardTitle>
-        <CardDescription>
-          Der KI-Assistent arbeitet nur mit den Rechten der Person, die ihn nutzt. Chats sind privat: Niemand
-          sonst kann sie lesen, auch kein Admin. Nach 12 Monaten werden sie gelöscht.
-        </CardDescription>
-      </CardHeader>
+      <SettingsCardHeading {...SETTINGS_CARDS.ai} />
       <CardContent>
         {state === 'load_failed' ? (
-          <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`}>
-            Die Einstellung ist gerade nicht erreichbar. Versuche es in einem Moment erneut.
-          </RegionLoadError>
+          <RegionLoadError title={`${AI_PRODUCT_NAME} konnte nicht geladen werden`} />
         ) : state.released ? (
           <AiSwitch
             organizationId={organizationId}
@@ -54,9 +49,7 @@ export function AiSettingsCard({
             serverRevision={state.revision}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {AI_PRODUCT_NAME} ist für deine Organisation noch nicht freigeschaltet.
-          </p>
+          <p className="text-sm text-muted-foreground">{AI_NOT_RELEASED}</p>
         )}
       </CardContent>
     </Card>
@@ -122,22 +115,21 @@ function AiSwitch({
   // The checkbox and its sentence show the asked-for value until the refreshed props confirm it.
   return (
     <div role="group" aria-label={AI_PRODUCT_NAME} className="space-y-2" {...unconfirmedMarker(busy)}>
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+      <AiSwitchFrame
+        checkbox={
           <Checkbox
             checked={enabled}
             disabled={busy}
             onCheckedChange={(checked) => void toggle(checked === true)}
           />
-          {AI_PRODUCT_NAME} in dieser Organisation nutzen
-        </label>
-        <InlinePending active={busy} label={`${AI_PRODUCT_NAME} wird umgeschaltet`} />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {enabled
-          ? `Alle Mitglieder können ${AI_PRODUCT_NAME} nutzen, sobald sie verfügbar ist.`
-          : `${AI_PRODUCT_NAME} ist ausgeschaltet. Niemand in deiner Organisation kann sie nutzen.`}
-      </p>
+        }
+        pending={<InlinePending active={busy} label={`${AI_PRODUCT_NAME} wird umgeschaltet`} />}
+        note={
+          <p className="text-sm text-muted-foreground">
+            {enabled ? AI_SWITCH_NOTES.on : AI_SWITCH_NOTES.off}
+          </p>
+        }
+      />
       {error ? <ErrorText>{error}</ErrorText> : null}
     </div>
   );

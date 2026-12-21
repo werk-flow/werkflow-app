@@ -296,7 +296,7 @@ function DraftActions({
 
 function StaleNotice({ onReload }: { onReload: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
       <p className="min-w-0 flex-1">
         Jemand hat die Rechnung inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei verloren.
       </p>

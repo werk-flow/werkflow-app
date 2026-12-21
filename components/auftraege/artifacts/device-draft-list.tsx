@@ -147,6 +147,7 @@ export function DeviceDraftList(props: DeviceDraftListProps) {
   const unreadable = useUnreadableDrafts(device);
   const rows = listedDrafts(props);
   const unreadableDrafts = unreadable.data?.drafts ?? [];
+  // Hidden while empty: the device holds no draft; the sent reports have their own list.
   if (rows.length === 0 && unreadableDrafts.length === 0 && !unreadable.failure) return null;
 
   function send(draft: StoredDraft) {

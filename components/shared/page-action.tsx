@@ -63,6 +63,13 @@ export function usePageActionLoader(preload: (() => void) | null, waiting: boole
   }, [setLoader, preload, waiting]);
 }
 
+/** Keep the slot occupied and the trigger busy until the dialog's data arrives. */
+const alreadyLoading = () => undefined;
+export function PageActionLoading(): null {
+  usePageActionLoader(alreadyLoading, true);
+  return null;
+}
+
 /**
  * Rendered by a region whose read failed in place of its content: the dialog
  * the header button opens lives in that content, so the button hides until the
@@ -77,8 +84,19 @@ export function PageActionUnavailable(): null {
   return null;
 }
 
-/** The header button that opens the page's primary dialog; hidden while no dialog can mount. */
-export function PageActionButton({ className, children }: { className?: string; children: ReactNode }) {
+/**
+ * The button that opens the page's primary dialog; hidden while no dialog can mount. The header's is
+ * filled; an empty list offers the same step as `variant="outline"`.
+ */
+export function PageActionButton({
+  className,
+  variant,
+  children,
+}: {
+  className?: string;
+  variant?: 'outline';
+  children: ReactNode;
+}) {
   const { setOpen, unavailable } = usePageAction();
   const loader = useContext(PageActionLoaderContext);
   const hydrated = useHydrated();
@@ -87,6 +105,7 @@ export function PageActionButton({ className, children }: { className?: string; 
   return (
     <Button
       className={className}
+      variant={variant}
       disabled={!hydrated}
       pending={loader?.waiting ?? false}
       onPointerEnter={preload}

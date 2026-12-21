@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import { expectKiHistory, KI_PHONE_SHELL_HEIGHT } from '@/lib/testing/drift/ki-history';
+import { inactiveKiSuggestions } from '@/lib/testing/drift/ki-suggestions';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { recordRenders } from './render-recorder';
 
@@ -11,6 +14,8 @@ import { recordRenders } from './render-recorder';
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const THREAD_B = '00000000-0000-4000-8000-0000000000c2';
+/** A chat beyond the history the fixture's page has read, which only the search finds. */
+const THREAD_UNLISTED = '00000000-0000-4000-8000-0000000000c9';
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const threadLink = (page: Page, name: string) =>
@@ -34,6 +39,60 @@ async function openChat(page: Page): Promise<void> {
     [THREAD_A, THREAD_B] as const,
   );
 }
+
+test('„Chats durchsuchen“ searches only the chats, and a found chat opens in place', async ({ page }) => {
+  await openChat(page);
+  await threadLink(page, 'Material für die Heizung').click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Chats durchsuchen' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Chats durchsuchen', exact: true });
+  await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill('Kupfer');
+  const found = dialog
+    .getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true })
+    .getByRole('link', { name: /Entlüften/ });
+  await expect(found).toContainText('Für den Lindenhof brauchst du 15er Kupfer.');
+  await found.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Entlüften' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_B);
+  expect(await page.evaluate(() => window.uiContractSearchReads)).toEqual([
+    { query: 'Kupfer', sources: ['chats'] },
+  ]);
+});
+
+// A press that asks for a new tab or window stays with the browser, which `next/link` leaves alone;
+// the fixture's link only keeps the page from navigating.
+test('a found chat beyond the read history opens with its title, and a new-tab press leaves it to the browser', async ({
+  page,
+}) => {
+  await openChat(page);
+  await setWindow(page, THREAD_UNLISTED, {
+    messages: [savedMessage('speicher', 1, 'user', 'Wann spülen wir den Speicher im Lindenhof?')],
+    hasOlder: false,
+  });
+  const search = async (query = 'Speicher') => {
+    await page
+      .getByRole('complementary', { name: 'Chats' })
+      .getByRole('button', { name: 'Chats durchsuchen' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Chats durchsuchen', exact: true });
+    await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill(query);
+    return dialog.getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true }).getByRole('link');
+  };
+  await (await search()).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('chat')).toBeNull();
+  await (await search()).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_UNLISTED);
+  // A second found chat keeps the first one's title for Back.
+  await (await search('Kupfer')).getByText('Entlüften').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Entlüften' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
+});
 
 async function setWindow(page: Page, threadId: string, value: AiThreadWindow): Promise<void> {
   await page.evaluate(
@@ -106,6 +165,8 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     title: `Chat ${index + 1}`,
     updatedAt: '2026-11-26T09:00:00.000Z',
+    preview: null,
+    waiting: [],
   }));
   const idOf = (title: string) => listed.find((thread) => thread.title === title)?.id;
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -364,4 +425,37 @@ test('a live catch-up that lands after the latest read failed keeps its retry', 
   await expect.poll(() => heldReads(page)).toBe(0);
   await expect(failure).toBeVisible();
   await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
+});
+
+// The heading is always visible, the full first row for admin (target set by the lead, 2026-12-18, revised: mockup padding outranks the first-row target).
+for (const role of ['admin', 'buero', 'employee'] as const) {
+  const height = KI_PHONE_SHELL_HEIGHT[role];
+  test(`the phone shows recent history above the composer with the ${role} clock and navigation (${height} px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((current) => {
+      window.uiContractKiRole = current;
+    }, role);
+    await openContractFixture(page, 'ki-chat', {
+      stylesheet: true,
+      extraCss: `${appFonts()} main { padding-bottom: ${height}px; } main > h1 { position: absolute; clip-path: inset(100%); }`,
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await expectKiHistory(page, role);
+    expect(await inactiveKiSuggestions(page)).toEqual([]);
+  });
+}
+
+test('the start check catches the lead sentence painted as a suggestion', async ({ page }) => {
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const note = pageBody(page).getByText('Ich suche nur in dem, was du sehen darfst', { exact: false });
+  await expect(note).toBeVisible();
+  const text = await note.evaluate((item) => {
+    item.style.backgroundColor = 'var(--panel)';
+    return item.textContent;
+  });
+  expect(await inactiveKiSuggestions(page)).toEqual([text]);
 });

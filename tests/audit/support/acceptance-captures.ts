@@ -22,6 +22,8 @@ import type { TestWorld } from '../../golden/support/world';
 import type { CaptureSpec } from './acceptance-rounds';
 import { stateCapturePlan, type CaptureState } from './acceptance-state-plan';
 import { withState, type OpenedView } from './acceptance-states';
+import { showAppFonts } from './app-fonts';
+import { atWholeHeight } from './whole-height';
 import type { DialogOpener } from './dialog-opener';
 import { openLayerAt } from './open-layer';
 import { DESKTOP, VIEWPORT_HEIGHT } from './open-layer-plan';
@@ -30,6 +32,7 @@ import { shellSettlePlan } from './acceptance-settle-plan';
 import { settleShell } from './settle-shell';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { openSurface, surfaceDestination, type SurfaceDestination } from './surface-routes';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 // The capture fixture of rendered acceptance (docs/technical/standards-audit.md,
 // "Rendered design acceptance"). It refuses to write a capture of a screen that
@@ -67,6 +70,10 @@ const entrySchema = z
     view: z.enum(['page', 'tab', 'dialog', 'standalone']),
     width: z.number().int().positive(),
     height: z.number().int().nonnegative(),
+    /** Device pixels per CSS pixel of the image. */
+    scale: z.number().positive().optional(),
+    /** Shot at the page's whole height rather than its viewport. */
+    tall: z.boolean().optional(),
     scheme: z.enum(['light', 'dark']),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     capturedAt: z.iso.datetime(),
@@ -152,9 +159,7 @@ export async function expectReady(
       message: 'the shell shows its report button',
     })
     .toBeGreaterThan(0);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
+  await showAppFonts(page);
 }
 
 type CaptureIdentity = Pick<AcceptanceEntry, 'role' | 'view'> & {
@@ -180,6 +185,8 @@ export async function writeCapture(
    * recipes, which the component contracts press in both schemes (tests/ui-contracts/presentation.spec.ts).
    */
   lastScheme: boolean,
+  /** Shoot the page at its whole height, as the mockup's phone renders show it. A dialog keeps its viewport. */
+  options: { tall?: boolean } = {},
 ): Promise<void> {
   if (capture.view === 'dialog' && !scope)
     throw new Error('A dialog interaction audit requires its open layer');
@@ -213,7 +220,13 @@ export async function writeCapture(
           : {}),
       },
     );
-  const image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'css' });
+  let image: Buffer = Buffer.alloc(0);
+  const shoot = async (): Promise<void> => {
+    image = await page.screenshot({ path, animations: 'disabled', caret: 'hide', scale: 'device' });
+  };
+  const tall = options.tall === true && capture.view === 'page' && viewport !== null;
+  await (tall ? atWholeHeight(page, viewport, shoot) : shoot());
+  const scale = await page.evaluate(() => devicePixelRatio);
   updateIndex((entries) => [
     ...entries.filter((entry) => entry.file !== file),
     {
@@ -226,6 +239,8 @@ export async function writeCapture(
       view: capture.view,
       width: renderedWidth,
       height: viewport?.height ?? 0,
+      scale,
+      tall,
       scheme,
       sha256: createHash('sha256').update(image).digest('hex'),
       capturedAt: new Date().toISOString(),
@@ -307,14 +322,14 @@ async function captureState(
           await revealCapture(scope, capture.reveal, 'if-shown');
         }
         for (const scheme of capture.schemes) {
-          await page.emulateMedia({ colorScheme: scheme });
+          await switchScheme(page, scheme);
           await prove();
           const last = scheme === capture.schemes.at(-1);
           await writeCapture(page, testInfo, set, identity, route, width, scheme, scope, last);
         }
       });
   } finally {
-    await page.emulateMedia({ colorScheme: 'light' });
+    await switchScheme(page, 'light');
   }
 }
 
@@ -416,17 +431,17 @@ export async function captureAcceptance(
         ),
       };
       for (const scheme of capture.schemes) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await expectReady(page, scope, view.kind);
         // A clocked-in capture shows the running clock, or it proves nothing about it.
         if (clockedIn) await expect(runningClockLauncher(page)).toBeVisible();
         const last = scheme === capture.schemes.at(-1);
         await writeCapture(page, testInfo, set, identity, destination.route, width, scheme, scope, last);
       }
-      if (view.kind === 'dialog') await page.emulateMedia({ colorScheme: 'light' });
+      if (view.kind === 'dialog') await switchScheme(page, 'light');
     }
   } finally {
-    await page.emulateMedia({ colorScheme: 'light' });
+    await switchScheme(page, 'light');
     if (clockedIn) await clockOut(page);
   }
 }

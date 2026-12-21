@@ -33,7 +33,6 @@ function formatPercentage(percentage: number): string {
 }
 
 export function HoursDisplay({ status, visibility = 'visible', target }: HoursDisplayProps) {
-  const effectiveStatus = status?.status ?? 'clocked_out';
   // The server and the hydrating render show the recorded minutes, the tick
   // adds the running ones after mount, split by the day rule as the detail
   // and the week split them (`memberLiveDay`). It ticks for every running
@@ -59,12 +58,6 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
     [goalMinutes, totalMinutes],
   );
 
-  // Determine indicator color based on progress
-  const getIndicatorColor = () => {
-    if (percentage >= 100) return 'bg-success';
-    return 'bg-brand-purple';
-  };
-
   if (visibility !== 'visible') {
     const hidden = visibility === 'hidden';
     return (
@@ -72,8 +65,7 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
         <Progress
           value={0}
           label={hidden ? 'Tagesfortschritt nicht sichtbar' : 'Tagesfortschritt nicht geladen'}
-          className="h-2 flex-1 bg-muted/30"
-          indicatorClassName="bg-muted-foreground/30"
+          className="h-2 flex-1"
         />
         <span className="text-xs font-medium text-muted-foreground w-8 text-right">—</span>
       </div>
@@ -83,12 +75,7 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
   if (noTargetReason) {
     return (
       <div className="flex items-center gap-2 min-w-[100px]" title={noTargetReason}>
-        <Progress
-          value={0}
-          label={`Tagesfortschritt: ${noTargetReason}`}
-          className="h-2 flex-1 bg-muted/30"
-          indicatorClassName="bg-muted-foreground/30"
-        />
+        <Progress value={0} label={`Tagesfortschritt: ${noTargetReason}`} className="h-2 flex-1" />
         <span className="truncate text-xs font-medium text-muted-foreground">{noTargetReason}</span>
         {target && <UnconfiguredMarker target={target} />}
       </div>
@@ -100,8 +87,8 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
       <Progress
         value={percentage}
         label={`Tagesfortschritt: ${formatPercentage(percentage)}`}
-        className={cn('h-2 flex-1 bg-muted/50')}
-        indicatorClassName={cn(getIndicatorColor(), effectiveStatus === 'working' && 'opacity-80')}
+        className="h-2 flex-1"
+        tone={percentage >= 100 ? 'success' : 'progress'}
       />
       <span
         className={cn(
@@ -127,7 +114,7 @@ function UnconfiguredMarker({ target }: { target: DailyTarget }) {
     <span
       role="img"
       aria-label="Kein Arbeitszeitmodell hinterlegt"
-      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warning-mid"
     />
   );
 }

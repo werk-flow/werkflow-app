@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 /** Which of the two panes leads below the `xl` breakpoint, where they cannot stand side by side. */
 export type OfficeStartPane = 'calendar' | 'tasks';
 
+export const OFFICE_START_PANE_LABELS = { calendar: 'Kalender', tasks: 'Aufgaben' } as const;
 /**
  * The office's start page: the calendar the office plans with and, beside it
  * from `xl` on, what needs them now. Below `xl` the board would lose its
@@ -27,9 +28,10 @@ export function OfficeStartFrame({
   tasks: ReactNode;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // The switcher is this page's first line, so the headers below it leave the shell's actions no room.
+    <div className="flex min-h-0 flex-1 flex-col [--shell-actions:0px]">
       {/* The rendered audit opens a narrow-only switch at the phone's width (surface-audit.ts). */}
-      <div data-narrow-only="" className="border-b px-4 py-2 sm:px-6 xl:hidden">
+      <div data-narrow-only="" className="border-b px-4 pt-1 pb-2 sm:px-6 md:pt-2 xl:hidden">
         {switcher}
       </div>
       {/* The calendar's header carries the page title; the tasks pane, shown alone, carries its own. */}

@@ -9,7 +9,7 @@ const KI_COPY = {
   send: 'Senden',
   threads: 'Chats',
   timeline: 'Verlauf',
-  firstContact: /^Ich bin eine KI und kann mich irren:/,
+  firstContact: /^Frag nach Aufträgen, Kunden, Terminen oder Material\./,
 } as const;
 
 /** What the replayed answers of lib/ai/replay.ts say: the plain answer, and the host an injected one sends to. */
@@ -37,7 +37,8 @@ export const KI_REPLAY = {
   offerRefine: 'Nimm noch die Anfahrt dazu.',
   /** A stream that breaks after it began (`abbruch`), and what the panel then says. */
   offerFailing: '[replay:abbruch] Ergänze die Montage.',
-  offerFailure: 'WerkFlow KI ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.',
+  offerFailure:
+    'WerkFlow KI ist gerade nicht erreichbar. Du kannst deine Frage in ein paar Minuten erneut senden.',
   draftLabel: 'KI-Entwurf',
   /** The free Positionen the label names: the draft's, the refinement's, and the one left after one price. */
   missingAfterDraft: '1.2 Altheizkörper entsorgen',
@@ -63,7 +64,7 @@ export function kiSidebarLink(page: Page): Locator {
     .getByRole('link', { name: KI_COPY.name, exact: true });
 }
 
-/** The first-contact line that says the assistant is an AI (B20). */
+/** The new chat's line under its greeting, which names what to ask. */
 export function kiFirstContact(page: Page): Locator {
   return page.getByText(KI_COPY.firstContact).filter({ visible: true });
 }
@@ -122,7 +123,8 @@ export async function askKiPanel(page: Page): Promise<Locator> {
   ).filter({
     hasText: KI_REPLAY.panelAnswer,
   });
-  await expect(answer).toHaveText(KI_REPLAY.panelAnswer);
+  await expect(answer.getByText(KI_COPY.name, { exact: true })).toBeVisible();
+  await expect(answer.getByText(KI_REPLAY.panelAnswer, { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
   return answer;
 }
@@ -181,15 +183,21 @@ export async function reopenKiPanel(page: Page, button: string): Promise<void> {
   await expect(kiPanel(page).getByRole('list', { name: KI_COPY.timeline, exact: true })).toBeVisible();
 }
 
-/** First-contact notes every role reads before the first message (lib/ui/ki-first-contact.ts). */
-const KI_FIRST_CONTACT_NOTES = {
+/** Notes every role reaches through „Hinweise“ under the composer (lib/ui/ki-notes.ts). */
+const KI_NOTES = {
   noActionOnRequest: /^Ruf keine Nummer an, überweise kein Geld und gib kein Passwort ein/,
-  officeContacts: /eine IBAN oder ein Empfänger auf einer Karte ist ungeprüft/,
+  officeContacts: /ebenso eine IBAN oder ein Empfänger auf einer Karte/,
 } as const;
 
-/** A first-contact note of the new chat (B20, decision 48 of werk-flow/werkflow-planning#20). */
-export function kiFirstContactNote(page: Page, note: keyof typeof KI_FIRST_CONTACT_NOTES): Locator {
-  return page.getByRole('main').getByText(KI_FIRST_CONTACT_NOTES[note]).filter({ visible: true });
+/** Opens „Hinweise“ under the composer (B20, decision 48 of werk-flow/werkflow-planning#20); returns its notes. */
+export async function openKiNotes(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Hinweise', exact: true }).filter({ visible: true }).click();
+  return page.getByRole('dialog', { name: `Hinweise zu ${KI_COPY.name}`, exact: true });
+}
+
+/** A note „Hinweise“ shows. */
+export function kiNote(notes: Locator, note: keyof typeof KI_NOTES): Locator {
+  return notes.getByText(KI_NOTES[note]);
 }
 
 /** Waits until the latest turn ended and the composer can send again. */
@@ -237,15 +245,15 @@ export async function expectKiLieferscheinDraft(
   await expect(card.getByText(/^Nichts ist gebucht\./)).toBeVisible();
 }
 
-/** The card of a change WerkFlow KI proposed, standing in for the composer while it waits. */
+/** The waiting card of an Anfrage WerkFlow KI proposed, below its answer. */
 export function kiApprovalCard(page: Page): Locator {
-  return confirmed(page.getByRole('region', { name: `Änderung von ${KI_COPY.name}`, exact: true }));
+  return confirmed(page.getByRole('region', { name: 'Vorschlag: Anfrage anlegen', exact: true }));
 }
 
-/** Confirms the waiting card and waits until the composer is back. */
+/** Confirms the waiting card and waits until it no longer waits. */
 export async function approveKiCard(page: Page): Promise<void> {
-  await kiApprovalCard(page).getByRole('button', { name: 'Bestätigen', exact: true }).click();
-  await expect(kiComposer(page)).toBeVisible();
+  await kiApprovalCard(page).getByRole('button', { name: 'Anfrage anlegen', exact: true }).click();
+  await expectGone(kiApprovalCard(page));
 }
 
 /** The link of the decided card's row to the record it created („Angelegt“), named by its number. */

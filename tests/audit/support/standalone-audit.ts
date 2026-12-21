@@ -5,6 +5,7 @@ import { expectNoAxeViolations } from './axe';
 import { expectNoSidewaysOverflow, nextFrames } from './layout-measure';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import { openStandaloneScreen } from './standalone-sessions';
+import { switchScheme } from '../../../lib/testing/scheme';
 
 // The rendered audit of the screens outside the app shell (werkflow-design,
 // "Checklist"): each screen of lib/testing/selection/standalone-route-inventory.ts
@@ -31,11 +32,11 @@ export async function auditStandaloneScreen(input: {
       const label = `${input.screen.session} ${input.screen.route} at ${width} px`;
       await expectNoSidewaysOverflow(page, label);
       for (const scheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await switchScheme(page, scheme);
         await nextFrames(page);
         await expectNoAxeViolations(page, `${label}, ${scheme}`);
       }
-      await page.emulateMedia({ colorScheme: 'light' });
+      await switchScheme(page, 'light');
     }
   } finally {
     await context.close();

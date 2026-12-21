@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
@@ -16,7 +15,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractFixture = 'owner-start';
   });
-  await page.addScriptTag({ path: bundle });
+  await loadContractBundle(page);
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.addStyleTag({ path: css });
@@ -91,9 +90,9 @@ test('with no exception the owner start says so, but only while its read is curr
 test('a failed or loading read shows its own state with a retry', async ({ page }) => {
   const failed = page.getByTestId('owner-start-attention-failed');
   await expect(
-    failed.getByText('Was deine Entscheidung braucht, konnte nicht geladen werden.', { exact: false }),
+    failed.getByText('Was deine Entscheidung braucht, konnte nicht geladen werden', { exact: false }),
   ).toBeVisible();
-  await expect(failed.getByRole('button', { name: 'Erneut laden' })).toHaveCount(1);
+  await expect(failed.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
   const loading = page.getByTestId('owner-start-attention-loading');
   await expect(loading.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
   await expect(loading.getByText('Keine offenen Entscheidungen.')).toHaveCount(0);
