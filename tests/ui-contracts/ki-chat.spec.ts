@@ -99,6 +99,48 @@ test('the message shows at once, unconfirmed until saved, and only the block bei
   await expect(asked).toHaveAccessibleDescription(/Du brauchst zwei Kugelhähne\. Dazu eine Pumpe\./);
 });
 
+test('a saved turn shows its times, and its whole answer offers „Kopieren“ and „Neu antworten“, which asks again', async ({
+  page,
+}) => {
+  await openChat(page);
+  await composer(page).fill('Wann kommt Murat?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  const question = timeline(page).getByRole('listitem').filter({ hasText: 'Wann kommt Murat?' });
+  // Until the server took the message, it shows no time.
+  await expect(question).toHaveText('Wann kommt Murat?');
+  await emit(page, {
+    type: 'started',
+    at: '2026-12-14T08:40:00.000Z',
+    userItem: { id: 'item-1', sequence: 1 },
+    assistantItem: { id: 'item-2', sequence: 2 },
+  });
+  await expect(question).toHaveText('Wann kommt Murat?09:40');
+  // The new chat's header says when it began, and leaves „Was WerkFlow KI sich merkt“ to the start.
+  const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
+  await expect(header).toContainText(/^Wann kommt Murat\?Heute, \d{2}:\d{2}$/);
+  await expect(header.getByRole('link', { name: 'Was WerkFlow KI sich merkt' })).toHaveCount(0);
+  const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
+  await expect(answer).toContainText('WerkFlow KI09:40');
+  const again = page.getByRole('button', { name: 'Neu antworten', exact: true });
+  await emit(page, { type: 'text', delta: 'Murat kommt um 8 Uhr.' });
+  // Nothing to copy or ask again while the answer runs.
+  await expect(page.getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(0);
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  // A refused clipboard takes „Kopiert“ back and says so; an allowed one holds the answer's text.
+  await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
+  await expect(timeline(page).getByText('Kopieren hat nicht geklappt.', { exact: true })).toBeVisible();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Murat kommt um 8 Uhr.');
+  await again.click();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractKiTurn.calls.map((call) => call.text)))
+    .toEqual(['Wann kommt Murat?', 'Wann kommt Murat?']);
+  await expect(again).toHaveCount(0);
+});
+
 test('a message refused before its thread exists goes back into the composer with the reason', async ({
   page,
 }) => {

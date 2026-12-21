@@ -128,16 +128,19 @@ function changeOf(row: AiToolRow, approval: AiApprovalCard): { icon: React.JSX.E
   return { icon: <Inbox aria-hidden="true" />, verb: row.label };
 }
 
-/** A change's values as its tool validated them; a note's change shows its removed and added line. */
+/**
+ * A change's values as its tool validated them, each label beside its value at every width, the labels in
+ * one column as wide as the longest; a note's change shows its removed and added line.
+ */
 function KiValues({ approval }: { approval: AiApprovalCard }): React.JSX.Element {
   return (
-    <dl className="grid gap-2 text-sm sm:gap-1">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
       {approval.fields.map((field) => (
-        <div key={field.label} className="gap-x-3 sm:grid sm:grid-cols-4">
+        <div key={field.label} className="contents">
           <dt className="text-muted-foreground">{field.label}</dt>
           <dd
             className={cn(
-              'min-w-0 break-words whitespace-pre-wrap sm:col-span-3',
+              'min-w-0 break-words whitespace-pre-wrap',
               field.change && cn('rounded-sm px-1', CHANGE[field.change].tone),
             )}
           >

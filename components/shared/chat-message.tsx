@@ -1,5 +1,13 @@
-import { type LucideIcon, MessageCircleQuestion, Sparkles, Square } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
+import {
+  Check,
+  Copy,
+  type LucideIcon,
+  MessageCircleQuestion,
+  RotateCcw,
+  Sparkles,
+  Square,
+} from 'lucide-react';
+import { type ReactNode, useId, useState } from 'react';
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -25,9 +33,10 @@ export type ChatAnswerState =
   | { kind: 'stopped'; note: string }
   | { kind: 'failed'; explanation: string; onResend: (() => void) | null };
 
+/** `time`: when the server took the message, as the clock reads it („09:40“); absent until then. */
 type MessageProps =
-  | { kind: 'user'; text: string; unconfirmed?: boolean | undefined }
-  | { kind: 'assistant'; speaker: string; text: string; state: ChatAnswerState }
+  | { kind: 'user'; text: string; time?: string | undefined; unconfirmed?: boolean | undefined }
+  | { kind: 'assistant'; speaker: string; text: string; time?: string | undefined; state: ChatAnswerState }
   | { kind: 'loading' };
 
 /** What a written answer does now, three dots and its step, then placeholder lines until its first text. */
@@ -104,10 +113,11 @@ export function ChatMessage(props: MessageProps) {
     );
   if (props.kind === 'user')
     return (
-      <li className="flex justify-end" {...unconfirmedMarker(props.unconfirmed)}>
+      <li className="flex flex-col items-end gap-1" {...unconfirmedMarker(props.unconfirmed)}>
         <p className="max-w-4/5 rounded-lg rounded-br-xs bg-panel px-3.5 py-2.5 text-sm wrap-anywhere whitespace-pre-wrap">
           {props.text}
         </p>
+        {props.time && <span className="text-xs text-muted-foreground">{props.time}</span>}
       </li>
     );
   return (
@@ -118,9 +128,65 @@ export function ChatMessage(props: MessageProps) {
       <div className="flex items-center gap-2 text-action font-semibold">
         <Sparkles aria-hidden="true" className="size-4" />
         {props.speaker}
+        {props.time && <span className="text-xs font-normal text-muted-foreground">{props.time}</span>}
       </div>
       <AnswerBody text={props.text} state={props.state} />
     </li>
+  );
+}
+
+/** How long „Kopiert“ shows before the button offers to copy again. */
+const COPIED_MS = 2000;
+
+/**
+ * Under the final whole answer: „Kopieren“ puts its text on the clipboard, and „Neu antworten“ asks its
+ * question again where that cannot make anything twice (`onAnswerAgain` null otherwise).
+ */
+export function ChatAnswerActions({
+  text,
+  onAnswerAgain,
+}: {
+  text: string;
+  onAnswerAgain: (() => void) | null;
+}) {
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+  // „Kopiert“ in the press's frame; a refused clipboard takes it back and says so.
+  const onCopy = (): void => {
+    setCopy('copied');
+    navigator.clipboard.writeText(text).catch(() => setCopy('failed'));
+    setTimeout(() => setCopy((current) => (current === 'copied' ? 'idle' : current)), COPIED_MS);
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        label={copy === 'copied' ? 'Kopiert' : 'Kopieren'}
+        className="text-muted-foreground"
+        onClick={onCopy}
+      >
+        {copy === 'copied' ? <Check /> : <Copy />}
+      </Button>
+      {onAnswerAgain && (
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          label="Neu antworten"
+          className="text-muted-foreground"
+          onClick={onAnswerAgain}
+        >
+          <RotateCcw />
+        </Button>
+      )}
+      <span
+        aria-live="polite"
+        className={cn('text-xs text-muted-foreground', copy !== 'failed' && 'sr-only')}
+      >
+        {copy === 'copied' ? 'Kopiert' : copy === 'failed' ? 'Kopieren hat nicht geklappt.' : ''}
+      </span>
+    </div>
   );
 }
 

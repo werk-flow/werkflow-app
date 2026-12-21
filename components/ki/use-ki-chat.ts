@@ -41,6 +41,7 @@ import type { TimelineMessage } from './ki-timeline';
 import { describeTurnRefusal, sendTurn, type TurnEvent, type TurnOutcome } from './turn-client';
 import { useKiLive } from './use-ki-live';
 import { useShownThread } from './use-shown-thread';
+import { answerMessage, fileMessage, type LiveTurn, userMessage } from './live-turn';
 import { useStop } from './use-ki-stop';
 
 // The chat page's state (werk-flow/werkflow-planning#530): the thread list,
@@ -54,29 +55,6 @@ import { useStop } from './use-ki-stop';
 export type ThreadView = { window: AiThreadWindow | null; confirmed: boolean; failed: boolean };
 /** The threads read so far, whether more follow, and how many the person has in all. */
 export type ThreadList = { threads: AiThreadSummary[]; hasMore: boolean; total: number };
-
-export type LiveTurn = {
-  threadId: string;
-  commandId: string;
-  /** The draft the message came from: a refusal puts it back there. */
-  draft: string;
-  /** A new chat's thread, which exists only once the message is saved. */
-  provisional: boolean;
-  /** The person's message: one object for the whole turn, so it never renders again while the answer streams. */
-  user: TimelineMessage;
-  /** The uploads the message attaches, and their file items as the timeline shows them. */
-  uploads: readonly AiUploadedFile[];
-  files: readonly TimelineMessage[];
-  answer: string;
-  /** The answer's sequence in its thread, from the moment the message is saved. */
-  answerSequence: number;
-  started: boolean;
-  /** The answer's length when the person pressed „Stopp“: the screen holds it there until the end. */
-  stoppedAt: number | null;
-  end: { status: 'complete' | 'failed' | 'cancelled'; message: string | null } | null;
-  /** A tapped answer to a question: a refusal keeps it out of the typed draft. */
-  tap: boolean;
-};
 
 /** Where a refused message waits for its unchanged retry: a tapped answer apart from the typed draft. */
 const retryKey = (draft: string, tap: boolean): string => (tap ? `${draft}#tap` : draft);
@@ -94,54 +72,6 @@ const DENIED_READS = new Set([
 ]);
 
 const EMPTY_WINDOW: AiThreadWindow = { messages: [], hasOlder: false };
-
-function userMessage(
-  commandId: string,
-  text: string,
-  sequence: number,
-  unconfirmed: boolean,
-): TimelineMessage {
-  return {
-    key: `${commandId}:user`,
-    sequence,
-    role: 'user',
-    status: 'complete',
-    text,
-    failure: null,
-    ...(unconfirmed ? { unconfirmed } : {}),
-  };
-}
-
-/** The file item an upload becomes in the thread, under the key the server gives it. */
-function fileMessage(
-  commandId: string,
-  upload: AiUploadedFile,
-  sequence: number,
-  unconfirmed: boolean,
-): TimelineMessage {
-  return {
-    key: `${commandId}:file:${upload.fileId}`,
-    sequence,
-    role: 'file',
-    status: 'complete',
-    text: '',
-    failure: null,
-    file: { ...upload, origin: 'upload' },
-    ...(unconfirmed ? { unconfirmed } : {}),
-  };
-}
-
-export function answerMessage(live: LiveTurn): TimelineMessage {
-  return {
-    key: `${live.commandId}:assistant`,
-    sequence: live.answerSequence,
-    role: 'assistant',
-    status: live.end?.status ?? 'streaming',
-    // Held still only until the end: an answer that completed before the stop landed is whole.
-    text: live.stoppedAt === null || live.end ? live.answer : live.answer.slice(0, live.stoppedAt),
-    failure: live.end?.message ?? null,
-  };
-}
 
 export function useThreadList(organizationId: string, initial: ThreadList) {
   const [list, setList] = useState(initial);
@@ -183,6 +113,8 @@ export function useThreadList(organizationId: string, initial: ThreadList) {
       const touched: AiThreadSummary = {
         id,
         title: known?.title ?? text,
+        // A chat this tab began starts now; the list's next read gives the server's time.
+        createdAt: known?.createdAt ?? new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         preview: threadPreview(text) ?? known?.preview ?? null,
         waiting: known?.waiting ?? [],
@@ -484,12 +416,13 @@ function markStarted(
   showAddress(host, turn.threadId);
   host.settle(turn.threadId, [], true);
   host.touch(turn.threadId, turn.user.text, turn.provisional);
-  const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false);
+  const at = event.at ?? null;
+  const user = userMessage(turn.commandId, turn.user.text, event.userItem.sequence, false, at);
   const sequences = new Map((event.files ?? []).map((file) => [file.fileId, file.sequence]));
   const files = turn.uploads.map((upload) =>
     fileMessage(turn.commandId, upload, sequences.get(upload.fileId) ?? 0, false),
   );
-  return { ...turn, started: true, user, files, answerSequence: event.assistantItem.sequence };
+  return { ...turn, started: true, at, user, files, answerSequence: event.assistantItem.sequence };
 }
 
 /**
@@ -571,6 +504,7 @@ function newTurn(
     answer: '',
     answerSequence: 0,
     started: false,
+    at: null,
     stoppedAt: null,
     end: null,
     tap,

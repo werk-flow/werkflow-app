@@ -29,6 +29,8 @@ export type AiWaitingChange = { key: string; expiresAt: string };
 export type AiThreadSummary = {
   id: string;
   title: string | null;
+  /** When the chat began: its header shows it beside the title. */
+  createdAt: string;
   updatedAt: string;
   preview: string | null;
   waiting: AiWaitingChange[];
@@ -50,6 +52,8 @@ type AiChatItem = {
   text: string;
   /** Why an answer ended early, in German; null for a whole answer. */
   failure: string | null;
+  /** When the server saved the item, by its clock; absent until the server gave it, which shows no time. */
+  at?: string | undefined;
 };
 
 /** A file in a thread: the person's upload, or a file WerkFlow KI made (a KI-Entwurf until a person takes it). */

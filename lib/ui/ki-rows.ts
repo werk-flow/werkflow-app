@@ -73,14 +73,30 @@ export function runningStep(entries: readonly AiThreadEntry[], answerKey: string
   return plan?.role === 'todo' ? (plan.steps.find((step) => !step.done)?.text ?? null) : null;
 }
 
+/** The final turn's whole answer with text, which „Kopieren“ copies; none while an answer runs. */
+export function finalWholeAnswer(entries: readonly AiThreadEntry[]): { key: string; text: string } | null {
+  if (!entries.length || entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming'))
+    return null;
+  const last = entries.reduce((a, b) => (a.sequence > b.sequence ? a : b));
+  const answer = entries.find(
+    (entry) => entry.role === 'assistant' && commandOf(entry.key) === commandOf(last.key),
+  );
+  return answer?.role === 'assistant' &&
+    answer.status === 'complete' &&
+    answer.failure === null &&
+    answer.text.trim()
+    ? { key: answer.key, text: answer.text }
+    : null;
+}
+
 /**
- * The question „Erneut senden“ sends again: only a failed final turn's, whose failure a second try may get
- * past and which made nothing, so the same question cannot make it twice. A cropped turn may have files
- * outside this window.
+ * The final turn's question, when its answer `ended` as asked and asking it again cannot make anything twice:
+ * the turn made nothing, and no answer runs. A cropped turn may have files outside this window.
  */
-export function resendableQuestion(
+function finalQuestion(
   entries: readonly AiThreadEntry[],
   hasOlder: boolean,
+  ended: (failure: string | null) => boolean,
 ): { key: string; text: string } | null {
   if (!entries.length) return null;
   // An earlier turn can settle after a newer one arrived from another tab.
@@ -91,8 +107,8 @@ export function resendableQuestion(
   const question = turn.find((entry) => entry.role === 'user');
   if (
     answer?.role !== 'assistant' ||
-    !answer.failure ||
-    !RESENDABLE.has(answer.failure) ||
+    answer.status === 'streaming' ||
+    !ended(answer.failure) ||
     turnMadeSomething(turn, answer.key) ||
     question?.role !== 'user' ||
     !question.text.trim() ||
@@ -102,6 +118,25 @@ export function resendableQuestion(
   )
     return null;
   return { key: answer.key, text: question.text };
+}
+
+/** The question „Erneut senden“ sends again: a failed final turn's, whose failure a second try may get past. */
+export function resendableQuestion(
+  entries: readonly AiThreadEntry[],
+  hasOlder: boolean,
+): { key: string; text: string } | null {
+  return finalQuestion(entries, hasOlder, (failure) => failure !== null && RESENDABLE.has(failure));
+}
+
+/**
+ * The question „Neu antworten“ asks again under a whole final answer: sent as a new message, its answer
+ * stands below, and it declines a Vorschlag that still waits (werk-flow/werkflow-planning#1042, rows 9 and 6).
+ */
+export function answerAgainQuestion(
+  entries: readonly AiThreadEntry[],
+  hasOlder: boolean,
+): { key: string; text: string } | null {
+  return finalQuestion(entries, hasOlder, (failure) => failure === null);
 }
 
 /**

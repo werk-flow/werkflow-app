@@ -14,7 +14,7 @@ import { z } from '@/lib/zod';
  * code (the server-side reload switch). Raise it with every change of the
  * shapes below.
  */
-export const KI_LIVE_PROTOCOL = 4;
+export const KI_LIVE_PROTOCOL = 5;
 
 /** The broadcast event name every message of the channel uses. */
 export const KI_LIVE_EVENT = 'ki';
@@ -31,6 +31,8 @@ export const kiLiveEventSchema = z.discriminatedUnion('type', [
   z.object({
     v: version,
     type: z.literal('started'),
+    /** When the server took the message (5). */
+    at: z.iso.datetime({ offset: true }).optional(),
     command,
     user: z.object({ sequence: z.number().int().positive(), text: z.string() }),
     answer: z.object({ sequence: z.number().int().positive() }),

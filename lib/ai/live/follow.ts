@@ -34,7 +34,8 @@ export function fresherMessage<Entry extends AiThreadEntry>(held: Entry, read: E
     held.sequence === read.sequence &&
     held.status === read.status &&
     held.text === read.text &&
-    held.failure === read.failure;
+    held.failure === read.failure &&
+    held.at === read.at;
   return same ? held : read;
 }
 
@@ -155,6 +156,7 @@ function applyKiLiveEvent(
         status: 'complete',
         text: event.user.text,
         failure: null,
+        at: event.at,
       });
     if (!keys.has(answerKey(event.command)))
       added.push({
@@ -164,6 +166,7 @@ function applyKiLiveEvent(
         status: 'streaming',
         text: '',
         failure: null,
+        at: event.at,
       });
     return added.length === 0
       ? unchanged

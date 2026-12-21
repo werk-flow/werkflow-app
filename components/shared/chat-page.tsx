@@ -140,7 +140,10 @@ type ChatPageProps = { title: string } & (
               recentRef: RefObject<HTMLElement | null>;
             };
             onNew: () => void;
+            /** The start shows it in its header; an open chat leaves its header to the chat. */
             memory: { href: string; label: string };
+            /** Beside an open chat's title on the desktop: when the chat began, such as „Heute, 09:38“. */
+            began?: string | null;
             /** Beside the desktop column's heading: what searches the chats. */
             search?: ReactNode;
           }
@@ -329,16 +332,25 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
             {props.title}
           </span>
         }
+        badges={
+          props.kind === 'ready' &&
+          !props.start &&
+          props.began && (
+            <span className="shrink-0 text-xs text-muted-foreground max-md:hidden">{props.began}</span>
+          )
+        }
         actions={
-          props.kind === 'ready' ? (
-            <Button variant="ghost" asChild>
-              <Link href={props.memory.href}>
-                <Brain />
-                {props.memory.label}
-              </Link>
-            </Button>
-          ) : (
+          props.kind !== 'ready' ? (
             <Skeleton className="h-9 w-44" />
+          ) : (
+            props.start && (
+              <Button variant="ghost" asChild>
+                <Link href={props.memory.href}>
+                  <Brain />
+                  {props.memory.label}
+                </Link>
+              </Button>
+            )
           )
         }
       />

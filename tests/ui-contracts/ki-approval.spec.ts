@@ -364,11 +364,19 @@ async function listChats(page: Page, firstWaiting: readonly string[]): Promise<v
         {
           id: a,
           title: 'Material für die Heizung',
+          createdAt: '2026-11-26T09:00:00.000Z',
           updatedAt: '2026-11-26T09:00:00.000Z',
           preview: null,
           waiting: waits.map((key) => ({ key, expiresAt: '2099-01-01T00:00:00.000Z' })),
         },
-        { id: b, title: 'Entlüften', updatedAt: '2026-11-25T09:00:00.000Z', preview: null, waiting: [] },
+        {
+          id: b,
+          title: 'Entlüften',
+          createdAt: '2026-11-25T09:00:00.000Z',
+          updatedAt: '2026-11-25T09:00:00.000Z',
+          preview: null,
+          waiting: [],
+        },
       ];
     },
     [THREAD_A, THREAD_B, firstWaiting] as const,

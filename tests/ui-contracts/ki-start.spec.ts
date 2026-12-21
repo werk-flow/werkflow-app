@@ -11,6 +11,7 @@ import { openContractFixture } from './open-fixture';
 const chat = (n: number, updatedAt: string): AiThreadSummary => ({
   id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
   title: `Chat ${n}`,
+  createdAt: updatedAt,
   updatedAt,
   preview: `Zeile ${n}`,
   waiting: [],
@@ -125,7 +126,7 @@ test('a reply to an older chat the list has not loaded leaves „Alle N“ as it
   await expect(recentLinks(page)).toHaveText([/^Und wie geht es weiter\?/, /^Chat 1/, /^Chat 2/, /^Chat 3/]);
 });
 
-test("the desktop start's composer names what the chat prepares; a chat and the phone ask for a question", async ({
+test("the desktop start's composer names what the chat prepares, an open chat asks for an answer, and the phone's start for a question", async ({
   page,
 }) => {
   await openStart(page, 1280);
@@ -137,7 +138,7 @@ test("the desktop start's composer names what the chat prepares; a chat and the 
     .getByRole('complementary', { name: 'Chats' })
     .getByRole('link', { name: 'Entlüften', exact: true })
     .click();
-  await expect(composer(page)).toHaveAttribute('placeholder', 'Frag etwas …');
+  await expect(composer(page)).toHaveAttribute('placeholder', 'Antworten …');
   await page.getByRole('button', { name: 'Neuer Chat' }).click();
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(composer(page)).toHaveAttribute('placeholder', 'Frag etwas …');

@@ -15,6 +15,7 @@ export const timerSchedule: Schedule = (run, delayMs) => {
 type TurnEvent =
   | {
       type: 'started';
+      at: string;
       userItem: { id: string; sequence: number };
       assistantItem: { id: string; sequence: number };
       /** The file items the message attached, by file id. */

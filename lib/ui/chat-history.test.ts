@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { groupChats } from './chat-history';
+import { chatBegan, groupChats } from './chat-history';
 
 /** The group and the time label of one chat last active at `updatedAt`, seen at `now`. */
 function chatDay(updatedAt: string, now: Date): { group: string; label: string } | undefined {
@@ -79,5 +79,17 @@ describe('the chat list in groups', () => {
       ['heute', ['a 09:41', 'b 08:16']],
       ['aelter', ['c 27.11.']],
     ]);
+  });
+});
+
+describe('when a chat began, beside its title', () => {
+  test('today and yesterday read Heute and Gestern with the Berlin time', () => {
+    expect(chatBegan('2026-12-16T08:38:00Z', WEDNESDAY)).toBe('Heute, 09:38');
+    expect(chatBegan('2026-12-15T16:05:00Z', WEDNESDAY)).toBe('Gestern, 17:05');
+  });
+
+  test('earlier days of this week give their weekday, older chats their date', () => {
+    expect(chatBegan('2026-12-14T07:00:00Z', WEDNESDAY)).toBe('Mo, 08:00');
+    expect(chatBegan('2026-12-13T12:00:00Z', WEDNESDAY)).toBe('13.12., 13:00');
   });
 });
