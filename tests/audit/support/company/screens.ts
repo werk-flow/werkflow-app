@@ -50,11 +50,8 @@ export type CompanyScreen = {
   member?: CompanyMember;
   /** The page's loading view, held while its server render waits (acceptance-states.ts), in place of its data. */
   state?: 'loading';
-  /**
-   * The words of each row of an answer that runs on purpose, such as its running read and the answer's own
-   * line: those rows stay busy, and nothing else on the page may.
-   */
-  running?: readonly [RegExp, ...RegExp[]];
+  /** The words of an answer that runs on purpose: its one line stays busy, and nothing else on the page may. */
+  running?: RegExp;
 } & ({ role: KiRole; dialog?: DialogOpener } | { role: 'support'; dialog?: never });
 
 async function checkKiStart(page: Page): Promise<void> {
@@ -406,7 +403,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: chat('laeuft'),
     prepare: withRunningAnswer,
     shows: ['Was steht im Auftrag für Haus 4 und 5 noch aus?'],
-    running: [/^Auftrag lesen/, /Liest Auftrag AUF-\d{4}-104/],
+    running: /Liest Auftrag AUF-\d{4}-104/,
   },
   {
     id: 'admin-ki',

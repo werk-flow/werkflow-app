@@ -124,7 +124,7 @@ export function settleAcceptanceEntries(testInfo: TestInfo): void {
 const PROBLEM_REPORT_BUTTONS = 'button[aria-label="Problem melden"], button[aria-keyshortcuts="F2"]';
 
 /**
- * The page settles but for one running row: the row and what it draws while it runs, such as its answer's
+ * The page settles but for one running answer: its line and what it draws while it runs, such as its
  * placeholder lines, are the only busy elements, and no page-wide marker is set.
  */
 async function settledBut(page: Page, running: Locator): Promise<void> {
@@ -132,7 +132,7 @@ async function settledBut(page: Page, running: Locator): Promise<void> {
     .poll(
       async () => {
         const [all, own] = await Promise.all([busyElements(page), busyElements(running)]);
-        if (own.length === 0) return ['the running row is not busy'];
+        if (own.length === 0) return ['the running answer is not busy'];
         return all.filter((element) => !own.includes(element));
       },
       { message: 'nothing on the page is busy but the running answer' },

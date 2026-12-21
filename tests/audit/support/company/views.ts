@@ -65,12 +65,8 @@ export async function inEachCompanyView(
     if (!scope || screen.dialog) scope = await openCompanyScreen(page, world, screen, width);
     for (const scheme of ['light', 'dark'] as const) {
       await switchScheme(page, scheme);
-      const busy = scope.locator('[aria-busy="true"]');
       const running = screen.running
-        ? screen.running.reduce<Locator>(
-            (rows, words) => rows.or(busy.filter({ hasText: words })),
-            busy.filter({ hasText: screen.running[0] }),
-          )
+        ? scope.locator('[aria-busy="true"]').filter({ hasText: screen.running })
         : undefined;
       await (role === 'support'
         ? settled(page)
