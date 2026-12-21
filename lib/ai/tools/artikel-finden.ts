@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
-import { defineTool } from '@/lib/ai/tools/define-tool';
+import { defineTool, foundLine, namedDoing } from '@/lib/ai/tools/define-tool';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 import { readInventoryOverview } from '@/lib/inventory/overview-read';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -18,6 +18,7 @@ const RESULT_LIMIT = 10;
 export const artikelFinden = defineTool({
   name: 'artikel_finden',
   label: 'Artikel finden',
+  doing: (input) => namedDoing(input.suche, (suche) => `Sucht Artikel zu „${suche}“`, 'Sucht Artikel'),
   description:
     'Findet Artikel im Lager nach Name, Nummer, Hersteller oder Barcode. Gibt höchstens 10 Artikel mit Einheit, Bestand, verfügbarer Menge und Lieferantenartikelnummern samt Packungsgrößen zurück, ohne Preise. Lieferanten ist null, wenn sie nicht gelesen werden konnten.',
   input: z.strictObject({
@@ -53,6 +54,10 @@ export const artikelFinden = defineTool({
           basismenge: reference.baseQuantity,
         })),
     }));
-    return { status: 'ok', value: { artikel, gesamt: overview.page.total } };
+    return {
+      status: 'ok',
+      value: { artikel, gesamt: overview.page.total },
+      shown: foundLine(overview.page.total, 'Artikel', 'Artikel'),
+    };
   },
 });

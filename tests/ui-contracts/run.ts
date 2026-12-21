@@ -326,6 +326,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
                 args.importer.endsWith('ki-panel.tsx') ||
+                args.importer.endsWith('ki-rows.tsx') ||
                 args.importer.endsWith('record-card-title.tsx')
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };

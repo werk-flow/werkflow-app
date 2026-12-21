@@ -191,6 +191,7 @@ async function stageOriginal(
 export const wareneingangVorschlagen = defineTool({
   name: 'wareneingang_vorschlagen',
   label: 'Wareneingang vorschlagen',
+  doing: () => 'Bereitet den Wareneingang vor',
   description:
     'Schlägt nach lieferschein_lesen den Wareneingang zur passenden offenen Bestellung vor, Positionen wie gelesen. Gebucht wird erst nach Bestätigung der Karte.',
   input,

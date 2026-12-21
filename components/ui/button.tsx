@@ -57,6 +57,8 @@ export const BUTTON_VARIANTS = {
   shape: {
     default: '',
     'round-on-phone': 'max-md:rounded-full',
+    /** A link to a record under a WerkFlow KI answer („Quellen“), round as the KI mockup draws it. */
+    round: 'rounded-full',
   },
 } as const;
 

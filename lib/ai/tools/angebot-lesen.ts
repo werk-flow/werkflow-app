@@ -2,7 +2,8 @@ import 'server-only';
 
 import { type ToolValue, recordText, toolResultBytes } from '@/lib/ai/context';
 import { offerLineReferences } from '@/lib/ai/offer-references';
-import { defineTool } from '@/lib/ai/tools/define-tool';
+import { defineTool, namedDoing, NOTHING_FOUND, recordLine } from '@/lib/ai/tools/define-tool';
+import { offerDetailHref } from '@/lib/requests/types';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { readOffer } from '@/lib/offers/reads';
@@ -71,6 +72,7 @@ function positionValue(
 export const angebotLesen = defineTool({
   name: 'angebot_lesen',
   label: 'Angebot lesen',
+  doing: (input) => namedDoing(input.nummer, (nummer) => `Liest Angebot ${nummer}`, 'Liest das Angebot'),
   description:
     'Liest ein Angebot nach Angebotsnummer: Status, Kunde, Titel und Positionen mit Nummer, Art, Menge, Einheit und Nettopreis.',
   input: z.strictObject({
@@ -85,7 +87,7 @@ export const angebotLesen = defineTool({
   async execute(input, ctx, run) {
     const subjectId = run.subject?.kind === 'angebot' ? run.subject.id : null;
     const offer = await namedOffer(ctx, input.nummer, subjectId);
-    if (!offer) return { status: 'ok', value: { angebot: null } };
+    if (!offer) return { status: 'ok', value: { angebot: null }, shown: NOTHING_FOUND };
     const header = {
       nummer: recordText(offer.offerNumber),
       titel: recordText(offer.title),
@@ -122,6 +124,14 @@ export const angebotLesen = defineTool({
       }
       if (gekuerzt) break;
     }
-    return { status: 'ok', value: answer(inhalt, gekuerzt) };
+    return {
+      status: 'ok',
+      value: answer(inhalt, gekuerzt),
+      shown: recordLine(
+        'Angebot',
+        { number: offer.offerNumber, title: offer.title },
+        offerDetailHref(offer.id),
+      ),
+    };
   },
 });

@@ -579,3 +579,14 @@ export async function readTurn(world: AiTurnWorld, response: Response): Promise<
     .filter(Boolean)
     .map((line) => turnEventSchema.parse(JSON.parse(line)));
 }
+
+/**
+ * The page the last tool row links as its source (B9), or null. A source names only a record the tool read
+ * with the caller's context, so a foreign record never yields one.
+ */
+export function lastToolRowSource(world: AiTurnWorld): string | null {
+  const body = tableRows(world, 'ai_thread_items')
+    .filter((item) => item.kind === 'tool_call')
+    .at(-1)?.body;
+  return z.object({ source: z.object({ href: z.string() }).optional() }).parse(body).source?.href ?? null;
+}

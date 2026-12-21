@@ -14,9 +14,13 @@ const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const TOOL = 'Kunden und Einsatzorte finden';
 
 const timeline = (page: Page) => page.getByRole('list', { name: 'Verlauf' });
-/** A row of the agent's work with `label`; the running answer names its step too. */
+/** A row of the agent's work with `label`; the running answer names its step too, and a card of checks holds rows. */
 const workRow = (page: Page, label: string) =>
-  timeline(page).getByRole('listitem').filter({ hasText: label }).filter({ hasNotText: 'WerkFlow KI' });
+  timeline(page)
+    .getByRole('listitem')
+    .filter({ hasText: label })
+    .filter({ hasNotText: 'WerkFlow KI' })
+    .filter({ hasNotText: /\d+ Prüfungen/ });
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const detailReads = (page: Page) => page.evaluate(() => window.uiContractKiDetailReads.length);
 
@@ -40,6 +44,9 @@ const toolRow = (command: string, revision: 1 | 2, patch: Partial<AiToolRow> = {
   label: TOOL,
   control: 'read',
   outcome: revision === 1 ? null : 'ok',
+  doing: null,
+  summary: null,
+  source: null,
   hasDetail: revision === 2,
   approval: null,
   ...patch,
@@ -145,6 +152,52 @@ test('a tool row shows while it runs, stays collapsed, and reads its result only
   expect(await detailReads(page)).toBe(1);
   await opener.click();
   await expect(row.getByText('suche: Müller', { exact: true })).toHaveCount(0);
+});
+
+test("two reads of a turn share one open card of checks with each one's line, and its sources open their records", async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
+  const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
+  const job = { label: 'Auftrag AUF-2026-0138', href: '/auftraege/AUF-2026-0138' };
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 1, { label: 'Auftrag lesen', doing: 'Liest den Auftrag' }),
+  });
+  await expect(answer.getByRole('status')).toHaveText('Liest den Auftrag …');
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      label: 'Auftrag lesen',
+      summary: 'AUF-2026-0138 · Wärmepumpe 9 kW installieren',
+      source: job,
+    }),
+  });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      key: `${command}:tool:2`,
+      sequence: 4,
+      summary: '1 Kunde gefunden',
+    }),
+  });
+  await emit(page, { type: 'text', delta: 'Murat ist am Montag frei.' });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  const checks = timeline(page).getByRole('button', { name: /^2 Prüfungen/ });
+  await expect(checks).toHaveAttribute('aria-expanded', 'true');
+  await expect(checks).toContainText(`Auftrag lesen, ${TOOL}`);
+  await expect(workRow(page, 'Auftrag lesen')).toContainText('AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+  await expect(workRow(page, TOOL)).toContainText('1 Kunde gefunden');
+  expect(await placeOf(page, '2 Prüfungen')).toBeLessThan(await placeOf(page, 'Murat ist am Montag frei.'));
+  // The sources follow the answer and open the record each read read.
+  const sources = timeline(page).getByRole('listitem').filter({ hasText: 'Quellen' });
+  await expect(sources.getByRole('link')).toHaveCount(1);
+  await expect(sources.getByRole('link', { name: job.label })).toHaveAttribute('href', job.href);
+  expect(await placeOf(page, 'Quellen')).toBeGreaterThan(await placeOf(page, 'Murat ist am Montag frei.'));
+  await checks.click();
+  await expect(checks).toHaveAttribute('aria-expanded', 'false');
+  await expect(timeline(page).getByText('1 Kunde gefunden', { exact: true })).toHaveCount(0);
 });
 
 test('a completed read lets a long label wrap beside its check at 375 px', async ({ page }) => {

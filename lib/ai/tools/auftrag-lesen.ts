@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { type ToolValue, recordText } from '@/lib/ai/context';
-import { defineTool } from '@/lib/ai/tools/define-tool';
+import { defineTool, namedDoing, NOTHING_FOUND, recordLine } from '@/lib/ai/tools/define-tool';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { formatQuantity } from '@/lib/document-rendering/format';
 import { readJobById, readJobByNumber } from '@/lib/jobs/job-detail-reads';
@@ -173,6 +173,7 @@ function jobValue(job: JobWithDetails): Record<string, ToolValue> {
 export const auftragLesen = defineTool({
   name: 'auftrag_lesen',
   label: 'Auftrag lesen',
+  doing: (input) => namedDoing(input.nummer, (nummer) => `Liest Auftrag ${nummer}`, 'Liest den Auftrag'),
   description:
     'Liest einen Auftrag nach Nummer: Beschreibung, Status, Termin, Kunde, Einsatzort mit Zugang, Ansprechpartner, Projekt, Team, Auftragsumfang ohne Preise und Link. Handwerker lesen nur zugewiesene Aufträge.',
   input: z.strictObject({
@@ -191,12 +192,21 @@ export const auftragLesen = defineTool({
         ? await readJobById(ctx, input.nummer, 'auftragLesen')
         : await readJobByNumber(ctx, input.nummer, 'auftragLesen');
     if (!read.success) {
-      if (read.error === 'job_not_found') return { status: 'ok', value: { auftrag: null } };
+      if (read.error === 'job_not_found')
+        return { status: 'ok', value: { auftrag: null }, shown: NOTHING_FOUND };
       return { status: read.error === 'not_authorized' ? 'refused' : 'failed' };
     }
     // The job read says whether an order exists; a job without one reads no scope.
     const scope = await readJobScope(read.job.id, read.orders);
     if (!scope.success) return { status: scope.error === 'not_authorized' ? 'refused' : 'failed' };
-    return { status: 'ok', value: { auftrag: { ...jobValue(read.job), ...scopeValue(scope.scope) } } };
+    return {
+      status: 'ok',
+      value: { auftrag: { ...jobValue(read.job), ...scopeValue(scope.scope) } },
+      shown: recordLine(
+        'Auftrag',
+        { number: read.job.jobNumber, title: read.job.title },
+        jobDetailHref(read.job, read.job.project),
+      ),
+    };
   },
 });

@@ -228,6 +228,8 @@ export type ConvertRequestToOfferResult = ActionResult<{ offerId: string; offerN
 /** The detail page of an offer. */
 export const offerDetailHref = (offerId: string): string => `/angebote/${encodeURIComponent(offerId)}`;
 
+export const requestDetailHref = (requestId: string): string => `/anfragen/${encodeURIComponent(requestId)}`;
+
 /** The kinds of existing work a request can be attached to. */
 export const WORK_TARGET_KINDS = ['job', 'project', 'service_case'] as const;
 export type WorkTargetKind = (typeof WORK_TARGET_KINDS)[number];

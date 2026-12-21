@@ -177,6 +177,9 @@ test('a stopped turn sends its rows but no text and no end: the stop route sent 
     label: 'Aufträge finden',
     control: 'read',
     outcome: status === 'streaming' ? null : 'failed',
+    doing: null,
+    summary: null,
+    source: null,
     hasDetail: false,
     approval: null,
   });

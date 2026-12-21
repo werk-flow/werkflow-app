@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
-import { defineTool } from '@/lib/ai/tools/define-tool';
+import { defineTool, namedDoing, NOTHING_FOUND, recordLine } from '@/lib/ai/tools/define-tool';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { readRequestPlace, readRequestRow } from '@/lib/requests/detail-reads';
 import {
@@ -9,6 +9,7 @@ import {
   REQUEST_STATUS_LABELS,
   REQUEST_URGENCY_LABELS,
   toClientRequest,
+  requestDetailHref,
 } from '@/lib/requests/types';
 import { type AdminClient, createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
@@ -49,6 +50,7 @@ async function requestIdOf(
 export const anfrageLesen = defineTool({
   name: 'anfrage_lesen',
   label: 'Anfrage lesen',
+  doing: (input) => namedDoing(input.nummer, (nummer) => `Liest Anfrage ${nummer}`, 'Liest die Anfrage'),
   description: 'Liest eine Anfrage nach Nummer.',
   input: z.strictObject({
     nummer: z.string().trim().min(1).max(100).describe('Anfragenummer'),
@@ -63,10 +65,10 @@ export const anfrageLesen = defineTool({
     const admin = createSupabaseAdminClient();
     const requestId = await requestIdOf(admin, ctx.orgId, input.nummer);
     if (requestId === 'failed') return { status: 'failed' };
-    if (!requestId) return { status: 'ok', value: { anfrage: null } };
+    if (!requestId) return { status: 'ok', value: { anfrage: null }, shown: NOTHING_FOUND };
     const row = await readRequestRow(admin, ctx.orgId, requestId);
     if (row.error) return { status: 'failed' };
-    if (!row.data) return { status: 'ok', value: { anfrage: null } };
+    if (!row.data) return { status: 'ok', value: { anfrage: null }, shown: NOTHING_FOUND };
     const request = toClientRequest(row.data);
     const [client, site, equipment] = await readRequestPlace(admin, ctx.orgId, request);
     if (client.error || site.error || equipment.error) return { status: 'failed' };
@@ -101,6 +103,11 @@ export const anfrageLesen = defineTool({
           ),
         },
       },
+      shown: recordLine(
+        'Anfrage',
+        { number: request.requestNumber, title: request.summary },
+        requestDetailHref(requestId),
+      ),
     };
   },
 });

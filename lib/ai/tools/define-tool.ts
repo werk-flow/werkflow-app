@@ -5,8 +5,9 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type { AiSubject } from '@/lib/ai/subject';
-import type { AiFieldCheck, AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
+import type { AiFieldCheck, AiPageLink, AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
 import { logError } from '@/lib/logging';
+import { isUuid } from '@/lib/validation/uuid';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { OrgRole } from '@/lib/roles';
 import type { Json } from '@werkflow/database-types';
@@ -38,7 +39,12 @@ type AiToolDataClass =
  * code, with a fixed German sentence of the harness when the person can act on it.
  */
 export type AiToolResult =
-  | { status: 'ok'; value: ToolValue }
+  | {
+      status: 'ok';
+      value: ToolValue;
+      /** What the call's row says of a read that ran: written here from what it read, never by the model. */
+      shown?: AiToolShown;
+    }
   | {
       status: 'confirm';
       card: AiApprovalProposal;
@@ -46,6 +52,48 @@ export type AiToolResult =
       bound?: Json;
     }
   | { status: 'refused' | 'failed'; message?: string };
+
+/**
+ * The line under a finished read's label, such as „3 Aufträge gefunden“, and the page of the record it read.
+ * The tool read that record with the caller's context, so the caller may open its page.
+ */
+export type AiToolShown = { summary: string; source?: AiPageLink };
+
+/**
+ * A running phrase that names its object when the input carries a readable one, never a bare id: the panel
+ * names its record by id. `fallback` says what the tool does without an object.
+ */
+export function namedDoing(
+  object: string | undefined,
+  named: (object: string) => string,
+  fallback: string,
+): string {
+  return object && !isUuid(object) ? named(object) : fallback;
+}
+
+/** A read of one record that found none. */
+export const NOTHING_FOUND: AiToolShown = { summary: 'Nicht gefunden' };
+
+/**
+ * A read of one record: its number and title, and its page as `kind` and number name it: „Auftrag A-12“.
+ * The tool read it with the caller's context, as the page does.
+ */
+export function recordLine(
+  kind: string,
+  record: { number: string | null; title: string | null },
+  href: string,
+): AiToolShown {
+  const summary = [record.number, record.title].filter(Boolean).join(' · ');
+  return {
+    summary: summary || kind,
+    source: { label: record.number ? `${kind} ${record.number}` : kind, href },
+  };
+}
+
+/** A find's line: how many records matched in all, in its noun's number: „Keine Kunden gefunden“, „1 Kunde gefunden“. */
+export function foundLine(total: number, one: string, many: string): AiToolShown {
+  return { summary: `${total === 0 ? 'Keine' : total} ${total === 1 ? one : many} gefunden` };
+}
 
 /**
  * What a confirm tool's card shows (B7): a title and the validated values,
@@ -141,6 +189,13 @@ type AiToolSpec<Name extends string, Input> = {
   name: Name;
   /** What the person reads in the thread. */
   label: string;
+  /**
+   * What the answer's progress says while the call runs, a verb first, from the validated input: it names its
+   * object where the input carries a readable one („Liest Auftrag A-12“), else stays general (`namedDoing`).
+   * Every tool with a tool row has one (lib/ai/tools/registry.test.ts); a harness tool shows as its question
+   * or list instead.
+   */
+  doing?: (input: Input) => string;
   /** What the model reads: when to call the tool and what it returns. */
   description: string;
   /** A strict object schema with a length cap on every string and list; no identity key (B3). */
@@ -180,9 +235,11 @@ type AiToolSpec<Name extends string, Input> = {
 const DEFINED: unique symbol = Symbol('defined tool');
 
 export type AiTool<Name extends string = string> = Readonly<
-  Omit<AiToolSpec<Name, unknown>, 'execute' | 'input'>
+  Omit<AiToolSpec<Name, unknown>, 'execute' | 'input' | 'doing'>
 > & {
   readonly inputSchema: z.ZodType;
+  /** The running phrase for an input, parsed first; null when the input does not parse. */
+  readonly doing?: (input: unknown) => string | null;
   /** Parses the input and checks the role before the tool's own execute runs. */
   readonly execute: (input: unknown, ctx: ActionContext, run: AiToolRun) => Promise<AiToolResult>;
   readonly [DEFINED]: true;
@@ -190,10 +247,16 @@ export type AiTool<Name extends string = string> = Readonly<
 
 /** Defines one tool; lib/ai/tools/registry.ts lists every defined tool. */
 export function defineTool<const Name extends string, Input>(spec: AiToolSpec<Name, Input>): AiTool<Name> {
-  const { input: inputSchema, execute, ...fields } = spec;
+  const { input: inputSchema, execute, doing, ...fields } = spec;
   return {
     ...fields,
     inputSchema,
+    ...(doing && {
+      doing: (input: unknown) => {
+        const parsed = inputSchema.safeParse(input);
+        return parsed.success ? doing(parsed.data) : null;
+      },
+    }),
     [DEFINED]: true,
     async execute(input, ctx, run) {
       // The harness offers a tool only to its roles; this refuses a caller it reaches anyway.
