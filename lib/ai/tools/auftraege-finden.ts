@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { type ToolValue, recordText } from '@/lib/ai/context';
-import { defineTool, foundLine, namedDoing } from '@/lib/ai/tools/define-tool';
+import { defineTool } from '@/lib/ai/tools/define-tool';
+import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { type JobListSection, jobListQuery } from '@/lib/jobs/list-page';
 import { readJobListPage } from '@/lib/jobs/list-server';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';

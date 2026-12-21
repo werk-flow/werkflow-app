@@ -2,7 +2,8 @@ import 'server-only';
 
 import { type ToolValue, recordText, toolResultBytes } from '@/lib/ai/context';
 import { offerLineReferences } from '@/lib/ai/offer-references';
-import { defineTool, namedDoing, NOTHING_FOUND, recordLine } from '@/lib/ai/tools/define-tool';
+import { defineTool } from '@/lib/ai/tools/define-tool';
+import { namedDoing, NOTHING_FOUND, recordLine } from '@/lib/ai/tools/tool-lines';
 import { offerDetailHref } from '@/lib/requests/types';
 import { formatEuroCents, formatQuantity } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';

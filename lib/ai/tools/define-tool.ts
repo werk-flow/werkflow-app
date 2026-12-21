@@ -5,9 +5,9 @@ import { type ToolResultPart, type ToolSet, tool } from 'ai';
 import type { ToolValue } from '@/lib/ai/context';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type { AiSubject } from '@/lib/ai/subject';
-import type { AiFieldCheck, AiPageLink, AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
+import type { AiFieldCheck, AiReceiptCard, AiToolControl } from '@/lib/ai/thread-types';
+import type { AiToolShown } from '@/lib/ai/tools/tool-lines';
 import { logError } from '@/lib/logging';
-import { isUuid } from '@/lib/validation/uuid';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { OrgRole } from '@/lib/roles';
 import type { Json } from '@werkflow/database-types';
@@ -52,48 +52,6 @@ export type AiToolResult =
       bound?: Json;
     }
   | { status: 'refused' | 'failed'; message?: string };
-
-/**
- * The line under a finished read's label, such as „3 Aufträge gefunden“, and the page of the record it read.
- * The tool read that record with the caller's context, so the caller may open its page.
- */
-export type AiToolShown = { summary: string; source?: AiPageLink };
-
-/**
- * A running phrase that names its object when the input carries a readable one, never a bare id: the panel
- * names its record by id. `fallback` says what the tool does without an object.
- */
-export function namedDoing(
-  object: string | undefined,
-  named: (object: string) => string,
-  fallback: string,
-): string {
-  return object && !isUuid(object) ? named(object) : fallback;
-}
-
-/** A read of one record that found none. */
-export const NOTHING_FOUND: AiToolShown = { summary: 'Nicht gefunden' };
-
-/**
- * A read of one record: its number and title, and its page as `kind` and number name it: „Auftrag A-12“.
- * The tool read it with the caller's context, as the page does.
- */
-export function recordLine(
-  kind: string,
-  record: { number: string | null; title: string | null },
-  href: string,
-): AiToolShown {
-  const summary = [record.number, record.title].filter(Boolean).join(' · ');
-  return {
-    summary: summary || kind,
-    source: { label: record.number ? `${kind} ${record.number}` : kind, href },
-  };
-}
-
-/** A find's line: how many records matched in all, in its noun's number: „Keine Kunden gefunden“, „1 Kunde gefunden“. */
-export function foundLine(total: number, one: string, many: string): AiToolShown {
-  return { summary: `${total === 0 ? 'Keine' : total} ${total === 1 ? one : many} gefunden` };
-}
 
 /**
  * What a confirm tool's card shows (B7): a title and the validated values,

@@ -7,9 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDashed,
-  FileText,
   Inbox,
-  ListChecks,
   ListTodo,
   Pencil,
   ReceiptText,
@@ -216,7 +214,7 @@ export function KiChecks({
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left [&_svg]:size-4 [&_svg]:shrink-0"
         onClick={onToggle}
       >
-        <ListChecks className="text-muted-foreground" aria-hidden="true" />
+        <ListTodo className="text-muted-foreground" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{rows.length} Prüfungen</span>
           <span className="block truncate text-xs text-muted-foreground">
@@ -233,15 +231,17 @@ export function KiChecks({
   );
 }
 
-/** A source's icon: the one its section has in the navigation, by the record pages a read links. */
+/**
+ * A source's icon: its area's in the navigation, for each record page a read links. The mockup draws the
+ * briefcase for Aufträge; Grundlagen shows all three (tests/ui-contracts/foundation-chat.tsx).
+ */
 const SOURCE_ICONS = [
   ['/auftraege/', Briefcase],
   ['/anfragen/', Inbox],
   ['/angebote/', ReceiptText],
 ] as const;
 
-const sourceIcon = (href: string) =>
-  SOURCE_ICONS.find(([prefix]) => href.startsWith(prefix))?.[1] ?? FileText;
+const sourceIcon = (href: string) => SOURCE_ICONS.find(([prefix]) => href.startsWith(prefix))?.[1];
 
 /** The pages a turn's reads read, each opening its record („Quellen“). */
 export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
@@ -255,7 +255,7 @@ export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
           // A long record number cuts its chip short rather than push it past the screen.
           <Button key={source.href} asChild variant="outline" size="sm" shape="round" className="max-w-full">
             <Link href={source.href} prefetch={false}>
-              <Icon aria-hidden="true" />
+              {Icon && <Icon aria-hidden="true" />}
               <span className="min-w-0 truncate">
                 <AiInlineText text={source.label} links={false} />
               </span>

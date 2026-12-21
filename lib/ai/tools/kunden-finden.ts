@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
-import { defineTool, foundLine, namedDoing } from '@/lib/ai/tools/define-tool';
+import { defineTool } from '@/lib/ai/tools/define-tool';
+import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { readCustomerPage } from '@/lib/clients/list-page-server';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { z } from '@/lib/zod';

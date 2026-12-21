@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
-import { defineTool, foundLine, namedDoing } from '@/lib/ai/tools/define-tool';
+import { defineTool } from '@/lib/ai/tools/define-tool';
+import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 import { readInventoryOverview } from '@/lib/inventory/overview-read';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';

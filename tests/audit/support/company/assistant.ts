@@ -1,13 +1,23 @@
 import { createHash } from 'node:crypto';
 import type { Json } from '@werkflow/database-types';
 import type { AiFieldCheck } from '../../../../lib/ai/thread-types';
+import type { AiToolShown } from '../../../../lib/ai/tools/tool-lines';
+import { recordLine } from '../../../../lib/ai/tools/tool-lines';
+import { jobDetailHref } from '../../../../lib/jobs/routes';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { CompanySeed } from './records';
 import { projectName } from './work';
 
 /** What WerkFlow KI did before its answer: a read, its plan, a question, or a change that waits for the person. */
 type Step =
-  | { kind: 'read'; label: string; input: Json; result: Json }
+  | {
+      kind: 'read';
+      label: string;
+      input: Json;
+      result: Json;
+      /** What the row says it found, and the record it opens („Quellen“), as the tool returns them. */
+      shown?: AiToolShown;
+    }
   | { kind: 'refused'; label: string; input: Json }
   | { kind: 'plan'; steps: readonly (readonly [text: string, done: boolean])[] }
   | { kind: 'question'; question: string; options: readonly string[] }
@@ -26,6 +36,10 @@ type Thread = {
   title: string;
   turns: (year: string) => readonly Turn[];
 };
+
+/** A read Auftrag's line and its page, as `auftrag-lesen` returns them. */
+const jobRead = (jobNumber: string, title: string): AiToolShown =>
+  recordLine('Auftrag', { number: jobNumber, title }, jobDetailHref({ id: jobNumber, jobNumber }));
 
 /** The same id in every attempt, so a repeated command finds its turn. */
 function idOf(seed: string): string {
@@ -163,6 +177,7 @@ const THREADS: readonly Thread[] = [
               titel: 'Trinkwasserprobe nehmen, zwei Entnahmestellen',
               kunde: 'Praxis Dr. med. Annegret Vollmer',
             },
+            shown: jobRead(`AUF-${year}-124`, 'Trinkwasserprobe nehmen, zwei Entnahmestellen'),
           },
         ],
         answer: `Tobias war am Dienstag dort, der Auftrag **AUF-${year}-124** ist aber noch offen. Die Auswertung des Labors liegt nicht bei den Dokumenten.`,
@@ -182,6 +197,10 @@ const THREADS: readonly Thread[] = [
             label: 'Auftrag lesen',
             input: { nummer: `AUF-${year}-122` },
             result: { titel: 'Abfluss in der Backstube reinigen und Geruchsverschluss tauschen' },
+            shown: jobRead(
+              `AUF-${year}-122`,
+              'Abfluss in der Backstube reinigen und Geruchsverschluss tauschen',
+            ),
           },
         ],
         answer: [
@@ -310,7 +329,10 @@ function shown(step: Exclude<Step, { kind: 'request' }>): { p_body: Json; p_deta
     return { p_body: { revision: 1, question: step.question, options: [...step.options] } };
   const body = { revision: 2, label: step.label, control: 'read', detail: true };
   return step.kind === 'read'
-    ? { p_body: { ...body, outcome: 'ok' }, p_detail: { input: step.input, result: step.result } }
+    ? {
+        p_body: { ...body, outcome: 'ok', ...step.shown },
+        p_detail: { input: step.input, result: step.result },
+      }
     : { p_body: { ...body, outcome: 'refused' }, p_detail: { input: step.input } };
 }
 
